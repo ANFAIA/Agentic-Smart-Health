@@ -501,3 +501,11 @@ La lectura nueva no decide si R1 cumple A1, no se usa para excluir puntos y no a
 `prediccion` no se ejecuta antes de la primera entrega, si se detiene en su V0, en el muestreo o en
 la segunda guarda de entregas, o si alguna variante no registra y no hay predicción, esta lectura
 no se hace y se dice.
+
+**Predicción anotada (2026-11-28, antes de abrir ninguna entrega).** `prediccion` se ejecutó una
+vez desde `ca23e30`, con el árbol limpio y la carpeta de entregas sin ningún fichero en las dos
+comprobaciones (al empezar y justo antes de escribir). Terminó con `status: ok` a las
+2026-11-28T18:12:51Z. `data/processed/sesgo-vertical/ca23e3026f24/prediccion.json`, SHA-256
+`11ebec5b9aefe57242fb040ede3f78ccc8bf11ffc0a238b0af3824319e0510f6`: **punto +0,64 mm, intervalo
+[+0,22 ; +0,75] mm** (ancho 0,53 mm), positivo hacia la raíz. Valores exactos en el fichero:
+punto 0,6422228667453045, extremos 0,21709744019685098 y 0,7473180684158793.

@@ -1,6 +1,7 @@
 # Registro por cortes: predecir desde el fantasma la componente vertical del TRE de R1
 
-> **Estado (2026-11-28): pre-registro, sin ejecutar.** Fija, **antes de que llegue ningún punto
+> **Estado (2026-11-28): ejecutado; resultado en §9.** Predicción: +0,64 mm, intervalo
+> [+0,22 ; +0,75] mm, hacia la raíz. El pre-registro se fijó en `ca23e30`. Fija, **antes de que llegue ningún punto
 > anatómico** (la carpeta de entregas tiene solo subcarpetas vacías, sin ningún fichero), una
 > predicción falsable de la componente vertical del TRE de R1, el registro por cortes del caso A:
 > un intervalo que sale del sesgo vertical del mismo registro en el fantasma, reconstruido con el
@@ -293,4 +294,36 @@ con R1 solo como dice el §11 del pre-registro del TRE:
 
 ## 9 · Resultados
 
-Sin ejecutar.
+Ejecutado una sola vez el 2026-11-28 desde `ca23e30`, con el árbol limpio (18:11:09–18:12:51 UTC,
+`status: ok`). La carpeta de entregas no tenía ningún fichero en las dos comprobaciones. Salida en
+`data/processed/sesgo-vertical/ca23e3026f24/` (sin versionar); `prediccion.json` tiene SHA-256
+`11ebec5b9aefe57242fb040ede3f78ccc8bf11ffc0a238b0af3824319e0510f6`.
+
+- **V0:** R1 reproducido a 2·10⁻¹⁴ mm. **Muestreo:** 65 cortes, 4 en la banda, como R1.
+- **Las diez variantes registran.**
+
+| Variante | b, media (mm) | b, mediana (mm) |
+|---|---:|---:|
+| F2-A | +0,64 | +0,70 |
+| F3-A | +0,64 | +0,70 |
+| F4-A | +0,65 | +0,71 |
+| F5-A | +0,65 | +0,70 |
+| F6-A | +0,38 | +0,38 |
+| F7-A | +0,37 | +0,38 |
+| F8-A | +0,37 | +0,38 |
+| F9-A | +0,22 | +0,22 |
+| F10-A | +0,66 | +0,71 |
+| F12-A | +0,75 | +0,80 |
+
+**Predicción: punto +0,64 mm, intervalo [+0,22 ; +0,75] mm (ancho 0,53 mm), positivo hacia la
+raíz.** Está anotada, con su SHA-256, en §11 del pre-registro del TRE, en un commit anterior a
+cualquier entrega.
+
+- Las variantes con encía en el cuello y corona corta (F6-A a F9-A) dan el sesgo más pequeño
+  (+0,22 a +0,38 mm); las de corona entera, alrededor de +0,65 mm. Es descriptivo: ni la anatomía
+  del fantasma ni su encía son las del caso A.
+- Va en el mismo sentido que el desfase residual que ya se había visto en el caso real (−0,25 a
+  −0,62 mm con el signo de aquella medida, escáner hacia la raíz), y es del mismo orden. No es
+  independiente de él (§7).
+- Nada de esto se resta de R1. La lectura frente al TRE es la de §11 del pre-registro del TRE, y
+  solo cuando lleguen los puntos.
