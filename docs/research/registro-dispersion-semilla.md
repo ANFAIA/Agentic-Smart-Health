@@ -1,6 +1,9 @@
 # Camino clásico del registro: declarar cuánto depende la pose de la semilla, y si lo declarado cubre el error del fantasma
 
-> **Estado (2026-11-28): pre-registrado, sin ejecutar.** Este documento fija, **antes de
+> **Estado (2026-11-28): ejecutado; resultados en §9.** P1, P3 y P4 pasan: la declaración de la
+> semilla **se queda**, encendida por defecto. **P2 falla (1 de 12)**: la dispersión por semilla
+> no cubre el error del fantasma. En el caso B, 2 de 8 semillas dan la vuelta y el gate lo dice.
+> El pre-registro se fijó en `7464ce5`. Este documento fijó, **antes de
 > ejecutar** la batería del fantasma (§2.1) y la declaración del caso B (§3.3), qué se mide, con
 > qué criterios y qué se dirá en cada caso. Las dos se ejecutan una sola vez, desde el commit que
 > fija este documento y con el árbol limpio. Las decisiones de diseño las tomó quien implementa,
@@ -444,4 +447,79 @@ caso B», sin llamarla error.
 
 ## 9 · Resultados
 
-Sin ejecutar.
+Ejecutado una sola vez cada subcomando el 2026-11-28 desde `7464ce5`, con el árbol limpio y uno
+detrás de otro (fantasma 19:16:41–19:18:30 UTC, B 19:18:30–19:19:29 UTC), los dos con
+`status: ok`. Salidas en `data/processed/dispersion-semilla/fantasma-7464ce59e97d/` y
+`b-7464ce59e97d/` (sin versionar).
+
+### 9.1 · Criterios
+
+| | Resultado | Límite | |
+|---|---|---|---|
+| V0 (B) | máx 2·10⁻¹⁴ mm; la serie es densa (`SerieDensa`), camino clásico | ≤ 0,01 mm | sí |
+| P1 fantasma | 0,0 mm en las 12; las 12 registran | 0,0 mm | **sí** |
+| P1 B | 0,0 mm; origen, destino e informe idénticos salvo la medida | 0,0 mm | **sí** |
+| P2 | E ≤ U_semilla en **1 de 12** (D5) | ≥ 10 de 12 | **no** |
+| P3 (B) | +16,0 s (mínimos 1,7 s sin y 17,7 s con) | ≤ 120 s | **sí** |
+| P4 | 12 de 12 en el fantasma y B, vueltas y no convergidas contadas | — | **sí** |
+
+**Decisión (§5):** la declaración **se queda, encendida por defecto** (`mide_semilla=True`). P2
+falla: la dispersión por semilla **no acota el error**, y así lo dicen `AGENTS.md` y la nota. La
+línea del gate ya lo decía; no cambia ningún texto del código.
+
+### 9.2 · El fantasma
+
+Las 12 configuraciones van por el camino clásico en el pipeline (`SerieDensa`).
+
+| | E (mm) | E vertical (mm) | U_semilla (mediana) | Máximo | Vueltas | Sin converger | E ≤ U | Pose elegida es vuelta |
+|---|---:|---:|---:|---:|---:|---:|---|---|
+| D1 | 22,33 | −0,35 | 4,65 | 23,83 | 4 | 0 | no | **sí** |
+| D2 | 0,71 | +0,71 | 0,24 | 1,06 | 0 | 2 | no | no |
+| D3 | 3,41 | +0,13 | 0,26 | 0,81 | 0 | 0 | no | no |
+| D4 | 3,81 | −0,61 | 3,74 | 51,24 | 2 | 1 | no | no |
+| D5 | 0,20 | +0,17 | 0,47 | 52,61 | 2 | 0 | **sí** | no |
+| D6 | 1,47 | −1,46 | 0,11 | 0,26 | 0 | 0 | no | no |
+| D7 | 1,47 | −1,46 | 0,11 | 0,26 | 0 | 0 | no | no |
+| D8 | 1,47 | −1,46 | 0,11 | 0,26 | 0 | 0 | no | no |
+| D9 | 0,52 | −0,51 | 0,10 | 0,34 | 0 | 0 | no | no |
+| D10 | 2,60 | −2,60 | 0,19 | 0,46 | 0 | 0 | no | no |
+| D11 | 2,95 | +0,57 | 1,00 | 3,38 | 0 | 1 | no | no |
+| D12 | 3,51 | +0,16 | 0,21 | 0,57 | 0 | 0 | no | no |
+
+- **El camino clásico se equivoca bastante más que el registro por cortes, también en el
+  fantasma**: E entre 0,2 y 3,8 mm sin contar D1. **En D1 la pose elegida (semilla 0) es una
+  vuelta: 22 mm de error**, con un residuo sobre los puntos con pareja de 0,62 mm, del mismo orden
+  que las configuraciones bien registradas (0,56–0,73 mm). La confianza no lo distingue.
+- **La medida detecta las vueltas donde existen**: 4 de 8 semillas en D1 y 2 de 8 en D4 y D5. En
+  esas tres el gate diría «la pose no está fijada por los datos». En D1 lo diría justo cuando la
+  pose elegida es la mala.
+- **Donde no hay vueltas, la dispersión es pequeña (0,10–1,00 mm) y el error es un sesgo** que
+  ninguna semilla ve: vertical en D6–D10 (0,5–2,6 mm), en planta en D3, D11 y D12. Es lo mismo que
+  en el registro por cortes ([`registro-incertidumbre-arranque.md`](registro-incertidumbre-arranque.md) §9).
+- Descriptivo: con el máximo en lugar de la mediana se cubrirían 5 de 12; con la componente
+  vertical, 4 de 12. Coste en el fantasma ×10,2 (6,7 s sin, 68,4 s con).
+
+### 9.3 · Caso B
+
+| | Mediana | Máximo | Altura | Vueltas | Sin converger |
+|---|---:|---:|---:|---:|---:|
+| Semillas 1–8 | 1,06 mm | 50,54 mm | 9,57 mm | **2 de 8** | 0 |
+
+- Medianas por semilla: 0,56 · 2,09 · 1,76 · 0,82 · 0,31 · 0,63 · **10,64** · **25,61** mm. Las
+  vueltas son las semillas 7 y 8, **las mismas que la medida 3**, con las mismas medianas: P5
+  comprueba que el código del producto reproduce aquella medida, no descubre nada (§5).
+- El gate de B dice ahora: «la pose cambia con la semilla del submuestreo (8 semillas): las coronas
+  se mueven 1.06 mm de mediana y 50.54 de máximo, 9.57 mm en altura. Es precisión: no acota el
+  error» y «2 de 8 semillas dan una pose a más de 5 mm de la elegida: la pose no está fijada por
+  los datos».
+
+### 9.4 · Lo que se dice
+
+- El camino clásico declara ahora cuánto depende su pose de la semilla y si alguna semilla da la
+  vuelta, a un coste de unos 16 s por caso denso, sin cambiar la pose ni la confianza.
+- **Lo declarado es precisión y no acota el error**: en el fantasma el error real quedó por encima
+  de la dispersión en 11 de 12 configuraciones.
+- **Lo que sí aporta es el aviso de vuelta**, que la confianza no da: en el fantasma una pose dada
+  la vuelta tiene el mismo residuo que una buena, y en el caso B dos de cada ocho semillas dan la
+  vuelta.
+- Nada de esto mide la exactitud del caso B.
