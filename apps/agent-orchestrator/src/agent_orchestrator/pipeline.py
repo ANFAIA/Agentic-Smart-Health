@@ -62,11 +62,11 @@ from fusion_agents import (
     GeometricFusionAgent,
     SemanticFusionAgent,
     arcada_del_nombre,
-    icp,
     insert_snapshot,
-    nubes_para_registro,
 )
 from fusion_agents.por_cortes import motivos as motivos_por_cortes
+from fusion_agents.semilla import motivos as motivos_semilla
+from fusion_agents.semilla import prepara_clasico
 from ingestion_agents import (
     ArtifactStore,
     CBCTAgent,
@@ -481,6 +481,7 @@ class IngestionPipeline:
         corona_origen: Any | None = None,
         etiquetas_origen: Any | None = None,
         registro: str = "auto",
+        mide_semilla: bool = True,
     ) -> tuple[Any, Any, dict] | None:
         """Las dos nubes que `fuse` va a registrar, elegidas **aquí** y no a mano.
 
@@ -517,6 +518,12 @@ class IngestionPipeline:
           incertidumbre por diente en el informe. Si no se puede, cae al de siempre y lo
           declara.
         - `"clasico"`: el de siempre, aunque la serie sea dispersa.
+
+        **En el camino de siempre se declara cuánto depende la pose de la semilla**
+        (`fusion_agents.semilla`): con `mide_semilla` (por defecto) se registra 8 veces más
+        con otras semillas y `informe["seed_spread_mm"]` dice cuánto se mueven las coronas
+        (las de `etiquetas_origen`, o todo el escaneo si no las hay). Las nubes y la pose
+        que se devuelven son las mismas con la medida y sin ella.
         """
         if registro not in ("auto", "anatomico", "clasico"):
             raise ValueError(
@@ -615,17 +622,21 @@ class IngestionPipeline:
                         )
                         return origen, destino, informe
 
-        # `registrar=icp` activa el árbitro: el umbral del objetivo se ELIGE midiendo,
-        # porque está medido que ninguno vale para las dos arcadas, que el barrido no es
-        # monótono, y que el rms del ICP no distingue entre poses buenas y malas.
-        origen, destino, informe = nubes_para_registro(
+        # `nubes_para_registro(..., registrar=icp)`: el árbitro ELIGE el umbral del objetivo
+        # midiendo, porque está medido que ninguno vale para las dos arcadas, que el barrido
+        # no es monótono, y que el rms del ICP no distingue entre poses buenas y malas. Con
+        # `mide_semilla` se declara además cuánto se mueve la pose con la semilla
+        # (`fusion_agents.semilla`); la referencia es el registrador del agente que registra.
+        origen, destino, informe = prepara_clasico(
             campo,
             np.asarray(vertices),
             arcada=arcada,
             hu=hu,
             dos_arcadas=dos_arcadas,
             corona_origen=corona_origen,
-            registrar=icp,
+            etiquetas=etiquetas_origen,
+            mide_semilla=mide_semilla,
+            registrar=self.fusion_ios_cbct.registrar,
         )
         if sin_anatomico is not None:
             informe["sin_anatomico"] = (
@@ -668,11 +679,12 @@ class IngestionPipeline:
                 return motivos + motivos_anatomico(informe)
             return motivos_por_cortes(informe)
         for clave in (
-            "no_se_parte", "sin_corona", "sin_arbitro", "sin_por_cortes", "sin_anatomico"
+            "no_se_parte", "sin_corona", "sin_arbitro", "sin_por_cortes", "sin_anatomico",
+            "sin_dispersion_semilla",
         ):
             if clave in informe:
                 motivos.append(str(informe[clave]))
-        return motivos
+        return motivos + motivos_semilla(informe)
 
     # --- fusión (ADR 004) ------------------------------------------------ #
     def fuse(
@@ -687,6 +699,7 @@ class IngestionPipeline:
         etiquetas_origen: Any | None = None,
         detected: Mapping[str, float] | None = None,
         registro: str = "auto",
+        mide_semilla: bool = True,
     ) -> PipelineResult:
         """Aplica las etapas de fusión sobre un resultado de ingesta.
 
@@ -696,7 +709,9 @@ class IngestionPipeline:
 
         Para la geométrica basta con la ruta de la malla (`malla=`): las dos nubes las
         elige `prepara_registro`, y lo que tuvo que dar por bueno entra en el gate. El
-        par `registration=` explícito se sigue aceptando y tiene prioridad.
+        par `registration=` explícito se sigue aceptando y tiene prioridad. `mide_semilla`
+        se pasa a `prepara_registro`: apagado, el camino de siempre no paga los 8 registros
+        que declaran cuánto depende su pose de la semilla.
 
         `detected` sigue siendo un parámetro y **manda sobre la segmentación**: es
         por donde entran las etiquetas revisadas por un clínico. Human-in-the-loop
@@ -723,7 +738,7 @@ class IngestionPipeline:
             preparado = self.prepara_registro(
                 result, malla=malla, arcada=arcada, dos_arcadas=dos_arcadas,
                 corona_origen=corona_origen, etiquetas_origen=etiquetas_origen,
-                registro=registro,
+                registro=registro, mide_semilla=mide_semilla,
             )
             if preparado is not None:
                 origen, destino, informe = preparado
