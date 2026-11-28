@@ -2,7 +2,7 @@
 
 **Fecha:** 2026-11-20. **Estado:** fijado **antes de recibir ningún punto**. A la fecha de
 este commit no se ha enviado el encargo a nadie y la carpeta de anotaciones está vacía.
-Enmendado el 2026-11-28 (§10), también antes de recibir ningún punto.
+Enmendado el 2026-11-28 (§5.1, §10 y §11), también antes de recibir ningún punto.
 
 Este documento fija qué se va a medir con los puntos anatómicos del caso A, contra qué
 registros, con qué comandos y qué se podrá concluir. Se escribe antes porque lo que se usa
@@ -207,6 +207,89 @@ uv run python scripts/tre_puntos.py \
 `--cbct-serie` excluye los puntos del CBCT a más de 0,05 mm de un corte real <!--const:TOLERANCIA_CORTE_MM-->
 y los declara.
 
+### 5.1 · Nota del 2026-11-28, antes de recibir ningún punto: lo que §6 pide y la herramienta no da
+
+Hecha con la carpeta de anotaciones sin ningún fichero, en el mismo commit que la enmienda §11. No
+cambia ningún criterio: dice con qué se calcula lo que §6 y §7 ya piden, y fija lo que dejaban
+abierto.
+
+**`scripts/puntua_tre_caso_a.py`**, commiteado antes de abrir ninguna entrega, como pide esta
+sección. No toca `tre_puntos.py` ni `fusion_agents.tre`: lee sus salidas y **recalcula** cada punto
+desde las mismas entregas con las mismas funciones, porque la herramienta solo guarda normas. Si un
+valor recalculado (TRE por punto, desacuerdo entre observadoras, suelos de altura, puntos fuera de
+corte, etiquetas emparejadas) no coincide con el `tre.json`, se niega a puntuar. Tres pasos:
+
+1. **`previo`, antes de los comandos de arriba y sin leer ningún registro.** Hace la prueba del
+   convenio del STL de cada observadora (distancia exacta de cada punto del escáner a la superficie
+   del STL del paquete, comprobado por su SHA-256, con el convenio declarado y con el contrario).
+   Los puntos sin colocar no entran en la prueba: su posición es la que Slicer deja por omisión, no
+   una marca, y se listan aparte. Si las dos observadoras usaron convenios distintos, escribe la
+   lista del escáner de la observadora 2 pasada al de la 1 (signo de x e y) en
+   `puntuacion-<fecha>/previo/`, y esa es la que se pasa a `tre_puntos.py`. Lista además las
+   descripciones no vacías y los puntos sin colocar, para fijar la lista de dudosos **antes** de
+   puntuar. Si la prueba falla con los dos convenios, el convenio queda sin resolver y no se puntúa
+   hasta que este documento diga qué hacer. Con el STL del caso A, el convenio contrario deja
+   algunos puntos a menos de 0,5 mm de la superficie (la arcada con x e y cambiados de signo cae
+   cerca de sí misma): la prueba discrimina porque exige **todos** los puntos, no la mayoría.
+2. **Los comandos de §5**, con salida `puntuacion-<fecha>/<R1|R2|R2b>/` (las dos observadoras, la
+   1 primero) y `puntuacion-<fecha>/<R1|R2|R2b>-obs1/` y `-obs2/` (cada una sola, la sensibilidad
+   de §6).
+3. **`puntua`**, con las dos carpetas de entrega, la lista de dudosos (`--dudosos`, vacía si no hay
+   ninguno) y la serie. Escribe `puntuacion-<fecha>/lectura-<commit[:12]>/` (`puntuacion.json`,
+   `puntuacion.md` y `run-record.json`): por registro, TRE por punto y por tipo de diente, el
+   vector del TRE y su componente vertical (definidos en §11), suelo de altura de cada observadora
+   y su máximo *s_k*, desacuerdo en el CBCT, en el escáner y vertical en el CBCT, U_k, A1 por punto
+   y por registro (§7) y el A1 llano de §6 al lado; los excluidos con su motivo; la tabla por región
+   de `tre_puntos.py` tal cual; y las lecturas de §7 (veto y sesgo vertical), §10 (con la
+   `declaracion.json` fijada, comprobada por su SHA-256) y §11 (con la función `lectura` de
+   `scripts/sesgo_vertical.py`). Se niega con el árbol sucio, con este documento sin commitear, si
+   el SHA-256 de alguna entrega no está anotado aquí (§3), si `--dudosos` no es la lista anotada
+   aquí, si la puntuación no está bajo `data/processed/puntos-anatomicos/` o cae dentro de la
+   carpeta de entregas, si falta alguno de los tres registros o sus ejecuciones por observadora, y
+   si la salida ya existe. Con una sola entrega lo marca todo como no conforme (§3) y no da U, ni
+   §7, ni veto. Ninguna ruta de entrega llega a las salidas: el `argv` se guarda por papeles y cada
+   entrega por su SHA-256.
+
+**La lista de dudosos se anota antes de puntuar, en una línea.** La de §6 («se fija y se anota
+antes de ejecutar la puntuación») se escribe en este documento, después de leer `previo` y antes
+de `puntua`, en **una sola línea** que empieza por `Dudosos fijados antes de puntuar:`, con las
+etiquetas separadas por comas o `ninguno`. `puntua` se niega si no hay exactamente una línea así, si
+`--dudosos` no es esa lista, o si una puntuación anterior de la misma carpeta usó otra. Un cambio de
+script después de puntuar (§5: «se informan los resultados con las dos versiones») permite una
+segunda `lectura-<commit>` desde otro commit, pero con la misma lista; la misma puntuación desde el
+mismo commit no se repite.
+
+**Elecciones que §6 y §7 no fijaban, declaradas aquí antes de ver ningún punto.**
+- El vector del TRE, su componente vertical y el desacuerdo vertical entre observadoras son los
+  que define §11, también para §6 y §7.
+- «Suelo medio de altura» y «desacuerdo vertical medio» (§7) son medias **sobre los puntos
+  comunes** de *s_k* (el mayor de los dos suelos) y de |Δz| entre las observadoras en el CBCT.
+- El «§11» que cita la lectura del sesgo vertical de §7 es el de
+  [`registro-anatomico.md`](registro-anatomico.md), el del fantasma (como en §1), no la enmienda
+  §11 de este documento. La frase de §7 se escribe literal, y esta aclaración va aparte.
+- La lectura del sesgo vertical de §7 se da para R2 y, por §4 («la misma regla de lectura que R1 y
+  R2 (§7)»), también para R2b. Para R1 la lectura vertical es la de §11.
+- Un punto sin colocar en Slicer (`positionStatus` distinto de `defined`) cuenta como no marcado.
+- Una etiqueta dudosa para una observadora se excluye para las dos, como el resto de exclusiones.
+- Si las dos observadoras usaron convenios distintos, se pasa la lista de la 2 al de la 1.
+
+**Ensayo, hecho el 2026-11-28 antes de recibir ningún punto.** La cadena entera (`previo`, los
+comandos de §5 con el contenedor de R1 y `--cbct-serie` de la serie real, y `puntua`) se ejecutó en
+modo `--ensayo` sobre **puntos sintéticos construidos con la propia transformada de R1**: en el
+CBCT, un punto por diente del protocolo exactamente sobre la altura de un corte DICOM real, en el
+contorno de la corona del escáner llevada al CBCT por R1; en el escáner, ese mismo punto llevado al
+fichero STL por R1; la «observadora 2», otro punto del mismo contorno a unas décimas. El ensayo no
+dice nada del TRE de R1: por construcción, su TRE es cero. Resultados, en cuatro variantes (todo en
+LPS; todo en RAS con el STL cargado como RAS; observadora 1 en LPS y 2 en RAS, con la conversión de
+`previo`; y el escáner desplazado +0,5 mm en la z del CBCT): ocho puntos comunes, TRE máximo del
+orden de 10⁻¹⁴ mm y componente vertical nula en las tres primeras; en la cuarta, TRE 0,500 mm y
+componente vertical +0,500 mm en todos los puntos, con el signo esperado. `previo` corrigió un
+convenio declarado al revés a propósito. El modo `--ensayo` no exige árbol limpio ni la lista de
+dudosos anotada, y a cambio se niega a leer o escribir bajo `data/processed/puntos-anatomicos/` y a
+correr si la carpeta de entregas tiene algún fichero; sus salidas quedaron fuera del repositorio y
+de `data/processed/`. No se ensayó contra R2 ni R2b: con puntos construidos sobre la pose de R1,
+su TRE sería la diferencia entre las poses en los puntos, y eso no se mira antes de las entregas.
+
 ## 6 · Qué se informa
 
 Por registro (R1, R2 y R2b), todo y siempre:
@@ -331,3 +414,98 @@ carpeta de anotaciones sin ningún fichero: `data/processed/incertidumbre-arranq
 esta lectura. En el fantasma, que tiene verdad, la U declarada no cubrió el error real en 0 de 7
 configuraciones ([`registro-incertidumbre-arranque.md`](registro-incertidumbre-arranque.md) §9):
 el registro tiene allí un sesgo vertical que ninguna dispersión ve.
+
+## 11 · Enmienda del 2026-11-28, antes de recibir ningún punto: el sesgo vertical de R1
+
+Hecha **antes de ver ningún punto**, como la de §10: a la fecha de esta enmienda no ha llegado
+ninguna entrega y la carpeta de anotaciones solo tiene subcarpetas vacías, sin ningún fichero. Lo
+que no se menciona aquí queda como estaba, salvo dos definiciones que §6 y §7 dejaban abiertas y
+que se fijan aquí para todo el documento (abajo).
+
+**Motivo.** En el fantasma, con verdad, el registro por cortes deja las coronas desplazadas hacia
+la raíz, y ninguna dispersión lo ve ([`registro-incertidumbre-arranque.md`](registro-incertidumbre-arranque.md)
+§9.2). Si ese sesgo es el que tiene R1, la componente vertical del TRE de §6 es la única medida del
+caso real que puede mostrarlo. Para que eso sea una prueba y no una explicación a posteriori, el
+tamaño esperado se fija antes de los puntos:
+[`registro-sesgo-vertical.md`](registro-sesgo-vertical.md) reconstruye el fantasma con el muestreo
+de R1 (su paso en planta y la altura de sus cortes respecto a su plano oclusal) en una familia fija
+de diez variantes anatómicas, y escribe un intervalo. Lo ejecuta una sola vez
+`scripts/sesgo_vertical.py prediccion`, desde el commit de esta enmienda y antes de abrir ninguna
+entrega: el bloque `prediction` de `data/processed/sesgo-vertical/<commit[:12]>/prediccion.json`.
+
+**La predicción se anota aquí antes de abrir ninguna entrega**, como la U de §10: en cuanto
+`prediccion` termine, se escriben en este documento, con fecha, el SHA-256 de `prediccion.json`, el
+punto, el intervalo y la hora de fin de su `run-record.json`, en un commit anterior al que anote la
+primera entrega (§3). `scripts/puntua_tre_caso_a.py` no hace esta lectura si el SHA-256 no está
+anotado aquí, si el commit que lo anotó no es antecesor estricto del que anotó cada entrega, o si
+el `run-record.json` de la predicción no dice `status: ok`, árbol limpio y la carpeta de entregas
+vacía al empezar y justo antes de escribir la predicción (el script la comprueba las dos veces); y
+dice por qué.
+
+**Lo que se añade: una lectura descriptiva, solo para R1.**
+
+- **Componente vertical de R1**: para cada punto común *k*, v_k = T⁻¹·s_k − c_k, el punto del
+  escáner llevado al marco del CBCT con `reg.ct_to_ios` (T, que va del CBCT al escáner) menos el
+  punto del CBCT, los dos en LPS del DICOM; su componente vertical es la z de v_k, positiva hacia
+  +S (hacia la raíz en la arcada superior). §6 fijaba el eje y el signo pero no qué punto se resta
+  de cuál; queda definido aquí, también para §6 y §7, antes de ver ningún punto. s_k y c_k son
+  los puntos medios de las dos observadoras, como el TRE por punto de §6, después de sus
+  exclusiones. Se lee **la media de esa componente entre los puntos comunes**. Con una sola
+  entrega, la de esa observadora, informada como no conforme al protocolo igual que el resto (§3).
+- **Desacuerdo vertical**: la media, entre los puntos comunes, de |Δz| entre las dos observadoras
+  en el CBCT. Es la componente vertical del desacuerdo de §6 y el «desacuerdo vertical medio» de
+  §7, que §7 no definía; queda definido aquí también para §7.
+- Se compara, sin redondear, con el intervalo predicho `interval_mm` = [mín, máx] (extremos
+  incluidos) y su anchura `width_mm`. La redacción queda fijada ahora:
+  - desacuerdo vertical **mayor** que la anchura del intervalo: «no legible: el desacuerdo vertical
+    medio entre observadoras supera la anchura del intervalo predicho», y nada más;
+  - si no, media **dentro** del intervalo: «compatible con el sesgo vertical del fantasma»;
+  - media **fuera**: «el sesgo vertical del fantasma no explica la componente vertical de R1».
+  - Con una sola entrega no hay desacuerdo con que juzgar si se puede leer: se da la frase de
+    dentro o fuera con «(no conforme al protocolo: una sola observadora)».
+
+La función `lectura` de `scripts/sesgo_vertical.py` escribe exactamente estas frases.
+
+**Lo que esta lectura vale, dicho antes.**
+
+- **Es un solo caso**, y la anatomía, las intensidades y el ruido del fantasma no son los de un
+  CBCT real. Lo único que se toma del caso A es el muestreo.
+- **No es independiente de lo ya visto.** El desfase residual del caso real se conoce desde la
+  nota del registro por cortes: un barrido diente a diente sobre el DICOM pedía bajar el escáner
+  0,25 mm con las etiquetas del `.uos` (0,62 con las votadas sin limpiar), es decir, el escáner
+  hacia la raíz, en el mismo sentido que el fantasma. «Compatible» solo diría que la medida con
+  puntos no contradice el desfase ya visto; no lo confirma ni dice su causa.
+- **El desacuerdo vertical entre observadoras y el suelo de altura pueden taparlo.** El intervalo
+  es probablemente de décimas de mm; el suelo de altura de la serie dispersa (§6: la mitad del
+  mayor hueco con los cortes vecinos) llega en los cortes de la zona de las coronas que lista §2 a
+  1,05 mm (el corte 24,94, con un hueco de 2,1 mm por debajo) y a 0,75 en el extremo superior (el
+  32,59), varias veces la anchura esperada del intervalo, y el desacuerdo vertical entre
+  observadoras puede ser del mismo orden. Por eso la regla de «no legible»; el suelo de altura no
+  entra en ella y se informa al lado.
+- **El intervalo supone un plano oclusal sin error.** El fantasma recibe su plano exacto
+  (`plano = 0`), mientras que el de R1 es el que estima el pipeline (el modo de la altura del
+  esmalte). La única variante de la batería con error del plano dado, F11, se deja fuera por
+  diseño, y ya se había visto que da 1,37 mm de componente vertical, más que el resto. Un valor de
+  R1 fuera del intervalo puede venir del plano, y «fuera» no lo distingue.
+- **Puntos frente a coronas.** El intervalo sale de la media sobre todos los vértices de corona del
+  fantasma; los puntos son puntas de cúspide y bordes incisales, como mucho ocho. Si el error no es
+  una traslación pura, la componente vertical en las puntas es otra; el script informa también,
+  descriptivo, la del fantasma en sus puntas.
+- «Fuera» no dice qué lo explica, ni «dentro» que el sesgo sea la causa.
+
+**Lo que no cambia.** Ni A1, ni la regla por punto de §7, ni las lecturas de R2 y R2b, ni la del
+sesgo vertical de §7, ni la de §10, ni la herramienta de §5, ni nada más, salvo las dos
+definiciones de arriba (el vector del TRE y el desacuerdo vertical), que §6 y §7 no fijaban del
+todo. **No se aplica ninguna corrección a R1**: la predicción no se resta de su pose ni de su TRE.
+La lectura nueva no decide si R1 cumple A1, no se usa para excluir puntos y no ajusta nada (§8). Si
+`prediccion` no se ejecuta antes de la primera entrega, si se detiene en su V0, en el muestreo o en
+la segunda guarda de entregas, o si alguna variante no registra y no hay predicción, esta lectura
+no se hace y se dice.
+
+**Predicción anotada (2026-11-28, antes de abrir ninguna entrega).** `prediccion` se ejecutó una
+vez desde `ca23e30`, con el árbol limpio y la carpeta de entregas sin ningún fichero en las dos
+comprobaciones (al empezar y justo antes de escribir). Terminó con `status: ok` a las
+2026-11-28T18:12:51Z. `data/processed/sesgo-vertical/ca23e3026f24/prediccion.json`, SHA-256
+`11ebec5b9aefe57242fb040ede3f78ccc8bf11ffc0a238b0af3824319e0510f6`: **punto +0,64 mm, intervalo
+[+0,22 ; +0,75] mm** (ancho 0,53 mm), positivo hacia la raíz. Valores exactos en el fichero:
+punto 0,6422228667453045, extremos 0,21709744019685098 y 0,7473180684158793.

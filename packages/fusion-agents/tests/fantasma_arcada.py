@@ -12,7 +12,8 @@ necesita un fichero que CI no tiene no prueba nada en CI.
   despacio (ver `_en_raiz_realista`): así son en una boca real, y así compiten con la
   corona por la banda del escáner (`docs/research/registro-anatomico.md` §7).
 - El «CBCT» es un campo de tejido duro en rejilla (`centers`, `origin`, HU), como el que
-  deja el `cbct-agent`; con `paso_z` distinto del de planta, y cortes que se pueden quitar.
+  deja el `cbct-agent`; con `paso_z` distinto del de planta, y cortes que se pueden quitar
+  o dar uno a uno (`cortes_z`, para imitar las alturas de una serie real).
   Por defecto la corona es esmalte macizo y el borde es nítido; con `esmalte="capa"` el
   esmalte es una capa que se adelgaza hasta el cuello sobre dentina, y `desenfoque_mm`
   desenfoca el volumen como la PSF de un equipo real. Con `esmalte="cascara"` la corona es
@@ -33,6 +34,8 @@ necesita un fichero que CI no tiene no prueba nada en CI.
 """
 
 from __future__ import annotations
+
+from collections.abc import Sequence
 
 import numpy as np
 
@@ -230,7 +233,7 @@ def campo_cbct(
     paso: float = 0.4, paso_z: float | None = None, quita: tuple[float, float] | None = None,
     inclinacion: np.ndarray | None = None, raices: str = "conicas",
     esmalte: str = "macizo", desenfoque_mm: float = 0.0, oclusion: str = "plana",
-    dentina: float = 1600.0,
+    dentina: float = 1600.0, cortes_z: Sequence[float] | None = None,
 ) -> tuple[dict[str, np.ndarray], np.ndarray]:
     """`(campo, hu)`. `inclinacion` rota la boca (no la rejilla) alrededor del origen.
 
@@ -249,6 +252,14 @@ def campo_cbct(
     que queda por encima de `PISO_HU` como tejido duro. Se aplica antes de quitar cortes.
     `oclusion`: `"plana"` (por defecto) o `"sobremordida"` (ver `desplazamiento_oclusion`).
     Donde las coronas se tocan el volumen las une, como en un CBCT con la boca cerrada.
+
+    `cortes_z`: las alturas exactas de los cortes, en vez de la rejilla regular de `paso_z`
+    (para imitar el muestreo de una serie real; no se combina con `quita`). Sin desenfoque,
+    los cortes son esos y `paso_z` no se usa. Con desenfoque, el volumen se desenfoca en una
+    rejilla de paso `paso_z` anclada en el primer corte pedido, que tiene que contenerlos a
+    todos, ampliada por cada lado con el radio del filtro, y después se quedan solo los
+    pedidos: el mismo orden que con `quita` (desenfocar, luego quitar). Ese camino calcula el
+    volumen corte a corte para no reservar de golpe los temporales de `_dentro`.
     """
     if raices not in ("conicas", "realistas"):
         raise ValueError(f"raices desconocidas: {raices!r} (se espera 'conicas' o 'realistas')")
@@ -259,14 +270,44 @@ def campo_cbct(
     paso_z = paso if paso_z is None else paso_z
     xs = np.arange(-32, 32, paso)
     ys = np.arange(-16, 20, paso)
+    sup, f_sup = centros_coronas("upper")
+    inf, f_inf = centros_coronas("lower", oclusion)
+    if cortes_z is not None:
+        if quita is not None:
+            raise ValueError("`cortes_z` ya dice qué cortes hay: no se combina con `quita`")
+        return _campo_por_cortes(xs, ys, cortes_z, paso, paso_z, inclinacion, sup, f_sup,
+                                 inf, f_inf, raices, esmalte, dentina, desenfoque_mm)
     zs = np.arange(-24, 24, paso_z)
     if quita is not None and desenfoque_mm <= 0:
         zs = zs[(zs < quita[0]) | (zs > quita[1])]
     gx, gy, gz = np.meshgrid(xs, ys, zs, indexing="ij")
     p = np.c_[gx.ravel(), gy.ravel(), gz.ravel()]
     q = p if inclinacion is None else p @ inclinacion  # coordenadas de la boca sin inclinar
-    sup, f_sup = centros_coronas("upper")
-    inf, f_inf = centros_coronas("lower", oclusion)
+    valor, tejido = _valor(q, sup, f_sup, inf, f_inf, raices, esmalte, dentina)
+    if desenfoque_mm > 0:
+        from scipy.ndimage import gaussian_filter
+
+        vol = gaussian_filter(valor.reshape(len(xs), len(ys), len(zs)),
+                              sigma=(desenfoque_mm / paso, desenfoque_mm / paso,
+                                     desenfoque_mm / paso_z))
+        valor = vol.ravel()
+        duro = valor >= PISO_HU
+        if quita is not None:
+            duro &= (p[:, 2] < quita[0]) | (p[:, 2] > quita[1])
+    else:
+        duro = tejido
+    hu = valor[duro]
+    centros = p[duro]
+    origen = np.array([3.0, -2.0, 1.5])
+    return {"centers": centros - origen, "origin": origen}, hu
+
+
+def _valor(
+    q: np.ndarray, sup: np.ndarray, f_sup: np.ndarray, inf: np.ndarray, f_inf: np.ndarray,
+    raices: str, esmalte: str, dentina: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    """`(valor, tejido)` de cada punto `q` de la boca sin inclinar: HU sin desenfocar, y si
+    es corona o raíz. Punto a punto, así que da lo mismo de una vez que por cortes."""
     corona = _dentro(q, sup, f_sup, True) | _dentro(q, inf, f_inf, False)
     if raices == "realistas":
         raiz = _en_raiz_realista(q, sup, f_sup, True) | _en_raiz_realista(q, inf, f_inf, False)
@@ -281,7 +322,43 @@ def campo_cbct(
         es = corona & ~nucleo
     else:
         es = corona
-    valor = np.where(es, 2200.0, np.where(corona | raiz, dentina, 0.0))
+    return np.where(es, 2200.0, np.where(corona | raiz, dentina, 0.0)), corona | raiz
+
+
+# Tolerancia con que los cortes pedidos tienen que caer en la rejilla de `paso_z` cuando
+# hay desenfoque (en pasos de la rejilla, no en mm).
+TOLERANCIA_REJILLA = 1e-6
+
+
+def _campo_por_cortes(
+    xs: np.ndarray, ys: np.ndarray, cortes_z: Sequence[float], paso: float, paso_z: float,
+    inclinacion: np.ndarray | None, sup: np.ndarray, f_sup: np.ndarray, inf: np.ndarray,
+    f_inf: np.ndarray, raices: str, esmalte: str, dentina: float, desenfoque_mm: float,
+) -> tuple[dict[str, np.ndarray], np.ndarray]:
+    """`campo_cbct` con los cortes en `cortes_z`. Ver su docstring."""
+    pedidos = np.unique(np.asarray(cortes_z, dtype=np.float64))
+    if pedidos.size == 0:
+        raise ValueError("`cortes_z` está vacío")
+    if desenfoque_mm > 0:
+        k = (pedidos - pedidos[0]) / paso_z
+        if not np.allclose(k, np.round(k), rtol=0.0, atol=TOLERANCIA_REJILLA):
+            raise ValueError("con desenfoque, `cortes_z` tiene que caer en una rejilla de "
+                             "paso `paso_z`")
+        # El radio de `gaussian_filter` con `truncate=4`: así ningún corte pedido ve el borde.
+        r = int(4.0 * desenfoque_mm / paso_z + 0.5)
+        ks = np.arange(-r, int(np.round(k[-1])) + r + 1)
+        zs = pedidos[0] + paso_z * ks
+        zs[np.round(k).astype(int) + r] = pedidos          # los pedidos, exactos
+    else:
+        zs = pedidos
+    gx, gy = np.meshgrid(xs, ys, indexing="ij")
+    planta = np.c_[gx.ravel(), gy.ravel()]
+    valor = np.empty((len(planta), len(zs)))
+    tejido = np.empty((len(planta), len(zs)), dtype=bool)
+    for j, z in enumerate(zs):
+        p = np.c_[planta, np.full(len(planta), z)]
+        q = p if inclinacion is None else p @ inclinacion
+        valor[:, j], tejido[:, j] = _valor(q, sup, f_sup, inf, f_inf, raices, esmalte, dentina)
     if desenfoque_mm > 0:
         from scipy.ndimage import gaussian_filter
 
@@ -289,15 +366,14 @@ def campo_cbct(
                               sigma=(desenfoque_mm / paso, desenfoque_mm / paso,
                                      desenfoque_mm / paso_z))
         valor = vol.ravel()
-        duro = valor >= PISO_HU
-        if quita is not None:
-            duro &= (p[:, 2] < quita[0]) | (p[:, 2] > quita[1])
+        duro = (valor >= PISO_HU) & np.tile(np.isin(zs, pedidos), len(planta))
     else:
-        duro = corona | raiz
-    hu = valor[duro]
-    centros = p[duro]
+        valor = valor.ravel()
+        duro = tejido.ravel()
+    ix, iy, iz = np.unravel_index(np.flatnonzero(duro), (len(xs), len(ys), len(zs)))
+    centros = np.c_[xs[ix], ys[iy], zs[iz]]
     origen = np.array([3.0, -2.0, 1.5])
-    return {"centers": centros - origen, "origin": origen}, hu
+    return {"centers": centros - origen, "origin": origen}, valor[duro]
 
 
 def _elipsoide(
