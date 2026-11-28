@@ -1118,3 +1118,47 @@ def test_el_registro_anatomico_pasa_por_fusion_agents_anatomico(
     assert any("no un TRE" in m for m in fusionado.hitl_reasons)
     # Ni el registro por cortes ni el de siempre se intentaron.
     assert not any("por cortes" in m for m in fusionado.hitl_reasons)
+
+
+# --- la semilla del camino clásico (`fusion_agents.semilla`) ---------------- #
+def test_el_camino_clasico_declara_su_semilla_sin_cambiar_la_pose(
+    pipeline: IngestionPipeline, case_dir: Path
+) -> None:
+    """La pose es la misma con la medida y sin ella; solo cambia lo que llega al gate."""
+    result = pipeline.run(CaseInput.from_case_dir(case_dir, patient_id="PAC-001"))
+    malla = case_dir / "arcada.obj"
+    con = pipeline.fuse(result, malla=malla)
+    sin = pipeline.fuse(result, malla=malla, mide_semilla=False)
+
+    t_con, t_sin = con.snapshot.provenance.transform, sin.snapshot.provenance.transform
+    assert t_con is not None and t_sin is not None
+    assert t_con.rotation == t_sin.rotation and t_con.translation == t_sin.translation
+    assert con.snapshot.provenance.confidence == sin.snapshot.provenance.confidence
+
+    d = con.registration_report["seed_spread_mm"]
+    assert d["seeds"] == [1, 2, 3, 4, 5, 6, 7, 8] and d["population"] == "all"
+    assert "seed_spread_mm" not in sin.registration_report
+    assert {k: v for k, v in con.registration_report.items() if k != "seed_spread_mm"} == \
+        sin.registration_report
+    lineas = [m for m in con.hitl_reasons if "semilla del submuestreo" in m]
+    assert len(lineas) == 1 and lineas[0].endswith("Es precisión: no acota el error")
+    assert f"{d['median']} mm de mediana" in lineas[0]
+    assert ("no está fijada por los datos" in " ".join(con.hitl_reasons)) == (d["flips"] > 0)
+    assert not any("semilla del submuestreo" in m for m in sin.hitl_reasons)
+
+
+def test_las_vueltas_de_la_semilla_llegan_al_gate() -> None:
+    """Con alguna semilla a más de 5 mm, una segunda línea lo dice."""
+    informe = {"arcada": "maxilar", "seed_spread_mm": {
+        "seeds": list(range(1, 9)), "population": "crown", "median": 1.2, "max": 31.4,
+        "vertical": 4.1, "flips": 2, "flip_median_mm": 5.0, "not_converged": 0}}
+    motivos = IngestionPipeline._motivos_de_preparacion(informe)
+    assert motivos == [
+        "la pose cambia con la semilla del submuestreo (8 semillas): las coronas se mueven "
+        "1.2 mm de mediana y 31.4 de máximo, 4.1 mm en altura. Es precisión: no acota el "
+        "error",
+        "2 de 8 semillas dan una pose a más de 5 mm de la elegida: la pose no está fijada "
+        "por los datos",
+    ]
+    sin_medir = {"arcada": "maxilar", "sin_dispersion_semilla": "no se pudo medir (x)"}
+    assert IngestionPipeline._motivos_de_preparacion(sin_medir) == ["no se pudo medir (x)"]
