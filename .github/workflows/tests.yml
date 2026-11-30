@@ -33,20 +33,19 @@ jobs:
   # proceso la referencia de `test_anatomico.py`. Lo que sí añade CPU son más runners, y
   # en un repositorio público son gratis.
   #
-  # El reparto lo hace pytest-split (`least_duration`) con las duraciones de
-  # `.test_durations`. Un test que no esté ahí cuenta con la duración media: un fichero
-  # viejo no rompe nada, solo equilibra peor. Tienen que salir del CI y no de un
-  # portátil: con duraciones de una máquina de 16 núcleos, 4 trozos quedaron en 5,5 y
-  # 10,5 min. Cada run publica el artifact `test-durations`, medido en los propios
-  # runners; para reequilibrar se descarga y sustituye a `.test_durations`.
+  # El reparto lo hace `--trozo I/N`, definido en el `conftest.py` de la raíz, con las
+  # duraciones de `.test_durations`. Primero se usó pytest-split, y se quedó en 11 min:
+  # reparte TESTS, y aquí lo caro es a veces un fixture de módulo que varios comparten.
+  # La referencia de `test_anatomico.py` (~170 s en un runner) se calculaba en cada trozo
+  # con un consumidor, y el reparto juntó dos registros completos en un trozo de 10 min
+  # 20 s mientras otros acababan en 4 min 50 s. Ahora un módulo declara esos fixtures en
+  # `CI_MISMO_TROZO` y sus consumidores viajan juntos.
   #
-  # El suelo lo pone la referencia de `test_anatomico.py` (~170 s en un runner): es un
-  # fixture de módulo, y cada trozo con un test que la use la vuelve a calcular, cosa
-  # que pytest-split no ve. Medido en el CI (2026-11-30): 4 trozos, 11 min 16 s de run;
-  # 5 trozos, 11 min 04 s, porque el reparto juntó dos registros completos que usan la
-  # referencia (`otro_proceso…` y `mover…[90z]`) en un trozo de 10 min 20 s mientras
-  # otros dos acababan en 4 min 50 s. Bajar de ahí pide compartir esa referencia entre
-  # tests, no más trozos.
+  # Las duraciones tienen que salir del CI y no de un portátil: con las de una máquina de
+  # 16 núcleos los trozos quedaron en 5,5 y 10,5 min. Cada run publica el artifact
+  # `test-durations`, medido en los propios runners; para reequilibrar se descarga y
+  # sustituye a `.test_durations`. Un test que no esté ahí cuenta con la mediana: un
+  # fichero viejo no rompe nada, solo equilibra peor.
   pytest:
     name: pytest (${{ matrix.group }}/5)
     runs-on: ubuntu-latest
@@ -90,8 +89,7 @@ jobs:
         env:
           COVERAGE_FILE: .coverage.${{ matrix.group }}
         run: >
-          uv run pytest --splits 5 --group ${{ matrix.group }}
-          --splitting-algorithm least_duration
+          uv run pytest --trozo ${{ matrix.group }}/5
           --cov --cov-report= --cov-fail-under=0
           --junitxml=junit-${{ matrix.group }}.xml
 
@@ -147,7 +145,7 @@ jobs:
           uv run coverage xml
           uv run coverage report
 
-      # Las duraciones de ESTE run, en el formato de pytest-split, a partir de los JUnit
+      # Las duraciones de ESTE run, `{nodeid: segundos}` como las lee `--trozo`, de los JUnit
       # de los cinco trozos. El tiempo de cada caso incluye su setup, así que un fixture
       # de módulo caro pesa en el primer test que lo usa, que es donde se paga.
       - name: Test durations from this run
