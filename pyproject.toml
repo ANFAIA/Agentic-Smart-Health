@@ -43,6 +43,7 @@ dev = [
     "mypy==2.3.0",
     "pytest>=8.0",
     "pytest-cov>=6.0",
+    "pytest-xdist>=3.8",
     "vtk>=9.6.2",
     "numpy>=2.5.1",
     "jupyter>=1.1.1",

@@ -55,8 +55,30 @@ jobs:
       # `--cov` sin argumentos toma `source`, `omit` y `fail_under` de
       # pyproject.toml. Si la cobertura cae por debajo del umbral, pytest sale con
       # codigo distinto de cero y el job falla: es una puerta, no un informe.
+      #
+      # ⚠️ Repartida en 4 procesos con pytest-xdist: el runner de un repo público tiene 4
+      # núcleos y la suite en serie tardaba ~21 min. Medido en local con la misma
+      # configuración (2026-11-30): 12 min 18 s en serie sin cobertura → 6 min 57 s, con
+      # los mismos 1711 tests y la misma cobertura. Tres decisiones medidas, no gustos:
+      #
+      #   * `worksteal` y no `loadfile`: `test_anatomico.py` es el 68 % del tiempo y por
+      #     fichero acabaría entero en un solo worker. `load` reparte peor: 9 min 01 s.
+      #   * Un hilo de BLAS/OpenMP por proceso, en el ENTORNO y no con threadpoolctl
+      #     dentro de Python: cuatro workers con todos los hilos cada uno se pisan, y
+      #     `test_otro_proceso_con_otras_semillas_da_los_mismos_bytes` compara bytes con
+      #     un subproceso que hereda el entorno; un límite solo en el proceso padre haría
+      #     que los dos lados calcularan con distinto número de hilos.
+      #   * `-n 4` fijo y no `auto`: cada fantasma de 0,4 mm tiene ~1,5–2 GB de pico y el
+      #     runner tiene 16 GB.
+      #
+      # En local se usa igual: `uv run pytest -n 4 --dist worksteal`. Sin `-n` sigue
+      # siendo la suite en serie de siempre.
       - name: Run tests with coverage
-        run: uv run pytest --cov --cov-report=term --cov-report=xml
+        env:
+          OMP_NUM_THREADS: "1"
+          OPENBLAS_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+        run: uv run pytest -n 4 --dist worksteal --cov --cov-report=term --cov-report=xml
 
       # El resumen queda en la pestaña del run, sin tener que abrir los logs.
       - name: Coverage summary
