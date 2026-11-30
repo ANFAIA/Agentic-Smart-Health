@@ -68,10 +68,10 @@ def test_el_esquema_avisa_de_que_la_escala_ya_no_es_una_medida(almacen):
     """
     columnas = {c.nombre: c.significado for c in esquema(0.0470)}
 
-    assert "AJUSTADO" in columnas["scale_0"]
+    assert "FITTED" in columnas["scale_0"]
     assert "0.047" in columnas["scale_0"]
-    assert "NO medido" in columnas["scale_0"]
-    assert "NO es HU" in columnas["scale_0"]
+    assert "NOT measured" in columnas["scale_0"]
+    assert "NOT HU" in columnas["scale_0"]
 
 
 def test_lo_que_hace_reversible_el_campo_viaja_al_derivado(almacen):

@@ -43,6 +43,10 @@ from ingestion_agents import ArtifactStore, synthetic
 from ingestion_agents.mesh_agent import parse_obj, parse_stl
 from ingestion_agents.ontology import all_fdi_codes
 
+# Fixtures de módulo que se calculan una vez y comparten varios tests: en el CI sus
+# consumidores van al mismo trozo para no recalcularlos en cada uno (`conftest.py` raíz).
+CI_MISMO_TROZO = ("pipeline_del_recorrido", "con_modelo")
+
 
 @pytest.fixture(scope="session")
 def case_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
@@ -99,8 +103,25 @@ def _nubes_del_twin(pipeline: IngestionPipeline, resultado) -> tuple[np.ndarray,
     return malla[:: max(1, len(malla) // 4000)], centros[::paso]
 
 
-@pytest.fixture
-def con_modelo(pipeline: IngestionPipeline, case_dir: Path, tmp_path: Path):
+@pytest.fixture(scope="module")
+def pipeline_del_recorrido(tmp_path_factory: pytest.TempPathFactory) -> IngestionPipeline:
+    """El `pipeline` sobre cuyo almacén corre `recorrido`, uno por módulo.
+
+    Se comparte porque el recorrido entero —ingesta, fusión, segmentación y los siete
+    canales de export— es la misma cuenta con las mismas entradas en cada test que lo pide.
+    Es seguro porque nadie escribe en este almacén después del recorrido: los exportadores
+    solo hacen `load`, y `ArtifactStore.load` devuelve arrays nuevos en cada llamada. Los
+    tests que leen artefactos del recorrido tienen que pedir ESTE pipeline y no `pipeline`,
+    que trae un almacén vacío.
+    """
+    raiz = tmp_path_factory.mktemp("e2e-recorrido")
+    return IngestionPipeline(
+        ArtifactStore(raiz / "artifacts"), quarantine_dir=raiz / "quarantine"
+    )
+
+
+@pytest.fixture(scope="module")
+def con_modelo(pipeline_del_recorrido: IngestionPipeline, case_dir: Path):
     """El pipeline entero, con el modelo de segmentación puesto, y el caso ya ingerido.
 
     Hacen falta dos objetos `IngestionPipeline` porque el doble de test necesita saber qué
@@ -108,19 +129,28 @@ def con_modelo(pipeline: IngestionPipeline, case_dir: Path, tmp_path: Path):
     así que es un único recorrido: el segundo continúa el snapshot del primero, no lo
     reingiere. Con el modelo de verdad la vuelta no haría falta —encuentra lo que hay sin
     que se lo digan—, y es la única costura que este doble introduce.
+
+    Una vez por módulo: nadie muta lo que devuelve (`fuse` y `exportar` construyen
+    resultados nuevos) y las entradas son las mismas en cada test.
     """
+    pipeline = pipeline_del_recorrido
     ingerido = pipeline.run(CaseInput.from_case_dir(case_dir))
     fdis = sorted({o.region_id for o in ingerido.snapshot.regional})
     completo = IngestionPipeline(
         pipeline.store,
-        quarantine_dir=tmp_path / "quarantine",
+        quarantine_dir=pipeline.quarantine_dir,
         segmenter=_segmentador(fdis),
     )
     return completo, ingerido, fdis
 
 
-@pytest.fixture
-def recorrido(con_modelo, pipeline: IngestionPipeline, case_dir: Path, tmp_path: Path):
+@pytest.fixture(scope="module")
+def recorrido(
+    con_modelo,
+    pipeline_del_recorrido: IngestionPipeline,
+    case_dir: Path,
+    tmp_path_factory: pytest.TempPathFactory,
+):
     """El caso completo: **ingesta → fusión → segmentación → export**.
 
     Es el recorrido de la issue, con las cuatro fases encadenadas por sus datos y no por
@@ -128,10 +158,16 @@ def recorrido(con_modelo, pipeline: IngestionPipeline, case_dir: Path, tmp_path:
     ingesta, la segmentación necesita ese mismo campo, y el export necesita las dos.
 
     Devuelve `(resultado, directorio de salida)`.
+
+    Una vez por módulo, y la salida es de sólo lectura para los tests: el escritor de UOS
+    es append-only sobre su destino, así que volver a exportar aquí dejaría un contenedor
+    sucesor que leería el test siguiente. Quien necesite escribir lo hace en su `tmp_path`.
     """
     completo, ingerido, _ = con_modelo
-    salida = tmp_path / "export"
-    fusionado = completo.fuse(ingerido, registration=_nubes_del_twin(pipeline, ingerido))
+    salida = tmp_path_factory.mktemp("e2e-salida") / "export"
+    fusionado = completo.fuse(
+        ingerido, registration=_nubes_del_twin(pipeline_del_recorrido, ingerido)
+    )
     # ⚠️ La malla se pasa por RUTA y no sale del snapshot: UOS referencia el fichero
     # ORIGINAL byte-idéntico, y el artefacto del `mesh-agent` guarda arrays parseados, no
     # los bytes que entraron. Sólo el llamante sabe dónde está el original.
@@ -238,7 +274,9 @@ def test_la_geometria_que_sale_es_la_que_entro(recorrido, case_dir: Path) -> Non
     assert np.abs(regenerado.mean(0) - original.mean(0)).max() < 1e-3
 
 
-def test_el_campo_exportado_vuelve_a_coordenadas_del_cbct(recorrido, pipeline) -> None:
+def test_el_campo_exportado_vuelve_a_coordenadas_del_cbct(
+    recorrido, pipeline_del_recorrido
+) -> None:
     """El `origin` del artefacto tiene que sobrevivir al recorrido entero.
 
     Es lo que faltaba: el `cbct-agent` centraba el campo y **tiraba** el desplazamiento, así
@@ -246,7 +284,7 @@ def test_el_campo_exportado_vuelve_a_coordenadas_del_cbct(recorrido, pipeline) -
     sobre el recorrido, no sobre el agente aislado.
     """
     resultado, _ = recorrido
-    arrays = pipeline.store.load(resultado.snapshot.gaussian_field_ref)
+    arrays = pipeline_del_recorrido.store.load(resultado.snapshot.gaussian_field_ref)
     assert "origin" in arrays and "hu_range" in arrays
 
     leido = lee_ply(resultado.export("field-export-agent").path)
@@ -256,7 +294,9 @@ def test_el_campo_exportado_vuelve_a_coordenadas_del_cbct(recorrido, pipeline) -
     assert np.abs(mundo.mean(0) - arrays["origin"]).max() < 1e-3
 
 
-def test_las_etiquetas_de_diente_llegan_hasta_el_fichero(recorrido, con_modelo, pipeline) -> None:
+def test_las_etiquetas_de_diente_llegan_hasta_el_fichero(
+    recorrido, con_modelo, pipeline_del_recorrido
+) -> None:
     """La segmentación no es una etapa suelta: lo que infiere tiene que **salir**.
 
     Es el mismo fallo que el centroide tirado, en otra magnitud. Cada etapa por su cuenta
@@ -274,7 +314,7 @@ def test_las_etiquetas_de_diente_llegan_hasta_el_fichero(recorrido, con_modelo, 
 
     # 2. El campo del twin quedó etiquetado. Es el artefacto **nuevo** que emitió la
     #    segmentación, no el que sembró la ingesta: el almacén es el mismo.
-    campo = pipeline.store.load(resultado.snapshot.gaussian_field_ref)
+    campo = pipeline_del_recorrido.store.load(resultado.snapshot.gaussian_field_ref)
     assert "region_id" in campo
 
     # 3. Y esas etiquetas están en el PLY, no solo en el almacén.
@@ -358,11 +398,13 @@ def test_un_twin_parcial_llega_marcado_hasta_los_ficheros(
     assert b"PARCIAL" in fuera.export("export-agent").path.read_bytes()[:80]
 
 
-def test_exportar_no_muta_el_resultado_de_entrada(recorrido, pipeline, tmp_path: Path) -> None:
+def test_exportar_no_muta_el_resultado_de_entrada(
+    recorrido, pipeline_del_recorrido, tmp_path: Path
+) -> None:
     """Mismo contrato que `fuse`: devuelve uno nuevo."""
     resultado, _ = recorrido
     antes = len(resultado.exports)
-    otro = pipeline.exportar(resultado, tmp_path / "otra-salida")
+    otro = pipeline_del_recorrido.exportar(resultado, tmp_path / "otra-salida")
     assert len(resultado.exports) == antes
     assert len(otro.exports) == antes + 7
 
@@ -605,7 +647,7 @@ def test_el_campo_declara_su_UMBRAL_y_no_finge_unidades_Hounsfield(recorrido) ->
         assert " HU)" not in crudo, f"{n}: publica un error en unidades Hounsfield"
 
 
-def test_la_matriz_del_nodo_GS_es_la_REGISTRACION_traspuesta(recorrido) -> None:
+def test_la_matriz_del_nodo_GS_es_la_REGISTRACION_traspuesta(recorrido, tmp_path: Path) -> None:
     """T-3 punto 12: glTF guarda las matrices por COLUMNAS y el manifiesto por FILAS.
 
     ⚠️ **Confundirlas no revienta nada.** Coloca la nube girada y espejada, con muy buen
@@ -632,7 +674,9 @@ def test_la_matriz_del_nodo_GS_es_la_REGISTRACION_traspuesta(recorrido) -> None:
     with zipfile.ZipFile(uos) as z:
         entradas = [(i, z.read(i.filename)) for i in z.infolist()]
 
-    girada = salida / "girada.uos"
+    # En el `tmp_path` del test y no en `salida`, que es compartida: los demás buscan
+    # el contenedor con `salida.glob("*.uos")` y podrían dar con éste.
+    girada = tmp_path / "girada.uos"
     tocados = 0
     with zipfile.ZipFile(girada, "w", zipfile.ZIP_STORED) as z:
         for info, crudo in entradas:

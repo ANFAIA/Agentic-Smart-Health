@@ -21,6 +21,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+# Fixtures de módulo que se calculan una vez y comparten varios tests: en el CI sus
+# consumidores van al mismo trozo para no recalcularlos en cada uno (`conftest.py` raíz).
+CI_MISMO_TROZO = ("pipeline_pequeno", "con_pequeno", "sin_pequeno")
+
 RAIZ = Path(__file__).resolve().parents[1]
 
 
@@ -265,23 +269,60 @@ def pequeno():
         return ia.construye(CONFIG_TEST)
 
 
-def test_prepara_es_la_del_pipeline_bit_a_bit(pequeno) -> None:
+def _solo_lectura(preparado: tuple) -> tuple:
+    """Congela origen y destino de una preparación compartida: son copias que no comparten
+    memoria con el fantasma, y una escritura en el sitio fallaría en vez de contaminar."""
+    for a in preparado[:2]:
+        a.flags.writeable = False
+    return preparado
+
+
+@pytest.fixture(scope="module")
+def pipeline_pequeno(pequeno) -> tuple:
+    """`rn.prepara_a` sobre el fantasma pequeño y su pose, una vez por módulo.
+
+    Lo calculaban igual dos tests (tres ejecuciones con el parámetro de R1); las entradas son
+    deterministas y los consumidores solo leen: comparan bytes, piden poses con llamadas
+    nuevas al registrador inmutable o meten la pose en `rn.Datos`."""
+    b = _solo_lectura(rn.prepara_a(pequeno.campo, pequeno.hu, pequeno.V, pequeno.etq))
+    T = rn.pose_de(b[2](b[0], b[1]))
+    T.flags.writeable = False
+    return b, T
+
+
+@pytest.fixture(scope="module")
+def con_pequeno(pequeno) -> tuple:
+    """`ia.prepara` con la medida de arranque, una vez por módulo. Sigue siendo una llamada
+    distinta de `rn.prepara_a` y de la de la medida apagada, así que las comparaciones bit a
+    bit siguen enfrentando cálculos independientes."""
     f = pequeno
-    b = rn.prepara_a(f.campo, f.hu, f.V, f.etq)
-    a = ia.prepara(f.campo, f.hu, f.V, f.etq, mide_arranque=True)
+    return _solo_lectura(ia.prepara(f.campo, f.hu, f.V, f.etq, mide_arranque=True))
+
+
+@pytest.fixture(scope="module")
+def sin_pequeno(pequeno) -> tuple:
+    """`ia.prepara` sin la medida de arranque, una vez por módulo (tres tests la pedían
+    igual). El test que cambia el registrador lo hace con `replace`, que crea otro."""
+    f = pequeno
+    return _solo_lectura(ia.prepara(f.campo, f.hu, f.V, f.etq, mide_arranque=False))
+
+
+def test_prepara_es_la_del_pipeline_bit_a_bit(pipeline_pequeno, con_pequeno,
+                                              sin_pequeno) -> None:
+    b = pipeline_pequeno[0]
+    a = con_pequeno
     assert a[0].tobytes() == b[0].tobytes() and a[1].tobytes() == b[1].tobytes()
     assert a[3] == b[3] and a[3]["sparse"] and "start_spread_mm" in a[3]
     assert np.array_equal(rn.pose_de(a[2](a[0], a[1])), rn.pose_de(b[2](b[0], b[1])))
     # Apagada (P1 y el denominador de P3): lo mismo que el pipeline salvo `start_spread_mm`.
-    off = ia.prepara(f.campo, f.hu, f.V, f.etq, mide_arranque=False)
+    off = sin_pequeno
     assert ia.misma_pose(off, b)["pass"]
     assert off[3] == {k: v for k, v in b[3].items() if k != "start_spread_mm"}
 
 
-def test_la_pose_es_la_misma_con_y_sin_arranques(pequeno) -> None:
-    f = pequeno
-    con = ia.prepara(f.campo, f.hu, f.V, f.etq, mide_arranque=True)
-    sin = ia.prepara(f.campo, f.hu, f.V, f.etq, mide_arranque=False)
+def test_la_pose_es_la_misma_con_y_sin_arranques(con_pequeno, sin_pequeno) -> None:
+    con = con_pequeno
+    sin = sin_pequeno
     p1 = ia.misma_pose(con, sin)
     assert p1["pass"] and p1["max_mm"] == 0.0 and all(p1["identical"].values())
     assert "start_spread_mm" not in sin[3]
@@ -289,11 +330,10 @@ def test_la_pose_es_la_misma_con_y_sin_arranques(pequeno) -> None:
             "registrar.extra"} <= set(p1["identical"])
 
 
-def test_p1_ve_cualquier_campo_del_registrador(pequeno) -> None:
+def test_p1_ve_cualquier_campo_del_registrador(sin_pequeno) -> None:
     from dataclasses import replace
 
-    f = pequeno
-    con = ia.prepara(f.campo, f.hu, f.V, f.etq, mide_arranque=False)
+    con = sin_pequeno
     otro = (con[0], con[1], replace(con[2], extra={"x": 1}), con[3])
     p1 = ia.misma_pose(con, otro)
     assert not p1["pass"] and not p1["identical"]["registrar.extra"]
@@ -479,10 +519,9 @@ def test_un_fallo_queda_en_el_run_record(disciplina, monkeypatch) -> None:
 
 @pytest.mark.parametrize("reproduce", [True, False])
 def test_r1_de_punta_a_punta_sobre_el_fantasma(disciplina, tmp_path, monkeypatch, pequeno,
-                                               reproduce: bool) -> None:
+                                               pipeline_pequeno, reproduce: bool) -> None:
     f = pequeno
-    corona, destino, reg, _ = rn.prepara_a(f.campo, f.hu, f.V, f.etq)
-    T = rn.pose_de(reg(corona, destino))
+    T = pipeline_pequeno[1]
     if not reproduce:
         T = rn._4x4(np.eye(3), np.array([0.0, 0.0, 0.05])) @ T
     datos = rn.Datos(campo=f.campo, hu=f.hu, V=f.V, etq=f.etq, T_ref=T,

@@ -44,6 +44,11 @@ ROT_FICHERO = rotacion([0.3, 1.0, 0.2], 97.0)
 TRAS_FICHERO = np.array([40.0, -12.0, 80.0])
 PASO = 0.4
 
+# La referencia cuesta ~170 s en un runner del CI y es un fixture de módulo: un trozo del CI
+# que tenga cualquiera de sus consumidores la calcula entera. Que viajen juntos (ver el
+# `conftest.py` de la raíz) hace que se pague una vez y no una por trozo.
+CI_MISMO_TROZO = ("referencia",)
+
 
 # --------------------------------------------------------------------------- #
 # Sin azar
@@ -161,6 +166,61 @@ def referencia(fichero, cbct) -> dict:
     }
 
 
+@pytest.fixture(scope="module")
+def pose_referencia(fichero, cbct) -> dict:
+    """La pose de la referencia sin la incertidumbre, para los tests que solo comparan pose.
+
+    La pose no depende de la incertidumbre: se calcula antes, y
+    `test_otro_proceso_con_otras_semillas_da_los_mismos_bytes` comprueba bit a bit que un
+    registro sin ella da la misma pose que `referencia` con ella (ese test sigue usando
+    `referencia`). Así nada deja de comprobarse, cuesta la mitad, y los tests que solo la
+    comparan no arrastran la referencia cara a su trozo del CI. Compartirla es seguro: `R`
+    y `t` salen de solo lectura y los consumidores solo los multiplican.
+    """
+    V, F, etq = fichero
+    origen, destino, registrador, _, _ = registra(V, F, etq, *cbct)
+    R, t, _ = pose(registrador, origen, destino)
+    R, t = np.array(R), np.array(t)
+    R.flags.writeable = False
+    t.flags.writeable = False
+    return {"R": R, "t": t}
+
+
+def _losa(**kwargs: Any) -> tuple:
+    """`(campo, hu, centros, base, plano, P, N2)` del fantasma con `campo_cbct(paso=PASO,
+    **kwargs)`: el campo, su marco y el contorno a `UMBRAL_CONTORNO` de la arcada superior.
+
+    Todo de solo lectura: lo comparten varios tests, y una escritura en su sitio fallaría
+    en vez de contaminar a los demás.
+    """
+    campo, hu = campo_cbct(paso=PASO, **kwargs)
+    centros = campo["centers"] + campo["origin"]
+    base, plano, _ = marco_cbct(centros, hu)
+    P, N2 = anatomico.contornos_losa(centros, hu, anatomico.UMBRAL_CONTORNO, plano, "upper")
+    for a in (*campo.values(), hu, centros, base, plano.punto, plano.normal, P, N2):
+        a.flags.writeable = False
+    return campo, hu, centros, base, plano, P, N2
+
+
+@pytest.fixture(scope="module")
+def losa_realistas() -> tuple:
+    """El fantasma con raíces realistas, su marco y su contorno, que seis tests construían
+    igual. Es determinista (sin azar) y no lee ninguna de las constantes que esos tests
+    parchean (`CORONA_CORTA_MM`, `GROSOR_ENCIA_MM`, `FILTRA_*`, ni `LOSA_CBCT_MM`, que se
+    parchea después de tomar el contorno); los arrays son de solo lectura."""
+    return _losa(raices="realistas")
+
+
+@pytest.fixture(scope="module")
+def losa_dispersa_capa() -> tuple:
+    """La serie dispersa con capa de esmalte y desenfoque de 0,18 mm, su marco y su
+    contorno, que tres tests construían igual. Determinista; `FILTRA_INCLINACION` y
+    `GROSOR_ENCIA_MM`, que esos tests parchean, solo los leen el escáner y su encía, no el
+    CBCT; los arrays son de solo lectura."""
+    return _losa(paso_z=0.45, quita=(2.2, 3.9), raices="realistas", esmalte="capa",
+                 desenfoque_mm=0.18)
+
+
 def _en_cbct(V: np.ndarray, R: np.ndarray, t: np.ndarray) -> np.ndarray:
     return V @ R.T + t
 
@@ -210,7 +270,9 @@ def test_recupera_la_pose_en_una_serie_dispersa(fichero, mundo) -> None:
     assert float(np.median(np.linalg.norm(error[:, :2], axis=1))) < 0.15
 
 
-def test_raices_tan_anchas_como_el_cuello_no_arrastran_la_banda(fichero, mundo) -> None:
+def test_raices_tan_anchas_como_el_cuello_no_arrastran_la_banda(
+    fichero, mundo, losa_realistas
+) -> None:
     """Fija lo que HOY hace el registro con raíces realistas (`raices="realistas"`).
 
     En el caso A (`docs/research/registro-anatomico.md` §7) el ajuste se desliza hacia las
@@ -225,7 +287,7 @@ def test_raices_tan_anchas_como_el_cuello_no_arrastran_la_banda(fichero, mundo) 
     (`test_solo_cuenta_el_contorno_de_corona_y_la_losa_deja_de_importar`); este test sigue
     fijando que, con eso, la pose en el fantasma no empeora.
     """
-    campo, hu = campo_cbct(paso=PASO, raices="realistas")
+    campo, hu, *_ = losa_realistas
     V, F, etq = fichero
     origen, destino, registrador, _, _ = registra(V, F, etq, campo, hu)
     R, t, r = pose(registrador, origen, destino)
@@ -243,7 +305,9 @@ def test_raices_tan_anchas_como_el_cuello_no_arrastran_la_banda(fichero, mundo) 
     assert puntuacion["C"] >= anatomico.COBERTURA_MIN
 
 
-def test_solo_cuenta_el_contorno_de_corona_y_la_losa_deja_de_importar(monkeypatch) -> None:
+def test_solo_cuenta_el_contorno_de_corona_y_la_losa_deja_de_importar(
+    monkeypatch, losa_realistas
+) -> None:
     """La corona es esmalte y la raíz dentina: el contorno que se ajusta es solo el de corona.
 
     Con raíces realistas y una losa que llega a todo lo alto de la raíz —como la de dos
@@ -252,10 +316,7 @@ def test_solo_cuenta_el_contorno_de_corona_y_la_losa_deja_de_importar(monkeypatc
     que con la losa normal: ni la altura de la losa ni una raíz del ancho del cuello pueden
     ya tirar de la banda.
     """
-    campo, hu = campo_cbct(paso=PASO, raices="realistas")
-    centros = campo["centers"] + campo["origin"]
-    _, plano, _ = marco_cbct(centros, hu)
-    normal = anatomico.contornos_losa(centros, hu, anatomico.UMBRAL_CONTORNO, plano, "upper")[0]
+    _, hu, centros, _, plano, normal, _ = losa_realistas
     monkeypatch.setattr(anatomico, "LOSA_CBCT_MM", (-4.0, 25.6))
     alta = anatomico.contornos_losa(centros, hu, anatomico.UMBRAL_CONTORNO, plano, "upper")[0]
     sin_mascara = anatomico.contornos_losa(
@@ -397,7 +458,7 @@ def test_otro_proceso_con_otras_semillas_da_los_mismos_bytes(referencia) -> None
     ids=["180x+permutado", "90z"],
 )
 def test_mover_o_reordenar_el_fichero_no_mueve_las_coronas(
-    referencia, fichero, cbct, eje, grados, traslacion, permuta
+    pose_referencia, fichero, cbct, eje, grados, traslacion, permuta
 ) -> None:
     """P0-movimiento y P0-orden: las coronas en mm del DICOM no dependen del fichero.
 
@@ -421,14 +482,14 @@ def test_mover_o_reordenar_el_fichero_no_mueve_las_coronas(
     assert r.veto is None
 
     corona = etq > 0
-    ref = _en_cbct(V[corona], referencia["R"], referencia["t"])
+    ref = _en_cbct(V[corona], pose_referencia["R"], pose_referencia["t"])
     ahora = np.empty_like(V)
     ahora[orden] = _en_cbct(W, R, t)  # de vuelta al orden original
     d = np.linalg.norm(ahora[corona] - ref, axis=1)
     assert float(d.max()) < 1e-6
 
 
-def test_subdividir_la_malla_no_mueve_las_coronas(referencia, fichero, cbct) -> None:
+def test_subdividir_la_malla_no_mueve_las_coronas(pose_referencia, fichero, cbct) -> None:
     """P0-teselado: el mismo escaneo con cuatro veces más triángulos.
 
     Un solo arranque (el anatómico) para no pagar 90 sobre una malla cuatro veces mayor:
@@ -443,7 +504,8 @@ def test_subdividir_la_malla_no_mueve_las_coronas(referencia, fichero, cbct) -> 
     assert r.veto is None
     corona = etq > 0
     d = np.linalg.norm(
-        _en_cbct(V[corona], R, t) - _en_cbct(V[corona], referencia["R"], referencia["t"]),
+        _en_cbct(V[corona], R, t)
+        - _en_cbct(V[corona], pose_referencia["R"], pose_referencia["t"]),
         axis=1,
     )
     assert float(np.median(d)) <= 0.05
@@ -704,7 +766,9 @@ def test_la_encia_al_cuello_solo_entra_en_la_banda_con_coronas_cortas() -> None:
     assert encia_en_banda.sum() > 0.1 * corta_con.sum()
 
 
-def test_el_desborde_de_etiquetas_sobre_la_encia_no_baja_la_cobertura_en_la_verdad() -> None:
+def test_el_desborde_de_etiquetas_sobre_la_encia_no_baja_la_cobertura_en_la_verdad(
+    losa_realistas,
+) -> None:
     """Hipótesis descartada: el desborde de etiquetas no explica la C ≈ 0,43 del caso A.
 
     Con coronas clínicas de 6,5 mm y las etiquetas FDI 3 mm sobre la encía, un 15 % de la
@@ -715,12 +779,9 @@ def test_el_desborde_de_etiquetas_sobre_la_encia_no_baja_la_cobertura_en_la_verd
     """
     Vw, F, etq = escaneo_superior(encia="cuello", corona="corta", desborde_mm=3.0)
     V = mueve(Vw, ROT_FICHERO, TRAS_FICHERO)
-    campo, hu = campo_cbct(paso=PASO, raices="realistas")
-    centros = campo["centers"] + campo["origin"]
     ejes, _ = anatomical_frame(V, etq)
     escaner = anatomico.Escaner.construye(V, F, etq, ejes)
-    base, plano, _ = marco_cbct(centros, hu)
-    P, N2 = anatomico.contornos_losa(centros, hu, anatomico.UMBRAL_CONTORNO, plano, "upper")
+    _, _, _, base, plano, P, N2 = losa_realistas
     reg = RegistroAnatomico(escaner=escaner, base_cbct=base, plano=plano,
                             contornos={anatomico.UMBRAL_CONTORNO: (P, N2)})
     verdad = (ROT_FICHERO.T, -ROT_FICHERO.T @ TRAS_FICHERO)
@@ -734,7 +795,7 @@ def test_el_desborde_de_etiquetas_sobre_la_encia_no_baja_la_cobertura_en_la_verd
 
 
 def test_el_desborde_sobre_la_encia_lleva_el_ajuste_hacia_la_raiz_sin_bajar_c(
-    monkeypatch,
+    monkeypatch, losa_dispersa_capa
 ) -> None:
     """Debilidad medida SIN el filtro de inclinación: la encía etiquetada tira de la altura
     y C no lo ve. Con el filtro, ver el test siguiente.
@@ -747,11 +808,7 @@ def test_el_desborde_sobre_la_encia_lleva_el_ajuste_hacia_la_raiz_sin_bajar_c(
     algún día el ajuste deja de deslizar, o C empieza a verlo, este test lo dice.
     """
     monkeypatch.setattr(anatomico, "FILTRA_INCLINACION", False)
-    campo, hu = campo_cbct(paso=PASO, paso_z=0.45, quita=(2.2, 3.9), raices="realistas",
-                           esmalte="capa", desenfoque_mm=0.18)
-    centros = campo["centers"] + campo["origin"]
-    base, plano, _ = marco_cbct(centros, hu)
-    P, N2 = anatomico.contornos_losa(centros, hu, anatomico.UMBRAL_CONTORNO, plano, "upper")
+    _, _, _, base, plano, P, N2 = losa_dispersa_capa
     verdad = (ROT_FICHERO.T, -ROT_FICHERO.T @ TRAS_FICHERO)
     desliza = {}
     for desborde in (0.0, 3.0):
@@ -771,7 +828,7 @@ def test_el_desborde_sobre_la_encia_lleva_el_ajuste_hacia_la_raiz_sin_bajar_c(
 
 @pytest.mark.parametrize(("grosor", "tope"), [(1.0, 0.10), (2.0, 0.15)])
 def test_sin_las_caras_inclinadas_la_encia_desbordada_ya_no_desliza_el_ajuste(
-    monkeypatch, grosor: float, tope: float
+    monkeypatch, losa_dispersa_capa, grosor: float, tope: float
 ) -> None:
     """K1 de §11.1: con el filtro de inclinación, afinar desde la verdad ya no baja la arcada.
 
@@ -784,11 +841,7 @@ def test_sin_las_caras_inclinadas_la_encia_desbordada_ya_no_desliza_el_ajuste(
 
     monkeypatch.setattr(fantasma_arcada, "GROSOR_ENCIA_MM", grosor)
     monkeypatch.setattr(anatomico, "FILTRA_INCLINACION", True)
-    campo, hu = campo_cbct(paso=PASO, paso_z=0.45, quita=(2.2, 3.9), raices="realistas",
-                           esmalte="capa", desenfoque_mm=0.18)
-    centros = campo["centers"] + campo["origin"]
-    base, plano, _ = marco_cbct(centros, hu)
-    P, N2 = anatomico.contornos_losa(centros, hu, anatomico.UMBRAL_CONTORNO, plano, "upper")
+    _, _, _, base, plano, P, N2 = losa_dispersa_capa
     verdad = (ROT_FICHERO.T, -ROT_FICHERO.T @ TRAS_FICHERO)
     Vw, F, etq = escaneo_superior(encia="cuello", corona="corta", desborde_mm=3.0)
     _, _, etq0 = escaneo_superior(encia="cuello", corona="corta", desborde_mm=0.0)
@@ -808,7 +861,7 @@ def test_sin_las_caras_inclinadas_la_encia_desbordada_ya_no_desliza_el_ajuste(
 
 @pytest.mark.parametrize(("corona_mm", "filtra"), [(5.0, True), (4.0, False)])
 def test_el_filtro_de_inclinacion_arregla_la_encia_vestibular_y_avisa_donde_no_puede(
-    monkeypatch, corona_mm: float, filtra: bool
+    monkeypatch, losa_realistas, corona_mm: float, filtra: bool
 ) -> None:
     """K2 de §11.1 y su límite (§11.3), en serie densa con 3 mm de desborde y encía de 3 mm.
 
@@ -823,10 +876,7 @@ def test_el_filtro_de_inclinacion_arregla_la_encia_vestibular_y_avisa_donde_no_p
     monkeypatch.setattr(fantasma_arcada, "CORONA_CORTA_MM", corona_mm)
     monkeypatch.setattr(fantasma_arcada, "GROSOR_ENCIA_MM", 3.0)
     monkeypatch.setattr(anatomico, "FILTRA_INCLINACION", True)
-    campo, hu = campo_cbct(paso=PASO, raices="realistas")
-    centros = campo["centers"] + campo["origin"]
-    base, plano, _ = marco_cbct(centros, hu)
-    P, N2 = anatomico.contornos_losa(centros, hu, anatomico.UMBRAL_CONTORNO, plano, "upper")
+    _, _, _, base, plano, P, N2 = losa_realistas
     verdad = (ROT_FICHERO.T, -ROT_FICHERO.T @ TRAS_FICHERO)
     Vw, F, etq = escaneo_superior(encia="cuello", corona="corta", desborde_mm=3.0)
     V = mueve(Vw, ROT_FICHERO, TRAS_FICHERO)
@@ -848,7 +898,7 @@ def test_el_filtro_de_inclinacion_arregla_la_encia_vestibular_y_avisa_donde_no_p
 
 @pytest.mark.parametrize("caso", ["cascara", "encia"])
 def test_el_filtro_de_sentido_arregla_la_cascara_y_se_rompe_con_la_encia_desbordada(
-    monkeypatch, caso: str
+    monkeypatch, request, caso: str
 ) -> None:
     """§12 de la nota: por qué `FILTRA_SENTIDO` queda apagado.
 
@@ -866,14 +916,16 @@ def test_el_filtro_de_sentido_arregla_la_cascara_y_se_rompe_con_la_encia_desbord
         monkeypatch.setattr(fantasma_arcada, "GROSOR_CASCARA_MM", 1.2)
         campo, hu = campo_cbct(paso=PASO, raices="realistas", esmalte="cascara", dentina=1200.0)
         Vw, F, etq = escaneo_superior()
+        centros = campo["centers"] + campo["origin"]
+        base, plano, _ = marco_cbct(centros, hu)
+        P, N2 = anatomico.contornos_losa(centros, hu, anatomico.UMBRAL_CONTORNO, plano, "upper")
     else:
+        # Antes de parchear: el fixture compartido no debe construirse nunca con el
+        # fantasma parcheado, aunque hoy `campo_cbct` no lea estas constantes.
+        _, _, _, base, plano, P, N2 = request.getfixturevalue("losa_realistas")
         monkeypatch.setattr(fantasma_arcada, "CORONA_CORTA_MM", 5.0)
         monkeypatch.setattr(fantasma_arcada, "GROSOR_ENCIA_MM", 3.0)
-        campo, hu = campo_cbct(paso=PASO, raices="realistas")
         Vw, F, etq = escaneo_superior(encia="cuello", corona="corta", desborde_mm=3.0)
-    centros = campo["centers"] + campo["origin"]
-    base, plano, _ = marco_cbct(centros, hu)
-    P, N2 = anatomico.contornos_losa(centros, hu, anatomico.UMBRAL_CONTORNO, plano, "upper")
     verdad = (ROT_FICHERO.T, -ROT_FICHERO.T @ TRAS_FICHERO)
     V = mueve(Vw, ROT_FICHERO, TRAS_FICHERO)
     ejes, _ = anatomical_frame(V, etq)

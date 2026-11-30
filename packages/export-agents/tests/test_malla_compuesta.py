@@ -210,10 +210,60 @@ def test_una_nube_coplanar_no_revienta():
     assert len(superficie_alfa(p, 1.0)) == 0
 
 
+def _congela(almacen: _Almacen) -> _Almacen:
+    """Deja de sólo lectura los arrays del almacén ya exportado: si un consumidor tocara
+    uno en su sitio, reventaría en ese test en vez de cambiar lo que leen los demás."""
+    for arrays in almacen._refs.values():
+        for v in arrays.values():
+            v.flags.writeable = False
+    almacen.etiquetas_ios.flags.writeable = False
+    return almacen
+
+
+@pytest.fixture(scope="module")
+def export_con_etiquetas(tmp_path_factory):
+    """`(almacen, salida)` de la exportación por defecto —36 y 46, con etiquetas del
+    escáner—, hecha una vez por módulo.
+
+    La comparten los tests que sólo LEEN el almacén y los ficheros escritos: las entradas
+    son deterministas (semillas fijas) y el agente no escribe en el almacén. Los que
+    modifican el diccionario antes de exportar siguen construyendo el suyo.
+    """
+    almacen = _almacen()
+    salida = CompositeMeshExportAgent(almacen).export(
+        _snapshot(), tmp_path_factory.mktemp("malla-etiquetas") / "c.stl",
+        etiquetas_ios=almacen.etiquetas_ios,
+    )
+    return _congela(almacen), salida
+
+
+@pytest.fixture(scope="module")
+def export_sin_etiquetas(tmp_path_factory):
+    """`(almacen, salida)` de la exportación por defecto SIN etiquetas del escáner, una
+    vez por módulo. Compartible por lo mismo que `export_con_etiquetas`."""
+    almacen = _almacen()
+    salida = CompositeMeshExportAgent(almacen).export(
+        _snapshot(), tmp_path_factory.mktemp("malla-sin-etiquetas") / "c.stl"
+    )
+    return _congela(almacen), salida
+
+
+@pytest.fixture(scope="module")
+def export_en_arcada(tmp_path_factory):
+    """`(almacen, salida)` con 11, 16, 21 y 26 colocadas en herradura y etiquetas del
+    escáner, una vez por módulo. Compartible por lo mismo que `export_con_etiquetas`."""
+    almacen = _almacen(piezas=(11, 16, 21, 26), en_arcada=True)
+    salida = CompositeMeshExportAgent(almacen).export(
+        _snapshot(), tmp_path_factory.mktemp("malla-arcada") / "c.stl",
+        etiquetas_ios=almacen.etiquetas_ios,
+    )
+    return _congela(almacen), salida
+
+
 # --- el agente -------------------------------------------------------------- #
 
 
-def test_la_arcada_sale_SIN_raices(tmp_path):
+def test_la_arcada_sale_SIN_raices(export_con_etiquetas):
     """La decisión clínica de este agente, y va al revés de lo que parecía obvio.
 
     Un modelo de estudio o una guía tienen que asentar sobre una base plana, y quince
@@ -222,10 +272,7 @@ def test_la_arcada_sale_SIN_raices(tmp_path):
     reconstructor desaparece al salir de la impresora. Lo reconstruido va sólo donde
     alguien lo pide a propósito.
     """
-    almacen = _almacen()
-    salida = CompositeMeshExportAgent(almacen).export(
-        _snapshot(), tmp_path / "c.stl", etiquetas_ios=almacen.etiquetas_ios
-    )
+    _, salida = export_con_etiquetas
     assert salida.ok, salida.detail
 
     z = read_stl_triangles(salida.path).reshape(-1, 3)[:, 2]
@@ -233,12 +280,9 @@ def test_la_arcada_sale_SIN_raices(tmp_path):
     assert z.min() > -2.5, "la arcada trae geometría reconstruida bajo la encía"
 
 
-def test_cada_pieza_tiene_su_fichero_con_corona_Y_raiz(tmp_path):
+def test_cada_pieza_tiene_su_fichero_con_corona_Y_raiz(export_con_etiquetas):
     """El fichero que sí se imprime: un diente completo, que apoya sobre la corona."""
-    almacen = _almacen(piezas=(36, 46))
-    salida = CompositeMeshExportAgent(almacen).export(
-        _snapshot(), tmp_path / "c.stl", etiquetas_ios=almacen.etiquetas_ios
-    )
+    _, salida = export_con_etiquetas
     assert sorted(p.name for p in salida.paths) == ["c-pieza-36.stl", "c-pieza-46.stl"]
 
     v = read_stl_triangles(salida.paths[0]).reshape(-1, 3)
@@ -285,12 +329,11 @@ def test_unas_etiquetas_de_otra_malla_se_ignoran(tmp_path):
     assert any("SIN corona" in m for m in salida.hitl_reasons)
 
 
-def test_la_corona_del_escaner_entra_EXACTA(tmp_path):
+def test_la_corona_del_escaner_entra_EXACTA(export_sin_etiquetas):
     """La mitad medida no se reconstruye, y esa es la decisión de diseño del agente.
     Sus vértices tienen que aparecer tal cual —salvo el `float32` del formato— y no
     pasados por el complejo alfa."""
-    almacen = _almacen()
-    salida = CompositeMeshExportAgent(almacen).export(_snapshot(), tmp_path / "c.stl")
+    almacen, salida = export_sin_etiquetas
 
     escaneada = almacen.load(REF_MALLA)["positions"]
     escritos = read_stl_triangles(salida.path).reshape(-1, 3)
@@ -300,13 +343,10 @@ def test_la_corona_del_escaner_entra_EXACTA(tmp_path):
     assert d.max() < 1e-4, "los vértices del escáner no llegaron intactos al STL"
 
 
-def test_cada_pieza_sale_como_un_cuerpo_separado(tmp_path):
+def test_cada_pieza_sale_como_un_cuerpo_separado(export_con_etiquetas):
     """Reconstruir en bloque uniría dientes vecinos por donde sus alfa-complejos se
     tocan y saldría una barra de dientes fundidos: imprimible, inservible."""
-    almacen = _almacen(piezas=(36, 46))
-    salida = CompositeMeshExportAgent(almacen).export(
-        _snapshot(), tmp_path / "c.stl", etiquetas_ios=almacen.etiquetas_ios
-    )
+    _, salida = export_con_etiquetas
     v = read_stl_triangles(salida.paths[0]).reshape(-1, 3)
     bajo = v[v[:, 2] < -2.0]
 
@@ -317,11 +357,11 @@ def test_cada_pieza_sale_como_un_cuerpo_separado(tmp_path):
     assert len(en_medio) == 0, "las dos piezas se han unido en un solo cuerpo"
 
 
-def test_se_declara_el_error_del_RECONSTRUCTOR_no_el_del_formato(tmp_path):
+def test_se_declara_el_error_del_RECONSTRUCTOR_no_el_del_formato(export_sin_etiquetas):
     """El número que decide si el fichero se puede usar es cuánto se desvía la
     superficie reconstruida, no el 1e-5 mm del `float32`. Declarar el segundo daría un
     valor excelente que no dice nada de la mitad del fichero que puede estar mal."""
-    salida = CompositeMeshExportAgent(_almacen()).export(_snapshot(), tmp_path / "c.stl")
+    _, salida = export_sin_etiquetas
 
     assert salida.max_deviation_mm is not None
     assert salida.max_deviation_mm > 1e-3, (
@@ -333,7 +373,7 @@ def test_se_declara_el_error_del_RECONSTRUCTOR_no_el_del_formato(tmp_path):
     )
 
 
-def test_la_cabecera_dice_que_mitad_es_medida_y_cual_reconstruida(tmp_path):
+def test_la_cabecera_dice_que_mitad_es_medida_y_cual_reconstruida(export_con_etiquetas):
     """Un STL suelto viaja sin manifiesto: estos 80 bytes son el único sitio donde
     quien lo reciba puede leer de qué está hecho.
 
@@ -341,10 +381,7 @@ def test_la_cabecera_dice_que_mitad_es_medida_y_cual_reconstruida(tmp_path):
     crezca se lleva por delante justo la cifra del final. La primera versión metía el
     `acquisition_id` y dejaba la medida fuera del fichero sin que nada avisara.
     """
-    almacen = _almacen()
-    salida = CompositeMeshExportAgent(almacen).export(
-        _snapshot(), tmp_path / "c.stl", etiquetas_ios=almacen.etiquetas_ios
-    )
+    _, salida = export_con_etiquetas
     cabecera = salida.path.read_bytes()[:80].decode("ascii", "replace").rstrip("\0")
 
     assert len(cabecera.encode("ascii")) <= 80
@@ -422,13 +459,13 @@ def test_el_campo_centrado_y_el_absoluto_acaban_en_el_mismo_sitio(tmp_path, camp
     assert raiz[:, 0].min() > -20.0, "la raíz se ha quedado en el sistema del CBCT"
 
 
-def test_el_sesgo_va_hacia_dentro(tmp_path):
+def test_el_sesgo_va_hacia_dentro(export_sin_etiquetas):
     """La raíz sale DELGADA, y hay que poder leerlo. El reconstructor usa los centros
     de las gaussianas como puntos de superficie, y un centro está dentro del tejido:
     el error no está repartido alrededor de la verdad, está sesgado a un lado. Un p95
     a secas se leería como ruido y llevaría a imprimir una raíz más fina de lo que el
     CBCT midió."""
-    salida = CompositeMeshExportAgent(_almacen()).export(_snapshot(), tmp_path / "c.stl")
+    _, salida = export_sin_etiquetas
 
     assert "hacia dentro" in (salida.detail or ""), salida.detail
     assert "delgada" in (salida.detail or "")
@@ -490,15 +527,12 @@ def test_con_el_techo_de_HU_alto_el_guardarrail_se_APAGA_y_se_nota(tmp_path):
     assert not any("esmalte" in m for m in salida.hitl_reasons)
 
 
-def test_la_arcada_sale_CERRADA_cuando_hay_eje_anatomico(tmp_path):
+def test_la_arcada_sale_CERRADA_cuando_hay_eje_anatomico(export_en_arcada):
     """Un escaneo intraoral es una cáscara: sin fondo y sin interior. Se ve bien en
     pantalla —el visor lleva meses enseñándolo— y no se imprime, porque un laminador
     necesita saber qué es dentro. Con eje anatómico medible, la arcada sale sólida."""
     # Códigos que cubren los dos lados Y los dos sectores: sin eso no hay marco medible.
-    almacen = _almacen(piezas=(11, 16, 21, 26), en_arcada=True)
-    salida = CompositeMeshExportAgent(almacen).export(
-        _snapshot(), tmp_path / "c.stl", etiquetas_ios=almacen.etiquetas_ios
-    )
+    almacen, salida = export_en_arcada
     assert salida.ok, salida.detail
     import json
 
@@ -517,19 +551,16 @@ def test_la_arcada_sale_CERRADA_cuando_hay_eje_anatomico(tmp_path):
     assert salida.n_faces > len(almacen.load(REF_MALLA)["faces"]), "no se añadió base"
 
 
-def test_sin_eje_anatomico_se_entrega_la_CASCARA_y_se_dice(tmp_path):
+def test_sin_eje_anatomico_se_entrega_la_CASCARA_y_se_dice(export_con_etiquetas):
     """No se inventa una vertical. El eje Z de un escaneo es el que tenía la máquina: una
     base construida sobre él sale inclinada y el modelo se cae de la bandeja."""
-    almacen = _almacen(piezas=(36, 46))  # sólo posteriores: no hay sector anterior
-    salida = CompositeMeshExportAgent(almacen).export(
-        _snapshot(), tmp_path / "c.stl", etiquetas_ios=almacen.etiquetas_ios
-    )
+    _, salida = export_con_etiquetas  # 36 y 46, sólo posteriores: no hay sector anterior
     assert salida.ok
     assert "CASCARA-ABIERTA" in salida.path.read_bytes()[:80].decode("ascii", "replace")
     assert any("NO ha quedado estanca" in m for m in salida.hitl_reasons)
 
 
-def test_la_base_cae_al_lado_CONTRARIO_de_las_coronas(tmp_path):
+def test_la_base_cae_al_lado_CONTRARIO_de_las_coronas(export_en_arcada):
     """El fallo que esto guarda, y que ningún test topológico veía: la malla salía
     estanca, con volumen positivo y todas las aristas compartidas — y del revés.
 
@@ -541,10 +572,7 @@ def test_la_base_cae_al_lado_CONTRARIO_de_las_coronas(tmp_path):
     from export_agents.anatomia import anatomical_frame
     from export_agents.stl import read_stl_triangles
 
-    almacen = _almacen(piezas=(11, 16, 21, 26), en_arcada=True)
-    salida = CompositeMeshExportAgent(almacen).export(
-        _snapshot(), tmp_path / "c.stl", etiquetas_ios=almacen.etiquetas_ios
-    )
+    almacen, salida = export_en_arcada
     malla = almacen.load(REF_MALLA)
     marco, motivo = anatomical_frame(malla["positions"], almacen.etiquetas_ios)
     assert marco is not None, motivo
@@ -560,14 +588,11 @@ def test_la_base_cae_al_lado_CONTRARIO_de_las_coronas(tmp_path):
     )
 
 
-def test_sidecars_cubren_todas_las_caras_y_estan_ligados_al_stl(tmp_path):
+def test_sidecars_cubren_todas_las_caras_y_estan_ligados_al_stl(export_con_etiquetas):
     import hashlib
     import json
 
-    almacen = _almacen(piezas=(36, 46))
-    salida = CompositeMeshExportAgent(almacen).export(
-        _snapshot(), tmp_path / "c.stl", etiquetas_ios=almacen.etiquetas_ios,
-    )
+    _, salida = export_con_etiquetas
     assert salida.ok, salida.detail
     assert len(salida.sidecars) == 1 + len(salida.paths)
     for ruta, sidecar in zip([salida.path, *salida.paths], salida.sidecars, strict=True):

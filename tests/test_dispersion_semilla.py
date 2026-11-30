@@ -21,6 +21,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+# Fixtures de módulo que se calculan una vez y comparten varios tests: en el CI sus
+# consumidores van al mismo trozo para no recalcularlos en cada uno (`conftest.py` raíz).
+CI_MISMO_TROZO = ("sin_semilla",)
+
 RAIZ = Path(__file__).resolve().parents[1]
 
 
@@ -305,16 +309,41 @@ def pequeno():
         return ds.construye(CONFIG_TEST)
 
 
+@pytest.fixture(scope="module")
+def sin_semilla(pequeno) -> tuple:
+    """`ds.prepara` del fantasma pequeño sin la medida de semilla, una vez por módulo.
+
+    Tres tests la pedían con las mismas entradas (`rn.ARCADA_B` es «maxilar») y las semillas
+    del camino clásico son fijas. Nadie la escribe: el test de P1 construye otro informe con
+    `{**sin[2], ...}` y el de B solo saca la pose. El origen no se congela porque, con pocos
+    vértices, `nubes_para_registro` puede devolver el mismo array que `pequeno.V`."""
+    f = pequeno
+    return ds.prepara(f.campo, f.hu, f.V, f.etq, arcada="maxilar", mide_semilla=False)
+
+
+@pytest.fixture(scope="module")
+def pose_b(sin_semilla) -> np.ndarray:
+    """La pose del ICP sobre `sin_semilla`, una vez por módulo. Solo entra en `rn.Datos` o en
+    un producto que crea otra matriz; queda de solo lectura por si alguien la escribiera."""
+    # El test de B pedía `rn.ARCADA_B`; si deja de ser «maxilar», compartir ya no vale.
+    if rn.ARCADA_B != "maxilar":
+        raise RuntimeError("rn.ARCADA_B ya no es «maxilar»: `pose_b` no puede compartirse")
+    o, d, _ = sin_semilla
+    T = rn.pose_de(ds.icp(o, d))
+    T.flags.writeable = False
+    return T
+
+
 def test_el_fantasma_pequeno_va_por_el_camino_clasico(pequeno) -> None:
     f = pequeno
     ruta = ds.ruta_del_pipeline(f.campo, f.hu, f.V, f.etq)
     assert ruta["classic"] and ruta["outcome"] == "SerieDensa"
 
 
-def test_la_pose_es_la_misma_con_y_sin_la_semilla(pequeno) -> None:
+def test_la_pose_es_la_misma_con_y_sin_la_semilla(pequeno, sin_semilla) -> None:
     f = pequeno
     con = ds.prepara(f.campo, f.hu, f.V, f.etq, arcada="maxilar", mide_semilla=True)
-    sin = ds.prepara(f.campo, f.hu, f.V, f.etq, arcada="maxilar", mide_semilla=False)
+    sin = sin_semilla
     p1 = ds.misma_pose(con, sin, f.V[f.etq > 0])
     assert p1["pass"] and p1["max_mm"] == 0.0 and all(p1["identical"].values())
     assert con[2]["seed_spread_mm"]["population"] == "crown"
@@ -508,10 +537,9 @@ def test_un_fallo_queda_en_el_run_record(disciplina, monkeypatch) -> None:
 
 @pytest.mark.parametrize("reproduce", [True, False])
 def test_b_de_punta_a_punta_sobre_el_fantasma(disciplina, tmp_path, monkeypatch, pequeno,
-                                              reproduce: bool) -> None:
+                                              pose_b, reproduce: bool) -> None:
     f = pequeno
-    o, d, _ = ds.prepara(f.campo, f.hu, f.V, f.etq, arcada=rn.ARCADA_B, mide_semilla=False)
-    T = rn.pose_de(ds.icp(o, d))
+    T = pose_b
     if not reproduce:
         T = rn._4x4(np.eye(3), np.array([0.0, 0.0, 0.05])) @ T
     datos = rn.Datos(campo=f.campo, hu=f.hu, V=f.V, etq=f.etq, T_ref=T,

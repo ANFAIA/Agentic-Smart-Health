@@ -7,11 +7,15 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from agent_orchestrator import LATENCY_BUDGET_S, CaseInput, IngestionPipeline
+from agent_orchestrator import LATENCY_BUDGET_S, CaseInput, IngestionPipeline, PipelineResult
 from analysis_agents import DEFAULT_CODES
 from core_schemas import Modality, ModalityStatus, PatientDigitalTwin, TwinSnapshot
 from ingestion_agents import ArtifactStore, synthetic
 from ingestion_agents.ontology import all_fdi_codes
+
+# Fixtures de módulo que se calculan una vez y comparten varios tests: en el CI sus
+# consumidores van al mismo trozo para no recalcularlos en cada uno (`conftest.py` raíz).
+CI_MISMO_TROZO = ("fusionado_por_malla", "preparado_por_malla")
 
 
 @pytest.fixture(scope="session")
@@ -407,8 +411,51 @@ def test_las_dos_etapas_corren_en_el_orden_del_pipeline(
 
 
 # --- preparación del registro dentro del orquestador ------------------------ #
+@pytest.fixture(scope="module")
+def ingerido_pac(
+    tmp_path_factory: pytest.TempPathFactory, case_dir: Path
+) -> tuple[IngestionPipeline, PipelineResult]:
+    """`(pipeline, resultado)`: la ingesta de PAC-001 sobre un almacén propio del módulo.
+
+    Es la base de las preparaciones y fusiones de abajo, que cuestan una preparación
+    clásica con su medida de semilla cada una. Compartirla es seguro: la ingesta es
+    determinista y direccionada por contenido, `fuse` y `prepara_registro` no mutan ni el
+    resultado ni el pipeline (lo comprueba `test_fuse_no_muta_el_resultado_de_entrada`), y
+    los tests que tocan el pipeline (`registrar`, `segmenter`) siguen con el suyo propio."""
+    raiz = tmp_path_factory.mktemp("pipeline-pac")
+    pipe = IngestionPipeline(
+        ArtifactStore(raiz / "artifacts"), quarantine_dir=raiz / "quarantine"
+    )
+    return pipe, pipe.run(CaseInput.from_case_dir(case_dir, patient_id="PAC-001"))
+
+
+@pytest.fixture(scope="module")
+def fusionado_por_malla(ingerido_pac, case_dir: Path):
+    """`fuse(resultado, malla=arcada.obj)` con todo por defecto, calculado una vez.
+
+    Tres tests hacían exactamente esta llamada, con la medida de semilla incluida. Ninguno
+    muta lo que devuelve: leen `fusion`, `hitl_reasons`, la procedencia y el informe, y
+    quien filtra el informe construye un dict nuevo."""
+    pipe, result = ingerido_pac
+    return pipe.fuse(result, malla=case_dir / "arcada.obj")
+
+
+@pytest.fixture(scope="module")
+def preparado_por_malla(ingerido_pac, case_dir: Path):
+    """`prepara_registro(resultado, malla=arcada.obj)` con todo por defecto, una vez.
+
+    Lo usaban dos tests con las mismas entradas. Las nubes se congelan: `store.load` da
+    arrays nuevos, así que no comparten memoria con nada más, y quien las lea solo compara."""
+    pipe, result = ingerido_pac
+    preparado = pipe.prepara_registro(result, malla=case_dir / "arcada.obj")
+    if preparado is not None:
+        preparado[0].flags.writeable = False
+        preparado[1].flags.writeable = False
+    return preparado
+
+
 def test_con_la_malla_el_orquestador_elige_las_nubes_el_solo(
-    pipeline: IngestionPipeline, case_dir: Path
+    fusionado_por_malla,
 ) -> None:
     """La prueba de que la #39 está cerrada: `fuse` sin `registration`, solo la ruta.
 
@@ -416,15 +463,14 @@ def test_con_la_malla_el_orquestador_elige_las_nubes_el_solo(
     arcada, quedarse con la corona, submuestrear— y eso vivía en un script. Si esto pasa,
     el pegamento ya no hace falta.
     """
-    result = pipeline.run(CaseInput.from_case_dir(case_dir, patient_id="PAC-001"))
-    fusionado = pipeline.fuse(result, malla=case_dir / "arcada.obj")
+    fusionado = fusionado_por_malla
 
     assert [o.agent.split("@")[0] for o in fusionado.fusion] == ["geometric-fusion-agent"]
     assert fusionado.snapshot.provenance.transform is not None
 
 
 def test_un_escaneo_que_no_dice_su_arcada_llega_al_gate(
-    pipeline: IngestionPipeline, case_dir: Path
+    fusionado_por_malla,
 ) -> None:
     """No basta con registrar igualmente: hay que decir contra qué se registró.
 
@@ -432,8 +478,7 @@ def test_un_escaneo_que_no_dice_su_arcada_llega_al_gate(
     puntuando bien —está medido: 0,490 vs 0,509 mm, un 3,8 %—. El residuo no lo va a
     decir, así que lo dice el gate.
     """
-    result = pipeline.run(CaseInput.from_case_dir(case_dir, patient_id="PAC-001"))
-    fusionado = pipeline.fuse(result, malla=case_dir / "arcada.obj")
+    fusionado = fusionado_por_malla
 
     assert any("no declara arcada" in m for m in fusionado.hitl_reasons)
 
@@ -480,15 +525,15 @@ def test_sin_malla_no_hay_nada_que_preparar_y_no_es_un_fallo(
 
 
 def test_la_arcada_se_puede_declarar_a_mano_cuando_el_nombre_no_la_trae(
-    pipeline: IngestionPipeline, case_dir: Path
+    ingerido_pac, preparado_por_malla, case_dir: Path
 ) -> None:
     """Porque la etiqueta es del operador, y a veces no está o está mal."""
-    result = pipeline.run(CaseInput.from_case_dir(case_dir, patient_id="PAC-001"))
-    preparado = pipeline.prepara_registro(result, malla=case_dir / "arcada.obj")
+    pipeline, result = ingerido_pac
+    preparado = preparado_por_malla
     assert preparado is not None and preparado[2]["arcada"] is None
 
     declarado = pipeline.prepara_registro(
-        result, malla=case_dir / "arcada.obj", arcada="maxilar"
+        result, malla=case_dir / "arcada.obj", arcada="maxilar", mide_semilla=False
     )
     assert declarado is not None and declarado[2]["arcada"] == "maxilar"
 
@@ -1029,17 +1074,17 @@ def test_un_registro_desconocido_se_rechaza(pipeline: IngestionPipeline, case_di
 
 
 def test_el_registro_clasico_es_el_camino_de_siempre_aunque_haya_etiquetas(
-    pipeline: IngestionPipeline, case_dir: Path
+    ingerido_pac, preparado_por_malla, case_dir: Path
 ) -> None:
     """`clasico` ni siquiera intenta el registro por cortes: mismas nubes que sin etiquetas.
 
     Con `auto`, esas mismas etiquetas (que no son de este escaneo) se intentan y se
     declaran; con `clasico` no hay nada que declarar porque no se intenta nada.
     """
-    result = pipeline.run(CaseInput.from_case_dir(case_dir, patient_id="PAC-001"))
+    pipeline, result = ingerido_pac
     malla = case_dir / "arcada.obj"
     malas = np.zeros(3, dtype=int)
-    antes = pipeline.prepara_registro(result, malla=malla)
+    antes = preparado_por_malla
     clasico = pipeline.prepara_registro(
         result, malla=malla, etiquetas_origen=malas, registro="clasico"
     )
@@ -1057,7 +1102,9 @@ def test_el_registro_anatomico_sin_etiquetas_cae_al_de_siempre_y_lo_dice(
     pipeline: IngestionPipeline, case_dir: Path
 ) -> None:
     result = pipeline.run(CaseInput.from_case_dir(case_dir, patient_id="PAC-001"))
-    fusionado = pipeline.fuse(result, malla=case_dir / "arcada.obj", registro="anatomico")
+    fusionado = pipeline.fuse(
+        result, malla=case_dir / "arcada.obj", registro="anatomico", mide_semilla=False
+    )
 
     assert fusionado.snapshot.provenance.transform is not None
     assert any("se pidió el registro anatómico" in m for m in fusionado.hitl_reasons)
@@ -1122,12 +1169,12 @@ def test_el_registro_anatomico_pasa_por_fusion_agents_anatomico(
 
 # --- la semilla del camino clásico (`fusion_agents.semilla`) ---------------- #
 def test_el_camino_clasico_declara_su_semilla_sin_cambiar_la_pose(
-    pipeline: IngestionPipeline, case_dir: Path
+    ingerido_pac, fusionado_por_malla, case_dir: Path
 ) -> None:
     """La pose es la misma con la medida y sin ella; solo cambia lo que llega al gate."""
-    result = pipeline.run(CaseInput.from_case_dir(case_dir, patient_id="PAC-001"))
+    pipeline, result = ingerido_pac
     malla = case_dir / "arcada.obj"
-    con = pipeline.fuse(result, malla=malla)
+    con = fusionado_por_malla
     sin = pipeline.fuse(result, malla=malla, mide_semilla=False)
 
     t_con, t_sin = con.snapshot.provenance.transform, sin.snapshot.provenance.transform
