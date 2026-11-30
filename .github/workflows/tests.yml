@@ -23,39 +23,36 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # ⚠️ La suite se reparte en 4 jobs, cada uno en su propio runner, y un quinto junta la
-  # cobertura. En serie tardaba ~21,5 min, y casi todo era
-  # `packages/fusion-agents/tests/test_anatomico.py` (500 de 737 s en local).
+  # ⚠️ La suite se reparte en 5 jobs, cada uno en su propio runner, y un sexto junta la
+  # cobertura. En serie tardaba ~22 min, y casi todo era
+  # `packages/fusion-agents/tests/test_anatomico.py`.
   #
-  # Primero se probó pytest-xdist dentro de un solo runner (PR #122, primer commit), y
-  # NO bajó: 22 min 40 s. Los registros pesados ya usaban los 4 núcleos del runner con
-  # los hilos de BLAS y de `cKDTree`, así que repartirlos en 4 procesos no añade CPU; solo
-  # repite en cada proceso la referencia de `test_anatomico.py`. Lo que sí añade CPU son
-  # más runners, y en un repositorio público son gratis.
+  # Primero se probó pytest-xdist dentro de un solo runner (PR #122), y NO bajó: 22 min
+  # 40 s. Los registros pesados ya usaban los 4 núcleos del runner con los hilos de BLAS
+  # y de `cKDTree`, así que repartirlos en 4 procesos no añade CPU; solo repite en cada
+  # proceso la referencia de `test_anatomico.py`. Lo que sí añade CPU son más runners, y
+  # en un repositorio público son gratis.
   #
-  # El reparto lo hace pytest-split con las duraciones de `.test_durations`, medidas
-  # en serie. Un test que no esté ahí cuenta con la duración media: un fichero viejo no
-  # rompe nada, solo equilibra peor. Conviene que salga del CI y no de un portátil: los
-  # runners no escalan igual que una máquina de 16 núcleos, y con duraciones locales el
-  # primer run dejó dos trozos en 5,5 min y dos en 10,5. Cada run publica el artifact
-  # `test-durations`, medido en los propios runners; para reequilibrar se descarga y
-  # sustituye a `.test_durations`.
+  # El reparto lo hace pytest-split (`least_duration`) con las duraciones de
+  # `.test_durations`. Un test que no esté ahí cuenta con la duración media: un fichero
+  # viejo no rompe nada, solo equilibra peor. Tienen que salir del CI y no de un
+  # portátil: con duraciones de una máquina de 16 núcleos, 4 trozos quedaron en 5,5 y
+  # 10,5 min. Cada run publica el artifact `test-durations`, medido en los propios
+  # runners; para reequilibrar se descarga y sustituye a `.test_durations`.
   #
-  # Medido en local imitando cuatro runners de 4 núcleos con `taskset` (2026-11-30): el
-  # más lento de los cuatro trozos tarda 6 min 31 s con `least_duration` y 7 min 06 s con
-  # `duration_based_chunks`, que deja casi todo `test_anatomico.py` en un mismo trozo.
-  # La suma de los cuatro trozos, 23,6 min, cuadra con los ~22 min del CI en serie, así
-  # que la imitación es fiel. Los 1712 tests corren en exactamente un trozo, y la
-  # cobertura combinada da lo mismo que en serie: 6461 líneas, 359 sin cubrir.
+  # El suelo lo pone la referencia de `test_anatomico.py` (~165 s en un runner): es un
+  # fixture de módulo y cada trozo que tenga un test que la use la vuelve a calcular.
+  # Por eso más trozos dejan de compensar pronto: con las duraciones del CI, 4 trozos
+  # dan ~9 min, 5 dan ~7,5 y 6 ya no bajan. Compartir esa referencia es otro cambio.
   pytest:
-    name: pytest (${{ matrix.group }}/4)
+    name: pytest (${{ matrix.group }}/5)
     runs-on: ubuntu-latest
     strategy:
       # Que un trozo falle no cancela los otros: se quiere la lista entera de fallos,
       # no solo el primero.
       fail-fast: false
       matrix:
-        group: [1, 2, 3, 4]
+        group: [1, 2, 3, 4, 5]
 
     steps:
       - uses: actions/checkout@v4
@@ -85,12 +82,12 @@ jobs:
 
       # Cada trozo mide cobertura pero NO aplica el umbral (`--cov-fail-under=0`): un
       # trozo solo cubre parte del código y su porcentaje no significa nada. El umbral se
-      # aplica en el job `coverage`, sobre la suma de los cuatro.
+      # aplica en el job `coverage`, sobre la suma de los cinco.
       - name: Run tests with coverage
         env:
           COVERAGE_FILE: .coverage.${{ matrix.group }}
         run: >
-          uv run pytest --splits 4 --group ${{ matrix.group }}
+          uv run pytest --splits 5 --group ${{ matrix.group }}
           --splitting-algorithm least_duration
           --cov --cov-report= --cov-fail-under=0
           --junitxml=junit-${{ matrix.group }}.xml
@@ -138,7 +135,7 @@ jobs:
           merge-multiple: true
 
       # `coverage report` toma `fail_under` de pyproject.toml, el mismo umbral que
-      # `uv run pytest --cov` aplica en local. Si la suma de los cuatro trozos cae por
+      # `uv run pytest --cov` aplica en local. Si la suma de los cinco trozos cae por
       # debajo, este job falla: sigue siendo una puerta, no un informe. Y si falta un
       # trozo, la suma baja y también lo dice.
       - name: Combine and enforce threshold
@@ -148,7 +145,7 @@ jobs:
           uv run coverage report
 
       # Las duraciones de ESTE run, en el formato de pytest-split, a partir de los JUnit
-      # de los cuatro trozos. El tiempo de cada caso incluye su setup, así que un fixture
+      # de los cinco trozos. El tiempo de cada caso incluye su setup, así que un fixture
       # de módulo caro pesa en el primer test que lo usa, que es donde se paga.
       - name: Test durations from this run
         if: always()
@@ -161,6 +158,9 @@ jobs:
           duraciones = {}
           for junit in sorted(Path(".").glob("junit-*.xml")):
               for caso in ET.parse(junit).getroot().iter("testcase"):
+                  # Un módulo saltado entero (`importorskip`) deja un caso sin clase.
+                  if not caso.get("classname"):
+                      continue
                   modulo = caso.get("classname", "").replace(".", "/") + ".py"
                   duraciones[f"{modulo}::{caso.get('name')}"] = round(float(caso.get("time", 0)), 3)
           Path("test-durations.json").write_text(json.dumps(dict(sorted(duraciones.items())), indent=1) + "\n")
