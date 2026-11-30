@@ -35,7 +35,11 @@ jobs:
   #
   # El reparto lo hace pytest-split con las duraciones de `.test_durations`, medidas
   # en serie. Un test que no esté ahí cuenta con la duración media: un fichero viejo no
-  # rompe nada, solo equilibra peor. Se regenera con `uv run pytest --store-durations`.
+  # rompe nada, solo equilibra peor. Conviene que salga del CI y no de un portátil: los
+  # runners no escalan igual que una máquina de 16 núcleos, y con duraciones locales el
+  # primer run dejó dos trozos en 5,5 min y dos en 10,5. Cada run publica el artifact
+  # `test-durations`, medido en los propios runners; para reequilibrar se descarga y
+  # sustituye a `.test_durations`.
   #
   # Medido en local imitando cuatro runners de 4 núcleos con `taskset` (2026-11-30): el
   # más lento de los cuatro trozos tarda 6 min 31 s con `least_duration` y 7 min 06 s con
@@ -89,6 +93,7 @@ jobs:
           uv run pytest --splits 4 --group ${{ matrix.group }}
           --splitting-algorithm least_duration
           --cov --cov-report= --cov-fail-under=0
+          --junitxml=junit-${{ matrix.group }}.xml
 
       # `include-hidden-files`: el fichero de datos empieza por punto, y upload-artifact
       # los descarta por defecto desde la v4.4. Sin esto el job final combinaría nada.
@@ -97,7 +102,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: coverage-data-${{ matrix.group }}
-          path: .coverage.${{ matrix.group }}
+          path: |
+            .coverage.${{ matrix.group }}
+            junit-${{ matrix.group }}.xml
           include-hidden-files: true
           if-no-files-found: ignore
 
@@ -139,6 +146,34 @@ jobs:
           uv run coverage combine
           uv run coverage xml
           uv run coverage report
+
+      # Las duraciones de ESTE run, en el formato de pytest-split, a partir de los JUnit
+      # de los cuatro trozos. El tiempo de cada caso incluye su setup, así que un fixture
+      # de módulo caro pesa en el primer test que lo usa, que es donde se paga.
+      - name: Test durations from this run
+        if: always()
+        run: |
+          uv run python - <<'PY'
+          import json
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          duraciones = {}
+          for junit in sorted(Path(".").glob("junit-*.xml")):
+              for caso in ET.parse(junit).getroot().iter("testcase"):
+                  modulo = caso.get("classname", "").replace(".", "/") + ".py"
+                  duraciones[f"{modulo}::{caso.get('name')}"] = round(float(caso.get("time", 0)), 3)
+          Path("test-durations.json").write_text(json.dumps(dict(sorted(duraciones.items())), indent=1) + "\n")
+          print(f"{len(duraciones)} tests con duración medida en los runners")
+          PY
+
+      - name: Upload test durations
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-durations
+          path: test-durations.json
+          if-no-files-found: ignore
 
       # El resumen queda en la pestaña del run, sin tener que abrir los logs.
       - name: Coverage summary
