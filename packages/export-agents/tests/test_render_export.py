@@ -63,12 +63,30 @@ def _snapshot(field_ref: str, **kw) -> TwinSnapshot:
     return TwinSnapshot(**base)
 
 
-@pytest.fixture
-def ingerido(cbct_dir: Path, tmp_path: Path) -> tuple[ArtifactStore, TwinSnapshot, Path]:
-    store = ArtifactStore(tmp_path / "artifacts")
+@pytest.fixture(scope="module")
+def _cbct_ingerido(
+    cbct_dir: Path, tmp_path_factory: pytest.TempPathFactory
+) -> tuple[ArtifactStore, str]:
+    """La ingesta del CBCT, una vez por módulo: misma serie, mismos parámetros, mismo blob.
+
+    Compartirla es seguro porque el almacén es direccionado por contenido: `load` devuelve
+    arrays nuevos en cada llamada, así que nadie puede tocar el blob a través de ellos, y
+    lo que los tests guardan con `put` son blobs distintos con su propio digest. Lo que
+    sigue siendo por test —el snapshot y el `tmp_path` donde se escriben PLY y vistas— lo
+    pone `ingerido`.
+    """
+    store = ArtifactStore(tmp_path_factory.mktemp("artifacts-render"))
     salida = CBCTAgent(store).ingest(cbct_dir)
     assert salida.ok and salida.artifact_ref
-    return store, _snapshot(salida.artifact_ref), tmp_path
+    return store, salida.artifact_ref
+
+
+@pytest.fixture
+def ingerido(
+    _cbct_ingerido: tuple[ArtifactStore, str], tmp_path: Path
+) -> tuple[ArtifactStore, TwinSnapshot, Path]:
+    store, ref = _cbct_ingerido
+    return store, _snapshot(ref), tmp_path
 
 
 @pytest.fixture

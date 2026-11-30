@@ -21,6 +21,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+# Fixtures de módulo que se calculan una vez y comparten varios tests: en el CI sus
+# consumidores van al mismo trozo para no recalcularlos en cada uno (`conftest.py` raíz).
+CI_MISMO_TROZO = ("pose_losa",)
+
 RAIZ = Path(__file__).resolve().parents[1]
 
 
@@ -338,9 +342,23 @@ def losa():
                              "gradiente": False})
 
 
-def _como_r1(disciplina, tmp_path, monkeypatch, losa, *, reproduce: bool = True) -> Path:
+@pytest.fixture(scope="module")
+def pose_losa(losa) -> np.ndarray:
+    """La pose del pipeline sobre la losa, una vez por módulo.
+
+    Cinco tests la calculaban igual (contornos y once ICP) con la misma losa, que ya es de
+    módulo. Ningún parche de `disciplina` ni de `_como_r1` toca lo que lee `rn.prepara_a`, y
+    la pose solo entra en `rn.Datos` o en un producto que crea una matriz nueva; queda de
+    solo lectura para que una escritura en el sitio falle en vez de contaminar."""
     corona, destino, reg, _ = rn.prepara_a(losa.campo, losa.hu, losa.V, losa.etq)
     T = rn.pose_de(reg(corona, destino))
+    T.flags.writeable = False
+    return T
+
+
+def _como_r1(disciplina, tmp_path, monkeypatch, losa, pose_losa, *,
+             reproduce: bool = True) -> Path:
+    T = pose_losa
     if not reproduce:
         T = rn._4x4(np.eye(3), np.array([0.0, 0.0, 0.05])) @ T
     datos = rn.Datos(campo=losa.campo, hu=losa.hu, V=losa.V, etq=losa.etq, T_ref=T,
@@ -357,8 +375,8 @@ def _registro(principal: Path) -> dict:
 
 
 def test_de_punta_a_punta_con_una_familia_de_prueba(disciplina, tmp_path, monkeypatch,
-                                                    losa) -> None:
-    ref = _como_r1(disciplina, tmp_path, monkeypatch, losa)
+                                                    losa, pose_losa) -> None:
+    ref = _como_r1(disciplina, tmp_path, monkeypatch, losa, pose_losa)
     rota = {**VARIANTE_TEST, "id": "T2", "escaneo": {"no_existe": 1}}
     monkeypatch.setattr(sv, "FAMILIA", (VARIANTE_TEST,))
     assert sv.main(_args(ref)) == 0
@@ -405,8 +423,8 @@ def test_de_punta_a_punta_con_una_familia_de_prueba(disciplina, tmp_path, monkey
 
 
 def test_v0_que_no_reproduce_detiene_sin_predecir(disciplina, tmp_path, monkeypatch,
-                                                  losa) -> None:
-    ref = _como_r1(disciplina, tmp_path, monkeypatch, losa, reproduce=False)
+                                                  losa, pose_losa) -> None:
+    ref = _como_r1(disciplina, tmp_path, monkeypatch, losa, pose_losa, reproduce=False)
     assert sv.main(_args(ref)) == 2
     rr = _registro(disciplina)
     assert rr["status"] == "aborted" and rr["aborted"] == "V0"
@@ -414,8 +432,8 @@ def test_v0_que_no_reproduce_detiene_sin_predecir(disciplina, tmp_path, monkeypa
 
 
 def test_un_muestreo_fuera_de_rejilla_detiene_sin_predecir(disciplina, tmp_path, monkeypatch,
-                                                           losa) -> None:
-    ref = _como_r1(disciplina, tmp_path, monkeypatch, losa)
+                                                           losa, pose_losa) -> None:
+    ref = _como_r1(disciplina, tmp_path, monkeypatch, losa, pose_losa)
     monkeypatch.setattr(sv, "PASO_FINO_MM", 0.07)
     assert sv.main(_args(ref)) == 2
     rr = _registro(disciplina)
@@ -423,8 +441,9 @@ def test_un_muestreo_fuera_de_rejilla_detiene_sin_predecir(disciplina, tmp_path,
     assert set(rr["outputs"]) == {"V0.json", "muestreo.json"}
 
 
-def test_un_fallo_queda_en_el_run_record(disciplina, tmp_path, monkeypatch, losa) -> None:
-    ref = _como_r1(disciplina, tmp_path, monkeypatch, losa)
+def test_un_fallo_queda_en_el_run_record(disciplina, tmp_path, monkeypatch, losa,
+                                         pose_losa) -> None:
+    ref = _como_r1(disciplina, tmp_path, monkeypatch, losa, pose_losa)
 
     def revienta(*_a, **_k):
         raise RuntimeError("fallo de prueba")
@@ -439,9 +458,10 @@ def test_un_fallo_queda_en_el_run_record(disciplina, tmp_path, monkeypatch, losa
 
 
 def test_una_entrega_durante_la_ejecucion_deja_sin_prediccion(disciplina, tmp_path,
-                                                             monkeypatch, losa) -> None:
+                                                             monkeypatch, losa,
+                                                             pose_losa) -> None:
     """§6: la guarda se repite justo antes de escribir `prediccion.json`."""
-    ref = _como_r1(disciplina, tmp_path, monkeypatch, losa)
+    ref = _como_r1(disciplina, tmp_path, monkeypatch, losa, pose_losa)
     monkeypatch.setattr(sv, "FAMILIA", (VARIANTE_TEST,))
     real = sv.evalua_familia
 

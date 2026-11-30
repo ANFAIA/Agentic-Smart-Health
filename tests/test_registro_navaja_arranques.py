@@ -23,6 +23,10 @@ import numpy as np
 import pytest
 from scipy.spatial import cKDTree
 
+# Fixtures de módulo que se calculan una vez y comparten varios tests: en el CI sus
+# consumidores van al mismo trozo para no recalcularlos en cada uno (`conftest.py` raíz).
+CI_MISMO_TROZO = ("preparado_a", "b0")
+
 RAIZ = Path(__file__).resolve().parents[1]
 
 
@@ -561,21 +565,36 @@ def caso_a_sintetico() -> rn.Datos:
                     etq=etq.astype(np.int64), T_ref=np.eye(4), entradas={})
 
 
-def test_caso_a_sintetico_se_registra_por_cortes(caso_a_sintetico) -> None:
+@pytest.fixture(scope="module")
+def preparado_a(caso_a_sintetico) -> tuple:
+    """`rn.prepara_a` sobre el fantasma A y su pose T0, una vez por módulo.
+
+    Cinco tests hacían exactamente esta preparación (contornos y once ICP) con las mismas
+    entradas deterministas. Compartirla es seguro: `RegistroPorCortes` es inmutable y cada
+    perturbación sale de `replace`; `corona`, `destino` y `T0` son copias que no comparten
+    memoria con el fantasma y quedan de solo lectura, así que una escritura en el sitio
+    fallaría en vez de contaminar al siguiente test. `ejecuta_a`, `equivariancia_a` y
+    `main` siguen preparando lo suyo dentro."""
     d = caso_a_sintetico
     corona, destino, reg, informe = rn.prepara_a(d.campo, d.hu, d.V, d.etq)
-    assert informe["sparse"] and abs(informe["occlusal_plane_mm"] - 0.15) < 0.1
     T0 = rn.pose_de(reg(corona, destino))
+    for a in (corona, destino, T0):
+        a.flags.writeable = False
+    return corona, destino, reg, informe, T0
+
+
+def test_caso_a_sintetico_se_registra_por_cortes(caso_a_sintetico, preparado_a) -> None:
+    corona, destino, reg, informe, T0 = preparado_a
+    assert informe["sparse"] and abs(informe["occlusal_plane_mm"] - 0.15) < 0.1
     verdad = rn._4x4(ROT.T, -ROT.T @ TRAS)
     assert np.median(rn.desplazamiento(T0, verdad, corona)) < 1.5
     # Determinista: la segunda vez sale lo mismo bit a bit (lo que V0 da por hecho).
     assert np.array_equal(rn.pose_de(reg(corona, destino)), T0)
 
 
-def test_navaja_a_y_arranques_a_sobre_el_fantasma(caso_a_sintetico) -> None:
+def test_navaja_a_y_arranques_a_sobre_el_fantasma(caso_a_sintetico, preparado_a) -> None:
     d = caso_a_sintetico
-    corona, destino, reg, _ = rn.prepara_a(d.campo, d.hu, d.V, d.etq)
-    T0 = rn.pose_de(reg(corona, destino))
+    corona, destino, reg, _, T0 = preparado_a
     etq_c = d.etq[d.etq > 0]
     nav = rn.navaja_a(reg, corona, etq_c, destino, T0, (11, 17))
     for fila in nav["teeth"]:
@@ -591,10 +610,9 @@ def test_navaja_a_y_arranques_a_sobre_el_fantasma(caso_a_sintetico) -> None:
     assert arr[0]["with_criterion"] and not arr[1]["with_criterion"]
 
 
-def test_equivarianza_a_exacta_sobre_el_fantasma(caso_a_sintetico) -> None:
+def test_equivarianza_a_exacta_sobre_el_fantasma(caso_a_sintetico, preparado_a) -> None:
     d = caso_a_sintetico
-    corona, destino, reg, _ = rn.prepara_a(d.campo, d.hu, d.V, d.etq)
-    T0 = rn.pose_de(reg(corona, destino))
+    corona, _, _, _, T0 = preparado_a
     filas = rn.equivariancia_a(d.campo, d.hu, d.V, d.etq, T0, rn.movimientos()[:3])
     assert rn.evalua_e1(filas)["pass"]
     assert max(f["max_mm"] for f in filas) < 1e-9
@@ -604,10 +622,10 @@ def test_equivarianza_a_exacta_sobre_el_fantasma(caso_a_sintetico) -> None:
     assert rn.desplazamiento(filas[0]["pose"], rn.inversa(G) @ T0, corona2).max() > 1.0
 
 
-def test_ejecuta_a_escribe_cada_etapa_y_los_criterios(caso_a_sintetico, tmp_path) -> None:
+def test_ejecuta_a_escribe_cada_etapa_y_los_criterios(caso_a_sintetico, preparado_a,
+                                                       tmp_path) -> None:
     d = caso_a_sintetico
-    corona, destino, reg, _ = rn.prepara_a(d.campo, d.hu, d.V, d.etq)
-    datos = rn.Datos(**{**d.__dict__, "T_ref": rn.pose_de(reg(corona, destino))})
+    datos = rn.Datos(**{**d.__dict__, "T_ref": preparado_a[4]})
     salida = rn.prepara_salida(tmp_path / "A")
     hecho = rn.ejecuta_a(datos, salida, {"case": "A"})
     assert hecho["stages"] == ["V0", "equivarianza", "navaja", "arranques", "criterios"]
@@ -641,29 +659,43 @@ def caso_b_sintetico() -> rn.Datos:
                     etq=etq.astype(np.int64), T_ref=np.eye(4), entradas={})
 
 
-def test_caso_b_registro_y_equivarianza_exacta(caso_b_sintetico) -> None:
+@pytest.fixture(scope="module")
+def b0(caso_b_sintetico) -> dict:
+    """`rn.registra_b` del fantasma B con la semilla 0, una vez por módulo.
+
+    Cuatro tests la calculaban igual: la semilla va explícita al submuestreo y al ICP, así
+    que sale lo mismo cada vez. Los consumidores solo leen el diccionario y la pose entra en
+    productos que crean matrices nuevas; la pose queda de solo lectura para que una
+    escritura en el sitio falle en vez de contaminar. El test de determinismo sigue
+    comparando contra una segunda ejecución propia."""
     d = caso_b_sintetico
     r0 = rn.registra_b(d.campo, d.hu, d.V, 0)
+    r0["pose"].flags.writeable = False
+    return r0
+
+
+def test_caso_b_registro_y_equivarianza_exacta(caso_b_sintetico, b0) -> None:
+    d = caso_b_sintetico
+    r0 = b0
     assert r0["hu_target"] is not None
     assert np.array_equal(rn.registra_b(d.campo, d.hu, d.V, 0)["pose"], r0["pose"])
     filas = rn.equivariancia_b(d.campo, d.hu, d.V, d.etq, r0["pose"], rn.movimientos_b()[:2])
     assert rn.evalua_e1(filas)["pass"] and max(f["max_mm"] for f in filas) < 1e-9
 
 
-def test_caso_b_arranque_en_caliente_devuelve_la_pose_efectiva(caso_b_sintetico) -> None:
+def test_caso_b_arranque_en_caliente_devuelve_la_pose_efectiva(caso_b_sintetico, b0) -> None:
     d = caso_b_sintetico
-    T = rn.registra_b(d.campo, d.hu, d.V, 0)["pose"]
+    T = b0["pose"]
     caliente = rn.registra_b(d.campo, d.hu, d.V, 0, previa=T)
     coronas = d.V[d.etq > 0]
     # Desde la propia solución, el ICP afina poco: la pose efectiva (W·T) está cerca de T.
     assert np.median(rn.desplazamiento(caliente["pose"], T, coronas)) < 0.5
 
 
-def test_ejecuta_b_reducido_escribe_cada_etapa(caso_b_sintetico, tmp_path,
+def test_ejecuta_b_reducido_escribe_cada_etapa(caso_b_sintetico, b0, tmp_path,
                                                monkeypatch) -> None:
     d = caso_b_sintetico
-    datos = rn.Datos(**{**d.__dict__,
-                        "T_ref": rn.registra_b(d.campo, d.hu, d.V, 0)["pose"]})
+    datos = rn.Datos(**{**d.__dict__, "T_ref": b0["pose"]})
     monkeypatch.setattr(rn, "dientes_de", lambda etq: (11, 21))
     monkeypatch.setattr(rn, "navaja_b", functools.partial(rn.navaja_b, semillas=(0, 1)))
     monkeypatch.setattr(rn, "arranques_b", functools.partial(rn.arranques_b, semillas=(0, 1)))
@@ -701,12 +733,11 @@ def test_ejecuta_b_reducido_escribe_cada_etapa(caso_b_sintetico, tmp_path,
     assert esmalte["split_plane_mm"] == v0["run"]["occlusal_plane_mm"]
 
 
-def test_e1_que_falla_detiene_antes_de_la_navaja(caso_a_sintetico, disciplina, tmp_path,
-                                                 monkeypatch) -> None:
+def test_e1_que_falla_detiene_antes_de_la_navaja(caso_a_sintetico, preparado_a, disciplina,
+                                                 tmp_path, monkeypatch) -> None:
     """§4: E1 va antes que todo; si falla, solo quedan V0, equivarianza y el run-record."""
     d = caso_a_sintetico
-    corona, destino, reg, _ = rn.prepara_a(d.campo, d.hu, d.V, d.etq)
-    datos = rn.Datos(**{**d.__dict__, "T_ref": rn.pose_de(reg(corona, destino)),
+    datos = rn.Datos(**{**d.__dict__, "T_ref": preparado_a[4],
                         "entradas": {"reference_uos_sha256": "c" * 64}})
     movs = rn.movimientos()[:2]
     monkeypatch.setattr(rn, "movimientos", lambda: movs)
@@ -839,9 +870,10 @@ def test_mas_de_la_mitad_de_vueltas_deja_el_caso_b_ilegible() -> None:
     assert rn.tasa(filas(5)) == {"n": 20, "flips": 5, "rate": 0.25}
 
 
-def test_k1_de_b_una_referencia_vuelta_hace_fallar_sus_arranques(caso_b_sintetico) -> None:
+def test_k1_de_b_una_referencia_vuelta_hace_fallar_sus_arranques(caso_b_sintetico,
+                                                                b0) -> None:
     d = caso_b_sintetico
-    T0 = rn.registra_b(d.campo, d.hu, d.V, 0)["pose"]
+    T0 = b0["pose"]
     coronas = d.V[d.etq > 0]
     ref = rn._marca(rn.registra_b(d.campo, d.hu, d.V, 0, previa=T0), T0, coronas)
     ref_vuelta = {**ref, "flip": True}

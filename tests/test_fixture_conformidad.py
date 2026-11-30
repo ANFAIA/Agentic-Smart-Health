@@ -13,11 +13,31 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
+# Fixtures de módulo que se calculan una vez y comparten varios tests: en el CI sus
+# consumidores van al mismo trozo para no recalcularlos en cada uno (`conftest.py` raíz).
+CI_MISMO_TROZO = ("banco",)
+
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ / "scripts"))
 
 
-def test_cada_caso_del_banco_produce_lo_que_anuncia(tmp_path: Path) -> None:
+@pytest.fixture(scope="module")
+def banco(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, list[dict]]:
+    """El banco regenerado y su índice, una vez por módulo.
+
+    Tres tests llamaban a `genera` con un directorio vacío cada uno (ingesta sintética,
+    exportación y los casos rotos). Compartirlo es seguro porque después de `genera` nadie
+    escribe en el banco: los tests solo leen `expected.json`, validan (el validador no
+    escribe) y abren `valid.uos` para leer, y el índice solo se recorre."""
+    from genera_fixture import genera
+
+    destino = tmp_path_factory.mktemp("conformidad") / "banco"
+    return destino, genera(destino)
+
+
+def test_cada_caso_del_banco_produce_lo_que_anuncia(banco) -> None:
     """Y cada uno falla por SU motivo, no por otro que arrastre.
 
     Los casos que parchean el manifiesto sueltan la cadena de procedencia a propósito: el
@@ -25,11 +45,9 @@ def test_cada_caso_del_banco_produce_lo_que_anuncia(tmp_path: Path) -> None:
     también. Un caso que quiere probar una regla y falla por dos no prueba ninguna — quien
     corra el banco no sabría cuál de las dos rechazó su lector.
     """
-    from genera_fixture import genera
     from uos import validate
 
-    destino = tmp_path / "banco"
-    indice = genera(destino)
+    destino, indice = banco
     assert len(indice) >= 13, "el banco tiene que cubrir algo más que el caso feliz"
     # Y en particular los tres desenlaces del check 7, que exigen un contenedor que
     # CUSTODIE la serie — algo que nuestro escritor no emite y un validador debe aceptar.
@@ -51,7 +69,7 @@ def test_cada_caso_del_banco_produce_lo_que_anuncia(tmp_path: Path) -> None:
             assert inf.valid, f"{caso['file']}: {inf.errors}"
 
 
-def test_el_informe_VALIDA_contra_su_esquema_publicado(tmp_path: Path) -> None:
+def test_el_informe_VALIDA_contra_su_esquema_publicado(banco) -> None:
     """La §13.3 dice que el informe «is validated against it by the reference
     implementation on every case of the conformance fixture». No era verdad.
 
@@ -66,19 +84,18 @@ def test_el_informe_VALIDA_contra_su_esquema_publicado(tmp_path: Path) -> None:
     fichero de `schemas/` la siga.
     """
     import jsonschema
-    from genera_fixture import genera
     from uos import validate
 
     esquema = json.loads(
         (RAIZ / "schemas" / "uos-validation-report-0.3.schema.json").read_text(encoding="utf-8")
     )
-    destino = tmp_path / "banco"
-    for caso in genera(destino):
+    destino, indice = banco
+    for caso in indice:
         informe = validate(destino / caso["file"]).as_dict()
         jsonschema.validate(informe, esquema)
 
 
-def test_el_caso_valido_del_banco_no_lleva_dato_de_paciente(tmp_path: Path) -> None:
+def test_el_caso_valido_del_banco_no_lleva_dato_de_paciente(banco) -> None:
     """La condición para que el banco se pueda publicar (B-3).
 
     Un banco hecho con un caso real sería útil una vez y no se podría distribuir, que es lo
@@ -87,10 +104,7 @@ def test_el_caso_valido_del_banco_no_lleva_dato_de_paciente(tmp_path: Path) -> N
     """
     import zipfile
 
-    from genera_fixture import genera
-
-    destino = tmp_path / "banco"
-    genera(destino)
+    destino, _ = banco
     m = json.loads(zipfile.ZipFile(destino / "valid.uos").read("manifest.json"))
 
     assert m["subject"]["pseudonym"] == "FIXTURE-0001"
