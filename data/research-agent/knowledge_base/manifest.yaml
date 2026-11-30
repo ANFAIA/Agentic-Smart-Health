@@ -280,3 +280,58 @@ documentos:
     sha256: a1227a479ecff08c38b9798521e0dc4504fd1aa4e4310ac29bb8e188a07b00ca
     bytes: 1785877
     nota: "Descubierto por watch_literature.py el 2026-08-31 (consulta: all:\"CBCT\" AND all:\"segmentation\"). Relevancia sin revisar."
+  - fichero: "Hand2Robot_ An End-user Friendly Demonstration Collection Framework to Facilitate Home Deployment of Imitation - 2611.36978v1.pdf"
+    titulo: "Hand2Robot: An End-user Friendly Demonstration Collection Framework to Facilitate Home Deployment of Imitation Learning"
+    anio: 2026
+    fuente: arxiv
+    id: "2611.36978v1"
+    url: "https://arxiv.org/pdf/2611.36978v1"
+    licencia: "CC BY 4.0"
+    redistribuible: true
+    sha256: 4060446448d37b04721eb6042715f42012f48fa0fa06be748f20fd7e48fb446e
+    bytes: 10997012
+    nota: "Descubierto por watch_literature.py el 2026-11-30 (consulta: all:\"Gaussian Splatting\"). Relevancia sin revisar."
+  - fichero: "Self-Calibrating Gaussian Splatting for Sparse-View Cone-Beam CT under Geometric Misalignment - 2611.35796v1.pdf"
+    titulo: "Self-Calibrating Gaussian Splatting for Sparse-View Cone-Beam CT under Geometric Misalignment"
+    anio: 2026
+    fuente: arxiv
+    id: "2611.35796v1"
+    url: "https://arxiv.org/pdf/2611.35796v1"
+    licencia: "arXiv perpetual non-exclusive 1.0"
+    redistribuible: false
+    sha256: ca9f15feefb79e0e3681d483359e73b6e6f4d9737eea943bce817b467e0d1465
+    bytes: 29928831
+    nota: "Descubierto por watch_literature.py el 2026-11-30 (consulta: all:\"Gaussian Splatting\"). Relevancia sin revisar."
+  - fichero: "CariesBench_ A Hierarchical Multi-view Benchmark for Dental Caries Screening and Diagnostic Reasoning from 3D - 2611.33643v1.pdf"
+    titulo: "CariesBench: A Hierarchical Multi-view Benchmark for Dental Caries Screening and Diagnostic Reasoning from 3D Intraoral Scans"
+    anio: 2026
+    fuente: arxiv
+    id: "2611.33643v1"
+    url: "https://arxiv.org/pdf/2611.33643v1"
+    licencia: "arXiv perpetual non-exclusive 1.0"
+    redistribuible: false
+    sha256: ac9e6642a9b0e1247a1e9a267c9f55abe8354c97709071f1db6f96d4d5c62d1c
+    bytes: 2120685
+    nota: "Descubierto por watch_literature.py el 2026-11-30 (consulta: all:\"intraoral scan\"). Relevancia sin revisar."
+  - fichero: "IMPACT-Seg_ Consistent Anatomical Segmentation and Representation Learning Across CT_ CBCT_ and MRI - 2611.32903v1.pdf"
+    titulo: "IMPACT-Seg: Consistent Anatomical Segmentation and Representation Learning Across CT, CBCT, and MRI"
+    anio: 2026
+    fuente: arxiv
+    id: "2611.32903v1"
+    url: "https://arxiv.org/pdf/2611.32903v1"
+    licencia: "arXiv perpetual non-exclusive 1.0"
+    redistribuible: false
+    sha256: 946cb4e7c0de55795e069e9c0f3bfa92cac0de697548390ede942136014f62c7
+    bytes: 29032938
+    nota: "Descubierto por watch_literature.py el 2026-11-30 (consulta: all:\"CBCT\" AND all:\"segmentation\"). Relevancia sin revisar."
+  - fichero: "PatientFlowSynth_ Evaluating FHIR Agents with Matched Patient Charts - 2611.31521v1.pdf"
+    titulo: "PatientFlowSynth: Evaluating FHIR Agents with Matched Patient Charts"
+    anio: 2026
+    fuente: arxiv
+    id: "2611.31521v1"
+    url: "https://arxiv.org/pdf/2611.31521v1"
+    licencia: "CC BY 4.0"
+    redistribuible: true
+    sha256: ed19388d12f49f29fbc5622cbf57f89de41fe7608dabd892c8c1bc0ca8dd3d30
+    bytes: 467751
+    nota: "Descubierto por watch_literature.py el 2026-11-30 (consulta: all:\"FHIR\" OR all:\"HL7\"). Relevancia sin revisar."
