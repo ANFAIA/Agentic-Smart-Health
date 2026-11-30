@@ -23,7 +23,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # ⚠️ La suite se reparte en 5 jobs, cada uno en su propio runner, y un sexto junta la
+  # ⚠️ La suite se reparte en 6 jobs, cada uno en su propio runner, y un séptimo junta la
   # cobertura. En serie tardaba ~22 min, y casi todo era
   # `packages/fusion-agents/tests/test_anatomico.py`.
   #
@@ -46,15 +46,21 @@ jobs:
   # `test-durations`, medido en los propios runners; para reequilibrar se descarga y
   # sustituye a `.test_durations`. Un test que no esté ahí cuenta con la mediana: un
   # fichero viejo no rompe nada, solo equilibra peor.
+  #
+  # Por qué seis: el suelo de un trozo son ~300 s en un runner. Lo ponen el grupo de la
+  # referencia y cada test de mover/reordenar, que hace su propio registro completo
+  # además del de `pose_referencia`. Medido en el CI (2026-11-30) con cinco trozos y
+  # duraciones viejas: entre 4 min 45 s y 7 min 51 s. Con las duraciones de ese run, seis
+  # trozos salen a ~300 s estimados cada uno, y siete ya no bajan del suelo.
   pytest:
-    name: pytest (${{ matrix.group }}/5)
+    name: pytest (${{ matrix.group }}/6)
     runs-on: ubuntu-latest
     strategy:
       # Que un trozo falle no cancela los otros: se quiere la lista entera de fallos,
       # no solo el primero.
       fail-fast: false
       matrix:
-        group: [1, 2, 3, 4, 5]
+        group: [1, 2, 3, 4, 5, 6]
 
     steps:
       - uses: actions/checkout@v4
@@ -84,12 +90,12 @@ jobs:
 
       # Cada trozo mide cobertura pero NO aplica el umbral (`--cov-fail-under=0`): un
       # trozo solo cubre parte del código y su porcentaje no significa nada. El umbral se
-      # aplica en el job `coverage`, sobre la suma de los cinco.
+      # aplica en el job `coverage`, sobre la suma de los seis.
       - name: Run tests with coverage
         env:
           COVERAGE_FILE: .coverage.${{ matrix.group }}
         run: >
-          uv run pytest --trozo ${{ matrix.group }}/5
+          uv run pytest --trozo ${{ matrix.group }}/6
           --cov --cov-report= --cov-fail-under=0
           --junitxml=junit-${{ matrix.group }}.xml
 
@@ -136,7 +142,7 @@ jobs:
           merge-multiple: true
 
       # `coverage report` toma `fail_under` de pyproject.toml, el mismo umbral que
-      # `uv run pytest --cov` aplica en local. Si la suma de los cinco trozos cae por
+      # `uv run pytest --cov` aplica en local. Si la suma de los seis trozos cae por
       # debajo, este job falla: sigue siendo una puerta, no un informe. Y si falta un
       # trozo, la suma baja y también lo dice.
       - name: Combine and enforce threshold
@@ -146,7 +152,7 @@ jobs:
           uv run coverage report
 
       # Las duraciones de ESTE run, `{nodeid: segundos}` como las lee `--trozo`, de los JUnit
-      # de los cinco trozos. El tiempo de cada caso incluye su setup, así que un fixture
+      # de los seis trozos. El tiempo de cada caso incluye su setup, así que un fixture
       # de módulo caro pesa en el primer test que lo usa, que es donde se paga.
       - name: Test durations from this run
         if: always()
