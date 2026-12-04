@@ -21,7 +21,6 @@
 \usepackage{enumitem}
 \usepackage{fancyhdr}
 \usepackage{titlesec}
-\usepackage{indentfirst}
 
 \definecolor{uosblue}{HTML}{000000}
 \definecolor{uosgrey}{HTML}{5A6570}
@@ -38,11 +37,14 @@
 \renewcommand{\arraystretch}{1.25}
 \setlength{\tabcolsep}{3.5pt}
 
-% Plain serif section headings, without colour.
-\titleformat{\section}{\normalsize\bfseries}{\thesection.}{0.6em}{}
-\titlespacing*{\section}{0pt}{1.6ex plus .6ex minus .2ex}{1.0ex plus .2ex}
-\titleformat{\subsection}{\normalsize\itshape}{\thesubsection.}{0.6em}{}
-\titlespacing*{\subsection}{0pt}{1.2ex plus .4ex minus .2ex}{0.7ex plus .2ex}
+% Headings in the manner of a journal article: sections in bold capitals, subsections in
+% bold, run-in paragraph heads in bold. The first paragraph after a heading is not indented.
+\titleformat{\section}{\normalsize\bfseries}{\thesection}{1em}{\MakeUppercase}
+\titlespacing*{\section}{0pt}{2.2ex plus .6ex minus .2ex}{1.0ex plus .2ex}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{1em}{}
+\titlespacing*{\subsection}{0pt}{1.6ex plus .4ex minus .2ex}{0.6ex plus .2ex}
+\titleformat{\paragraph}[runin]{\normalsize\bfseries}{}{0pt}{}
+\titlespacing*{\paragraph}{0pt}{1.0ex plus .3ex minus .2ex}{0.6em}
 
 % No running head; page number centred in the footer.
 \pagestyle{fancy}\fancyhf{}
@@ -70,64 +72,67 @@
 % =============================================================================
 \begin{document}
 
-\begin{center}
-{\LARGE UOS: Composing a Multimodal Dental Case}\\[0.30cm]
-{\large an open format for cases that arrive in pieces}\\[0.9cm]
-{\large Luis Garbayo Fernández\textsuperscript{a,b}}\\[0.5cm]
-{\small\itshape In collaboration with \textsuperscript{a}ANFAIA \& \textsuperscript{b}Histora}\\[0.3cm]
-{\small Draft, 20 November 2026}
-\end{center}
+\hypersetup{pdftitle={UOS: An Open Format for Composing a Multimodal Dental Case},
+  pdfauthor={Luis Garbayo Fern\'andez}}
 
-\vspace{0.6cm}
-\hrule height 0.8pt
-\vspace{0.35cm}
+\thispagestyle{plain}
+\begin{flushleft}
+{\LARGE\bfseries UOS: An Open Format for Composing\\[0.15cm] a Multimodal Dental Case\par}
+\vspace{0.7cm}
+{\large Luis Garbayo Fernández}, Engineer at Clínica Guitián, collaborating with HISTORA\\[0.3cm]
+{\small\itshape This work was carried out in collaboration with ANFAIA and HISTORA
+(GEMEDATA, Inc.).}
+\end{flushleft}
 
-\noindent{\normalsize\bfseries Executive summary}
-\vspace{0.15cm}
+\vspace{0.3cm}
+\hrule height 0.6pt
+\vspace{0.4cm}
 
 {\small
+\noindent Dental cases arrive in pieces: intraoral scans, CBCT series, photographs and
+reports, each in its own format, with the spatial, temporal and semantic relations between
+them left inside the applications that produced them. We present UOS (Unified Oral Scene),
+an open container that composes a multimodal case without re-encoding its sources. Acquired
+originals are referenced by hash rather than copied. Converted geometry, derived
+representations, registrations with their residuals, views and a per-asset record of losses
+and provenance travel inside, and measured, computed and model-inferred content are kept in
+separate layers that a recipient can inspect or remove. We release a specification, JSON
+Schemas, a validator, synthetic conformance fixtures and a reference implementation, and
+report each result at the scope at which it was measured, on two clinical cases.
+Regenerating public intraoral meshes through the pipeline preserves coordinates to within
+$5\times10^{-6}$\,mm, a numerical result rather than scanner accuracy. In the first case,
+three runs on each of its two CBCT series produced byte-identical binary payloads in one
+environment, and a source audit showed that the historical scan-to-CBCT registration had
+been computed on the two series mixed together; registered separately, neither reaches the
+overlap the review gate requires. In the second case, the production registration moved by
+1--3\,mm with its random seed and could converge rotated by about $180^\circ$ with an
+unchanged residual; in a later measurement, 7 of 20 seeds converged more than 5\,mm from the
+reference pose. Experimental tooth labels, photograph-based regional colour and
+reconstructed roots remain prototypes. No registration has yet been measured against
+anatomical landmarks, no result is validated against clinical tasks, and UOS remains a
+proposal until a second implementation opens containers written by the first.
 
-\noindent\textbf{The problem.} Dental acquisitions often arrive as separate scans,
-CBCT series, photographs and reports. Their spatial, temporal and semantic relations may
-remain in individual applications or require further estimation. UOS proposes an explicit,
-portable description of those relations and of how each result was produced.
+\vspace{0.3cm}
+\noindent CCS Concepts: $\bullet$~\textbf{Applied computing} $\rightarrow$ \emph{Health
+informatics}; $\bullet$~\textbf{Information systems} $\rightarrow$ \emph{Data exchange};
+$\bullet$~\textbf{Computing methodologies} $\rightarrow$ \emph{Shape modeling}.
 
-\noindent\textbf{What we built.} UOS (Unified Oral Scene) is an open composition container.
-The reference writer leaves acquired originals outside the ZIP and identifies them by
-hash; it carries converted geometry, derived representations, metadata and views. A
-specification, JSON Schema, validator and synthetic conformance fixtures accompany the
-implementation. Access to referenced originals still requires an external repository.
-
-\noindent\textbf{What has been measured.} On public Teeth3DS+ meshes, regenerating the
-mesh through the pipeline differs from its input by at most $4.59\times10^{-6}$\,mm, a
-numerical-preservation result rather than scanner accuracy. In case~A, a source audit found
-that the historical 0.666\,mm registration residual was computed on two DICOM series mixed
-together; registered separately, neither series reaches the overlap the review gate requires.
-In case~B, the production registration's pose varies by 1--3\,mm with its random seed and
-can flip by about $180^\circ$ at an unchanged residual. No landmark-based registration error
-exists for either case. Experimental tooth labels, photograph-based regional colour and
-reconstructed roots remain prototypes: in case~A the default crown--gingiva margin lies a
-median 3.5\,mm from a periodontist's blind line, and reconstructed roots in case~B reach
-40\,mm.
-
-\noindent\textbf{What we are not claiming.} UOS is a proposal with one implementation, not
-a standard. Validation of a container does not establish clinical correctness. The figures
-come from two clinical cases, three CBCT volumes of a licensed cohort and the public
-Teeth3DS+ corpus; none of this is a clinical study. Results that did not reach their
-pre-specified criteria are reported with the same weight as those that did.
-
-\vspace{0.25cm}
-\noindent\emph{Keywords:} dental informatics, interoperability, digital twin, provenance,
-CBCT, intraoral scanning, DICOM, glTF, FHIR, 3D Gaussian splatting
+\vspace{0.2cm}
+\noindent Additional Key Words and Phrases: dental informatics, interoperability, digital
+twin, provenance, CBCT, intraoral scanning, DICOM, glTF, FHIR, 3D Gaussian splatting
 }
 
-\vspace{0.35cm}
-\hrule height 0.8pt
-\vspace{0.7cm}
+\vfill
+\noindent\rule{\linewidth}{0.4pt}\par
+{\footnotesize
+\noindent Author's affiliation: L. Garbayo Fernández, Engineer at Clínica Guitián, collaborating
+with HISTORA.\par
+\noindent This work is licensed under a
+\href{https://creativecommons.org/licenses/by/4.0/}{Creative Commons Attribution 4.0
+International License}. The specification and the reference implementation it describes
+are released separately under Apache~2.0.\par
+\noindent Draft of 4 December 2026, not peer reviewed.\par}
 
-\newpage
-\setcounter{tocdepth}{1}
-{\small\tableofcontents}
 \newpage
 
 % =============================================================================
@@ -885,13 +890,54 @@ A registration restricted to slices for sparse series was added on 9 November 20
 starts from anatomical axes (FDI labels on the scan, patient axes in the DICOM header) and
 fits CBCT tooth contours to the scan within a band 1.5--6\,mm above the occlusal plane. On
 the 301-instance series of case~A, the median distance from scan crown vertices to CBCT
-enamel fell from 4.92 to 1.59\,mm, and the pose moved by about 2\,mm (median) across three
+enamel fell from 4.92 to 1.59\,mm, and the pose moved by 1.97\,mm (median) across three
 contour thresholds. The method's starting pose, fitting direction and band were chosen on
 this same series, so these figures describe the fit it was tuned to, not an independent test.
 That check reuses the same DICOM and is one-sided: in case~B a check of
-the same kind scored two poses 2\,mm apart equally. It is not a TRE. \todo{Registration accuracy for cases A and
-B: landmark TRE pending specialist annotations; update after the robust-registration
-protocol is frozen and run.}
+the same kind scored two poses 2\,mm apart equally. It is not a TRE.
+
+\paragraph{Precision without an annotator.} After the case~B seed analysis
+(\S\ref{sec:relations}), two further measurements ask how much the pose depends on each
+tooth that enters the fit and on the starting point. Their protocol and
+pass criteria were fixed before either case was run, and each was executed once per case on
+28 November 2026. Both measure precision, not accuracy: a bias shared by every run, such as
+the contour isoline or the poorly measured height direction, cancels and does not appear.
+
+In case~A the measured registration is the slice registration of the 301-instance series
+that the landmark TRE will score (R1). Its RMS is 0.555\,mm over the 55.9\,\% of contour
+points with a scanner counterpart, and its pose moves 1.61\,mm (median) across three contour
+thresholds. A separate pre-registered run, the same day, made the registration also declare
+how far eight starts rotated by 5$^\circ$ move it: 0.21\,mm (median; 0.04\,mm in height), for a
+combined 1.62\,mm. On a synthetic phantom with known ground truth, these declared spreads did
+not cover the crown error in any of the 7 configurations where the threshold moves the
+contour, because that error, 0.61--0.70\,mm, is almost entirely one shift towards the root
+shared by every pose: they report precision and do not bound the error. Re-registering with one tooth left out, removing both its scan crown and its
+CBCT contour, moved that tooth's crown by at most 0.58\,mm (median vertex displacement;
+tooth~27, then 0.53\,mm for tooth~17), against a pre-set limit of 1.5\,mm. The median across
+teeth of the left-out tooth's residual rose from 0.834 to 0.841\,mm (a factor of 1.01),
+against a limit of 2. Both criteria pass. The stability criterion for the starting pose
+fails. All 16 starts rotated by 2 or 5$^\circ$ converged, but 0.11--0.41\,mm from the
+reference pose, against a limit of 0.1\,mm. The RMS of the rotated starts,
+0.549--0.561\,mm, cannot be told apart from the reference's 0.555\,mm. Starting heights offset by up to 3\,mm were recovered.
+A check that the result follows a rigid motion of the input, a test of the program rather
+than of precision, passed at $6\times10^{-13}$\,mm.
+
+In case~B the measured registration is the classical path on the dense series, with 20
+subsample seeds. Seven of the 20 registrations from the identity converged more than 5\,mm
+(median over crown vertices) from the reference pose, which this protocol counts as a flip;
+the definition differs from the first measurement's, so the counts are not comparable. Of
+560 starts perturbed by rotations of up to 5$^\circ$ or translations of up to 3\,mm around the
+reference pose, 88 did not return within 0.1\,mm of the unperturbed start with the same seed,
+by up to 2.6\,mm, already at 2$^\circ$ and 1\,mm. When one tooth was left out, none of the
+13 teeth moved beyond its own seed-to-seed variation: 6 stayed within it, and 7 could not be
+decided because too few unflipped pairs remained. In
+case~B the effect of a tooth on the pose therefore cannot be separated from the effect of
+the subsample.
+
+These are results for one registration method per case, each on one patient, and they say
+nothing about other patients. Nor do they say which of the poses is correct.
+\todo{Landmark TRE for cases A and B: landmarks requested from the annotators, not yet
+received.}
 
 \subsection{Appearance estimated from clinical photographs}
 
@@ -1164,8 +1210,8 @@ re-verified by the test suite on every run.\\
 \textbf{The reference implementation} & A Python package that writes, reads and validates,
 and the experimental pipeline. Figures obtained before 10 October 2026 have no
 machine-written run record, and not every measurement has been reproduced.\\
-\textbf{The licence} & Apache~2.0, covering the document and the reference implementation
-alike.\\
+\textbf{The licence} & Apache~2.0, covering the specification and the reference
+implementation alike.\\
 \textbf{The media type} & \code{application/vnd.histora.uos}, \textbf{proposed and not
 registered}.\\
 \bottomrule
@@ -1398,8 +1444,9 @@ implementation and synthetic conformance fixtures exist.
 
 The measurements bound what can be claimed. Mesh regeneration preserves coordinates to
 \code{float32} rounding. Registration residuals describe the fit, not target accuracy: in
-case~A the historical residual came from mixed series, and in case~B the residual did not
-detect a $180^\circ$ flip. Tooth labels, regional colour and reconstructed roots remain
+case~A the historical residual came from mixed series and the slice registration's pose
+depends on its starting rotation by up to 0.41\,mm at the same residual, and in case~B the
+residual did not detect a $180^\circ$ flip. Tooth labels, regional colour and reconstructed roots remain
 experimental. The Gaussian experiments improved projection scores on a research cohort but
 not on case~A with segmented classes. No landmark-based registration error exists yet for
 either case, and independent calibration, independent readers and clinical evaluation remain
@@ -1432,8 +1479,9 @@ either case are published, and no clinical decision was based on the system.
 
 \section*{Funding and competing interests}
 
-\todo{State the ANFAIA programme or grant and any support from Histora.} The author
-collaborates with Histora, which contributed the clinical cases and whose name appears in the
+\todo{State the ANFAIA programme or grant and any support from HISTORA.} The author
+works as an engineer at Clínica Guitián and collaborates with HISTORA, developed by
+GEMEDATA, Inc., which contributed the clinical cases and whose name appears in the
 proposed media type \code{application/vnd.histora.uos} and the extension prefix
 \code{histora\_}. \todo{Declare any financial interest, or state that there is none.}
 
