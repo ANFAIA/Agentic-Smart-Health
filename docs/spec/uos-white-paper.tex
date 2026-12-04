@@ -21,7 +21,6 @@
 \usepackage{enumitem}
 \usepackage{fancyhdr}
 \usepackage{titlesec}
-\usepackage{indentfirst}
 
 \definecolor{uosblue}{HTML}{000000}
 \definecolor{uosgrey}{HTML}{5A6570}
@@ -38,11 +37,14 @@
 \renewcommand{\arraystretch}{1.25}
 \setlength{\tabcolsep}{3.5pt}
 
-% Plain serif section headings, without colour.
-\titleformat{\section}{\normalsize\bfseries}{\thesection.}{0.6em}{}
-\titlespacing*{\section}{0pt}{1.6ex plus .6ex minus .2ex}{1.0ex plus .2ex}
-\titleformat{\subsection}{\normalsize\itshape}{\thesubsection.}{0.6em}{}
-\titlespacing*{\subsection}{0pt}{1.2ex plus .4ex minus .2ex}{0.7ex plus .2ex}
+% Headings in the manner of a journal article: sections in bold capitals, subsections in
+% bold, run-in paragraph heads in bold. The first paragraph after a heading is not indented.
+\titleformat{\section}{\normalsize\bfseries}{\thesection}{1em}{\MakeUppercase}
+\titlespacing*{\section}{0pt}{2.2ex plus .6ex minus .2ex}{1.0ex plus .2ex}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{1em}{}
+\titlespacing*{\subsection}{0pt}{1.6ex plus .4ex minus .2ex}{0.6ex plus .2ex}
+\titleformat{\paragraph}[runin]{\normalsize\bfseries}{}{0pt}{}
+\titlespacing*{\paragraph}{0pt}{1.0ex plus .3ex minus .2ex}{0.6em}
 
 % No running head; page number centred in the footer.
 \pagestyle{fancy}\fancyhf{}
