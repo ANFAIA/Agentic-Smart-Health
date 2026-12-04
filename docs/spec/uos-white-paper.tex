@@ -70,63 +70,65 @@
 % =============================================================================
 \begin{document}
 
-\begin{center}
-{\LARGE UOS: Composing a Multimodal Dental Case}\\[0.30cm]
-{\large an open format for cases that arrive in pieces}\\[0.9cm]
-{\large Luis Garbayo Fernández\textsuperscript{a,b}}\\[0.5cm]
-{\small\itshape In collaboration with \textsuperscript{a}ANFAIA \& \textsuperscript{b}Histora}\\[0.3cm]
-{\small Draft, 20 November 2026}
-\end{center}
+\hypersetup{pdftitle={UOS: An Open Format for Composing a Multimodal Dental Case},
+  pdfauthor={Luis Garbayo Fern\'andez}}
 
-\vspace{0.6cm}
-\hrule height 0.8pt
-\vspace{0.35cm}
+\thispagestyle{plain}
+\begin{flushleft}
+{\LARGE\bfseries UOS: An Open Format for Composing\\[0.15cm] a Multimodal Dental Case\par}
+\vspace{0.7cm}
+{\large Luis Garbayo Fernández}, {\todo{position}}, Clínica Guitián,\\
+in collaboration with Histora (GEMEDATA)
+\end{flushleft}
 
-\noindent{\normalsize\bfseries Executive summary}
-\vspace{0.15cm}
+\vspace{0.3cm}
+\hrule height 0.6pt
+\vspace{0.4cm}
 
 {\small
+\noindent Dental cases arrive in pieces: intraoral scans, CBCT series, photographs and
+reports, each in its own format, with the spatial, temporal and semantic relations between
+them left inside the applications that produced them. We present UOS (Unified Oral Scene),
+an open container that composes a multimodal case without re-encoding its sources. Acquired
+originals are referenced by hash rather than copied. Converted geometry, derived
+representations, registrations with their residuals, views and a per-asset record of losses
+and provenance travel inside, and measured, computed and model-inferred content are kept in
+separate layers that a recipient can inspect or remove. We release a specification, JSON
+Schemas, a validator, synthetic conformance fixtures and a reference implementation, and
+report each result at the scope at which it was measured, on two clinical cases.
+Regenerating public intraoral meshes through the pipeline preserves coordinates to within
+$5\times10^{-6}$\,mm, a numerical result rather than scanner accuracy. In the first case,
+three runs on each of its two CBCT series produced byte-identical binary payloads in one
+environment, and a source audit showed that the historical scan-to-CBCT registration had
+been computed on the two series mixed together; registered separately, neither reaches the
+overlap the review gate requires. In the second case, the production registration moved by
+1--3\,mm with its random seed and could converge rotated by about $180^\circ$ with an
+unchanged residual; in a later measurement, 7 of 20 seeds converged more than 5\,mm from the
+reference pose. Experimental tooth labels, photograph-based regional colour and
+reconstructed roots remain prototypes. No registration has yet been measured against
+anatomical landmarks, no result is validated against clinical tasks, and UOS remains a
+proposal until a second implementation opens containers written by the first.
 
-\noindent\textbf{The problem.} Dental acquisitions often arrive as separate scans,
-CBCT series, photographs and reports. Their spatial, temporal and semantic relations may
-remain in individual applications or require further estimation. UOS proposes an explicit,
-portable description of those relations and of how each result was produced.
+\vspace{0.3cm}
+\noindent CCS Concepts: $\bullet$~\textbf{Applied computing} $\rightarrow$ \emph{Health
+informatics}; $\bullet$~\textbf{Information systems} $\rightarrow$ \emph{Data exchange};
+$\bullet$~\textbf{Computing methodologies} $\rightarrow$ \emph{Shape modeling}.
 
-\noindent\textbf{What we built.} UOS (Unified Oral Scene) is an open composition container.
-The reference writer leaves acquired originals outside the ZIP and identifies them by
-hash; it carries converted geometry, derived representations, metadata and views. A
-specification, JSON Schema, validator and synthetic conformance fixtures accompany the
-implementation. Access to referenced originals still requires an external repository.
-
-\noindent\textbf{What has been measured.} On public Teeth3DS+ meshes, regenerating the
-mesh through the pipeline differs from its input by at most $4.59\times10^{-6}$\,mm, a
-numerical-preservation result rather than scanner accuracy. In case~A, a source audit found
-that the historical 0.666\,mm registration residual was computed on two DICOM series mixed
-together; registered separately, neither series reaches the overlap the review gate requires
-with the classical path. On the 301-instance series, a slice-restricted registration moved each tooth by at most
-0.58\,mm when that tooth was left out of the fit, but a starting rotation of 2--5$^\circ$
-shifted its pose by up to 0.41\,mm at an indistinguishable residual. In case~B, the
-production registration's pose varies by 1--3\,mm with its random seed and can flip by
-about $180^\circ$ at an unchanged residual. These are precision figures; no landmark-based
-registration error exists for either case. Experimental tooth labels, photograph-based regional colour and
-reconstructed roots remain prototypes: in case~A the default crown--gingiva margin lies a
-median 3.5\,mm from a periodontist's blind line, and reconstructed roots in case~B reach
-40\,mm.
-
-\noindent\textbf{What we are not claiming.} UOS is a proposal with one implementation, not
-a standard. Validation of a container does not establish clinical correctness. The figures
-come from two clinical cases, three CBCT volumes of a licensed cohort and the public
-Teeth3DS+ corpus; none of this is a clinical study. Results that did not reach their
-pre-specified criteria are reported with the same weight as those that did.
-
-\vspace{0.25cm}
-\noindent\emph{Keywords:} dental informatics, interoperability, digital twin, provenance,
-CBCT, intraoral scanning, DICOM, glTF, FHIR, 3D Gaussian splatting
+\vspace{0.2cm}
+\noindent Additional Key Words and Phrases: dental informatics, interoperability, digital
+twin, provenance, CBCT, intraoral scanning, DICOM, glTF, FHIR, 3D Gaussian splatting
 }
 
-\vspace{0.35cm}
-\hrule height 0.8pt
-\vspace{0.7cm}
+\vfill
+\noindent\rule{\linewidth}{0.4pt}\par
+{\footnotesize
+\noindent Author's address: L. Garbayo Fernández, Clínica Guitián, \todo{city, country};
+\todo{contact email}.\par
+\noindent This work is licensed under a
+\href{https://creativecommons.org/licenses/by/4.0/}{Creative Commons Attribution 4.0
+International License}. The specification and the reference implementation it describes
+are released separately under Apache~2.0.\par
+\noindent Draft of 4 December 2026, not peer reviewed.\par}
 
 \newpage
 \setcounter{tocdepth}{1}
@@ -1208,8 +1210,8 @@ re-verified by the test suite on every run.\\
 \textbf{The reference implementation} & A Python package that writes, reads and validates,
 and the experimental pipeline. Figures obtained before 10 October 2026 have no
 machine-written run record, and not every measurement has been reproduced.\\
-\textbf{The licence} & Apache~2.0, covering the document and the reference implementation
-alike.\\
+\textbf{The licence} & Apache~2.0, covering the specification and the reference
+implementation alike.\\
 \textbf{The media type} & \code{application/vnd.histora.uos}, \textbf{proposed and not
 registered}.\\
 \bottomrule

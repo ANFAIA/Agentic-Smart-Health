@@ -6,7 +6,8 @@ results of the pending registration and segmentation work are in the paper; the 
 on registration will change then.
 
 **Rules for this field:** plain text, no LaTeX, at most 1,920 characters (this draft:
-1912). The PDF keeps its own executive summary. Every figure here must appear in
+1912). Since 4 December 2026 the PDF opens with this same text in place of its former
+executive summary, so change both together. Every figure here must appear in
 `uos-white-paper.tex` with the same scope.
 
 Source of each figure in the paper: mesh regeneration on Teeth3DS+ (section "What has been
