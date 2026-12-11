@@ -1631,7 +1631,7 @@ def main() -> int:
     nombre_registro = "run-record.json" if not previos else \
         f"run-record.{len(previos) + 1}.json"
     registro = {
-        "schema": "histora-run-record/1.0",
+        "schema": "ash-run-record/1.0",
         "script": "scripts/precision_registro.py",
         "argv": _redacta(sys.argv), "stages": etapas,
         "code": codigo, "code_head": codigo["git_head"],

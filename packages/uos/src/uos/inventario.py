@@ -32,7 +32,7 @@ import numpy as np
 
 from uos.volumen import tags_identificables_de
 
-ESQUEMA = "histora-cbct-inventory/1.0"
+ESQUEMA = "ash-cbct-inventory/1.0"
 
 IDENTIDADES = ("StudyInstanceUID", "SeriesInstanceUID", "FrameOfReferenceUID")
 

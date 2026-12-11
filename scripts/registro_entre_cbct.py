@@ -446,7 +446,7 @@ def main() -> int:
     if args.salida.exists():
         raise SystemExit(f"{args.salida} ya existe: una ejecución no se pisa.")
     args.salida.mkdir(parents=True)
-    registro = {"schema": "histora-run-record/1.0",
+    registro = {"schema": "ash-run-record/1.0",
                 "argv": [a if "/" not in a else "<ruta local>" for a in sys.argv],
                 "code": revision_de_codigo(), "environment": entorno_de_software(),
                 "constants_sha256": huella_constantes(),
