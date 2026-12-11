@@ -289,7 +289,7 @@ El PDF de esta respuesta se genera como artefacto local bajo `data/processed/rep
 - Revisión de Matías: PDF local leído íntegramente; sección y numeración conservadas en la matriz. No se reproduce su documento ni se incorpora al repositorio.
 - [Contrato de fidelidad y procedencia](uos-fidelity-provenance-v1.md): diseño implementado, pruebas y límites.
 - [Informe del complete case del 2 de octubre](uos-complete-case-2026-10-02.md): ejecuciones inicial y corregida, validación y pendientes.
-- [Decisión de arquitectura](../architecture/formato-uos.md) y [especificación normativa](uos-format-spec-v0.3.tex).
+- [Decisión de arquitectura](../architecture/formato-uos.md) y [especificación normativa](uos-format-spec-v0.4.tex).
 - [White paper](uos-white-paper.tex): extensión de fidelidad, evidencia histórica y experimento separado por series de octubre.
 - [Contrato Python](../../packages/uos/src/uos/fidelidad.py), [auditoría y retirada de inferencias](../../packages/uos/src/uos/auditoria.py), [exportador](../../packages/uos/src/uos/agente.py) y [validador](../../packages/uos/src/uos/validador.py).
 - [Ejecutor del caso](../../scripts/caso_completo.py), [recuperación de apariencia](../../scripts/restaura_apariencia.py) y [regeneración de malla](../../scripts/malla_mejorada.py).

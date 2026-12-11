@@ -87,7 +87,7 @@ def test_el_informe_VALIDA_contra_su_esquema_publicado(banco) -> None:
     from uos import validate
 
     esquema = json.loads(
-        (RAIZ / "schemas" / "uos-validation-report-0.3.schema.json").read_text(encoding="utf-8")
+        (RAIZ / "schemas" / "uos-validation-report-0.4.schema.json").read_text(encoding="utf-8")
     )
     destino, indice = banco
     for caso in indice:
@@ -115,7 +115,7 @@ def test_el_banco_publicado_cuadra_con_sus_expectativas() -> None:
     """Los binarios distribuidos deben concordar tambien, no solo los regenerados."""
     from uos import validate
 
-    banco = RAIZ / "fixtures" / "uos-0.3"
+    banco = RAIZ / "fixtures" / "uos-0.4"
     indice = json.loads((banco / "expected.json").read_text(encoding="utf-8"))
     for caso in indice["cases"]:
         informe = validate(banco / caso["file"])

@@ -49,9 +49,12 @@ RAIZ = Path(__file__).resolve().parent.parent
 for _src in sorted(RAIZ.glob("packages/*/src")):
     sys.path.insert(0, str(_src))
 
+from uos.identificadores import canonico  # noqa: E402
+
 #: Perfiles de gaussianas que este formato emite. Uno desconocido es un fallo, no un aviso:
-#: las columnas se llaman igual que las del 3DGS de facto y significan otra cosa.
-PERFILES = {"histora-twin/1.0", "histora-twin-fitted/1.0", "histora-gs-appearance/1.0"}
+#: las columnas se llaman igual que las del 3DGS de facto y significan otra cosa. Un
+#: contenedor 0.3 los escribia `histora-*`, y se leen con su nombre 0.4 (`uos.identificadores`).
+PERFILES = {"uos-twin/1.0", "uos-twin-fitted/1.0", "uos-gs-appearance/1.0"}
 
 
 def _cabecera_ply(crudo: bytes) -> tuple[dict[str, str], int, list[str], list[str]]:
@@ -110,7 +113,7 @@ def verifica(ruta: Path) -> list[str]:
             if not sc or not sc.endswith(".gs.json") or sc not in dentro:
                 continue
             d = json.loads(z.read(sc))
-            if d.get("profile") not in PERFILES:
+            if canonico(d.get("profile"), str(m.get("uos_version", ""))) not in PERFILES:
                 fallos.append(f"{a['id']}: perfil desconocido {d.get('profile')!r}")
             if a["uri"] not in dentro:
                 continue

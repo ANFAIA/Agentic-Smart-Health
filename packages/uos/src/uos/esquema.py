@@ -46,7 +46,7 @@ PRELANZAMIENTO = "-draft"
 
 TAG = f"uos-spec-v{UOS_VERSION}{PRELANZAMIENTO}"
 
-# El identificador del esquema, y **resuelve**. Antes apuntaba a `histora.dev`, un dominio
+# El identificador del esquema, y **resuelve**. Antes apuntaba a un dominio `.dev`
 # que nadie ha registrado: un `$id` no está obligado a descargarse —JSON Schema pide una URI,
 # no una URL— pero escribir `https://` le dice a quien lo lee que haga `curl`, y fallaba. El
 # esquema ya vivía en un repositorio público, así que la promesa se cumple sin comprar nada.
