@@ -25,6 +25,7 @@ from uos.fidelidad import (
     State,
     inherit,
 )
+from uos.identificadores import EXT_CLINICAL_INFERENCE, canonico
 from uos.manifiesto import Asset, AssetKind, Extension, Manifest, Regulatory
 
 if TYPE_CHECKING:
@@ -81,7 +82,8 @@ def remove_inference(source: Path, destination: Path) -> Path:
     manifest.fhir_map = {key: item for key, item in manifest.fhir_map.items()
                          if key == "case" or key in ids}
     manifest.extensions = {key: item for key, item in manifest.extensions.items()
-                           if item.uri not in excluded and key != "histora_clinical_inference"}
+                           if item.uri not in excluded
+                           and canonico(key, manifest.uos_version) != EXT_CLINICAL_INFERENCE}
     manifest.extensions_used = [key for key in manifest.extensions_used
                                 if key in manifest.extensions]
     manifest.extensions_required = [key for key in manifest.extensions_required

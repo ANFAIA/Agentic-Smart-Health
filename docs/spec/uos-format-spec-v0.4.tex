@@ -1,6 +1,6 @@
 % !TeX program = pdflatex
 % =============================================================================
-%  UOS — Unified Oral Scene. Format Specification v0.3
+%  UOS — Unified Oral Scene. Format Specification v0.4
 %  Single-file LaTeX source. Compiles on Overleaf with pdfLaTeX, no extra files.
 % =============================================================================
 \documentclass[11pt,a4paper]{article}
@@ -50,7 +50,7 @@
 % de los esquemas la repetian a mano, y al subir 0.2 -> 0.3 el bump arreglo la portada y se
 % dejo el `\fancyhead`: todas las paginas del PDF anunciaban una version que el documento ya
 % no era. `scripts/docs_sync.py` ata esto a `UOS_VERSION` del contrato.
-\newcommand{\uosver}{0.3}
+\newcommand{\uosver}{0.4}
 
 \pagestyle{fancy}\fancyhf{}
 \fancyhead[L]{\footnotesize\color{uosgrey}UOS: Unified Oral Scene v\uosver}
@@ -124,9 +124,9 @@ and the \emph{relations between them}, in one file.}\\[2.2cm]
 
 \begin{tabular}{@{}rl@{}}
 \textbf{Status} & Draft; reference implementation complete and shipping\\
-\textbf{Container media type} & \code{application/vnd.histora.uos} (proposed, unregistered)\\
+\textbf{Container media type} & \code{application/vnd.uos+zip} (proposed, unregistered; \S\ref{sec:container})\\
 \textbf{File extension} & \code{.uos}\\
-\textbf{Manifest schema} & \code{schemas/uos-manifest-0.3.schema.json}\\
+\textbf{Manifest schema} & \code{schemas/uos-manifest-0.4.schema.json}\\
  & (JSON Schema 2020-12; see \S\ref{sec:artifacts} for its \code{\$id})\\
 \textbf{Dependencies} & glTF 2.0 and \code{KHR\_gaussian\_splatting} (Release Candidate)\\
 \textbf{References} & DICOM PS3.10; FHIR R4; ISO 3950 (FDI)\\
@@ -137,11 +137,12 @@ and the \emph{relations between them}, in one file.}\\[2.2cm]
 
 \begin{tabular}{@{}rl@{}}
 \textbf{Editor} & Luis Garbayo Fern\'andez\\
+\textbf{Maintainer} & Histora (Gemedata Inc.); see \S\ref{sec:process}\\
 \textbf{Copyright} & Luis Garbayo Fern\'andez\\
 \textbf{Licence} & Apache License 2.0 (\code{LICENSE}, repository root), covering\\
  & \textbf{this document and the reference implementation}\\
  & \textbf{alike}; neither is more reusable.\\
-\textbf{Extension prefix} & \code{histora\_}, the only prefix this document reserves (\S\ref{sec:extensions})\\
+\textbf{Extension prefix} & \code{uos\_}, the only prefix this document reserves (\S\ref{sec:extensions})\\
 \textbf{Produced under} & Versions 0.2 and 0.3 were written during the Becas de Verano ANFAIA\\
  & 2026, on a clinical case contributed by Histora.\\
 \textbf{Version} & \uosver{} --- last revised \today\\
@@ -151,7 +152,7 @@ and the \emph{relations between them}, in one file.}\\[2.2cm]
 {\color{uosgrey}\small Every figure was measured on a real clinical case
 contributed by Histora. This is a versioned, living specification, not the deliverable
 of a fixed term. Later versions revise it under the process of
-\S\ref{sec:limits}; \S\ref{sec:artifacts} where the schema for each
+\S\ref{sec:process}; \S\ref{sec:artifacts} says where the schema for each
 version lives. This document is the contract. An implementation that follows it
 can open, render, verify, extend and re-emit a \code{.uos} without access to the
 reference implementation.}
@@ -262,9 +263,9 @@ by hash are different guarantees. Where the format cannot enforce the difference
 \midrule
 \endhead
 Manifest JSON Schema & JSON Schema 2020-12, at
-\code{schemas/uos-manifest-0.3.schema.json} in the reference repository and retrievable at
+\code{schemas/uos-manifest-0.4.schema.json} in the reference repository and retrievable at
 its \code{\$id},
-\url{https://raw.githubusercontent.com/ANFAIA/Agentic-Smart-Health/uos-spec-v0.3-draft/schemas/uos-manifest-0.3.schema.json}
+\url{https://raw.githubusercontent.com/ANFAIA/Agentic-Smart-Health/uos-spec-v0.4-draft/schemas/uos-manifest-0.4.schema.json}
 --- pinned to a tag, so the identifier always names the same document. \textbf{While this
 document says \code{Status: Draft} that tag carries the \code{-draft} suffix and may move}
 (\S\ref{sec:versioning}); on publication the suffix goes and the tag is created once.  It is
@@ -353,9 +354,15 @@ we would have had to invent.
 \subsection{Media type and identification}
 
 \begin{itemize}
-  \item \textbf{Media type:} \code{application/vnd.histora.uos} --- \textbf{proposed}. The \code{vnd.} tree is to be registered with IANA when this specification is published; a vendor-tree registration names an organisation and does not require owning a matching domain. Until it is registered a reader \MUSTNOT{} rely on it and \MUST{} identify by rule 2 above.
+  \item \textbf{Media type:} \code{application/vnd.uos+zip} --- \textbf{proposed, not registered}. Until it is registered a reader \MUSTNOT{} rely on it and \MUST{} identify by rule 2 above. Each part of the name is a decision:
+  \begin{itemize}
+    \item \textbf{The \code{vnd.} tree}, because the standards tree is for types registered from an IETF specification or by a recognised standards-related organisation (RFC 6838 \S3.1), and UOS is neither. The personal tree (\code{prs.}, \S3.3) would put a person's name into a format meant to outlive whoever wrote it, and the \code{x.} tree cannot be registered at all (\S3.4).
+    \item \textbf{The product-name form, \code{vnd.uos}}, which \S3.2 allows next to the producer-name form (its example is \code{vnd.mudpie}). The type names the format, not who issues or maintains it, so it stays valid if the maintainer changes; it names no organisation and no domain, so it does not depend on anybody holding one. \code{vnd.uos} is not in the IANA registry today.
+    \item \textbf{The \code{+zip} suffix}, because a \code{.uos} is a ZIP and RFC 6838 \S4.2.8 asks a type to declare the structured syntax it uses (RFC 6839 \S3.6 registers \code{+zip}). A tool that does not know UOS can still open the archive. The closest precedent is \code{model/vnd.usdz+zip}: an uncompressed ZIP that holds a scene, registered in the vendor tree without a company's name in the type.
+  \end{itemize}
+  A vendor-tree registration belongs to the organisation that produces the product (RFC 6838 \S3.2), and nothing in the tree requires that organisation's name to appear in the type. The intended registrant is the maintainer named on the cover, Gemedata Inc. Version 0.3 proposed \code{application/vnd.histora.uos}. No reader identifies a container by it: the reference writer mentions it only in the free-text \code{note} of \code{fhir\_map.case}, which nothing parses, so the change leaves no name to translate (\S\ref{sec:legacy03}).
   
-  \item \textbf{Schema \code{\$id}:} it resolves, and it deliberately does not name a domain nobody holds. An earlier draft pointed at \code{histora.dev}, which is unregistered: a \code{\$id} need only be a URI, but writing \code{https://} tells a reader to fetch it, and fetching failed. It now points into the public repository at a \textbf{tag}, not a branch --- an identifier that returns different content depending on the day does not identify. If the format later acquires a domain of its own, moving the \code{\$id} is a major-version change and nothing else.
+  \item \textbf{Schema \code{\$id}:} it resolves, and it deliberately does not name a domain nobody holds. An earlier draft pointed at a \code{.dev} domain nobody had registered: a \code{\$id} need only be a URI, but writing \code{https://} tells a reader to fetch it, and fetching failed. It now points into the public repository at a \textbf{tag}, not a branch --- an identifier that returns different content depending on the day does not identify. If the format later acquires a domain of its own, moving the \code{\$id} is a major-version change and nothing else.
   
   \item \textbf{Extension:} \code{.uos}
   
@@ -378,12 +385,12 @@ content at them; a reader \MAY{} rely on their meaning.
 \code{scene/} & --- & Mesh scene, Gaussian layers, their descriptors (\S\ref{sec:scenes})\\
 \code{scene/scene.glb} & by convention & The glTF binary scene\\
 \code{scene/*.gs.json} & --- & Gaussian layer descriptors, extension
-\code{histora\_gs\_measured}\\
+\code{uos\_gs\_measured}\\
 \code{volume/<id>.volume.json} & --- & The volume sidecar --- dimensions, spacing,
 orientation, encoding (\S\ref{sec:volume}). The DICOM series it describes is referenced,
 not carried, so this file is normally the only thing under \code{volume/}\\
 \code{clinical/observations.json} & --- & Per-tooth clinical layer, extension
-\code{histora\_clinical} (\S\ref{sec:clinical})\\
+\code{uos\_clinical} (\S\ref{sec:clinical})\\
 \code{derived/} & --- & \textbf{Everything} produced by inference (\S\ref{sec:derived})\\
 \code{views.json} & --- & Stored presentation states (\S\ref{sec:views})\\
 \code{provenance/chain.json} & --- & Version chain (\S\ref{sec:provenance})\\
@@ -667,7 +674,7 @@ container, so ``the DICOM that comes out is byte-identical to the one that went 
 claim this format does not make about a file it does not hold. What it does hold is enough
 to make two weaker, useful claims: \textbf{identity} --- whoever has the file can prove it
 is the one this case was built from, slice by slice (\S\ref{sec:dirasset}) --- and
-\textbf{reconstruction}: the \code{histora\_reversible} extension regenerates an arch mesh from
+\textbf{reconstruction}: the \code{uos\_reversible} extension regenerates an arch mesh from
 the scene itself (\S\ref{sec:extensions}). Reversibility here means producing the mesh
 again from what travels, not handing back the file that was ingested. And what comes back is not the file that went in: the regenerated mesh carries per-vertex
 colour sampled from the patient's own photographs and an FDI code per vertex, neither of
@@ -700,7 +707,7 @@ sprinkling keys.
 \textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
 \midrule
 \endhead
-\code{uos\_version} & string & default \code{0.3} & Format version this container declares. A reader \MUST{} check it before anything else.\\
+\code{uos\_version} & string & default \code{0.4} & Format version this container declares. A reader \MUST{} check it before anything else.\\
 \code{case\_id} & string & \MUST{} & Stable case identifier, conventionally \code{urn:uuid:<v5>}. It \MUSTNOT{} encode patient identity.\\
 \code{created} & date-time & --- & When this manifest was written, RFC 3339 in UTC.\\
 \code{generator} & map str$\to$string & \MUST{} & Who wrote this container: name and version of the writer.\\
@@ -1340,7 +1347,7 @@ De-facto 3DGS knows only the second kind, and its column names --- \code{density
 \code{scale}, \code{opacity} --- carry that meaning by default. Reading a measured layer
 with those assumptions produces an image that looks right and means nothing. That is why
 every layer travels with a descriptor stating which kind it is (\S\ref{sec:gsjson}), and
-why \code{histora\_gs\_measured} exists at all: it is the part of this format the base draft
+why \code{uos\_gs\_measured} exists at all: it is the part of this format the base draft
 has no vocabulary for.
 
 \paragraph{And what \code{mesh\_gs\_scene} means.} It is the asset \code{kind}
@@ -1512,7 +1519,7 @@ resolution.
 is a decision that \textbf{changes which tissue appears}: raising it erases dentine before
 enamel. A descriptor that says \code{measured: true} and stays silent about it is applying
 the silence rule backwards --- it asserts the field \emph{is} the measurement when it is
-the measurement above a cut somebody chose. The \code{histora-twin/1.0} profile therefore
+the measurement above a cut somebody chose. The \code{uos-twin/1.0} profile therefore
 \MUST{} carry \code{occupancy: \{threshold, unit, note\}} and
 \code{subsampling.method} (\code{stride}, \code{mean} or \code{max}). Both are reproducible
 from the referenced DICOM; without them the layer is not.
@@ -1590,13 +1597,13 @@ without the extension draws the appearance layer as an uncoloured point cloud. W
 \SHOULD{} emit it; this is expected to become a \MUST{} in v1.0.
 
 \paragraph{Extent.} Splats assume a $3\sigma$ cut-off (Mahalanobis distance 3). This is the
-same convention the \code{histora\_reversible} extension uses when sampling colour per vertex,
+same convention the \code{uos\_reversible} extension uses when sampling colour per vertex,
 and it is cited rather than redefined.
 
 \paragraph{Underscore attributes.} \code{\_AO} uses the underscore prefix glTF reserves
 for what its specification does not define. A conformant viewer ignores it and draws
 correctly; the UOS viewer uses it for shading. Per-Gaussian tooth identity is \emph{not}
-carried here: it is layer 3 and lives in \code{derived/} (\S\ref{sec:picking}). That they are non-standard is precisely why the \code{histora\_gs\_measured}
+carried here: it is layer 3 and lives in \code{derived/} (\S\ref{sec:picking}). That they are non-standard is precisely why the \code{uos\_gs\_measured}
 descriptor still exists.
 
 \paragraph{Normative: unit conversions happen \emph{before} this primitive.}
@@ -1632,7 +1639,7 @@ de-facto 3DGS and \emph{mean something else}.
 
 \subsection{The \code{.gs.json} layer descriptor}\label{sec:gsjson}
 
-Declared by extension \code{histora\_gs\_measured}. One descriptor per Gaussian layer,
+Declared by extension \code{uos\_gs\_measured}. One descriptor per Gaussian layer,
 column by column.
 
 \begin{longtable}{L{3.0cm} L{2.2cm} L{9.8cm}}
@@ -1643,7 +1650,7 @@ column by column.
 \code{role} & string & Human-readable role of the layer.\\
 \code{measured} & bool & \textbf{The load-bearing field.} \code{true} = the values are a
 physical measurement; \code{false} = they are a reconstruction.\\
-\code{profile} & string & e.g. \code{histora-twin/1.0}, \code{histora-gs-appearance/1.0}.\\
+\code{profile} & string & e.g. \code{uos-twin/1.0}, \code{uos-gs-appearance/1.0}.\\
 \code{frame} & string & The frame the coordinates are in.\\
 \code{units} & string & \code{"mm"}.\\
 \code{n\_primitives} & int & Gaussian count.\\
@@ -1652,7 +1659,7 @@ physical measurement; \code{false} = they are a reconstruction.\\
 \code{vocabulary}.\\
 \code{note} & string & What a consumer would otherwise get wrong.\\
 \multicolumn{3}{@{}p{14.8cm}@{}}{\small A profile \MAY{} add keys of its own ---
-\code{histora-twin/1.0} carries \code{subsampling} with the voxel step and the counts before
+\code{uos-twin/1.0} carries \code{subsampling} with the voxel step and the counts before
 and after. A reader \MUST{} ignore keys it does not know; the fields above are the ones
 every descriptor has.}\\
 \bottomrule
@@ -1670,7 +1677,7 @@ Two real descriptors, abridged:
 
 \begin{lstlisting}[style=js]
 // scene/field.gs.json -- the CBCT density field
-{ "role": "twin density field", "measured": true, "profile": "histora-twin/1.0",
+{ "role": "twin density field", "measured": true, "profile": "uos-twin/1.0",
   "frame": "frame.ct_001", "units": "mm", "n_primitives": 1341990,
   "note": "density MEASURED by the CBCT: `density` is normalised sigma, not opacity, and
            the scales are in linear millimetres, NOT logarithms",
@@ -1688,7 +1695,7 @@ Two real descriptors, abridged:
 
 // scene/appearance.gs.json -- the trained appearance embedded in scene.glb
 { "role": "real appearance trained with gsplat", "measured": false,
-  "profile": "histora-gs-appearance/1.0", "frame": "frame.ios_master", "n_primitives": 113827,
+  "profile": "uos-gs-appearance/1.0", "frame": "frame.ios_master", "n_primitives": 113827,
   "note": "f_dc_* = colour MEASURED PER TOOTH ... NOT measured=true: the optimiser moved,
            split and pruned the Gaussians, so there is no 1:1 correspondence with what was
            projected" }
@@ -1721,7 +1728,7 @@ references. Deterministic transcriptions and independently computed colour stay 
 \code{clinical/observations.json}. An unavailable report reference is explicitly unresolved:
 no filename or invented source hash is substituted. The writer adds a human-review reason
 and check 17f warns; a valid container with that warning does not have complete provenance.
-The clinical payload schema is \code{histora-clinical/2.0}.
+The clinical payload schema is \code{uos-clinical/2.0}.
 
 \section{Volume}\label{sec:volume}
 
@@ -1850,7 +1857,7 @@ part of the renderable scene.
 % =============================================================================
 \section{The clinical layer}\label{sec:clinical}
 
-\code{clinical/observations.json}, declared by extension \code{histora\_clinical}.
+\code{clinical/observations.json}, declared by extension \code{uos\_clinical}.
 
 \paragraph{Why it exists.} The format's core gives per-tooth clinical attributes no place: the FHIR
 mapping (\S\ref{sec:fhir}) sends them to an \code{Observation} on an external server. The practical consequence is
@@ -1871,7 +1878,7 @@ reproducible. Silence never gets promoted to an assertion.
 
 \newpage
 \begin{lstlisting}[style=js]
-{ "schema": "histora-clinical/2.0",
+{ "schema": "uos-clinical/2.0",
   "vocabulary": "ISO-3950 (FDI) for teeth; the finding vocabulary is closed",
   "regulatory": {
     "layer": 1, "default": true,
@@ -1972,7 +1979,7 @@ the source asset, in the order the scene declares them. \code{0} = unassigned.\\
 \end{longtable}
 
 \begin{lstlisting}[style=js]
-{ "model": {"name": "histora-seg-teeth", "version": null, "weights_sha256": "ea0060d5..."},
+{ "model": {"name": "ash-seg-teeth", "version": null, "weights_sha256": "ea0060d5..."},
   "source_assets": ["asset.scene"],
   "regulatory": {"layer": 3, "clearances": [
      {"jurisdiction": "EU", "regime": "MDR", "status": "investigational",
@@ -2120,9 +2127,20 @@ rest as present and unverified, exactly as today. This is \MUST{} for v1.0.
 \section{Extensions}\label{sec:extensions}
 
 \paragraph{One prefix, and who owns it.}
-Every extension this specification defines is named \code{histora\_}. It is the
+Every extension this specification defines is named \code{uos\_}. It is the
 \textbf{single} reserved prefix: a writer \MUSTNOT{} coin a second one under this format's
 name, and an implementer adding their own extension \MUST{} use a prefix of their own.
+
+\textbf{The prefix names the format, not its maintainer.} Identifiers travel inside
+containers and outlive whoever maintains the document; a reader who finds a company's name
+in them concludes the format belongs to that company. Version 0.3 used \code{histora\_},
+a company's registered trademark, next to \code{uos\_fidelity\_provenance}: two prefixes,
+one of which tied the format to a company. Version
+0.4 keeps one (\S\ref{sec:legacy03}). The prefix shares its spelling with keys the core
+defines --- \code{uos\_version} in the manifest, \code{uos\_gs\_uri} and the other
+\code{extras.uos\_*} keys in glTF --- but not their namespace: an extension name is a key of
+\code{extensions} and a value of \code{extensions\_used}, and no extension \MAY{} take a name
+the core already uses for a key.
 
 UOS builds on glTF, which has had \code{extensionsUsed} / \code{extensionsRequired} since
 glTF 1.0 and carries them unchanged into 2.0: a reader opens the file, sees which extensions it carries, and
@@ -2133,7 +2151,7 @@ ignored them without noticing that it was ignoring them}. That turns an open for
 one only its author reads completely --- exactly what UOS exists to avoid.
 
 \paragraph{And that gap is what the rest of this section closes.} With the mechanism
-below, a reader that does not implement \code{histora\_clinical} still opens the case, still
+below, a reader that does not implement \code{uos\_clinical} still opens the case, still
 renders it, and can say precisely what it left unread. Being open was never the problem;
 being silent about what a reader was missing was.
 
@@ -2143,7 +2161,7 @@ being silent about what a reader was missing was.
 \textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
 \midrule
 \endhead
-\code{name} & string & \MUST{} & Prefixed extension name. This specification reserves \code{histora\_} and defines no other.\\
+\code{name} & string & \MUST{} & Prefixed extension name. The \code{uos\_} prefix is reserved to this specification; anyone else uses a prefix of their own.\\
 \code{version} & string & \MUST{} & Version of the extension, independent of the format version.\\
 \code{uri} & string & --- & Path to the extension's payload inside the container, declared as an asset like any other.\\
 \code{schema\_id} & string & --- & Identifier of the schema its payload validates against.\\
@@ -2175,14 +2193,20 @@ empty, deliberately.
 \textbf{Name} & \textbf{Version} & \textbf{What it adds}\\
 \midrule
 \endhead
-\code{histora\_clinical} & 1.0 & Per-tooth clinical attributes (pH, roots, canals, findings,
+\code{uos\_clinical} & 2.0 & Per-tooth clinical attributes (pH, roots, canals, findings,
 measured colour) with per-value extraction provenance. \S\ref{sec:clinical}. Carried at
 \code{clinical/observations.json}.\\
-\code{histora\_gs\_measured} & 1.0 & The \code{.gs.json} descriptor per Gaussian layer:
+\code{uos\_gs\_measured} & 1.0 & The \code{.gs.json} descriptor per Gaussian layer:
 whether it is \emph{measured} or reconstructed, and the schema of its columns.
 \S\ref{sec:gsjson}. The base format treats 3DGS as appearance in a reconstruction frame;
 here there are fields fitted to CBCT density, in the patient frame, with error in the field's own unit. \textbf{Not in HU}: a CBCT is not calibrated in Hounsfield units (\S\ref{sec:volume}).\\
-\code{histora\_reversible} & 1.0 & Declares that an arch mesh with per-vertex colour, FDI code
+\code{uos\_clinical\_inference} & 1.0 & Inferred clinical observations under
+\code{derived/}, layer 3, payload \code{uos-clinical/2.0}, each with its model and source
+assets; an unresolved source is declared and sent to human review. \S\ref{sec:derived}.\\
+\code{uos\_fidelity\_provenance} & 1.0 & Per-asset losses, inherited history, source lineage
+and evidence, at \code{metadata/fidelity-provenance.json}; schema
+\code{uos-fidelity-provenance/1.0}. \S\ref{sec:planes}.\\
+\code{uos\_reversible} & 1.0 & Declares that an arch mesh with per-vertex colour, FDI code
 and a \code{measured} column can be \emph{regenerated} from \code{asset.scene}: geometry
 and FDI from \code{derived/seg\_teeth.bin}, colour from the
 \code{KHR\_gaussian\_splatting} primitive, taking Gaussians that cover each vertex within
@@ -2193,7 +2217,7 @@ $3\sigma$ and weighting by alpha. \textbf{The mesh does not travel: it is recons
 \subsection{Defining your own}
 
 \begin{enumerate}
-  \item Pick a prefixed name (\code{<vendor>\_<thing>}); do not squat on \code{histora\_} or
+  \item Pick a prefixed name (\code{<vendor>\_<thing>}); do not squat on \code{uos\_} or
   \code{KHR\_}.
   \item Put its payload at a path of your own, declared as an asset like any other, with
   its hash. Extension payloads are not exempt from verification.
@@ -2270,11 +2294,11 @@ A conforming validator performs these checks in this order. \textbf{E} = error,
 
 A validator that only prints prose forces anything downstream to run regular expressions
 over sentences that change between versions. So the report has a shape, published as
-\code{schemas/uos-validation-report-0.3.schema.json} and validated against it by the
+\code{schemas/uos-validation-report-0.4.schema.json} and validated against it by the
 reference implementation on every case of the conformance fixture.
 
 \begin{lstlisting}[style=js]
-{ "uos_validation_report": "0.3",
+{ "uos_validation_report": "0.4",
   "valid": false,
   "findings": [
     { "code": "UOS-E-005", "severity": "error", "check": "5",
@@ -2308,7 +2332,8 @@ code is the contract, and is what a program should branch on.
 a warning, not an error: what it detects is that our distributed schema has fallen behind the
 contract, which is our publication problem, not the file's.\\
 4 & E & The manifest parses against the contract (types, required fields, no unknown
-keys).\\
+keys). A 0.3 container that uses the 0.3 names of \S\ref{sec:legacy03} is read with their
+0.4 names, and a warning lists each one translated.\\
 5 & E & For each non-external asset: the \code{uri} exists in the ZIP; its SHA-256 and byte
 length match.\\
 6 & W & Referenced originals: \textbf{one} line per container naming how many there are
@@ -2358,7 +2383,7 @@ absent from \code{applied\_to} warns (W); a measured volume-derived layer withou
 non-null \code{sidecar\_uri}; the sidecar declares \code{model.name}, a non-empty
 \code{source\_assets} and \code{encoding}; declared labels are ISO 3950 codes (permanent or
 deciduous) or 0; and \code{derived\_from} resolves to declared asset ids.
-For \code{histora-clinical-inference/1.0} only, empty sources with explicit
+For \code{uos-clinical-inference/1.0} only, empty sources with explicit
 \code{source\_status: unresolved} produce a warning and incomplete provenance.\\
 17g & E & Every ZIP entry is declared by the manifest (\S\ref{sec:container}). The other
 direction was checked and this one was not --- an undeclared file travels with no hash
@@ -2559,7 +2584,7 @@ pseudonym exists to prevent.
 
 \subsection{Regenerate the improved mesh}\label{rec:reversible}
 
-This is what \code{histora\_reversible} declares, and the practical answer to ``why keep the
+This is what \code{uos\_reversible} declares, and the practical answer to ``why keep the
 container if I already have the STL''. What comes back is not the file that went in: it is
 that geometry with a per-vertex colour measured from the patient's own photographs and a
 per-vertex FDI code, neither of which the ingested STL ever had.
@@ -2669,7 +2694,8 @@ with no second implementation to strand, and pretending otherwise would be the m
 dangerous claim: a reader trusting minor compatibility would open a 0.3 container with 0.2
 assumptions and get a plausible wrong answer. A pre-1.0 minor \MAY{} rename a value, change
 what a field means or remove one --- and when it does it \MUST{} say which, case by case,
-in the changelog. Version 0.3 did all three.\\
+in the changelog. Version 0.3 did all three; version 0.4 renamed identifiers
+(\S\ref{sec:legacy03}).\\
 \textbf{Major} (0.x $\to$ 1.0) & No compatibility is promised. A reader \MUST{} check
 \code{uos\_version} and refuse what it does not implement rather than guess.\\
 \bottomrule
@@ -2711,6 +2737,53 @@ silently missing. That is worse than refusing, because nothing downstream can de
 Preserving unknown fields and emitting them back is the other way out, and it is more work
 than is needed while no later version exists. So the rule is the narrow one: read it, do
 not succeed it.
+
+\subsection{Reading a 0.3 container}\label{sec:legacy03}
+
+Version 0.4 renames the identifiers this specification defines and changes what none of them
+means. Version 0.3 named them after Histora, a registered trademark, and a reader seeing it in
+a manifest would conclude the format was that company's product rather than an open format
+it maintains. They move to the format's own prefix, which \code{uos\_fidelity\_provenance} already used.
+
+\begin{longtable}{L{5.2cm} L{4.6cm} L{5.4cm}}
+\toprule
+\textbf{0.3} & \textbf{0.4} & \textbf{Where it appears}\\
+\midrule
+\endhead
+\code{histora\_clinical} & \code{uos\_clinical} & extension name\\
+\code{histora\_clinical\_inference} & \code{uos\_clinical\_inference} & extension name\\
+\code{histora\_gs\_measured} & \code{uos\_gs\_measured} & extension name\\
+\code{histora\_reversible} & \code{uos\_reversible} & extension name\\
+\code{histora-clinical/2.0} & \code{uos-clinical/2.0} & \code{schema\_id}, payload \code{schema}\\
+\code{histora-clinical-inference/1.0} & \code{uos-clinical-inference/1.0} & \code{schema\_id}, sidecar \code{schema}\\
+\code{histora-reversible/1.0} & \code{uos-reversible/1.0} & \code{schema\_id}\\
+\code{histora-twin/1.0} & \code{uos-twin/1.0} & \code{.gs.json} \code{profile}\\
+\code{histora-twin-fitted/1.0} & \code{uos-twin-fitted/1.0} & \code{.gs.json} \code{profile}\\
+\code{histora-gs-appearance/1.0} & \code{uos-gs-appearance/1.0} & \code{.gs.json} \code{profile}\\
+\code{application/vnd.histora.uos} & \code{application/vnd.uos+zip} & media type; only in a free-text \code{fhir\_map} note, which no reader parses\\
+\bottomrule
+\end{longtable}
+
+\paragraph{Normative.}
+\begin{itemize}
+  \item A writer of version 0.4 \MUST{} emit only the names in the second column.
+  \item Reading a 0.3 container is optional, as reading any earlier version is
+  (\S\ref{sec:versioning}). A reader that reads one \MUST{} treat each name in the first
+  column as the one beside it \textbf{only when} the container declares
+  \code{uos\_version} \code{"0.3"}, and \MUST{} report which names it translated.
+  \item In a container that declares 0.4 or later, a name in the first column is not an alias
+  of anything: it is someone else's identifier, and \S\ref{sec:extensions} governs it like
+  any other.
+  \item A successor of a 0.3 container (\S\ref{rec:version}) keeps the version and the names
+  it declares. Rewriting the names is writing a new case, not a successor.
+\end{itemize}
+
+\paragraph{Why this does not contradict ``refuse rather than guess''.} A pre-1.0 reader
+refuses an earlier minor because a field it recognises may have changed meaning, and it would
+give a plausible wrong answer. These identifiers did not change meaning, the table is closed,
+and the translation is tied to one declared version. The model name in \code{derived/}
+sidecars is not in it: \code{model.name} is the issuer's statement about its own model, not
+an identifier this specification defines, and no reader compares it.
 
 \subsection{Deprecation}
 
@@ -2768,8 +2841,9 @@ discovering the change when their reader breaks. The warning is also the written
   exception a previous revision of this section carried has been withdrawn. A validator check
   (\S\ref{sec:conformance}) compares what a tag publishes against the file in the tree, so a
   tag that drifts from its schema is found before anybody downloads it.
-  \item Extensions, independently. \code{histora\_clinical} at 1.0 does not become 1.1 because
-  UOS did (\S\ref{sec:extensions}).
+  \item Extensions, independently. \code{uos\_clinical} at 2.0 does not become 2.1 because
+  UOS did, and renaming it from \code{histora\_clinical} in 0.4 left its version alone: the
+  name changed, not the payload (\S\ref{sec:extensions}, \S\ref{sec:legacy03}).
   \item This document, whose version is on its title page.
 \end{itemize}
 
@@ -2853,9 +2927,13 @@ revision did.
 \textbf{Question} & \textbf{Answer}\\
 \midrule
 \endhead
-Who maintains it & The editor named on the cover, who holds the copyright. Versions 0.2
-and 0.3 were written during the ANFAIA summer grant on a clinical case contributed by
-Histora; maintenance is not tied to that term.\\
+Who maintains it & Histora (Gemedata Inc.), with the editor named on the cover.
+Maintaining the format is not holding its rights: the copyright stays with the editor, and
+the Apache 2.0 licence on the cover covers this document and the reference implementation
+alike, so anyone may implement, extend or re-emit it without asking the maintainer. The
+format's identifiers do not carry the maintainer's name (\S\ref{sec:extensions}). Versions
+0.2 and 0.3 were written during the ANFAIA summer grant on a clinical case contributed by
+Histora.\\
 Where changes are opened & As issues and pull requests against the public repository that
 hosts the reference implementation and this source. A change to the format and the change
 to the implementation that realises it belong in the same request: the schema is derived
@@ -2864,7 +2942,8 @@ would be validated is not yet a proposal.\\
 What a change must carry & The rule, in \MUST/\SHOULD/\MAY{} terms; where a validator would
 check it and at which severity; and what it does to a container written under the previous
 version (\S\ref{sec:versioning}).\\
-Who decides & The editor, in the open, on the record of the request. This is a proposal
+Who decides & The editor, in agreement with the maintainer, in the open, on the record of
+the request. This is a proposal
 with one implementation, not a standard with a committee, and \S\ref{sec:limits} says so
 plainly rather than implying otherwise.\\
 When it is published & A version is published by tagging the repository, which is what
@@ -2916,10 +2995,11 @@ today.\\
   \item \textbf{Every figure here was measured on a real patient's case}, which the project
   holds and does not publish. What is distributable is the \emph{conformance fixture}
   (\S\ref{sec:fixture}), built on synthetic data for exactly that reason.
-  \item \textbf{The media type is unregistered.} \code{application/vnd.histora.uos}
-  awaits an IANA registration in the \code{vnd.} tree, and \code{histora.dev} --- the
-  namespace it names --- is not a domain anybody holds. The schema's \code{\$id} therefore
-  resolves through the reference repository, not through that namespace.
+  \item \textbf{The media type is unregistered.} \code{application/vnd.uos+zip} is a
+  proposal; registering it in the \code{vnd.} tree is for the maintainer, Gemedata Inc.
+  (\S\ref{sec:container}). Nothing depends on it meanwhile: a reader identifies a container
+  by its first entry, and the schema's \code{\$id} resolves through the reference
+  repository, pinned to a tag, not through any domain.
 
 
   \item \textbf{It is not a standard.} It is a container proposal with a schema and a
@@ -3088,12 +3168,12 @@ the one the whole format is built on.
 % generado: manifiesto-completo — no editar a mano
 \begin{lstlisting}[style=js]
 {
- "uos_version": "0.3",
+ "uos_version": "0.4",
  "case_id": "urn:uuid:f8b5f549-b3a0-5f57-b6cb-dfe16b0bb7f1",
- "created": "2026-09-24T11:46:56.502432Z",
+ "created": "2026-12-11T11:54:36.974041Z",
  "generator": {
   "name": "agentic-smart-health",
-  "version": "0.14.0"
+  "version": "0.19.0"
  },
  "phi_state": "pseudonymized",
  "deidentification": {
@@ -3102,7 +3182,7 @@ the one the whole format is built on.
   "applied_to": [],
   "tool": {
    "name": "agentic-smart-health",
-   "version": "0.14.0",
+   "version": "0.19.0",
    "sha256": null
   },
   "date_shift_days": null,
@@ -3135,7 +3215,7 @@ the one the whole format is built on.
  "visits": [
   {
    "id": "v1",
-   "date": "2026-09-24",
+   "date": "2026-12-11",
    "label": "Baseline"
   }
  ],
@@ -3150,7 +3230,7 @@ the one the whole format is built on.
    "bytes": 546181,
    "frame": "frame.ios_master",
    "acquisition": {
-    "time": "2026-09-24T11:46:56.485807Z",
+    "time": "2026-12-11T11:54:36.968987Z",
     "device": {
      "manufacturer": null,
      "model": null,
@@ -3177,7 +3257,7 @@ the one the whole format is built on.
    "visit": "v1",
    "uri": "scene/scene.glb",
    "media_type": "model/gltf-binary",
-   "sha256": "7c2824dfa844a75975bf74da1929765c5560cab648a5d178dff97aa6e97de505",
+   "sha256": "56d0ad70dcd688f3ba4ae45ded2d94badf71bca25279aa983323e8353f30c898",
    "bytes": 283808,
    "frame": "frame.ios_master",
    "acquisition": {
@@ -3190,7 +3270,7 @@ the one the whole format is built on.
    },
    "load_priority": 10,
    "regulatory": {
-    "layer": 1,
+    "layer": 2,
     "clearances": []
    },
    "projection": null,
@@ -3210,8 +3290,8 @@ the one the whole format is built on.
    "visit": "v1",
    "uri": "clinical/observations.json",
    "media_type": "application/json",
-   "sha256": "fd5e4cc86e9387091d4371a2c7cd0b56aa710f3b6d156f6206eb93574409e073",
-   "bytes": 2994,
+   "sha256": "750008fe488b244eeb8d39a16f05ba260a36e1422490dc8c08713bd76bb8ed5c",
+   "bytes": 3329,
    "frame": "frame.ios_master",
    "acquisition": {
     "time": null,
@@ -3222,6 +3302,37 @@ the one the whole format is built on.
     }
    },
    "load_priority": 15,
+   "regulatory": {
+    "layer": 2,
+    "clearances": []
+   },
+   "projection": null,
+   "parts": [],
+   "sidecar_uri": null,
+   "derived_from": [],
+   "series_instance_uid": null,
+   "study_instance_uid": null,
+   "external": false,
+   "locators": []
+  },
+  {
+   "id": "asset.fidelity_provenance",
+   "kind": "document",
+   "visit": "v1",
+   "uri": "metadata/fidelity-provenance.json",
+   "media_type": "application/json",
+   "sha256": "d9a55b0dc6fea6321e53d4266532630f4800abc62ce6bae8b799a9c5eff41f17",
+   "bytes": 4482,
+   "frame": "frame.ios_master",
+   "acquisition": {
+    "time": null,
+    "device": {
+     "manufacturer": null,
+     "model": null,
+     "software_version": null
+    }
+   },
+   "load_priority": 50,
    "regulatory": {
     "layer": 1,
     "clearances": []
@@ -3242,7 +3353,7 @@ the one the whole format is built on.
   "case": {
    "resource_type": "DocumentReference",
    "resource": null,
-   "note": "el .uos entero como adjunto, content_type application/vnd.histora.uos"
+   "note": "el .uos entero como adjunto, content_type application/vnd.uos+zip"
   },
   "asset.ios": {
    "resource_type": "DocumentReference",
@@ -3261,24 +3372,32 @@ the one the whole format is built on.
   }
  },
  "extensions": {
-  "histora_clinical": {
-   "name": "histora_clinical",
-   "version": "1.0",
+  "uos_clinical": {
+   "name": "uos_clinical",
+   "version": "2.0",
    "uri": "clinical/observations.json",
-   "schema_id": "histora-clinical/1.0",
+   "schema_id": "uos-clinical/2.0",
    "description": "atributos clinicos por pieza (pH, raices, conductos, hallazgos) y medidas no regionales, con la procedencia de cada valor. El borrador los manda a FHIR (§9) y entonces un .uos suelto no puede contestar que dice el informe de una pieza"
   },
-  "histora_reversible": {
-   "name": "histora_reversible",
+  "uos_reversible": {
+   "name": "uos_reversible",
    "version": "1.0",
    "uri": null,
-   "schema_id": "histora-reversible/1.0",
-   "description": "de `asset.scene` se regenera una malla de arcada con color por vertice, codigo FDI y una columna `medido` que dice que vertices llevan color del paciente y cuales el degradado de respaldo. La geometria y el FDI salen de sus primitivas de malla (`extras.uos_fdi`); el color, de su primitiva `KHR_gaussian_splatting`, tomandolo de las gaussianas que cubren cada vertice dentro de 3 sigmas y ponderandolo por alfa. La malla no viaja: se reconstruye"
+   "schema_id": "uos-reversible/1.0",
+   "description": "de `asset.scene` se regenera una malla de arcada con color por vertice, codigo FDI y una columna `medido` que dice que vertices llevan color del paciente y cuales el degradado de respaldo. La geometria sale de su primitiva de malla y el FDI de `derived/seg_teeth`, indexado por vertice (B-1: la escena no lo lleva); el color, de su primitiva `KHR_gaussian_splatting`, tomandolo de las gaussianas que cubren cada vertice dentro de 3 sigmas y ponderandolo por alfa. La malla no viaja: se reconstruye"
+  },
+  "uos_fidelity_provenance": {
+   "name": "uos_fidelity_provenance",
+   "version": "1.0",
+   "uri": "metadata/fidelity-provenance.json",
+   "schema_id": "uos-fidelity-provenance/1.0",
+   "description": "Per-asset losses, evidence and processing provenance; no clinical guarantee"
   }
  },
  "extensions_used": [
-  "histora_clinical",
-  "histora_reversible"
+  "uos_clinical",
+  "uos_fidelity_provenance",
+  "uos_reversible"
  ],
  "extensions_required": [],
  "provenance": {

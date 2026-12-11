@@ -574,7 +574,7 @@ def main() -> int:
     temporal = args.salida.with_name(f".{args.salida.name}.en-curso-{os.getpid()}")
     temporal.mkdir(parents=True)
     registro: dict = {
-        "schema": "histora-run-record/1.0", "argv": sys.argv, "cwd": os.getcwd(),
+        "schema": "ash-run-record/1.0", "argv": sys.argv, "cwd": os.getcwd(),
         "seed": None, "code": revision_de_codigo(),
         "started_at": datetime.now(UTC).isoformat(), "finished_at": None,
         "exit_code": None, "error": None,

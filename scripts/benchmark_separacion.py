@@ -133,7 +133,7 @@ def registro(argv: list[str]) -> dict:
     cc = _carga("caso_completo", RAIZ / "scripts/caso_completo.py")
     from datetime import UTC, datetime
 
-    return {"schema": "histora-run-record/1.0", "argv": list(argv),
+    return {"schema": "ash-run-record/1.0", "argv": list(argv),
             "code": cc.revision_de_codigo(), "environment": cc.entorno_de_software(),
             "started_at": datetime.now(UTC).isoformat(),
             "scope": "Identifies code and environment of one benchmark run"}

@@ -154,7 +154,7 @@ def main() -> int:
 
     seg = _carga("segmentar_fdi", RAIZ / "scripts/segmentar_fdi.py")
     cc = _carga("caso_completo", RAIZ / "scripts/caso_completo.py")
-    registro = {"schema": "histora-run-record/1.0", "argv": sys.argv,
+    registro = {"schema": "ash-run-record/1.0", "argv": sys.argv,
                 "code": cc.revision_de_codigo(), "environment": cc.entorno_de_software(),
                 "seed": args.semilla}
     torch.manual_seed(args.semilla)

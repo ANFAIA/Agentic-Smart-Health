@@ -1420,12 +1420,21 @@ dimensions over the model and per-case framing.
 
 | Field | Value |
 |---|---|
-| **Location** | `packages/uos/` (`agente.py` · `manifiesto.py` · `contenedor.py` · `validador.py` · `vistas.py` · `procedencia.py` · `volumen.py` · `escena.py` · `derivados.py` · `clinico.py`) |
-| **Version** | `0.18.0` |
+| **Location** | `packages/uos/` (`agente.py` · `manifiesto.py` · `contenedor.py` · `validador.py` · `vistas.py` · `procedencia.py` · `volumen.py` · `escena.py` · `derivados.py` · `clinico.py` · `identificadores.py`) |
+| **Version** | `0.19.0` |
 | **Status** | `active` |
 | **Pipeline phase** | 6 · Export (the contract → file boundary) |
 | **Common contract** | `ExportOutput` + `BaseExportAgent` |
 | **Orchestrator** | `IngestionPipeline.exportar(...)`; with no pseudonym it declares `FAILED`, with no mesh `MISSING` |
+
+**Format 0.4 and maintainer (2026-12-11).** The writer emits UOS 0.4: extensions `uos_*`,
+payload schemas and `.gs.json` profiles `uos-*/x.y`, proposed media type
+`application/vnd.uos+zip`, and `ash-seg-teeth` as the model name in `derived/`. The
+specification is maintained by Histora (Gemedata Inc.); copyright stays with the editor
+and Apache 2.0 covers document and implementation. Identifiers name the format, not its
+maintainer. A 0.3 container's `histora_*` names are read as their 0.4 equivalents only when it
+declares `uos_version: "0.3"`, with a warning; the writer never emits them
+(`uos.identificadores`).
 
 **2026-09-30 correction.** Inferred regional findings are exported individually in `derived/` with layer 3 and model/source metadata. An unresolved source is explicit, warned by validation and added to human review. HU calibration defaults to unverified. Embedded DICOM hash mismatches fail even when UID and stored pixels match; originals remain external in this writer. Format validation also supports embedded payloads.
 
@@ -1437,7 +1446,7 @@ dimensions over the model and per-case framing.
 > transform they align. It is the difference between delivering files and delivering a
 > scene.
 
-It implements the **UOS-Core** and **UOS-Vol** levels of the *Unified Oral Scene* v0.3 draft
+It implements the **UOS-Core** and **UOS-Vol** levels of the *Unified Oral Scene* v0.4 draft
 spec: an **uncompressed** ZIP whose first physical entry is `manifest.json`, and which
 **references intact native formats** rather than transcoding them. No existing format does
 that — DICOM does not model Gaussians and does not transmit well over the web, glTF models
@@ -1621,6 +1630,7 @@ wrote.
 
 | Date | Version | Change |
 |---|---|---|
+| 2026-12-11 | 0.19.0 | **The format's identifiers stop naming a company: UOS 0.4.** Version 0.3 named its extensions `histora_*` and its profiles `histora-*/x.y` after the trademark of a company that does not use this code, so a reader would take the format for theirs. They become `uos_clinical`, `uos_clinical_inference`, `uos_gs_measured`, `uos_reversible`, `uos-clinical/2.0`, `uos-clinical-inference/1.0`, `uos-reversible/1.0`, `uos-twin/1.0`, `uos-twin-fitted/1.0` and `uos-gs-appearance/1.0`, under the prefix `uos_fidelity_provenance` already used, so there is one prefix where there were two. The proposed media type is `application/vnd.uos+zip` (vendor tree, product-name form, intended registrant Gemedata Inc.); the model name in `derived/` is `ash-seg-teeth`. No identifier changes meaning. Reading: a 0.3 container's old names are translated only when it declares `0.3`, and check 4 warns with the list; `remove_inference` recognises the old inference extension in a 0.3 source. A snapshot persisted before the change still says `histora-twin/1.0`; the writer normalises it so a 0.4 container never carries a 0.3 name. The specification names Histora (Gemedata Inc.) as maintainer, with copyright and licence unchanged. Contract change: format 0.3 → 0.4. |
 | 2026-11-26 | 0.18.0 | **`derived/seg_teeth` declared the wrong weights.** `caso_completo.py` passed `--modelo`, the CBCT segmenter, as the model that produced the scanner labels, so every complete-case container attributed `seg_teeth` to the CBCT checkpoint (`ec4558…`). The scanner labels come from `segmentar_fdi.py` through `--fdi`. `segmentar_fdi.py` now writes its checkpoint sha256 into `fdi_<arch>.json`. The runner reads it from there and passes it as `pesos_segmentacion_sha256`, which takes precedence over `modelo_segmentacion`. Without it, `weights_sha256` is null, never another model's hash. Containers written before this keep the wrong value. No contract change. |
 | 2026-10-07 | 0.18.0 | Separate centred field and DICOM frames; compose recorded origin with ICP; retain nonuniform slice positions. |
 | 2026-10-02 | 0.17.0 | Separate indexed appearance labels preserve picking without inference in the base scene. |

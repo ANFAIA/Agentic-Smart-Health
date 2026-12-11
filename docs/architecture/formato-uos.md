@@ -2,7 +2,15 @@
 
 Documento de cierre del MVP. Explica el contenedor desde el lado del uso: qué hay dentro,
 qué problema concreto resuelve cada parte, y qué habilita más adelante. La especificación
-formal es `UOS-SPEC-v0.3` y el esquema publicado, `schemas/uos-manifest-0.3.schema.json`.
+formal es `UOS-SPEC-v0.4` y el esquema publicado, `schemas/uos-manifest-0.4.schema.json`.
+
+**Quién lo mantiene y cómo se llama.** La especificación la mantiene Histora (Gemedata Inc.).
+El editor y titular del copyright sigue siendo Luis Garbayo Fernández, y Apache 2.0 cubre por
+igual el documento y la implementación de referencia. Los identificadores nombran el formato
+y no a quien lo mantiene: extensiones `uos_*`, perfiles y esquemas `uos-*/x.y`, y el media type
+propuesto `application/vnd.uos+zip`, sin registrar, cuyo registrante previsto es Gemedata Inc.
+La 0.3 los llamaba `histora_*`, y un contenedor 0.3 se sigue leyendo con sus nombres antiguos
+(spec §15, «Reading a 0.3 container»).
 
 ## 0 · El problema que existe hoy en una clínica
 
@@ -94,7 +102,7 @@ Todo lo inferido vive **solo** bajo `derived/`, con `regulatory.layer: 3` y un s
 declara qué modelo lo produjo, con qué versión y con qué hash de pesos:
 
 ```json
-{ "model": {"name": "histora-seg-teeth", "version": "0.4.0", "weights_sha256": "ec455883…"},
+{ "model": {"name": "ash-seg-teeth", "version": "0.4.0", "weights_sha256": "ec455883…"},
   "regulatory": {"layer": 3, "status": "investigational", "jurisdictions": []} }
 ```
 
@@ -208,7 +216,7 @@ DICOM, resolución de originales ni firma clínica.
   bajo `derived/`, capa 3, con modelo y referencias a los informes suministrados. No
   mezcla modelos ni pisa dos inferencias del mismo diente. El color conserva su cadena
   determinista independiente. Cuando el informe no puede vincularse, el sidecar
-  `histora-clinical-inference/1.0` declara `source_status: unresolved` y fuentes vacías;
+  `uos-clinical-inference/1.0` declara `source_status: unresolved` y fuentes vacías;
   el escritor exige revisión humana y el validador emite `UOS-W-017f`. Esta excepción
   está limitada a esa extensión: valida el empaquetado, sin acreditar trazabilidad completa.
 - **Calibración:** `calibrated_hu: false` más `calibration_status: unknown` significa

@@ -22,14 +22,14 @@ nueva del manifiesto que apunta al hash de la anterior (§8). Los assets no se t
 in place. `provenance/chain.json` materializa esa cadena y el validador comprueba que
 cuente la misma historia que los manifiestos.
 
-Implementa los niveles **UOS-Core** y **UOS-Vol** del spec v0.3 (§12): manifiesto, escena
+Implementa los niveles **UOS-Core** y **UOS-Vol** del spec v0.4 (§12): manifiesto, escena
 glTF con las capas de gaussianas colgando (§5.1), `image2d`, el volumen DICOM entero (§5.2)
 y los derivados de inferencia (§5.5), con vistas (§7), cadena de procedencia (§8) y mapeo
 FHIR por tipo de recurso (§9).
 
 **Y tres cosas que el borrador NO tiene**, declaradas como extensiones para que un lector
-ajeno sepa que estan: la capa clinica por pieza (`histora_clinical`), el descriptor que
-distingue gaussianas MEDIDAS de reconstruidas (`histora_gs_measured`), y el propio mecanismo de
+ajeno sepa que estan: la capa clinica por pieza (`uos_clinical`), el descriptor que
+distingue gaussianas MEDIDAS de reconstruidas (`uos_gs_measured`), y el propio mecanismo de
 extensiones —copiado de glTF, sobre el que UOS se apoya—. Ninguna es obligatoria: un visor
 conforme abre el caso sin entender ninguna.
 
