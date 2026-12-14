@@ -280,3 +280,14 @@ documentos:
     sha256: a1227a479ecff08c38b9798521e0dc4504fd1aa4e4310ac29bb8e188a07b00ca
     bytes: 1785877
     nota: "Descubierto por watch_literature.py el 2026-08-31 (consulta: all:\"CBCT\" AND all:\"segmentation\"). Relevancia sin revisar."
+  - fichero: "Left Is Not Right_ Training Flips Decide the Side Cue_ and Test-Time Flips Must Match It - 2612.17735v1.pdf"
+    titulo: "Left Is Not Right: Training Flips Decide the Side Cue, and Test-Time Flips Must Match It"
+    anio: 2026
+    fuente: arxiv
+    id: "2612.17735v1"
+    url: "https://arxiv.org/pdf/2612.17735v1"
+    licencia: "arXiv perpetual non-exclusive 1.0"
+    redistribuible: false
+    sha256: b18d00d179766affdacee252ae9cf744cf4f17399485251e698c12bf311ea3b9
+    bytes: 1178644
+    nota: "Descubierto por watch_literature.py el 2026-12-14 (consulta: all:\"CBCT\" AND all:\"segmentation\"). Relevancia sin revisar."
