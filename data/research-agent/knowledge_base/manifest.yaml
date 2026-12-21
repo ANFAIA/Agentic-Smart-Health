@@ -280,3 +280,36 @@ documentos:
     sha256: a1227a479ecff08c38b9798521e0dc4504fd1aa4e4310ac29bb8e188a07b00ca
     bytes: 1785877
     nota: "Descubierto por watch_literature.py el 2026-08-31 (consulta: all:\"CBCT\" AND all:\"segmentation\"). Relevancia sin revisar."
+  - fichero: "GXSplat_ High performance GPU accelerated 3DGS-based X-ray imaging - 2612.27041v1.pdf"
+    titulo: "GXSplat: High performance GPU accelerated 3DGS-based X-ray imaging"
+    anio: 2026
+    fuente: arxiv
+    id: "2612.27041v1"
+    url: "https://arxiv.org/pdf/2612.27041v1"
+    licencia: "CC BY 4.0"
+    redistribuible: true
+    sha256: 2b266ac6e41ed18e52e7e9d4b25dc5a16ea4e1c031902831b0c442563481773e
+    bytes: 1823617
+    nota: "Descubierto por watch_literature.py el 2026-12-21 (consulta: all:\"Gaussian Splatting\"). Relevancia sin revisar."
+  - fichero: "ToothFairy-VQA_ Ontology-Driven Visual Question Answering on 3D Maxillofacial CBCT - 2612.20110v2.pdf"
+    titulo: "ToothFairy-VQA: Ontology-Driven Visual Question Answering on 3D Maxillofacial CBCT"
+    anio: 2026
+    fuente: arxiv
+    id: "2612.20110v2"
+    url: "https://arxiv.org/pdf/2612.20110v2"
+    licencia: "arXiv perpetual non-exclusive 1.0"
+    redistribuible: false
+    sha256: f1f3ac192f4955ae70500dfd33f78d43c4eb54e0eb6c167a63fe32834366bf7c
+    bytes: 8016857
+    nota: "Descubierto por watch_literature.py el 2026-12-21 (consulta: all:\"CBCT\" AND all:\"segmentation\"). Relevancia sin revisar."
+  - fichero: "Left Is Not Right_ Training Flips Decide the Side Cue_ and Test-Time Flips Must Match It - 2612.17735v1.pdf"
+    titulo: "Left Is Not Right: Training Flips Decide the Side Cue, and Test-Time Flips Must Match It"
+    anio: 2026
+    fuente: arxiv
+    id: "2612.17735v1"
+    url: "https://arxiv.org/pdf/2612.17735v1"
+    licencia: "arXiv perpetual non-exclusive 1.0"
+    redistribuible: false
+    sha256: b18d00d179766affdacee252ae9cf744cf4f17399485251e698c12bf311ea3b9
+    bytes: 1178644
+    nota: "Descubierto por watch_literature.py el 2026-12-21 (consulta: all:\"CBCT\" AND all:\"segmentation\"). Relevancia sin revisar."
