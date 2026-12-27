@@ -115,21 +115,42 @@ def entorno_de_software() -> dict:
     return entorno
 
 
+def pesos_de_etiquetas(fdi: Path) -> str | None:
+    """El sha256 de los pesos que produjeron las etiquetas del escáner, o `None`.
+
+    Se lee del `fdi_<arcada>.json` que `segmentar_fdi.py` escribe junto a
+    `etiquetas_<arcada>.npy`. ⚠️ **Sin ese dato se declara `null`, nunca el de otro
+    modelo.** Aquí se pasaba `--modelo` —los pesos del segmentador del CBCT— como si
+    fueran los de las etiquetas del escáner, y todos los contenedores atribuían
+    `derived/seg_teeth` al modelo equivocado sin que nada lo distinguiera desde fuera.
+    """
+    sidecar = fdi.with_name(fdi.name.replace("etiquetas_", "fdi_", 1)).with_suffix(".json")
+    if sidecar == fdi or not sidecar.is_file():
+        return None
+    import json
+    import re
+
+    sha = (json.loads(sidecar.read_text(encoding="utf-8")).get("checkpoint") or {}).get("sha256")
+    return sha if isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{64}", sha) else None
+
+
 def registro_ejecucion(argv: list[str], semilla: int) -> dict:
     """Lo que identifica una ejecución: orden, semilla, código, entorno y versiones."""
     from datetime import UTC, datetime
 
+    from fusion_agents.geometric import GeometricFusionAgent
     from ingestion_agents.cbct_agent import CBCTAgent
     from uos import UOSExportAgent
     from uos.manifiesto import UOS_VERSION
 
     return {
-        "schema": "histora-run-record/1.0",
+        "schema": "ash-run-record/1.0",
         "argv": list(argv),
         "seed": semilla,
         "code": revision_de_codigo(),
         "environment": entorno_de_software(),
         "agents": {CBCTAgent.name: CBCTAgent.version,
+                   GeometricFusionAgent.name: GeometricFusionAgent.version,
                    UOSExportAgent.name: UOSExportAgent.version},
         "uos_format": UOS_VERSION,
         "started_at": datetime.now(UTC).isoformat(),
@@ -228,7 +249,12 @@ def descubre(raiz: Path) -> CaseInput:
     )
 
 
-def _fabrica_segmentador(caso, args, almacen, etq):
+# Cuánto hacia arriba y hacia abajo de las coronas tiene que llegar el volumen para
+# segmentar: un diente entero mide 20-25 mm y no se sabe aún hacia qué lado va la raíz.
+MARGEN_SEGMENTACION_MM = 25.0
+
+
+def _fabrica_segmentador(caso, args, almacen, etq, motivos):
     """Devuelve la fábrica que el orquestador llamará **después** de registrar.
 
     El trabajo caro —ingerir el CBCT e inferir el volumen de probabilidad— se hace una vez,
@@ -244,7 +270,7 @@ def _fabrica_segmentador(caso, args, almacen, etq):
     import numpy as np
     from analysis_agents import SegmentadorDental
     from fusion_agents.registration import apply, quaternion_to_matrix
-    from ingestion_agents.cbct_agent import _read_series
+    from ingestion_agents.cbct_agent import _read_series, recorta_serie, tramo_regular
     from ingestion_agents.mesh_agent import parse_stl
 
     sys.path.insert(0, str(RAIZ / "scripts"))
@@ -253,16 +279,34 @@ def _fabrica_segmentador(caso, args, almacen, etq):
     V = np.asarray(parse_stl(caso.mesh)["positions"], dtype=np.float64)
 
     serie = _read_series(caso.cbct)
+    z_serie = (float(np.min(serie.z)), float(np.max(serie.z)))
     if serie.huecos:
-        raise ValueError(
-            "La inferencia CBCT requiere una rejilla regular: esta serie presenta "
-            "intervalos sin cortes. Ejecutar sin --modelo o aportar una reconstrucción "
-            "regular con su transformación documentada; no se interpolan datos aquí."
+        # El modelo necesita una rejilla regular y aquí no se interpola. Se usa el tramo
+        # más largo de cortes seguidos; si cubre los dientes lo decide la fábrica, que
+        # ya tiene la pose. Un corte ausente en la bóveda craneal no debería dejar sin
+        # segmentar una dentadura que está entera.
+        total = len(serie.z)
+        inicio, fin = tramo_regular(serie.z)
+        serie = recorta_serie(serie, inicio, fin)
+        if serie.huecos or fin - inicio < 2:
+            raise ValueError(
+                "La inferencia CBCT requiere una rejilla regular y esta serie no tiene un "
+                "tramo de cortes seguidos utilizable. Ejecutar sin --modelo o aportar una "
+                "reconstrucción regular; no se interpolan datos aquí."
+            )
+        motivos.append(
+            f"segmentación del CBCT sobre un tramo de cortes seguidos: {fin - inicio} de "
+            f"{total} cortes, z {serie.z[0]:.2f} a {serie.z[-1]:.2f} mm; el resto de la "
+            "serie tiene huecos y no se interpola"
         )
+        print(f"  segmentador: serie con huecos → tramo regular de {fin - inicio} de "
+              f"{total} cortes (z {serie.z[0]:.2f}…{serie.z[-1]:.2f} mm)")
     prob = probabilidad_por_modelo(serie.volume, args.modelo,
                                    espaciado=np.asarray(serie.spacing))
     sx, sy, _z = serie.spacing
     z_ord = np.sort(serie.z)
+    z_min, z_max = float(z_ord[0]), float(z_ord[-1])
+    medio_paso = float(serie.spacing[2]) / 2
 
     def sonda(origen_mm):
         """De mm a vóxel, para el `origin` que el campo del snapshot declare.
@@ -279,7 +323,9 @@ def _fabrica_segmentador(caso, args, almacen, etq):
             fil = np.clip(np.rint((p[:, 1] - serie.origin_xy[1]) / sy).astype(int),
                           0, prob.shape[1] - 1)
             cor = np.clip(np.searchsorted(z_ord, p[:, 2]), 0, prob.shape[0] - 1)
-            return prob[cor, fil, col]
+            # Fuera del volumen no hay medida: probabilidad 0, no la del corte del borde.
+            fuera = (p[:, 2] < z_min - medio_paso) | (p[:, 2] > z_max + medio_paso)
+            return np.where(fuera, 0.0, prob[cor, fil, col])
 
         return probabilidad_en
 
@@ -311,6 +357,19 @@ def _fabrica_segmentador(caso, args, almacen, etq):
         # Hace falta porque sin ella el nombrado funde cada diente con el que lo ocluye:
         # piezas de 44 y 47 mm cruzando la encia. Ver `TOLERANCIA_OCLUSAL_MM`.
         direccion = coronas[etq == 0].mean(axis=0) - coronas[etq > 0].mean(axis=0)
+        # Con el volumen recortado, comprobar que cubre las coronas y la raíz entera. Si
+        # no, segmentar daría dientes cortados por el borde del tramo y parecerían raíces
+        # cortas.
+        z_dientes = coronas[etq > 0, 2] + origen_mm[2]
+        z_lo = max(float(z_dientes.min()) - MARGEN_SEGMENTACION_MM, z_serie[0])
+        z_hi = min(float(z_dientes.max()) + MARGEN_SEGMENTACION_MM, z_serie[1])
+        if z_lo < z_min - medio_paso or z_hi > z_max + medio_paso:
+            aviso = (f"segmentación del CBCT no ejecutada: el tramo de cortes seguidos "
+                     f"(z {z_min:.2f} a {z_max:.2f} mm) no cubre los dientes y sus raíces "
+                     f"(z {z_lo:.2f} a {z_hi:.2f} mm)")
+            print(f"  segmentador: {aviso}")
+            motivos.append(aviso)
+            return None
         print(f"  segmentador: {args.modelo.name} · {len(coronas):,} coronas con la pose "
               f"de la fusión · {len(set(etq[etq > 0].tolist()))} códigos FDI")
         return SegmentadorDental(
@@ -497,6 +556,28 @@ def main() -> int:
              "aporta color: darle un lado sería peor, repartiría códigos FDI entre las "
              "cúspides de un solo diente.",
     )
+    ap.add_argument(
+        "--margen-gingival", choices=("no", "propone", "aplica", "aplica-experto"),
+        default="no",
+        help="Anclar el margen corona-encía de las etiquetas del escáner al surco "
+             "cervical. `propone` calcula qué movería y lo declara sin cambiar nada; "
+             "`aplica` lo cambia. Desde el 2026-11-24 los dos usan `M10`: "
+             "`ancla_al_pliegue` con el listón de surco 2,0 y después "
+             "`devuelve_anillos` (§6.19-6.20 de la nota de segmentación). Por defecto "
+             "`no`: solo está confirmado en Teeth3DS+ y en un caso clínico. "
+             "Su acierto sobre un caso concreto solo lo dice una línea trazada sobre ese "
+             "caso: ver `scripts/puntua_margen.py`. `aplica-experto` sigue siendo el "
+             "método de antes con el surco de un experto (percentil 5), solo en el "
+             "maxilar: en la mandíbula dañó coronas y se usan los umbrales de siempre.",
+    )
+    ap.add_argument(
+        "--registro", choices=("auto", "anatomico", "clasico"), default="auto",
+        help="Registrador escáner↔CBCT. `auto` (por defecto): por cortes si la serie es "
+             "dispersa, el ICP de siempre si es densa. `anatomico`: "
+             "`fusion_agents.anatomico` para las dos, sin azar y con las vueltas vetadas; "
+             "necesita `--fdi`. Con él se escribe `registro.json` con sus cuencas, "
+             "márgenes de vuelta e incertidumbre por diente. `clasico`: el de siempre.",
+    )
     ap.add_argument("--reusa-apariencia-uos", type=Path,
                     help="UOS anterior del mismo escaneo; recupera sus tonos sin reentrenar.")
     ap.add_argument("--reusa-apariencia-artefacto", type=Path,
@@ -555,6 +636,8 @@ def main() -> int:
     # y el canal del visor. Estaban duplicadas —el segmentador con los huecos cerrados y
     # el visor con las crudas— y las dos mitades discrepaban sobre qué vértice es corona.
     etq_ios = None
+    margen_gingival: dict | None = None
+    motivos_margen: list[str] = []
     if args.fdi and caso.mesh:
         import numpy as _np
         from analysis_agents import absorbe_islas as _absorbe
@@ -598,13 +681,6 @@ def main() -> int:
         if _movidos:
             print(f"  frontera entre piezas contiguas afilada: {_movidos:,} vértices "
                   f"reasignados a su vecino por mayoría")
-        # ⚠️ **El recorte al cuello NO se aplica, y es una decisión medida.** Mejora la
-        # frontera contra verdad de campo —0,891 → 0,906 de acuerdo con el experto sobre
-        # Teeth3DS+, 8 de 8 casos— y sobre este caso clínico se pasa: devuelve a la encía
-        # 9.942 vértices (12,3 % de lo etiquetado) y el resultado es visible, la encía
-        # bajando sobre las coronas. Una métrica que sube mientras el render empeora es una
-        # métrica que no está midiendo lo que importa. Queda en `analysis_agents.frontera`
-        # con sus tests, disponible y sin aplicar.
         # Y el simétrico de `rellena_etiquetas`: un vértice de diente rodeado de encía es
         # encía. Sin esto quedan motas color hueso salpicadas sobre el rosa del visor.
         etq_ios, _motitas = _motas(_V, etq_ios)
@@ -612,17 +688,95 @@ def main() -> int:
             print(f"  motas de diente en mitad de la encía: {_motitas:,} quitadas "
                   f"(el margen gingival no se toca)")
         # Y los huecos que el relleno por vecindario no alcanza porque son mayores que el
-        # vecindario. El criterio aquí es la distancia a encía de verdad, no los vecinos:
-        # un vértice del margen está pegado a la encía y por eso nunca entra.
+        # vecindario. El criterio es la CONECTIVIDAD: la encía de una arcada es una sola
+        # región conexa, margen incluido, así que cualquier otra componente de encía está
+        # rodeada de diente. El primer intento iba por distancia a «encía de verdad» y era
+        # circular; ver `rellena_huecos_interiores`.
         etq_ios, _dentro = _huecos(_V, etq_ios)
         if _dentro:
             print(f"  huecos de encía en mitad de una corona: {_dentro:,} rellenados "
-                  f"(a más de 1,5 mm de cualquier encía real)")
+                  f"(componentes de encía rodeadas de diente)")
+        # ⚠️ **El recorte al cuello (`recorta_al_cuello`) NO se aplica, y está medido.**
+        # Sobre 40 arcadas de Teeth3DS+ acerca el margen al del experto (2,38 → 1,61 mm) y
+        # deja 21 piezas de 520 con menos del 85 % de su corona, cinco veces más que antes;
+        # sobre este caso clínico devolvía a la encía 9.942 vértices y se veía la encía
+        # bajando sobre las coronas. No sabe declinar: sin surco corta a la altura de tabla.
+        #
+        # Lo que sí puede aplicarse, y solo si se pide, es `ancla_al_pliegue`: un corte que
+        # sigue el surco cervical y deja como está la pieza donde no lo encuentra.
+        #
+        # ⚠️ **Va EL ÚLTIMO, después de cerrar los huecos, y el orden no es indiferente.**
+        # Un hueco de encía dentro de una corona es encía para el corte, que tendría que
+        # rodearlo por donde no hay surco: puesto antes de `rellena_huecos_interiores`,
+        # sobre este caso declinaba las 14 piezas. Es además el orden en que lo mide el
+        # banco de pruebas. Los registros por pieza viajan al gate y al contenedor.
+        if args.margen_gingival != "no":
+            from analysis_agents.frontera import ANILLOS_DEVUELTOS as _anillos
+            from analysis_agents.frontera import FUERZA_PLIEGUE_PRUDENTE as _prudente
+            from analysis_agents.frontera import ancla_al_pliegue as _ancla
+            from analysis_agents.frontera import devuelve_anillos as _devuelve
+            from analysis_agents.frontera import umbrales_de_pliegue as _umbrales
+
+            # `aplica-experto`: el listón del surco baja al del margen de un experto, solo
+            # en el maxilar. Ver `umbrales_de_pliegue` y la nota de investigación, §6.9.
+            _criterio = "experto" if args.margen_gingival == "aplica-experto" else "metodo"
+            _fuerza, _cobertura, _aviso = _umbrales(etq_ios, _criterio)
+            # `aplica` y `propone` son `M10` desde el 2026-11-24 (§6.20): el listón de `M8`
+            # y la fila del pliegue devuelta. `aplica-experto` sigue como estaba.
+            _m10 = _criterio == "metodo"
+            if _m10:
+                _fuerza = _prudente
+            _anclada, _registros = _ancla(_V, _Fc, etq_ios, fuerza_minima=_fuerza,
+                                          cobertura_minima=_cobertura)
+            _devueltos = 0
+            if _m10:
+                _cortada = _anclada
+                _anclada = _devuelve(_Fc, etq_ios, _cortada, _anillos)
+                _devueltos = int(((_cortada == 0) & (_anclada > 0)).sum())
+            _movidas = {t: r for t, r in _registros.items() if r["moved"]}
+            _declinadas = sorted(t for t, r in _registros.items() if r["declined"])
+            _cedidos = int(((etq_ios > 0) & (_anclada == 0)).sum())
+            aplica = args.margen_gingival in ("aplica", "aplica-experto")
+            margen_gingival = {
+                "method": ("analysis_agents.frontera.ancla_al_pliegue + devuelve_anillos (M10)"
+                           if _m10 else "analysis_agents.frontera.ancla_al_pliegue"),
+                "applied": aplica,
+                "criterion": _criterio,
+                "thresholds": {"crease_strength": _fuerza, "crease_coverage": _cobertura},
+                "rings_returned": _anillos if _m10 else 0,
+                "vertices_returned": _devueltos,
+                # Los registros por pieza son del corte, ANTES de devolver los anillos.
+                "teeth": {str(t): r for t, r in sorted(_registros.items())},
+            }
+            print(f"  margen gingival ({'aplicado' if aplica else 'solo propuesto'}): "
+                  f"{len(_movidas)} piezas al surco cervical, {_cedidos:,} vértices "
+                  f"cedidos a la encía; {len(_declinadas)} sin surco claro, intactas")
+            motivos_margen.append(
+                f"margen gingival {'anclado' if aplica else 'propuesto, NO aplicado'} al "
+                f"surco cervical en {len(_movidas)} piezas ({_cedidos:,} vértices): es una "
+                "corrección geométrica confirmada sobre Teeth3DS+ y sobre un solo caso "
+                "clínico, no validada; su acierto en este caso solo lo dice una línea "
+                "trazada sobre él (scripts/puntua_margen.py)")
+            if _criterio == "experto" and _aviso is None:
+                motivos_margen.append(
+                    "margen gingival con el listón del experto (surco ≥ "
+                    f"{_fuerza}, cobertura ≥ {_cobertura}): se eligió sobre las líneas de "
+                    "dos dentistas en un solo caso maxilar, y en Teeth3DS+ dañó coronas en "
+                    "la mandíbula; confirmarlo exige una línea nueva trazada a ciegas")
+            if _aviso:
+                motivos_margen.append(f"margen gingival: {_aviso}")
+            if _declinadas:
+                motivos_margen.append(
+                    "margen gingival sin surco claro, frontera sin corregir en las piezas "
+                    + ", ".join(str(t) for t in _declinadas))
+            if aplica:
+                etq_ios = _anclada
 
     fabrica = None
+    motivos_cbct: list[str] = []
     if args.modelo and args.fdi and caso.mesh and caso.cbct:
         try:
-            fabrica = _fabrica_segmentador(caso, args, almacen, etq_ios)
+            fabrica = _fabrica_segmentador(caso, args, almacen, etq_ios, motivos_cbct)
         except ValueError as exc:
             print(f"  ✗ No se ejecuta el caso con estos datos de entrada: {exc}")
             return 1
@@ -671,7 +825,22 @@ def main() -> int:
         # FOV completo trae maxilar y mandíbula, y el escaneo intraoral es de una sola.
         # El dato no puede deducirlo —en oclusión no hay valle que encontrar—, así que lo
         # dice quien tiene el contexto. Ver `fusion_agents.preparacion`.
-        fus = pipe.fuse(r, malla=caso.mesh, dos_arcadas=True)
+        # Con `--fdi`, las etiquetas del escáner dan su base anatómica y el registro va
+        # por cortes: pose inicial medida en las dos modalidades y ajuste solo por encima
+        # de la mordida. Ver `fusion_agents.por_cortes`.
+        fus = pipe.fuse(r, malla=caso.mesh, dos_arcadas=True, etiquetas_origen=etq_ios,
+                        registro=args.registro)
+        if fus.registration_report is not None:
+            import json
+
+            ruta_reg = args.salida / "registro.json"
+            ruta_reg.write_text(
+                json.dumps(fus.registration_report, indent=2, ensure_ascii=False,
+                           default=str) + "\n"
+            )
+            registro["registration_report"] = ruta_reg.name
+            registro["registration_method"] = fus.registration_report.get("method")
+            print(f"  informe del registro → {ruta_reg}")
         for o in fus.fusion:
             print(linea(o))
         for a in fus.analysis:
@@ -812,10 +981,19 @@ def main() -> int:
     if args.reusa_apariencia_uos:
         from restaura_apariencia import restaura
 
+        # Con etiquetas del escáner en esta ejecución, la apariencia se renumera con ellas:
+        # si no, la selección del visor iría con la numeración del modelo que había cuando
+        # se entrenó y `derived/seg_teeth` con la de ahora.
+        antes_ap = None
         params_ap, tonos_previos = restaura(
             args.reusa_apariencia_uos, args.reusa_apariencia_artefacto,
             caso.mesh, list(caso.images),
+            etiquetas=None if etq_ios is None else (_V, etq_ios),
         )
+        if etq_ios is not None:
+            import json as _json
+            antes_ap = _json.loads(bytes(params_ap["processing_json"]).decode())[
+                "parameters"]["fdi_labels_recomputed_changed"]
         ref_ap = pipe.store.put(**params_ap)
         fus = replace(fus, snapshot=_con_color(fus.snapshot, tonos_previos).model_copy(
             update={"apariencia_ref": ref_ap}
@@ -823,6 +1001,9 @@ def main() -> int:
         print("\n--- 3b · APARIENCIA ARCHIVADA REUTILIZADA ---")
         print(f"  {len(tonos_previos)} tonos por pieza; mismo escaneo y fuentes verificadas")
         print("  No se ejecutó entrenamiento; se conserva la procedencia de la reutilización")
+        if antes_ap is not None:
+            print(f"  numeración FDI de la apariencia recalculada con las etiquetas de esta "
+                  f"ejecución: {antes_ap:,} de {len(params_ap['region_id']):,} gaussianas cambian")
 
     if args.entrena_apariencia:
         if args.gs_apariencia is None:
@@ -929,7 +1110,17 @@ def main() -> int:
             # pieza que ninguna foto ve son exactamente lo que una persona tiene que mirar.
             fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_color])
 
+    if motivos_margen:
+        fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_margen])
+    if motivos_cbct:
+        fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_cbct])
+
     print("\n--- 4 · EXPORTACIÓN ---")
+    pesos_escaner = pesos_de_etiquetas(args.fdi) if args.fdi else None
+    if args.fdi:
+        print("  pesos de las etiquetas del escáner: "
+              + (f"sha256 {pesos_escaner[:12]}…" if pesos_escaner
+                 else "no constan junto a `--fdi`: `seg_teeth` los declara null"))
     # Las etiquetas del escáner viajan al canal del visor: son las que dan las coronas
     # completas y separadas, que es lo que un clínico reconoce. El compuesto del CBCT
     # cubre el 51 % del volumen de cada pieza y de forma desigual.
@@ -948,8 +1139,10 @@ def main() -> int:
         # Referencia externa de la serie realmente ingerida: hashes por instancia y
         # sidecar de geometría. El escritor no incluye los bytes DICOM originales.
         cbct=caso.cbct,
-        # Para el `meta.json` de `derived/`: qué pesos produjeron la segmentación.
-        modelo_segmentacion=args.modelo,
+        # Para el `meta.json` de `derived/seg_teeth`: qué pesos produjeron las etiquetas
+        # DEL ESCÁNER. No `--modelo`, que es el segmentador del CBCT.
+        pesos_segmentacion_sha256=pesos_escaner,
+        margen_gingival=margen_gingival,
         # El campo ajustado va APARTE en el `.uos`: el twin lleva la semilla medida
         # (en `fus.snapshot.gaussian_field_ref`) y el ajustado como `asset.field_fit`.
         campo_ajustado=campo_ajustado_ref,

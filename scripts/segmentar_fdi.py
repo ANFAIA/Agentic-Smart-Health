@@ -10,10 +10,34 @@ deliberada: `packages/tooth-aggregation` está escrito **sin depender de torch**
 la agregación punto→diente se instale y se testee en el workspace normal, y el *forward*
 del modelo sea cosa del llamante. Este script es ese llamante.
 
-Reutiliza `data/processed/a3-checkpoints/normales-ce-baseline.pt` SIN reentrenar, y no
-el otro checkpoint de A3: está medido que `normales-ce-boundary-centroid` está
-**degenerado en mandibular** (0,193 de acierto; mapea sistemáticamente códigos
-inferiores a superiores).
+Por defecto usa `data/processed/a3-checkpoints/fdi-8k-rot15-s0-gastadas.pt` (C3) desde el
+2026-11-25. ⚠️ **Es una desviación declarada, no un criterio cumplido** (§6.21-6.22 de
+`docs/research/segmentacion-fdi-escaner.md`). C3 es la receta de C2 entrenada además con los
+180 pacientes de las reservas gastadas. En `reserva-4` numera bien 1.595 de 1.635 piezas
+frente a 1.551, pierde 2 en vez de 28 y desplaza 52 en vez de 77. Pero falló N2: deja 126
+fantasmas frente a 103, todos con código de tercer molar sobre la encía retromolar. Un 8 de
+más al fondo de la arcada se ve y se descarta; un número desplazado lleva un hallazgo al
+diente equivocado sin avisar. En el caso clínico numera las 14 piezas anotadas como la línea
+a ciegas, sin perder ninguna.
+
+Desde el mismo día, cada 18, 28, 38 o 48 de menos de 69 mm² vuelve a la encía antes de
+guardar (`identidad.quita_terceros_molares_pequenos`, §6.23). En `reserva-5`, el último
+conjunto sin ver de Teeth3DS+, eso deja los fantasmas de C3 en 43 frente a 92 sin perder
+ningún tercer molar real, y C3 con el filtro cumple frente a C2 los cinco criterios de §6.21.
+`--sin-filtro-terceros` lo desactiva.
+
+C2 (`fdi-8k-rot15-s0.pt`) sigue disponible con `--checkpoint`. Fue el de por defecto del
+2026-11-22 al 2026-11-25, también por decisión del responsable del proyecto: en la reserva de
+120 arcadas numeró
+bien 1.531 de 1.657 piezas frente a 1.365 del checkpoint de agosto, pero falló una cláusula
+pre-registrada: 10 piezas pasan a conservar menos del 85 % de su corona, con un límite de 8
+(§6.10 de `docs/research/segmentacion-fdi-escaner.md`). Esas cifras son con
+`--referencias-entrenamiento 18`; sin referencias no se canoniza la pose y no valen.
+
+El checkpoint de agosto, `normales-ce-baseline.pt`, sigue disponible con `--checkpoint`
+y es la base contra la que se midieron todos los métodos hasta §6.10. No se usa el otro
+checkpoint de A3: está medido que `normales-ce-boundary-centroid` está **degenerado en
+mandibular** (0,193 de acierto; mapea sistemáticamente códigos inferiores a superiores).
 
 ## La pose, que es lo que hacía falta y no estaba
 
@@ -30,6 +54,15 @@ Canonizando la pose con `fusion_agents.marco` el orden anatómico sale perfecto
 autocomprobación sobre Teeth3DS+, una malla con razón de orientación 0,61 se hundió de
 0,808 a 0,197 de acierto; las de razón 0,40-0,43 quedaron intactas. Por eso el script
 imprime la razón y avisa por encima de 0,6: no es un adorno.
+
+⚠️ **Desde el 2026-11-24 el sentido oclusal lo da el borde abierto del escaneo**
+(`analysis_agents.orientacion.marco_orientado`, el candidato `O` de §6.19), por decisión
+del responsable del proyecto tras confirmarse en `reserva-3`. `marco_canonico` decide el
+sentido por el ajuste de una parábola, y en 10 de 840 arcadas de Teeth3DS+ lo daba al
+revés: el eje oclusal apuntaba a la encía y C2 perdía la arcada casi entera. Un escaneo
+intraoral está abierto por la encía, así que si el borde queda por encima del centro se da
+la vuelta. Donde el borde ya está abajo sale el mismo marco que antes. `--marco-canonico`
+vuelve al comportamiento anterior, para reproducir cifras anteriores a §6.19.
 
 ## Decodificación restringida
 
@@ -51,6 +84,8 @@ paciente y otra patología.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import importlib.util
 import json
 import sys
 from pathlib import Path
@@ -76,9 +111,13 @@ from vtk.util.numpy_support import numpy_to_vtk, vtk_to_numpy
 RESUMEN_EN = "Labels each tooth in a dental arch with its FDI code."
 
 RAIZ = Path(__file__).resolve().parent.parent
-for _paquete in ("ingestion-agents", "fusion-agents", "core-schemas", "tooth-aggregation"):
+for _paquete in ("ingestion-agents", "fusion-agents", "core-schemas", "tooth-aggregation",
+                 "analysis-agents"):
     sys.path.insert(0, str(RAIZ / f"packages/{_paquete}/src"))
 
+from analysis_agents.identidad import quita_terceros_molares_pequenos  # noqa: E402
+from analysis_agents.orientacion import marco_orientado  # noqa: E402
+from analysis_agents.pose_votada import confianza, vota  # noqa: E402
 from fusion_agents.marco import a_marco_de, marco_arcada, marco_canonico  # noqa: E402
 from ingestion_agents import ArtifactStore, MeshAgent  # noqa: E402
 from tooth_aggregation import aggregate_teeth  # noqa: E402
@@ -86,8 +125,11 @@ from tooth_aggregation import aggregate_teeth  # noqa: E402
 vtk.vtkObject.GlobalWarningDisplayOff()
 
 CHUNK, PASADAS = 2048, 3   # trozos del TAMAÑO DE ENTRENAMIENTO: misma distribución
+DIM_MODELO = (32, 64, 128, 256, 512)
 KNN_INST, MIN_INST, MERGE_MULT = 8, 30, 12.0
 RAZON_DUDOSA = 0.6
+# C2 por decisión del responsable (2026-11-22), pese a fallar K5 en la reserva: §6.10.
+CHECKPOINT_POR_DEFECTO = RAIZ / "data/processed/a3-checkpoints/fdi-8k-rot15-s0-gastadas.pt"
 FDI_INFERIOR = list(range(48, 40, -1)) + list(range(31, 39))
 FDI_SUPERIOR = list(range(18, 10, -1)) + list(range(21, 29))
 
@@ -214,26 +256,28 @@ def normales_vtk(V: np.ndarray, caras: np.ndarray) -> np.ndarray:
 
 
 @torch.no_grad()
-def logprob_denso(modelo, pos, x, n_clases: int, dev: str) -> np.ndarray:
+def logprob_denso(modelo, pos, x, n_clases: int, dev: str,
+                  trozo: int = CHUNK) -> np.ndarray:
     """Log-probabilidades por vértice, acumuladas en trozos del tamaño de entrenamiento.
 
-    Un subconjunto aleatorio de 2048 puntos es exactamente lo que el modelo vio con
+    Un subconjunto aleatorio de `trozo` puntos es exactamente lo que el modelo vio con
     `FixedPoints`, así que no hay desajuste de distribución. Pasar la malla entera de
-    golpe sí lo tendría: el grafo kNN saldría de otra densidad.
+    golpe sí lo tendría: el grafo kNN saldría de otra densidad. `trozo` lo dicta el
+    checkpoint (`num_points`): 2048 para el de agosto.
     """
     modelo.eval()
     n = len(pos)
     acc = torch.zeros(n, n_clases, device=dev)
     cnt = torch.zeros(n, device=dev)
-    por_lote = CHUNK * 8
+    por_lote = trozo * max(1, 16384 // trozo)
     for _ in range(PASADAS):
         perm = torch.randperm(n, device=dev)
-        pad = (-n) % CHUNK  # completa el último trozo: evita grafos diminutos
+        pad = (-n) % trozo  # completa el último trozo: evita grafos diminutos
         if pad:
             perm = torch.cat([perm, perm[torch.randint(n, (pad,), device=dev)]])
         for s in range(0, len(perm), por_lote):
             sub = perm[s : s + por_lote]
-            b = torch.arange(len(sub), device=dev) // CHUNK
+            b = torch.arange(len(sub), device=dev) // trozo
             acc.index_add_(0, sub, modelo(x[sub], pos[sub], b))
             cnt.index_add_(0, sub, torch.ones(len(sub), device=dev))
     return (acc / cnt.clamp_min(1)[:, None]).cpu().numpy()
@@ -248,53 +292,32 @@ def restringe_a_arcada(logp: np.ndarray, codigos: list[int], arcada: str) -> np.
     return m - np.logaddexp.reduce(m, axis=1, keepdims=True)
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
-    )
-    ap.add_argument("--escaneo", type=Path, required=True)
-    ap.add_argument("--arcada", choices=("lower", "upper"), required=True)
-    ap.add_argument("--salida", type=Path, required=True)
-    ap.add_argument("--checkpoint", type=Path,
-                    default=RAIZ / "data/processed/a3-checkpoints/normales-ce-baseline.pt")
-    ap.add_argument("--referencia", type=Path, default=None,
-                    help="OBJ de Teeth3DS+ que define la pose esperada por el modelo. "
-                         "Sin él no se canoniza, que es lo que rompe la inferencia.")
-    ap.add_argument("--sin-restringir", action="store_true",
-                    help="No enmascarar la arcada contraria (para diagnóstico).")
-    args = ap.parse_args()
-    args.salida.mkdir(parents=True, exist_ok=True)
-    dev = "cuda" if torch.cuda.is_available() else "cpu"
+def carga_modelo(checkpoint: Path, dev: str):
+    """`(modelo, codigos, n_clases, meta)` de un checkpoint.
 
-    ck = torch.load(args.checkpoint, map_location=dev, weights_only=False)
+    `meta` lleva nombre, semilla y `num_points`, el tamaño de trozo con que se entrenó. El
+    de agosto no lo guardaba y se entrenó con 2048; un checkpoint de
+    `scripts/entrena_fdi_escaner.py` lo declara, y la inferencia tiene que usar el mismo.
+    """
+    ck = torch.load(checkpoint, map_location=dev, weights_only=False)
     codigos = list(ck["codes"])
     n_clases, in_ch = int(ck["K"]), int(ck["in_ch"])
-    modelo = Net(in_ch, n_clases, dim_model=[32, 64, 128, 256, 512], k=16).to(dev)
+    modelo = Net(in_ch, n_clases, dim_model=list(ck.get("dim_model", DIM_MODELO)),
+                 k=16).to(dev)
     modelo.load_state_dict(ck["state_dict"])
-    print(f"modelo {ck['name']} · semilla {ck['seed']} · {n_clases} clases · {dev}")
+    return modelo, codigos, n_clases, {"name": ck["name"], "seed": ck["seed"],
+                                       "num_points": int(ck.get("num_points", CHUNK))}
 
-    store = ArtifactStore(args.salida / "_store")
-    arte = store.load(MeshAgent(store).ingest(args.escaneo).artifact_ref)
-    V = arte["positions"].astype(np.float64)
-    N = normales_vtk(arte["positions"].astype(np.float32), arte["faces"]).astype(np.float64)
-    print(f"malla: {len(V):,} vertices · {len(arte['faces']):,} caras")
 
-    if args.referencia is not None:
-        lector = vtk.vtkOBJReader()
-        lector.SetFileName(str(args.referencia))
-        lector.Update()
-        V_ref = vtk_to_numpy(lector.GetOutput().GetPoints().GetData()).astype(np.float64)
-        origen = marco_canonico(V)[:2]
-        destino = marco_canonico(V_ref)[:2]
-        razon = marco_canonico(V)[2]
-        V_ent, N_ent = a_marco_de(V, origen, destino, normales=N)
-        print(f"pose canonizada · razon de orientacion {razon:.2f}"
-              + ("  ⚠ DUDOSA: desconfia del resultado" if razon > RAZON_DUDOSA else ""))
-    else:
-        print("⚠ sin --referencia NO se canoniza la pose; si el escaner no escribe sus "
-              "ejes como Teeth3DS+, la salida sera de la arcada equivocada.")
-        V_ent, N_ent = V, N
+def infiere(modelo, codigos, n_clases: int, V: np.ndarray, V_ent: np.ndarray,
+            N_ent: np.ndarray, arcada: str, dev: str, *, restringir: bool = True,
+            trozo: int = CHUNK):
+    """`(logp, instancias)`: inferencia densa, arcada restringida y agregación a dientes.
 
+    `V` son las posiciones en milímetros, que es donde se agrega; `V_ent` y `N_ent`, las
+    que ve el modelo, canonizadas o no. Es lo que hacía `main` en línea: se extrae para
+    que el banco de pruebas use EXACTAMENTE la misma inferencia y no una copia.
+    """
     # A simple precision: los pesos del checkpoint son float32 y la malla viene en
     # float64. El error que da si no es «mat1 and mat2 must have the same dtype», que
     # salta en mitad del grafo y no dice de dónde viene el doble.
@@ -303,15 +326,127 @@ def main() -> int:
     logp = logprob_denso(
         modelo, d.pos.to(dev),
         torch.from_numpy(np.ascontiguousarray(N_ent, dtype=np.float32)).to(dev),
-        n_clases, dev,
+        n_clases, dev, trozo=trozo,
     )
-    if not args.sin_restringir:
-        logp = restringe_a_arcada(logp, codigos, args.arcada)
-
+    if restringir:
+        logp = restringe_a_arcada(logp, codigos, arcada)
     instancias = aggregate_teeth(
         V, logp, gum_class=0, k=KNN_INST, min_size=MIN_INST, merge_mult=MERGE_MULT,
         codes=dict(enumerate(codigos)),
     )
+    return logp, instancias
+
+
+def etiquetas_de(instancias, n: int) -> np.ndarray:
+    """Código FDI por vértice (`0` = encía) a partir de las instancias agregadas."""
+    etiquetas = np.zeros(n, dtype=np.int16)
+    for t in instancias:
+        etiquetas[t.vertices] = int(t.fdi)
+    return etiquetas
+
+
+def referencias_de_entrenamiento(n: int, arcada: str) -> list[Path]:
+    """Los OBJ de los `n` primeros pacientes de ENTRENAMIENTO, con la partición del modelo.
+
+    De entrenamiento a propósito: solo prestan su pose, y así ninguna arcada de `dev` ni de
+    `eval` hace de referencia de sí misma en el banco de pruebas.
+    """
+    spec = importlib.util.spec_from_file_location("benchmark_margen",
+                                                  RAIZ / "scripts/benchmark_margen.py")
+    assert spec and spec.loader
+    bm = importlib.util.module_from_spec(spec)
+    sys.modules.setdefault(spec.name, bm)
+    spec.loader.exec_module(bm)
+    ids = bm.particion(bm.pacientes())["train"][:n]
+    return [bm.MALLAS / p / f"{p}_{arcada}.obj" for p in ids]
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument("--escaneo", type=Path, required=True)
+    ap.add_argument("--arcada", choices=("lower", "upper"), required=True)
+    ap.add_argument("--salida", type=Path, required=True)
+    ap.add_argument("--checkpoint", type=Path, default=CHECKPOINT_POR_DEFECTO,
+                    help="Por defecto C3 (fdi-8k-rot15-s0-gastadas.pt). C2: "
+                         "data/processed/a3-checkpoints/fdi-8k-rot15-s0.pt. El de agosto: "
+                         "data/processed/a3-checkpoints/normales-ce-baseline.pt")
+    ap.add_argument("--referencia", type=Path, action="append", default=None,
+                    help="OBJ de Teeth3DS+ que define la pose esperada por el modelo. "
+                         "Sin él no se canoniza, que es lo que rompe la inferencia. "
+                         "Repetible: con varias, se vota entre las más confiadas.")
+    ap.add_argument("--referencias-entrenamiento", type=int, default=0, metavar="N",
+                    help="Usa como referencias los N primeros pacientes de entrenamiento de "
+                         "Teeth3DS+ (data/raw/teeth3ds). Recomendado: 18.")
+    ap.add_argument("--marco-canonico", action="store_true",
+                    help="Sentido oclusal por `marco_canonico`, como antes del 2026-11-24, "
+                         "en vez de por el borde abierto del escaneo (§6.19). Solo para "
+                         "reproducir cifras anteriores.")
+    ap.add_argument("--sin-filtro-terceros", action="store_true",
+                    help="No devolver a la encía los terceros molares de menos de 69 mm² "
+                         "(§6.23). Solo para reproducir cifras anteriores.")
+    ap.add_argument("--sin-restringir", action="store_true",
+                    help="No enmascarar la arcada contraria (para diagnóstico).")
+    args = ap.parse_args()
+    args.salida.mkdir(parents=True, exist_ok=True)
+    dev = "cuda" if torch.cuda.is_available() else "cpu"
+
+    modelo, codigos, n_clases, meta = carga_modelo(args.checkpoint, dev)
+    print(f"modelo {meta['name']} · semilla {meta['seed']} · {n_clases} clases · {dev}")
+
+    store = ArtifactStore(args.salida / "_store")
+    arte = store.load(MeshAgent(store).ingest(args.escaneo).artifact_ref)
+    V = arte["positions"].astype(np.float64)
+    N = normales_vtk(arte["positions"].astype(np.float32), arte["faces"]).astype(np.float64)
+    print(f"malla: {len(V):,} vertices · {len(arte['faces']):,} caras")
+
+    referencias = list(args.referencia or [])
+    if args.referencias_entrenamiento:
+        referencias += referencias_de_entrenamiento(args.referencias_entrenamiento, args.arcada)
+    if args.marco_canonico:
+        origen, volteado, marco = marco_canonico(V), False, "marco_canonico"
+    else:
+        _c, _R, _razon, volteado = marco_orientado(V, np.asarray(arte["faces"]))
+        origen, marco = (_c, _R, _razon), "marco_orientado"
+    registro_pose: dict = {"orientation_ratio": float(origen[2]), "frame": marco,
+                           "flipped_by_boundary": volteado, "references": []}
+    if referencias:
+        print(f"pose canonizada contra {len(referencias)} referencia(s) · razon de "
+              f"orientacion {origen[2]:.2f}"
+              + ("  ⚠ DUDOSA" if origen[2] > RAZON_DUDOSA else ""))
+        if volteado:
+            print("el borde abierto contradice a la parabola: eje oclusal invertido (§6.19)")
+        segmentaciones, confianzas, logps, por_ref = {}, {}, {}, {}
+        for ruta in referencias:
+            lector = vtk.vtkOBJReader()
+            lector.SetFileName(str(ruta))
+            lector.Update()
+            V_ref = vtk_to_numpy(lector.GetOutput().GetPoints().GetData()).astype(np.float64)
+            V_ent, N_ent = a_marco_de(V, origen[:2], marco_canonico(V_ref)[:2], normales=N)
+            torch.manual_seed(0)
+            logp_r, inst_r = infiere(modelo, codigos, n_clases, V, V_ent, N_ent, args.arcada,
+                                     dev, restringir=not args.sin_restringir,
+                                     trozo=meta["num_points"])
+            clave = ruta.stem
+            segmentaciones[clave] = etiquetas_de(inst_r, len(V)).astype(np.int64)
+            confianzas[clave] = confianza(logp_r, segmentaciones[clave])
+            logps[clave], por_ref[clave] = logp_r, inst_r
+        etiquetas_votadas, voto = vota(segmentaciones, confianzas)
+        mejor = voto["chosen"][0]
+        logp, instancias = logps[mejor], por_ref[mejor]
+        registro_pose.update(references=list(confianzas), vote=voto)
+        print("confianza por referencia: " + ", ".join(
+            f"{k} {v:.3f}" for k, v in voto["confidence"].items()))
+        print(f"votan: {', '.join(voto['chosen'])}")
+    else:
+        print("⚠ sin --referencia NO se canoniza la pose; si el escaner no escribe sus "
+              "ejes como Teeth3DS+, la salida sera de la arcada equivocada.")
+        logp, instancias = infiere(
+            modelo, codigos, n_clases, V, V, N, args.arcada, dev,
+            restringir=not args.sin_restringir, trozo=meta["num_points"],
+        )
+        etiquetas_votadas = None
     _, _, P, _ = marco_arcada(V)
     filas = sorted(
         ({"fdi": int(t.fdi), "n": t.size, "x": float(P[t.vertices].mean(0)[0]),
@@ -336,16 +471,46 @@ def main() -> int:
         print(f"monotonia FDI vs posicion: rho {rho:+.2f} (p {p:.5f}) → "
               f"{'CONSISTENTE' if abs(rho) > 0.9 else 'NO consistente, desconfia'}")
 
-    etiquetas = np.zeros(len(V), dtype=np.int16)
-    for t in instancias:
-        etiquetas[t.vertices] = int(t.fdi)
+    etiquetas = (etiquetas_de(instancias, len(V)) if etiquetas_votadas is None
+                 else etiquetas_votadas.astype(np.int16))
+    # §6.23: un 18, 28, 38 o 48 más pequeño que la corona de un tercer molar real es encía
+    # retromolar. Va antes de guardar, así que también lo ve `caso_completo.py --fdi`.
+    terceros_quitados: dict[int, float] = {}
+    if not args.sin_filtro_terceros:
+        filtradas, terceros_quitados = quita_terceros_molares_pequenos(
+            V, np.asarray(arte["faces"], dtype=np.int64), etiquetas)
+        etiquetas = filtradas.astype(np.int16)
+        for codigo, area in sorted(terceros_quitados.items()):
+            print(f"tercer molar {codigo} de {area:.0f} mm² devuelto a la encia (§6.23)")
     np.save(args.salida / f"etiquetas_{args.arcada}.npy", etiquetas)
+    # La malla tal como se ingirió y las etiquetas tras la limpieza de `caso_completo.py`,
+    # juntas: es lo que miden `mide_segmentacion.py` y `puntua_margen.py` sin un `.uos`.
+    spec = importlib.util.spec_from_file_location("benchmark_margen",
+                                                  RAIZ / "scripts/benchmark_margen.py")
+    assert spec and spec.loader
+    bm = importlib.util.module_from_spec(spec)
+    sys.modules.setdefault(spec.name, bm)
+    spec.loader.exec_module(bm)
+    np.savez_compressed(args.salida / f"segmentacion_{args.arcada}.npz", V=V,
+                        F=np.asarray(arte["faces"], dtype=np.int64),
+                        etiquetas=etiquetas.astype(np.int16),
+                        limpias=bm.limpieza_actual(V, etiquetas).astype(np.int16))
     np.save(args.salida / f"logprob_{args.arcada}.npy", logp.astype(np.float32))
     destino_json = args.salida / f"fdi_{args.arcada}.json"
     destino_json.write_text(
         json.dumps({"escaneo": args.escaneo.name, "arcada": args.arcada,
-                    "modelo": ck["name"], "monotonia_rho": rho,
-                    "instancias": filas}, indent=2),
+                    "modelo": meta["name"],
+                    # Qué pesos produjeron estas etiquetas. `caso_completo.py` lo lee
+                    # para declararlo en `derived/seg_teeth`: sin él tendría que
+                    # adivinar, y adivinó mal (puso el hash del modelo del CBCT).
+                    "checkpoint": {"file": args.checkpoint.name,
+                                   "sha256": hashlib.sha256(
+                                       args.checkpoint.read_bytes()).hexdigest()},
+                    "monotonia_rho": rho, "pose": registro_pose,
+                    "instancias": filas,
+                    "third_molars_removed": {str(c): round(a, 1)
+                                             for c, a in sorted(terceros_quitados.items())}},
+                   indent=2),
         encoding="utf-8",
     )
     print(f"→ {destino_json}")

@@ -219,7 +219,7 @@ that fixes whatever the new version finds.
 | Field | Value |
 |---|---|
 | **Name** | `data-guardian` |
-| **Version** | `0.1.0` |
+| **Version** | `0.2.0` |
 | **Location** | [`scripts/data_guard.py`](scripts/data_guard.py) |
 | **Status** | `active` |
 | **Trigger** | `pre-commit` hook (**blocks**) · `ai-code-review.yml` · `literature-watch.yml` |
@@ -241,6 +241,7 @@ that fixes whatever the new version finds.
 | `tamano` | any versioned file above 5 MiB |
 | `ignore` | asks `git check-ignore` about **probe paths**: it verifies behaviour, not the text of `.gitignore`, so it survives someone reordering them and detects that they were deleted |
 | `manifiesto` | that the entries in `manifest.yaml` are complete and parse |
+| `incrustados` | base64 inside a versioned `.html`, `.htm`, `.svg` or `.ipynb` that is not an image or a font: a mesh, volume, container or raw float array embedded in a viewer |
 | `procedencia` | a versioned notebook with embedded images must cite its dataset card |
 | `fichas` | that every dataset used has one |
 
@@ -255,17 +256,16 @@ that fixes whatever the new version finds.
 - It does not adjudicate doubtful licences: it vetoes by extension and size, which are
   mechanical criteria. Judging whether a licence permits redistribution is human work.
 
-> ⚠️ **Known blind spot (2026-08-09, still open and NOW WIDER).** It vetoes `.stl`,
-> `.ply` and `.obj`, but an `.html` with that same geometry embedded as base64 walks
-> straight past: the only barrier is the size limit, which is not the right criterion.
-> It was found while building a viewer with real patient geometry. The repository is
-> public.
+> **Blind spot closed for base64 (2026-10-10).** It vetoed `.stl`, `.ply` and `.obj`, but an
+> `.html` with that same geometry embedded as base64 walked past: the only barrier was the
+> size limit, which is not the criterion. It was found on 2026-08-09 while building a viewer
+> with real patient geometry; raising the limit to 5 MiB on 2026-08-18 widened it.
+> `incrustados` now lets a base64 block of 4096 characters or more through only if it starts
+> with a PNG, JPEG, GIF, WebP or WOFF signature, and names what anything else looks like.
 >
-> Raising the limit from 2 to 5 MiB on 2026-08-18 **widens this gap**: a 4 MiB viewer
-> that used to be stopped now passes. Half-mitigated because `notebooks/visores/` is
-> ignored, but that protects one specific path, not the pattern. Really closing it means
-> looking **inside** the HTML — hunting base64 blocks with a mesh signature — and that is
-> outstanding work.
+> ⚠️ **Still uncovered:** geometry written as plain text, for example a JSON array of vertex
+> coordinates inside a viewer. No signature distinguishes it from any other list of numbers,
+> so only the size limit stands in its way.
 
 **Change history**
 
@@ -273,6 +273,7 @@ that fixes whatever the new version finds.
 |---|---|---|
 | 2026-08-05 | 0.1.0 | Initial registration: six checks, probe paths for the ignore rules, wired into the hook and both workflows. |
 | 2026-08-11 | 0.1.1 | No behavioural change: the checks are now declared in a registry with stable identifiers, and this card reproduces it. |
+| 2026-10-10 | 0.2.0 | `incrustados`: base64 payloads that are not images or fonts are vetoed in tracked HTML, SVG and notebooks. Closes the blind spot recorded on 2026-08-09 for the base64 case. |
 
 ---
 
@@ -281,7 +282,7 @@ that fixes whatever the new version finds.
 | Field | Value |
 |---|---|
 | **Name** | `docs-guardian` |
-| **Version** | `0.7.0` |
+| **Version** | `0.8.0` |
 | **Location** | [`scripts/docs_sync.py`](scripts/docs_sync.py) |
 | **Status** | `active` |
 | **Trigger** | `pre-commit` hook (**does not block**) · `ai-code-review.yml` · `literature-watch.yml` |
@@ -317,7 +318,7 @@ that fixes whatever the new version finds.
 | `bloques` | that the generated tables match the code |
 | `campos` | that the specification's field tables match the Pydantic types |
 | `version_uos` | `UOS_VERSION` ↔ the seven places that copy it: the package's `pyproject`, both published schemas' `title` and `$id` — the `$id` against the tag name `esquema.py` declares in `TAG`, pre-release suffix included — the report schema's `const`, the fixture bank's index, and the specification's `\uosver` |
-| `tag_esquema` | that the git tag a schema's `$id` is pinned to publishes **that** schema — existing is not enough: the tag resolved to a copy that rejected our own output |
+| `tag_esquema` | that the git tag a schema's `$id` is pinned to publishes **that** schema — existing is not enough: the tag resolved to a copy that rejected our own output. A schema whose `$id` names no tag is checked against the one tag the others name |
 
 > **Why the guardians are not versioned.** Giving them a `__version__` and comparing it,
 > as is done with the `*Agent` classes, was considered. It was not done, for three
@@ -354,11 +355,6 @@ this sentence, CI says so with the file and the line. There are 13 marked number
 > covering everything. The marker inverts the burden: whoever writes the number declares
 > where it comes from, once, and CI watches it forever.
 
-> ⚠️ **`tag_esquema` only sees schemas whose `$id` names a `uos-spec-v…` tag.**
-> `schemas/uos-fidelity-provenance-1.0.schema.json` has the `$id` `uos-fidelity-provenance/1.0`,
-> which is a URI and not a URL, so nothing checks that a published copy matches it. Known blind
-> spot since 2026-10-10.
-
 > ⚠️ **What is still uncovered.** A prose claim **with no number** that becomes false.
 > The fusion card said "the coarse stage is still pending" long after it stopped being
 > so, and no constant backs that up. The other half of that same case — "ε = 0.5 mm" —
@@ -375,6 +371,7 @@ this sentence, CI says so with the file and the line. There are 13 marked number
 | 2026-08-18 | 0.5.0 | `constantes` accepts **strings**, not only numbers. `SCHEMA_VERSION` asked for it: the README announced schema `1.2.0` while the contract was already at `1.3.0`, and the check stayed green because "1.2.0" is not a number. |
 | 2026-08-24 | 0.6.0 | `versiones` finds the card by its **subject** rather than by any mention. The `export-agent` card names `render-export-agent` in its channel table and comes earlier, so the check was validating against the neighbour's version: invisible as long as everyone declared `0.1.0`. Along the way, the **Version** field of this card, which had stayed at `0.3.0` with the history already at `0.5.0`. |
 | 2026-09-24 | 0.7.0 | **`versiones` was dead and nobody knew.** It looked for the row labelled `**Versión**` and `AGENTS.md` had been translated: every one of the 14 agents returned no card, nothing was compared, and the check printed *no drift* on every run. A permanently green gate is worse than no gate, and this one had let two cards swap their versions — `uos-export-agent` declaring `0.6.0` against a class at `0.14.0`. Now both spellings are accepted. Plus two checks born from the same root cause: `version_uos`, which ties the seven copies of the format version to the contract, and `tag_esquema`, which checks that the tag a schema's `$id` names publishes **that** schema. Existing is not enough, and that is what it caught: `uos-spec-v0.3` resolves fine and serves a validation-report schema requiring `const: "0.2"`, so an outside implementer fetching the published identifier gets the artifact that rejects our own reports. |
+| 2026-10-10 | 0.8.0 | `tag_esquema` also checks schemas whose `$id` names no tag. `uos-fidelity-provenance-1.0.schema.json` has the URI `uos-fidelity-provenance/1.0`, so the check skipped it and nothing verified that the published copy was this one. When every other schema names the same tag, that tag is the one that publishes it; when they name several, it is left unchecked rather than guessed. |
 
 ---
 
@@ -502,7 +499,7 @@ IngestionOutput
 
 **CBCT identity (2026-10-07):** ingestion checks study, series and frame identifiers before decoding pixels and rejects mixed acquisitions. It does not select a series automatically or rewrite source identifiers. Rescaled intensity and header spacing do not establish independent calibration. The complete-case runner passes its ingested CBCT directory to the UOS writer for external source hashes.
 
-ZIP preparation preserves same-named instances in separate series directories. The runner accepts an explicit `--cbct` directory and records a random seed. Since 2026-10-10 it also writes `run-record.json` with argv, git HEAD, a dirty-tree diff hash, software versions and agent versions; a dirty tree is declared, not blocked, and run comparison requires the same recorded code revision; irregular source slices are not interpolated and cannot enter the volumetric model path. A read-only inventory (`uos.inventario`, `scripts/inventario_series_cbct.py`, 2026-10-10) describes series for clinic review without identifiers: UIDs as `sha256[:12]`, identifying tags by name only and checked in every header, dates cut to the month, vendor free text only when no identifying tag is populated, no pixels. It refuses to write when identifying tags are present unless explicitly allowed. Ingestion preserves axial DICOM XY origins and uses median slice separation for nominal sampling; unsupported non-axial orientations fail explicitly.
+ZIP preparation preserves same-named instances in separate series directories. The runner accepts an explicit `--cbct` directory and records a random seed. Since 2026-10-10 it also writes `run-record.json` with argv, git HEAD, a dirty-tree diff hash, software versions and agent versions; a dirty tree is declared, not blocked, and run comparison requires the same recorded code revision; irregular source slices are not interpolated. Since 2026-11-10 the volumetric model runs on the longest run of contiguous slices (`cbct_agent.tramo_regular`) when the series has gaps, provided that run covers the registered crowns ±25 mm; otherwise segmentation is skipped. Both the crop and a skip reach the review gate. A read-only inventory (`uos.inventario`, `scripts/inventario_series_cbct.py`, 2026-10-10) describes series for clinic review without identifiers: UIDs as `sha256[:12]`, identifying tags by name only and checked in every header, dates cut to the month, vendor free text only when no identifying tag is populated, no pixels. It refuses to write when identifying tags are present unless explicitly allowed. Ingestion preserves axial DICOM XY origins and uses median slice separation for nominal sampling; unsupported non-axial orientations fail explicitly.
 
 **Per-modality rules**
 
@@ -522,6 +519,7 @@ ZIP preparation preserves same-named instances in separate series directories. T
 
 | Date | Version | Change |
 |---|---|---|
+| 2026-11-10 | cbct-agent 0.2.0 | `cuenta_huecos`, `tramo_regular` and `recorta_serie`: a series with gaps can be cropped to its longest contiguous run without interpolating. The complete-case runner uses it so one missing slice in the skull vault no longer blocks `--modelo`. Ingestion itself is unchanged. |
 | 2026-10-07 | cbct-agent 0.2.0 | Reject mixed DICOM studies, series and reference frames before pixel decoding. |
 | 2026-10-02 | report-agent 0.2.0 | Stable content-addressed sources; OCR provenance preserved for regional observations and global measurements. |
 | 2026-07-22 | 0.1.0 | Initial registration: the three ingestion agents go from `planned` to `active`. Common `IngestionOutput` contract, content-addressed store, quarantine, pseudonymisation, minimal ontology, synthetic case generator and phase 1 orchestration. |
@@ -533,7 +531,7 @@ ZIP preparation preserves same-named instances in separate series directories. T
 | Field | Value |
 |---|---|
 | **Location** | `packages/fusion-agents/` (`geometric.py` · `semantic.py` · `registration.py` · `twin.py`) |
-| **Version** | `geometric-fusion-agent` **0.2.0** · `semantic-fusion-agent` `0.1.0` |
+| **Version** | `geometric-fusion-agent` **0.3.0** · `semantic-fusion-agent` `0.1.0` |
 | **Status** | `active` |
 | **Pipeline phase** | 2 · Geometric fusion **and** 4 · Semantic fusion (separated by segmentation) |
 | **Common contract** | `FusionOutput` + `BaseFusionAgent` in `fusion_agents/base.py` |
@@ -629,6 +627,80 @@ FusionOutput
   that the photo↔mesh error is **non-rigid** (ICP stalled at IoU ≈ 0.55), so it is not the
   same problem as rigid registration. With a bare mesh or a grey *placeholder* the result
   is **absence of colour**, which is a valid answer and not a bug.
+- ⚠️ `geometric-fusion-agent` — **a sparse CBCT series is registered by slices, with an
+  anatomical starting pose.** When the scanner carries FDI labels and the field has gaps in
+  the crown band, `fusion_agents.por_cortes` replaces the identity-start ICP: the initial
+  rotation comes from the scanner's FDI axes and the DICOM patient axes, and an inverse ICP
+  (CBCT tooth contour → scanner surface) uses only the slices 1.5–6 mm above the bite. On
+  the second clinical case the old path left the arch visibly rotated (median
+  crown→enamel 4.92 mm, 3.6 % overlap); the new one 1.59 mm. With the whole series it
+  registers worse (`histora` upper 1.41 → 2.24 mm), so dense series keep the old path. Height
+  is the worst-measured direction, and the gate gets how much the pose moves across contour
+  thresholds rather than the residual. See
+  [the research note](docs/research/registro-por-cortes.md). Since 2026-11-28 the gate also
+  gets how much it moves with the starting orientation: the same registration from 8 starts,
+  `rot0` turned 5° <!--const:GIRO_ARRANQUE_GRADOS--> about the cube diagonals, because on case
+  A those starts end 0.11–0.41 mm apart with the same rms
+  ([measure 3](docs/research/registro-navaja-arranques.md) §9.1). Those registrations are only
+  measured: the returned pose is bit-identical and confidence is unchanged. Both spreads are
+  precision; neither sees a bias every pose shares, and **neither bounds the error**: on a fixed
+  12-configuration phantom battery with ground truth
+  ([pre-registered and run once](docs/research/registro-incertidumbre-arranque.md) §9), the true
+  crown error, about 0.6 mm and almost all a vertical shift towards the root, stayed above what
+  was declared in all 7 configurations where the threshold moves the contour. So both gate lines
+  now say it is precision and does not bound the error. On case A's R1 the declared spread is
+  1.61 mm for the threshold and 0.21 mm for the start; the measurement adds about 15 s per
+  sparse case.
+- ⚠️ `geometric-fusion-agent` — **the classic path declares its seed dependence**
+  (`fusion_agents.semilla`, since 2026-11-28). Dense series still go through
+  `nubes_para_registro` (a random 4000-vertex subsample and the HU arbiter) and `icp` from the
+  identity, and all of that randomness comes from one seed the pipeline always sets to 0. On case B
+  that pose is not fixed by the data: 7 of 20 seeds flip (median crown displacement above
+  5 mm <!--const:VUELTA_SEMILLA_MM-->, measure 3's rule) and the rest land 0.3–2.1 mm (median
+  crown displacement) from the seed-0 pose, with the same residual over the overlapping points
+  that sets the confidence (0.63–0.70 mm)
+  ([measure 3](docs/research/registro-navaja-arranques.md) §9.2). The classic
+  preparation now registers 8 <!--const:N_SEMILLAS_DISPERSION--> more times, with seeds 1–8 in
+  both the subsample and the ICP, and writes `seed_spread_mm` (pooled median, max and height of
+  the per-vertex displacement from the returned pose, flips and non-converged seeds included and
+  counted), over the crown vertices when the scanner labels belong to that scan and over every
+  vertex otherwise, which it says. The gate gets one line saying it is precision and does not
+  bound the error, and a second one when any seed flips. Those registrations are only measured:
+  the returned pose is bit-identical and confidence is unchanged; `mide_semilla=False` skips them.
+  [Pre-registered and run once](docs/research/registro-dispersion-semilla.md) §9: the spread
+  **does not bound the error** (the true crown error stayed above it in 11 of 12 dense phantom
+  configurations; where nothing flips it is a bias of 0.5–3.8 mm that no seed sees), but the
+  flip line works: on the phantom it fires in the 3 configurations with flips, including one
+  where the chosen pose is itself a 22 mm flip with the same overlap residual as a good pose. On
+  case B, seeds 7 and 8 flip (as in measure 3) and the gate now says the pose is not fixed by
+  the data. It adds about 16 s per dense case.
+- ⚠️ `geometric-fusion-agent` — **an optional anatomical registration with no randomness and
+  no possible flip** (`fusion_agents.anatomico`, `--registro anatomico`). On case B the old
+  dense-series path moved the pose 1–3 mm with the subsample seed and the vertex order of the
+  file, and flipped in ~30 % of seeds with the same rms as a good pose. The new path takes a
+  per-tooth band of the scanner, fits CBCT tooth contours to it point-to-plane from 81 fixed
+  starts per anchor, and picks the basin with a section distance that is not the fitted
+  objective. Nine flip hypotheses are fitted only to measure how far they lose, and a basin
+  whose axes, coverage or cusp height contradict the anatomy is vetoed, which sets the
+  confidence to 0. It declares per tooth what moves the pose: contour threshold,
+  leave-one-tooth-out, basin ambiguity, signed residual, conditioning and scale. **That is
+  precision, not accuracy.** ⚠️ **It works on the synthetic phantom and FAILS on clinical
+  case A:** every basin is vetoed, and from the slice-registration pose the fit slides
+  7–10 mm towards the roots, because a slab reaching 14 mm above the bite lets the crown band
+  fit root walls of similar width. A registration took ~22 min there. Since the §8
+  correction only crown contour is fitted (a contour point counts if its slice has enamel,
+  ≥ 1800, within 1.5 mm), and the valley anchor needs a second peak at least a quarter the
+  height of the first. Case A no longer slides to the roots: it lands 3 mm from the slice
+  registration instead of 14, declares 1.6–4 mm uncertainty per tooth and takes 11 min. It is
+  still **vetoed by coverage (0.43 < 0.5)**, and with no ground truth there is no honest way
+  to tell a bad registration from a miscalibrated guard. A proposed change to coverage that
+  made it pass was reverted: it only helped wrong poses on the phantom. ⚠️ On the phantom,
+  scanner FDI labels that overflow onto the gingiva put gum into the band and pull the fit
+  0.4–4.4 mm toward the root with no veto (research note §11), an accuracy bias still to be
+  fixed. So the case B
+  protocol ([`registro-anatomico-protocolo.md`](docs/research/registro-anatomico-protocolo.md))
+  is still suspended and not frozen, and the default `auto` is unchanged. See
+  [the research note](docs/research/registro-anatomico.md) §7–§8.
 - `geometric-fusion-agent` — **the ICP residual is still not a TRE.** Since 2026-10-10,
   `fusion_agents.tre` and `scripts/tre_puntos.py` measure target registration error from
   landmarks that specialists mark outside the system, per
@@ -658,6 +730,15 @@ FusionOutput
 |---|---|---|
 | 2026-08-04 | 0.1.0 | Initial registration. ADR 004; `RigidTransform` in `core-schemas` (contract 1.3.0); complete semantic fusion; geometric fusion with multiscale ICP (coarse stage missing); idempotent insertion into the time series; wired into the orchestrator. |
 | 2026-08-10 | 0.2.0 (geometric) | Registration measured against a real patient with CBCT + scanner ([`scripts/registro_ios_cbct.py`](scripts/registro_ios_cbct.py)). Confidence now comes from the **overlapping population**, ε becomes **per modality pair** (0.5 mm volume-derived · 1.5 mm intraoral↔CBCT), a **minimum overlap** gate is added, and the **coarse stage** (`icp_global`) ADR 004 left pending is implemented. Additive: a registrar that does not measure overlap behaves exactly as before. |
+| 2026-11-28 | 0.3.0 (geometric) | The classic path declares its seed dependence. `fusion_agents.semilla.prepara_clasico` prepares the clouds exactly as before and registers again with seeds 1–8 (the pipeline's is 0), each in `nubes_para_registro` (subsample and arbiter) and in `icp`, as measure 3 did on case B; it writes `seed_spread_mm` (pooled median, max, height, flips by measure 3's median rule above 5 mm <!--const:VUELTA_SEMILLA_MM-->, non-converged seeds) and the gate gets a precision line plus a flip line when a seed flips. Gate behaviour only: origin, target and the rest of the report are unchanged, so the pose is bit-identical, and confidence is unchanged. `mide_semilla=False` on `prepara_clasico`, `prepara_registro` and `fuse` skips the eight registrations; with a registrar other than the default `icp` nothing is measured and the gate says so. `consistencia_registro.py` (measure 1) and `precision_registro.py`'s P5 call `fuse` without the switch, so a rerun of either would now pay the eight registrations and, for measure 1, record the seed lines in `hitl_reasons`; the poses they measure are unchanged and their logic is untouched. Pre-registered in `7464ce5` and run once from it ([`registro-dispersion-semilla.md`](docs/research/registro-dispersion-semilla.md) §9): P1 (pose identical on the 12 dense phantom configurations and on case B), P3 (+16.0 s on case B against 120 s) and P4 pass, so the measurement stays on by default. **P2 fails, 1 of 12**: the seed spread does not bound the true crown error, which is mostly a bias the seeds share; the gate line already says so. The flip line fires on the 3 phantom configurations with flips, one of them a chosen pose 22 mm off with a normal overlap residual. On case B seeds 7 and 8 flip, the same as measure 3 (P5, descriptive). No contract change. |
+| 2026-11-28 | 0.3.0 (geometric) | The slice registration declares its start-dependence. `prepara_por_cortes` registers again from 8 starts, `rot0` turned 5° <!--const:GIRO_ARRANQUE_GRADOS--> about the cube diagonals in the CBCT's anatomical axes (measure 3's construction), and writes `start_spread_mm` (median, max, vertical, non-converged count) next to `threshold_spread_mm`; the gate gets one more line saying it is precision and does not bound the error. Gate behaviour only: the returned registrar, origin and target are unchanged, so the pose is bit-identical, and confidence is unchanged. `mide_arranque=False` skips the eight registrations. The spent measure-3 script calls `prepara_por_cortes` without the switch, so a rerun of it would now pay the eight registrations, record `start_spread_mm` and change its constants fingerprint; its logic is untouched. Pre-registered in `2fe061d` and run once from it ([`registro-incertidumbre-arranque.md`](docs/research/registro-incertidumbre-arranque.md); one battery configuration, F1, had been run once while implementing, and only its pose identity and timing were seen). P1 (pose identical, phantom and R1), P3 (+14.8 s on R1 against a 120 s budget) and P4 pass, so the measurement stays on by default. **P2 fails, 0 of 7**: on the phantom the true crown error (~0.6 mm, a vertical shift towards the root shared by every pose) is above the declared spread wherever the threshold moves the contour. As pre-registered, the threshold line no longer calls its spread "the uncertainty": both lines say precision, not a bound on the error. R1 declares U = 1.62 mm, which the case A landmark TRE pre-registration will compare with R1's median TRE. No contract change. |
+| 2026-11-22 | 0.3.0 (geometric) | Direction filter for the inner crown edge (`FILTRA_SENTIDO`), **off: negative against criteria fixed before measuring**. With dentin below the contour threshold the isosurface also draws the enamel–dentin junction, which the enamel mask keeps; on a 1.2 mm enamel-shell phantom it drags the fit 1.16 mm towards the root, and the filter brings that to 0.07 mm. It fails elsewhere: orienting normals by a per-tooth vote lets overflowing gum win, and on the phantom that turns the crown normals inward (dense 5 mm crowns with 3 mm overflow: 0.07 → 0.34 mm, coverage at the truth 0.83 → 0.55); overbite and solid enamel move past their 0.02 mm limits. Behaviour with it off is unchanged; the constant fingerprint changes. No contract change. |
+| 2026-11-22 | 0.3.0 (geometric) | The inclination filter is no longer silent where it cannot act: a tooth whose upper band median |n·occlusal| exceeds 0.45 (`PARED_CORONA_MAX`, the phantom's crown-wall p99) goes to the gate. Criteria fixed before measuring: no tooth flagged on any phantom scan where the filter works (highest median 0.409), at least half flagged on the 4 mm crown cliff (10–14 of 14). It warns, it does not fix: those fits still slide. Real crowns not measured. No contract change. |
+| 2026-11-20 | 0.3.0 (geometric) | Anatomical registration: band faces steeper than the tooth's own crown walls (|n·occlusal| above the median of the upper band plus 0.20) are no longer paired or scored in S; C still counts them. Scanner FDI labels overflowing onto the gum no longer slide the arch towards the root on the phantom (sparse 0.41 → 0.04 mm, dense with buccal gum 3.31 → 0.07 mm). The margin was set after seeing the phantom, not a priori; real crowns not measured. Default `auto` unchanged. No contract change. |
+| 2026-11-20 | 0.3.0 (geometric) | Anatomical registration fits crown contour only (enamel within 1.5 mm in the same slice), ignores a second enamel peak below a quarter of the first, Phantom with realistic roots: crown error 0.081 mm median, as before. Case A: no longer slides to the roots, 1.6–4 mm declared uncertainty, still vetoed by coverage (0.43), no ground truth. The enamel radius (1.0 and 2.0 mm) is refitted into the uncertainty. Default `auto` unchanged. No contract change. |
+| 2026-11-20 | 0.3.0 (geometric) | Optional anatomical registration (`fusion_agents.anatomico`): per-tooth scanner band, CBCT contours at a fixed threshold, deterministic starts, flip hypotheses that cannot win, selection by section distance, and a `veto` field on `RegistrationResult` that sends contradictory anatomy to the gate with confidence 0. Fails on clinical case A (vetoed; the fit slides towards the roots), so the case B precision protocol is suspended and not frozen. Default `auto` unchanged. No contract change. |
+| 2026-11-09 | 0.2.0 (geometric) | Registration by slices for sparse CBCT series (`fusion_agents.por_cortes`): anatomical starting pose from FDI and DICOM axes, inverse ICP restricted to the band above the bite, and a gate reason with the slice count, the gaps and the pose spread across contour thresholds. Used only when the scanner has FDI labels and the series is sparse; dense series keep the old path, which is measured better there. No contract change. |
+| 2026-11-09 | 0.2.0 (geometric) | `tre_puntos.py --cbct-serie`: with a sparse series the viewer shows interpolated image in the gaps, so each CBCT landmark must sit on a real slice (within 0.05 mm); the rest are excluded and declared, and each kept point reports half its largest neighbouring gap as the floor of its height error. The landmark protocol gains a section on sparse series. No contract change. | <!--const:TOLERANCIA_CORTE_MM-->
 
 ---
 
@@ -767,6 +848,20 @@ SegmentationOutput
   to **92 mm²**, reassigning 3,624 vertices. **It does not touch the crown/gum margin** —
   12.8% of the area — because that one is a clinical boundary and blurring it would erase
   what a periodontist comes to look at.
+- ⚠️ **The crown/gum margin has a method and it is not applied.** The five clean-up steps
+  are forbidden from moving the gingival margin, and measured, they push it 0.3 mm further
+  from the expert's. `analysis_agents.frontera.ancla_al_pliegue` does move it, towards the
+  cervical crease, and declines tooth by tooth when the crease is unclear. It runs **last**,
+  after the interior holes are closed: a gum hole inside a crown is gum to the cut. On the August
+  model it failed the over-trim criterion on the held-out set; on C2 its `M8` variant passed
+  A1-A6 on unseen arches (§6.18), chosen by a declared deviation, and `M10` (`M8` giving back
+  the crease row, `devuelve_anillos`) passed them with slack on `reserva-3` (§6.19). Since
+  2026-11-24 `M10` is what `--margen-gingival propone` and `aplica` compute, after a single
+  pre-registered check against the clinical case's blind line (§6.20). The default stays `no`;
+  see [the research note](docs/research/segmentacion-fdi-escaner.md). `aplica-experto` lowers the
+  crease bar to the expert margin's 5th percentile, **upper arch only**: it fixes most
+  declined teeth but damaged lower molars on `dev`, and it was chosen on one maxillary case's
+  annotations, which therefore no longer measure it.
 - ⚠️ **The scanner's labels are SEEDS, so a mislabelled island there becomes a whole
   tooth here.** Measured on a real case: the scanner's segmenter put a third molar's code
   on 275 vertices stuck to the distal face of its neighbour — median 0.85 mm — and that
@@ -780,6 +875,32 @@ SegmentationOutput
 
 | Date | Version | Change |
 |---|---|---|
+| 2026-11-26 | 0.1.0 | **Specks carrying their tooth's code go back to unassigned** (§6.24 of the research note). Regenerating case B with C3, the gate reported FDI 13 and 26 on two instances. The scanner labels were whole teeth. The duplicates came from naming the CBCT by nearest crown: two specks of 97 and 45 Gaussians (0.6 % and 0.4 % of their tooth) sat just beyond the fusion distance (5.42 and 5.35 mm against 5.09). A second instance of a code smaller than a tenth of the largest one with that code (`DEFAULT_FRAGMENT_FRACTION`) is now dropped from `region_id` and declared at the gate with its size. The tenth comes from anatomy: the smallest permanent tooth is about a quarter of the largest. Two instances of similar size still go to review, and specks are never given to the neighbour. Criteria G1-G5 for one rerun of case B were fixed in `4b23406` and run once from it; all five pass. The duplicate warning is gone, and the same 13 codes are detected. 142 of 236,403 tooth Gaussians (0.06 %) are returned to unassigned, the rest of `region_id` is identical, and the registration is identical. This checks that the rule does only what it says, not that the CBCT numbering is right: there is no CBCT annotation. No contract change. |
+| 2026-11-25 | 0.1.0 | **Small third molars go back to the gum by default** (§6.23 of the research note). `analysis_agents.identidad.quita_terceros_molares_pequenos` sends any 18, 28, 38 or 48 under 69 mm² (`AREA_MINIMA_TERCER_MOLAR_MM2`) back to gum before the clean-up. The threshold is the 5th percentile of the expert's third-molar area on the spent held-out sets, not tuned on the ghosts. The diagnosis on `reserva-4` showed C3's real third molars are 116 mm² or larger and its third-molar ghosts have a median of 50. Pre-registered and run from `ccc4e37`. It passed the gate on `reserva-4`, then was evaluated once on `reserva-5`, the last unseen Teeth3DS+ set, and **confirmed**: third-molar ghosts 71 → 21, all 30 real third molars kept, correctly numbered unchanged at 1,583 of 1,662, no crown damaged. With the filter, C3 passes all five §6.21 criteria against C2 there: correct 1,554 → 1,583 and ghosts 82 → 43. The §6.22 deviation is therefore no longer needed. `segmentar_fdi.py` applies it by default, and `--sin-filtro-terceros` turns it off. On the clinical case it removes the unannotated 0.4 mm² 18 both models added. Teeth3DS+ is now exhausted. Teeth3DS+ only, not clinical validation. No contract change. |
+| 2026-11-25 | 0.1.0 | **C3 becomes the default checkpoint of `segmentar_fdi.py` by declared deviation, not by passing the criteria** (§6.22 of the research note). The project lead delegated the decision. The N2 failure on `reserva-4` stands. The trade accepted is 25 fewer shifted teeth, 26 fewer missing and 44 more correctly numbered, against 23 more ghosts, all third-molar codes on retromolar gum. A wrong number moves a report finding to the wrong tooth silently; an extra 8 at the back of the arch is visible. The condition was declared in `e081440` and checked once from it on the clinical maxillary case. C3 numbers the 14 annotated teeth as the blind line does, with no renumbering, none missing and none under 85 % of its crown, and adds the same unannotated 18 as C2. C2 stays available with `--checkpoint`. One clinical case, not clinical validation. No contract change. |
+| 2026-11-25 | 0.1.0 | C3, C2's recipe retrained with the 180 spent held-out patients (§6.21 of the research note, `entrena_fdi_escaner.py --con-reservas-gastadas`). Diagnosis first: on the 400 spent arches C2's errors concentrate in the private-testing-set population, with shifts in quadrants missing a tooth and 224 of 288 ghosts carrying a third-molar code on gum behind the last molar. Pre-registered in `3f36c4c`, run from it and evaluated once on `reserva-4`, a fourth 60-patient held-out set fixed with `reserva-5` before download. **Negative under the fixed rule.** It passes the `dev` gate and four of five criteria on `reserva-4`: correctly numbered 1,551 → 1,595 of 1,635, no crown damaged, contact 0.169 → 0.186 mm, gum labelled tooth 0.245 → 0.251. Missing teeth go 28 → 2, shifted 77 → 52 and teeth bleeding into a neighbour 110 → 33. It fails N2: ghosts 103 → 126 against a limit of 116. Every added ghost carries a third-molar code. C3 now numbers 27 of 30 annotated third molars against 8, but also places an 8 on retromolar gum more often. C2 stays the default; adopting C3 anyway would be a declared deviation and is the project lead's call. `reserva-4` is spent, and only the closed `reserva-5` remains. Teeth3DS+ only, not clinical validation. No contract change. |
+| 2026-11-24 | 0.1.0 | **`--margen-gingival propone` and `aplica` now compute `M10`** (§6.20 of the research note): `ancla_al_pliegue` with the crease bar at 2.0 (`frontera.FUERZA_PLIEGUE_PRUDENTE`), then `devuelve_anillos`. The project lead delegated the decision. The rule was pre-registered in `ce45fa0` and the check run once from that commit against the clinical maxillary case's blind line, on C2 with `O`. It passes both criteria: case median margin-to-line 0.14 mm against 0.10 for `M5`, within the 0.10 mm allowed, and no tooth below 85 % of its crown. The cost is declared: `M10` declines 17, 24 and 25, which `M5` moved, so the case p95 is 3.90 mm against 0.42 and gum labelled as tooth 11.3 % against 8.3 %. In exchange crown labelled as gum drops from 2.3 % to 0.6 %. The default stays `no`, and `aplica-experto` is unchanged. The sidecar's `gingival_margin` block names the method and counts the returned vertices; its per-tooth records describe the cut before the return. One case and one annotator, now spent for `M10` too: not clinical validation. No contract change. |
+| 2026-11-24 | 0.1.0 | **`O` becomes the default frame of `segmentar_fdi.py`**, by the project lead's decision after its confirmation on `reserva-3` (§6.19). The occlusal sense now comes from the scan's open boundary (`analysis_agents.orientacion.marco_orientado`); where the boundary already lies below the centre the frame is the same as before. `--marco-canonico` restores the old behaviour to reproduce earlier figures, and the pose record now says which frame was used and whether the boundary flipped it. `--margen-gingival` is unchanged. Teeth3DS+ only, not clinical validation. No contract change. |
+| 2026-11-24 | 0.1.0 | Upside-down arches and the crease row (§6.19 of the research note), pre-registered in `4bfd94a` and evaluated once on `reserva-3`, a third 60-patient held-out set fixed in `6e2f461` before download, from `54bf7fc`. **Both candidates confirmed.** `O`: `analysis_agents.orientacion.marco_orientado` takes the occlusal sense from the scan's open boundary, which always lies on the gum side, instead of trusting `marco_canonico`'s parabola fit. That fit canonicalised 10 of 840 Teeth3DS+ arches upside down, where C2 lost the whole arch; 21 of its 28 damaged crowns on `reserva-2` came from them. On `reserva-3` the rule flips exactly the one inverted arch, which a ratio threshold would have missed (0.61). With it, C2 numbers 1,556 of 1,648 teeth correctly against 1,543, loses no crown, and leaves 2 crowns newly below 85 % against B (limit 8). C2 passes K1-K6 against B there with or without `O`, for the first time on a held-out set. `M10`: `M8` followed by `frontera.devuelve_anillos`, which gives back the one ring of ceded vertices on the crease itself. 77 % of M8's added false gum lay within 0.25 mm of the expert's gum. On `reserva-3`, `M10` passes A1-A6 at full limits and with slack: false-gum rise +0.20 points against +0.90 for `M8`, 1 crown damaged, gum labelled as tooth 0.258 → 0.154. `fusion_agents.marco` is untouched; `analysis-agents` now depends on `fusion-agents`. `segmentar_fdi.py` keeps `marco_canonico` and `--margen-gingival` stays `no`; switching either on is the project lead's call. Teeth3DS+ only, not clinical validation. No contract change. |
+| 2026-11-23 | 0.1.0 | `M8` taken to `reserva-2` as a declared deviation (§6.18 of the research note), decided by the project lead and written in `d41a559` before evaluating, run once from `bdb1645` (`benchmark_separacion.py margen --desviacion M8`). **`M8` passes A1-A6 at the full limits** on the 120 unseen arches: gum labelled as tooth 0.252 → 0.140, 1 of 1,672 crowns damaged, the margin closer to the expert's in 93 % of arches. The false-gum rise is +0.96 points against a limit of 1.0, so it would have failed the §6.17 slack again. In the same pass, C2 and D both fail K1-K6 against B: K5 with 28 and 24 crowns newly below 85 % (limit 8), and K4. D's crown advantage from `dev-privado` (1 against 10) does not replicate. `reserva-2` is now spent. `--margen-gingival` stays `no` and C2 stays the default; switching `M8` on is the project lead's call. Teeth3DS+ only, not clinical validation. No contract change. |
+| 2026-11-23 | 0.1.0 | The crown/gum margin method on top of C2 (§6.17 of the research note), pre-registered in `4178bfe` and run from `eee3993` with no GPU (`benchmark_separacion.py margen`). The four existing variants of `ancla_al_pliegue` (`M5`, `M7`, `M8`, `M9`) run after C2 and the current clean-up, unchanged. **Negative under the fixed rule**: none passes A1-A6 with A3 at half its limit on both `dev` and `dev-privado`, so `reserva-2` was not evaluated. On C2 the method barely damages crowns: 1 of 1,657 with `M7` and 2 with `M8`, against 13 of 1,065 on the August model. Gum labelled as tooth drops from 0.255 to between 0.067 and 0.142. What stops it is the mean false-gum rise, +0.96 to +1.79 points on `dev-privado` against a slack limit of 0.5. With the full limits, `M8` passes A1-A6 on both sets; choosing it now would be a declared deviation and is left to the project lead. `--margen-gingival` stays `no`. No contract change. |
+| 2026-11-23 | 0.1.0 | C2 with D as witness for lost crowns (§6.16 of the research note), pre-registered in `ba1d979` and run from `9e33e4c` with no GPU: `analysis_agents.testigo.rescata_coronas` fills, inside each D tooth of at least 39.0 mm² that C2 keeps under 85 % as tooth, the vertices C2 calls gum, and never removes tooth. **Negative**: on `dev-privado` damaged crowns drop 10 → 1, but the rule fires on 101 teeth in 57 arches, 63 of them because D's own gum overflow makes C2 look short. Ghosts go 95 → 109, gum labelled tooth 0.255 → 0.277, and correct 1,531 → 1,523, so it fails R1 and R2 on `dev-privado` and on `dev`. `reserva-2` was not evaluated. It now has one lock shared by `benchmark_separacion.py testigo` and `benchmark_identidad.py evalua`. Nothing in the agent changes. No contract change. |
+| 2026-11-23 | 0.1.0 | Second C2 seed and resolution against data (§6.15 of the research note), pre-registered in `5886fb6` and run from `882ccb2`: C2-s1 (8,192 points, seed 1) and D (2,048 points, seed 0, otherwise C2), scored against B on `dev` and `dev-privado`. On `dev-privado` the numbering gain is all data: D numbers 1,531 of 1,657 teeth correctly, the same as C2. Separation comes from both: contact 0.86 → 0.32 mm from data, → 0.17 mm from 8,192-point chunks. The K5 damage is resolution's: 1 crown newly below 85 % with D against 10 with C2, seed noise 2. The seed moves the figures little but the verdict a lot: C2-s1 leaves 8 damaged crowns, at the limit, and passes K1-K6 there, while failing K4 on `dev` by one tooth. D passes K1-K6 on both sets, for information only, since `dev-privado` is spent. C2 stays the default; any change is the project lead's call and would need the unspent held-out set. Nothing in the agent changes. No contract change. |
+| 2026-11-23 | 0.1.0 | Numbering from the first molar (§6.14 of the research note), dropped on training data before pre-registration: the v2 crop model gets the expert's position for only 31 % of the 103 teeth C2 shifts on `dev-privado`, and 59 of those sit in quadrants missing a tooth. Renumbering back from the first molar-sized instance, with a premolar/molar area threshold set on C2's instances in training arches (`benchmark_identidad.py areas --c2`), breaks 33 correct teeth and fixes 6 on those same arches. C2's gum overflow makes some premolars larger than the molar behind them. No evaluation set used. Nothing in the agent changes. No contract change. |
+| 2026-11-23 | 0.1.0 | Verifier v3 (§6.13 of the research note), pre-registered in `92e865d` before any code, with no retraining: the v2 model abstains on an arch where it would reject more than half the instances, and does not judge instances under 39.0 mm² (`analysis_agents.identidad.verifica_v3`, `AREA_MINIMA_MM2`, half the median lower central incisor crown on training arches). The diagnosis behind it: two arches where C2 failed whole gave 10 of v2's 11 new missing teeth, and the correct teeth v2 lost were fragments. On `dev-privado` the abstention fires on exactly those two arches and none in `dev`. At τ = 0.3 missing stays 48, damaged crowns 4 and correct 1,531, so no criterion is worse than C2 alone. **Still negative**: ghosts 95 → 50 against a limit of 47, because 27 small ghosts fall under the size floor alongside the fragments it protects. At τ = 0.5 and 0.7 two correct teeth are lost. The new held-out set stays unspent. Nothing in the agent changes. No contract change. |
+| 2026-11-22 | 0.1.0 | Verifier v2 (§6.12 of the research note), pre-registered in `888f49e` before any code: the crop model is retrained with C2's own training instances as positives, a gum-overflow augmentation up to 13 mm and crops from each instance's main connected component (`analysis_agents.identidad.componente_principal`). The diagnosis behind it held: the §6.11 verifier removed real teeth because C2 overflows the expert's tooth onto gum by 6.3 mm where it was trained on 1 mm. On `dev-privado` the v2 verifier at τ = 0.3 removes no full correctly numbered tooth (25 before), ghosts 95 → 18, missing 48 → 59 and damaged crowns 13. **Still negative**: V2, V3 and V4 fail at every τ (limits 56 missing, 8 crowns, 1,531 correct), so the new held-out set was not evaluated and stays unspent. What remains is fragments, and six whole teeth C2 numbered with the contralateral code, which the model rejects. Nothing in the agent changes. No contract change. |
+| 2026-11-22 | 0.1.0 | **C2 becomes the default checkpoint of `segmentar_fdi.py`, by the project lead's decision, not by passing the criteria.** On the 120 held-out arches it still fails the K5 damage clause (10 teeth newly below 85 % of their crown against a limit of 8), and that result is not rewritten. The trade accepted is 1,365 → 1,531 of 1,657 teeth correctly numbered, contact 0.86 → 0.17 mm and margin median 2.23 → 0.96 mm, measured with `--referencias-entrenamiento 18`. The August checkpoint stays available with `--checkpoint`; the benchmarks keep naming their baseline explicitly, so no earlier figure changes. Labels stay Layer 3 and `investigational`. No contract change. |
+| 2026-11-22 | 0.1.0 | Per-tooth identity (§6.11 of the research note), pre-registered in `4038be6` before any code: a crop model ([`scripts/entrena_pieza.py`](scripts/entrena_pieza.py)) looks at each C2 instance at mesh resolution, and either drops it to gum when `p(tooth) < τ` (E1) or renumbers each quadrant in order (E2), scored by [`scripts/benchmark_identidad.py`](scripts/benchmark_identidad.py). Selection ran on the spent held-out set, renamed `dev-privado`. **Both fail there, so the new 60-patient held-out set was not evaluated.** E1 removes 87 of 95 ghosts at the lowest τ but also 31 correctly numbered full-size teeth (missing 48 → 84). E2 cannot undo C2's shifts: the crop model gets the expert's position for 89 % of the teeth C2 numbers right and for only 32 % of those it shifts. A reversed midline order in the upper arch was found and fixed on `dev-privado` before the final selection. Nothing in the agent changes; C2 stays opt-in. No contract change. |
+| 2026-11-20 | 0.1.0 | Tooth separation: on `dev`, 165 of 520 teeth cede or take more than 10 % of their area to a neighbour, and the interproximal boundary sits 0.75 mm from the expert's. The cause hypothesised is resolution: the model reads 2,048-point chunks, about 2 mm apart. [`scripts/entrena_fdi_escaner.py`](scripts/entrena_fdi_escaner.py) retrains the same Point Transformer with larger chunks, rotation augmentation and 300 more Teeth3DS+ patients, with resumable training. A new metric, `margen_metricas.separacion_interproximal`, measures it, and a 60-patient held-out set from the challenge's private test set is versioned before download. On `dev`, the 8,192-point candidate with ±15° rotation passes the six criteria pre-registered in [`scripts/benchmark_separacion.py`](scripts/benchmark_separacion.py): contact 0.75 → 0.16 mm, bleeding teeth 165 → 19, correctly numbered 498 → 508. On the 120 held-out arches, evaluated once, it fails one clause: contact 0.86 → 0.17 mm, bleeding teeth 789 → 103 of 1,657 and correctly numbered 1,365 → 1,531, but 10 teeth newly fall below 85 % of their crown, against a 0.5 % limit (8). So it does **not** become the default and stays opt-in (`--checkpoint`). On the clinical cases, unadjusted, it numbers case A's 14 annotated teeth correctly and adds an unconfirmed third molar in each case. `segmentar_fdi.py` reads the chunk size from the checkpoint. No contract change. |
+| 2026-11-10 | 0.1.0 | `--margen-gingival aplica-experto`: the crease bar drops to the expert's 5th percentile (`analysis_agents.frontera.umbrales_de_pliegue`), only when every labelled tooth is maxillary. Tested once on the clinical upper arch at the project lead's request, declared as the deciding test: teeth 11 and 12 go from 3.54 and 4.14 mm to 0.22 and 0.15 mm from the blind line, no crown below 98 %, 22 still declined. Confirming it needs a new blind annotation. Default stays `no`. No contract change. |
+| 2026-11-10 | 0.1.0 | Third margin attempt, for the teeth the method declines: on `dev` they are 193 of 544 and carry almost all the remaining error (median 2.16 mm against 0.08 for moved teeth). `M9` accepts a crease as clear as the expert's own 5th percentile; with criteria fixed beforehand against `M5`, it brings 41 declined teeth from 1.57 to 0.12 mm but damages 5 of 520 crowns against a 0.5 % limit, so it is not applied and the annotators' lines were not used. No contract change. |
+| 2026-11-09 | 0.1.0 | Second attempt at the margin method's over-trim: two gentler variants of `ancla_al_pliegue` were added to the benchmark with a selection rule fixed before running them. Neither met it on `dev`, so `eval` was not touched. On the clinical case, against a periodontist's blind margin line, the method as shipped brings the margin from 3.53 to 0.19 mm with no tooth losing over 6% of its crown, against 0.15 mm between the two annotations. One case and one annotator, so the method stays off by default. No contract change. |
+| 2026-11-09 | 0.1.0 | `segmentar_fdi.py` can canonicalise against several references (`--referencia` repeatable, `--referencias-entrenamiento N`) and vote per vertex among the three most confident segmentations (`analysis_agents.pose_votada`), recording each reference's confidence. Scored once on 80 held-out arches with [`scripts/benchmark_pose.py`](scripts/benchmark_pose.py): 979 of 1065 teeth correctly numbered against a median of 896 with one reference, but 38 short of the native Teeth3DS+ pose, so **three of six pre-registered criteria fail**. On the clinical case it numbers 12 of 14 teeth as the reviewed curves, none shifted, against 7 and 4 with the August reference. Opt-in. No contract change. |
+| 2026-11-09 | 0.1.0 | The benchmark measures tooth **identity** apart from the margin (protocol 2): each predicted label is classed as correct, shifted (and whether to the neighbour), ghost on gum or extra fragment, and expert teeth nobody claims are counted as missing. Cached predictions now keep the per-vertex log-probabilities, regenerated identically. Baseline on 40 `dev` arches: 22 of 520 labels carry another tooth's number, 21 of them the neighbour's, 24 ghosts sit in 14 arches, and 21 of 40 arches come out perfect. No contract change. |
+| 2026-11-03 | 0.1.0 | `puntua_margen.py` on the first real Slicer files: two of fourteen lines enclosed nothing because the scan joins touching crowns above the contact point, and four lines landed on a neighbour the pipeline numbers differently. Lines are now closed jointly with shared regions split by geodesic proximity, and each line is paired with the predicted tooth it overlaps most, with renumbering declared. No contract change. |
+| 2026-10-13 | 0.1.0 | [`scripts/puntua_margen.py`](scripts/puntua_margen.py) scores a case's crown-gum margin against closed curves a person traces on the scan in 3D Slicer, one per tooth, per [the margin-line protocol](docs/spec/uos-protocolo-margen-gingival.md): signed margin-to-line distance per tooth, the benchmark's overflow and over-trim rates against the region each line encloses, and line-to-line distance between two annotations as the floor of the measurement. It rejects lines that do not lie on the mesh instead of guessing the LPS/RAS convention. **No annotation exists yet**; when one does it will measure one case and one or two annotators, not clinical validity. No contract change. |
+| 2026-10-13 | 0.1.0 | `ancla_al_pliegue`: one arch-wide minimum cut that moves each crown's margin to the cervical crease and leaves a tooth untouched where it finds none. On 80 held-out Teeth3DS+ arches, run once, gum labelled as tooth drops from 45% to 11% and the margin from 2.42 to 0.17 mm from the expert's. **It fails one of six pre-registered criteria**: crown labelled as gum rises 1.51 points against a limit of 1.0, and 13 of 1065 teeth lose over 15% of their crown against a limit of 1%. So it ships **off by default** behind `--margen-gingival {no,propone,aplica}`; its per-tooth records reach the review gate and the `gingival_margin` block of the `derived/seg_teeth` sidecar. No contract change. |
+| 2026-10-13 | 0.1.0 | A versioned benchmark, [`scripts/benchmark_margen.py`](scripts/benchmark_margen.py), scores boundary methods against Teeth3DS+ expert labels on patients the model never saw, with overflow and over-trim reported separately. Baseline on 40 held-out arches: 45% of expert gum is labelled tooth, the current clean-up chain moves the margin from 2.08 to 2.38 mm away from the expert's, and `recorta_al_cuello` improves the mean while leaving 21 of 520 teeth with under 85% of their crown. No contract change. |
 | 2026-08-25 | 0.1.0 | `quita_motas` and iterative filling: tooth specks in the gum drop from 692 to 311 and gum holes in crowns from 3,299 to 1,048. No contract change. |
 | 2026-08-25 | 0.1.0 | `afina_fronteras`: the boundary between adjacent teeth is no longer blurred (308 → 92 mm² of area with two teeth on the same face). And the per-tooth apical trim is withdrawn: measured, the axis taken from the CBCT comes out 60° off the real one because the cloud drags bone along. No contract change. |
 | 2026-08-24 | 0.1.0 | `absorbe_islas`: tiny teeth embedded inside another stop seeding a ghost tooth in the CBCT. No contract change. |
@@ -1299,12 +1420,21 @@ dimensions over the model and per-case framing.
 
 | Field | Value |
 |---|---|
-| **Location** | `packages/uos/` (`agente.py` · `manifiesto.py` · `contenedor.py` · `validador.py` · `vistas.py` · `procedencia.py` · `volumen.py` · `escena.py` · `derivados.py` · `clinico.py`) |
-| **Version** | `0.18.0` |
+| **Location** | `packages/uos/` (`agente.py` · `manifiesto.py` · `contenedor.py` · `validador.py` · `vistas.py` · `procedencia.py` · `volumen.py` · `escena.py` · `derivados.py` · `clinico.py` · `identificadores.py`) |
+| **Version** | `0.19.0` |
 | **Status** | `active` |
 | **Pipeline phase** | 6 · Export (the contract → file boundary) |
 | **Common contract** | `ExportOutput` + `BaseExportAgent` |
 | **Orchestrator** | `IngestionPipeline.exportar(...)`; with no pseudonym it declares `FAILED`, with no mesh `MISSING` |
+
+**Format 0.4 and maintainer (2026-12-11).** The writer emits UOS 0.4: extensions `uos_*`,
+payload schemas and `.gs.json` profiles `uos-*/x.y`, proposed media type
+`application/vnd.uos+zip`, and `ash-seg-teeth` as the model name in `derived/`. The
+specification is maintained by Histora (Gemedata Inc.); copyright stays with the editor
+and Apache 2.0 covers document and implementation. Identifiers name the format, not its
+maintainer. A 0.3 container's `histora_*` names are read as their 0.4 equivalents only when it
+declares `uos_version: "0.3"`, with a warning; the writer never emits them
+(`uos.identificadores`).
 
 **2026-09-30 correction.** Inferred regional findings are exported individually in `derived/` with layer 3 and model/source metadata. An unresolved source is explicit, warned by validation and added to human review. HU calibration defaults to unverified. Embedded DICOM hash mismatches fail even when UID and stored pixels match; originals remain external in this writer. Format validation also supports embedded payloads.
 
@@ -1316,7 +1446,7 @@ dimensions over the model and per-case framing.
 > transform they align. It is the difference between delivering files and delivering a
 > scene.
 
-It implements the **UOS-Core** and **UOS-Vol** levels of the *Unified Oral Scene* v0.3 draft
+It implements the **UOS-Core** and **UOS-Vol** levels of the *Unified Oral Scene* v0.4 draft
 spec: an **uncompressed** ZIP whose first physical entry is `manifest.json`, and which
 **references intact native formats** rather than transcoding them. No existing format does
 that — DICOM does not model Gaussians and does not transmit well over the web, glTF models
@@ -1500,6 +1630,8 @@ wrote.
 
 | Date | Version | Change |
 |---|---|---|
+| 2026-12-11 | 0.19.0 | **The format's identifiers stop naming a company: UOS 0.4.** Version 0.3 named its extensions `histora_*` and its profiles `histora-*/x.y` after the trademark of a company that does not use this code, so a reader would take the format for theirs. They become `uos_clinical`, `uos_clinical_inference`, `uos_gs_measured`, `uos_reversible`, `uos-clinical/2.0`, `uos-clinical-inference/1.0`, `uos-reversible/1.0`, `uos-twin/1.0`, `uos-twin-fitted/1.0` and `uos-gs-appearance/1.0`, under the prefix `uos_fidelity_provenance` already used, so there is one prefix where there were two. The proposed media type is `application/vnd.uos+zip` (vendor tree, product-name form, intended registrant Gemedata Inc.); the model name in `derived/` is `ash-seg-teeth`. No identifier changes meaning. Reading: a 0.3 container's old names are translated only when it declares `0.3`, and check 4 warns with the list; `remove_inference` recognises the old inference extension in a 0.3 source. A snapshot persisted before the change still says `histora-twin/1.0`; the writer normalises it so a 0.4 container never carries a 0.3 name. The specification names Histora (Gemedata Inc.) as maintainer, with copyright and licence unchanged. Contract change: format 0.3 → 0.4. |
+| 2026-11-26 | 0.18.0 | **`derived/seg_teeth` declared the wrong weights.** `caso_completo.py` passed `--modelo`, the CBCT segmenter, as the model that produced the scanner labels, so every complete-case container attributed `seg_teeth` to the CBCT checkpoint (`ec4558…`). The scanner labels come from `segmentar_fdi.py` through `--fdi`. `segmentar_fdi.py` now writes its checkpoint sha256 into `fdi_<arch>.json`. The runner reads it from there and passes it as `pesos_segmentacion_sha256`, which takes precedence over `modelo_segmentacion`. Without it, `weights_sha256` is null, never another model's hash. Containers written before this keep the wrong value. No contract change. |
 | 2026-10-07 | 0.18.0 | Separate centred field and DICOM frames; compose recorded origin with ICP; retain nonuniform slice positions. |
 | 2026-10-02 | 0.17.0 | Separate indexed appearance labels preserve picking without inference in the base scene. |
 | 2026-10-02 | 0.16.0 | Versioned fidelity/provenance extension, validated loss inheritance and sources, inferred global measurements, separate model-dependent representations and removal as a successor. |

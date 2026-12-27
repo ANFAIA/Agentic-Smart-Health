@@ -62,10 +62,11 @@ from fusion_agents import (
     GeometricFusionAgent,
     SemanticFusionAgent,
     arcada_del_nombre,
-    icp,
     insert_snapshot,
-    nubes_para_registro,
 )
+from fusion_agents.por_cortes import motivos as motivos_por_cortes
+from fusion_agents.semilla import motivos as motivos_semilla
+from fusion_agents.semilla import prepara_clasico
 from ingestion_agents import (
     ArtifactStore,
     CBCTAgent,
@@ -230,6 +231,10 @@ class PipelineResult:
     hitl_reasons: list[str] = field(default_factory=list)
     latency_s: float = 0.0
     patient_pseudonym: str = ""
+    # Lo que la preparación del registro escáner↔CBCT midió y tuvo que dar por bueno, tal
+    # cual (sin el registrador). Sirve para guardarlo junto a la ejecución: el registro
+    # anatómico deja aquí sus cuencas, márgenes de vuelta e incertidumbre por diente.
+    registration_report: dict | None = None
 
     def __post_init__(self) -> None:
         # ⚠️ **Los motivos se DEDUPLICAN aquí, en el único sitio por el que pasan todos.**
@@ -474,6 +479,9 @@ class IngestionPipeline:
         arcada: str | None = None,
         dos_arcadas: bool = False,
         corona_origen: Any | None = None,
+        etiquetas_origen: Any | None = None,
+        registro: str = "auto",
+        mide_semilla: bool = True,
     ) -> tuple[Any, Any, dict] | None:
         """Las dos nubes que `fuse` va a registrar, elegidas **aquí** y no a mano.
 
@@ -490,15 +498,48 @@ class IngestionPipeline:
         diga o mienta; si no, sale del nombre de `malla`. Nunca del residuo del registro,
         que está medido que no discrimina (0,490 vs 0,509 mm entre lóbulo correcto e
         incorrecto).
+
+        **Con `etiquetas_origen`** —el código FDI de cada vértice del escáner— y una serie
+        CBCT **dispersa** se usa el registro por cortes (`fusion_agents.por_cortes`):
+        orientación inicial medida con los ejes anatómicos de las dos modalidades y ajuste
+        solo con los cortes por encima de la mordida. Con cortes sueltos el camino de
+        siempre cae en poses visiblemente erróneas; con la serie completa registra mejor
+        que el nuevo, y por eso se queda. El registrador va en
+        `informe["registrador"]` para que `fuse` lo use; si no se puede (sin esmalte, sin
+        contornos, ejes sin medir), se cae al camino de siempre y se dice por qué.
+
+        `registro` elige el registrador:
+
+        - `"auto"` (por defecto): lo de arriba — por cortes si la serie es dispersa y hay
+          etiquetas, el de siempre si es densa. No cambia hasta que el protocolo de
+          `docs/research/registro-anatomico-protocolo.md` lo justifique, y en commit aparte.
+        - `"anatomico"`: `fusion_agents.anatomico` para series densas **y** dispersas,
+          siempre que las etiquetas den ejes. Sin azar, con vueltas vetadas y con su
+          incertidumbre por diente en el informe. Si no se puede, cae al de siempre y lo
+          declara.
+        - `"clasico"`: el de siempre, aunque la serie sea dispersa.
+
+        **En el camino de siempre se declara cuánto depende la pose de la semilla**
+        (`fusion_agents.semilla`): con `mide_semilla` (por defecto) se registra 8 veces más
+        con otras semillas y `informe["seed_spread_mm"]` dice cuánto se mueven las coronas
+        (las de `etiquetas_origen`, o todo el escaneo si no las hay). Las nubes y la pose
+        que se devuelven son las mismas con la medida y sin ella.
         """
+        if registro not in ("auto", "anatomico", "clasico"):
+            raise ValueError(
+                f"registro desconocido: {registro!r} (se espera auto, anatomico o clasico)"
+            )
         import numpy as np
         from export_agents import densidad_a_hu
+        from export_agents.anatomia import anatomical_frame
+        from fusion_agents.por_cortes import SerieDensa, prepara_por_cortes
 
         snapshot = result.snapshot
         if snapshot is None or snapshot.surface_ref is None:
             return None
         campo = self.store.load(snapshot.gaussian_field_ref)
-        vertices = self.store.load(snapshot.surface_ref)["positions"]
+        superficie = self.store.load(snapshot.surface_ref)
+        vertices = superficie["positions"]
 
         # Sin `hu_range` el campo no viene de un CBCT y no hay HU que umbralizar; la
         # preparación lo admite y registra contra todo, que es lo correcto ahí.
@@ -510,18 +551,105 @@ class IngestionPipeline:
         if arcada is None and malla is not None:
             arcada = arcada_del_nombre(malla)
 
-        # `registrar=icp` activa el árbitro: el umbral del objetivo se ELIGE midiendo,
-        # porque está medido que ninguno vale para las dos arcadas, que el barrido no es
-        # monótono, y que el rms del ICP no distingue entre poses buenas y malas.
-        origen, destino, informe = nubes_para_registro(
+        sin_anatomico: str | None = None
+        registrador: Any
+        if registro == "anatomico":
+            from fusion_agents.anatomico import prepara_anatomico
+
+            if etiquetas_origen is None or hu is None:
+                sin_anatomico = (
+                    "faltan las etiquetas FDI del escáner"
+                    if etiquetas_origen is None
+                    else "el campo no trae HU"
+                )
+            elif "faces" not in superficie:
+                sin_anatomico = "la superficie del escáner no trae caras"
+            else:
+                etq = np.asarray(etiquetas_origen, dtype=np.int64)
+                base, motivo = (
+                    anatomical_frame(np.asarray(vertices), etq)
+                    if len(etq) == len(vertices)
+                    else (None, f"las etiquetas del escáner ({len(etq)}) no corresponden a "
+                                f"sus {len(vertices)} vértices")
+                )
+                if base is None:
+                    sin_anatomico = motivo
+                else:
+                    try:
+                        origen, destino, registrador, informe = prepara_anatomico(
+                            campo, hu, np.asarray(vertices), np.asarray(superficie["faces"]),
+                            etq, base, normales=superficie.get("normals"),
+                            arcada_nombre=arcada,
+                        )
+                    except ValueError as exc:
+                        sin_anatomico = str(exc)
+                    else:
+                        informe["registrador"] = registrador
+                        informe["arcada"] = arcada or (
+                            "maxilar" if base.arcada == "upper" else "mandibular"
+                        )
+                        return origen, destino, informe
+
+        sin_por_cortes: str | None = None
+        if registro == "auto" and etiquetas_origen is not None and hu is not None:
+            etq = np.asarray(etiquetas_origen, dtype=np.int64)
+            if len(etq) != len(vertices):
+                sin_por_cortes = (
+                    f"las etiquetas del escáner ({len(etq)}) no corresponden a sus "
+                    f"{len(vertices)} vértices"
+                )
+            else:
+                base, motivo = anatomical_frame(np.asarray(vertices), etq)
+                if base is None:
+                    sin_por_cortes = motivo
+                else:
+                    try:
+                        origen, destino, registrador, informe = prepara_por_cortes(
+                            campo, hu, np.asarray(vertices)[etq > 0],
+                            np.stack([base.derecha, base.anterior, base.superior]),
+                            base.arcada,
+                        )
+                    except SerieDensa:
+                        # Con la serie completa el camino de siempre registra mejor
+                        # (medido en `histora`): no hay nada que declarar.
+                        pass
+                    except ValueError as exc:
+                        sin_por_cortes = str(exc)
+                    else:
+                        informe["registrador"] = registrador
+                        informe["arcada"] = arcada or (
+                            "maxilar" if base.arcada == "upper" else "mandibular"
+                        )
+                        return origen, destino, informe
+
+        # `nubes_para_registro(..., registrar=icp)`: el árbitro ELIGE el umbral del objetivo
+        # midiendo, porque está medido que ninguno vale para las dos arcadas, que el barrido
+        # no es monótono, y que el rms del ICP no distingue entre poses buenas y malas. Con
+        # `mide_semilla` se declara además cuánto se mueve la pose con la semilla
+        # (`fusion_agents.semilla`); la referencia es el registrador del agente que registra.
+        origen, destino, informe = prepara_clasico(
             campo,
             np.asarray(vertices),
             arcada=arcada,
             hu=hu,
             dos_arcadas=dos_arcadas,
             corona_origen=corona_origen,
-            registrar=icp,
+            etiquetas=etiquetas_origen,
+            mide_semilla=mide_semilla,
+            registrar=self.fusion_ios_cbct.registrar,
         )
+        if sin_anatomico is not None:
+            informe["sin_anatomico"] = (
+                f"se pidió el registro anatómico y no se pudo ({sin_anatomico}): se usa el "
+                "ICP de siempre, que varía con la semilla y puede dar la vuelta sin que el "
+                "residuo lo note"
+            )
+        if sin_por_cortes is not None:
+            informe["sin_por_cortes"] = (
+                "no se pudo registrar por cortes con pose anatómica "
+                f"({sin_por_cortes}): se usa el ICP de siempre, que con una serie "
+                "dispersa puede converger a una pose errónea sin que el residuo lo note"
+            )
         if hu is not None and "n_corona" not in informe:
             informe["sin_corona"] = (
                 "el campo no tiene bastantes gaussianas de corona: se registra contra "
@@ -544,10 +672,19 @@ class IngestionPipeline:
                 "el escaneo no declara arcada (el nombre del fichero no la lleva): se "
                 "registra contra las dos, y el residuo del ICP no distingue una de otra"
             )
-        for clave in ("no_se_parte", "sin_corona", "sin_arbitro"):
+        if "registrador" in informe:
+            if informe.get("method") == "fusion_agents.anatomico":
+                from fusion_agents.anatomico import motivos as motivos_anatomico
+
+                return motivos + motivos_anatomico(informe)
+            return motivos_por_cortes(informe)
+        for clave in (
+            "no_se_parte", "sin_corona", "sin_arbitro", "sin_por_cortes", "sin_anatomico",
+            "sin_dispersion_semilla",
+        ):
             if clave in informe:
                 motivos.append(str(informe[clave]))
-        return motivos
+        return motivos + motivos_semilla(informe)
 
     # --- fusión (ADR 004) ------------------------------------------------ #
     def fuse(
@@ -559,7 +696,10 @@ class IngestionPipeline:
         arcada: str | None = None,
         dos_arcadas: bool = False,
         corona_origen: Any | None = None,
+        etiquetas_origen: Any | None = None,
         detected: Mapping[str, float] | None = None,
+        registro: str = "auto",
+        mide_semilla: bool = True,
     ) -> PipelineResult:
         """Aplica las etapas de fusión sobre un resultado de ingesta.
 
@@ -569,7 +709,9 @@ class IngestionPipeline:
 
         Para la geométrica basta con la ruta de la malla (`malla=`): las dos nubes las
         elige `prepara_registro`, y lo que tuvo que dar por bueno entra en el gate. El
-        par `registration=` explícito se sigue aceptando y tiene prioridad.
+        par `registration=` explícito se sigue aceptando y tiene prioridad. `mide_semilla`
+        se pasa a `prepara_registro`: apagado, el camino de siempre no paga los 8 registros
+        que declaran cuánto depende su pose de la semilla.
 
         `detected` sigue siendo un parámetro y **manda sobre la segmentación**: es
         por donde entran las etiquetas revisadas por un clínico. Human-in-the-loop
@@ -591,18 +733,29 @@ class IngestionPipeline:
         # `registration` sigue mandando: es por donde entra un registro preparado fuera
         # —un experimento, un par corregido a mano— sin tener que pasar por aquí.
         agente_geo = self.geometric_fusion
+        informe_registro = result.registration_report
         if snapshot is not None and registration is None and malla is not None:
             preparado = self.prepara_registro(
                 result, malla=malla, arcada=arcada, dos_arcadas=dos_arcadas,
-                corona_origen=corona_origen,
+                corona_origen=corona_origen, etiquetas_origen=etiquetas_origen,
+                registro=registro, mide_semilla=mide_semilla,
             )
             if preparado is not None:
                 origen, destino, informe = preparado
                 registration = (origen, destino)
+                informe_registro = {k: v for k, v in informe.items() if k != "registrador"}
                 motivos += self._motivos_de_preparacion(informe)
                 # Este camino ES intraoral↔CBCT por construcción: la malla la trae un
                 # escáner y el destino sale del campo del CBCT. Ahí manda el otro ε.
                 agente_geo = self.fusion_ios_cbct
+                if "registrador" in informe:
+                    # Mismo ε y mismo gate; cambia solo cómo se busca la pose.
+                    agente_geo = GeometricFusionAgent(
+                        epsilon_mm=EPSILON_IOS_CBCT_MM,
+                        registrar=informe["registrador"],
+                        hitl_threshold=self.hitl_threshold,
+                        quarantine_dir=self.quarantine_dir,
+                    )
 
         if snapshot is not None and registration is not None:
             origen, destino = registration
@@ -629,7 +782,8 @@ class IngestionPipeline:
             faltan = revisa_requisitos(contrato, snapshot, antes)
             if faltan:
                 return replace(
-                    result, snapshot=snapshot, fusion=[*result.fusion, *salidas],
+                    result, snapshot=snapshot, registration_report=informe_registro,
+                    fusion=[*result.fusion, *salidas],
                     analysis=[*result.analysis, *analisis],
                     hitl_reasons=[*result.hitl_reasons, *motivos, *faltan],
                 )
@@ -663,6 +817,7 @@ class IngestionPipeline:
             fusion=[*result.fusion, *salidas],
             analysis=[*result.analysis, *analisis],
             hitl_reasons=[*result.hitl_reasons, *motivos],
+            registration_report=informe_registro,
         )
 
     def exportar(
@@ -686,6 +841,12 @@ class IngestionPipeline:
         # Los pesos del segmentador, sólo para declarar su `sha256` en el `meta.json`
         # de `derived/` (§5.5). Sin ellos el campo va a `null`, que es la verdad.
         modelo_segmentacion: Any | None = None,
+        # O directamente su sha256, cuando el llamante tiene el hash y no el fichero
+        # (las etiquetas del escáner llegan ya hechas). Gana sobre `modelo_segmentacion`.
+        pesos_segmentacion_sha256: str | None = None,
+        # Registro por pieza del anclaje del margen gingival, para el sidecar de
+        # `derived/seg_teeth`. `None` = no se ejecutó.
+        margen_gingival: dict[str, Any] | None = None,
         render: bool = True,
         # El campo ajustado (gaussian-engine) y su informe de ajuste. Va APARTE en el
         # `.uos` como `asset.field_fit`, sin sustituir la semilla del snapshot. Ver
@@ -828,6 +989,8 @@ class IngestionPipeline:
                 campo=campo.path if campo.ok else None,
                 compuesto=compuesto.path if compuesto.ok else None,
                 modelo_segmentacion=modelo_segmentacion,
+                pesos_segmentacion_sha256=pesos_segmentacion_sha256,
+                margen_gingival=margen_gingival,
                 motivos=list(result.hitl_reasons),
                 # Las mismas etiquetas que el visor, y por otro motivo: aquí son lo único
                 # con lo que se pueden MEDIR los ejes anatómicos de la malla —dónde queda

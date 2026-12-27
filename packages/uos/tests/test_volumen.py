@@ -207,9 +207,20 @@ def _uos_con_la_serie_dentro(destino: Path, serie: Path) -> Path:
     )
 
 
+@pytest.fixture(scope="module")
+def uos_con_serie(serie, tmp_path_factory) -> Path:
+    """El contenedor con la serie dentro, construido una vez por módulo.
+
+    Sus entradas son constantes y `serie` no la modifica nadie, así que cada llamada a
+    `_uos_con_la_serie_dentro` daba el mismo contenedor. Compartirlo es seguro porque los
+    tests sólo lo abren en lectura y escriben sus copias mutiladas en su propio `tmp_path`.
+    """
+    return _uos_con_la_serie_dentro(tmp_path_factory.mktemp("uos_serie") / "caso.uos", serie)
+
+
 # --- el ciclo completo -------------------------------------------------------- #
-def test_la_serie_sale_BYTE_IDENTICA_corte_a_corte(serie, tmp_path):
-    caso = _uos_con_la_serie_dentro(tmp_path / "caso.uos", serie)
+def test_la_serie_sale_BYTE_IDENTICA_corte_a_corte(serie, uos_con_serie):
+    caso = uos_con_serie
 
     assert validate(caso).valid
     with zipfile.ZipFile(caso) as z:
@@ -268,10 +279,10 @@ def test_sin_registro_el_volumen_NO_viaja_y_el_resto_del_caso_SI(serie, malla, t
     assert any("el CBCT NO viaja" in m for m in salida.hitl_reasons)
 
 
-def test_un_corte_que_falta_INVALIDA_aunque_el_resto_cuadre(serie, tmp_path):
+def test_un_corte_que_falta_INVALIDA_aunque_el_resto_cuadre(uos_con_serie, tmp_path):
     """El fallo que este nivel existe para cazar: una serie a la que le falta un corte se
     abre, se renderiza y tiene un hueco que nadie ve."""
-    caso = _uos_con_la_serie_dentro(tmp_path / "caso.uos", serie)
+    caso = uos_con_serie
     mutilado = tmp_path / "mutilado.uos"
     with zipfile.ZipFile(caso) as z, zipfile.ZipFile(
         mutilado, "w", compression=zipfile.ZIP_STORED
@@ -289,9 +300,9 @@ def test_un_corte_que_falta_INVALIDA_aunque_el_resto_cuadre(serie, tmp_path):
     assert any("falta" in e and quitado.split("/")[-1] in e for e in informe.errors)
 
 
-def test_un_corte_ALTERADO_invalida_y_se_dice_CUAL(serie, tmp_path):
+def test_un_corte_ALTERADO_invalida_y_se_dice_CUAL(uos_con_serie, tmp_path):
     """Un hash del conjunto diría «la serie no cuadra». Estos dicen qué corte."""
-    caso = _uos_con_la_serie_dentro(tmp_path / "caso.uos", serie)
+    caso = uos_con_serie
     tocado = tmp_path / "tocado.uos"
     victima = None
     with zipfile.ZipFile(caso) as z, zipfile.ZipFile(
@@ -310,9 +321,9 @@ def test_un_corte_ALTERADO_invalida_y_se_dice_CUAL(serie, tmp_path):
     assert any(victima.split("/")[-1] in e and "sha256" in e for e in informe.errors)
 
 
-def test_un_corte_de_MAS_tambien_invalida(serie, tmp_path):
+def test_un_corte_de_MAS_tambien_invalida(uos_con_serie, tmp_path):
     """Que la serie que sale no sea la que se dice que entró es igual de grave por exceso."""
-    caso = _uos_con_la_serie_dentro(tmp_path / "caso.uos", serie)
+    caso = uos_con_serie
     colado = tmp_path / "colado.uos"
     with zipfile.ZipFile(caso) as z, zipfile.ZipFile(
         colado, "w", compression=zipfile.ZIP_STORED
@@ -483,12 +494,14 @@ def test_procedencia_y_repeticion_con_ingestas_independientes(serie, malla, tmp_
 @pytest.mark.parametrize("campo, valor", [
     ("ImagePositionPatient", [100, 0, 0]), ("RescaleSlope", 2), ("PatientName", "Anonymized2"),
 ])
-def test_cabecera_modificada_no_pasa_como_identidad_clinica(serie, tmp_path, campo, valor):
+def test_cabecera_modificada_no_pasa_como_identidad_clinica(
+    uos_con_serie, tmp_path, campo, valor
+):
     import io
 
     import pydicom
 
-    caso = _uos_con_la_serie_dentro(tmp_path / "original.uos", serie)
+    caso = uos_con_serie
     alterado = tmp_path / "alterado.uos"
     with zipfile.ZipFile(caso) as entrada, zipfile.ZipFile(alterado, "w") as salida:
         cambiado = False

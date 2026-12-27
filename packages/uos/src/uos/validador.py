@@ -18,6 +18,12 @@ from pathlib import Path
 
 from uos.clinico import OBSERVATIONS
 from uos.contenedor import MANIFIESTO, identidad_dicom_de, read_manifest_from
+from uos.identificadores import (
+    ESQUEMA_CLINICAL_INFERENCE,
+    LEGADO_0_3,
+    canonico,
+    nombres_legados,
+)
 from uos.manifiesto import (
     UOS_VERSION,
     AnatomicalConvention,
@@ -186,6 +192,13 @@ def validate(ruta: Path) -> Report:
                 f"implementa {UOS_VERSION!r}: se han IGNORADO {len(ignorados)} campo(s) que "
                 "no conoce, y por eso no puede emitir una version nueva de este caso: "
                 + ", ".join(ignorados)
+            )
+        # Los nombres de la 0.3 se leen como los de la 0.4, y se DICE: quien procese el
+        # informe tiene que saber que este contenedor no usa los nombres que el lee.
+        if legados := _nombres_legados_del_manifiesto(m):
+            inf.warn("4", f"el contenedor declara uos_version {m.uos_version!r} y usa "
+                f"{len(legados)} identificador(es) de la 0.3, que se leen con su nombre "
+                f"{UOS_VERSION}: " + ", ".join(f"{v} -> {LEGADO_0_3[v]}" for v in legados)
             )
         # ⚠️ **Y el esquema DESPUES de la rama, que es el orden que faltaba (T-3).** El
         # esquema publicado lleva `additionalProperties: false`, asi que un contenedor de
@@ -490,7 +503,8 @@ def _valida_derivados(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
                 path=f"assets[{a.id}]",
             )
         if not meta.get("source_assets"):
-            sin_fuente = (meta.get("schema") == "histora-clinical-inference/1.0"
+            sin_fuente = (canonico(meta.get("schema"), m.uos_version)
+                          == ESQUEMA_CLINICAL_INFERENCE
                           and meta.get("source_status") == "unresolved")
             registrar = inf.warn if sin_fuente else inf.error
             registrar(
@@ -1335,6 +1349,13 @@ def _valida_locators(m: Manifest, inf: Report) -> None:
         inf.warn("17o", f"asset {a.id}: {len(a.locators)} locator(s). Son PISTAS: apuntan "
             "fuera del contenedor, nadie ha comprobado que respondan, y la identidad del "
             "fichero la decide el hash y no la ruta", path=f"assets[{a.id}]")
+
+
+def _nombres_legados_del_manifiesto(m: Manifest) -> list[str]:
+    """Los nombres 0.3 que el manifiesto usa. Vacia si no declara la 0.3 (§15)."""
+    idents: list[object] = [*m.extensions, *m.extensions_used, *m.extensions_required]
+    idents += [e.schema_id for e in m.extensions.values()]
+    return nombres_legados(idents, m.uos_version)
 
 
 def _valida_extensiones(m: Manifest, inf: Report) -> None:

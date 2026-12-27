@@ -154,7 +154,7 @@ def clinical_layer(
         for key, value in (("ph", a.ph), ("n_roots", a.n_raices), ("n_canals", a.n_conductos)):
             if value is None:
                 continue
-            entry = {"value": value, **marca}
+            entry: dict[str, Any] = {"value": value, **marca}
             if key in d:
                 previous = dict(d[key])
                 alternatives = previous.pop("alternatives", [])
@@ -212,8 +212,8 @@ def clinical_layer(
             }
 
     return {
-        "schema": "histora-clinical/2.0",
-        "extension_of": "UOS v0.3 — el borrador no define atributos clinicos por pieza",
+        "schema": "uos-clinical/2.0",
+        "extension_of": "UOS v0.4 — el borrador no define atributos clinicos por pieza",
         "vocabulary": {
             "body_site": (
                 "ISO-3950 (FDI) para `fdi`. ⚠️ Un lector estadounidense lee «27» en el "
