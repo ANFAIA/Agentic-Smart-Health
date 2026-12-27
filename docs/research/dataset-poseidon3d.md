@@ -64,6 +64,7 @@ rechaza cualquier clase.
 
 - Las 40 arcadas de `test-simple` y `test-complex` se guardan para medir **una sola vez** un
   modelo entrenado con este conjunto. El script no las convierte sin `--evaluacion-final`.
-- Las 159 restantes miden primero la numeración con huecos, con criterios fijados antes. Después
-  pueden servir para entrenar.
+- Las 159 restantes sirven primero para la numeración con huecos: 53 para diseñar el método y 106
+  para medirlo una sola vez, con criterios fijados antes
+  ([`numeracion-con-huecos.md`](numeracion-con-huecos.md) §5). Después pueden servir para entrenar.
 - No hay datos que identifiquen a nadie: solo mallas y números de caso.

@@ -1,8 +1,8 @@
 # Numerar los dientes de un escaneo cuando falta alguno
 
 > **Estado (2026-12-27): sin medir en datos nuevos, y por eso desactivado.** La idea funciona en
-> datos ya usados. Falta medirla en Poseidon3D con criterios fijados antes de ejecutar nada. Los
-> de §5 son un **borrador**: se cierran en un commit propio antes de la medida.
+> datos ya usados. El reparto de Poseidon3D y los criterios de §5 están fijados, y ningún modelo
+> se ha ejecutado todavía sobre él.
 
 ## 1. El problema
 
@@ -92,26 +92,68 @@ Lo que sí parece abrir es velocidad: con el sentido corregido, 3 referencias di
 10 y 5 de 5 controles perfectos, con la sexta parte del cálculo. Son 15 arcadas elegidas por su
 fallo; hay que medirlo en las 240 antes de cambiar nada.
 
-## 5. Lo que falta por medir (borrador de criterios)
+## 5. La medida en Poseidon3D: reparto y criterios
 
-Sobre las 159 arcadas abiertas de [Poseidon3D](dataset-poseidon3d.md), sin el zócalo y con la
-configuración por defecto. La lista es la completa del experto, terceros molares incluidos.
+Fijado el 27 de diciembre de 2026, **antes de ejecutar ningún modelo sobre Poseidon3D**. Los
+límites están también en `scripts/benchmark_huecos.py`, con una prueba que falla si alguien los
+cambia.
+
+### 5.1 Prohibir se queda a medias, y por eso hay una fase de diseño
+
+Al cerrar los criterios se miraron otra vez las salidas guardadas de §3, sin ejecutar nada. De los
+15 cuadrantes con hueco que siguen mal con la lista, en 11 el corrimiento se arregla **a medias**:
+prohibir el 34 mueve el diente que lo llevaba, pero el 36 que se llama 35 y el 37 que se llama 36
+se quedan como estaban, porque sus números no están prohibidos.
+
+La lista dice algo más que qué números sobran: dice **cuántos dientes hay**. Si el modelo ve los
+mismos, basta con nombrarlos en orden. Sobre las mismas salidas:
+
+| Cuadrantes con cada diente presente con su número | Con hueco (52) | Cortos (45) | Completos (31) |
+|---|---:|---:|---:|
+| Sin lista | 31 | 32 | 29 |
+| Prohibir | 37 | 36 | 29 |
+| En orden si el modelo ve tantos dientes como la lista, y si no, prohibir | 44 | 39 | 29 |
+
+En los que siguen mal el modelo suele poner un número de más, sobre encía o sobre medio diente.
+Eso apunta a una regla mejor: quedarse con los *n* números que mejor explican el escaneo, donde
+*n* son los dientes de la lista, y nombrarlos en orden. Hay que diseñarla con datos que no sean
+los de la medida.
+
+### 5.2 El reparto
+
+Las 159 arcadas abiertas de [Poseidon3D](dataset-poseidon3d.md) se parten en dos, con la misma
+proporción de arcadas con hueco y de cada maxilar. El orden sale de un sha256 del nombre.
+
+| Parte | Arcadas | Con hueco | Cuadrantes: con hueco · cortos · completos | Para qué |
+|---|---:|---:|---|---|
+| `diseno` | 53 | 23 | 32 · 18 · 56 | Elegir el método y sus constantes. Lo que salga ahí **no es prueba** |
+| `medida` | 106 | 46 | 68 · 30 · 114 | Una sola ejecución, desde el commit que fija el método |
+
+Con 46 arcadas con hueco y el efecto de la tabla de arriba, la prueba de C1 saldría bien 98 veces
+de cada 100. Solo prohibiendo, 64.
+
+### 5.3 Los criterios
+
+Se leen en `medida`, con la configuración por defecto, sin el zócalo y con la lista completa del
+experto, terceros molares incluidos. «Bien» es que cada diente **presente** del cuadrante lleve su
+número; un diente inventado no cuenta, porque la lista lo quita por definición.
 
 | | Criterio | Límite |
 |---|---|---|
-| C1 | Los cuadrantes con hueco en los que cada diente **presente** lleva su número suben con la lista. Un diente inventado no cuenta: la lista lo quita por definición | McNemar exacto de una cola, p < 0,05 |
-| C2 | Los cuadrantes bien sin la lista que pasan a estar mal | ≤ 2 % |
-| C3 | El aviso salta en los cuadrantes con hueco que tienen un diente mal numerado | ≥ 85 % |
-| C4 | El aviso salta en cuadrantes con todo bien y nada inventado | ≤ 10 % |
+| C1 | Los cuadrantes con hueco que están bien son más con la lista que sin ella | Prueba de signos exacta por arcada, de una cola, p < 0,05 |
+| C2 | De los cuadrantes que sin la lista estaban bien, de cualquier tipo, los que se estropean | ≤ 2 % |
+| C3 | El aviso salta en los cuadrantes con hueco que sin la lista están mal | ≥ 85 % |
+| C4 | El aviso salta en los cuadrantes que sin la lista están bien y sin nada inventado | ≤ 10 % |
 
-- La lista pasa a **aplicarse** solo con C1 y C2. El **aviso** se queda solo con C3 y C4.
-- Una segunda medida, sin criterio: qué pasa si la lista se equivoca y da por ausente al vecino.
-- Por decidir antes de cerrarlos: si la unidad de C1 es el cuadrante o la arcada. Los dos
-  cuadrantes de una boca no son independientes, así que la arcada es lo honesto, pero con menos
-  casos: si el efecto es el de la exploración, en 69 arcadas con hueco ganarían unas 10 y
-  perderían 2 (p ≈ 0,02). Queda justo.
-- Tiempo: unos 80 s por arcada con tres procesos en la GPU, entre una y dos horas en total.
-  Tiene que guardar por arcada para poder reanudarse.
+- La **arcada** es la unidad de C1 porque los dos cuadrantes de una boca no son independientes. Se
+  suma cuántos cuadrantes con hueco gana o pierde cada una, y se compara con lo que saldría si
+  ganar o perder fuera a cara o cruz.
+- La lista pasa a **aplicarse** cuando se da solo con C1 y C2. El **aviso** se queda solo con C3 y
+  C4.
+- Se mide un método, el que se elija en `diseno`. Si falla, no se prueba otro sobre `medida`.
+- Se informa además, sin criterio: solo prohibir; dientes sueltos; cuadrantes que acaban mal sin
+  ningún aviso; y si el aviso salta cuando la lista se equivoca y confunde la pieza que falta con
+  la primera de detrás.
 
 ## 6. Límites
 
