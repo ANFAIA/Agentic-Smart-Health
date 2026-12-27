@@ -32,7 +32,7 @@ from __future__ import annotations
 import math
 from datetime import UTC, datetime
 from enum import Enum
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -59,7 +59,11 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 #         `region_id` es ISO-3950— vivía en líneas `comment` del PLY, que las personas
 #         leen y los programas ignoran. Aditivo y con defecto: un JSON 1.5.0 sigue
 #         validando.
-SCHEMA_VERSION = "1.6.0"
+# 1.7.0 — `EstadoPieza` y `Denticion`: qué piezas tiene el paciente y cuáles le faltan. Lo
+#         pidió la numeración del escáner, que se equivoca donde falta un diente
+#         (`docs/research/numeracion-con-huecos.md`). Es un tipo nuevo y no entra en
+#         `TwinSnapshot`: un JSON 1.6.0 sigue validando.
+SCHEMA_VERSION = "1.7.0"
 
 
 # --------------------------------------------------------------------------- #
@@ -369,6 +373,52 @@ class Hallazgo(str, Enum):
     CALCULO_PULPAR = "calculo_pulpar"
     PERDIDA_OSEA_PERIODONTAL = "perdida_osea_periodontal"
     APARATO_ORTODONCICO = "aparato_ortodoncico"
+
+
+class EstadoPieza(str, Enum):
+    """Qué hay en una posición de la dentadura, según una persona o un informe.
+
+    ⚠️ **«No examinada» no es «ausente».** Una lista que solo nombra las piezas que faltan no
+    dice nada de las demás, y darlas por presentes sería inventarlo.
+    """
+
+    PRESENTE = "presente"
+    AUSENTE = "ausente"
+    # Con corona o sin ella: el escaneo puede enseñar un diente en ese sitio o no.
+    IMPLANTE = "implante"
+    NO_EXAMINADA = "no_examinada"
+
+
+class Denticion(BaseModel):
+    """El estado de cada pieza del paciente: la lista con la que se numera un escaneo.
+
+    **Por qué existe.** El modelo que numera los dientes de un escaneo cuenta posiciones, así
+    que donde falta una pieza se equivoca de número. El dentista ya sabe cuáles faltan. Esto
+    es ese dato, en un fichero que una persona puede abrir, corregir y dar por bueno.
+
+    Es capa 1: lo declara una persona o un informe, nunca un modelo. Lo que un modelo cree
+    ver en el escaneo se compara CON esta lista, no se escribe EN ella.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    origen: Literal["odontograma", "informe", "persona"] = Field(
+        description="De dónde sale la lista.")
+    fuentes: list[str] = Field(
+        default_factory=list,
+        description="Identidad de los ficheros de los que se leyó (`sha256:…`). Sin nombres "
+        "de fichero, que suelen llevar datos del paciente.")
+    revisada: bool = Field(
+        default=False,
+        description="Si una persona la ha dado por buena. Una lista leída de un informe por "
+        "reglas nace en `false`, y numerar con ella lo manda a revisión.")
+    piezas: dict[FDICode, EstadoPieza] = Field(
+        description="Estado por código FDI, permanentes (11-48) y de leche (51-85). Lo que no "
+        "está aquí es `no_examinada`.")
+
+    def estado(self, fdi: int | str) -> EstadoPieza:
+        """El estado de una pieza; `NO_EXAMINADA` si la lista no la nombra."""
+        return self.piezas.get(str(fdi), EstadoPieza.NO_EXAMINADA)
 
 
 class ColorCorona(BaseModel):

@@ -96,6 +96,9 @@ escrito y no se reescribe.
   periodoncista a ciegas y una segunda anotación. C3 numera sus 14 piezas como la línea. Sus
   anotaciones ya se usaron para elegir métodos de margen (§6.7-6.9, §6.20), así que no miden
   nada sin sesgo.
+- **Donde falta un diente, el número no es fiable.** El 96 % de dientes bien numerados esconde que
+  acierta entero el 96 % de los cuadrantes completos y solo el 46 % de los que tienen un hueco
+  ([`numeracion-con-huecos.md`](numeracion-con-huecos.md)). El modelo cuenta posiciones.
 - **Teeth3DS+ está agotado.** Cualquier cambio a partir de aquí necesita otro dataset o casos
   clínicos anotados a ciegas.
 - **Las etiquetas son Capa 3 e `investigational`.** Van a `derived/`, y ninguna salida es

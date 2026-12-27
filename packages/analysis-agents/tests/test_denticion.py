@@ -1,0 +1,137 @@
+"""Numerar sabiendo qué piezas faltan: la prohibición, el aviso y lo que llega a revisión."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+from analysis_agents.denticion import (
+    AUSENTE_ENCONTRADA,
+    MEDIO_DIENTE,
+    PRESENTE_NO_ENCONTRADA,
+    anula_codigos,
+    area_normal,
+    codigos_de_arcada,
+    codigos_prohibidos,
+    compara,
+    motivos,
+    registro,
+)
+from core_schemas import Denticion
+
+
+def _lista(revisada: bool = True, **piezas: str) -> Denticion:
+    return Denticion(origen="odontograma", revisada=revisada,
+                     piezas={k.lstrip("d"): v for k, v in piezas.items()})
+
+
+def _completa(arcada: str, ausentes: tuple[int, ...] = ()) -> Denticion:
+    return Denticion(origen="odontograma", revisada=True, piezas={
+        str(c): "ausente" if c in ausentes or c % 10 == 8 else "presente"
+        for c in codigos_de_arcada(arcada)})
+
+
+def _areas(arcada: str, sin: tuple[int, ...] = (), **otras: float) -> dict[int, float]:
+    a = {c: area_normal(c) for c in codigos_de_arcada(arcada) if c % 10 < 8 and c not in sin}
+    return a | {int(k.lstrip("d")): v for k, v in otras.items()}
+
+
+# --- la prohibición --------------------------------------------------------- #
+def test_solo_se_prohibe_lo_que_la_lista_da_por_ausente():
+    d = _lista(d14="ausente", d15="no_examinada", d16="implante", d17="presente", d34="ausente")
+    assert codigos_prohibidos(d, "upper") == [14]
+    assert codigos_prohibidos(d, "lower") == [34]
+
+
+def test_un_diente_de_leche_en_su_sitio_impide_prohibir_el_numero():
+    """El modelo pone 15 al 55: prohibir el 15 le quitaría el número a un diente que está."""
+    d = _lista(d15="ausente", d55="presente", d25="ausente")
+    assert codigos_prohibidos(d, "upper") == [25]
+
+
+def test_sin_nada_que_prohibir_la_salida_es_la_misma_y_no_una_copia():
+    logp = np.log(np.full((4, 3), 1 / 3))
+    assert anula_codigos(logp, [0, 14, 15], []) is logp
+
+
+def test_un_numero_prohibido_pasa_a_la_siguiente_opcion_y_sigue_siendo_probabilidad():
+    codigos = [0, 14, 15]
+    logp = np.log(np.array([[.1, .7, .2], [.5, .4, .1], [.05, .05, .9]], dtype=np.float32))
+    m = anula_codigos(logp, codigos, [14])
+    assert list(np.asarray(codigos)[m.argmax(axis=1)]) == [15, 0, 15]
+    np.testing.assert_allclose(np.exp(m).sum(axis=1), 1.0, atol=1e-6)
+    assert m.dtype == logp.dtype
+    assert logp[0, 1] == pytest.approx(np.log(.7))   # la entrada no se toca
+
+
+# --- el aviso --------------------------------------------------------------- #
+def test_si_todo_cuadra_no_hay_aviso():
+    d = _completa("upper", ausentes=(14,))
+    assert compara(_areas("upper", sin=(14,)), d, "upper") == []
+
+
+def test_un_diente_entero_donde_falta_uno_es_un_conflicto_y_un_trozo_no():
+    d = _completa("upper", ausentes=(14,))
+    entero, trozo = area_normal(14) * MEDIO_DIENTE, area_normal(14) * (MEDIO_DIENTE - .01)
+    [c] = compara(_areas("upper", sin=(14,), d14=entero), d, "upper")
+    assert (c.fdi, c.tipo) == (14, AUSENTE_ENCONTRADA)
+    assert compara(_areas("upper", sin=(14,), d14=trozo), d, "upper") == []
+
+
+def test_una_pieza_presente_que_el_modelo_no_encuentra_es_un_conflicto():
+    [c] = compara(_areas("lower", sin=(37,)), _completa("lower"), "lower")
+    assert (c.fdi, c.tipo, c.area_mm2) == (37, PRESENTE_NO_ENCONTRADA, 0.0)
+
+
+def test_lo_no_examinado_y_los_implantes_ni_faltan_ni_sobran():
+    d = _lista(d14="ausente", d16="implante")
+    assert compara(_areas("upper", sin=(14, 16, 17)), d, "upper") == []
+
+
+def test_los_terceros_molares_no_se_comparan_pero_si_se_prohiben():
+    d = _completa("lower")
+    assert compara(_areas("lower", d38=200.0, d48=200.0), d, "lower") == []
+    assert codigos_prohibidos(d, "lower") == [48, 38]
+
+
+def test_un_diente_de_leche_no_encontrado_se_nombra_con_su_numero():
+    d = _lista(d15="ausente", d55="presente")
+    [c] = compara({}, d, "upper")
+    assert (c.fdi, c.tipo) == (55, PRESENTE_NO_ENCONTRADA)
+    assert compara({15: area_normal(15)}, d, "upper") == []
+
+
+# --- lo que llega a la persona ---------------------------------------------- #
+def test_hay_un_motivo_por_cuadrante_y_no_elige_quien_tiene_razon():
+    d = _completa("upper", ausentes=(14, 24))
+    areas = _areas("upper", sin=(17,))
+    m = motivos(registro(d, "upper", areas, compara(areas, d, "upper"), aplicada=False))
+    assert len(m) == 2
+    assert "cuadrante 1" in m[0] and "14" in m[0] and "17" in m[0]
+    assert "cuadrante 2" in m[1] and "24" in m[1]
+    assert all("la lista está mal o los números están corridos" in x for x in m)
+
+
+def test_una_lista_sin_revisar_y_los_dientes_de_leche_se_declaran():
+    d = _lista(revisada=False, d15="ausente", d55="presente")
+    areas = {15: area_normal(15)}
+    m = motivos(registro(d, "upper", areas, compara(areas, d, "upper"), aplicada=False))
+    assert any("55 lleva 15" in x for x in m)
+    assert any("no la ha revisado nadie" in x for x in m)
+
+
+def test_el_registro_va_en_ingles_y_guarda_lo_que_permite_auditar():
+    d = _completa("upper", ausentes=(14,))
+    areas = _areas("upper")
+    r = registro(d, "upper", areas, compara(areas, d, "upper"), aplicada=False)
+    assert r["states"]["14"] == "absent" and r["states"]["15"] == "present"
+    assert r["masked_codes"] == [18, 14, 28]
+    assert r["conflicts"][0]["kind"] == "absent_but_found"
+    assert r["unmasked_areas_mm2"]["14"] == area_normal(14)
+
+
+def test_cuadra_por_igual_en_los_cuatro_cuadrantes():
+    for arcada in ("upper", "lower"):
+        for c in codigos_de_arcada(arcada):
+            if c % 10 == 8:
+                continue
+            assert [x.fdi for x in compara(_areas(arcada), _completa(arcada, (c,)), arcada)] == [c]

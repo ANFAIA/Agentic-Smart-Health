@@ -115,6 +115,41 @@ def entorno_de_software() -> dict:
     return entorno
 
 
+def _registro_de_etiquetas(fdi: Path) -> dict:
+    """El `fdi_<arcada>.json` que `segmentar_fdi.py` deja junto a las etiquetas, o vacío."""
+    import json
+
+    ruta = fdi.with_name(fdi.name.replace("etiquetas_", "fdi_", 1)).with_suffix(".json")
+    if ruta == fdi or not ruta.is_file():
+        return {}
+    return json.loads(ruta.read_text(encoding="utf-8"))
+
+
+def denticion_de_etiquetas(fdi: Path) -> dict | None:
+    """Con qué lista de piezas se numeró el escáner y dónde no cuadró, o `None` si sin lista."""
+    bloque = _registro_de_etiquetas(fdi).get("dentition")
+    return bloque if isinstance(bloque, dict) else None
+
+
+def aviso_sin_lista(ausentes: list[str], etiquetas: list[int]) -> str | None:
+    """Que el informe da piezas por ausentes en esta arcada y se numeró sin decírselo al modelo.
+
+    Solo si hay otra pieza detrás del hueco: es donde el modelo corre los números. Al final de
+    la arcada no hay nada que correr.
+    """
+    puestas = {int(c) for c in etiquetas if c > 0}
+    cuadrantes = {c // 10 for c in puestas}
+    huecos = sorted(int(a) for a in ausentes
+                    if int(a) // 10 in cuadrantes and int(a) % 10 < 8
+                    and any(c // 10 == int(a) // 10 and c % 10 >= int(a) % 10 for c in puestas))
+    if not huecos:
+        return None
+    return ("numeración del escáner: el informe da por ausentes las piezas "
+            + ", ".join(str(h) for h in huecos) + " y se numeró sin saberlo. Donde falta un "
+            "diente el modelo corre los números: comprobar los de detrás del hueco, o volver a "
+            "numerar con `segmentar_fdi.py --denticion`")
+
+
 def pesos_de_etiquetas(fdi: Path) -> str | None:
     """El sha256 de los pesos que produjeron las etiquetas del escáner, o `None`.
 
@@ -124,13 +159,9 @@ def pesos_de_etiquetas(fdi: Path) -> str | None:
     fueran los de las etiquetas del escáner, y todos los contenedores atribuían
     `derived/seg_teeth` al modelo equivocado sin que nada lo distinguiera desde fuera.
     """
-    sidecar = fdi.with_name(fdi.name.replace("etiquetas_", "fdi_", 1)).with_suffix(".json")
-    if sidecar == fdi or not sidecar.is_file():
-        return None
-    import json
     import re
 
-    sha = (json.loads(sidecar.read_text(encoding="utf-8")).get("checkpoint") or {}).get("sha256")
+    sha = (_registro_de_etiquetas(fdi).get("checkpoint") or {}).get("sha256")
     return sha if isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{64}", sha) else None
 
 
@@ -1112,6 +1143,24 @@ def main() -> int:
 
     if motivos_margen:
         fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_margen])
+    # La lista de piezas con la que se numeró, y lo que no cuadró con ella. La compuerta lo
+    # recibe aquí porque la numeración ocurrió en otra ejecución (`segmentar_fdi.py`).
+    denticion = denticion_de_etiquetas(args.fdi) if args.fdi else None
+    motivos_numeracion: list[str] = []
+    if denticion is not None:
+        from analysis_agents.denticion import motivos as _motivos_denticion
+
+        motivos_numeracion = _motivos_denticion(denticion)
+    elif etq_ios is not None and fus.snapshot is not None:
+        from core_schemas import Hallazgo
+
+        _aviso_lista = aviso_sin_lista(
+            [o.region_id for o in fus.snapshot.regional
+             if Hallazgo.AUSENTE in o.attributes.hallazgos],
+            sorted({int(c) for c in etq_ios if c > 0}))
+        motivos_numeracion = [_aviso_lista] if _aviso_lista else []
+    if motivos_numeracion:
+        fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_numeracion])
     if motivos_cbct:
         fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_cbct])
 
@@ -1143,6 +1192,7 @@ def main() -> int:
         # DEL ESCÁNER. No `--modelo`, que es el segmentador del CBCT.
         pesos_segmentacion_sha256=pesos_escaner,
         margen_gingival=margen_gingival,
+        denticion=denticion,
         # El campo ajustado va APARTE en el `.uos`: el twin lleva la semilla medida
         # (en `fus.snapshot.gaussian_field_ref`) y el ajustado como `asset.field_fit`.
         campo_ajustado=campo_ajustado_ref,
