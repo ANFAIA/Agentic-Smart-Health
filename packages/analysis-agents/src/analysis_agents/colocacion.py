@@ -390,7 +390,7 @@ def _reetiqueta(etiquetas: np.ndarray, tramos: dict[int, tuple[int, int]], p: _P
         z, tramo = suyo[v].copy(), p.tramo[v]
         grandes = nombres[parte >= TROZO]
         suelto = ~np.isin(z, grandes)
-        if suelto.any():
+        if suelto.any() and len(grandes):           # sin ninguno, cubre media boca: tal cual
             centros = np.array([tramo[z == g].mean() for g in grandes])
             z[suelto] = grandes[np.abs(tramo[suelto][:, None] - centros).argmin(axis=1)]
         fuera[v] = z

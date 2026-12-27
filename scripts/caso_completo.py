@@ -147,7 +147,8 @@ def aviso_sin_lista(ausentes: list[str], etiquetas: list[int]) -> str | None:
     return ("numeración del escáner: el informe da por ausentes las piezas "
             + ", ".join(str(h) for h in huecos) + " y se numeró sin saberlo. Donde falta un "
             "diente el modelo corre los números: comprobar los de detrás del hueco, o volver a "
-            "numerar con `segmentar_fdi.py --denticion`")
+            "numerar con la lista de piezas (`denticion.py` la saca de los informes y "
+            "`segmentar_fdi.py --denticion` la usa)")
 
 
 def pesos_de_etiquetas(fdi: Path) -> str | None:

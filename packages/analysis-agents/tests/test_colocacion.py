@@ -263,6 +263,15 @@ def test_la_corona_que_asoma_de_su_sitio_no_se_pierde(sitios: dict) -> None:
     assert r.tolist() == [0] * 8 + [36] * 22 + [37] * 22 + [0] * 8
 
 
+def test_una_etiqueta_que_cubre_media_boca_se_parte_entera() -> None:
+    """Son tantos dientes que ninguno llega a `TROZO`."""
+    tramo = np.arange(80)
+    p = _Perfil(tramo, np.ones(80), [], np.zeros((81, 0)))
+    r = _reetiqueta(np.full(80, 36), {31 + k: (10 * k, 10 * k + 10) for k in range(8)}, p,
+                    np.ones(80))
+    np.testing.assert_array_equal(r, 31 + tramo // 10)
+
+
 def test_el_arco_crece_de_derecha_a_izquierda_y_el_hueco_se_ve_en_la_altura() -> None:
     for arcada, falta in (("lower", 36), ("upper", 25)):
         pos, tri, experto, hueco = _arcada(arcada, (falta,))

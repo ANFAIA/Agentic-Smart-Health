@@ -196,6 +196,12 @@ paciente. No se vuelve a ejecutar el modelo.
 No se recoloca donde la lista no dice qué pasa con alguna pieza de la 1 a la 7, ni donde hay
 dientes de leche. También se declara.
 
+![Una arcada con los números corridos sin la lista y bien con ella](numeracion-con-huecos-ejemplo.png)
+
+*En naranja, los dientes con el número de otro. Arcada 000009 de Poseidon3D (T. Kubík y M. Španěl,
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), del grupo `diseno`; se ha quitado el
+zócalo y cambiado de lado la numeración.*
+
 Cuadrantes de `diseno` con cada diente presente con su número. Sirvió para elegir, así que **no
 cuenta como prueba**:
 
@@ -216,7 +222,22 @@ cuenta como prueba**:
 - **Lo que sigue mal** en `diseno`: dientes apiñados que el modelo junta, un cuadrante que cuadra
   con la lista por casualidad, y una arcada con seis dientes de los que el modelo no ve casi nada.
 
-## 7. Límites
+## 7. Cómo se usa
+
+```bash
+# 1. La lista, a partir de los informes del caso. La repasa una persona.
+uv run python scripts/denticion.py CASO/*.pdf --salida CASO/denticion.json
+
+# 2. Numerar el escaneo con ella.
+~/.venvs/dental-gpu/bin/python scripts/segmentar_fdi.py --escaneo CASO/escaneo.stl --arcada upper \
+    --referencias-entrenamiento 18 --denticion CASO/denticion.json --salida SALIDA
+```
+
+De un informe se saca lo que dice y nada más: que una pieza no se nombre no quiere decir que esté.
+Si faltan datos para recolocar, el script dice de qué piezas. En el caso clínico que trae el
+informe en PDF, la lista de las 32 piezas sale completa sin añadir nada a mano.
+
+## 8. Límites
 
 - La medida usa la lista del experto. Una lista real, sacada de un informe o de un odontograma,
   puede tener errores; por eso `segmentar_fdi.py` avisa si nadie la ha revisado.
