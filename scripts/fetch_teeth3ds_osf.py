@@ -44,7 +44,8 @@ fichero al leerlo.
 reproduce la partición del entrenamiento, y metería pacientes de entrenamiento en `dev`
 sin que nada avisara.
 
-Licencia: CC-BY 4.0 (Ben-Hamadou et al., 2022), ver `docs/research/dataset-teeth3ds.md`.
+Licencia: CC BY-NC-ND 4.0, solo investigación no comercial y sin compartir derivados. Ver
+`docs/research/dataset-teeth3ds.md`, §4.
 Nada de esto se versiona salvo la lista de IDs de la reserva.
 """
 

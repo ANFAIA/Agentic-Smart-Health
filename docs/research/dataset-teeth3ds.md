@@ -1,7 +1,7 @@
 # Dataset — Teeth3DS+ (escaneos intraorales 3D)
 
-> **Estado (2026-07-22):** dataset **evaluado y recomendado**; **licencia resuelta
-> a CC-BY 4.0** según el paper (ver §4). Descarga vía **Google Drive** (§6).
+> **Estado (2026-12-27):** en uso desde julio y **cerrado para trabajo nuevo**. La licencia es
+> **CC BY-NC-ND 4.0**, no CC BY como decía esta ficha (§4). Descarga vía **Google Drive** (§6).
 > **Dataset completo descargado y verificado** en `data/raw/teeth3ds/` (gitignored):
 > **300 pacientes / 600 escaneos** (maxilar+mandíbula), **~70 M vértices
 > etiquetados**, 7,3 GiB — todo lo que publican los zips oficiales (base + `_b2`).
@@ -103,24 +103,43 @@ las figuras embebidas.
 > paciente), no el ancho de banda, que ronda los 2,5 MB/s. Ver §6.10 de
 > `segmentacion-fdi-escaner.md`.
 
-## 4. Licencia — RESUELTA: CC-BY 4.0 (con matiz documentado)
+## 4. Licencia — CC BY-NC-ND 4.0 (corregida el 2026-12-27)
 
-Tres fuentes parecían contradecirse; al rastrearlas se resuelve así:
+⚠️ **Hasta el 2026-12-27 esta ficha decía CC BY 4.0, «según el paper, §5», y era falso.** De
+aquí lo copiaron la ficha de C3, la de Bite2Text, dos scripts, un cuaderno y el white paper.
+Comprobado en cada fuente:
 
-| Fuente | Licencia | Interpretación |
+| Fuente | Qué dice | Desde |
 |---|---|---|
-| **Paper Teeth3DS+** (Ben-Hamadou et al., 2022, **§5**) | **CC-BY 4.0** | **Vinculante** — es la licencia que declaran los autores para el dataset |
-| Web del proyecto (footer) | CC BY-SA 4.0 | Aplica **solo al sitio web**, no al dataset — descartada |
-| `license.txt` del bundle OSF | CC BY-NC-ND 4.0 | **Inconsistencia**; el OSF solo aloja splits, no las mallas |
+| README del [repositorio oficial](https://github.com/abenhamadou/3DTeethSeg22_challenge) | «The data is provided under the CC BY-NC-ND 4.0 License» | 2023-06-13, commit `d03b8c644` |
+| El mismo README, sección «Dataset License and Commercial Use» | Lo repite y añade que el uso comercial necesita licencia aparte, incluida «training or evaluation of commercial AI models» | 2026-10-21, commit `079ad3b86` |
+| `license.txt` de [OSF `xctdy`](https://osf.io/xctdy/), donde están las mallas | El texto entero de CC BY-NC-ND 4.0 | 2023-06-13 |
+| Paper [arXiv:2210.06094](https://arxiv.org/abs/2210.06094), v1, v2 y v3 | **No declara ninguna licencia del dataset** | — |
+| Pie de la [web del proyecto](https://crns-smartvision.github.io/teeth3ds/) | CC BY-SA 4.0, y dice «This website»: es la de la web, no la de los datos | — |
 
-**Veredicto:** se usa **CC-BY 4.0** (paper §5). Permite generar y **publicar modelos
-3DGS derivados** con **atribución**. El *"via Figshare"* del paper **no tiene enlace
-publicado**: la descarga real es por Google Drive (§6).
+No hay contradicción que resolver. Las dos fuentes que hablan de los datos coinciden desde
+2023, y este repositorio descartó la buena.
 
-**Para el proyecto:**
-- Citar **CC-BY 4.0 (Ben-Hamadou et al., 2022)** y atribuir en cualquier derivado.
-- Dejar constancia de la inconsistencia del `license.txt` del OSF (BY-NC-ND).
-- Si se publica formalmente, confirmar por email a los autores (blinda el matiz).
+**Qué se puede hacer:**
+- **Usarlo en investigación no comercial**, citando a los autores. No hay que firmar nada: la
+  licencia se acepta al usarlo.
+- **No se comparte nada derivado:** ni mallas convertidas, ni campos gaussianos, ni datasets
+  procesados.
+- **Los pesos entrenados con él no se publican** sin permiso escrito de los autores. Si un
+  modelo es «material adaptado» no está resuelto. [Creative
+  Commons](https://creativecommons.org/using-cc-licensed-works-for-ai-training-2/) dice que en
+  muchos casos no lo es, pero su lectura prudente es no entrenar con material ND, y que un
+  modelo entrenado con datos NC se distribuya solo para fines no comerciales.
+- **Uso comercial, incluido evaluar un modelo comercial:** licencia aparte de los autores.
+
+**Decisión del responsable del proyecto (2026-12-27): no se empieza trabajo nuevo con
+Teeth3DS+.** Lo ya hecho (C2, C3 y sus cifras) sigue valiendo como investigación y lo sigue
+citando. Para lo que haya que publicar o llevar a un producto, el sustituto es Poseidon3D
+(§7), que es CC BY 4.0.
+
+**Las imágenes de los cuadernos.** Los cuadernos `01`, `03`, `04`, `06` y el ejercicio de
+segmentación llevan figuras de mallas de este dataset. Son figuras de investigación, con cita
+y sin uso comercial. No sustituyen a los datos ni permiten reconstruirlos.
 
 ## 5. Por qué encaja con nuestra arquitectura (si la licencia lo permite)
 
@@ -196,6 +215,11 @@ Pasos:
 
 ## 7. Alternativas si la licencia bloquea
 
+- **Poseidon3D** ([Zenodo](https://zenodo.org/records/15608906), Kubík y Španěl, 2024):
+  **CC BY 4.0**. 200 arcadas de casos reales de ortodoncia, con cada diente etiquetado por un
+  clínico y elegidas por no ser dentaduras completas: piezas ausentes, apiñamiento, terceros
+  molares. Permite entrenar, publicar pesos y uso comercial citando a los autores. Es más
+  pequeño (200 arcadas frente a 1.800).
 - **MMDental** (PhysioNet): CBCT + informes; requiere credencial + DUA.
 - **CTooth** (GitHub): CBCT anotado; acceso por petición.
 - (CBCT es volumétrico → también VTK-nativo, pero cambia la modalidad de partida.)
