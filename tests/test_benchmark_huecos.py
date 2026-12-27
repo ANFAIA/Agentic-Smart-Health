@@ -7,6 +7,7 @@ import itertools
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 from core_schemas import EstadoPieza
 
@@ -48,6 +49,28 @@ def test_la_lista_equivocada_confunde_el_hueco_con_el_de_detras() -> None:
         11, 12, 13, 14, 16, 21, 22}
     lista = bh.lista_de({11, 12}, "upper")
     assert lista.estado(12) is EstadoPieza.PRESENTE and lista.estado(28) is EstadoPieza.AUSENTE
+    sin_8 = bh.lista_de({11, 12}, "upper", con_8=False)
+    assert sin_8.estado(27) is EstadoPieza.AUSENTE
+    assert sin_8.estado(28) is EstadoPieza.NO_EXAMINADA
+
+
+def test_los_errores_de_lista_se_prueban_donde_corren_a_otros() -> None:
+    errores = bh.errores_de_lista("1_lower", {31, 32, 34, 36, 41, 42})
+    assert ("outdated", 33) in errores                      # el primero que falta, no el 35
+    [errata] = [c for e, c in errores if e == "typo" and c // 10 == 3]
+    assert errata in {31, 32, 34}                           # el 36 no tiene a nadie detrás
+    assert [c for _, c in errores if c // 10 == 4] == [41]  # sin hueco, solo la errata
+    assert errores == bh.errores_de_lista("1_lower", {31, 32, 34, 36, 41, 42})
+
+
+def test_un_diente_lleva_su_numero_si_lo_lleva_la_mitad_de_su_area() -> None:
+    experto = np.array([36] * 4 + [37] * 4 + [0] * 8)
+    area = np.array([1.0, 1.0, 1.0, 3.0] + [1.0] * 12)
+    pred = np.array([35, 35, 35, 36, 37, 37, 0, 35] + [37] * 8)
+    # El 36 por área (3 de 6); el 37 justo la mitad, aunque su etiqueta se desborde en la encía.
+    assert bh.bien_numeradas(pred, experto, area) == {36, 37}
+    pred[4] = 36
+    assert bh.bien_numeradas(pred, experto, area) == {36}
 
 
 @pytest.mark.parametrize("d", [[1, 1, 1, 1, 1], [2, 1, -1, 1, 0], [-1], [0, 0], [2, 2, -1, -1]])
@@ -61,13 +84,13 @@ def test_la_prueba_de_signos_es_exacta(d: list[int]) -> None:
 def _cuadrante(tipo: str, antes: int, despues: int, aviso: bool, inventa: bool = False) -> dict:
     dientes = [11, 12, 13]
     return {"kind": tipo, "teeth": dientes, "alert": aviso, "alert_wrong_list": True,
-            "correct": {"libre": dientes[:antes], "prohibir": dientes[:despues]},
-            "invented": {"libre": [14] if inventa else [], "prohibir": []}}
+            "correct": {"libre": dientes[:antes], bh.METODO: dientes[:despues]},
+            "invented": {"libre": [14] if inventa else [], bh.METODO: []}}
 
 
 def test_un_diente_inventado_que_la_lista_quita_no_cuenta_como_mejora() -> None:
     filas = [{"quadrants": [_cuadrante("gap", 3, 3, True, inventa=True)]} for _ in range(20)]
-    k = bh.criterios(filas, "prohibir")
+    k = bh.criterios(filas, bh.METODO)
     assert k["C1_gap_quadrants"]["before"] == k["C1_gap_quadrants"]["after"] == 20
     assert not k["C1_gap_quadrants"]["pass"] and not k["list_applied"]
     assert k["C4_alert_when_right"]["right"] == 0   # inventaba: no es un aviso de más
@@ -77,24 +100,24 @@ def test_la_unidad_de_c1_es_la_arcada() -> None:
     """Dos cuadrantes que mejoran juntos en la misma boca son una sola prueba a favor."""
     juntos = [{"quadrants": [_cuadrante("gap", 2, 3, True)] * 2} for _ in range(4)]
     sueltos = [{"quadrants": [_cuadrante("gap", 2, 3, True)]} for _ in range(8)]
-    assert bh.criterios(juntos, "prohibir")["C1_gap_quadrants"]["p"] == 1 / 2 ** 4
-    assert bh.criterios(sueltos, "prohibir")["C1_gap_quadrants"]["p"] == 1 / 2 ** 8
+    assert bh.criterios(juntos, bh.METODO)["C1_gap_quadrants"]["p"] == 1 / 2 ** 4
+    assert bh.criterios(sueltos, bh.METODO)["C1_gap_quadrants"]["p"] == 1 / 2 ** 8
 
 
 def test_la_lista_no_se_aplica_si_estropea_mas_del_dos_por_ciento() -> None:
     mejoran = [{"quadrants": [_cuadrante("gap", 2, 3, True)]} for _ in range(10)]
     quietos = [{"quadrants": [_cuadrante("complete", 3, 3, False)]} for _ in range(98)]
     roto = [{"quadrants": [_cuadrante("complete", 3, 2, False)]}]
-    assert bh.criterios(mejoran + quietos + roto * 2, "prohibir")["list_applied"]
-    assert not bh.criterios(mejoran + quietos + roto * 3, "prohibir")["list_applied"]
+    assert bh.criterios(mejoran + quietos + roto * 2, bh.METODO)["list_applied"]
+    assert not bh.criterios(mejoran + quietos + roto * 3, bh.METODO)["list_applied"]
 
 
 def test_el_aviso_se_queda_solo_si_salta_cuando_debe_y_calla_cuando_debe() -> None:
     mal = [{"quadrants": [_cuadrante("gap", 2, 3, i < 17)]} for i in range(20)]
     bien = [{"quadrants": [_cuadrante("complete", 3, 3, i < 1)]} for i in range(10)]
-    assert bh.criterios(mal + bien, "prohibir")["alert_kept"]
+    assert bh.criterios(mal + bien, bh.METODO)["alert_kept"]
     callado = [{"quadrants": [_cuadrante("gap", 2, 3, i < 16)]} for i in range(20)]
-    assert not bh.criterios(callado + bien, "prohibir")["alert_kept"]
+    assert not bh.criterios(callado + bien, bh.METODO)["alert_kept"]
 
 
 def test_los_criterios_estan_fijados_como_se_preregistraron() -> None:

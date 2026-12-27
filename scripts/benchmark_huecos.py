@@ -18,11 +18,14 @@ partidas en dos ANTES de ejecutar ningún modelo sobre ellas:
 
 **Se mide lo que se ejecuta.** La inferencia es `segmentar_fdi.segmenta_con_referencias`, con la
 configuración por defecto: marco por el borde abierto, 18 referencias, voto entre 3, filtro de
-terceros molares y las cinco limpiezas de `caso_completo.py`. La lista es la del experto, o
-sea, perfecta y completa, terceros molares incluidos. Una lista real puede tener errores.
+terceros molares y las cinco limpiezas de `caso_completo.py`. Con la lista numera
+`analysis_agents.colocacion.coloca`, sin volver a ejecutar el modelo. La lista es la del
+experto, o sea, perfecta y completa, terceros molares incluidos. Una lista real puede tener
+errores.
 
-⚠️ **Un diente inventado no cuenta en C1.** Lleva un número ausente y la lista lo prohíbe: esa
-mejora sale por definición. Lo que se mide es si cada diente PRESENTE lleva su número.
+⚠️ **Un diente inventado no cuenta en C1.** Lleva un número ausente y la lista lo quita: esa
+mejora sale por definición. Lo que se mide es si cada diente PRESENTE lleva su número, o sea, si
+al menos la mitad de su área lo lleva.
 """
 
 from __future__ import annotations
@@ -44,19 +47,22 @@ RAIZ = Path(__file__).resolve().parent.parent
 for _src in sorted(RAIZ.glob("packages/*/src")):
     sys.path.insert(0, str(_src))
 
+from analysis_agents.colocacion import Colocacion, coloca  # noqa: E402
 from analysis_agents.denticion import (  # noqa: E402
     CUADRANTES,
     MEDIO_DIENTE,
     area_normal,
+    avisos,
     codigos_de_arcada,
     codigos_prohibidos,
     compara,
+    registro,
 )
 from analysis_agents.identidad import (  # noqa: E402
     areas_de_instancia,
     quita_terceros_molares_pequenos,
 )
-from analysis_agents.margen_metricas import identidad_de_piezas  # noqa: E402
+from analysis_agents.margen_metricas import area_por_vertice  # noqa: E402
 from analysis_agents.pose_votada import vota  # noqa: E402
 from core_schemas import Denticion  # noqa: E402
 
@@ -78,9 +84,12 @@ ABIERTAS = fp.NPZ / "abiertas"
 SALIDA = RAIZ / "data/processed/benchmark-huecos"
 N_REFERENCIAS = 18
 PARTES = ("diseno", "medida")
-# Lo que se compara. `libre` es el pipeline de siempre y `prohibir` es solo quitarle al modelo
-# los números que faltan. El método que se elija en `diseno` se añade aquí.
-VARIANTES = ("libre", "prohibir")
+# Lo que sale del modelo: el pipeline de siempre, y solo quitarle los números que faltan.
+PREDICHAS = ("libre", "prohibir")
+# El método que se juzga, elegido en `diseno`: colocar los dientes de la lista. Los demás solo se
+# informan. `lista_sin_8` es el mismo sin decirle qué pasa con los terceros molares.
+METODO = "lista"
+VARIANTES = (*PREDICHAS, METODO, "lista_sin_8")
 
 # ── Reparto, fijado el 2026-12-27 antes de ejecutar ningún modelo sobre Poseidon3D ──────
 FRACCION_DISENO = 1 / 3
@@ -91,7 +100,9 @@ HUELLAS = {
 
 # ── Criterios de aceptación, fijados en el mismo commit que el reparto ──────────────────
 #
-# Se leen en `medida`. «Bien» es que cada diente PRESENTE del cuadrante lleve su número.
+# Se leen en `medida`, para `METODO`. «Bien» es que cada diente PRESENTE del cuadrante lleve su
+# número. Los cambios de §5.4 de la nota (lado, definición de «bien», método y qué avisa) se
+# hicieron en `diseno`, antes de tocar `medida`.
 #   C1  los cuadrantes con hueco que están bien son más con la lista que sin ella. Prueba de
 #       signos exacta, de una cola, con la ARCADA como unidad: los dos cuadrantes de una boca
 #       no son independientes.
@@ -166,10 +177,30 @@ def arcadas_de(parte: str) -> list[str]:
     return partes[parte]
 
 
-def lista_de(presentes: set[int], arcada: str) -> Denticion:
+def lista_de(presentes: set[int], arcada: str, con_8: bool = True) -> Denticion:
     """La lista completa del experto: lo que no está presente, está ausente."""
     return Denticion(origen="persona", revisada=True, piezas={
-        str(c): "presente" if c in presentes else "ausente" for c in codigos_de_arcada(arcada)})
+        str(c): "presente" if c in presentes else "ausente" for c in codigos_de_arcada(arcada)
+        if con_8 or c % 10 < 8})
+
+
+def errores_de_lista(caso: str, presentes: set[int]) -> list[tuple[str, int]]:
+    """`(error, pieza)`: qué fallos de una lista real se prueban, de uno en uno.
+
+    - `outdated`: da por presente la primera que falta en un hueco. Se extrajo después.
+    - `typo`: da por ausente una que está, con otras detrás. Cuál, lo dice un sha256.
+    """
+    fuera = []
+    for q, posiciones in cuadrantes_de(sorted(presentes), caso.split("_")[1]).items():
+        delante = [p for p in range(1, 8) if any(x > p for x in posiciones)]
+        faltan = [10 * q + p for p in delante if p not in posiciones]
+        estan = [10 * q + p for p in delante if p in posiciones]
+        if faltan:
+            fuera.append(("outdated", faltan[0]))
+        if estan:
+            fuera.append(("typo", min(estan, key=lambda c: hashlib.sha256(
+                f"errata:{caso}:{c}".encode()).hexdigest())))
+    return fuera
 
 
 def lista_equivocada(presentes: set[int], arcada: str) -> set[int]:
@@ -251,7 +282,7 @@ def predice(args: argparse.Namespace) -> int:
             trozo=meta["num_points"],
             listas=(codigos_prohibidos(lista_de(presentes, arcada), arcada),))
         salida: dict[str, Any] = {"razon": np.float32(razon), "volteado": volteado}
-        for variante, x in zip(VARIANTES, votadas, strict=True):
+        for variante, x in zip(PREDICHAS, votadas, strict=True):
             etiquetas, voto = vota(x.segmentaciones, x.confianzas)
             salida[variante] = etiquetas.astype(np.int16)
             salida[f"voto_{variante}"] = json.dumps(voto)
@@ -274,15 +305,19 @@ def predice(args: argparse.Namespace) -> int:
 
 # ── Evaluación (CPU) ────────────────────────────────────────────────────────────
 
-def bien_numeradas(pred: np.ndarray, experto: np.ndarray) -> set[int]:
-    """Las piezas del experto que llevan su número: la etiqueta de ese código cae sobre ellas."""
-    etiquetas = identidad_de_piezas(pred, experto)["per_label"]
-    return {int(c) for c, e in etiquetas.items() if e["status"] == "correct"}
+def bien_numeradas(pred: np.ndarray, experto: np.ndarray, area: np.ndarray) -> set[int]:
+    """Las piezas del experto con al menos la mitad de su área etiquetada con su número.
 
-
-def _avisan(areas: dict[int, float], lista: Denticion, arcada: str) -> set[int]:
-    """Los cuadrantes en los que salta el aviso."""
-    return {x.fdi // 10 for x in compara(areas, lista, arcada)}
+    Se mira desde el diente y no desde la etiqueta. `identidad_de_piezas` llama fantasma a una
+    etiqueta con más de la mitad fuera de los dientes, y en estos escaneos la del último molar
+    se desborda sobre el reborde: es un problema de margen, no de número.
+    """
+    bien = set()
+    for c in np.unique(experto[experto > 0]):
+        suyo = experto == c
+        if area[suyo & (pred == c)].sum() >= 0.5 * area[suyo].sum():
+            bien.add(int(c))
+    return bien
 
 
 def evalua_arcada(trabajo: tuple[str, Path]) -> dict[str, Any]:
@@ -292,26 +327,45 @@ def evalua_arcada(trabajo: tuple[str, Path]) -> dict[str, Any]:
     m = fp.carga(ABIERTAS / f"{caso}.npz")
     pos, tri = m["pos"].astype(np.float64), m["tri"].astype(np.int64)
     experto = m["labels"].astype(np.int64)
+    area = area_por_vertice(pos, tri)
     presentes = {int(c) for c in np.unique(experto) if c > 0}
-    limpias, areas = {}, {}
+    limpias: dict[str, np.ndarray] = {}
     with np.load(carpeta / f"{caso}.npz") as z:
-        for v in VARIANTES:
+        for v in PREDICHAS:
             e, _ = quita_terceros_molares_pequenos(pos, tri, z[v].astype(np.int64))
             limpias[v] = bm.limpieza_actual(pos, e)
-            areas[v] = areas_de_instancia(pos, tri, limpias[v])
         volteado = bool(z["volteado"])
-    bien = {v: bien_numeradas(limpias[v], experto) for v in VARIANTES}
-    avisan = _avisan(areas["libre"], lista_de(presentes, arcada), arcada)
-    con_error = _avisan(areas["libre"], lista_de(lista_equivocada(presentes, arcada), arcada),
-                        arcada)
-    area = areas_de_instancia(pos, tri, np.ones(len(pos), dtype=np.int64))[1]
-    fila: dict[str, Any] = {"case": caso, "jaw": arcada, "flipped": volteado, "quadrants": [],
-                            "false_gum_mm2": {}, "false_tooth_mm2": {}, "scan_mm2": area}
-    for v in VARIANTES:
-        falsa = np.where((experto > 0) & (limpias[v] == 0), 1, 0)
-        diente = np.where((experto == 0) & (limpias[v] > 0), 1, 0)
-        fila["false_gum_mm2"][v] = areas_de_instancia(pos, tri, falsa).get(1, 0.0)
-        fila["false_tooth_mm2"][v] = areas_de_instancia(pos, tri, diente).get(1, 0.0)
+    ve = areas_de_instancia(pos, tri, limpias["libre"])
+
+    def con_lista(piezas: set[int], con_8: bool = True) -> tuple[np.ndarray, Colocacion, set[int]]:
+        """Las etiquetas que siguen esa lista, qué se hizo y en qué cuadrantes avisa."""
+        lista = lista_de(piezas, arcada, con_8)
+        c = coloca(pos, tri, limpias["libre"], lista, arcada)
+        bloque = registro(lista, arcada, ve, compara(ve, lista, arcada), aplicada=True,
+                          colocacion=c.como_dict(limpias["libre"]))
+        return bm.limpieza_actual(pos, c.etiquetas), c, set(avisos(bloque))
+
+    limpias[METODO], colocada, avisan = con_lista(presentes)
+    limpias["lista_sin_8"] = con_lista(presentes, con_8=False)[0]
+    con_error = con_lista(lista_equivocada(presentes, arcada))[2]
+    areas = {v: areas_de_instancia(pos, tri, limpias[v]) for v in VARIANTES}
+    bien = {v: bien_numeradas(limpias[v], experto, area) for v in VARIANTES}
+    errores: dict[int, dict[str, Any]] = defaultdict(dict)
+    for error, pieza in errores_de_lista(caso, presentes):
+        etiquetas, _, avisa = con_lista(presentes ^ {pieza})
+        q = pieza // 10
+        otros = {c for c in presentes if c // 10 == q and c != pieza}
+        errores[q][error] = {
+            "tooth": pieza, "right_without_list": otros <= bien["libre"],
+            "right": otros <= bien_numeradas(etiquetas, experto, area), "alert": q in avisa}
+    diente, encia = experto > 0, experto == 0
+    fila: dict[str, Any] = {
+        "case": caso, "jaw": arcada, "flipped": volteado, "quadrants": [],
+        "placement": colocada.como_dict(limpias["libre"]),
+        "tooth_as_gum": {v: float(area[diente & (limpias[v] == 0)].sum() / area[diente].sum())
+                         for v in VARIANTES},
+        "gum_as_tooth": {v: float(area[encia & (limpias[v] > 0)].sum() / area[encia].sum())
+                         for v in VARIANTES}}
     for q, posiciones in cuadrantes_de(sorted(presentes), arcada).items():
         suyos = sorted(10 * q + p for p in posiciones)
         inventados = {v: [c for c in range(10 * q + 1, 10 * q + 8) if c not in presentes
@@ -320,7 +374,8 @@ def evalua_arcada(trabajo: tuple[str, Path]) -> dict[str, Any]:
         fila["quadrants"].append({
             "quadrant": q, "kind": tipo_de_cuadrante(posiciones), "teeth": suyos,
             "correct": {v: sorted(bien[v] & set(suyos)) for v in VARIANTES},
-            "invented": inventados, "alert": q in avisan, "alert_wrong_list": q in con_error})
+            "invented": inventados, "alert": q in avisan, "alert_wrong_list": q in con_error,
+            "list_errors": errores[q]})
     return fila
 
 
@@ -390,8 +445,17 @@ def resumen(filas: list[dict[str, Any]]) -> dict[str, Any]:
     huecos = [c for f in filas for c in f["quadrants"] if c["kind"] == "gap"]
     fuera["wrong_list"] = {"quadrants": len(huecos),
                            "alerted": sum(c["alert_wrong_list"] for c in huecos)}
-    fuera["area_share"] = {v: {k: float(np.mean([f[k][v] / f["scan_mm2"] for f in filas]))
-                               for k in ("false_gum_mm2", "false_tooth_mm2")} for v in VARIANTES}
+    for error in ("outdated", "typo"):
+        x = [c["list_errors"][error] for f in filas for c in f["quadrants"]
+             if error in c["list_errors"]]
+        fuera[f"{error}_list"] = {
+            "quadrants": len(x), "right_without_list": sum(e["right_without_list"] for e in x),
+            "right": sum(e["right"] for e in x), "alerted": sum(e["alert"] for e in x),
+            "broken": sum(e["right_without_list"] and not e["right"] for e in x),
+            "broken_and_silent": sum(e["right_without_list"] and not e["right"]
+                                     and not e["alert"] for e in x)}
+    fuera["area_share"] = {v: {k: float(np.mean([f[k][v] for f in filas]))
+                               for k in ("tooth_as_gum", "gum_as_tooth")} for v in VARIANTES}
     return fuera
 
 
@@ -413,7 +477,9 @@ def informe_md(r: dict[str, Any]) -> str:
     for v, k in r["criteria"].items():
         c1, c2, c3, c4 = (k[x] for x in ("C1_gap_quadrants", "C2_broken", "C3_alert_when_wrong",
                                          "C4_alert_when_right"))
-        lineas += ["", f"## `{v}` frente a `libre`", "", "| Criterio | Medido | |", "|---|---|---|",
+        lineas += ["", f"## `{v}` frente a `libre`"
+                   + (": el método que se juzga" if v == METODO else ": solo se informa"), "",
+                   "| Criterio | Medido | |", "|---|---|---|",
                    f"| C1 · con hueco, bien | {c1['before']} → {c1['after']} de "
                    f"{c1['quadrants']}; {c1['arches_up']} arcadas suben y {c1['arches_down']} "
                    f"bajan, p = {c1['p']:.4f} | {si(c1['pass'])} |",
@@ -423,11 +489,22 @@ def informe_md(r: dict[str, Any]) -> str:
                    f"{si(c3['pass'])} |",
                    f"| C4 · avisa si está bien | {c4['alerted']} de {c4['right']} | "
                    f"{si(c4['pass'])} |"]
-    w = s["wrong_list"]
-    lineas += ["", "Sin criterio: "
-               + "; ".join(f"mal y sin aviso en los de hueco, {v}, "
-                           f"{s['gap'][v]['wrong_and_silent']}" for v in VARIANTES)
-               + f"; con la lista equivocada avisa en {w['alerted']} de {w['quadrants']}.", ""]
+    w, tipos = s["wrong_list"], ("gap", "short", "complete")
+    lineas += ["", "Sin criterio:", "",
+               "- Cuadrantes que acaban mal y sin aviso: " + ", ".join(
+                   f"{v} {sum(s[t][v]['wrong_and_silent'] for t in tipos)}" for v in VARIANTES)
+               + f", de {sum(s[t]['quadrants'] for t in tipos)}.",
+               f"- Con la lista equivocada, el aviso salta en {w['alerted']} de "
+               f"{w['quadrants']}.",
+               *(f"- Lista {titulo}: los demás dientes del cuadrante, bien en "
+                 f"{x['right_without_list']} → {x['right']} de {x['quadrants']}. Estropea "
+                 f"{x['broken']}, {x['broken_and_silent']} sin avisar. Avisa en {x['alerted']}."
+                 for titulo, x in (("desfasada, da por presente el que falta", s["outdated_list"]),
+                                   ("con errata, da por ausente uno que está", s["typo_list"]))),
+               "- Diente que queda como encía: " + ", ".join(
+                   f"{v} {s['area_share'][v]['tooth_as_gum']:.1%}" for v in VARIANTES)
+               + ". Encía que queda como diente: " + ", ".join(
+                   f"{v} {s['area_share'][v]['gum_as_tooth']:.1%}" for v in VARIANTES) + ".", ""]
     return "\n".join(lineas)
 
 

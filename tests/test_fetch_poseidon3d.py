@@ -117,3 +117,38 @@ def test_carga_devuelve_solo_el_escaneo(tmp_path: Path) -> None:
     assert len(entera["tri"]) == len(tri) and len(abierta["tri"]) <= n_escaneo
     assert abierta["tri"].max() == len(abierta["pos"]) - 1
     assert len(abierta["labels"]) == len(abierta["pos"]) and 36 in abierta["labels"]
+
+
+def _arcada(arcada: str, faltan: tuple[int, ...] = ()) -> tuple[np.ndarray, np.ndarray]:
+    """Puntos de una arcada de paciente, en LPS: x a su izquierda, y hacia atrás, z hacia arriba."""
+    derecha, izquierda = fp.CUADRANTES[arcada]
+    orden = [10 * derecha + p for p in range(7, 0, -1)] + [10 * izquierda + p for p in range(1, 8)]
+    muerde = -1.0 if arcada == "upper" else 1.0
+    pos, labels = [], []
+    for t, c in zip(np.linspace(0.0, np.pi, len(orden)), orden, strict=True):
+        base = np.array([-30 * np.cos(t), -40 * np.sin(t), 0.0])
+        pos.append(base)
+        labels.append(0)
+        if c not in faltan:
+            pos += [base + [dx, 0.0, 6 * muerde] for dx in (-1.0, 1.0)]
+            labels += [c, c]
+    return np.array(pos), np.array(labels, dtype=np.int16)
+
+
+@pytest.mark.parametrize("arcada", ["upper", "lower"])
+def test_una_boca_y_su_espejo_se_distinguen_y_el_numero_cambia_de_lado(arcada: str) -> None:
+    pos, labels = _arcada(arcada, faltan=(16, 24, 36, 44))
+    assert not fp.en_espejo(pos, labels, arcada)
+    otro_lado = fp.cambia_de_lado(labels)
+    assert fp.en_espejo(pos, otro_lado, arcada)
+    assert fp.en_espejo(pos * [-1, 1, 1], labels, arcada)          # o la malla, que es lo mismo
+    np.testing.assert_array_equal(fp.cambia_de_lado(otro_lado), labels)
+    giro = np.linalg.qr(np.random.default_rng(0).normal(size=(3, 3)))[0]
+    giro *= np.linalg.det(giro)
+    assert not fp.en_espejo(pos @ giro.T + 5.0, labels, arcada)    # da igual cómo esté puesta
+
+
+def test_cambiar_de_lado_no_toca_la_encia_ni_la_posicion() -> None:
+    codigos = np.array([0, 11, 28, 36, 45], dtype=np.int16)
+    assert fp.cambia_de_lado(codigos).tolist() == [0, 21, 18, 46, 35]
+    assert fp.cambia_de_lado(codigos).dtype == np.int16

@@ -7,18 +7,19 @@ los que tienen un hueco (`docs/research/numeracion-con-huecos.md`). El acierto p
 no lo dejaba ver. Y es el error que más importa: un hallazgo del informe acaba colgado del
 diente de al lado sin que nada avise.
 
-El dentista ya sabe qué piezas faltan. Este módulo usa esa lista (`core_schemas.Denticion`)
-para dos cosas, y ⚠️ **hacen falta las dos**:
+El dentista ya sabe qué piezas faltan. Esa lista (`core_schemas.Denticion`) sirve para dos
+cosas, y ⚠️ **hacen falta las dos**:
 
-- `anula_codigos` **prohíbe** al modelo los números que faltan, igual que
-  `segmentar_fdi.restringe_a_arcada` le prohíbe los de la arcada contraria. Mejora la
-  numeración sin entrenar nada.
-- `compara` **avisa** cuando lo que el modelo ve por su cuenta no cuadra con la lista. ⚠️ Mira
-  la salida SIN la prohibición: con ella puesta el número prohibido no puede salir, la pista
-  desaparece y un cuadrante mal numerado se queda callado.
+- **Numerar.** `colocacion.coloca` pone los dientes de la lista en orden y con su anchura. Lo
+  primero que se probó fue `anula_codigos`, que solo prohíbe al modelo los números que faltan:
+  arregla el corrimiento a medias y se queda como referencia en `benchmark_huecos.py`.
+- **Avisar.** `compara` dice dónde lo que el modelo ve por su cuenta no cuadra con la lista.
+  ⚠️ Mira la salida SIN la lista: con ella puesta no se puede contradecir, y si la que está mal
+  es la lista no se enteraría nadie.
 
-No elige quién tiene razón. La lista es la fuente clínica y es la que se sigue, pero puede
-estar mal; por eso el aviso va a revisión y no a un registro que nadie lee.
+La lista es la fuente clínica y es la que se sigue, salvo donde el escaneo la contradice: si
+siguiéndola sobra un diente entero, el cuadrante se deja como lo ve el modelo. En los dos casos
+lo mira una persona: el aviso va a revisión y no a un registro que nadie lee.
 
 Todo es numpy: la inferencia la hace quien llama, con torch.
 """
@@ -149,10 +150,13 @@ def compara(areas: dict[int, float], denticion: Denticion, arcada: str) -> list[
 
 
 def registro(denticion: Denticion, arcada: str, areas: dict[int, float],
-             conflictos: list[Conflicto], *, aplicada: bool) -> dict[str, Any]:
+             conflictos: list[Conflicto], *, aplicada: bool,
+             colocacion: dict[str, Any] | None = None) -> dict[str, Any]:
     """Con qué lista se numeró y dónde no cuadró: viaja junto a las etiquetas, en capa 3.
 
-    `aplicada` dice si las etiquetas siguen la lista o si solo se comparó con ella.
+    `aplicada` dice si las etiquetas siguen la lista o si solo se comparó con ella. `colocacion`
+    es lo que hizo `colocacion.coloca`: qué cuadrantes recolocó, qué número llevaba antes cada
+    diente que ha cambiado y dónde no siguió la lista.
     """
     propios = [c for c in codigos_de_arcada(arcada)]
     leche = {de_leche_en(denticion, c): c for c in propios if de_leche_en(denticion, c)}
@@ -165,11 +169,12 @@ def registro(denticion: Denticion, arcada: str, areas: dict[int, float],
                    if str(c) in denticion.piezas},
         # Qué código permanente lleva en las etiquetas cada diente de leche de la lista.
         "primary_teeth": {str(k): v for k, v in leche.items()},
-        "masked_codes": codigos_prohibidos(denticion, arcada),
+        "absent_codes": codigos_prohibidos(denticion, arcada),
         "whole_tooth_fraction": MEDIO_DIENTE,
         # Lo que el modelo pone sin la lista. Es la mitad que permite auditar el aviso.
-        "unmasked_areas_mm2": {str(c): round(float(a), 1) for c, a in sorted(areas.items())},
+        "model_areas_mm2": {str(c): round(float(a), 1) for c, a in sorted(areas.items())},
         "conflicts": [x.como_dict() for x in conflictos],
+        "placement": colocacion,
     }
 
 
@@ -178,29 +183,52 @@ def _lista(codigos: list[int]) -> str:
     return textos[0] if len(textos) == 1 else ", ".join(textos[:-1]) + " y " + textos[-1]
 
 
-def motivos(bloque: dict[str, Any]) -> list[str]:
-    """Lo que una persona tiene que mirar, a partir del `registro`. Uno por cuadrante.
+def _de(q: int, codigos: list[int]) -> list[int]:
+    """Los de ese cuadrante. Un diente de leche cuenta en el del que le sucede: 55 en el 1."""
+    return [c for c in codigos if (c // 10 - 1) % 4 + 1 == q]
 
-    Sale del registro y no de los objetos: `caso_completo.py` lee el fichero que dejó
-    `segmentar_fdi.py` en otra ejecución y otro entorno.
-    """
-    fuera = []
-    por_cuadrante: dict[int, list[dict[str, Any]]] = {}
-    for x in bloque.get("conflicts", []):
-        q = int(x["fdi"]) // 10
-        por_cuadrante.setdefault(q - 4 if q > 4 else q, []).append(x)
-    for q, casos in sorted(por_cuadrante.items()):
-        sobran = [int(x["fdi"]) for x in casos if x["kind"] == AUSENTE_ENCONTRADA]
-        faltan = [int(x["fdi"]) for x in casos if x["kind"] == PRESENTE_NO_ENCONTRADA]
+
+def avisos(bloque: dict[str, Any]) -> dict[int, str]:
+    """`cuadrante → lo que una persona tiene que mirar en él`, a partir del `registro`."""
+    puesta = bloque.get("placement") or {}
+    casos = [(int(x["fdi"]), x["kind"]) for x in bloque.get("conflicts", [])]
+    sin_sitio = [int(c) for c in puesta.get("not_found", [])]
+    fuera = {}
+    for q in (1, 2, 3, 4):
+        sobran = _de(q, [c for c, tipo in casos if tipo == AUSENTE_ENCONTRADA])
+        faltan = _de(q, [c for c, tipo in casos if tipo == PRESENTE_NO_ENCONTRADA])
+        contradicha, a_medias = (q in puesta.get(k, []) for k in ("contradicted", "not_countable"))
+        if not (sobran or faltan or contradicha or a_medias or _de(q, sin_sitio)):
+            continue
         partes = []
         if sobran:
             partes.append(f"da por ausente {_lista(sobran)} y el modelo pone ahí un diente")
         if faltan:
             partes.append(f"da por presente {_lista(faltan)} y el modelo no lo encuentra")
-        fuera.append(
-            f"numeración del escáner, cuadrante {q}: la lista de piezas {'; '.join(partes)}. "
-            f"O la lista está mal o los números están corridos: comprobar qué diente lleva "
-            f"cada número del {q}1 al {q}8")
+        if contradicha:
+            hecho = "Siguiéndola sobra un diente entero, así que se ha dejado lo que ve el modelo"
+        elif a_medias:
+            hecho = ("No dice qué pasa con todas las piezas de la 1 a la 7, o hay dientes de "
+                     "leche, así que se ha dejado lo que ve el modelo")
+        elif not bloque.get("applied"):
+            hecho = "O la lista está mal o los números están corridos"
+        elif _de(q, sin_sitio):
+            hecho = f"Se ha seguido la lista, sin encontrar sitio para {_lista(_de(q, sin_sitio))}"
+        else:
+            hecho = "Se ha seguido la lista"
+        fuera[q] = (f"numeración del escáner, cuadrante {q}: la lista de piezas "
+                    f"{'; '.join(partes) or 'no cuadra con lo que ve el modelo'}. {hecho}: "
+                    f"comprobar qué diente lleva cada número del {q}1 al {q}8")
+    return fuera
+
+
+def motivos(bloque: dict[str, Any]) -> list[str]:
+    """Lo que va a revisión: un aviso por cuadrante y lo que hay que saber de la lista.
+
+    Sale del registro y no de los objetos: `caso_completo.py` lee el fichero que dejó
+    `segmentar_fdi.py` en otra ejecución y otro entorno.
+    """
+    fuera = list(avisos(bloque).values())
     if bloque.get("primary_teeth"):
         fuera.append("numeración del escáner: dientes de leche con el código del que les sucede "
                      "(el modelo no los conoce): " + ", ".join(

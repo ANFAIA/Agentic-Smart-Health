@@ -1,8 +1,8 @@
 # Numerar los dientes de un escaneo cuando falta alguno
 
-> **Estado (2026-12-27): sin medir en datos nuevos, y por eso desactivado.** La idea funciona en
-> datos ya usados. El reparto de Poseidon3D y los criterios de §5 están fijados, y ningún modelo
-> se ha ejecutado todavía sobre él.
+> **Estado (2026-12-27): método elegido, sin medir todavía, y por eso desactivado.** El método es
+> el de §6 y se eligió en las 53 arcadas de `diseno`. Las 106 de `medida` siguen sin tocar: ningún
+> modelo se ha ejecutado sobre ellas.
 
 ## 1. El problema
 
@@ -23,19 +23,21 @@ Los huecos son frecuentes: 31 de esos 120 pacientes tienen alguno.
 ## 2. La idea
 
 El dentista ya sabe qué piezas faltan. Con esa lista (`core_schemas.Denticion`) se hacen dos
-cosas, y hacen falta las dos (`analysis_agents.denticion`):
+cosas, y hacen falta las dos:
 
-1. **Prohibir** al modelo los números que faltan, como ya se le prohíben los de la arcada
-   contraria. No se entrena nada.
-2. **Avisar** cuando lo que el modelo ve sin la lista no cuadra con ella: una pieza ausente con
-   al menos medio diente encima, o una presente sin medio diente. Se mira la salida **sin** la
-   prohibición. Con ella puesta el número prohibido no puede salir y el fallo se queda callado:
-   en la exploración, 9 cuadrantes mal numerados no daban ninguna señal.
+1. **Numerar** (`analysis_agents.colocacion`). Lo primero que se probó fue prohibir al modelo los
+   números que faltan, como ya se le prohíben los de la arcada contraria (§3). Se queda a medias
+   (§5.1). El método elegido coloca los dientes de la lista en orden y con su anchura (§6).
+   Ninguno de los dos entrena nada.
+2. **Avisar** (`analysis_agents.denticion`) cuando lo que el modelo ve sin la lista no cuadra con
+   ella: una pieza ausente con al menos medio diente encima, o una presente sin medio diente. Se
+   mira la salida **sin** la lista. Con ella puesta no se puede contradecir y el fallo se queda
+   callado: en la exploración, 9 cuadrantes mal numerados no daban ninguna señal.
 
-La lista no elige ganador. Es la fuente clínica y se sigue, pero puede estar mal, y por eso el
-aviso va a revisión humana. Un implante no se prohíbe, porque puede llevar corona. Un diente de
-leche presente en el sitio de una pieza ausente tampoco: el modelo no los conoce y le pone el
-número del que le sucede.
+La lista es la fuente clínica y se sigue, salvo donde el escaneo la contradice (§6). En los dos
+casos el aviso va a revisión humana. Un implante no se prohíbe, porque puede llevar corona. Un
+diente de leche presente en el sitio de una pieza ausente tampoco: el modelo no los conoce y le
+pone el número del que le sucede.
 
 ## 3. Exploración, en datos ya gastados
 
@@ -155,9 +157,70 @@ número; un diente inventado no cuenta, porque la lista lo quita por definición
   ningún aviso; y si el aviso salta cuando la lista se equivoca y confunde la pieza que falta con
   la primera de detrás.
 
-## 6. Límites
+### 5.4 Lo que se cambió en `diseno`, antes de tocar `medida`
 
-- La exploración usa la lista del experto. Una lista real, sacada de un informe o de un
-  odontograma, puede tener errores; por eso `segmentar_fdi.py` avisa si nadie la ha revisado.
+El reparto y los límites de §5.3 son los mismos. Cambió esto:
+
+- **La derecha y la izquierda venían cambiadas.** Con los números que trae Poseidon3D, 158 de las
+  159 arcadas abiertas son la imagen en el espejo de una boca
+  ([la ficha](dataset-poseidon3d.md) lo explica). Se vio en las primeras arcadas: el modelo
+  acertaba la posición y fallaba el lado. `fetch_poseidon3d.py` cambia de lado el número.
+- **Qué es que un diente lleve su número:** que lo lleve al menos la mitad de su área. La función
+  que se usaba mira la etiqueta y no el diente, y da por inventada la que se desborda sobre la
+  encía. Eso es un problema de margen. Se decidió mirando solo la salida sin lista.
+- **El método** es el de §6, y no el de nombrar en orden que se apunta en §5.1.
+- **El aviso** salta también donde no se siguió la lista y donde un diente de la lista se queda sin
+  sitio: es todo lo que le llega a una persona sobre un cuadrante.
+- **Se informa de más cosas, sin criterio:** el método sin decirle nada de los terceros molares, y
+  con dos errores de una lista real, de uno en uno. Lista *desfasada*: da por presente el diente
+  del hueco, porque se extrajo después. Lista *con errata*: da por ausente uno que está.
+
+## 6. El método: colocar los dientes de la lista
+
+No se adivina el número de cada diente. Se cogen los dientes que dice la lista y se colocan a lo
+largo del arco, en orden y con la anchura que da a cada pieza la tabla anatómica, a la talla del
+paciente. No se vuelve a ejecutar el modelo.
+
+1. Un cuadrante que ya cuadra con la lista no se toca, y sirve de referencia para el otro.
+2. Si el modelo pinta sobre el reborde un número que falta, se borra. El reborde se distingue por
+   la altura: un diente llega al plano de mordida y un hueco no. En `diseno`, el 99 % de los
+   tramos de diente están por encima de −3,8 mm y el 99 % de los de reborde, por debajo de −4,6.
+3. Si con eso no basta, se busca el reparto que menos cuesta. Cuesta que un diente no mida lo que
+   le toca, que caiga donde nada llega a la mordida, que junte trozos de varias etiquetas del
+   modelo, que el número del modelo se corra (una vez, donde empieza) y que un diente de la lista
+   no aparezca.
+4. Si al seguir la lista se queda sin nombre algo del tamaño de un premolar que llega a la mordida,
+   sobra un diente: **el escaneo contradice a la lista**. Ese cuadrante se deja como lo ve el
+   modelo y decide una persona.
+
+No se recoloca donde la lista no dice qué pasa con alguna pieza de la 1 a la 7, ni donde hay
+dientes de leche. También se declara.
+
+Cuadrantes de `diseno` con cada diente presente con su número. Sirvió para elegir, así que **no
+cuenta como prueba**:
+
+| Método | Con hueco (32) | Cortos (18) | Completos (56) | Estropea |
+|---|---:|---:|---:|---:|
+| Sin lista | 11 | 8 | 48 | |
+| Prohibir | 16 | 11 | 49 | 2 |
+| En orden si salen las cuentas, y si no, prohibir | 18 | 11 | 49 | 2 |
+| **Colocar** | **30** | **13** | **52** | **0** |
+| Colocar, sin saber de los terceros molares | 27 | 11 | 50 | 0 |
+
+- **Una lista con errores.** Se probó una errata en 268 dientes, de uno en uno. Sin la lista, en 189
+  de esos cuadrantes están bien los demás dientes. Con la lista errada y sin el paso 4 bajaban a 85,
+  porque se corrían todos los de detrás; con él se quedan en 188. Con la lista desfasada, 39 huecos,
+  suben de 12 a 18.
+- **No hace falta afinar los pesos.** Con cualquiera a la mitad o al doble quedan bien entre 90 y
+  95 cuadrantes de 106 y se estropean dos como mucho.
+- **Lo que sigue mal** en `diseno`: dientes apiñados que el modelo junta, un cuadrante que cuadra
+  con la lista por casualidad, y una arcada con seis dientes de los que el modelo no ve casi nada.
+
+## 7. Límites
+
+- La medida usa la lista del experto. Una lista real, sacada de un informe o de un odontograma,
+  puede tener errores; por eso `segmentar_fdi.py` avisa si nadie la ha revisado.
+- Si la lista confunde qué pieza falta y las cuentas salen, el número saldrá mal. Lo único que
+  queda es el aviso.
 - No arregla los dientes de leche ni los fallos que no vienen de un hueco.
 - No es validación clínica.

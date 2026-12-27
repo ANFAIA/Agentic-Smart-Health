@@ -10,6 +10,7 @@ from analysis_agents.denticion import (
     PRESENTE_NO_ENCONTRADA,
     anula_codigos,
     area_normal,
+    avisos,
     codigos_de_arcada,
     codigos_prohibidos,
     compara,
@@ -124,9 +125,46 @@ def test_el_registro_va_en_ingles_y_guarda_lo_que_permite_auditar():
     areas = _areas("upper")
     r = registro(d, "upper", areas, compara(areas, d, "upper"), aplicada=False)
     assert r["states"]["14"] == "absent" and r["states"]["15"] == "present"
-    assert r["masked_codes"] == [18, 14, 28]
+    assert r["absent_codes"] == [18, 14, 28]
     assert r["conflicts"][0]["kind"] == "absent_but_found"
-    assert r["unmasked_areas_mm2"]["14"] == area_normal(14)
+    assert r["model_areas_mm2"]["14"] == area_normal(14) and r["placement"] is None
+
+
+def _puesta(**campos: list[int]) -> dict:
+    return {"quadrants": [], "renumbered_from": {}, "not_found": [], "contradicted": [],
+            "not_countable": [], "tooth_scale": 1.0} | campos
+
+
+def test_el_aviso_dice_si_se_siguio_la_lista_y_donde_no():
+    d = _completa("lower", ausentes=(35, 45))
+    areas = _areas("lower", sin=(37, 47))              # corridos los dos lados
+    conflictos = compara(areas, d, "lower")
+
+    def dice(aplicada: bool, **campos: list[int]) -> dict[int, str]:
+        return avisos(registro(d, "lower", areas, conflictos, aplicada=aplicada,
+                               colocacion=_puesta(**campos)))
+
+    seguida = dice(True, quadrants=[3, 4], not_found=[47])
+    assert "Se ha seguido la lista:" in seguida[3] and "sitio para 47" in seguida[4]
+    contradicha = dice(True, quadrants=[3], contradicted=[4])
+    assert "sobra un diente entero" in contradicha[4] and "seguido" not in contradicha[4]
+    assert "la lista está mal o los números" in dice(False, quadrants=[3, 4])[3]
+
+
+def test_un_cuadrante_donde_no_se_siguio_la_lista_avisa_aunque_no_haya_conflicto():
+    """Un 38 de más no es un conflicto, pero si por él no se siguió la lista hay que decirlo."""
+    d = _completa("lower")
+    [aviso] = motivos(registro(d, "lower", _areas("lower", d38=150.0), [], aplicada=True,
+                               colocacion=_puesta(contradicted=[3])))
+    assert "cuadrante 3" in aviso and "no cuadra" in aviso
+
+
+def test_un_diente_de_leche_avisa_en_el_cuadrante_del_que_le_sucede():
+    d = _lista(d15="ausente", d55="presente")
+    areas: dict[int, float] = {}
+    r = registro(d, "upper", areas, compara(areas, d, "upper"), aplicada=True,
+                 colocacion=_puesta(not_countable=[1]))
+    assert list(avisos(r)) == [1] and "55" in avisos(r)[1]
 
 
 def test_cuadra_por_igual_en_los_cuatro_cuadrantes():

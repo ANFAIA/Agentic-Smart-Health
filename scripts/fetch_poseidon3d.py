@@ -19,6 +19,12 @@ abierto por la encía, y de ese borde saca el pipeline hacia dónde muerden los 
 marca qué caras son zócalo (`zocalo`), solo por geometría y sin mirar las etiquetas, y `carga`
 devuelve el escaneo sin él.
 
+⚠️ **Las etiquetas vienen en espejo.** Con el número que traen, casi todas las arcadas son la
+imagen en el espejo de una boca: la derecha y la izquierda están cambiadas. No se puede saber si
+lo que está al revés es la malla o el número, y para usarlas da igual, porque una boca y su
+espejo son igual de posibles. Lo que no vale es mezclarlas. Aquí se deja la malla y se cambia de
+lado el número (`en_espejo`), y el índice dice en qué arcadas se hizo.
+
 - Por defecto convierte `train` y `validation`, 160 arcadas.
 - `--evaluacion-final` convierte las 40 de los dos `test` de los autores. ⚠️ **Están
   cerradas:** se guardan para medir una sola vez un modelo entrenado con este conjunto.
@@ -62,8 +68,10 @@ CERRADAS = ("test-simple", "test-complex")
 ENCIA = 17
 # Cuadrantes en el orden en que el conjunto numera las posiciones, de la 1 a la 16: del último
 # molar derecho al último izquierdo. Comprobado cara a cara contra los casos que traen además
-# el código FDI: ninguna discrepancia.
+# el código FDI: ninguna discrepancia. ⚠️ Eso dice qué número le ponen, no que el lado sea el
+# bueno: ver `en_espejo`.
 CUADRANTES = {"upper": (1, 2), "lower": (4, 3)}
+LADO_CONTRARIO = {1: 2, 2: 1, 3: 4, 4: 3}
 ARCADA = {"maxilla": "upper", "mandible": "lower"}
 
 # El zócalo. La base es plana y mira al lado contrario de los dientes; la falda es vertical y
@@ -161,6 +169,37 @@ def fdi_por_vertice(n: int, tri: np.ndarray, cara: np.ndarray) -> np.ndarray:
     for k in range(3):
         np.add.at(cuenta, (tri[:, k], columna), 1)
     return codigos[np.argmax(cuenta, axis=1)].astype(np.int16)
+
+
+def giro(pos: np.ndarray, labels: np.ndarray, arcada: str) -> float:
+    """El área con signo que encierra la arcada, en mm², vista desde los dientes.
+
+    Se recorre de la derecha a la izquierda del paciente según los números y se cierra por
+    detrás. El signo distingue una boca de su espejo sin ejes ni saber cómo está puesta la
+    malla: en un paciente es negativo en la arcada superior y positivo en la inferior. Es un
+    área y no una suma de ángulos porque los dientes apiñados van en zigzag. `pos` viene sin
+    zócalo: hacia dónde muerden los dientes se saca de dónde queda la encía.
+    """
+    derecha, izquierda = CUADRANTES[arcada]
+    orden = [10 * derecha + p for p in range(8, 0, -1)] + [10 * izquierda + p for p in range(1, 9)]
+    presentes = set(np.unique(labels).tolist())
+    centros = np.array([pos[labels == c].mean(axis=0) for c in orden if c in presentes])
+    oclusal = pos[labels > 0].mean(axis=0) - pos[labels == 0].mean(axis=0)
+    oclusal /= np.linalg.norm(oclusal)
+    radios = centros[1:] - centros[0]
+    return float(np.cross(radios[:-1], radios[1:]).sum(axis=0) @ oclusal / 2)
+
+
+def en_espejo(pos: np.ndarray, labels: np.ndarray, arcada: str) -> bool:
+    """Si, con sus números, la arcada es la imagen en el espejo de una boca."""
+    return (giro(pos, labels, arcada) > 0) != (arcada == "lower")
+
+
+def cambia_de_lado(codigos: np.ndarray) -> np.ndarray:
+    """El mismo diente en el otro lado: 11 por 21, 36 por 46. La encía sigue siendo 0."""
+    cuadrante, pieza = np.divmod(codigos, 10)
+    tabla = np.array([0, *(LADO_CONTRARIO[q] for q in range(1, 5))], dtype=codigos.dtype)
+    return np.where(codigos > 0, 10 * tabla[cuadrante] + pieza, 0).astype(codigos.dtype)
 
 
 def _componentes(n_vertices: int, tri: np.ndarray, caras: np.ndarray) -> np.ndarray:
@@ -269,12 +308,17 @@ def convierte(zip_: Path, caso: str, conjunto: str, destino: Path) -> dict[str, 
         cara = fdi_por_cara(regiones, mapa, arcada)
     except ValueError as exc:
         return {**fila, "excluded": str(exc)}
-    fila["codes"] = sorted({int(c) for c in np.unique(cara)} - {0})
     fuera = zocalo(pos, tri)
     fila["base_faces"] = int(fuera.sum())
+    labels = fdi_por_vertice(len(pos), tri, cara)
+    escaneo = np.unique(tri[~fuera])
+    fila["mirrored"] = en_espejo(pos[escaneo], labels[escaneo], arcada)
+    if fila["mirrored"]:
+        cara, labels = cambia_de_lado(cara), cambia_de_lado(labels)
+    fila["codes"] = sorted({int(c) for c in np.unique(cara)} - {0})
     destino.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(destino / f"{caso}_{arcada}.npz", pos=pos.astype(np.float32), tri=tri,
-                        cara=cara, labels=fdi_por_vertice(len(pos), tri, cara), zocalo=fuera)
+                        cara=cara, labels=labels, zocalo=fuera)
     return fila
 
 

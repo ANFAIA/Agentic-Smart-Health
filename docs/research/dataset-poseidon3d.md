@@ -1,8 +1,8 @@
 # Dataset — Poseidon3D (arcadas con dientes que faltan, numeradas)
 
-> **Estado (2026-12-27):** descargado de Zenodo y convertido. Se han mirado las etiquetas y la
-> geometría; **ningún modelo se ha ejecutado sobre él**. Las 40 arcadas de los dos `test` de
-> los autores están cerradas. Nada de él está versionado.
+> **Estado (2026-12-27):** descargado de Zenodo y convertido, con el lado de las etiquetas
+> corregido (§4). El modelo de numeración se ha ejecutado sobre las 53 arcadas de `diseno`. Las 40
+> de los dos `test` de los autores están cerradas. Nada de él está versionado.
 
 ## 1. Identidad
 
@@ -44,6 +44,14 @@ rechaza cualquier clase.
 
 - **Numeración.** La posición 1 es el 18 (o 48) y la 16 el 28 (o 38). Coincide cara a cara con
   el código FDI en todos los casos que traen los dos.
+- ⚠️ **La derecha y la izquierda están cambiadas.** Con el número que traen, 158 de las 159
+  arcadas abiertas y numeradas son la imagen en el espejo de una boca; solo `000117` está bien. El
+  código FDI y la posición coinciden entre sí, así que comparándolos no se ve: hay que mirar hacia
+  dónde gira el arco. Se comprueba con el área con signo que encierra (`giro` en el script): la más
+  dudosa mide 60 mm² y la mediana, 1.001. No se puede saber si lo que está al revés es la malla o el
+  número. Para usarlas da igual, porque el espejo de una boca es otra boca posible, y el script
+  cambia de lado el número. **Entrenar con las etiquetas originales enseñaría a un modelo a
+  confundir los lados.**
 - **Dos arcadas no traen número de pieza** (000017 y 000023): sus dientes están separados pero
   no numerados. Quedan fuera de cualquier medida de numeración.
 - **Todas las mallas vienen cerradas con un zócalo**: el escaneo prolongado en una falda

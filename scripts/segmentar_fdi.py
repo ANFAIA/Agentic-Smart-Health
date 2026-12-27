@@ -116,9 +116,9 @@ for _paquete in ("ingestion-agents", "fusion-agents", "core-schemas", "tooth-agg
                  "analysis-agents"):
     sys.path.insert(0, str(RAIZ / f"packages/{_paquete}/src"))
 
+from analysis_agents.colocacion import coloca  # noqa: E402
 from analysis_agents.denticion import (  # noqa: E402
     anula_codigos,
-    codigos_prohibidos,
     compara,
     motivos,
     registro,
@@ -378,7 +378,9 @@ def segmenta_con_referencias(modelo, codigos, n_clases: int, V: np.ndarray, N: n
     salen de la MISMA inferencia con esos códigos anulados: el modelo se ejecuta una vez por
     referencia, así que lo único que cambia entre ellas es la lista.
 
-    La usa también `benchmark_huecos.py`, para medir lo que se ejecuta y no una copia.
+    `main` no pasa listas: la numeración con la lista de piezas la hace después, sin volver a
+    ejecutar nada, `analysis_agents.colocacion`. Las usa `benchmark_huecos.py`, que mide lo que
+    se ejecuta aquí y no una copia, para comparar con solo prohibir.
     """
     salidas = [Votadas() for _ in range(1 + len(listas))]
     for clave, marco_ref in marcos.items():
@@ -454,7 +456,7 @@ def main() -> int:
     ap.add_argument("--denticion", type=Path, default=None, metavar="LISTA",
                     help="JSON de `core_schemas.Denticion`: qué piezas tiene el paciente y "
                          "cuáles le faltan. Avisa donde el modelo no cuadra con ella y deja "
-                         "una propuesta numerada sin las que faltan (etiquetas_lista_*.npy). "
+                         "una propuesta numerada según la lista (etiquetas_lista_*.npy). "
                          "Ver docs/research/numeracion-con-huecos.md.")
     ap.add_argument("--aplica-denticion", action="store_true",
                     help="Usa la propuesta de --denticion como etiquetas. No es lo de por "
@@ -469,7 +471,6 @@ def main() -> int:
     # Antes de cargar el modelo: una lista mal escrita tiene que fallar en el acto.
     lista = (Denticion.model_validate_json(args.denticion.read_text(encoding="utf-8"))
              if args.denticion else None)
-    listas = () if lista is None else (codigos_prohibidos(lista, args.arcada),)
 
     modelo, codigos, n_clases, meta = carga_modelo(args.checkpoint, dev)
     print(f"modelo {meta['name']} · semilla {meta['seed']} · {n_clases} clases · {dev}")
@@ -496,17 +497,15 @@ def main() -> int:
               + ("  ⚠ DUDOSA" if origen[2] > RAZON_DUDOSA else ""))
         if volteado:
             print("el borde abierto contradice a la parabola: eje oclusal invertido (§6.19)")
-        votadas = segmenta_con_referencias(
+        [votadas] = segmenta_con_referencias(
             modelo, codigos, n_clases, V, N, origen[:2],
             {ruta.stem: marco_de_referencia(ruta) for ruta in referencias}, args.arcada, dev,
-            trozo=meta["num_points"], restringir=not args.sin_restringir, listas=listas)
-        propuestas = [vota(x.segmentaciones, x.confianzas) for x in votadas]
-        elegida = 1 if args.aplica_denticion else 0
-        voto, usadas = propuestas[elegida][1], votadas[elegida]
+            trozo=meta["num_points"], restringir=not args.sin_restringir)
+        cruda, voto = vota(votadas.segmentaciones, votadas.confianzas)
         mejor = voto["chosen"][0]
-        logp, instancias = usadas.logps[mejor], usadas.instancias[mejor]
-        crudas = [e.astype(np.int16) for e, _ in propuestas]
-        registro_pose.update(references=list(usadas.confianzas), vote=voto)
+        logp, instancias = votadas.logps[mejor], votadas.instancias[mejor]
+        etiquetas = cruda.astype(np.int16)
+        registro_pose.update(references=list(votadas.confianzas), vote=voto)
         print("confianza por referencia: " + ", ".join(
             f"{k} {v:.3f}" for k, v in voto["confidence"].items()))
         print(f"votan: {', '.join(voto['chosen'])}")
@@ -517,13 +516,7 @@ def main() -> int:
             modelo, codigos, n_clases, V, V, N, args.arcada, dev,
             restringir=not args.sin_restringir, trozo=meta["num_points"],
         )
-        crudas = [etiquetas_de(instancias, len(V))]
-        for prohibidos in listas:
-            logp_lista = anula_codigos(logp, codigos, prohibidos)
-            inst_lista = agrega(V, logp_lista, codigos)
-            crudas.append(etiquetas_de(inst_lista, len(V)))
-            if args.aplica_denticion:
-                logp, instancias = logp_lista, inst_lista
+        etiquetas = etiquetas_de(instancias, len(V))
     _, _, P, _ = marco_arcada(V)
     filas = sorted(
         ({"fdi": int(t.fdi), "n": t.size, "x": float(P[t.vertices].mean(0)[0]),
@@ -551,16 +544,12 @@ def main() -> int:
     # §6.23: un 18, 28, 38 o 48 más pequeño que la corona de un tercer molar real es encía
     # retromolar. Va antes de guardar, así que también lo ve `caso_completo.py --fdi`.
     caras = np.asarray(arte["faces"], dtype=np.int64)
-    quitados: list[dict[int, float]] = [{} for _ in crudas]
+    terceros_quitados: dict[int, float] = {}
     if not args.sin_filtro_terceros:
-        for i, cruda in enumerate(crudas):
-            filtradas, quitados[i] = quita_terceros_molares_pequenos(V, caras, cruda)
-            crudas[i] = filtradas.astype(np.int16)
-    usada = 1 if args.aplica_denticion else 0
-    etiquetas, terceros_quitados = crudas[usada], quitados[usada]
+        filtradas, terceros_quitados = quita_terceros_molares_pequenos(V, caras, etiquetas)
+        etiquetas = filtradas.astype(np.int16)
     for codigo, area in sorted(terceros_quitados.items()):
         print(f"tercer molar {codigo} de {area:.0f} mm² devuelto a la encia (§6.23)")
-    np.save(args.salida / f"etiquetas_{args.arcada}.npy", etiquetas)
     # La malla tal como se ingirió y las etiquetas tras la limpieza de `caso_completo.py`,
     # juntas: es lo que miden `mide_segmentacion.py` y `puntua_margen.py` sin un `.uos`.
     spec = importlib.util.spec_from_file_location("benchmark_margen",
@@ -571,15 +560,22 @@ def main() -> int:
     spec.loader.exec_module(bm)
     denticion: dict | None = None
     if lista is not None:
-        # ⚠️ Se compara con la salida SIN la lista: con los números prohibidos el modelo no
-        # puede contradecirla, y un cuadrante mal numerado se quedaría callado.
-        areas = areas_de_instancia(V, caras, bm.limpieza_actual(V, crudas[0]))
+        # ⚠️ Se compara con la salida SIN la lista: con ella puesta el modelo no puede
+        # contradecirla, y si la que está mal es la lista no se enteraría nadie.
+        libres = bm.limpieza_actual(V, etiquetas)
+        areas = areas_de_instancia(V, caras, libres)
+        colocada = coloca(V, caras, libres, lista, args.arcada)
         denticion = registro(lista, args.arcada, areas, compara(areas, lista, args.arcada),
-                             aplicada=args.aplica_denticion)
-        np.save(args.salida / f"etiquetas_lista_{args.arcada}.npy", crudas[1])
-        np.save(args.salida / f"etiquetas_libres_{args.arcada}.npy", crudas[0])
+                             aplicada=args.aplica_denticion,
+                             colocacion=colocada.como_dict(libres))
+        segun_lista = colocada.etiquetas.astype(np.int16)
+        np.save(args.salida / f"etiquetas_lista_{args.arcada}.npy", segun_lista)
+        np.save(args.salida / f"etiquetas_libres_{args.arcada}.npy", etiquetas)
+        if args.aplica_denticion:
+            etiquetas = segun_lista
         for motivo in motivos(denticion):
             print(f"⚠ {motivo}")
+    np.save(args.salida / f"etiquetas_{args.arcada}.npy", etiquetas)
     np.savez_compressed(args.salida / f"segmentacion_{args.arcada}.npz", V=V,
                         F=caras,
                         etiquetas=etiquetas.astype(np.int16),
@@ -596,6 +592,7 @@ def main() -> int:
                                    "sha256": hashlib.sha256(
                                        args.checkpoint.read_bytes()).hexdigest()},
                     "monotonia_rho": rho, "pose": registro_pose,
+                    # Las del modelo, sin la lista. Lo que ella cambia está en `dentition`.
                     "instancias": filas,
                     "third_molars_removed": {str(c): round(a, 1)
                                              for c, a in sorted(terceros_quitados.items())},

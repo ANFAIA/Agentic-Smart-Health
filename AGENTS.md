@@ -874,13 +874,16 @@ SegmentationOutput
 - ⚠️ **Where a tooth is missing, the numbering is unreliable, and an absence list is the fix
   being tested.** On 240 spent Teeth3DS+ arches the model gets 96 % of complete quadrants
   entirely right and 46 % of quadrants with a gap: it counts positions, so it shifts the
-  numbers behind the gap or invents the missing one. `analysis_agents.denticion` takes the
-  patient's tooth list (`core_schemas.Denticion`), bars the model from the absent codes, and
-  compares the list with the output **without** the bar. Both are needed: with the bar on, an
-  absent code cannot appear and a misnumbered quadrant stays silent. `segmentar_fdi.py
-  --denticion` writes the proposal and sends the disagreements to the gate; it does not change
-  the labels unless `--aplica-denticion` is given, because it has only been explored on spent
-  data ([the research note](docs/research/numeracion-con-huecos.md)).
+  numbers behind the gap or invents the missing one. With the patient's tooth list
+  (`core_schemas.Denticion`), `analysis_agents.colocacion` places the listed teeth along the
+  arch, in order and with their anatomical width, without running the model again. A quadrant
+  that already matches the list is not touched. If following the list leaves a whole tooth
+  without a name, the scan contradicts the list: the quadrant stays as the model saw it and a
+  person decides. `analysis_agents.denticion` compares the list with the output **without** it,
+  because with the list on nothing can contradict it. `segmentar_fdi.py --denticion` writes the
+  proposal and sends the disagreements to the gate; it does not change the labels unless
+  `--aplica-denticion` is given, because it has not been measured on unseen arches yet
+  ([the research note](docs/research/numeracion-con-huecos.md)).
 
 **Change history**
 
