@@ -144,7 +144,7 @@ def registro_ejecucion(argv: list[str], semilla: int) -> dict:
     from uos.manifiesto import UOS_VERSION
 
     return {
-        "schema": "histora-run-record/1.0",
+        "schema": "ash-run-record/1.0",
         "argv": list(argv),
         "seed": semilla,
         "code": revision_de_codigo(),

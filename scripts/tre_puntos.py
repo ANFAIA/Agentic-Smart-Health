@@ -178,7 +178,7 @@ def main() -> int:
     ios = a_coordenadas_stl(ios_lps, args.stl_cargado_como)
 
     resultado: dict = {
-        "schema": "histora-tre/1.0",
+        "schema": "ash-tre/1.0",
         "registration": {"id": ident, "source_frame": origen, "target_frame": destino},
         "stl_loaded_as": args.stl_cargado_como.upper(),
         "observers": {"cbct": disp_cbct, "ios": disp_ios},

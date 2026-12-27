@@ -81,7 +81,7 @@ def puntua(pos: np.ndarray, tri: np.ndarray, candidatos: dict[str, np.ndarray],
            anotaciones: dict[str, dict[int, np.ndarray]]) -> dict[str, Any]:
     """Todas las medidas: cada candidato contra cada anotación, y las anotaciones entre sí."""
     resultado: dict[str, Any] = {
-        "schema": "histora-margin-annotation/1.0",
+        "schema": "ash-margin-annotation/1.0",
         "mesh": {"vertices": int(len(pos)), "faces": int(len(tri))},
         "contact_threshold_mm": CONTACTO_MM,
         "annotations": {}, "scores": {}, "between_annotations": {},

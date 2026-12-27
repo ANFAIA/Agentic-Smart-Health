@@ -340,7 +340,7 @@ def main() -> int:
     escaneos = dict(e.split("=", 1) for e in args.escaneo)
     escaneos = {k: Path(v).expanduser() for k, v in escaneos.items()}
     pares = [tuple(p.split(",")) for p in args.par]
-    registro = {"schema": "histora-run-record/1.0", "argv": [a if "anfaia" not in a else
+    registro = {"schema": "ash-run-record/1.0", "argv": [a if "anfaia" not in a else
                                                              "<ruta local>" for a in sys.argv],
                 "seed": 0, "code": revision_de_codigo(),
                 "environment": entorno_de_software(),

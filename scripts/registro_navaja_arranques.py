@@ -1258,7 +1258,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     contenedor, de_referencia = comprueba_referencia(referencia, args.caso)
 
     registro: dict[str, Any] = {
-        "schema": "histora-run-record/1.0", "script": "scripts/registro_navaja_arranques.py",
+        "schema": "ash-run-record/1.0", "script": "scripts/registro_navaja_arranques.py",
         "case": args.caso, "status": "running", "argv": argv_registrado(args),
         "output": f"{SALIDAS}/{salida.name}" if por_defecto else "<salida>",
         "protocol": protocolo, "code": codigo, "environment": _entorno(),

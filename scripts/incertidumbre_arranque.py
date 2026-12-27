@@ -737,7 +737,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         contenedor, de_referencia = comprueba_r1(referencia)
 
     registro: dict[str, Any] = {
-        "schema": "histora-run-record/1.0", "script": "scripts/incertidumbre_arranque.py",
+        "schema": "ash-run-record/1.0", "script": "scripts/incertidumbre_arranque.py",
         "subcommand": args.sub, "status": "running", "argv": argv_registrado(args),
         "output": f"{SALIDAS}/{salida.name}", "protocol": protocolo, "code": codigo,
         "environment": _entorno(),

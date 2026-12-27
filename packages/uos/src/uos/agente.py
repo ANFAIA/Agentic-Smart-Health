@@ -55,6 +55,7 @@ from uos.derivados import (
 )
 from uos.escena import MEDIA_GLB, GSNode, build_glb, columnas_de, lee_stl_binario
 from uos.fidelidad import Process
+from uos.identificadores import normaliza_perfil
 from uos.manifiesto import (
     MEDIA_TYPE,
     UOS_VERSION,
@@ -241,7 +242,7 @@ class UOSExportAgent(BaseExportAgent):
     """
 
     name = "uos-export-agent"
-    version = "0.18.0"
+    version = "0.19.0"
 
     def __init__(self, store: Any, **kwargs: Any) -> None:
         super().__init__(**kwargs)
@@ -402,8 +403,8 @@ class UOSExportAgent(BaseExportAgent):
         # capa de apariencia la gestiona el bloque `asset.apariencia` más abajo, con
         # el esquema INRIA y el perfil correctos. Si no lo saltamos, el main loop crea
         # `asset.gs` con el esquema de densidad (porque `_descriptor_gs` usa los defaults
-        # del snapshot) y el sidecar queda con `profile: histora-twin/1.0` en vez de
-        # `histora-gs-appearance/1.0`.
+        # del snapshot) y el sidecar queda con `profile: uos-twin/1.0` en vez de
+        # `uos-gs-appearance/1.0`.
         _skip_escena_gs = (
             snapshot.apariencia_ref is not None
             and escena_gs is not None
@@ -565,7 +566,8 @@ class UOSExportAgent(BaseExportAgent):
                         "model": {"name": "segmentation-conditioned-density-optimization",
                                   "weights_sha256": None},
                         "source_assets": fuentes_fit,
-                        "encoding": {"format": "PLY", "profile": snapshot.perfil_campo},
+                        "encoding": {"format": "PLY",
+                                     "profile": normaliza_perfil(snapshot.perfil_campo)},
                     })
                 extras_escena[descriptor_fit] = json_de(descriptor_fit_data)
                 assets.append(asset_de(
@@ -668,7 +670,7 @@ class UOSExportAgent(BaseExportAgent):
                         # cura: quien describe, pregunta al fichero.
                         nota=self._nota_color_ply(destino_ap),
                         esquema_override=esq,
-                        perfil_override="histora-gs-appearance/1.0",
+                        perfil_override="uos-gs-appearance/1.0",
                         # Del FICHERO, no de `datos_ap`: el optimizador divide y poda, asi que
                         # el numero de gaussianas escritas no es el de la semilla que se le dio.
                         n_primitives_override=(_n_ap or len(datos_ap["means"])),
@@ -752,7 +754,7 @@ class UOSExportAgent(BaseExportAgent):
                     # del escaner— pero se escribio cuando el STL viajaba dentro, y ahora
                     # se lee como si el contenedor lo custodiara. No lo custodia: lo
                     # nombra. Y la reversibilidad no es devolverlo, es regenerar la malla
-                    # desde esta escena (extension `histora_reversible`).
+                    # desde esta escena (extension `uos_reversible`).
                     "uos_note": (
                         "presentacion en float32. Desde un STL la conversion no "
                         "pierde nada —el STL binario ya es float32— y desde un OBJ "
@@ -790,7 +792,7 @@ class UOSExportAgent(BaseExportAgent):
                     crudo = codifica_etiquetas(etq)
                     meta = meta_segmentacion(
                         etq, asset_origen="asset.scene",
-                        modelo="histora-seg-teeth",
+                        modelo="ash-seg-teeth",
                         # ⚠️ La version del SEGMENTADOR, no la de este agente. Aqui se
                         # escribia `self.version` —la del exportador— en el unico campo
                         # que existe para saber que modelo produjo la inferencia. Es el
@@ -991,11 +993,11 @@ class UOSExportAgent(BaseExportAgent):
             crudo_inferido = json_de(inferido)
             extras_escena[uri_inferido] = crudo_inferido
             extras_escena[meta_uri] = json_de({
-                "schema": "histora-clinical-inference/1.0",
+                "schema": "uos-clinical-inference/1.0",
                 "model": {"name": obs.provenance.model, "weights_sha256": None},
                 "source_assets": fuentes,
                 "source_status": "resolved" if fuentes else "unresolved",
-                "encoding": {"format": "json", "schema": "histora-clinical/2.0"},
+                "encoding": {"format": "json", "schema": "uos-clinical/2.0"},
             })
             assets.append(asset_de_bytes(
                 crudo_inferido.encode("utf-8"), uri_inferido,
@@ -1617,7 +1619,11 @@ class UOSExportAgent(BaseExportAgent):
         cambiar el snapshot (que sigue apuntando al campo de densidad).
         """
         esquema = esquema_override if esquema_override is not None else snapshot.esquema_campo
-        perfil = perfil_override if perfil_override is not None else snapshot.perfil_campo
+        # ⚠️ Normalizado: un snapshot persistido antes de la 0.4 dice `histora-twin/1.0`, y
+        # un contenedor 0.4 no puede llevar dentro un nombre 0.3 (`uos.identificadores`).
+        perfil = normaliza_perfil(
+            perfil_override if perfil_override is not None else snapshot.perfil_campo
+        )
         n_prim = (n_primitives_override
                   if n_primitives_override is not None
                   else snapshot.n_primitives)
@@ -1655,9 +1661,9 @@ class UOSExportAgent(BaseExportAgent):
         ids = {a.id: a.uri for a in assets}
         fuera: dict[str, Extension] = {}
         if "asset.clinical" in ids:
-            fuera["histora_clinical"] = Extension(
-                name="histora_clinical", version="2.0", uri=ids["asset.clinical"],
-                schema_id="histora-clinical/2.0",
+            fuera["uos_clinical"] = Extension(
+                name="uos_clinical", version="2.0", uri=ids["asset.clinical"],
+                schema_id="uos-clinical/2.0",
                 description=(
                     "atributos clinicos por pieza (pH, raices, conductos, hallazgos) y "
                     "medidas no regionales, con la procedencia de cada valor. El borrador "
@@ -1666,15 +1672,15 @@ class UOSExportAgent(BaseExportAgent):
                 ),
             )
         if any(a.id.startswith("asset.clinical_inferred_") for a in assets):
-            fuera["histora_clinical_inference"] = Extension(
-                name="histora_clinical_inference", version="1.0",
-                schema_id="histora-clinical-inference/1.0",
-                description="observaciones inferidas en derived/, payload histora-clinical/2.0, "
+            fuera["uos_clinical_inference"] = Extension(
+                name="uos_clinical_inference", version="1.0",
+                schema_id="uos-clinical-inference/1.0",
+                description="observaciones inferidas en derived/, payload uos-clinical/2.0, "
                             "con modelo y fuentes; fuente no resuelta exige revision",
             )
         if any(a.id in ("asset.field", "asset.composite") for a in assets):
-            fuera["histora_gs_measured"] = Extension(
-                name="histora_gs_measured", version="1.0",
+            fuera["uos_gs_measured"] = Extension(
+                name="uos_gs_measured", version="1.0",
                 description=(
                     "descriptor `.gs.json` por capa de gaussianas: declara si es MEDIDA o "
                     "reconstruida y el esquema de sus columnas. El borrador trata el 3DGS "
@@ -1696,15 +1702,16 @@ class UOSExportAgent(BaseExportAgent):
         # serian 19 MB para duplicar una geometria que el contenedor sabe reconstruir, y
         # dos verdades sobre la misma superficie que pueden divergir.
         if "asset.scene" in ids:
-            fuera["histora_reversible"] = Extension(
-                name="histora_reversible", version="1.0",
-                schema_id="histora-reversible/1.0",
+            fuera["uos_reversible"] = Extension(
+                name="uos_reversible", version="1.0",
+                schema_id="uos-reversible/1.0",
                 description=(
                     "de `asset.scene` se regenera una malla de arcada con color por "
                     "vertice, codigo FDI y una columna `medido` que dice que vertices "
                     "llevan color del paciente y cuales el degradado de respaldo. La "
-                    "geometria y el FDI salen de sus primitivas de malla "
-                    "(`extras.uos_fdi`); el color, de su primitiva "
+                    "geometria sale de su primitiva de malla y el FDI de "
+                    "`derived/seg_teeth`, indexado por vertice (B-1: la escena no lo "
+                    "lleva); el color, de su primitiva "
                     "`KHR_gaussian_splatting`, tomandolo de las gaussianas que cubren cada "
                     "vertice dentro de 3 sigmas y ponderandolo por alfa. La malla no "
                     "viaja: se reconstruye"

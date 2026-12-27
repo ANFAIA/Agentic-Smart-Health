@@ -1,6 +1,6 @@
 """El manifiesto: `manifest.json`. Es el contrato del contenedor, y se valida como tal.
 
-Cada campo del spec v0.3 §4 con su tipo. Lo que NO se declara aqui no puede entrar en un
+Cada campo del spec v0.4 §4 con su tipo. Lo que NO se declara aqui no puede entrar en un
 `.uos`, que es justo el punto: un lector tiene que poder negarse en vez de adivinar.
 """
 
@@ -13,12 +13,16 @@ from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-UOS_VERSION = "0.3"
+UOS_VERSION = "0.4"
 
-# Media type propuesto (§10). Draft: el arbol `vnd.` se registra en IANA cuando el spec
-# se publique, y hasta entonces la identificacion positiva es que la PRIMERA entrada del
-# ZIP sea `manifest.json` con un `uos_version`.
-MEDIA_TYPE = "application/vnd.histora.uos"
+# Media type propuesto (§10), NO registrado. Arbol `vnd.` con el nombre del PRODUCTO y no el
+# de una empresa (RFC 6838 §3.2, la forma `vnd.mudpie`): nombra el formato, asi que sigue
+# valiendo aunque cambie el mantenedor. El registrante previsto es el mantenedor de la
+# portada, Gemedata Inc.; el arbol no exige que su nombre aparezca en el tipo (precedente:
+# `model/vnd.usdz+zip`). Sufijo `+zip` porque un `.uos` ES un ZIP (RFC 6839 §3.6). Hasta que
+# se registre, la identificacion positiva es que la PRIMERA entrada del ZIP sea
+# `manifest.json` con un `uos_version`.
+MEDIA_TYPE = "application/vnd.uos+zip"
 
 
 class PHIState(StrEnum):
@@ -1046,7 +1050,8 @@ class Extension(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(
         description=(
-            "Prefixed extension name. This specification reserves `histora_` and defines no other."
+            "Prefixed extension name. The `uos_` prefix is reserved to this specification; "
+            "anyone else uses a prefix of their own."
         ),
     )
     version: str = Field(description="Version of the extension, independent of the format version.")

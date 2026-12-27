@@ -50,6 +50,7 @@ def restaura(uos: Path, artefacto: Path, malla: Path, fotos: list[Path],
     from malla_mejorada import lee_apariencia_glb
     from uos import validate
     from uos.fidelidad import Process
+    from uos.manifiesto import UOS_VERSION
 
     report = validate(uos)
     # Legacy manifests can contain fields retired by the current strict contract.
@@ -58,7 +59,8 @@ def restaura(uos: Path, artefacto: Path, malla: Path, fotos: list[Path],
         raise ValueError("El UOS anterior tiene errores fuera del contrato legado")
     with zipfile.ZipFile(uos) as z:
         manifest = json.loads(z.read("manifest.json"))
-        if manifest.get("uos_version") not in {"0.2", "0.3"}:
+        # La version actual tambien: un `.uos` escrito por este escritor es el caso normal.
+        if manifest.get("uos_version") not in {"0.2", "0.3", UOS_VERSION}:
             raise ValueError("Versión de origen no soportada para reutilización")
         for asset in manifest["assets"]:
             if not asset.get("external") and not asset["uri"].endswith("/"):
