@@ -258,7 +258,7 @@ def lee(conjunto: str, modelo: str, idioma: str) -> None:
         hecho = {"lector": lector, "informes": {}}
     textos = textos_y_verdad(conjunto, idioma)[0]
     for i, fila in enumerate(textos, 1):
-        if fila["id"] in hecho["informes"]:
+        if "respuestas" in hecho["informes"].get(fila["id"], {}):
             continue
         t0 = time.time()
         try:

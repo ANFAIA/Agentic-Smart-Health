@@ -1,7 +1,7 @@
 # Leer informes en prosa con un modelo que no sale de la máquina
 
-> **Estado (2026-12-28): criterios fijados y prueba sin hacer.** Las cifras de §5 son de diseño: con
-> ellas se eligieron el modelo y las instrucciones, así que no prueban nada.
+> **Estado (2026-12-28): modelo, instrucciones y criterios fijados, y prueba sin hacer.** Las cifras
+> de §5 son de diseño: con ellas se eligieron el modelo y las instrucciones, así que no prueban nada.
 
 ## 1. El problema
 
@@ -120,11 +120,37 @@ Reglas:
    igual.
 7. Si una frase mezcla sellados y empastes sin decir cuál es de cada pieza, `no_puntua`.
 
+**Cuánto coincidieron en la prueba:**
+
+| Conjunto | Los dos lo afirman | Los dos lo dudan | Uno lo afirma y otro lo ve discutible | Uno lo afirma y otro duda o calla |
+|---|---:|---:|---:|---:|
+| `escaneos` (160 informes) | 315 | 44 | 12 | 0 |
+| `cbct` (136) | 492 | 10 | 20 | 0 |
+| `frases` (60) | 127 | 8 | 0 | 0 |
+
+No hizo falta un tercero. Los dos anotadores son de la misma familia de modelos, así que pueden
+compartir algún error, y ninguno es dentista.
+
+Huellas de lo que se mide (sha256): textos en español `b2944e6c6b9c` y `7e669a132e4f`, en italiano
+`24918d3a1165` y `73b2f6e7bf49`; anotación `73c7e75e8168` y `9de85e466159`, de `escaneos` y `cbct`;
+frases `f273663f5091`.
+
 ## 5. Con qué modelo
 
-_Pendiente: se decide solo con los conjuntos de `diseno`._ Regla: el que tenga la media más alta de
-precisión y cobertura entre los cuatro conjuntos (frases, `escaneos` en italiano y en español, y
-`cbct`), siempre que no meta ningún valor falso en el corpus sintético.
+Se decidió solo con los conjuntos de `diseno`. Regla: el que tenga la media más alta de precisión y
+cobertura entre `frases`, `escaneos` en italiano y en español, y `cbct`, siempre que no meta ningún
+valor falso en el corpus sintético. Los tres tienen licencia Apache 2.0 y caben, comprimidos a 4 bits,
+en una tarjeta de 12 GB o casi. En cada casilla, precisión y cobertura:
+
+| Modelo | Ocupa | `frases` | `escaneos` it | `escaneos` es | `cbct` | `tablas` | Media de las cuatro primeras |
+|---|---:|---|---|---|---|---|---:|
+| **`gemma4:12b`** | 8,0 GB | 96,1 · 98,7 | 100 · 100 | 99,4 · 99,4 | 100 · 98,4 | 100 · 100 | **99,0 %** |
+| `ministral-3:14b` | 9,1 GB | 96,1 · 98,7 | 100 · 98,8 | sin acabar | 94,2 · 93,4 | sin acabar | no puede alcanzarlo |
+| `qwen3.5:9b` | 6,6 GB | 96,1 · 97,3 | 94,6 · 92,9 | 99,4 · 92,9 | 96,7 · 97,5 | sin acabar | 95,9 % |
+
+**Queda fijado `gemma4:12b`** (pesos `6114515d63c1`, instrucciones `e443816105fb`, Ollama 0.40.26,
+temperatura 0). Tarda medio segundo por informe. En el corpus sintético no mete ningún valor falso y
+lee el 97,2 %.
 
 ## 6. Qué tiene que salir en la prueba
 
