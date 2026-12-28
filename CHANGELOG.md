@@ -21,6 +21,16 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ## [Unreleased]
 
+### Added
+
+- **Reports in prose, read without leaving the machine** (`--informes-en-prosa` in
+  `caso_completo.py` and `denticion.py`). The code finds which teeth each sentence names and a local
+  model answers about each one from a closed list, so it cannot invent a tooth or a quote. What only
+  the model reads is inferred and goes to review. On translated real reports it reads 95–100 % of
+  what they say and is right 98 % of the time; it fails two of its seven pre-registered criteria, so
+  it stays an option and the rules remain the default. See
+  [the research note](docs/research/informes-en-prosa-local.md).
+
 ### UOS format 0.4
 
 The format's identifiers stop carrying a company's name. Version 0.3 named its

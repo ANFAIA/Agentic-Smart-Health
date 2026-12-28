@@ -515,11 +515,23 @@ ZIP preparation preserves same-named instances in separate series directories. T
   quaternion) that an optimiser would refine.
 - `report-agent` — it validates every value against the **minimal clinical ontology**
   (`ingestion_agents/ontology.py`) before writing it into the contract.
+- ⚠️ `report-agent` — **with `backend="local"` a report in prose is read by a model on this
+  machine, and the code keeps the parts a model gets wrong.** The code finds which teeth each
+  sentence names, and the model fills one box per group of teeth from a closed list: it cannot
+  mention a tooth the report does not name, nor skip one it does, and the sentence behind each value
+  comes from the code. A finding enters only if the model reads it. If the patterns read it too it is
+  a transcription; alone it is inferred, at 0.6, and goes to the gate. What only the patterns read,
+  and what the report merely suspects, is declared and does not enter. The sentence is shown and
+  never stored. [Measured once](docs/research/informes-en-prosa-local.md) on translated real
+  reports: 95–100 % of what they say, right 98 % of the time. It **fails two of its seven criteria**
+  (trick sentences, and long tables with a word it does not know), so `rules` stays the default and
+  `--informes-en-prosa` an option.
 
 **Change history**
 
 | Date | Version | Change |
 |---|---|---|
+| 2026-12-28 | report-agent 0.3.0 | `backend="local"`: a model on this machine reads prose (`ingestion_agents.lector_local`, `gemma4:12b` through Ollama on loopback). The code picks the teeth and the sentence, the model answers from a closed list. Chosen on design sets, criteria fixed in `304cc7c` and run once from it on 296 real reports in Italian translated to Spanish, 60 trick sentences and 20 generated tables. Five of seven criteria pass; trick sentences (88.1 % right, 87.4 % read against 90) and tables (93.1 % read against 97, one word) do not, so it stays an option. The rules also read numbers written in words. No contract change. |
 | 2026-11-10 | cbct-agent 0.2.0 | `cuenta_huecos`, `tramo_regular` and `recorta_serie`: a series with gaps can be cropped to its longest contiguous run without interpolating. The complete-case runner uses it so one missing slice in the skull vault no longer blocks `--modelo`. Ingestion itself is unchanged. |
 | 2026-10-07 | cbct-agent 0.2.0 | Reject mixed DICOM studies, series and reference frames before pixel decoding. |
 | 2026-10-02 | report-agent 0.2.0 | Stable content-addressed sources; OCR provenance preserved for regional observations and global measurements. |

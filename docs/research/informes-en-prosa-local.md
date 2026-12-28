@@ -1,7 +1,9 @@
 # Leer informes en prosa con un modelo que no sale de la máquina
 
-> **Estado (2026-12-28): modelo, instrucciones y criterios fijados, y prueba sin hacer.** Las cifras
-> de §5 son de diseño: con ellas se eligieron el modelo y las instrucciones, así que no prueban nada.
+> **Estado (2026-12-28): probado una vez. Cumple cinco de los siete criterios, así que se queda como
+> opción y no se recomienda.** En informes de verdad, traducidos al español, lee entre el 95 y el
+> 100 % de lo que dicen y acierta el 98 % de las veces. Falla en las frases escritas con trampa y en
+> las tablas largas (§7).
 
 ## 1. El problema
 
@@ -145,7 +147,7 @@ en una tarjeta de 12 GB o casi. En cada casilla, precisión y cobertura:
 | Modelo | Ocupa | `frases` | `escaneos` it | `escaneos` es | `cbct` | `tablas` | Media de las cuatro primeras |
 |---|---:|---|---|---|---|---|---:|
 | **`gemma4:12b`** | 8,0 GB | 96,1 · 98,7 | 100 · 100 | 99,4 · 99,4 | 100 · 98,4 | 100 · 100 | **99,0 %** |
-| `ministral-3:14b` | 9,1 GB | 96,1 · 98,7 | 100 · 98,8 | sin acabar | 94,2 · 93,4 | sin acabar | no puede alcanzarlo |
+| `ministral-3:14b` | 9,1 GB | 96,1 · 98,7 | 100 · 98,8 | 98,8 · 100 | 94,2 · 93,4 | sin acabar | 97,5 % |
 | `qwen3.5:9b` | 6,6 GB | 96,1 · 97,3 | 94,6 · 92,9 | 99,4 · 92,9 | 96,7 · 97,5 | sin acabar | 95,9 % |
 
 **Queda fijado `gemma4:12b`** (pesos `6114515d63c1`, instrucciones `e443816105fb`, Ollama 0.40.26,
@@ -177,3 +179,50 @@ todo en el orden contrario y se cuenta cuántas casillas cambian.
 **Si pasan los siete**, `--informes-en-prosa` se recomienda para informes que no vengan en tabla. **Si
 falla alguno**, se queda como opción y se dice cuál falla. En los dos casos las reglas siguen siendo
 lo que se usa si no se pide otra cosa, y lo que solo lee el modelo va a revisión humana.
+
+## 7. Qué ha salido
+
+Una sola ejecución, el 28 de diciembre de 2026, desde el commit `304cc7c` y sin cambios sin guardar.
+
+| | Criterio | Resultado | |
+|---|---|---|---|
+| **L1** | Cobertura ≥ 95 %, en cada uno | `escaneos` 100 % (315 de 315) · `cbct` 95,3 % (469 de 492) | cumple |
+| **L2** | Precisión ≥ 95 %, en cada uno | 98,1 % (315 de 321) · 98,1 % (469 de 478) | cumple |
+| **L3** | Dudas dadas por hechos ≤ 10 % | 3,7 % (2 de 54) | cumple |
+| **L4** | Lee algo donde no hay nada ≤ 5 % | 4,8 % (5 de 105) | cumple |
+| **L5** | Corpus sintético: ningún valor falso, y en tabla ≥ 97,8 % | 0 falsos y 97,8 % | cumple |
+| **L6** | `frases`: precisión y cobertura ≥ 90 % | 88,1 % y 87,4 % | **no cumple** |
+| **L7** | `tablas`: precisión ≥ 99 % y cobertura ≥ 97 % | 99,8 % y 93,1 % | **no cumple** |
+
+Como fallan dos, `--informes-en-prosa` **se queda como opción**. No se han tocado ni el modelo ni las
+instrucciones después de ver esto.
+
+`cbct` pasa L1 por los pelos: remuestreando los informes, su cobertura va del 92,3 al 98,0 %. En los
+originales en italiano, sin traducir, salen 98,1 y 98,4 % en `escaneos` y 97,0 y 97,6 % en `cbct`: la
+traducción no explica los fallos.
+
+**En qué falla:**
+
+- **Una palabra que no conoce.** En las tablas, 37 de los 38 hallazgos perdidos son la misma: «tubo
+  adherido», que es un aparato de ortodoncia.
+- **El hueso perdido dicho de otra manera.** Son 20 de los 23 perdidos en `cbct`: «bolsa ósea»,
+  «bolsa infraósea», «grave afectación periodontal».
+- **Lo que hay al lado de un hueco.** Con «edéntulo por detrás de la 45», da por ausente la 45.
+- **Lo que se aclara en otra frase.** Una corrección («perdón, la caries está en el 36»), o «esos
+  cuatro incisivos» una frase después. El código le da al modelo cada frase con las piezas que nombra,
+  y ahí se pierde lo que las une.
+- **Un número que no es una pieza.** «De los 13 a los 15 años» lo tomó por dientes. Este fallo es del
+  código, no del modelo.
+
+Las dos primeras se arreglarían explicándole al modelo esas palabras. **No se ha hecho**: después de
+ver los fallos haría falta otra prueba con textos nuevos.
+
+## 8. Lo que esto no dice
+
+- **No son informes españoles.** Son italianos traducidos por un modelo, con la redacción de unas
+  pocas personas. Cómo escribe cada clínica puede cambiar el resultado.
+- **La respuesta correcta la pusieron dos modelos de lenguaje**, no dos dentistas.
+- **Se mide lo que dice el informe**, no lo que tiene el paciente.
+- **No responde siempre igual.** En una prueba suelta cambiaron 3 de 155 casillas al preguntar en
+  otro orden. La repetición completa está sin acabar.
+- **Solo lee seis hallazgos.** Endodoncias, implantes, fracturas o lesiones del ápice no los busca.
