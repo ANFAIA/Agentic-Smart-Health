@@ -15,7 +15,7 @@ from core_schemas import (
     ModalityStatus,
     Support,
 )
-from ingestion_agents import ArtifactStore, ReportAgent
+from ingestion_agents import ArtifactStore, ReportAgent, report_agent
 from ingestion_agents.report_agent import (
     _EXTRACTION_TOOL,
     _limite,
@@ -398,6 +398,21 @@ def test_la_confianza_se_acota_y_tiene_respaldo(declarada: float | None, esperad
     if declarada is not None:
         propuesta["confianza"] = declarada
     assert valida_propuestas([propuesta]).findings["16"][1] == esperada
+
+
+def test_un_hallazgo_sin_ph_lleva_la_confianza_del_modelo_y_no_la_de_las_reglas(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Salía con 0,9 y pasaba la revisión humana por mucho que el modelo dudara."""
+    monkeypatch.setattr(
+        report_agent, "extract_by_llm",
+        lambda *_, **__: valida_propuestas([
+            {"fdi": "16", "hallazgos": ["caries"], "confianza": 0.4}]))
+    path = tmp_path / "informe.txt"
+    path.write_text("Caries en el 16.", encoding="utf-8")
+    outcome = ReportAgent(backend="llm").ingest(path)
+    assert outcome.regional[0].provenance.confidence == 0.4
+    assert outcome.provenance.confidence == 0.4
 
 
 def test_los_limites_los_pone_el_contrato_y_no_una_copia() -> None:
