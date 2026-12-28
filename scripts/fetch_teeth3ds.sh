@@ -15,8 +15,9 @@
 # Idempotente: si ya hay casos emparejados en destino, no vuelve a bajar nada
 # (usa --force para re-extraer).
 #
-# Dataset: Teeth3DS+ (MICCAI 3DTeethSeg'22). Licencia: CC-BY 4.0 (Ben-Hamadou
-# et al., 2022) — atribuir en cualquier derivado. Ver docs/research/dataset-teeth3ds.md
+# Dataset: Teeth3DS+ (MICCAI 3DTeethSeg'22; Ben-Hamadou et al., 2022). Licencia:
+# CC BY-NC-ND 4.0 — solo investigación no comercial, sin compartir derivados.
+# Ver docs/research/dataset-teeth3ds.md, §4.
 #
 # Requisitos: gdown (`uv pip install gdown` o `pip install gdown`), unzip.
 # Uso:        ./scripts/fetch_teeth3ds.sh [--subset] [--force]

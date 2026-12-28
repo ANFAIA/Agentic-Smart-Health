@@ -1,15 +1,11 @@
 # Dataset — bite2text (malla intraoral + foto RGB + informe clínico)
 
-> **Estado (2026-07-23):** dataset **candidato, no descargado**. Todo lo que sigue
-> procede de la **página oficial** (consultada el 2026-07-23), **no** de una
-> verificación sobre los ficheros: a diferencia de
-> [Teeth3DS+](dataset-teeth3ds.md), aquí no hay nada medido en local. Las cifras y
-> el formato hay que reverificarlos al descargar.
+> **Estado (2026-12-27):** **descargado**, 997 casos en local, fuera del repositorio. Las
+> mallas vienen en STL, sin color ni etiquetas por diente, y los informes en texto plano. Lo
+> que sigue se escribió el 2026-07-23 a partir de la **página oficial**, antes de bajarlo.
 >
-> **Licencia: resuelta.** Es **CC-BY-SA 4.0** (*share-alike*), pero se usará
-> **igual que Teeth3DS+** —datos crudos y derivados en `data/`, gitignored; se
-> publica solo código y resultados agregados—, con lo que el *share-alike* no
-> llega a activarse. Ver §3 y su condición de reactivación.
+> **Licencia: CC BY-NC-SA 4.0**, la más restrictiva de las dos que declaran sus autores. Se
+> publica solo código y resultados agregados. Ver §3 y su condición de reactivación.
 
 Es el candidato más interesante para la fase actual porque es el **único que trae
 informes clínicos reales**: hoy el
@@ -51,37 +47,36 @@ Cada caso declara **tres modalidades del mismo paciente**:
   aparece de verdad en los informes, o si hay que ampliar la ontología a los
   atributos que sí reporten.
 
-## 3. Licencia — CC-BY-SA 4.0 (resuelta por el modo de uso)
+## 3. Licencia — CC BY-NC-SA 4.0 (la más restrictiva de las dos que declara)
 
-**CC-BY-SA 4.0**: atribución **y** *share-alike*. La obligación de *share-alike*
-se dispara al **distribuir material adaptado**, no al usarlo.
+Las dos fuentes de los autores no dicen lo mismo (comprobado el 2026-12-27):
 
-**Decisión (2026-07-23): se usa igual que Teeth3DS+.**
+| Fuente | Licencia |
+|---|---|
+| [Web del dataset](https://ditto.ing.unimore.it/bite2text) | CC BY-NC-SA 4.0 |
+| [Paper](https://federicobolelli.it/media/publications/pdfs/2026ECCV_bite2text.pdf), «Availability» y Tabla 1 | CC BY-SA 4.0 |
 
-- Los datos crudos van a `data/raw/` y los derivados a `data/processed/`, ambos
-  **gitignored** (ver `.gitignore`: «no redistribuir datos clínicos vía el repo»).
-- El repositorio publica **solo código y resultados agregados** (métricas,
-  notebooks, documentación).
-- No se redistribuye el dataset ni ningún dataset derivado de él.
+Se aplica la más restrictiva, **CC BY-NC-SA 4.0**, igual que con
+[ToothFairy2](dataset-toothfairy2.md): no comercial, compartir igual y cita obligatoria.
+Hasta esa fecha esta ficha decía solo CC BY-SA.
 
-Con ese uso **el *share-alike* nunca llega a activarse**: no hay distribución de
-material adaptado. Se mantiene la obligación de **atribución** (citar el dataset
-allí donde se reporten resultados obtenidos con él), que es la parte **BY**, no la
-**SA**. El repositorio sigue siendo Apache-2.0 sin conflicto: el código no es obra
-derivada del dataset.
+**Cómo se usa:**
+
+- Los datos crudos van a `data/raw/` o fuera del repositorio, y los derivados a
+  `data/processed/`. Todo está **gitignored**.
+- El repositorio publica **solo código y resultados agregados** (métricas, cuadernos,
+  documentación), con cita. Ese uso no distribuye material adaptado, así que el
+  *share-alike* no llega a activarse, y el código sigue siendo Apache-2.0.
+- **Sirve para medir, no para un producto:** el «NC» alcanza a cualquier uso comercial.
 
 > ⚠ **Condición de reactivación.** Esto se sostiene **mientras no se publique nada
-> derivado del dataset**. Si en el futuro se distribuyen pesos de un modelo
-> entrenado con bite2text, casos procesados, o un `TwinSnapshot` / campo
-> `.ply` construido a partir de él, eso **sí** es material adaptado y esa parte
-> tendría que ir bajo BY-SA. Conviene revisar este punto antes de cualquier
-> publicación de artefactos, no después.
+> derivado del dataset**. Si se distribuyen casos procesados, un `TwinSnapshot`, un campo
+> `.ply` o los pesos de un modelo entrenado con él, esa parte tiene que ir bajo
+> CC BY-NC-SA 4.0. Conviene revisarlo antes de cualquier publicación de artefactos, no
+> después.
 
-**Diferencia real con Teeth3DS+:** aquél es **CC-BY 4.0**, sin *share-alike* — ver
-[§4 de su ficha](dataset-teeth3ds.md#4-licencia--resuelta-cc-by-40-con-matiz-documentado).
-Es decir: usados igual, hoy se comportan igual; pero Teeth3DS+ **permitiría**
-publicar derivados sin condición de licencia y bite2text no. La restricción no
-desaparece, queda latente.
+**Diferencia con Teeth3DS+:** aquel es [CC BY-NC-ND 4.0](dataset-teeth3ds.md#4-licencia--cc-by-nc-nd-40-corregida-el-2026-12-27)
+y no permite compartir derivados. Bite2Text sí, sin fines comerciales y con su misma licencia.
 
 ## 4. Qué habilita (y qué no)
 

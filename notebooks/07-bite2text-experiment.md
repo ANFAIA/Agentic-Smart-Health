@@ -29,8 +29,9 @@ Dataset **Bite2Text** (UNIMORE / Univ. Ferrara), caso `F1980`, arcada inferior.
 | Informe clínico | `reports_ios_en/*.txt` + demo `.pdf` | `report-agent` |
 
 Las 5 fotos son: **1** frontal, **2/3** laterales, **4** oclusal inferior, **5**
-oclusal superior. Licencia del dataset: **CC-BY-SA 4.0** (los derivados heredan la
-misma licencia).
+oclusal superior. Licencia del dataset: **CC BY-NC-SA 4.0**, la más restrictiva de las dos
+que declaran sus autores (los derivados heredan la misma licencia; ver
+[la ficha](../docs/research/dataset-bite2text.md)).
 
 ## 3. Pipeline
 
