@@ -21,3 +21,12 @@ def test_presente_lleva_metodo_estado_y_piezas() -> None:
     meta = _meta(margen=margen)
     assert meta["gingival_margin"] == margen
     assert meta["regulatory"]["layer"] == 3
+
+
+def test_la_lista_de_piezas_viaja_solo_si_se_numero_con_ella() -> None:
+    assert "dentition" not in _meta()
+    lista = {"source": "persona", "reviewed": True, "applied": True,
+             "states": {"14": "absent"}, "absent_codes": [14], "conflicts": []}
+    meta = _meta(denticion=lista)
+    assert meta["dentition"] == lista
+    assert meta["regulatory"]["layer"] == 3

@@ -115,6 +115,7 @@ def meta_segmentacion(
     unidad: str = "vertice",
     posiciones_sha256: str | None = None,
     margen: dict[str, Any] | None = None,
+    denticion: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """El sidecar del §5.5. Todo lo que hace falta para saber **de dónde salió esto**.
 
@@ -169,6 +170,9 @@ def meta_segmentacion(
         # Qué hizo el anclaje del margen gingival pieza a pieza, y con qué evidencia. Va
         # solo si se calculó: ausente significa «no se ejecutó», no «no movió nada».
         **({} if margen is None else {"gingival_margin": margen}),
+        # Con qué lista de piezas se numeró y dónde no cuadró con lo que el modelo ve solo.
+        # Igual que el margen: ausente significa que se numeró sin lista, no que cuadrara.
+        **({} if denticion is None else {"dentition": denticion}),
         "labels": {
             "present": codigos,
             "n_labelled": int((etq > 0).sum()),
