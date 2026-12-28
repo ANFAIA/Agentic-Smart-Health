@@ -87,8 +87,9 @@ def _otro_escaner(boca: Boca, semilla: int) -> Boca:
 
 
 @pytest.mark.parametrize(("resalte", "solape"), [
-    (2.5, 2.0), (6.0, 5.0), (1.0, 0.5), (4.0, -1.5), (-2.0, 1.5)],
-    ids=["normal", "aumentados", "justo", "mordida abierta", "cruzada anterior"])
+    (2.5, 2.0), (6.0, 5.0), (1.0, 0.5), (4.0, -1.5), (-2.0, 1.5), (3.0, ALTO + 1.5)],
+    ids=["normal", "aumentados", "justo", "mordida abierta", "cruzada anterior",
+         "el de arriba tapa entero al de abajo"])
 def test_mide_lo_que_hay_lo_escriba_como_lo_escriba_el_escaner(
         resalte: float, solape: float) -> None:
     for semilla in range(4):
@@ -98,19 +99,26 @@ def test_mide_lo_que_hay_lo_escriba_como_lo_escriba_el_escaner(
         assert set(r.por_incisivo) == {11, 21}
 
 
-def test_da_igual_que_los_triangulos_sean_grandes() -> None:
-    """Una cara plana con dos triángulos no tiene ningún vértice en medio, y la de detrás sí."""
-    fina, basta = mide(*_boca()), mide(*_boca(basta=True))
-    assert basta.resalte_mm == pytest.approx(fina.resalte_mm, abs=0.1)
-    assert basta.solapamiento_mm == pytest.approx(fina.solapamiento_mm, abs=0.1)
+@pytest.mark.parametrize("basta", [False, True], ids=["malla fina", "dos triángulos por cara"])
+def test_el_resalte_se_mide_a_la_altura_del_borde_de_arriba(basta: bool) -> None:
+    """La cara del inferior no es vertical: aquí avanza 0,5 mm por cada mm que baja.
 
-
-def test_el_resalte_se_mide_a_la_altura_del_borde_de_arriba() -> None:
-    """La cara del inferior no es vertical: aquí avanza 0,5 mm por cada mm que baja."""
-    sup, inf = _boca(resalte=4.0, solape=3.0)
+    Con dos triángulos no tiene ningún vértice a esa altura: hay que mirar la superficie.
+    """
+    sup, inf = _boca(resalte=4.0, solape=3.0, basta=basta)
     baja = np.outer(0.5 * (1.5 - inf.V[:, 2]), [0.0, 1.0, 0.0])
     inf = _mueve(inf, baja, [31, 32, 33, 41, 42, 43])
     assert mide(sup, inf).resalte_mm == pytest.approx(4.0 - 0.5 * 3.0, abs=0.15)
+
+
+def test_si_el_de_arriba_lo_tapa_entero_se_mide_en_el_cuello_de_delante() -> None:
+    """Por detrás la corona del inferior suele bajar más: aquí, 2 mm."""
+    sup, inf = _boca(resalte=3.0, solape=ALTO + 1.5)
+    E, (_, y, z) = inf.etiquetas.copy(), inf.V.T
+    for c in (31, 32, 33, 41, 42, 43):
+        delante = (E == c) & (y > y[E == c].max() - 0.01)
+        E[delante & (z < z[delante].min() + 2.0)] = 0
+    assert mide(sup, replace(inf, etiquetas=E)).resalte_mm == pytest.approx(3.0, abs=0.1)
 
 
 def test_si_la_mandibula_se_mueve_la_medida_se_mueve_lo_mismo() -> None:
@@ -134,7 +142,7 @@ def test_la_encia_pintada_con_el_numero_del_incisivo_no_cuenta() -> None:
     """Pasa en escaneos reales: un trozo de vestíbulo con la etiqueta 11, tan grande como el 11."""
     sup, inf = _boca()
     V, F = _corona(20.0, 1.0, 1, basta=False)
-    con_encia = Arcada(*_junta([(sup.V, sup.F), (V + [12.0, 2.0, 9.0], F)]),
+    con_encia = Arcada(*_junta([(sup.V, sup.F), (V + [12.0, 2.0, 3.0], F)]),
                        np.concatenate([sup.etiquetas, np.full(len(V), 11)]))
     assert mide(con_encia, inf).por_incisivo[11] == pytest.approx((2.5, 2.0), abs=0.1)
 

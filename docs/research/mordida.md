@@ -1,7 +1,7 @@
 # La mordida: resalte y solapamiento en milímetros
 
-> **Estado (2026-12-28): criterios fijados, sin medir.** Lo que hay en §3 y §4 se escribió antes de
-> ejecutar nada sobre los casos de la medida.
+> **Estado (2026-12-28): criterios y método fijados, sin medir.** Todavía no se ha ejecutado nada
+> sobre los casos de la medida.
 
 ## 1. Qué se mide y para qué
 
@@ -31,8 +31,9 @@ manera.
    están los incisivos, la numeración tiene los lados cambiados y no se mide.
 3. **El 11 y el 21 se cortan en rodajas de medio milímetro.** En cada una se mira el diente de abajo
    que haya enfrente, lleve el número que lleve. El resalte va del borde de arriba a la cara de
-   delante del de abajo, a la altura de ese borde; el solapamiento, de un borde al otro. Un incisivo
-   vale la mediana de sus rodajas, y el caso, la media de los dos.
+   delante del de abajo, a la altura de ese borde o, si el diente no llega ahí, donde más cerca
+   quede. El solapamiento va de un borde al otro. Un incisivo vale la mediana de sus rodajas, y el
+   caso, la media de los dos.
 4. **El error** que se declara es lo más lejos que queda ese valor de lo que daría un solo incisivo o
    el plano de una sola arcada. Dice cuánto se puede mover el número, no si es el verdadero.
 5. **No mide, y dice por qué**, si faltan los dos incisivos centrales, si hay menos de seis dientes en
@@ -40,6 +41,18 @@ manera.
 
 Los dos números salen negativos cuando la relación se invierte: los de abajo muerden por delante, o
 la mordida está abierta.
+
+**De milímetros a palabra:**
+
+| | Reducido | Normal | Aumentado |
+|---|---|---|---|
+| Resalte | menos de 1 mm | de 1 a 3,5 mm | más de 3,5 mm |
+| Solapamiento | menos de 0,5 mm | de 0,5 a 3 mm | más de 3 mm |
+
+Los límites salen de los 80 casos de diseño: donde «normal» deja de ser la palabra más probable, con
+los dos clínicos pesando igual y redondeado a medio milímetro. Sin redondear, 1,04 y 3,46; 0,61 y
+3,07. El menos firme es el de abajo del solapamiento: el `12` escribe «reducido» por debajo de 1 mm y
+el `18` solo cerca de cero.
 
 ## 3. Contra qué se compara
 
@@ -108,3 +121,20 @@ La probabilidad de que cumpla, simulada con los milímetros y el acuerdo de `dis
 Se usan los 376 pares que hay para pasar del 80 % en el supuesto exigente. Del otro no hay que fiarse:
 los límites se eligen en esos mismos casos. Después de esta prueba no quedan pares para repetirla;
 sí casos sin mirar con el informe de un solo clínico.
+
+## 5. Lo que se vio en `diseno`
+
+Sirvió para elegir, así que **no cuenta como prueba**.
+
+- **Mide 78 de 80.** En los otros dos falla la numeración de la arcada de arriba; una lleva zócalo.
+- **La palabra coincide** con la del `12` en 67 de 79 informes para el resalte y 66 de 77 para el
+  solapamiento; con la del `18`, en 38 de 42 y 37 de 41.
+- **El número se repite.** Da igual cómo escriba los ejes el fichero. Con la misma boca en una malla
+  más gruesa (0,3 mm) cambia 0,01 y 0,03 mm de mediana, y 0,05 y 0,08 en el percentil 95. Con un
+  temblor de 0,05 mm en cada vértice, 0,03 y 0,11.
+- **El error declarado** es de 0,26 y 0,24 mm de mediana, y de 0,6 en el percentil 90. Pasa de 1 mm
+  cuando el 11 y el 21 no están igual. El mayor, 2,7 mm, es de un paciente con uno mordiendo por
+  delante y el otro por detrás: ahí hay que mirar lo que da cada incisivo.
+- **Tres fallos que se arreglaron ahí:** encía pintada con el número del incisivo, por eso solo se
+  miran los 3 mm que muerden; mordidas tan profundas que el de arriba tapa entero al de abajo; y
+  mallas con triángulos grandes, por eso se mide sobre la superficie y no sobre los vértices.

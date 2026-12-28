@@ -32,17 +32,17 @@ from core_schemas import Derivation, Medida, Modality, Provenance
 from scipy.spatial import cKDTree
 
 NIVELES = ("reducido", "normal", "aumentado")
-# Entre qué milímetros escriben «normal» los dos clínicos de Bite2Text.
-NORMAL_MM = {"resalte": (1.0, 3.5), "solapamiento": (1.0, 3.0)}
+# Entre qué milímetros escriben «normal» los dos clínicos de Bite2Text, redondeado a medio.
+NORMAL_MM = {"resalte": (1.0, 3.5), "solapamiento": (0.5, 3.0)}
 
 SUPERIORES = (11, 21)
 # Menos vértices que esto no es un diente: son restos de etiqueta.
 MIN_VERTICES = 200
 # Con menos dientes por arcada el plano oclusal no está determinado.
 MIN_DIENTES = 6
-# Del incisivo superior, solo la mitad que muerde: más arriba, el modelo a veces pinta encía con
-# su número.
-CORONA_MM = 5.0
+# Del incisivo superior, solo los milímetros que muerden: más arriba el modelo a veces pinta
+# encía con su número, por encima o hacia un lado.
+CORONA_MM = 3.0
 RODAJA_MM = 0.5
 # Se mide sobre la superficie y no sobre los vértices: donde los triángulos son grandes, en una
 # rodaja puede no caer ningún vértice de la cara de delante.
@@ -173,9 +173,11 @@ def _por_incisivo(arriba: dict[int, np.ndarray], abajo: np.ndarray,
             if not len(s) or not len(i):
                 continue
             borde_s, borde_i = s[:, 2].min(), i[:, 2].max()
-            # La cara vestibular del inferior se mira a la altura del borde superior. Si no
-            # llega hasta ahí (mordida abierta), en su propio borde.
-            altura = min(borde_s, borde_i - BORDE_MM / 2)
+            # La cara vestibular del inferior se mira a la altura del borde superior. Si el diente
+            # no llega ahí, donde más cerca quede: en su borde si la mordida está abierta, y en el
+            # cuello si el de arriba lo tapa entero.
+            cuello = i[i[:, 1] >= (i[:, 1].min() + i[:, 1].max()) / 2, 2].min()
+            altura = np.clip(borde_s, cuello + BORDE_MM / 2, borde_i - BORDE_MM / 2)
             cara = i[np.abs(i[:, 2] - altura) <= BORDE_MM / 2]
             if len(cara):
                 rodajas.append((s[s[:, 2] <= borde_s + BORDE_MM, 1].max() - cara[:, 1].max(),
