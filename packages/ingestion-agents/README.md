@@ -363,23 +363,28 @@ regex would score 100% by definition and there would be no floor to compare an L
 against.
 
 ```bash
-uv run python scripts/eval_informes.py --detalle     # deterministic backend
-uv run python scripts/eval_informes.py --backend llm # requires ANTHROPIC_API_KEY
+uv run python scripts/eval_informes.py --detalle       # deterministic backend
+uv run python scripts/eval_informes.py --backend local # a model on this machine (Ollama)
+uv run python scripts/eval_informes.py --backend llm   # requires ANTHROPIC_API_KEY
 ```
 
 Measured over the corpus (22 reports · 19 pH values · 47 clinical · 5 indices):
 
-| family | `rules` coverage | false values |
-|---|---|---|
-| tabular (8 reports) | **97.8%** | 0 |
-| prose (7 reports) | **43.5%** | 2 |
-| abstention (7 reports) | 100% | 1 |
-| **total** | **80.3%** | **3** |
+| family | `rules` coverage | false values | `local` coverage | false values |
+|---|---|---|---|---|
+| tabular (8 reports) | **97.8%** | 0 | 97.8% | 0 |
+| prose (7 reports) | **60.9%** | 2 | **95.7%** | 0 |
+| abstention (7 reports) | 100% | 1 | 100% | 0 |
+| **total** | **85.9%** | **3** | **97.2%** | **0** |
 
-Two readings, and the second matters more than the first:
+`local` was tuned with this corpus in sight, so its column is a regression check, not a
+proof. The proof is on reports nobody here wrote:
+[`informes-en-prosa-local.md`](../../docs/research/informes-en-prosa-local.md).
+
+Two readings of the `rules` columns, and the second matters more than the first:
 
 1. The deterministic backend **meets the brief's >95% on the ground it was written for**
-   (tabular) and drops to 43% on prose. The global 78.8% figure is not a verdict on the
+   (tabular) and drops to 61% on prose. The global 85.9% figure is not a verdict on the
    extractor: it is the proportion of each format in the corpus. That is why it is
    reported per family.
 2. There are **3 false values** inside the contract, and they are a different failure
@@ -392,8 +397,7 @@ The corpus was not written to give the current extractor a pass, but to give the
 backend something to measure itself against. And it already served for that: measuring
 this table is what exposed that the LLM only produced pH — the field the regex already
 covers at 98% — while the prose fields came out of the regex even with `backend="llm"`.
-Both backends cover the same fields today, so `--backend llm` is comparable value by
-value.
+The three backends cover the same fields today, so they are comparable value by value.
 
 ## Tests
 
@@ -401,6 +405,6 @@ value.
 uv run pytest -q --cov=ingestion_agents --cov=agent_orchestrator
 ```
 
-Current coverage **96%** (brief target: >80%). What is not covered is the LLM backend and
+Current coverage **96%** (brief target: >80%). What is not covered is the `llm` backend and
 PDF reading, both optional extras that require network or dependencies outside the CI
-environment.
+environment. The `local` backend is tested with canned answers, without any model.

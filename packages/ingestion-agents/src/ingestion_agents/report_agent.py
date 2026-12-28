@@ -20,7 +20,7 @@ misma forma. Lo único que cambia es quién lee el texto.
 **Por qué `rules` es el defecto.** No sobre-agentificar: el LLM entra donde la
 entrada es ambigua, no por costumbre. Además el backend determinista da el
 suelo medible contra el que comparar al LLM, y ya está medido: **97,8% en informes
-tabulados, 43,5% en prosa** sobre el corpus de `report_corpus.py`. Ese reparto es el
+tabulados, 60,9% en prosa** sobre el corpus de `report_corpus.py`. Ese reparto es el
 que decide dónde vale la pena gastar una llamada al modelo.
 
 **Human-in-the-loop.** El agente **no** decide qué se persiste: emite cada
@@ -846,7 +846,7 @@ class ReportAgent(BaseIngestionAgent):
         # informe puede traer los dos, uno o ninguno. Lo que cambia con el backend es
         # **quién los lee**. Antes salían siempre del regex, también con `backend="llm"`:
         # el modelo quedaba enchufado al campo tabulado (el pH, que el patrón ya cubre al
-        # 98%) y ausente del que viene en prosa, que es donde el regex baja al 43%.
+        # 98%) y ausente del que viene en prosa, que es donde el regex baja al 61%.
         # Medido en `scripts/eval_informes.py` sobre `report_corpus.py`.
         lecturas, discards, para_revisar = self._lee(text)
 

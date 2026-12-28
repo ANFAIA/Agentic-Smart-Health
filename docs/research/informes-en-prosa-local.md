@@ -19,14 +19,17 @@ estar en cualquier frase. Por eso el modelo corre en la propia máquina.
 
 ## 2. La idea
 
-**El código busca las piezas y el modelo contesta de cada una.** El código parte el informe en frases,
-encuentra qué piezas nombra cada una, con sus listas y sus tramos («del 33 al 43»), y hace una
-casilla por cada grupo. El modelo rellena todas las casillas eligiendo de una lista cerrada: falta,
-restaurada, caries, calcificación pulpar, hueso perdido, ortodoncia fija, o nada; y cada una puede
-llevar «posible» delante (`ingestion_agents.lector_local`).
+**El código busca las piezas y el modelo contesta de cada una.** El código parte el informe en
+trozos: cada frase que nombra piezas, con lo que la sigue sin nombrar otras. Encuentra qué piezas hay
+en cada uno, con sus listas y sus tramos («del 33 al 43»), y hace una casilla por grupo. El modelo
+rellena todas las casillas eligiendo de una lista cerrada: falta, restaurada, caries, calcificación
+pulpar, hueso perdido, ortodoncia fija, o nada; y cada una puede llevar «posible» delante
+(`ingestion_agents.lector_local`).
 
 - El modelo no puede hablar de una pieza que el informe no nombra, ni saltarse una que sí.
 - La frase de la que sale cada valor la pone el código, así que no puede ser inventada.
+- Se le preguntan diez casillas de una vez. Con las 32 piezas juntas se cruzaba de línea: le ponía a
+  una pieza lo de la de al lado.
 - Se probó antes a que el modelo buscara, citara y clasificara él solo, y perdía la mitad.
 
 **Qué entra y qué no:**
@@ -53,18 +56,20 @@ italiano que nadie escribió pensando en este programa, y sus traducciones:
 |---|---|---|
 | `escaneos` | [Bite2Text](dataset-bite2text.md): ortodoncistas describiendo un escaneo o unas fotos | CC BY-NC-SA |
 | `cbct` | [CBCT-Report](https://github.com/AImageLab-zip/CBCT-Report) (e809ec3): el informe de un CBCT | Ninguna escrita: solo para medir aquí |
-| `frases` | Informes de una a tres frases en español, escritos aquí, cada uno con una trampa | La del repositorio |
+| `frases` | Informes de una a cuatro frases en español, escritos aquí, cada uno con una trampa | La del repositorio |
+| `tablas` | Informes de 32 piezas en español, sacados al azar por código en cinco maquetaciones | La del repositorio |
 
-Los textos, las anotaciones y las lecturas de los dos primeros no están en el repositorio.
+Los textos, las anotaciones y las lecturas de los dos primeros no están en el repositorio
+([ficha de Bite2Text](dataset-bite2text.md), [ficha de CBCT-Report](dataset-cbct-report.md)).
 
 **Reparto.** Por paciente, según una huella de su nombre: uno de cada cinco es de `diseno` y los
 demás de `prueba`. De cada paciente se toma un informe. En `cbct` entran todos los pacientes con un
 solo informe. En `escaneos` la muestra se compone a propósito:
 
-| Parte | `escaneos`: con hallazgo · piezas por otra cosa · sin piezas | `cbct` | `frases` | Para qué |
-|---|---:|---:|---:|---|
-| `diseno` | 40 · 14 · 6 | 32 | 48 | Elegir el modelo y las instrucciones |
-| `prueba` | 110 · 35 · 15 | 136 | 60 | **Una sola ejecución, con todo fijado** |
+| Parte | `escaneos`: con hallazgo · piezas por otra cosa · sin piezas | `cbct` | `frases` | `tablas` | Para qué |
+|---|---:|---:|---:|---:|---|
+| `diseno` | 40 · 14 · 6 | 32 | 48 | 10 | Elegir el modelo y las instrucciones |
+| `prueba` | 110 · 35 · 15 | 136 | 60 | 20 | **Una sola ejecución, con todo fijado** |
 
 **En español.** Los mismos informes, traducidos por un modelo de lenguaje que no ve las anotaciones,
 con la orden de conservar dudas, negaciones y descuidos. Se comprueba que los números de pieza son
@@ -72,7 +77,8 @@ los mismos. Lo que un informe dice de cada pieza no cambia al traducirlo, así q
 igual.
 
 **Las frases de prueba** las escribe un modelo de lenguaje que no ve ni las instrucciones del lector
-ni las frases de diseño.
+ni las frases de diseño, y otro las contesta sin ver las respuestas. **Las tablas de prueba** usan
+otras palabras que las de diseño.
 
 ## 4. Cómo se anota
 
@@ -122,7 +128,8 @@ precisión y cobertura entre los cuatro conjuntos (frases, `escaneos` en italian
 
 ## 6. Qué tiene que salir en la prueba
 
-Se escriben antes de repartir los textos de `prueba`.
+L1 a L6 se escribieron antes de repartir los textos de `prueba`. L7, después, al ver en diseño que el
+modelo se cruzaba de línea en las tablas, y antes de que leyera nada de `prueba`.
 
 - **Precisión**: de lo que el lector da por hecho, cuánto afirma el informe.
 - **Cobertura**: de lo que el informe afirma, cuánto lee.
@@ -135,10 +142,12 @@ Se escriben antes de repartir los textos de `prueba`.
 | **L4** | Informes sin nada que leer donde lee algo ≤ 5 % | Los dos juntos |
 | **L5** | Ningún valor falso, y la parte en tabla no peor que con las reglas (97,8 %) | El corpus sintético |
 | **L6** | Precisión y cobertura ≥ 90 %. El listón es menor porque cada frase lleva una trampa | `frases-prueba` |
+| **L7** | Precisión ≥ 99 % y cobertura ≥ 97 %: en una tabla no hay nada que interpretar | `tablas-prueba` |
 
 Los originales en italiano se puntúan igual y se publican, para saber si un fallo es del modelo o de
-la traducción. No deciden.
+la traducción. No deciden. Tampoco decide la repetición: después de puntuar, se vuelve a preguntar
+todo en el orden contrario y se cuenta cuántas casillas cambian.
 
-**Si pasan los seis**, `--informes-en-prosa` se recomienda para informes que no vengan en tabla. **Si
+**Si pasan los siete**, `--informes-en-prosa` se recomienda para informes que no vengan en tabla. **Si
 falla alguno**, se queda como opción y se dice cuál falla. En los dos casos las reglas siguen siendo
 lo que se usa si no se pide otra cosa, y lo que solo lee el modelo va a revisión humana.

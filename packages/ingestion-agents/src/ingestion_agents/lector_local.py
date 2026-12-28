@@ -401,7 +401,11 @@ def version(modelo: str) -> str:
 
 
 def pregunta(bloque: Bloque, modelo: str) -> dict[str, Any]:
-    """Lo que el modelo contesta, sin validar. Con `temperature=0` y semilla fija se repite."""
+    """Lo que el modelo contesta, sin validar.
+
+    Con `temperature=0` y semilla fija casi siempre se repite, pero no siempre: el servidor
+    aprovecha lo calculado en la pregunta anterior, y eso cambia los últimos decimales.
+    """
     respuesta = _pide("/api/chat", {
         "model": modelo,
         "messages": _mensajes(bloque),

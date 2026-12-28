@@ -4,6 +4,7 @@
     uv run python scripts/benchmark_informes.py muestra cbct-diseno     # reparte y copia los textos
     uv run python scripts/benchmark_informes.py acuerdo cbct-prueba     # junta dos anotaciones
     uv run python scripts/benchmark_informes.py lee cbct-diseno frases-diseno --modelo M
+    uv run python scripts/benchmark_informes.py repite cbct-diseno       # ¿contesta lo mismo?
     uv run python scripts/benchmark_informes.py puntua cbct-diseno frases-diseno --modelo M
 
 El corpus sintético de `report_corpus.py` es corto y lo escribimos nosotros. Aquí hay prosa que
@@ -13,6 +14,8 @@ nadie escribió pensando en el programa, en italiano:
 - `cbct`: CBCT-Report, el informe de un CBCT. Los pacientes con un solo informe.
 - `frases`: informes cortos en español, escritos aquí, cada uno con algo en lo que es fácil
   equivocarse. Están en `fixtures/informes/`, con su respuesta.
+- `tablas`: informes de 32 piezas en español, sacados al azar en cinco maquetaciones. Miran que el
+  modelo no le ponga a una pieza lo de la de al lado.
 
 **Reparto.** Por paciente y por su huella, así que no depende del orden: uno de cada cinco es de
 `diseno` y los demás de `prueba`. De cada paciente se toma un informe. En `escaneos` la muestra se
@@ -35,6 +38,7 @@ import json
 import random
 import re
 import sys
+import textwrap
 import time
 from collections import Counter
 from pathlib import Path
@@ -56,7 +60,8 @@ SALIDA = RAIZ / "data/processed/benchmark-informes"
 FRASES = RAIZ / "fixtures/informes"
 PARTES = {"diseno": (40, 14, 6), "prueba": (110, 35, 15)}
 """Informes de `escaneos` por grupo: con hallazgos, con piezas por otra cosa, y sin piezas."""
-CONJUNTOS = [f"{fuente}-{parte}" for fuente in ("escaneos", "cbct", "frases") for parte in PARTES]
+CONJUNTOS = [f"{fuente}-{parte}" for fuente in ("escaneos", "cbct", "frases", "tablas")
+             for parte in PARTES]
 ETIQUETAS = ("afirmado", "dudoso", "no_puntua")
 SEMILLA = 20261228
 
@@ -109,6 +114,61 @@ def de_cbct(parte: str) -> list[dict[str, str]]:
             if len(rutas) == 1 and parte_de(p) == parte]
 
 
+TABLAS = {"diseno": range(10), "prueba": range(100, 120)}
+DICE = {
+    "diseno": {
+        "ausente": ["ausente"],
+        "caries": ["signos de caries (dentina)", "signos de caries (esmalte, oclusal)", "caries"],
+        "restauracion": ["restauración presente", "obturación", "corona"],
+        "calculo_pulpar": ["cálculo pulpar", "calcificación pulpar"],
+        "perdida_osea_periodontal": ["pérdida de hueso periodontal", "pérdida ósea horizontal"],
+        "aparato_ortodoncico": ["aparato de ortodoncia (banda) presente", "bracket"]},
+    "prueba": {
+        "ausente": ["ausente", "extraído"],
+        "caries": ["lesión cariosa (dentina)", "caries recidivante", "caries interproximal"],
+        "restauracion": ["empaste de composite", "reconstrucción", "corona metal-cerámica"],
+        "calculo_pulpar": ["pulpolito", "calcificación en la cámara pulpar"],
+        "perdida_osea_periodontal": ["reabsorción ósea vertical", "pérdida ósea moderada"],
+        "aparato_ortodoncico": ["bracket cementado", "tubo adherido"]}}
+
+
+def _renglon(estilo: int, pieza: str, dicho: list[str], falta: bool) -> list[str]:
+    if estilo == 0:
+        partes = dicho if falta else ["Diente", "1 raíz", *dicho]
+        return [f"Diente {pieza} {', '.join(p.capitalize() for p in partes)}."]
+    if estilo == 1:
+        return [f"{pieza}: {', '.join(dicho) or 'sin hallazgos'}."]
+    if estilo == 2:
+        return [f"Pieza {pieza[0]}.{pieza[1]} - {'; '.join(dicho) or 'sana'}."]
+    if estilo == 3:
+        return [f"Diente {pieza}", *(dicho or ["Sin hallazgos"])]
+    if falta or not dicho:
+        return [f"El {pieza}, {dicho[0] if falta else 'sin hallazgos'}."]
+    return [f"El {pieza} presenta {' y '.join(dicho)}."]
+
+
+def de_tablas(parte: str) -> tuple[list[dict[str, str]], dict[str, Any]]:
+    """Un informe por semilla: cada pieza falta, está sana o lleva hallazgos al azar."""
+    filas, verdad = [], {}
+    for semilla in TABLAS[parte]:
+        azar, estilo = random.Random(semilla), semilla % 5
+        lineas: list[str] = []
+        valores: list[list[str]] = []
+        for pieza in (f"{q}{p}" for q in (1, 2, 3, 4) for p in range(1, 9)):
+            falta = azar.random() < (0.4 if pieza[1] == "8" else 0.06)
+            hallazgos = ["ausente"] if falta else [
+                h for h in DICE[parte] if h != "ausente" and azar.random() < 0.18]
+            valores += [[pieza, h] for h in hallazgos]
+            lineas += _renglon(estilo, pieza, [azar.choice(DICE[parte][h]) for h in hallazgos],
+                               falta)
+        if estilo == 4:  # en párrafos, con las líneas cortadas como las deja un PDF
+            lineas = [x for i in range(0, 32, 8)
+                      for x in [*textwrap.wrap(" ".join(lineas[i:i + 8]), 90), ""]]
+        filas.append({"id": f"t{semilla}", "texto": "\n".join(lineas)})
+        verdad[f"t{semilla}"] = {"afirmado": valores}
+    return filas, verdad
+
+
 def carga(nombre: str) -> Any:
     ruta = SALIDA / f"{nombre}.json"
     return json.loads(ruta.read_text(encoding="utf-8")) if ruta.exists() else {}
@@ -126,6 +186,8 @@ def textos_y_verdad(conjunto: str, idioma: str) -> tuple[list[dict[str, str]], d
         filas = json.loads((FRASES / f"{conjunto}.json").read_text(encoding="utf-8"))
         return filas, {f["id"]: {e: [v.split() for v in f.get(e, [])] for e in ETIQUETAS}
                        for f in filas}
+    if conjunto.startswith("tablas-"):
+        return de_tablas(conjunto.removeprefix("tablas-"))
     return carga(f"textos-{conjunto}{idioma}"), carga(f"verdad-{conjunto}")
 
 
@@ -210,6 +272,19 @@ def lee(conjunto: str, modelo: str, idioma: str) -> None:
     print(file=sys.stderr)
 
 
+def repite(conjunto: str, modelo: str, idioma: str) -> None:
+    """Vuelve a preguntar en el orden contrario y cuenta las casillas que cambian."""
+    lecturas = carga(_nombre(conjunto, idioma, modelo))["informes"]
+    total = cambian = 0
+    for fila in reversed(textos_y_verdad(conjunto, idioma)[0]):
+        antes = lecturas[fila["id"]].get("respuestas", [])
+        for bloque, respuestas in zip(_preguntas(fila["texto"]), antes, strict=False):
+            ahora = lector_local.pregunta(bloque, modelo)
+            total += len(bloque.casillas)
+            cambian += sum(set(ahora[c.clave]) != set(respuestas[c.clave]) for c in bloque.casillas)
+    print(f"{conjunto}{idioma}: al repetir cambian {cambian} de {total} casillas")
+
+
 # --------------------------------------------------------------------------- #
 # Puntuar
 # --------------------------------------------------------------------------- #
@@ -268,7 +343,7 @@ def puntua(conjunto: str, modelo: str, idioma: str, detalle: bool) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("orden", choices=("muestra", "acuerdo", "lee", "puntua"))
+    ap.add_argument("orden", choices=("muestra", "acuerdo", "lee", "repite", "puntua"))
     ap.add_argument("conjuntos", nargs="+", choices=CONJUNTOS)
     ap.add_argument("--modelo", default=lector_local.MODELO)
     ap.add_argument("--idioma", choices=("it", "es"), default="it")
@@ -276,9 +351,9 @@ def main() -> int:
     args = ap.parse_args()
     for conjunto in args.conjuntos:
         fuente, parte = conjunto.split("-")
-        idioma = "-es" if args.idioma == "es" and fuente != "frases" else ""
-        if args.orden in ("muestra", "acuerdo") and fuente == "frases":
-            ap.error("las frases ya traen su respuesta")
+        idioma = "-es" if args.idioma == "es" and fuente in ("escaneos", "cbct") else ""
+        if args.orden in ("muestra", "acuerdo") and fuente in ("frases", "tablas"):
+            ap.error(f"{fuente} ya trae su respuesta")
         if args.orden == "muestra":
             filas = de_escaneos(parte) if fuente == "escaneos" else de_cbct(parte)
             ruta = guarda(f"textos-{conjunto}", filas)
@@ -289,6 +364,8 @@ def main() -> int:
                 return 1
         elif args.orden == "lee":
             lee(conjunto, args.modelo, idioma)
+        elif args.orden == "repite":
+            repite(conjunto, args.modelo, idioma)
         else:
             puntua(conjunto, args.modelo, idioma, args.detalle)
     return 0
