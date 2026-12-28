@@ -353,6 +353,9 @@ with the **conflict** flagged when report and geometry disagree.
 **Anatomical analysis**: `region_id` per Gaussian and the `FDI → confidence` map. ⚠️ Its
 quality is measured and is the MVP's main gap
 ([`docs/research/segmentacion-fdi-escaner.md`](docs/research/segmentacion-fdi-escaner.md)).
+Where teeth are missing the model shifts their numbers, so a scan can be numbered with the
+patient's tooth list, taken from the reports
+([`docs/research/numeracion-con-huecos.md`](docs/research/numeracion-con-huecos.md)).
 
 ### `gaussian-engine`
 

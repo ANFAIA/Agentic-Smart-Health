@@ -14,7 +14,7 @@ partidas en dos ANTES de ejecutar ningún modelo sobre ellas:
 
 - `diseno`, un tercio: para elegir el método y sus constantes. Lo que salga ahí no es prueba.
 - `medida`, el resto: se ejecuta **una sola vez**, desde el commit que fija el método, con los
-  criterios C1-C4 de abajo.
+  criterios C1-C4 de abajo. ⚠️ **Ya se gastó** el 2026-12-28, desde `8a2c244`: cumple los cuatro.
 
 **Se mide lo que se ejecuta.** La inferencia es `segmentar_fdi.segmenta_con_referencias`, con la
 configuración por defecto: marco por el borde abierto, 18 referencias, voto entre 3, filtro de

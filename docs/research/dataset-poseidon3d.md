@@ -1,8 +1,9 @@
 # Dataset — Poseidon3D (arcadas con dientes que faltan, numeradas)
 
 > **Estado (2026-12-27):** descargado de Zenodo y convertido, con el lado de las etiquetas
-> corregido (§4). El modelo de numeración se ha ejecutado sobre las 53 arcadas de `diseno`. Las 40
-> de los dos `test` de los autores están cerradas. Nada de él está versionado.
+> corregido (§4). Las 159 arcadas abiertas ya se han usado para la numeración con huecos y no
+> sirven para volver a probarla. Las 40 de los dos `test` de los autores están cerradas. Nada de él
+> está versionado.
 
 ## 1. Identidad
 
@@ -72,7 +73,7 @@ rechaza cualquier clase.
 
 - Las 40 arcadas de `test-simple` y `test-complex` se guardan para medir **una sola vez** un
   modelo entrenado con este conjunto. El script no las convierte sin `--evaluacion-final`.
-- Las 159 restantes sirven primero para la numeración con huecos: 53 para diseñar el método y 106
-  para medirlo una sola vez, con criterios fijados antes
-  ([`numeracion-con-huecos.md`](numeracion-con-huecos.md) §5). Después pueden servir para entrenar.
+- Las 159 restantes ya se usaron para la numeración con huecos: 53 para diseñar el método y 106 para
+  medirlo una vez ([`numeracion-con-huecos.md`](numeracion-con-huecos.md) §7). Pueden servir para
+  entrenar, con el lado corregido.
 - No hay datos que identifiquen a nadie: solo mallas y números de caso.

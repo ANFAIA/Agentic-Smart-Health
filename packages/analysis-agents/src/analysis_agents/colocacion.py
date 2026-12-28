@@ -33,8 +33,10 @@ Un número que falta, pintado sobre el reborde, se borra; y si con eso ya cuadra
 la encía. Y si la lista confunde qué pieza falta, las cuentas salen igual y el número saldrá
 mal. Por eso el aviso de `denticion.compara` mira la salida de antes de colocar.
 
-Método y pesos se eligieron en las 53 arcadas de `diseno` (`docs/research/numeracion-con-huecos.md`
-§6). Todo es numpy y scipy, sin torch.
+Método y pesos se eligieron en 53 arcadas de Poseidon3D y se midieron una vez en otras 106: los
+cuadrantes con hueco bien numerados pasan de 33 a 56 de 68 y no se estropea ninguno de los que ya lo
+estaban (`docs/research/numeracion-con-huecos.md` §6 y §7). ⚠️ Cambiar algo aquí deja esa cifra sin
+valor, y esas arcadas ya no sirven para volver a medir. Todo es numpy y scipy, sin torch.
 """
 
 from __future__ import annotations

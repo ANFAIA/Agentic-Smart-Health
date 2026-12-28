@@ -455,17 +455,17 @@ def main() -> int:
                          "(§6.23). Solo para reproducir cifras anteriores.")
     ap.add_argument("--denticion", type=Path, default=None, metavar="LISTA",
                     help="JSON de `core_schemas.Denticion`: qué piezas tiene el paciente y "
-                         "cuáles le faltan. Avisa donde el modelo no cuadra con ella y deja "
-                         "una propuesta numerada según la lista (etiquetas_lista_*.npy). "
+                         "cuáles le faltan. Numera con ella los cuadrantes que no cuadran y "
+                         "avisa de cada uno. La saca de los informes `scripts/denticion.py`. "
                          "Ver docs/research/numeracion-con-huecos.md.")
-    ap.add_argument("--aplica-denticion", action="store_true",
-                    help="Usa la propuesta de --denticion como etiquetas. No es lo de por "
-                         "defecto: está sin medir en arcadas que no se usaron para elegirla.")
+    ap.add_argument("--solo-avisa", action="store_true",
+                    help="Con --denticion: avisa y deja la numeración según la lista aparte "
+                         "(etiquetas_lista_*.npy), sin usarla.")
     ap.add_argument("--sin-restringir", action="store_true",
                     help="No enmascarar la arcada contraria (para diagnóstico).")
     args = ap.parse_args()
-    if args.aplica_denticion and not args.denticion:
-        ap.error("--aplica-denticion necesita --denticion")
+    if args.solo_avisa and not args.denticion:
+        ap.error("--solo-avisa necesita --denticion")
     args.salida.mkdir(parents=True, exist_ok=True)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     # Antes de cargar el modelo: una lista mal escrita tiene que fallar en el acto.
@@ -566,12 +566,14 @@ def main() -> int:
         areas = areas_de_instancia(V, caras, libres)
         colocada = coloca(V, caras, libres, lista, args.arcada)
         denticion = registro(lista, args.arcada, areas, compara(areas, lista, args.arcada),
-                             aplicada=args.aplica_denticion,
+                             aplicada=not args.solo_avisa,
                              colocacion=colocada.como_dict(libres))
+        # Se guardan las dos: la que se usa, con el nombre de siempre, y la otra para comparar.
         segun_lista = colocada.etiquetas.astype(np.int16)
-        np.save(args.salida / f"etiquetas_lista_{args.arcada}.npy", segun_lista)
-        np.save(args.salida / f"etiquetas_libres_{args.arcada}.npy", etiquetas)
-        if args.aplica_denticion:
+        if args.solo_avisa:
+            np.save(args.salida / f"etiquetas_lista_{args.arcada}.npy", segun_lista)
+        else:
+            np.save(args.salida / f"etiquetas_libres_{args.arcada}.npy", etiquetas)
             etiquetas = segun_lista
         for motivo in motivos(denticion):
             print(f"⚠ {motivo}")

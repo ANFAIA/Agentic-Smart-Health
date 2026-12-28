@@ -1,8 +1,9 @@
 # Numerar los dientes de un escaneo cuando falta alguno
 
-> **Estado (2026-12-27): método elegido, sin medir todavía, y por eso desactivado.** El método es
-> el de §6 y se eligió en las 53 arcadas de `diseno`. Las 106 de `medida` siguen sin tocar: ningún
-> modelo se ha ejecutado sobre ellas.
+> **Estado (2026-12-28): medido y activado.** En 106 arcadas que no se usaron para diseñarlo, los
+> cuadrantes con hueco en los que cada diente lleva su número pasan de 33 a 56 de 68, y no se
+> estropea ninguno de los 157 que ya estaban bien. Cumple los cuatro criterios fijados antes (§7).
+> `segmentar_fdi.py --denticion` numera con la lista; sin ella, todo sigue como estaba.
 
 ## 1. El problema
 
@@ -208,7 +209,7 @@ cuenta como prueba**:
 | Método | Con hueco (32) | Cortos (18) | Completos (56) | Estropea |
 |---|---:|---:|---:|---:|
 | Sin lista | 11 | 8 | 48 | |
-| Prohibir | 16 | 11 | 49 | 2 |
+| Prohibir | 15 | 11 | 49 | 2 |
 | En orden si salen las cuentas, y si no, prohibir | 18 | 11 | 49 | 2 |
 | **Colocar** | **30** | **13** | **52** | **0** |
 | Colocar, sin saber de los terceros molares | 27 | 11 | 50 | 0 |
@@ -222,7 +223,49 @@ cuenta como prueba**:
 - **Lo que sigue mal** en `diseno`: dientes apiñados que el modelo junta, un cuadrante que cuadra
   con la lista por casualidad, y una arcada con seis dientes de los que el modelo no ve casi nada.
 
-## 7. Cómo se usa
+## 7. El resultado
+
+Una sola ejecución sobre las 106 arcadas de `medida`, el 28 de diciembre de 2026 y desde el commit
+`8a2c244`. **Cumple los cuatro criterios**: la lista se aplica y el aviso se queda.
+
+| | Criterio | Límite | Medido |
+|---|---|---|---|
+| C1 | Con hueco, bien | p < 0,05 | 33 → 56 de 68; suben 18 arcadas y no baja ninguna, p = 0,000004 |
+| C2 | Se estropean | ≤ 2 % | 0 de 157 |
+| C3 | Avisa si está mal | ≥ 85 % | 34 de 35 (97 %) |
+| C4 | Avisa si está bien | ≤ 10 % | 8 de 145 (5,5 %) |
+
+Cuadrantes con cada diente presente con su número:
+
+| Cuadrantes | Sin lista | Prohibir | **Colocar** | Colocar, sin saber de los terceros molares |
+|---|---:|---:|---:|---:|
+| Con hueco (68) | 33 (49 %) | 45 | **56 (82 %, IC 72–90)** | 51 |
+| Cortos (30) | 22 (73 %) | 24 | **26 (87 %)** | 25 |
+| Completos (114) | 102 (89 %) | 103 | **107 (94 %)** | 106 |
+
+Por dientes, 1.287 de 1.399 llevan su número sin la lista (92,0 %) y 1.347 con ella (96,3 %).
+
+- **Prohibir también habría pasado los cuatro criterios**, pero arregla la mitad: 12 cuadrantes con
+  hueco frente a 23.
+- **Lo que sigue mal avisa casi siempre.** Los 12 cuadrantes con hueco que siguen mal avisan todos.
+  De los 212 cuadrantes, 6 acaban mal sin aviso; sin la lista eran 8.
+- **Los 8 avisos de más tienen la misma causa:** el modelo pinta un tercer molar donde la encía de
+  detrás sube hasta la mordida. Parece un diente que la lista no explica, así que se deja y se
+  avisa.
+- **También quita muelas del juicio inventadas:** de 151 que no existen, el modelo pone 47 sin la
+  lista y 12 con ella. De las 61 que sí están, pone 53 y 60.
+- **Una lista con errores ayuda poco, estropea poco y siempre avisa.** Con la desfasada, los demás
+  dientes del cuadrante están bien en 33 → 34 de 68, y estropea 6. Con la errata, en 160 → 157 de
+  212, y estropea 16. En los 22 salta el aviso. Si la lista confunde la pieza que falta con la de
+  detrás, avisa en 64 de 68.
+- **El precio:** el diente que queda marcado como encía sube del 1,4 % al 1,8 % del área.
+
+`medida` queda gastada: no puede volver a servir ni para elegir ni para probar.
+
+En el escáner del caso clínico B, con la lista que sale sola de su informe, los números del modelo ya
+cuadran y no se cambia ninguno.
+
+## 8. Cómo se usa
 
 ```bash
 # 1. La lista, a partir de los informes del caso. La repasa una persona.
@@ -233,14 +276,16 @@ uv run python scripts/denticion.py CASO/*.pdf --salida CASO/denticion.json
     --referencias-entrenamiento 18 --denticion CASO/denticion.json --salida SALIDA
 ```
 
+Con `--solo-avisa` la numeración según la lista se deja aparte y las etiquetas no cambian.
+
 De un informe se saca lo que dice y nada más: que una pieza no se nombre no quiere decir que esté.
 Si faltan datos para recolocar, el script dice de qué piezas. En el caso clínico que trae el
 informe en PDF, la lista de las 32 piezas sale completa sin añadir nada a mano.
 
-## 8. Límites
+## 9. Límites
 
-- La medida usa la lista del experto. Una lista real, sacada de un informe o de un odontograma,
-  puede tener errores; por eso `segmentar_fdi.py` avisa si nadie la ha revisado.
+- Se ha medido en un solo conjunto, de ortodoncia, y con la lista del experto. Una lista real puede
+  tener errores; por eso `segmentar_fdi.py` avisa si nadie la ha revisado.
 - Si la lista confunde qué pieza falta y las cuentas salen, el número saldrá mal. Lo único que
   queda es el aviso.
 - No arregla los dientes de leche ni los fallos que no vienen de un hueco.
