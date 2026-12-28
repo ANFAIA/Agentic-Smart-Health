@@ -22,6 +22,9 @@ el lector da por hecho cuenta como falso. La guía de anotación está en
 `docs/research/informes-en-prosa-local.md`.
 
 `--idioma es` usa los mismos informes traducidos al español: lo que dicen de cada pieza no cambia.
+
+`frases-diseno` y `frases-prueba` son otra cosa: informes cortos en español, escritos aquí, cada uno
+con algo en lo que es fácil equivocarse. Están en `fixtures/informes/`, con su respuesta.
 """
 
 from __future__ import annotations
@@ -51,6 +54,7 @@ BITE2TEXT = Path.home() / "anfaia/Bite2Text"
 SALIDA = RAIZ / "data/processed/benchmark-informes"
 PARTES = {"diseno": (40, 14, 6), "prueba": (110, 35, 15)}
 """Informes por grupo: con hallazgos, con piezas nombradas por otra cosa, y sin piezas."""
+FRASES = RAIZ / "fixtures/informes"
 SEMILLA = 20261228
 
 _PIEZA = re.compile(r"(?<![\d.,/])[1-8]\.?[1-8](?![\d.,]*\s*(?:mm|°|%)|\d)")
@@ -96,6 +100,16 @@ def carga(nombre: str) -> Any:
 
 
 ETIQUETAS = ("afirmado", "dudoso", "no_puntua")
+
+
+def textos_y_verdad(parte: str, idioma: str = "") -> tuple[list[dict[str, str]], dict[str, Any]]:
+    if parte.startswith("frases-"):
+        filas = json.loads((FRASES / f"{parte}.json").read_text(encoding="utf-8"))
+        return filas, {f["id"]: {e: [v.split() for v in f.get(e, [])] for e in ETIQUETAS}
+                       for f in filas}
+    ruta = SALIDA / f"verdad-{parte}.json"
+    return carga(f"textos-{parte}{idioma}"), (
+        json.loads(ruta.read_text(encoding="utf-8")) if ruta.exists() else {})
 
 
 def _por_valor(anotacion: dict[str, Any]) -> dict[tuple[str, str], str]:
@@ -147,7 +161,7 @@ def lee(parte: str, modelo: str, idioma: str) -> Path:
     """Lecturas crudas del modelo, guardadas según llegan para poder seguir tras un corte."""
     destino = SALIDA / f"lecturas-{parte}{idioma}-{_nombre(modelo)}.json"
     hechas = json.loads(destino.read_text(encoding="utf-8")) if destino.exists() else {}
-    textos = carga(f"textos-{parte}{idioma}")
+    textos = textos_y_verdad(parte, idioma)[0]
     for i, fila in enumerate(textos):
         if fila["id"] in hechas:
             continue
@@ -203,8 +217,7 @@ def intervalo(filas: list[Counter[str]], num: str, den: str, n: int = 4000) -> t
 
 
 def puntua(parte: str, modelo: str, idioma: str, detalle: bool) -> int:
-    textos = carga(f"textos-{parte}{idioma}")
-    verdad = carga(f"verdad-{parte}")
+    textos, verdad = textos_y_verdad(parte, idioma)
     lecturas = carga(f"lecturas-{parte}{idioma}-{_nombre(modelo)}")
     for barrera in (False, True):
         filas = cuentas(textos, verdad, lecturas, barrera)
@@ -240,12 +253,14 @@ def main() -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("orden", choices=("muestra", "acuerdo", "lee", "puntua"))
-    ap.add_argument("parte", choices=tuple(PARTES))
+    ap.add_argument("parte", choices=(*PARTES, *(f"frases-{p}" for p in PARTES)))
     ap.add_argument("--modelo", default="")
     ap.add_argument("--idioma", choices=("it", "es"), default="it")
     ap.add_argument("--detalle", action="store_true", help="Los informes donde no acierta todo.")
     args = ap.parse_args()
     SALIDA.mkdir(parents=True, exist_ok=True)
+    if args.orden in ("muestra", "acuerdo") and args.parte not in PARTES:
+        ap.error("eso solo vale para los informes de Bite2Text")
     if args.orden == "muestra":
         filas = muestra(args.parte)
         ruta = SALIDA / f"textos-{args.parte}.json"
