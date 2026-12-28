@@ -22,10 +22,14 @@ El razonamiento y cada resultado intermedio están en
 | Entorno | Python 3.13.9, torch 2.11.0+cu128, `torch_geometric` |
 
 **Los pesos no están en el repositorio.** `scripts/data_guard.py` veta los pesos de modelo,
-por extensión y por tamaño, y el sha256 basta para saber si un fichero es este. Para el paper
-podrán publicarse aparte, por ejemplo como recurso de una release. La licencia de Teeth3DS+
-(CC-BY 4.0) lo permite citando el dataset, y el entrenamiento no ha visto ningún dato clínico
-propio. Publicarlos es una decisión que queda pendiente.
+por extensión y por tamaño, y el sha256 basta para saber si un fichero es este.
+
+⚠️ **Tampoco se publican aparte** (corregido el 2026-12-27). Esta ficha decía que la licencia de
+Teeth3DS+ lo permitía, y no es así: es CC BY-NC-ND 4.0, no CC BY
+([`dataset-teeth3ds.md`](dataset-teeth3ds.md), §4). Publicarlos necesita permiso escrito de los
+autores del dataset, y usar C3 en un producto, una licencia comercial suya. El entrenamiento no
+ha visto ningún dato clínico propio. Un modelo publicable se entrena con datos de licencia
+abierta.
 
 ## 2 · El pipeline completo, tal como se mide
 
@@ -45,7 +49,7 @@ Lo que no es por defecto se desactiva así: `--marco-canonico` quita `O`,
 
 ## 3 · Los datos
 
-Todo es **Teeth3DS+** (3DTeethSeg'22; Ben-Hamadou et al., 2022), con licencia CC-BY 4.0.
+Todo es **Teeth3DS+** (3DTeethSeg'22; Ben-Hamadou et al., 2022), con licencia CC BY-NC-ND 4.0.
 Ver [`dataset-teeth3ds.md`](dataset-teeth3ds.md). Son 900 pacientes etiquetados, en tres
 conjuntos del reto:
 
@@ -96,6 +100,9 @@ escrito y no se reescribe.
   periodoncista a ciegas y una segunda anotación. C3 numera sus 14 piezas como la línea. Sus
   anotaciones ya se usaron para elegir métodos de margen (§6.7-6.9, §6.20), así que no miden
   nada sin sesgo.
+- **Donde falta un diente, el número no es fiable.** El 96 % de dientes bien numerados esconde que
+  acierta entero el 96 % de los cuadrantes completos y solo el 46 % de los que tienen un hueco
+  ([`numeracion-con-huecos.md`](numeracion-con-huecos.md)). El modelo cuenta posiciones.
 - **Teeth3DS+ está agotado.** Cualquier cambio a partir de aquí necesita otro dataset o casos
   clínicos anotados a ciegas.
 - **Las etiquetas son Capa 3 e `investigational`.** Van a `derived/`, y ninguna salida es

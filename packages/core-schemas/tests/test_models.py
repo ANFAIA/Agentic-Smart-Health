@@ -17,7 +17,9 @@ import pytest
 from core_schemas import (
     SCHEMA_VERSION,
     ClinicalAttributes,
+    Denticion,
     Derivation,
+    EstadoPieza,
     Modality,
     ModalityIngestion,
     ModalityStatus,
@@ -216,3 +218,25 @@ def test_la_derivacion_sobrevive_al_contrato_serializado() -> None:
     """Si no viajase en el JSON, el twin persistido perdería la distinción."""
     prov = _prov(derivation=Derivation.INFERRED, model="llm:claude-sonnet-5")
     assert Provenance.model_validate_json(prov.model_dump_json()) == prov
+
+
+# --- Denticion (1.7.0) ------------------------------------------------------ #
+def test_lo_que_la_lista_no_nombra_es_no_examinado_y_no_presente():
+    d = Denticion(origen="persona", piezas={"14": "ausente", "36": "implante"})
+    assert d.estado(14) is EstadoPieza.AUSENTE
+    assert d.estado("36") is EstadoPieza.IMPLANTE
+    assert d.estado(15) is EstadoPieza.NO_EXAMINADA
+
+
+def test_la_lista_admite_dientes_de_leche_y_rechaza_codigos_que_no_existen():
+    assert Denticion(origen="odontograma", piezas={"55": "presente"}).estado(55) is (
+        EstadoPieza.PRESENTE)
+    for malo in ("19", "56", "00", "1"):
+        with pytest.raises(ValidationError):
+            Denticion(origen="odontograma", piezas={malo: "ausente"})
+    with pytest.raises(ValidationError):
+        Denticion(origen="odontograma", piezas={"14": "falta"})
+
+
+def test_una_lista_nace_sin_revisar():
+    assert Denticion(origen="informe", piezas={}).revisada is False

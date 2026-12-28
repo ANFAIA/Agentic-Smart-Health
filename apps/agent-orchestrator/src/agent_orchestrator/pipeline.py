@@ -847,6 +847,9 @@ class IngestionPipeline:
         # Registro por pieza del anclaje del margen gingival, para el sidecar de
         # `derived/seg_teeth`. `None` = no se ejecutó.
         margen_gingival: dict[str, Any] | None = None,
+        # La lista de piezas con la que se numeró el escáner, para el mismo sidecar.
+        # `None` = se numeró sin lista.
+        denticion: dict[str, Any] | None = None,
         render: bool = True,
         # El campo ajustado (gaussian-engine) y su informe de ajuste. Va APARTE en el
         # `.uos` como `asset.field_fit`, sin sustituir la semilla del snapshot. Ver
@@ -991,6 +994,7 @@ class IngestionPipeline:
                 modelo_segmentacion=modelo_segmentacion,
                 pesos_segmentacion_sha256=pesos_segmentacion_sha256,
                 margen_gingival=margen_gingival,
+                denticion=denticion,
                 motivos=list(result.hitl_reasons),
                 # Las mismas etiquetas que el visor, y por otro motivo: aquí son lo único
                 # con lo que se pueden MEDIR los ejes anatómicos de la malla —dónde queda

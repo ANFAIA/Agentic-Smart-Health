@@ -88,6 +88,7 @@ import hashlib
 import importlib.util
 import json
 import sys
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -115,9 +116,20 @@ for _paquete in ("ingestion-agents", "fusion-agents", "core-schemas", "tooth-agg
                  "analysis-agents"):
     sys.path.insert(0, str(RAIZ / f"packages/{_paquete}/src"))
 
-from analysis_agents.identidad import quita_terceros_molares_pequenos  # noqa: E402
+from analysis_agents.colocacion import coloca  # noqa: E402
+from analysis_agents.denticion import (  # noqa: E402
+    anula_codigos,
+    compara,
+    motivos,
+    registro,
+)
+from analysis_agents.identidad import (  # noqa: E402
+    areas_de_instancia,
+    quita_terceros_molares_pequenos,
+)
 from analysis_agents.orientacion import marco_orientado  # noqa: E402
 from analysis_agents.pose_votada import confianza, vota  # noqa: E402
+from core_schemas import Denticion  # noqa: E402
 from fusion_agents.marco import a_marco_de, marco_arcada, marco_canonico  # noqa: E402
 from ingestion_agents import ArtifactStore, MeshAgent  # noqa: E402
 from tooth_aggregation import aggregate_teeth  # noqa: E402
@@ -330,11 +342,57 @@ def infiere(modelo, codigos, n_clases: int, V: np.ndarray, V_ent: np.ndarray,
     )
     if restringir:
         logp = restringe_a_arcada(logp, codigos, arcada)
-    instancias = aggregate_teeth(
+    return logp, agrega(V, logp, codigos)
+
+
+def agrega(V: np.ndarray, logp: np.ndarray, codigos: list[int]):
+    """De clases por vértice a dientes, con los parámetros con los que se midió todo."""
+    return aggregate_teeth(
         V, logp, gum_class=0, k=KNN_INST, min_size=MIN_INST, merge_mult=MERGE_MULT,
         codes=dict(enumerate(codigos)),
     )
-    return logp, instancias
+
+
+@dataclass
+class Votadas:
+    """Las segmentaciones de un escaneo, una por referencia, listas para votar."""
+
+    segmentaciones: dict[str, np.ndarray] = field(default_factory=dict)
+    confianzas: dict[str, float] = field(default_factory=dict)
+    logps: dict[str, np.ndarray] = field(default_factory=dict)
+    instancias: dict[str, list] = field(default_factory=dict)
+
+    def anade(self, clave: str, logp: np.ndarray, instancias: list, n: int) -> None:
+        self.segmentaciones[clave] = etiquetas_de(instancias, n).astype(np.int64)
+        self.confianzas[clave] = confianza(logp, self.segmentaciones[clave])
+        self.logps[clave], self.instancias[clave] = logp, instancias
+
+
+def segmenta_con_referencias(modelo, codigos, n_clases: int, V: np.ndarray, N: np.ndarray,
+                             origen, marcos: dict, arcada: str, dev: str, *, trozo: int,
+                             restringir: bool = True, listas: tuple[list[int], ...] = ()
+                             ) -> list[Votadas]:
+    """Una segmentación por referencia, y otra más por cada lista de códigos prohibidos.
+
+    `marcos` es `referencia → (centro, R)`. La primera `Votadas` es la de siempre. Las demás
+    salen de la MISMA inferencia con esos códigos anulados: el modelo se ejecuta una vez por
+    referencia, así que lo único que cambia entre ellas es la lista.
+
+    `main` no pasa listas: la numeración con la lista de piezas la hace después, sin volver a
+    ejecutar nada, `analysis_agents.colocacion`. Las usa `benchmark_huecos.py`, que mide lo que
+    se ejecuta aquí y no una copia, para comparar con solo prohibir.
+    """
+    salidas = [Votadas() for _ in range(1 + len(listas))]
+    for clave, marco_ref in marcos.items():
+        V_ent, N_ent = a_marco_de(V, origen, marco_ref, normales=N)
+        torch.manual_seed(0)
+        logp, instancias = infiere(modelo, codigos, n_clases, V, V_ent, N_ent, arcada, dev,
+                                   restringir=restringir, trozo=trozo)
+        salidas[0].anade(clave, logp, instancias, len(V))
+        for salida, prohibidos in zip(salidas[1:], listas, strict=True):
+            sin = anula_codigos(logp, codigos, prohibidos)
+            salida.anade(clave, sin, agrega(V, sin, codigos), len(V))
+    return salidas
 
 
 def etiquetas_de(instancias, n: int) -> np.ndarray:
@@ -343,6 +401,15 @@ def etiquetas_de(instancias, n: int) -> np.ndarray:
     for t in instancias:
         etiquetas[t.vertices] = int(t.fdi)
     return etiquetas
+
+
+def marco_de_referencia(ruta: Path) -> tuple[np.ndarray, np.ndarray]:
+    """`(centro, R)` de una arcada de referencia, leída de su OBJ."""
+    lector = vtk.vtkOBJReader()
+    lector.SetFileName(str(ruta))
+    lector.Update()
+    V_ref = vtk_to_numpy(lector.GetOutput().GetPoints().GetData()).astype(np.float64)
+    return marco_canonico(V_ref)[:2]
 
 
 def referencias_de_entrenamiento(n: int, arcada: str) -> list[Path]:
@@ -386,11 +453,24 @@ def main() -> int:
     ap.add_argument("--sin-filtro-terceros", action="store_true",
                     help="No devolver a la encía los terceros molares de menos de 69 mm² "
                          "(§6.23). Solo para reproducir cifras anteriores.")
+    ap.add_argument("--denticion", type=Path, default=None, metavar="LISTA",
+                    help="JSON de `core_schemas.Denticion`: qué piezas tiene el paciente y "
+                         "cuáles le faltan. Numera con ella los cuadrantes que no cuadran y "
+                         "avisa de cada uno. La saca de los informes `scripts/denticion.py`. "
+                         "Ver docs/research/numeracion-con-huecos.md.")
+    ap.add_argument("--solo-avisa", action="store_true",
+                    help="Con --denticion: avisa y deja la numeración según la lista aparte "
+                         "(etiquetas_lista_*.npy), sin usarla.")
     ap.add_argument("--sin-restringir", action="store_true",
                     help="No enmascarar la arcada contraria (para diagnóstico).")
     args = ap.parse_args()
+    if args.solo_avisa and not args.denticion:
+        ap.error("--solo-avisa necesita --denticion")
     args.salida.mkdir(parents=True, exist_ok=True)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
+    # Antes de cargar el modelo: una lista mal escrita tiene que fallar en el acto.
+    lista = (Denticion.model_validate_json(args.denticion.read_text(encoding="utf-8"))
+             if args.denticion else None)
 
     modelo, codigos, n_clases, meta = carga_modelo(args.checkpoint, dev)
     print(f"modelo {meta['name']} · semilla {meta['seed']} · {n_clases} clases · {dev}")
@@ -417,25 +497,15 @@ def main() -> int:
               + ("  ⚠ DUDOSA" if origen[2] > RAZON_DUDOSA else ""))
         if volteado:
             print("el borde abierto contradice a la parabola: eje oclusal invertido (§6.19)")
-        segmentaciones, confianzas, logps, por_ref = {}, {}, {}, {}
-        for ruta in referencias:
-            lector = vtk.vtkOBJReader()
-            lector.SetFileName(str(ruta))
-            lector.Update()
-            V_ref = vtk_to_numpy(lector.GetOutput().GetPoints().GetData()).astype(np.float64)
-            V_ent, N_ent = a_marco_de(V, origen[:2], marco_canonico(V_ref)[:2], normales=N)
-            torch.manual_seed(0)
-            logp_r, inst_r = infiere(modelo, codigos, n_clases, V, V_ent, N_ent, args.arcada,
-                                     dev, restringir=not args.sin_restringir,
-                                     trozo=meta["num_points"])
-            clave = ruta.stem
-            segmentaciones[clave] = etiquetas_de(inst_r, len(V)).astype(np.int64)
-            confianzas[clave] = confianza(logp_r, segmentaciones[clave])
-            logps[clave], por_ref[clave] = logp_r, inst_r
-        etiquetas_votadas, voto = vota(segmentaciones, confianzas)
+        [votadas] = segmenta_con_referencias(
+            modelo, codigos, n_clases, V, N, origen[:2],
+            {ruta.stem: marco_de_referencia(ruta) for ruta in referencias}, args.arcada, dev,
+            trozo=meta["num_points"], restringir=not args.sin_restringir)
+        cruda, voto = vota(votadas.segmentaciones, votadas.confianzas)
         mejor = voto["chosen"][0]
-        logp, instancias = logps[mejor], por_ref[mejor]
-        registro_pose.update(references=list(confianzas), vote=voto)
+        logp, instancias = votadas.logps[mejor], votadas.instancias[mejor]
+        etiquetas = cruda.astype(np.int16)
+        registro_pose.update(references=list(votadas.confianzas), vote=voto)
         print("confianza por referencia: " + ", ".join(
             f"{k} {v:.3f}" for k, v in voto["confidence"].items()))
         print(f"votan: {', '.join(voto['chosen'])}")
@@ -446,7 +516,7 @@ def main() -> int:
             modelo, codigos, n_clases, V, V, N, args.arcada, dev,
             restringir=not args.sin_restringir, trozo=meta["num_points"],
         )
-        etiquetas_votadas = None
+        etiquetas = etiquetas_de(instancias, len(V))
     _, _, P, _ = marco_arcada(V)
     filas = sorted(
         ({"fdi": int(t.fdi), "n": t.size, "x": float(P[t.vertices].mean(0)[0]),
@@ -471,18 +541,15 @@ def main() -> int:
         print(f"monotonia FDI vs posicion: rho {rho:+.2f} (p {p:.5f}) → "
               f"{'CONSISTENTE' if abs(rho) > 0.9 else 'NO consistente, desconfia'}")
 
-    etiquetas = (etiquetas_de(instancias, len(V)) if etiquetas_votadas is None
-                 else etiquetas_votadas.astype(np.int16))
     # §6.23: un 18, 28, 38 o 48 más pequeño que la corona de un tercer molar real es encía
     # retromolar. Va antes de guardar, así que también lo ve `caso_completo.py --fdi`.
+    caras = np.asarray(arte["faces"], dtype=np.int64)
     terceros_quitados: dict[int, float] = {}
     if not args.sin_filtro_terceros:
-        filtradas, terceros_quitados = quita_terceros_molares_pequenos(
-            V, np.asarray(arte["faces"], dtype=np.int64), etiquetas)
+        filtradas, terceros_quitados = quita_terceros_molares_pequenos(V, caras, etiquetas)
         etiquetas = filtradas.astype(np.int16)
-        for codigo, area in sorted(terceros_quitados.items()):
-            print(f"tercer molar {codigo} de {area:.0f} mm² devuelto a la encia (§6.23)")
-    np.save(args.salida / f"etiquetas_{args.arcada}.npy", etiquetas)
+    for codigo, area in sorted(terceros_quitados.items()):
+        print(f"tercer molar {codigo} de {area:.0f} mm² devuelto a la encia (§6.23)")
     # La malla tal como se ingirió y las etiquetas tras la limpieza de `caso_completo.py`,
     # juntas: es lo que miden `mide_segmentacion.py` y `puntua_margen.py` sin un `.uos`.
     spec = importlib.util.spec_from_file_location("benchmark_margen",
@@ -491,8 +558,28 @@ def main() -> int:
     bm = importlib.util.module_from_spec(spec)
     sys.modules.setdefault(spec.name, bm)
     spec.loader.exec_module(bm)
+    denticion: dict | None = None
+    if lista is not None:
+        # ⚠️ Se compara con la salida SIN la lista: con ella puesta el modelo no puede
+        # contradecirla, y si la que está mal es la lista no se enteraría nadie.
+        libres = bm.limpieza_actual(V, etiquetas)
+        areas = areas_de_instancia(V, caras, libres)
+        colocada = coloca(V, caras, libres, lista, args.arcada)
+        denticion = registro(lista, args.arcada, areas, compara(areas, lista, args.arcada),
+                             aplicada=not args.solo_avisa,
+                             colocacion=colocada.como_dict(libres))
+        # Se guardan las dos: la que se usa, con el nombre de siempre, y la otra para comparar.
+        segun_lista = colocada.etiquetas.astype(np.int16)
+        if args.solo_avisa:
+            np.save(args.salida / f"etiquetas_lista_{args.arcada}.npy", segun_lista)
+        else:
+            np.save(args.salida / f"etiquetas_libres_{args.arcada}.npy", etiquetas)
+            etiquetas = segun_lista
+        for motivo in motivos(denticion):
+            print(f"⚠ {motivo}")
+    np.save(args.salida / f"etiquetas_{args.arcada}.npy", etiquetas)
     np.savez_compressed(args.salida / f"segmentacion_{args.arcada}.npz", V=V,
-                        F=np.asarray(arte["faces"], dtype=np.int64),
+                        F=caras,
                         etiquetas=etiquetas.astype(np.int16),
                         limpias=bm.limpieza_actual(V, etiquetas).astype(np.int16))
     np.save(args.salida / f"logprob_{args.arcada}.npy", logp.astype(np.float32))
@@ -507,9 +594,12 @@ def main() -> int:
                                    "sha256": hashlib.sha256(
                                        args.checkpoint.read_bytes()).hexdigest()},
                     "monotonia_rho": rho, "pose": registro_pose,
+                    # Las del modelo, sin la lista. Lo que ella cambia está en `dentition`.
                     "instancias": filas,
                     "third_molars_removed": {str(c): round(a, 1)
-                                             for c, a in sorted(terceros_quitados.items())}},
+                                             for c, a in sorted(terceros_quitados.items())},
+                    # Solo con --denticion: sin ella el fichero es el de siempre.
+                    **({} if denticion is None else {"dentition": denticion})},
                    indent=2),
         encoding="utf-8",
     )
