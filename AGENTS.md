@@ -1723,6 +1723,72 @@ whether the file reproduces the twin, not whether the twin is well registered.
 
 ---
 
+### `uos-query-server` — Questions about a case (MCP)
+
+| Field | Value |
+|---|---|
+| **Name** | `uos-query-server` |
+| **Version** | `0.1.0` |
+| **Location** | [`apps/uos-query-server/`](apps/uos-query-server/README.md) (the protocol) · [`packages/uos/src/uos/consulta.py`](packages/uos/src/uos/consulta.py) (what is on record) |
+| **Status** | `active` |
+| **Pipeline phase** | After export: it reads a finished `.uos` and is not part of the pipeline |
+| **Brain (LLM)** | None. The model belongs to whoever connects: Claude, VS Code or any other MCP client |
+| **Decisions** | [ADR 006](docs/architecture/006-preguntar-al-caso.md) |
+
+**Role / Purpose**
+
+> It lets an assistant answer questions about one case without making up a figure. **The model
+> chooses what to look up and writes; the code supplies the values and says where each one comes
+> from.** It is registered here because an assistant uses it, not because it is an agent: it decides
+> nothing.
+
+| Tool | Permissions | What it answers |
+|---|---|---|
+| `resumen_caso` | read | What the case carries, its general measurements and which sources mention each tooth. |
+| `leer_pieza` | read | Everything on record about one tooth, each source on its own. |
+| `leer_valor` | read | One value by its identifier, to check a citation. |
+| `buscar` | read | Where a finding is on record, or whether it is for one tooth. |
+
+**Inputs and outputs**
+
+- **Input:** one `.uos`, given when the process starts. No tool takes a path.
+- **Output:** blocks, one per source, each with one of four states: `consta` (on record), `ausente`
+  (the source says the tooth is missing), `no examinado` (nobody looked) or `no consta` (the source
+  says nothing, which does not mean the tooth is healthy). Every value carries its identifier, layer,
+  `derivation`, `confidence` and source.
+
+**Specific rules**
+
+- 🔒 **No figure leaves without its origin.** Values are copied from a file and a path inside it,
+  never passed in. A test asks every possible question about a synthetic case and follows each
+  figure back to the container with a separate reader.
+- **`null` is "not declared"**, not "deterministic", and `no_declarado` names it.
+- **What a model proposed never shares a block with what was transcribed.**
+- ⚠️ **Text somebody else wrote is untrusted.** Reports, names and notes go to `texto_de_terceros`,
+  away from the values and marked as data. That lowers the risk of a report carrying orders; it does
+  not remove it. What limits the damage is that there is nothing here to send or change.
+
+**Delegation rules**
+
+- It delegates to nobody. `stdio` only, no network, no writes to disk, one process per case.
+- **It refuses what it does not understand**: an invalid container, a required extension it does not
+  know, another version of the clinical layer. Opening those would answer "not on record" about
+  things that are.
+- A case declaring `phi_state: identified` opens only with `--permitir-identificado`, typed by
+  whoever starts it.
+- ⚠️ **Data sovereignty depends on the assistant, not on this server.** Whatever it returns, the
+  assistant reads, and it may be a cloud service. With real patients, use a local model.
+- Investigational use: it says what the case holds. It does not diagnose, measure, propose changes or
+  say what is missing for a treatment.
+
+**Change history**
+
+| Date | Version | Change |
+|---|---|---|
+| 2026-12-28 | 0.1.0 | Initial registration: four read-only tools, an identifier per value derived from the file's hash and the path inside it, four states, third-party text kept apart, and the tooth list the scan was numbered with as its own source. Tested on synthetic containers, up to the protocol; no language model takes part in the tests. No format change. |
+
+---
+
 ### Development agents (dev-time)
 
 External AI tools the team uses to assist development. **They are not part of the production system** and have no autonomous access to the runtime: all of their output enters the repository as proposed code and goes through a Pull Request + human review (and through the `ai-code-reviewer` guardian) before being merged.
