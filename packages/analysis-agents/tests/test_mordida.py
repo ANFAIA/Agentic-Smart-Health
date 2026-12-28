@@ -73,6 +73,14 @@ def test_mide_lo_que_hay_lo_escriba_como_lo_escriba_el_escaner(
         assert set(r.por_incisivo) == {11, 21}
 
 
+def test_el_resalte_se_mide_a_la_altura_del_borde_de_arriba() -> None:
+    """La cara del inferior no es vertical: aquí avanza 0,5 mm por cada mm que baja."""
+    b = _boca(resalte=4.0, solape=3.0)
+    V, delante = b["V_inf"], (b["E_inf"] % 10 <= 3) & (b["E_inf"] > 0)
+    b["V_inf"] = V + np.outer(np.where(delante, 0.5 * (1.5 - V[:, 2]), 0.0), [0.0, 1.0, 0.0])
+    assert _mide(b).resalte_mm == pytest.approx(4.0 - 0.5 * 3.0, abs=0.15)
+
+
 def test_si_la_mandibula_se_mueve_la_medida_se_mueve_lo_mismo() -> None:
     b = _boca()
     antes = _mide(b)
@@ -87,6 +95,7 @@ def test_el_incisivo_de_abajo_se_busca_por_donde_esta_y_no_por_su_numero() -> No
     b = _boca()
     b["E_inf"] = np.where(b["E_inf"] == 41, 42, np.where(b["E_inf"] == 42, 43, b["E_inf"]))
     r = _mide(b)
+    assert set(r.por_incisivo) == {11, 21}
     assert r.resalte_mm == pytest.approx(2.5, abs=0.05)
     assert r.solapamiento_mm == pytest.approx(2.0, abs=0.05)
 
@@ -164,11 +173,15 @@ def test_en_el_contrato_van_como_inferidas_con_su_error_y_su_origen() -> None:
     resalte, solapamiento = como_medidas(m, escaneos=("aaa", "bbb"), modelo="c3", confianza=0.9)
     assert (resalte.valor, solapamiento.valor) == (2.51, -1.0)
     assert resalte.unidad == solapamiento.unidad == "mm"
-    assert (resalte.normal_min, resalte.normal_max) == mordida.NORMAL_MM["resalte"]
-    assert (solapamiento.normal_min, solapamiento.normal_max) == mordida.NORMAL_MM["solapamiento"]
     assert "2.5 ± 0.4 mm" in resalte.texto and "11: 2.1 mm; 21: 2.9 mm" in resalte.texto
     assert "-1.0 ± 0.2 mm" in solapamiento.texto and "11: -0.8 mm" in solapamiento.texto
+    assert "normal:" in resalte.texto and "reducido:" in solapamiento.texto
+    for x, (minimo, maximo) in zip((resalte, solapamiento), mordida.NORMAL_MM.values(),
+                                   strict=True):
+        assert f"de {minimo:g} a {maximo:g} mm" in x.texto
     for x in (resalte, solapamiento):
+        # En el contrato el rango lo pone el informe, y aquí no hay informe.
+        assert x.normal_min is None and x.normal_max is None and x.fuera_de_rango is None
         # La geometría es una cuenta, pero qué diente es cada uno lo dijo un modelo.
         assert x.provenance.derivation is Derivation.INFERRED and x.provenance.model == "c3"
         assert x.provenance.confidence == 0.9

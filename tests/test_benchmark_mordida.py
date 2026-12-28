@@ -132,10 +132,10 @@ def _fila(sistema: str, uno: str | None, otro: str | None) -> dict:
 
 
 def test_solo_cuentan_los_casos_en_que_se_pronuncian_los_dos() -> None:
-    filas = [_fila(N, N, N)] * 6 + [_fila(A, A, N)] * 2 + [_fila(R, A, A)] + [
+    filas = [_fila(N, N, N)] * 6 + [_fila(A, A, N)] * 2 + [_fila(R, A, A), _fila(R, A, N)] + [
         _fila(bm.NO_MEDIDO, R, R), _fila(N, None, A), _fila(N, N, None)]
     r = bm.resume(filas, "resalte")
-    assert r["cases"] == 10 and r["not_measured"] == 1
+    assert r["cases"] == 11 and r["not_measured"] == 1
     assert r["agree"] == {"system_1": 8, "system_2": 6, "clinicians": 8}
     assert (r["both_clinicians_agree"], r["system_agrees_with_both"], r["opposite"]) == (8, 6, 1)
 

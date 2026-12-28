@@ -199,6 +199,9 @@ def como_medidas(m: Mordida, *, escaneos: tuple[str, str], modelo: str,
 
     Son **inferidas**: la geometría es una cuenta, pero cuelga de qué diente es cada uno, y eso
     lo dijo `modelo`. `escaneos` son los sha256 de la arcada superior y de la inferior.
+
+    `normal_min` y `normal_max` van vacíos: en el contrato son el rango que imprime el informe, y
+    aquí no hay informe. Los nuestros van en `texto`, con su origen.
     """
     fuera = []
     for j, (nombre, ingles, valor, error) in enumerate((
@@ -208,9 +211,9 @@ def como_medidas(m: Mordida, *, escaneos: tuple[str, str], modelo: str,
         minimo, maximo = NORMAL_MM[nombre]
         fuera.append(Medida(
             nombre=f"{nombre} ({ingles})", valor=round(valor, 2), unidad="mm",
-            normal_min=minimo, normal_max=maximo,
-            texto=f"{valor:.1f} ± {error:.1f} mm, medido sobre las dos arcadas escaneadas en "
-                  f"mordida ({cada_uno}). El error es precisión, no exactitud.",
+            texto=f"{valor:.1f} ± {error:.1f} mm ({cada_uno}). Sería {nivel(nombre, valor)}: dos "
+                  f"clínicos de Bite2Text llaman normal a lo que mide de {minimo:g} a {maximo:g} "
+                  "mm. El error es precisión, no exactitud.",
             provenance=Provenance(
                 source_file=f"escaneos superior sha256:{escaneos[0]} e inferior "
                             f"sha256:{escaneos[1]}",
