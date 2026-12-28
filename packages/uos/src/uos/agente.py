@@ -44,6 +44,7 @@ from uos.contenedor import (
     write_uos,
 )
 from uos.derivados import (
+    INVESTIGACIONAL,
     SEG_GAUSSIANAS,
     SEG_GAUSSIANAS_META,
     SEGMENTACION,
@@ -61,8 +62,6 @@ from uos.manifiesto import (
     UOS_VERSION,
     Acquisition,
     AssetKind,
-    Clearance,
-    ClearanceStatus,
     Deidentification,
     Extension,
     FHIRResource,
@@ -469,10 +468,7 @@ class UOSExportAgent(BaseExportAgent):
                     crudo_seg, uri_seg, id_=f"asset.seg_{corto}",
                     kind=AssetKind.DERIVED_SEG, visit=visita.id, frame=marco,
                     media_type="application/octet-stream",
-                    regulatory=Regulatory(layer=3, clearances=[Clearance(
-                        jurisdiction="EU", regime="MDR",
-                        status=ClearanceStatus.INVESTIGACION,
-                    )]),
+                    regulatory=INVESTIGACIONAL,
                     sidecar_uri=meta_seg,
                     derived_from=[id_],
                 ))
@@ -827,10 +823,7 @@ class UOSExportAgent(BaseExportAgent):
                         crudo, SEGMENTACION, id_="asset.seg_teeth",
                         kind=AssetKind.DERIVED_SEG, visit=visita.id, frame=FRAME_IOS,
                         media_type="application/octet-stream",
-                        regulatory=Regulatory(layer=3, clearances=[Clearance(
-                            jurisdiction="EU", regime="MDR",
-                            status=ClearanceStatus.INVESTIGACION,
-                        )]),
+                        regulatory=INVESTIGACIONAL,
                         sidecar_uri=SEGMENTACION_META,
                         derived_from=["asset.scene"],
                     ))
@@ -884,7 +877,7 @@ class UOSExportAgent(BaseExportAgent):
                 assets.append(asset_de_bytes(
                     raw_etq, uri_etq, id_="asset.seg_appearance", kind=AssetKind.DERIVED_SEG,
                     visit=visita.id, frame=FRAME_IOS, media_type="application/octet-stream",
-                    regulatory=Regulatory(layer=3), sidecar_uri=meta_etq,
+                    regulatory=INVESTIGACIONAL, sidecar_uri=meta_etq,
                     derived_from=["asset.appearance"],
                 ))
             if proceso_ap is not None:

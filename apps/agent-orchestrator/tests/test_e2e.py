@@ -25,7 +25,9 @@ La calidad del modelo se mide en otro sitio, y no es un test.
 
 from __future__ import annotations
 
+import json
 import uuid
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -44,6 +46,7 @@ from ingestion_agents import ArtifactStore, synthetic
 from ingestion_agents.mesh_agent import parse_obj, parse_stl
 from ingestion_agents.ontology import all_fdi_codes
 from uos import read_manifest
+from uos.manifiesto import Regulatory
 
 # Fixtures de módulo que se calculan una vez y comparten varios tests: en el CI sus
 # consumidores van al mismo trozo para no recalcularlos en cada uno (`conftest.py` raíz).
@@ -702,6 +705,20 @@ def test_la_matriz_del_nodo_GS_es_la_REGISTRACION_traspuesta(recorrido, tmp_path
     inf = validate(girada)
     assert not inf.valid
     assert any("traspuesta" in e for e in inf.errors), inf.errors
+
+
+def test_una_segmentacion_y_su_sidecar_dicen_el_mismo_regimen(recorrido) -> None:
+    """El sidecar llevaba `status` y `jurisdictions`, que la norma sustituyó por `clearances`:
+    un estado sin decir ante qué regulador no significa nada."""
+    _, salida = recorrido
+    contenedor = next(salida.glob("*.uos"))
+    segmentaciones = [a for a in read_manifest(contenedor).assets if a.kind == "derived_seg"]
+    assert segmentaciones
+    with zipfile.ZipFile(contenedor) as z:
+        for a in segmentaciones:
+            dicho = json.loads(z.read(a.sidecar_uri))["regulatory"]
+            assert Regulatory.model_validate(dicho) == a.regulatory
+            assert dicho["clearances"][0]["jurisdiction"] == "EU"
 
 
 def test_nada_de_lo_exportado_lleva_el_nombre_de_la_carpeta(recorrido, case_dir: Path) -> None:

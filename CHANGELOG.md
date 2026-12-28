@@ -49,6 +49,12 @@ human-readable and linked to the relevant pull request or issue where applicable
   anyway. Now its `deidentification.note` says the salt is public and the review gate asks to set
   one before sharing.
 
+### Fixed
+
+- **A segmentation's sidecar says what each regulator says.** It still wrote `status` and
+  `jurisdictions`, the pair `clearances[]` replaced because a status with no jurisdiction means
+  nothing. The asset and its sidecar now carry the same block.
+
 ### UOS format 0.4
 
 The format's identifiers stop carrying a company's name. Version 0.3 named its
