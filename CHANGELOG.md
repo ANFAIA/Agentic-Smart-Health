@@ -21,6 +21,16 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ## [Unreleased]
 
+### Added
+
+- **Ask a case** ([`apps/uos-query-server`](apps/uos-query-server/README.md)). A local, read-only
+  MCP server that opens one `.uos` so an assistant can answer questions about it. The model chooses
+  what to look up; the code (`uos.consulta`) copies the values and gives each one its layer,
+  `derivation`, `confidence`, source and an identifier derived from the file's hash and the path
+  inside it. "Absent", "not examined" and "not on record" are different answers. No network, no
+  writes, no format change. Whatever it returns is read by the assistant, which may be a cloud
+  service. See [ADR 006](docs/architecture/006-preguntar-al-caso.md).
+
 ### UOS format 0.4
 
 The format's identifiers stop carrying a company's name. Version 0.3 named its
@@ -63,6 +73,18 @@ The 0.3 names are translated to the 0.4 ones only when the container declares
 `uos_version: "0.3"`, the validator warns with the list (check 4), and the
 writer never emits them. Specification §15, "Reading a 0.3 container", has the
 closed table and the reason this does not contradict refusing an earlier minor.
+
+**Fixed**
+
+- The validator stops at a compressed container (check 2). It used to reject it
+  and go on reading every entry whole, so a hostile one could fill the memory.
+- `provisional-registration.uos`, in the conformance fixture, now carries the
+  unreviewed registration it announces. It was a copy of `valid.uos`, and the
+  test only checked that it validated. `expected.json` names, for every case
+  that is not `valid`, the `code` of the finding a validator must report, and
+  the tests check it.
+- The specification's example of `clinical/observations.json` shows findings as
+  the writer emits them: `{system, code, display}`, not bare words.
 
 **Implementation identifiers.** Schemas written by the pipeline and the
 research scripts, none of which travel in a `.uos`, use `ash-`:

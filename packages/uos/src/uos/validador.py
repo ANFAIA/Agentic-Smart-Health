@@ -172,7 +172,9 @@ def validate(ruta: Path) -> Report:
                 inf.error("2", f"{zi.filename} esta comprimido; el spec exige STORE para que el "
                     "acceso aleatorio por rangos funcione"
                 )
-                break
+                # Y se para: una entrada comprimida puede ocupar en memoria mil veces lo que
+                # ocupa en disco, y lo que sigue las lee enteras.
+                return inf
         crudo = z.read(MANIFIESTO)
         # ⚠️ La rama de version PRIMERO: si el contenedor declara una mayor superior esto
         # eleva, y es lo correcto — no se valida lo que no se sabe interpretar (§15).
