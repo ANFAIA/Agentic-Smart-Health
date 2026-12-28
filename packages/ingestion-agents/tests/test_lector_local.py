@@ -1,0 +1,204 @@
+"""El modelo propone y el código decide: aquí se prueba lo que decide el código, sin modelo."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import pytest
+from core_schemas import Hallazgo
+from ingestion_agents import lector_local
+from ingestion_agents.lector_local import Lectura, piezas_nombradas, servidor, valida_lectura
+
+LIMITES = {"n_raices": (1, 5), "n_conductos": (1, 8)}
+
+
+def _valida(texto: str, *hallazgos: dict[str, Any]) -> Lectura:
+    return valida_lectura(texto, {"hallazgos": list(hallazgos)}, LIMITES)
+
+
+def _h(cita: str, hallazgo: str, *piezas: str, certeza: str = "afirmado") -> dict[str, Any]:
+    return {"cita": cita, "hallazgo": hallazgo, "piezas": list(piezas), "certeza": certeza}
+
+
+# --- qué piezas nombra una frase ------------------------------------------- #
+@pytest.mark.parametrize(("frase", "piezas"), [
+    ("restauraciones en 16-15-24", {"16", "15", "24"}),
+    ("ricostruzioni sugli elementi 16-15.25-26-36-46.", {"16", "15", "25", "26", "36", "46"}),
+    ("El diente 1.6 y el 2.4", {"16", "24"}),
+    ("recessioni 16-14-1322-23", {"16", "14", "13", "22", "23"}),
+    ("splintaggio dall'elemento 33 all'elemento 43", {"33", "32", "31", "41", "42", "43"}),
+    ("férula del 13 al 23", {"13", "12", "11", "21", "22", "23"}),
+    ("Dientes 16-18 ausentes", {"16", "17", "18"}),
+    ("un ponte tra 13-11", {"13", "12", "11"}),
+    ("dientes 26 y 27", {"26", "27"}),
+    ("molar deciduo 85", {"85"}),
+])
+def test_las_piezas_que_nombra_una_frase(frase: str, piezas: set[str]) -> None:
+    assert piezas_nombradas(frase) == piezas
+
+
+@pytest.mark.parametrize("frase", [
+    "bolsa de 4 mm", "el 19 no existe", "pH 7.4 en boca", "informe de 2024", "los molares",
+    "hace 160 días",
+])
+def test_un_numero_que_no_es_una_pieza_no_se_toma_por_una(frase: str) -> None:
+    assert "19" not in piezas_nombradas(frase)
+    assert piezas_nombradas(frase) <= {"74"}  # «7.4» solo, sin contexto, no se puede distinguir
+
+
+def test_un_guion_de_una_lista_no_abre_un_tramo() -> None:
+    """«15-14-24»: entre el 14 y el 24 hay seis piezas que nadie ha nombrado."""
+    nombradas = piezas_nombradas("empastes en 16-15-14-24-25")
+    assert nombradas == {"16", "15", "14", "24", "25"}
+
+
+def test_un_tramo_entre_arcadas_distintas_no_se_rellena() -> None:
+    assert piezas_nombradas("del 16 al 46") == {"16", "46"}
+
+
+# --- la cita ---------------------------------------------------------------- #
+def test_lo_que_dice_el_informe_entra() -> None:
+    texto = "Presenta restauraciones en 16-15 y se nota la ausencia del 26."
+    _, clinicos, rechazos = _valida(
+        texto, _h("restauraciones en 16-15", "restauracion", "16", "15"),
+        _h("ausencia del 26", "ausente", "26"))
+    assert clinicos == {"16": {"hallazgos": [Hallazgo.RESTAURACION]},
+                        "15": {"hallazgos": [Hallazgo.RESTAURACION]},
+                        "26": {"hallazgos": [Hallazgo.AUSENTE]}}
+    assert rechazos == []
+
+
+def test_una_cita_inventada_se_rechaza_y_se_cuenta() -> None:
+    _, clinicos, rechazos = _valida("Sin hallazgos.", _h("caries en el 16", "caries", "16"))
+    assert clinicos == {}
+    assert "no está en el informe" in rechazos[0][1]
+
+
+def test_una_cita_vacia_no_es_una_cita() -> None:
+    assert _valida("Caries en el 16.", _h("  ", "caries", "16"))[1] == {}
+
+
+def test_la_cita_real_no_sirve_para_otra_pieza() -> None:
+    """La frase existe, pero habla del 16: el 17 se lo ha añadido el modelo."""
+    fila = _h("Caries en el 16", "caries", "16", "17")
+    _, clinicos, rechazos = _valida("Caries en el 16.", fila)
+    assert set(clinicos) == {"16"}
+    assert "no nombra la pieza 17" in rechazos[0][1]
+
+
+def test_mayusculas_espacios_y_comillas_no_tumban_una_cita_buena() -> None:
+    texto = "Si nota\n  l’assenza  dell’elemento 26."
+    fila = _h("SI NOTA l'assenza dell'elemento 26", "ausente", "26")
+    assert set(_valida(texto, fila)[1]) == {"26"}
+
+
+# --- lo que el informe no afirma -------------------------------------------- #
+@pytest.mark.parametrize("certeza", ["dudoso", None, "quizá"])
+def test_solo_entra_lo_que_el_modelo_da_por_afirmado(certeza: str | None) -> None:
+    fila = _h("posible caries en el 37", "caries", "37") | {"certeza": certeza}
+    _, clinicos, rechazos = _valida("Se aprecia posible caries en el 37.", fila)
+    assert clinicos == {}
+    assert "lo decide una persona" in rechazos[0][1]
+
+
+def test_una_pieza_ausente_no_tiene_nada_mas() -> None:
+    frase = "Perdió por caries el 74"
+    _, clinicos, rechazos = _valida(
+        frase, _h(frase, "caries", "74"), _h(frase, "ausente", "74"))
+    assert clinicos == {"74": {"hallazgos": [Hallazgo.AUSENTE]}}
+    assert [r.motivo for r in rechazos] == ["el mismo informe da la pieza por ausente"]
+
+
+def test_un_rechazo_no_arrastra_la_frase_del_informe() -> None:
+    """Lo que se guarda con el caso es `que` y `motivo`, y la frase puede llevar un nombre."""
+    frase = "La paciente Ana Ejemplo podría tener caries en el 37"
+    rechazo = _valida(frase, _h(frase, "caries", "37", certeza="dudoso")).rechazos[0]
+    assert rechazo.que == "37: caries" and "Ana" not in rechazo.que + rechazo.motivo
+    assert rechazo.cita == frase
+
+
+# --- vocabulario y rangos ---------------------------------------------------- #
+def test_un_hallazgo_que_no_existe_cae_y_los_demas_siguen() -> None:
+    frase = "Fractura y caries en el 21"
+    _, clinicos, rechazos = _valida(
+        frase, _h(frase, "fractura", "21"), _h(frase, "caries", "21"))
+    assert clinicos == {"21": {"hallazgos": [Hallazgo.CARIES]}}
+    assert rechazos[0][1] == "hallazgo fuera del vocabulario"
+
+
+def test_raices_y_conductos_dentro_del_contrato() -> None:
+    frase = "La pieza 16 tiene tres raíces y 4 conductos"
+    fila = {"cita": frase, "pieza": "16", "n_raices": 3, "n_conductos": 40}
+    _, clinicos, rechazos = valida_lectura(frase, {"anatomia": [fila]}, LIMITES)
+    assert clinicos == {"16": {"n_raices": 3}}
+    assert "fuera del rango del contrato (1–8)" in rechazos[0][1]
+
+
+def test_dos_valores_distintos_para_lo_mismo_se_avisan() -> None:
+    texto = "El 16 tiene 3 raíces. El 16 tiene 2 raíces. pH 5.1 en el 16. pH 6.0 en el 16."
+    fila = {"pieza": "16", "n_conductos": None}
+    ph, clinicos, rechazos = valida_lectura(texto, {
+        "anatomia": [fila | {"cita": "El 16 tiene 3 raíces", "n_raices": 3},
+                     fila | {"cita": "El 16 tiene 2 raíces", "n_raices": 2}],
+        "ph": [{"cita": "pH 5.1 en el 16", "pieza": "16", "ph": 5.1},
+               {"cita": "pH 6.0 en el 16", "pieza": "16", "ph": 6.0}]}, LIMITES)
+    assert clinicos == {"16": {"n_raices": 3}} and ph == {"16": 5.1}
+    assert [r.motivo for r in rechazos] == [
+        "el informe da dos valores distintos de n_raices", "el informe da dos pH distintos"]
+
+
+def test_un_ph_imposible_no_entra() -> None:
+    fila = {"cita": "pH 74 en el 47", "pieza": "47", "ph": 74}
+    ph, _, rechazos = valida_lectura("pH 74 en el 47", {"ph": [fila]}, LIMITES)
+    assert ph == {} and "rango plausible" in rechazos[0][1]
+
+
+@pytest.mark.parametrize("lectura", [{}, {"hallazgos": None}, {"hallazgos": ["texto suelto"]}])
+def test_una_respuesta_rara_no_rompe_nada(lectura: dict[str, Any]) -> None:
+    assert valida_lectura("Informe.", lectura, LIMITES) == ({}, {}, [])
+
+
+# --- el servidor --------------------------------------------------------------- #
+@pytest.mark.parametrize("url", [
+    "http://10.0.0.5:11434", "https://modelos.example.com", "192.168.1.4:11434",
+])
+def test_un_informe_no_sale_de_la_maquina(url: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OLLAMA_HOST", url)
+    with pytest.raises(RuntimeError, match="fuera de esta máquina"):
+        servidor()
+
+
+@pytest.mark.parametrize(("valor", "url"), [
+    ("", lector_local.SERVIDOR),
+    ("localhost:9999", "http://localhost:9999"),
+    ("http://127.0.0.1:1/", "http://127.0.0.1:1"),
+])
+def test_el_servidor_de_esta_maquina_vale(
+    valor: str, url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OLLAMA_HOST", valor)
+    assert servidor() == url
+
+
+class _Respuesta:
+    def __init__(self, cuerpo: dict[str, Any]) -> None:
+        self.cuerpo = json.dumps(cuerpo).encode()
+
+    def __enter__(self) -> _Respuesta:
+        return self
+
+    def __exit__(self, *_: object) -> None: ...
+
+    def read(self) -> bytes:
+        return self.cuerpo
+
+
+def test_una_lectura_a_medias_es_un_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Si el modelo se queda sin sitio, lo que falta parecería que el informe no lo dice."""
+    monkeypatch.delenv("OLLAMA_HOST", raising=False)
+    cortada = {"done_reason": "length", "message": {"content": "{}"}}
+    monkeypatch.setattr(
+        lector_local.urllib.request, "urlopen", lambda *a, **k: _Respuesta(cortada))
+    with pytest.raises(RuntimeError, match="no terminó"):
+        lector_local.lee("Informe", "modelo")
