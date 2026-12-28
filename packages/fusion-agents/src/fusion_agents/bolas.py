@@ -45,8 +45,8 @@ ESCALA_MAXIMA = 0.005
 
 MARGEN_TAPADO_MM = 1.0
 """Lo que se tapa alrededor de cada bola: el pegamento y el desenfoque del CBCT."""
-COBERTURA_MINIMA = 0.4
-"""Fracción de la esfera que hay que ver para fiarse de su centro."""
+COBERTURA_MINIMA = 0.5
+"""Fracción de la esfera que hay que ver. Con menos, alguna corona pasa por una bola."""
 TOLERANCIA_ESFERA_MM = 0.1
 """Un punto es de la bola si está a menos de esto de la esfera."""
 TOLERANCIA_PAREJA_MM = 1.0
