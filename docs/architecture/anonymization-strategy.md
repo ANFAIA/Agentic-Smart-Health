@@ -36,6 +36,10 @@ reversible** (`cbct_agent.pseudonymize`):
   que permite reconstruir su serie temporal (`PatientDigitalTwin`) sin conocer su
   identidad.
 - **No reversible sin la sal**: no se puede volver del seudónimo al identificador.
+- **Sin valor por defecto** (2026-12-28). Si el CBCT no trae `PatientID`, o lo trae borrado
+  (`ANONYMOUS`, `0`), lo da quien ejecuta (`caso_completo.py --paciente`). Si nadie lo da, el
+  `.uos` no se escribe. Antes había un identificador por defecto y todos los contenedores
+  declaraban el mismo paciente.
 
 > **Es seudonimización (RGPD art. 4.5), no anonimización.** Con la sal, la
 > reidentificación es posible; sin ella, no. Por eso **la sal es el dato a
@@ -47,7 +51,9 @@ reversible** (`cbct_agent.pseudonymize`):
 - Se lee de la variable de entorno **`ASH_PSEUDONYM_SALT`**.
 - Si no está definida se usa una sal **de desarrollo** cuyo nombre lo advierte
   (`dev-salt-no-usar-en-produccion`): sirve para datos sintéticos, **nunca** para
-  datos de paciente.
+  datos de paciente. Es pública, así que con ella basta con probar una lista de pacientes para
+  saber de quién es un seudónimo. El `.uos` lo dice en `deidentification` y pide una sal antes de
+  compartirse.
 - En producción: sal larga y aleatoria, provista por secreto del entorno (no en
   el repo, no en el `.env` versionado), rotable por el responsable del dato.
 
@@ -58,6 +64,11 @@ gaussiano). **No propaga** al contrato ninguno de los identificadores directos q
 el DICOM arrastra: nombre del paciente, fecha de nacimiento, `PatientID` crudo,
 fechas de estudio con identidad, etc. El único rastro del paciente en el contrato
 es el **seudónimo** derivado.
+
+**Tampoco cruza el nombre de la carpeta del caso**, que en una clínica suele ser el del paciente.
+`acquisition_id` se escribe en las cabeceras de los PLY y los STL y de él sale el `case_id` del
+`.uos`, así que es un código hecho con la misma sal. Los ficheros en disco sí se llaman como la
+carpeta: quien los comparta tiene que mirarlo.
 
 El contrato refuerza esto estructuralmente: `PatientDigitalTwin.patient_id` está
 documentado como **seudónimo**, nunca identificador directo

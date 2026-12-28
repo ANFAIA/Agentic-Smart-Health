@@ -9,7 +9,12 @@ import numpy as np
 import pytest
 from core_schemas import Modality, ModalityStatus, Support
 from ingestion_agents import ArtifactStore, CBCTAgent, synthetic
-from ingestion_agents.cbct_agent import HU_SATURATION, _read_series, pseudonymize
+from ingestion_agents.cbct_agent import (
+    HU_SATURATION,
+    _read_series,
+    pseudonymize,
+    sal_publica,
+)
 
 
 # --- seudonimización ------------------------------------------------------- #
@@ -172,10 +177,20 @@ def test_el_campo_queda_centrado(cbct_dir: Path, store: ArtifactStore) -> None:
 
 def test_seudonimiza_el_patient_id_del_dicom(cbct_dir: Path, store: ArtifactStore) -> None:
     """El identificador directo del DICOM nunca debe salir del agente."""
-    agent = CBCTAgent(store)
-    agent.ingest(cbct_dir)
-    assert agent.patient_pseudonym is not None
-    assert "SYNTH-0001" not in agent.patient_pseudonym
+    outcome = CBCTAgent(store).ingest(cbct_dir)
+    assert outcome.patient_pseudonym == pseudonymize("SYNTH-0001")
+    assert "SYNTH-0001" not in outcome.model_dump_json()
+
+
+@pytest.mark.parametrize("borrado", ["", "0", "ANONYMOUS", " Anonymized "])
+def test_un_patient_id_borrado_no_nombra_a_nadie(
+    borrado: str, tmp_path: Path, store: ArtifactStore
+) -> None:
+    """Con él, todos los casos que pasaron por el mismo anonimizador serían un solo paciente."""
+    volumen, espaciado = synthetic.build_volume(spacing=2.5)
+    serie = synthetic.write_dicom_series(tmp_path / "ct", volumen, espaciado, patient_id=borrado)
+    outcome = CBCTAgent(store).ingest(serie)
+    assert outcome.ok and outcome.patient_pseudonym is None
 
 
 def test_el_submuestreo_respeta_el_tope(cbct_dir: Path, store: ArtifactStore) -> None:
@@ -244,6 +259,15 @@ def test_sal_por_defecto_es_de_desarrollo() -> None:
     assert pseudonymize("PAC-001") == pseudonymize(
         "PAC-001", salt="dev-salt-no-usar-en-produccion"
     )
+
+
+def test_una_sal_vacia_es_la_de_desarrollo_y_se_dice(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`.env.example` trae `ASH_PSEUDONYM_SALT=`: copiarlo tal cual no es haber puesto una sal."""
+    monkeypatch.setenv("ASH_PSEUDONYM_SALT", "")
+    assert sal_publica()
+    assert pseudonymize("P") == pseudonymize("P", salt="dev-salt-no-usar-en-produccion")
+    monkeypatch.setenv("ASH_PSEUDONYM_SALT", "una-de-verdad")
+    assert not sal_publica()
 
 
 def _salto_dentro_de_una_fila(centros: np.ndarray) -> float:

@@ -31,6 +31,24 @@ human-readable and linked to the relevant pull request or issue where applicable
   writes, no format change. Whatever it returns is read by the assistant, which may be a cloud
   service. See [ADR 006](docs/architecture/006-preguntar-al-caso.md).
 
+### Security — whose case it is, without saying who
+
+- **Every container declared the same patient.** `CaseInput.patient_id` had a default,
+  `SYNTH-0001`, and the clinical runner never passed another, so the `.uos` of two different
+  people carried the same `subject.pseudonym`. It has no default any more: the pseudonym comes from
+  the DICOM `PatientID` the `cbct-agent` reads, or from `caso_completo.py --paciente ID`, which wins.
+  An erased `PatientID` (`ANONYMOUS`, `0`, empty) names nobody and does not count. With no patient
+  the `.uos` is not written and the visit joins no time series. **Containers written before this
+  carry the shared pseudonym and have to be exported again.**
+- **The case folder's name no longer travels.** A clinic's folder is often named after the patient.
+  It went in clear text into the headers of the exported PLY and STL, two of which are inside the
+  `.uos`, and unsalted into `case_id`, where trying names is enough to find whose case it is. Inside
+  the files it is now a code made with the salt. Files on disk keep the folder's name.
+- **A public salt is declared.** With `ASH_PSEUDONYM_SALT` undefined or empty the salt is the
+  development one, which is in this repository. The container said the pseudonym could not be undone
+  anyway. Now its `deidentification.note` says the salt is public and the review gate asks to set
+  one before sharing.
+
 ### UOS format 0.4
 
 The format's identifiers stop carrying a company's name. Version 0.3 named its

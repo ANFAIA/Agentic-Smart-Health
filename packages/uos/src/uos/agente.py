@@ -254,6 +254,8 @@ class UOSExportAgent(BaseExportAgent):
         destination: Path,
         *,
         pseudonimo: str | None = None,
+        # El seudonimo se calculo con una sal que conoce cualquiera (la de desarrollo).
+        sal_publica: bool = False,
         malla: Path | None = None,
         escena_gs: Path | None = None,
         campo: Path | None = None,
@@ -341,9 +343,10 @@ class UOSExportAgent(BaseExportAgent):
             return self._outcome(
                 ModalityStatus.FAILED,
                 detail=(
-                    "No se aporto seudonimo del paciente. UOS declara `phi_state`, y "
-                    "declararlo `pseudonymized` sin un seudonimo de verdad seria afirmar "
-                    "algo falso sobre datos identificables."
+                    "No se aporto seudonimo del paciente: ni se dio su identificador ni el "
+                    "CBCT trae uno que valga. UOS declara `phi_state`, y declararlo "
+                    "`pseudonymized` sin un seudonimo de verdad seria afirmar algo falso "
+                    "sobre datos identificables."
                 ),
                 format="uos",
             )
@@ -1128,11 +1131,19 @@ class UOSExportAgent(BaseExportAgent):
             applied_to=[a.id for a in assets
                         if a.kind in (AssetKind.VOLUME, AssetKind.IMAGE2D)],
             tool=Tool(name="agentic-smart-health", version=self.version),
-            note=("el identificador de paciente se sustituye por un HMAC-SHA256 truncado "
-                  "con sal por emisor (`ASH_PSEUDONYM_SALT`), estable entre adquisiciones "
-                  "y no invertible sin la sal. NO se limpian descriptores ni rasgos "
-                  "visuales reconocibles"),
+            note=("el identificador de paciente se sustituye por un HMAC-SHA256 truncado, "
+                  + ("hecho con la sal de desarrollo, que es PUBLICA: quien tenga una lista de "
+                     "pacientes puede comprobar cual es" if sal_publica else
+                     "con sal por emisor (`ASH_PSEUDONYM_SALT`), estable entre adquisiciones "
+                     "y no invertible sin la sal")
+                  + ". NO se limpian descriptores ni rasgos visuales reconocibles"),
         )
+        if sal_publica:
+            motivos = list(motivos or []) + [
+                "el seudonimo del paciente esta hecho con la sal de desarrollo, que es publica: "
+                "quien tenga una lista de pacientes puede comprobar de cual es el caso. Antes "
+                "de compartirlo, definir `ASH_PSEUDONYM_SALT` y repetir la ejecucion"
+            ]
         _medidas_de_volumen = [
             a.id for a in assets
             if a.kind == AssetKind.MESH_GS_SCENE

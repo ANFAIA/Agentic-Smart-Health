@@ -25,6 +25,7 @@ La calidad del modelo se mide en otro sitio, y no es un test.
 
 from __future__ import annotations
 
+import uuid
 from pathlib import Path
 
 import numpy as np
@@ -42,6 +43,7 @@ from export_agents import (
 from ingestion_agents import ArtifactStore, synthetic
 from ingestion_agents.mesh_agent import parse_obj, parse_stl
 from ingestion_agents.ontology import all_fdi_codes
+from uos import read_manifest
 
 # Fixtures de módulo que se calculan una vez y comparten varios tests: en el CI sus
 # consumidores van al mismo trozo para no recalcularlos en cada uno (`conftest.py` raíz).
@@ -50,7 +52,8 @@ CI_MISMO_TROZO = ("pipeline_del_recorrido", "con_modelo")
 
 @pytest.fixture(scope="session")
 def case_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    root = tmp_path_factory.mktemp("caso-e2e") / "acq-001"
+    # Como se llama la carpeta de una clínica: nada de lo que se exporte puede llevarlo.
+    root = tmp_path_factory.mktemp("caso-e2e") / "PEREZ_GOMEZ_MARIA"
     synthetic.write_case(root, spacing=1.2)
     return root
 
@@ -699,6 +702,19 @@ def test_la_matriz_del_nodo_GS_es_la_REGISTRACION_traspuesta(recorrido, tmp_path
     inf = validate(girada)
     assert not inf.valid
     assert any("traspuesta" in e for e in inf.errors), inf.errors
+
+
+def test_nada_de_lo_exportado_lleva_el_nombre_de_la_carpeta(recorrido, case_dir: Path) -> None:
+    """Iba en claro en la cabecera de los PLY —también en los de dentro del `.uos`— y sin sal
+    en el `case_id`, donde basta con probar nombres para saber de quién es el caso."""
+    _, salida = recorrido
+    escritos = [p for p in salida.rglob("*") if p.is_file()]
+    contenedor = next(p for p in escritos if p.suffix == ".uos")
+    for p in escritos:  # el `.uos` no comprime sus entradas: sus bytes son los de dentro
+        assert case_dir.name not in p.name
+        assert case_dir.name.encode() not in p.read_bytes(), p.name
+    sin_sal = uuid.uuid5(uuid.NAMESPACE_URL, case_dir.name)
+    assert read_manifest(contenedor).case_id != f"urn:uuid:{sin_sal}"
 
 
 def test_el_uos_del_recorrido_no_lleva_NINGUN_original(recorrido) -> None:

@@ -96,6 +96,12 @@ _LIMPIO = {"git_head": "abc", "git_dirty": False, "git_diff_sha256": None,
            "untracked_code": []}
 
 
+def test_el_identificador_del_paciente_no_se_guarda() -> None:
+    orden = ["caso_completo.py", "--paciente", "PEREZ-1", "--paciente=PEREZ-1"]
+    guardada = cc.registro_ejecucion(orden, 0, "PEREZ-1")["argv"]
+    assert guardada == ["caso_completo.py", "--paciente", "<oculto>", "--paciente=<oculto>"]
+
+
 def test_misma_revision_coincide(tmp_path: Path) -> None:
     a = _ejecucion(tmp_path, "a", _LIMPIO)
     b = _ejecucion(tmp_path, "b", dict(_LIMPIO))

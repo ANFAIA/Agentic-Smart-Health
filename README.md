@@ -511,7 +511,7 @@ call carries no default (the module may have its own fallback):
 | Variable | Read in | Default |
 |---|---|---|
 | `ANTHROPIC_API_KEY` | `apps/research-agent/src/main.py` | — |
-| `ASH_PSEUDONYM_SALT` | `packages/ingestion-agents/src/ingestion_agents/cbct_agent.py` | `dev-salt-no-usar-en-produccion` |
+| `ASH_PSEUDONYM_SALT` | `packages/ingestion-agents/src/ingestion_agents/cbct_agent.py` | — |
 | `OLLAMA_HOST` | `apps/research-agent/src/main_local.py` | `http://localhost:11434` |
 | `PYTHONHASHSEED` | `scripts/precision_registro.py` | — |
 | `QDRANT_PATH` | `apps/research-agent/src/rag.py` | — |

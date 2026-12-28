@@ -90,6 +90,12 @@ class IngestionOutput(BaseModel):
         "diente (índices de oclusión, cargas por lado). Ver `core_schemas.Medida`.",
     )
 
+    patient_pseudonym: str | None = Field(
+        default=None,
+        description="Seudónimo del paciente que declara el propio fichero, si declara uno. "
+        "Nunca su identificador. Hoy solo lo trae el CBCT, de `PatientID`.",
+    )
+
     # --- trazabilidad y métrica ------------------------------------------ #
     provenance: Provenance | None = Field(
         default=None, description="None solo si la modalidad no se aportó (missing)."
