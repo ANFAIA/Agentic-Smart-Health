@@ -223,6 +223,6 @@ ver los fallos haría falta otra prueba con textos nuevos.
   pocas personas. Cómo escribe cada clínica puede cambiar el resultado.
 - **La respuesta correcta la pusieron dos modelos de lenguaje**, no dos dentistas.
 - **Se mide lo que dice el informe**, no lo que tiene el paciente.
-- **No responde siempre igual.** Al preguntar todo otra vez en el orden contrario cambiaron 1 de 349
-  casillas en `escaneos` y 4 de 577 en `cbct`. En `frases` y `tablas`, la repetición está sin acabar.
+- **No responde siempre igual.** Al preguntar todo otra vez en el orden contrario cambiaron 6 de 1.706
+  casillas: 1 en `escaneos`, 4 en `cbct`, 1 en `frases` y ninguna en `tablas`.
 - **Solo lee seis hallazgos.** Endodoncias, implantes, fracturas o lesiones del ápice no los busca.
