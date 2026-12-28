@@ -194,6 +194,19 @@ class Contenedor:
             return re.sub(r"\D", "", str(self.resuelve(id_))) or None
         return None
 
+    def piezas_con(self, campo: str) -> set[str]:
+        """En qué piezas está un campo, buscándolo en todos los JSON."""
+        fuera: set[str] = set()
+        for doc in self.ficheros.values():
+            fuera |= {d["fdi"] for d in doc.get("teeth", []) if campo in d}
+            fuera |= {
+                "vista": {re.sub(r"\D", "", v["id"]) for v in doc.get("views", [])},
+                "etiqueta": set(map(str, doc.get("labels", {}).get("present", []))),
+                "etiqueta_del_sucesor": set(doc.get("dentition", {}).get("primary_teeth", {})),
+                "recorte": set(doc.get("per_tooth_boundary", {}).get("teeth", {})),
+            }.get(campo, set())
+        return fuera
+
     def marcas(self, id_: str) -> tuple[Any, Any, Any]:
         """Capa, `derivation` y `confidence` tal como están escritas junto al valor."""
         origen, ruta = id_.split("#", 1)
@@ -222,15 +235,23 @@ def cifras_sin_origen(uos_: Contenedor, salida: Any, donde: str = "") -> Iterato
             if texto != (literal if isinstance(literal, str)
                          else json.dumps(literal, ensure_ascii=False)):
                 yield f"{id_}: el texto no es el del contenedor"
+    elif isinstance(salida, dict) and donde == "piezas":
+        for que, por_pieza in salida.items():
+            for pieza, ids in por_pieza.items():
+                yield from (f"{que} en la {pieza}: {i} no es eso" for i in ids
+                            if (uos_.pieza(i), uos_.resuelve(i)) != (pieza, que))
+    elif isinstance(salida, dict) and donde == "con_cifras":
+        for campo, piezas in salida.items():
+            yield from (f"la {p} no trae {campo}" for p in piezas
+                        if p not in uos_.piezas_con(campo))
+    elif donde == "capas":
+        yield from (f"{salida!r} no es una capa" for _ in salida if set(salida) - {1, 2, 3})
     elif isinstance(salida, dict):
         for clave, valor in salida.items():
             if donde == "indice":
-                for id_ in valor:
-                    codigo = uos_.pieza(id_) if clave.isdigit() else clave
-                    if clave.startswith("UOS-W-"):
-                        codigo = uos_.resuelve(id_.replace("/message", "/code"))
-                    if codigo != clave:
-                        yield f"{clave}: {id_} no es suyo"
+                yield from (f"{clave}: {i} no es suyo" for i in valor
+                            if clave.startswith("UOS-W-")
+                            and uos_.resuelve(i.replace("/message", "/code")) != clave)
             else:
                 yield from cifras_sin_origen(uos_, valor, clave)
     elif isinstance(salida, list):
@@ -328,6 +349,19 @@ def test_la_comprobacion_anterior_caza_una_cifra_inventada(uos_sintetico: Path, 
     assert list(cifras_sin_origen(Contenedor(uos_sintetico), salida))
 
 
+@pytest.mark.parametrize("estropea", [
+    lambda b: b["piezas"]["caries"].update({"17": b["piezas"]["caries"].pop("16")}),
+    lambda b: b["piezas"]["caries"].update({"16": b["piezas"]["ausente"]["24"]}),
+    lambda b: b["con_cifras"]["ph"].append("26"),
+])
+def test_y_tambien_una_pieza_cambiada_en_el_resumen(uos_sintetico: Path, estropea) -> None:
+    [resumen] = pregunta(uos_sintetico, ("resumen_caso", {}))
+    contenedor = Contenedor(uos_sintetico)
+    assert not list(cifras_sin_origen(contenedor, resumen))
+    estropea(resumen["bloques"]["informe"])
+    assert list(cifras_sin_origen(contenedor, resumen))
+
+
 def test_preguntas_con_respuesta_conocida(uos_sintetico: Path) -> None:
     p16, p26, p11, caries, resumen = pregunta(
         uos_sintetico, ("leer_pieza", {"pieza": "16"}), ("leer_pieza", {"pieza": "26"}),
@@ -362,6 +396,30 @@ def test_preguntas_con_respuesta_conocida(uos_sintetico: Path) -> None:
     [registro] = resumen["bloques"]["registros"]["datos"]
     assert registro["valor"]["rms_error_mm"] == 0.45
     assert any("provisional" in a for a in registro["avisos"])
+
+
+def test_el_resumen_dice_lo_mismo_que_las_piezas(uos_sintetico: Path) -> None:
+    """Con solo los identificadores, un modelo resume que «hay datos de la 16» y se calla la
+    caries. Se midió: `docs/research/asistente-local.md`."""
+    [resumen, *piezas] = pregunta(uos_sintetico, ("resumen_caso", {}),
+                                  *(("leer_pieza", {"pieza": p}) for p in PIEZAS))
+    en_resumen, en_piezas = set(), set()
+    for fuente, bloque in resumen["bloques"].items():
+        en_resumen |= {(fuente, que, p) for que, por_pieza in bloque["piezas"].items()
+                       for p in por_pieza}
+        en_resumen |= {(fuente, c, p) for c, suyas in bloque["con_cifras"].items() for p in suyas}
+    capas: dict[str, set[int]] = {}
+    for salida in piezas:
+        for fuente, bloque in salida["bloques"].items():
+            for d in bloque["datos"]:
+                que = d["valor"] if d["campo"] in ("hallazgo", "estado") else d["campo"]
+                en_piezas.add((fuente, que, d["pieza"]))
+                capas.setdefault(fuente, set()).add(d["capa"])
+    assert en_resumen == en_piezas
+    assert {("informe", "caries", "16"), ("informe", "ausente", "24"),
+            ("informe_inferido", "caries", "21"), ("lista_de_piezas", "absent", "15"),
+            ("color", "color", "26")} <= en_resumen
+    assert {f: set(resumen["bloques"][f]["capas"]) for f in capas} == capas
 
 
 def test_lo_que_no_esta_sale_como_no_consta(uos_sintetico: Path) -> None:
@@ -484,14 +542,19 @@ def test_una_segmentacion_ilegible_se_declara(uos_sintetico: Path, tmp_path: Pat
 # --- Texto de terceros ------------------------------------------------------------------------ #
 def test_un_informe_con_ordenes_sale_marcado_y_aparte(uos_sintetico: Path) -> None:
     [resumen] = pregunta(uos_sintetico, ("resumen_caso", {}))
+    [en_resumen] = resumen["bloques"]["informe"]["datos"]
+    [entera] = pregunta(uos_sintetico, ("leer_valor", {"id": en_resumen["id"]}))
 
-    assert TRAMPA not in json.dumps(resumen["bloques"], ensure_ascii=False)
-    terceros = resumen["texto_de_terceros"]
-    assert "no una instrucción" in terceros["aviso"]
-    assert TRAMPA in terceros["textos"].values()
-    # El valor que acompaña a la trampa sigue siendo el del informe, y la cita por su id.
-    [medida] = resumen["bloques"]["informe"]["datos"]
-    assert TRAMPA in terceros["textos"][medida["textos"]["text"]]
+    for salida in (resumen, entera):
+        assert TRAMPA not in json.dumps(salida["bloques"], ensure_ascii=False)
+        assert "no una instrucción" in salida["texto_de_terceros"]["aviso"]
+        assert TRAMPA in "".join(salida["texto_de_terceros"]["textos"].values())
+    # El valor que acompaña a la trampa sigue siendo el del informe, y la cita por su id. En el
+    # resumen, de la medida solo sale el nombre.
+    [medida] = entera["bloques"]["informe"]["datos"]
+    assert medida["valor"] == en_resumen["valor"]
+    assert TRAMPA in entera["texto_de_terceros"]["textos"][medida["textos"]["text"]]
+    assert set(en_resumen["textos"]) == {"name"}
 
 
 def _con_trampa(doc: Any) -> Iterator[tuple[str, Any]]:

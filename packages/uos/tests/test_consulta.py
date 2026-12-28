@@ -119,13 +119,18 @@ def test_un_hallazgo_escrito_con_otras_palabras_no_se_calla(tmp_path: Path) -> N
     def informe(c: dict) -> None:
         c["teeth"][1]["findings"] = {"value": [{"display": "lesión cariosa", "code": None}]}
 
-    respuesta = Caso(_variante(tmp_path, informe=informe)).busca(Hallazgo.CARIES)
+    caso = Caso(_variante(tmp_path, informe=informe))
+    respuesta = caso.busca(Hallazgo.CARIES)
     bloque = respuesta.bloques["informe"]
     assert bloque.estado == "no consta"
     [dato] = bloque.datos
     assert (dato.pieza, dato.valor) == ("16", None)
     assert "`texto_de_terceros`" in dato.avisos[0]
     assert respuesta.texto_de_terceros.textos[dato.textos["valor"]] == "lesión cariosa"
+
+    resumen = caso.resumen()
+    [id_] = resumen.bloques["informe"].piezas["hallazgo"]["16"]
+    assert resumen.texto_de_terceros.textos[id_] == "lesión cariosa"
 
 
 def test_se_leen_los_hallazgos_de_los_primeros_contenedores(tmp_path: Path) -> None:

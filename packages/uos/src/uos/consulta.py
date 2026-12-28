@@ -73,6 +73,7 @@ AUSENTE = "Esta fuente dice que la pieza falta."
 NO_EXAMINADA = "Esta fuente dice que la pieza no se examinó."
 OTRA_ARCADA = "El escaneo es de la otra arcada: en él no se miró esta pieza."
 HALLAZGO_NO_CONSTA = "Esta fuente no lo declara. No significa que se haya descartado."
+AVISOS_TECNICOS = "Son técnicos, no clínicos. El texto de cada uno, con `leer_valor`."
 ID_DESCONOCIDO = "Ningún valor de este caso tiene ese identificador."
 CAMPOS_DE_MAS = "Trae además campos que este lector no conoce y no enseña."
 SIN_LEER = (
@@ -161,6 +162,17 @@ class Bloque(BaseModel):
     estado: Estado
     motivo: str = ""
     datos: list[Dato] = Field(default_factory=list)
+    capas: list[int] = Field(
+        default_factory=list, description="En el resumen: las capas de lo que trae la fuente."
+    )
+    piezas: dict[str, dict[str, list[str]]] = Field(
+        default_factory=dict,
+        description="En el resumen: hallazgo o estado → pieza → identificadores.",
+    )
+    con_cifras: dict[str, list[str]] = Field(
+        default_factory=dict,
+        description="En el resumen: campo → piezas que lo traen. El valor, con `leer_pieza`.",
+    )
     indice: dict[str, list[str]] = Field(
         default_factory=dict, description="Clave → identificadores, para `leer_valor`."
     )
@@ -506,7 +518,11 @@ class Caso:
 
     # --- Preguntar ------------------------------------------------------------------------- #
     def resumen(self) -> Respuesta:
-        """Qué trae el caso, sus medidas generales y en qué fuentes consta cada pieza."""
+        """Qué trae el caso, sus medidas generales y qué dice cada fuente de las piezas.
+
+        Lo lee un modelo con la memoria justa: lo que no hace falta para orientarse se deja en su
+        identificador, y `leer_pieza` y `leer_valor` lo dan entero.
+        """
         def de(bloque: str) -> list[Dato]:
             return [d for d in self._datos if d.bloque == bloque]
 
@@ -516,14 +532,36 @@ class Caso:
             if c not in {d.campo for d in de("caso")}]
         bloques["contenido"] = _bloque([], _indice(de("contenido"), _tipo))
         for fuente in FUENTES:
-            sueltos = [d for d in de(fuente) if d.campo == "medida"]
-            por_pieza = [d for d in de(fuente) if d.campo != "medida"]
-            bloques[fuente] = _bloque(
-                sueltos, _indice(por_pieza, lambda d: d.pieza or "sin pieza"))
+            bloques[fuente] = _bloque(de(fuente))
+            self._resume(bloques[fuente])
         for nombre, indice in self._indices.items():
             bloques[nombre] = _bloque([], indice)
+        if bloques["avisos_del_validador"].indice:
+            bloques["avisos_del_validador"].motivo = AVISOS_TECNICOS
         bloques["sin_leer"].estado, bloques["sin_leer"].motivo = "consta", SIN_LEER
         return self._responde(bloques)
+
+    @staticmethod
+    def _resume(bloque: Bloque) -> None:
+        """Deja enteras las medidas generales y, de las piezas, solo lo que hay en cada una.
+
+        De un hallazgo va el identificador, porque ya se puede contar. De una cifra no: con el
+        identificador delante y sin el valor, un modelo se inventó el de una pieza que no lo tenía.
+        """
+        datos, bloque.datos = bloque.datos, []
+        bloque.capas = sorted({d.capa for d in datos if d.capa})
+        for d in datos:
+            if d.campo == "medida":
+                # Basta el nombre. La línea del informe y quién la copió, con `leer_valor`.
+                textos = {k: v for k, v in d.textos.items() if k not in ("text", "agent", "model")}
+                bloque.datos.append(d.model_copy(update={"textos": textos}))
+            elif d.pieza is None:
+                bloque.indice.setdefault(d.campo, []).append(d.id)
+            elif d.campo in ("hallazgo", "estado"):
+                bloque.piezas.setdefault(d.valor or d.campo, {}).setdefault(
+                    d.pieza, []).append(d.id)
+            elif d.pieza not in (piezas := bloque.con_cifras.setdefault(d.campo, [])):
+                piezas.append(d.pieza)
 
     def pieza(self, fdi: str) -> Respuesta:
         """Todo lo que consta de una pieza. Cada fuente contesta por separado."""
@@ -582,8 +620,12 @@ class Caso:
 
     def _responde(self, bloques: dict[str, Bloque]) -> Respuesta:
         """Los bloques, y aparte los textos de terceros que citan."""
-        citados = [id_ for b in bloques.values() for d in b.datos for id_ in d.textos.values()]
-        citados += [id_ for b in bloques.values() for ids in b.indice.values() for id_ in ids]
+        citados: list[str] = []
+        for nombre, b in bloques.items():
+            citados += [id_ for d in b.datos for id_ in d.textos.values()]
+            citados += [id_ for pieza in b.piezas.values() for ids in pieza.values() for id_ in ids]
+            if nombre != "avisos_del_validador":  # son muchos y técnicos
+                citados += [id_ for ids in b.indice.values() for id_ in ids]
         return Respuesta(bloques=bloques, texto_de_terceros=Terceros(
             textos={id_: self._textos[id_] for id_ in citados if id_ in self._textos}))
 

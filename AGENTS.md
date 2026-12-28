@@ -1744,7 +1744,7 @@ whether the file reproduces the twin, not whether the twin is well registered.
 
 | Tool | Permissions | What it answers |
 |---|---|---|
-| `resumen_caso` | read | What the case carries, its general measurements and which sources mention each tooth. |
+| `resumen_caso` | read | What the case carries: the findings and on which teeth, the missing teeth and the general measurements. |
 | `leer_pieza` | read | Everything on record about one tooth, each source on its own. |
 | `leer_valor` | read | One value by its identifier, to check a citation. |
 | `buscar` | read | Where a finding is on record, or whether it is for one tooth. |

@@ -51,7 +51,7 @@ declara siempre que viaja la densidad medida del CBCT, porque de ella se puede r
 
 | Herramienta | Para qué |
 |---|---|
-| `resumen_caso` | qué trae el caso, sus medidas generales y en qué fuentes consta cada pieza |
+| `resumen_caso` | qué trae el caso: los hallazgos, las piezas que faltan y las medidas generales |
 | `leer_pieza` | todo lo que consta de una pieza |
 | `leer_valor` | un valor por su identificador, para comprobar una cita |
 | `buscar` | en qué piezas consta un hallazgo, o si consta en una |
@@ -103,8 +103,9 @@ Con eso debería contestar: «El informe da un pH de 5,2 (transcrito, capa 1;
   en `sin_leer`.
 - No puede impedir que el asistente redacte mal. Por eso cada valor lleva un `id` con el que
   comprobarlo.
-- No recorta las respuestas para modelos pequeños. Con 32 piezas, el resumen ocupa unos 31.000
-  caracteres, y una pieza, unos 7.000.
+- El resumen no lo cuenta todo, para que quepa en un modelo pequeño. Trae los hallazgos, las piezas
+  que faltan y las medidas generales, y dice dónde hay más cifras. Con 31 piezas ocupa unos 20.000
+  caracteres, y una pieza entera, hasta unos 6.000.
 
 El porqué de cada decisión, y qué le falta al formato, está en
 [`docs/architecture/006-preguntar-al-caso.md`](../../docs/architecture/006-preguntar-al-caso.md).
