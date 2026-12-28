@@ -568,3 +568,102 @@ def _escaneo_cuello(
 
 def mueve(V: np.ndarray, rot: np.ndarray, tras: np.ndarray) -> np.ndarray:
     return V @ rot.T + tras
+
+
+# --------------------------------------------------------------------------- #
+# El modelo con bolas pegadas (`docs/research/registro-modelo-con-bolas.md`)
+# --------------------------------------------------------------------------- #
+RADIO_BOLA = 3.0
+# Cada bola: posición a lo largo de la arcada, separación de la línea de los dientes (+ por
+# vestibular, − por palatino) y altura, del borde de los dientes a la base. Sin simetría entre
+# derecha e izquierda: una colocación simétrica no se distingue de su espejo.
+COLOCACION = (
+    (-1.30, 8.5, 11.0), (-0.80, 8.5, 3.0), (-0.25, 8.5, 9.0), (0.45, 9.0, 1.5),
+    (1.05, 8.0, 12.5), (-1.05, -8.5, 6.0), (-0.45, -9.5, 14.0), (0.20, -9.0, 10.5),
+    (0.75, -9.5, 15.0), (1.25, -8.5, 4.0),
+)
+# La base del modelo: una herradura de resina alrededor de las raíces. Las bolas bajas irían
+# sobre un palillo, que no se dibuja.
+MEDIO_ANCHO_BASE = 5.5
+BASE_Z = (9.5, 16.0)
+
+
+def _linea_arcada(t: np.ndarray) -> np.ndarray:
+    return np.c_[-24 * np.sin(t), -(22 * np.cos(t) - 12)]
+
+
+def centros_bolas(colocacion: Sequence[tuple[float, float, float]] = COLOCACION) -> np.ndarray:
+    """Centros en el mundo del CBCT."""
+    t, separa, z = np.array(colocacion, dtype=np.float64).T
+    fuera = np.c_[-22 * np.sin(t), -24 * np.cos(t)]
+    fuera /= np.linalg.norm(fuera, axis=1)[:, None]
+    return np.c_[_linea_arcada(t) + separa[:, None] * fuera, z]
+
+
+def _en_base(p: np.ndarray) -> np.ndarray:
+    """El punto de la base más próximo a cada `p` (él mismo si está dentro)."""
+    linea = _linea_arcada(np.linspace(-1.4, 1.4, 400))
+    q = linea[np.linalg.norm(p[:, None, :2] - linea[None], axis=2).argmin(axis=1)]
+    d = np.linalg.norm(p[:, :2] - q, axis=1)
+    dentro = np.minimum(1.0, MEDIO_ANCHO_BASE / np.maximum(d, 1e-9))[:, None]
+    return np.c_[q + (p[:, :2] - q) * dentro, np.clip(p[:, 2], *BASE_Z)]
+
+
+def volumen_con_bolas(
+    bolas: np.ndarray, *, radio: float = RADIO_BOLA, hu_bola: float = 900.0,
+    hu_base: float = 120.0, paso: float = 0.4, paso_z: float = 0.4, desenfoque_mm: float = 0.25,
+    ruido_hu: float = 40.0, semilla: int = 0, arcadas: int = 1,
+) -> tuple[np.ndarray, np.ndarray]:
+    """`(volumen[z, y, x], esquina)`: las dos arcadas en oclusión, la base y las bolas, en aire.
+
+    `esquina` es la posición en el mundo del primer vóxel: en una serie que empieza en (0, 0,
+    0), como la de `synthetic.write_dicom_series`, un punto del mundo está en `p − esquina`.
+    """
+    from scipy.ndimage import gaussian_filter
+
+    esquina = np.array([-38.0, -26.0, -16.0])
+    xs, ys = np.arange(esquina[0], 38.0, paso), np.arange(esquina[1], 26.0, paso)
+    zs = np.arange(esquina[2], 24.0, paso_z)
+    planta = np.stack(np.meshgrid(xs, ys, indexing="xy"), axis=-1).reshape(-1, 2)
+    sup, f_sup = centros_coronas("upper")
+    inf, f_inf = centros_coronas("lower")
+    if arcadas == 1:
+        inf = inf - [0.0, 0.0, 100.0]  # fuera del campo
+    volumen = np.empty((len(zs), len(ys), len(xs)), dtype=np.float32)
+    en_planta = np.linalg.norm(_en_base(np.c_[planta, np.zeros(len(planta))])[:, :2] - planta,
+                               axis=1) < 1e-9
+    for k, z in enumerate(zs):
+        p = np.c_[planta, np.full(len(planta), z)]
+        corte = np.full(len(p), -1000.0)
+        if BASE_Z[0] <= z <= BASE_Z[1]:
+            corte[en_planta] = hu_base
+        corte[np.linalg.norm(p[:, None] - bolas[None], axis=2).min(axis=1) <= radio] = hu_bola
+        valor, tejido = _valor(p, sup, f_sup, inf, f_inf, "realistas", "capa", 1600.0)
+        volumen[k] = np.where(tejido, valor, corte).reshape(len(ys), len(xs))
+    volumen = gaussian_filter(volumen, desenfoque_mm / np.array([paso_z, paso, paso]))
+    ruido = np.random.default_rng(semilla).normal(0.0, ruido_hu, volumen.shape)
+    return (volumen + ruido).astype(np.float32), esquina
+
+
+def escaneo_con_bolas(
+    bolas: np.ndarray, *, radio: float = RADIO_BOLA, ruido_mm: float = 0.02, semilla: int = 0,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """`(V, F, fdi)` en el mundo: el escaneo superior con lo que se ve de cada bola.
+
+    De una bola pegada no se ve el casquete que mira a la base: aquí falta el 25 %.
+    """
+    V, F, fdi = escaneo_superior()
+    piezas_v, piezas_f = [V], [F]
+    n = len(V)
+    for c, base in zip(bolas, _en_base(bolas), strict=True):
+        Vb, Fb = _elipsoide(c, np.full(3, radio), 64, 40)
+        hacia_base = (base - c) / np.linalg.norm(base - c)
+        se_ve = (Vb - c) @ hacia_base < 0.5 * radio
+        Fb = Fb[se_ve[Fb].all(axis=1)]
+        usados, indice = np.unique(Fb, return_inverse=True)
+        piezas_v.append(Vb[usados])
+        piezas_f.append(indice.reshape(-1, 3) + n)
+        n += len(usados)
+    V = np.vstack(piezas_v)
+    V = V + np.random.default_rng(semilla).normal(0.0, ruido_mm, V.shape)
+    return V, np.vstack(piezas_f), np.concatenate([fdi, np.zeros(n - len(fdi), dtype=np.int64)])
