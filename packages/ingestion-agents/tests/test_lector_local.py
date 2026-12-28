@@ -9,12 +9,12 @@ from typing import Any
 import pytest
 from core_schemas import Derivation, Hallazgo, ModalityStatus
 from ingestion_agents import ReportAgent, lector_local
-from ingestion_agents.lector_local import Lectura, bloques, casillas, lee, servidor, valida
+from ingestion_agents.lector_local import Lectura, bloques, casillas, lee, servidor, trozos, valida
 
 
 def _piezas(frase: str) -> list[str]:
-    """Lo que se le pregunta al modelo de una frase, sin el número de la frase."""
-    return [c.clave.removeprefix("1: ") for c in casillas(1, frase)]
+    """Lo que se le pregunta al modelo de una frase, sin el número del trozo."""
+    return [c.clave.removeprefix("T1: ") for c in casillas(1, frase)]
 
 
 def _lee(texto: str, *respuestas: list[str]) -> Lectura:
@@ -23,6 +23,28 @@ def _lee(texto: str, *respuestas: list[str]) -> Lectura:
     assert len(bloque.casillas) == len(respuestas), [c.clave for c in bloque.casillas]
     return valida([(bloque, {c.clave: r for c, r in zip(bloque.casillas, respuestas,
                                                         strict=True)})])
+
+
+# --- cómo se parte el informe ----------------------------------------------- #
+@pytest.mark.parametrize(("texto", "esperado"), [
+    # Lo que sigue a una pieza sin nombrar otra es suyo, vaya donde vaya.
+    ("Pieza 1.6 - Caries; Corona.\nPieza 1.7 - Sana.",
+     ["Pieza 1.6 - Caries; Corona.", "Pieza 1.7 - Sana."]),
+    ("Diente 16\n- Caries\n- Corona\nDiente 17\n- Sano",
+     ["Diente 16 - Caries - Corona", "Diente 17 - Sano"]),
+    ("El 16 tiene caries. También lleva una corona. Falta el 26.",
+     ["El 16 tiene caries. También lleva una corona.", "Falta el 26."]),
+    # Un párrafo nuevo es otro tema.
+    ("Falta el 26.\n\nHigiene deficiente.", ["Falta el 26.", "Higiene deficiente."]),
+    # Un PDF parte las líneas a mitad de frase.
+    ("Diente 46, Signos de caries (Dentina,\noclusal). Retenedor del 33\nal 43.",
+     ["Diente 46, Signos de caries (Dentina, oclusal).", "Retenedor del 33 al 43."]),
+    ("16: caries\n17: sana", ["16: caries", "17: sana"]),
+    ("Ausencias:\n18 y 28.", ["Ausencias: 18 y 28."]),
+    ("L'el. 3.6 è sano. E.d. 46 assente.", ["L'el. 3.6 è sano.", "E.d. 46 assente."]),
+])
+def test_cada_pieza_va_con_lo_que_se_dice_de_ella(texto: str, esperado: list[str]) -> None:
+    assert trozos(texto) == esperado
 
 
 # --- qué piezas nombra una frase ------------------------------------------- #
@@ -46,7 +68,7 @@ def test_las_piezas_de_una_lista_van_juntas(frase: str, claves: list[str]) -> No
 ])
 def test_un_tramo_dicho_con_palabras_se_rellena(frase: str) -> None:
     (casilla,) = casillas(1, frase)
-    assert casilla.clave == "1: 33 al 43"
+    assert casilla.clave == "T1: 33 al 43"
     assert set(casilla.piezas) == {"33", "32", "31", "41", "42", "43"}
 
 
@@ -67,13 +89,14 @@ def test_un_numero_que_no_es_una_pieza_no_se_pregunta(frase: str) -> None:
     assert _piezas(frase) == []
 
 
-def test_un_informe_largo_se_lee_en_varias_veces() -> None:
-    trozos = list(bloques("\n".join(f"Caries en {q}{p}." for q in (1, 2, 3, 4) * 4
-                                    for p in range(1, 9))))
-    assert len(trozos) == 4 and sum(len(b.casillas) for b in trozos) == 128
-    # Cada trozo numera sus frases: la casilla lleva a la suya.
-    assert all(c.frase == b.frases[int(c.clave.split(":")[0]) - 1]
-               for b in trozos for c in b.casillas)
+def test_un_informe_largo_se_pregunta_en_varias_veces() -> None:
+    """Con las 32 piezas de una vez, el modelo le pone a una lo de la de al lado."""
+    preguntas = list(bloques("\n".join(
+        f"Caries en {q}{p}." for q in (1, 2, 3, 4) for p in range(1, 9))))
+    assert [len(b.casillas) for b in preguntas] == [10, 10, 10, 2]
+    for bloque in preguntas:
+        for casilla in bloque.casillas:  # «T3: 26» es la 26 del tercer trozo de esa pregunta
+            assert bloque.trozos[int(casilla.clave[1:].split(":")[0]) - 1] == casilla.trozo
 
 
 # --- qué entra -------------------------------------------------------------- #
