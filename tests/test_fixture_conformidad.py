@@ -67,6 +67,32 @@ def test_cada_caso_del_banco_produce_lo_que_anuncia(banco) -> None:
             assert not inf.valid, f"{caso['file']} tendría que fallar y pasa"
         else:
             assert inf.valid, f"{caso['file']}: {inf.errors}"
+        _dice_lo_que_anuncia(caso, inf)
+
+
+def _dice_lo_que_anuncia(caso: dict, inf) -> None:
+    """El hallazgo por el que existe el caso está, y el contenedor válido no lo da.
+
+    `provisional-registration.uos` estuvo meses anunciando un registro sin revisar que no
+    llevaba: era una copia de `valid.uos` y aquí solo se miraba si validaba.
+    """
+    codigos = {h.code for h in (*inf.errors, *inf.warnings)}
+    assert ("code" in caso) == (caso["expects"] != "valid"), caso["file"]
+    assert caso.get("code") is None or caso["code"] in codigos, (caso["file"], codigos)
+
+
+def test_un_contenedor_comprimido_se_rechaza_sin_leerlo(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Uno hecho a mala fe cabe en un correo y llena la memoria al descomprimirse."""
+    import zipfile
+
+    from uos import validate
+
+    def lee(*_: object, **__: object) -> bytes:
+        raise AssertionError("ha leído una entrada")
+
+    monkeypatch.setattr(zipfile.ZipFile, "read", lee)
+    informe = validate(RAIZ / "fixtures" / "uos-0.4" / "compressed.uos")
+    assert [e.code for e in informe.errors] == ["UOS-E-002"]
 
 
 def test_el_informe_VALIDA_contra_su_esquema_publicado(banco) -> None:
@@ -120,5 +146,6 @@ def test_el_banco_publicado_cuadra_con_sus_expectativas() -> None:
     for caso in indice["cases"]:
         informe = validate(banco / caso["file"])
         assert informe.valid == (caso["expects"] != "error"), caso["file"]
+        _dice_lo_que_anuncia(caso, informe)
         if caso["file"] == "series-slice-deidentified.uos":
             assert any(e.code == "UOS-E-007" for e in informe.errors)

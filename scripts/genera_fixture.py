@@ -141,6 +141,18 @@ def _rompe_hash_interno(doc: dict) -> None:
     raise SystemExit("el contenedor base no lleva ningun asset interno que romper")
 
 
+def _registro_sin_revisar(doc: dict) -> None:
+    """El CBCT alineado al escaner por un programa, sin que nadie lo haya comprobado."""
+    from uos.manifiesto import Registration, Regulatory
+
+    doc["registrations"] = [Registration(
+        id="reg.ct_to_ios", source_frame="frame.ct_001",
+        target_frame=doc["canonical_frame"]["id"], method="icp_surface",
+        operator="auto:fixture", rms_error_mm=0.45, regulatory=Regulatory(layer=2),
+        transform_4x4_row_major=[1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0],
+    ).model_dump(mode="json")]
+
+
 def genera(destino: Path) -> list[dict]:
     """Escribe el banco y devuelve su indice."""
     from agent_orchestrator import CaseInput, IngestionPipeline
@@ -177,12 +189,13 @@ def genera(destino: Path) -> list[dict]:
         "why": "the reference container. A conformant reader accepts it with no errors.",
     }]
 
-    def caso_roto(nombre: str, espera: str, porque: str, cambia) -> None:
-        _reescribe(valido, destino / nombre, cambia)
-        indice.append({"file": nombre, "expects": espera, "why": porque})
+    def caso_roto(nombre: str, espera: str, codigo: str, porque: str, cambia,
+                  origen: Path = valido) -> None:
+        _reescribe(origen, destino / nombre, cambia)
+        indice.append({"file": nombre, "expects": espera, "code": codigo, "why": porque})
 
     caso_roto(
-        "undeclared-entry.uos", "error",
+        "undeclared-entry.uos", "error", "UOS-E-017g",
         "carries a file the manifest does not name: no hash vouching for it and no regulatory "
         "layer. This is the shape a leak would have (§14.6)",
         lambda n, c: c,
@@ -192,14 +205,14 @@ def genera(destino: Path) -> list[dict]:
         z.writestr("colado.txt", "nadie declara esto")
 
     caso_roto(
-        "hash-mismatch.uos", "error",
+        "hash-mismatch.uos", "error", "UOS-E-005",
         "an asset declares a sha256 that is not the one of its bytes",
         # El de un asset que VIAJA: el de uno externo lo caza el contrato antes de llegar
         # al algoritmo, y este caso existe para probar el check de hashes.
         lambda n, c: _sin_cadena(n, c, _rompe_hash_interno),
     )
     caso_roto(
-        "manifest-not-first.uos", "error",
+        "manifest-not-first.uos", "error", "UOS-E-001",
         "`manifest.json` is not the first physical entry of the ZIP, so a reader cannot read "
         "it without walking the whole container (§3)",
         lambda n, c: None if n == "manifest.json" else c,
@@ -211,7 +224,7 @@ def genera(destino: Path) -> list[dict]:
         z.writestr("manifest.json", man)
 
     caso_roto(
-        "layer-3-outside-derived.uos", "error",
+        "layer-3-outside-derived.uos", "error", "UOS-E-017",
         "an asset declares layer 3 and does not live under `derived/`, so deleting that "
         "directory would not remove the inference (§9)",
         lambda n, c: _sin_cadena(n, c, lambda d: d["assets"][0].update(
@@ -219,13 +232,13 @@ def genera(destino: Path) -> list[dict]:
         )),
     )
     caso_roto(
-        "provisional-registration.uos", "warning",
+        "provisional-registration.uos", "warning", "UOS-W-016",
         "an automatic registration with no `verified_by`: the container is VALID and the viewer "
         "must present it as provisional (§6). A reader that does not warn hides it",
-        lambda n, c: c,
+        lambda n, c: _sin_cadena(n, c, _registro_sin_revisar),
     )
     caso_roto(
-        "higher-minor-new-field.uos", "valid-with-warning",
+        "higher-minor-new-field.uos", "valid-with-warning", "UOS-W-004",
         "declares a higher minor version and carries a field this reader does not know: it "
         "must be ignored and NAMED, not grounds for rejecting the container (§15.2)",
         lambda n, c: _sin_cadena(n, c, lambda d: d.update(
@@ -233,7 +246,7 @@ def genera(destino: Path) -> list[dict]:
         )),
     )
     caso_roto(
-        "compressed.uos", "error",
+        "compressed.uos", "error", "UOS-E-002",
         "the ZIP uses DEFLATE instead of STORE, so range access --- the whole point of the "
         "wrapper --- does not work (§2)",
         lambda n, c: c,
@@ -260,8 +273,7 @@ def genera(destino: Path) -> list[dict]:
     })
 
     def _de_la_serie(nombre: str, espera: str, porque: str, cambia) -> None:
-        _reescribe(con_serie, destino / nombre, cambia)
-        indice.append({"file": nombre, "expects": espera, "why": porque})
+        caso_roto(nombre, espera, "UOS-E-007", porque, cambia, origen=con_serie)
 
     cortes = sorted(n for n in zipfile.ZipFile(con_serie).namelist()
                     if n.startswith("volume/ct_001/"))
@@ -324,8 +336,9 @@ def genera(destino: Path) -> list[dict]:
                 "Conformance bench. Run your validator over each file and compare with "
                 "`expects`. `error` means the container is NOT valid; `warning` that it is "
                 "valid and there is something to say; `valid-with-warning` that it is "
-                "accepted while ignoring what it does not understand. Every byte is "
-                "synthetic: there is no patient behind it."
+                "accepted while ignoring what it does not understand. `code` is the finding "
+                "your validator must report among its own. Every byte is synthetic: there is "
+                "no patient behind it."
             ),
             "cases": indice,
         }, indent=2, ensure_ascii=False) + "\n",

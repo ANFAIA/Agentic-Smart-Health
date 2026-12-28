@@ -64,6 +64,18 @@ The 0.3 names are translated to the 0.4 ones only when the container declares
 writer never emits them. Specification §15, "Reading a 0.3 container", has the
 closed table and the reason this does not contradict refusing an earlier minor.
 
+**Fixed**
+
+- The validator stops at a compressed container (check 2). It used to reject it
+  and go on reading every entry whole, so a hostile one could fill the memory.
+- `provisional-registration.uos`, in the conformance fixture, now carries the
+  unreviewed registration it announces. It was a copy of `valid.uos`, and the
+  test only checked that it validated. `expected.json` names, for every case
+  that is not `valid`, the `code` of the finding a validator must report, and
+  the tests check it.
+- The specification's example of `clinical/observations.json` shows findings as
+  the writer emits them: `{system, code, display}`, not bare words.
+
 **Implementation identifiers.** Schemas written by the pipeline and the
 research scripts, none of which travel in a `.uos`, use `ash-`:
 `ash-run-record/1.0`, `ash-tre/1.0`, `ash-margin-annotation/1.0`,
