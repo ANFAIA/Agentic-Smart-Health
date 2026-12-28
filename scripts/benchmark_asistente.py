@@ -359,8 +359,10 @@ def ollama(url: str, orden: str, cuerpo: dict[str, Any] | None = None) -> dict[s
 
 
 def espera_turno(url: str, modelo: str) -> None:
-    """La tarjeta se comparte y solo cabe un modelo: si hay otro cargado, espera a que se vaya."""
-    while otros := [m["name"] for m in ollama(url, "ps")["models"] if m["name"] != modelo]:
+    """La tarjeta se comparte y solo cabe un modelo: si la tiene otro, espera a que se vaya. El
+    mismo con otro contexto también es otro, porque Ollama tendría que volver a cargarlo."""
+    while otros := [m["name"] for m in ollama(url, "ps")["models"]
+                    if (m["name"], m["context_length"]) != (modelo, OPCIONES["num_ctx"])]:
         print(f"  la tarjeta la tiene {otros}: espero", flush=True)
         time.sleep(30)
 
