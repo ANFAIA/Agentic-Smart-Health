@@ -1,0 +1,215 @@
+"""Resalte y solapamiento, en milímetros, sobre las dos arcadas escaneadas en mordida.
+
+- **Resalte** (overjet): cuánto sobresale hacia delante el borde del incisivo central superior
+  respecto a la cara vestibular del inferior que tiene detrás, en paralelo al plano oclusal.
+- **Solapamiento** (overbite): cuánto tapa en vertical el superior al inferior.
+
+Los dos son negativos cuando la relación se invierte: mordida cruzada anterior y mordida
+abierta.
+
+**Cómo.** Todo sale de los dientes ya numerados, no de los ejes del fichero, que cada escáner
+escribe a su manera:
+
+1. El plano oclusal es el que mejor pasa por las puntas de los dientes de las dos arcadas a la
+   vez. Con una sola, un incisivo salido lo inclina.
+2. La derecha sale de las parejas 16-26, 46-36, etc. Si el frente que resulta no es donde están
+   los incisivos, la numeración tiene los lados cambiados y no se mide.
+3. El 11 y el 21 se cortan en rodajas de medio milímetro y en cada una se mide contra lo que
+   haya delante o detrás en la arcada inferior, se llame como se llame. El valor de cada
+   incisivo es la mediana de sus rodajas, y el del caso, la media de los dos.
+
+**El error que se declara** es lo más lejos que queda ese valor de lo que saldría mirando un solo
+incisivo o tomando el plano de una sola arcada. Es precisión, no exactitud: no hay milímetros de
+un clínico con los que comparar. Ver `docs/research/mordida.md`.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+from core_schemas import Derivation, Medida, Modality, Provenance
+from scipy.spatial import cKDTree
+
+NIVELES = ("reducido", "normal", "aumentado")
+# Entre qué milímetros escriben «normal» los dos clínicos de Bite2Text.
+NORMAL_MM = {"resalte": (1.0, 3.5), "solapamiento": (1.0, 3.0)}
+
+SUPERIORES = (11, 21)
+# Menos vértices que esto no es un diente: son restos de etiqueta.
+MIN_VERTICES = 200
+# Con menos dientes por arcada el plano oclusal no está determinado.
+MIN_DIENTES = 6
+RODAJA_MM = 0.5
+# Solo el centro del diente: en los cantos el borde sube y manda la etiqueta del vecino.
+ANCHO_UTIL = 0.7
+MIN_RODAJAS = 5
+# El borde incisal es el medio milímetro final; su punto más vestibular es el que se mide.
+BORDE_MM = 0.5
+# Si ninguna corona de una arcada llega a esta distancia de la otra, no están en mordida.
+HUECO_MAXIMO_MM = 1.5
+
+
+class NoMedible(ValueError):
+    """La mordida no se puede medir en este caso. El mensaje dice por qué."""
+
+
+@dataclass(frozen=True)
+class Mordida:
+    """Las dos medidas del caso, en mm, con su error y lo que dio cada incisivo superior."""
+
+    resalte_mm: float
+    solapamiento_mm: float
+    error_resalte_mm: float
+    error_solapamiento_mm: float
+    por_incisivo: dict[int, tuple[float, float]]
+
+
+def _unitario(v: np.ndarray) -> np.ndarray:
+    return v / np.linalg.norm(v)
+
+
+def dientes(V: np.ndarray, etiquetas: np.ndarray) -> dict[int, np.ndarray]:
+    """`código FDI → sus vértices`, sin los restos de menos de `MIN_VERTICES`."""
+    codigos, cuantos = np.unique(etiquetas, return_counts=True)
+    return {int(c): np.asarray(V, dtype=np.float64)[etiquetas == c]
+            for c, n in zip(codigos, cuantos, strict=True) if c > 0 and n >= MIN_VERTICES}
+
+
+def _puntas(piezas: dict[int, np.ndarray], hacia: np.ndarray) -> np.ndarray:
+    """La punta de cada diente: la media de su 0,5 % de vértices más alto. Sin muelas del juicio,
+    centradas en su arcada."""
+    puntas = []
+    for c, X in piezas.items():
+        if c % 10 < 8:
+            n = max(5, len(X) // 200)
+            puntas.append(X[np.argpartition(X @ hacia, -n)[-n:]].mean(0))
+    P = np.stack(puntas)
+    return P - P.mean(0)
+
+
+def ejes(sup: dict[int, np.ndarray], inf: dict[int, np.ndarray],
+         arcadas: tuple[str, ...] = ("sup", "inf")) -> np.ndarray:
+    """Filas `[derecha, anterior, craneal]` del paciente, a partir de los dientes numerados.
+
+    `arcadas` dice de cuál o cuáles se toma el plano oclusal.
+    """
+    if min(len(sup), len(inf)) < MIN_DIENTES:
+        raise NoMedible(f"hay {len(sup)} dientes arriba y {len(inf)} abajo: hacen falta "
+                        f"{MIN_DIENTES} en cada arcada para saber cuál es el plano oclusal")
+    centros = {c: X.mean(0) for c, X in {**sup, **inf}.items()}
+    arriba = np.mean([centros[c] for c in sup], 0) - np.mean([centros[c] for c in inf], 0)
+    z = _unitario(np.linalg.svd(np.stack([centros[c] - np.mean([centros[k] for k in lado], 0)
+                                          for lado in (sup, inf) for c in lado]))[2][2])
+    for _ in range(5):   # la punta depende del eje y el eje de las puntas: converge en 2 o 3
+        z = z if z @ arriba > 0 else -z
+        puntas = {"sup": _puntas(sup, -z), "inf": _puntas(inf, z)}
+        z = np.linalg.svd(np.concatenate([puntas[a] for a in arcadas]))[2][2]
+    z = z if z @ arriba > 0 else -z
+    parejas = [centros[d + p] - centros[i + p] for d, i in ((10, 20), (40, 30))
+               for p in range(1, 8) if d + p in centros and i + p in centros]
+    if not parejas:
+        raise NoMedible("ningún diente tiene a su pareja del otro lado: no se sabe dónde está "
+                        "la derecha")
+    derecha = np.sum(parejas, 0)
+    derecha = _unitario(derecha - (derecha @ z) * z)
+    anterior = np.cross(z, derecha)
+    delante = [x for c, x in centros.items() if c % 10 <= 2]
+    detras = [x for c, x in centros.items() if c % 10 in (5, 6, 7)]
+    if not delante or not detras or (np.mean(delante, 0) - np.mean(detras, 0)) @ anterior <= 0:
+        raise NoMedible("los incisivos no quedan delante de las muelas: la numeración tiene los "
+                        "lados cambiados o le faltan dientes")
+    return np.stack([derecha, anterior, z])
+
+
+def _por_incisivo(sup: dict[int, np.ndarray], inf: dict[int, np.ndarray],
+                  M: np.ndarray) -> dict[int, tuple[float, float]]:
+    """`(resalte, solapamiento)` de cada incisivo central superior que se pueda medir."""
+    frente = [X for c, X in inf.items() if c % 10 <= 3] or [np.zeros((0, 3))]
+    abajo = np.concatenate(frente) @ M.T
+    medidas = {}
+    for c in SUPERIORES:
+        if c not in sup:
+            continue
+        S = sup[c] @ M.T
+        izq, der = np.percentile(S[:, 0], [2, 98])
+        margen = (der - izq) * (1 - ANCHO_UTIL) / 2
+        rodajas = []
+        for x in np.arange(izq + margen, der - margen, RODAJA_MM):
+            s = S[(S[:, 0] >= x) & (S[:, 0] < x + RODAJA_MM)]
+            i = abajo[(abajo[:, 0] >= x) & (abajo[:, 0] < x + RODAJA_MM)]
+            if not len(s) or not len(i):
+                continue
+            borde_s, borde_i = s[:, 2].min(), i[:, 2].max()
+            # La cara vestibular del inferior se mira a la altura del borde superior. Si no
+            # llega hasta ahí (mordida abierta), en su propio borde.
+            altura = min(borde_s, borde_i - BORDE_MM / 2)
+            cara = i[np.abs(i[:, 2] - altura) <= BORDE_MM / 2]
+            if len(cara):
+                rodajas.append((s[s[:, 2] <= borde_s + BORDE_MM, 1].max() - cara[:, 1].max(),
+                                borde_i - borde_s))
+        if len(rodajas) >= MIN_RODAJAS:
+            resalte, solapamiento = np.median(rodajas, axis=0)
+            medidas[c] = (float(resalte), float(solapamiento))
+    return medidas
+
+
+def mide(V_sup: np.ndarray, etiquetas_sup: np.ndarray, V_inf: np.ndarray,
+         etiquetas_inf: np.ndarray) -> Mordida:
+    """La mordida de un caso. Las dos arcadas, en el marco común en que las dejó el escáner.
+
+    Lanza `NoMedible` con el motivo si faltan dientes, si los lados están cambiados o si las
+    arcadas no están en mordida.
+    """
+    sup, inf = dientes(V_sup, etiquetas_sup), dientes(V_inf, etiquetas_inf)
+    M = ejes(sup, inf)
+    hueco = cKDTree(np.concatenate(list(inf.values()))).query(
+        np.concatenate(list(sup.values()))[::5])[0].min()
+    if hueco > HUECO_MAXIMO_MM:
+        raise NoMedible(f"las arcadas no se tocan: la distancia mínima es de {hueco:.1f} mm, "
+                        "así que no están escaneadas en mordida")
+    por_incisivo = _por_incisivo(sup, inf, M)
+    if not por_incisivo:
+        raise NoMedible("no hay ningún incisivo central superior (11 o 21) con un diente "
+                        "inferior enfrente")
+    valor = np.mean(list(por_incisivo.values()), axis=0)
+    # El error: lo más lejos que queda ese valor de lo que da un solo incisivo o el plano de una
+    # sola arcada.
+    otras = [v for arcadas in (("sup", "inf"), ("sup",), ("inf",))
+             for v in _por_incisivo(sup, inf, ejes(sup, inf, arcadas)).values()]
+    error = np.abs(np.array(otras) - valor).max(axis=0)
+    return Mordida(resalte_mm=float(valor[0]), solapamiento_mm=float(valor[1]),
+                   error_resalte_mm=float(error[0]), error_solapamiento_mm=float(error[1]),
+                   por_incisivo=por_incisivo)
+
+
+def nivel(medida: str, mm: float) -> str:
+    """`reducido`, `normal` o `aumentado`, como lo diría uno de esos clínicos."""
+    minimo, maximo = NORMAL_MM[medida]
+    return NIVELES[int(mm >= minimo) + int(mm > maximo)]
+
+
+def como_medidas(m: Mordida, *, escaneos: tuple[str, str], modelo: str,
+                 confianza: float) -> list[Medida]:
+    """Las dos medidas en el contrato. Van en `TwinSnapshot.medidas`: no son de un diente.
+
+    Son **inferidas**: la geometría es una cuenta, pero cuelga de qué diente es cada uno, y eso
+    lo dijo `modelo`. `escaneos` son los sha256 de la arcada superior y de la inferior.
+    """
+    fuera = []
+    for j, (nombre, ingles, valor, error) in enumerate((
+            ("resalte", "overjet", m.resalte_mm, m.error_resalte_mm),
+            ("solapamiento", "overbite", m.solapamiento_mm, m.error_solapamiento_mm))):
+        cada_uno = "; ".join(f"{c}: {v[j]:.1f} mm" for c, v in sorted(m.por_incisivo.items()))
+        minimo, maximo = NORMAL_MM[nombre]
+        fuera.append(Medida(
+            nombre=f"{nombre} ({ingles})", valor=round(valor, 2), unidad="mm",
+            normal_min=minimo, normal_max=maximo,
+            texto=f"{valor:.1f} ± {error:.1f} mm, medido sobre las dos arcadas escaneadas en "
+                  f"mordida ({cada_uno}). El error es precisión, no exactitud.",
+            provenance=Provenance(
+                source_file=f"escaneos superior sha256:{escaneos[0]} e inferior "
+                            f"sha256:{escaneos[1]}",
+                modality=Modality.MESH, agent="analysis_agents.mordida", confidence=confianza,
+                derivation=Derivation.INFERRED, model=modelo)))
+    return fuera
