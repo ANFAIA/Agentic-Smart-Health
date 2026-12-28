@@ -2,6 +2,7 @@
 """benchmark_informes.py — ¿Lee bien un modelo local los informes escritos en prosa?
 
     uv run python scripts/benchmark_informes.py muestra diseno          # reparte y copia los textos
+    uv run python scripts/benchmark_informes.py acuerdo diseno          # junta dos anotaciones
     uv run python scripts/benchmark_informes.py lee diseno --modelo M   # lecturas crudas
     uv run python scripts/benchmark_informes.py puntua diseno --modelo M
 
@@ -17,7 +18,10 @@ no nombran ninguna.
 
 **La verdad** está en `verdad-<parte>.json`, fuera del repositorio: los textos son CC BY-NC-SA. Por
 informe, `afirmado`, `dudoso` y `no_puntua`, listas de `[pieza, hallazgo]`. Lo que el informe duda y
-el lector da por hecho cuenta como falso.
+el lector da por hecho cuenta como falso. La guía de anotación está en
+`docs/research/informes-en-prosa-local.md`.
+
+`--idioma es` usa los mismos informes traducidos al español: lo que dicen de cada pieza no cambia.
 """
 
 from __future__ import annotations
@@ -38,7 +42,6 @@ import numpy as np
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ / "packages/ingestion-agents/src"))
 
-from core_schemas import Hallazgo  # noqa: E402
 from ingestion_agents import lector_local  # noqa: E402
 from ingestion_agents.report_agent import _CAMPOS_ENTEROS, _limite  # noqa: E402
 
@@ -88,19 +91,63 @@ def muestra(parte: str) -> list[dict[str, str]]:
     return elegidos
 
 
-def carga_textos(parte: str) -> list[dict[str, str]]:
-    return json.loads((SALIDA / f"textos-{parte}.json").read_text(encoding="utf-8"))
+def carga(nombre: str) -> Any:
+    return json.loads((SALIDA / f"{nombre}.json").read_text(encoding="utf-8"))
+
+
+ETIQUETAS = ("afirmado", "dudoso", "no_puntua")
+
+
+def _por_valor(anotacion: dict[str, Any]) -> dict[tuple[str, str], str]:
+    return {(str(p), h): e for e in ETIQUETAS for p, h in anotacion.get(e, [])}
+
+
+def acuerdo(parte: str) -> int:
+    """Junta las dos anotaciones a ciegas. Lo que no coincide lo decide `arbitraje-<parte>`."""
+    a, b = carga(f"anotacion-{parte}-a"), carga(f"anotacion-{parte}-b")
+    ruta = SALIDA / f"arbitraje-{parte}.json"
+    arbitraje = json.loads(ruta.read_text(encoding="utf-8")) if ruta.exists() else {}
+    verdad: dict[str, dict[str, list[list[str]]]] = {}
+    iguales = distintos = 0
+    pendientes = []
+    for fila in carga(f"textos-{parte}"):
+        de_a, de_b = _por_valor(a[fila["id"]]), _por_valor(b[fila["id"]])
+        final = {}
+        for v in sorted(set(de_a) | set(de_b)):
+            if de_a.get(v) == de_b.get(v):
+                iguales += 1
+                final[v] = de_a[v]
+                continue
+            distintos += 1
+            decidido = arbitraje.get(fila["id"], {}).get(" ".join(v))
+            if decidido is None:
+                pendientes.append({"id": fila["id"], "valor": " ".join(v), "texto": fila["texto"],
+                                   "a": de_a.get(v, "nada"), "b": de_b.get(v, "nada")})
+            elif decidido != "nada":
+                final[v] = decidido
+        verdad[fila["id"]] = {e: [list(v) for v, x in final.items() if x == e] for e in ETIQUETAS}
+    print(f"{iguales} valores iguales y {distintos} distintos "
+          f"({iguales / max(iguales + distintos, 1):.1%} de acuerdo)")
+    if pendientes:
+        ruta = SALIDA / f"pendientes-{parte}.json"
+        ruta.write_text(json.dumps(pendientes, ensure_ascii=False, indent=1), encoding="utf-8")
+        print(f"{len(pendientes)} por decidir en {ruta}")
+        return 1
+    ruta = SALIDA / f"verdad-{parte}.json"
+    ruta.write_text(json.dumps(verdad, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"{ruta}\nsha256 {hashlib.sha256(ruta.read_bytes()).hexdigest()}")
+    return 0
 
 
 def _nombre(modelo: str) -> str:
     return re.sub(r"[^\w.-]+", "_", modelo)
 
 
-def lee(parte: str, modelo: str) -> Path:
+def lee(parte: str, modelo: str, idioma: str) -> Path:
     """Lecturas crudas del modelo, guardadas según llegan para poder seguir tras un corte."""
-    destino = SALIDA / f"lecturas-{parte}-{_nombre(modelo)}.json"
+    destino = SALIDA / f"lecturas-{parte}{idioma}-{_nombre(modelo)}.json"
     hechas = json.loads(destino.read_text(encoding="utf-8")) if destino.exists() else {}
-    textos = carga_textos(parte)
+    textos = carga(f"textos-{parte}{idioma}")
     for i, fila in enumerate(textos):
         if fila["id"] in hechas:
             continue
@@ -128,7 +175,7 @@ def cuentas(textos: list[dict[str, str]], verdad: dict[str, Any], lecturas: dict
     for fila in textos:
         v, lectura = verdad[fila["id"]], lecturas[fila["id"]]["lectura"]
         afirmado, dudoso, no_puntua = (
-            {(str(p), h) for p, h in v.get(k, [])} for k in ("afirmado", "dudoso", "no_puntua"))
+            {(str(p), h) for p, h in v.get(k, [])} for k in ETIQUETAS)
         if barrera:
             _, clinicos, rechazos, _ = lector_local.valida_lectura(fila["texto"], lectura, limites)
             leido = pares(clinicos)
@@ -155,15 +202,14 @@ def intervalo(filas: list[Counter[str]], num: str, den: str, n: int = 4000) -> t
     return float(np.quantile(r, 0.025)), float(np.quantile(r, 0.975))
 
 
-def puntua(parte: str, modelo: str, detalle: bool) -> int:
-    textos = carga_textos(parte)
-    verdad = json.loads((SALIDA / f"verdad-{parte}.json").read_text(encoding="utf-8"))
-    ruta = SALIDA / f"lecturas-{parte}-{_nombre(modelo)}.json"
-    lecturas = json.loads(ruta.read_text(encoding="utf-8"))
+def puntua(parte: str, modelo: str, idioma: str, detalle: bool) -> int:
+    textos = carga(f"textos-{parte}{idioma}")
+    verdad = carga(f"verdad-{parte}")
+    lecturas = carga(f"lecturas-{parte}{idioma}-{_nombre(modelo)}")
     for barrera in (False, True):
         filas = cuentas(textos, verdad, lecturas, barrera)
         t = sum(filas, Counter())
-        print(f"\n{modelo} · {parte} · {'con' if barrera else 'sin'} barrera")
+        print(f"\n{modelo} · {parte}{idioma} · {'con' if barrera else 'sin'} barrera")
         for nombre, total in (("precisión", "leidos"), ("cobertura", "afirmados")):
             bajo, alto = intervalo(filas, "aciertos", total)
             print(f"  {nombre} {t['aciertos'] / max(t[total], 1):6.1%} [{bajo:.1%}, {alto:.1%}]"
@@ -193,9 +239,10 @@ def puntua(parte: str, modelo: str, detalle: bool) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("orden", choices=("muestra", "lee", "puntua"))
+    ap.add_argument("orden", choices=("muestra", "acuerdo", "lee", "puntua"))
     ap.add_argument("parte", choices=tuple(PARTES))
     ap.add_argument("--modelo", default="")
+    ap.add_argument("--idioma", choices=("it", "es"), default="it")
     ap.add_argument("--detalle", action="store_true", help="Los informes donde no acierta todo.")
     args = ap.parse_args()
     SALIDA.mkdir(parents=True, exist_ok=True)
@@ -207,14 +254,16 @@ def main() -> int:
         print(f"{len(filas)} informes {dict(sorted(grupos.items()))} en {ruta}")
         print("sha256", hashlib.sha256(ruta.read_bytes()).hexdigest())
         return 0
+    if args.orden == "acuerdo":
+        return acuerdo(args.parte)
     if not args.modelo:
         ap.error("hace falta --modelo")
+    idioma = "" if args.idioma == "it" else f"-{args.idioma}"
     if args.orden == "lee":
-        print(lee(args.parte, args.modelo))
+        print(lee(args.parte, args.modelo, idioma))
         return 0
-    return puntua(args.parte, args.modelo, args.detalle)
+    return puntua(args.parte, args.modelo, idioma, args.detalle)
 
 
 if __name__ == "__main__":
-    assert {h.value for h in Hallazgo}
     raise SystemExit(main())
