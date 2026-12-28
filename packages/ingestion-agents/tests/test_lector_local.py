@@ -61,7 +61,7 @@ def test_un_tramo_entre_arcadas_distintas_no_se_rellena() -> None:
 # --- la cita ---------------------------------------------------------------- #
 def test_lo_que_dice_el_informe_entra() -> None:
     texto = "Presenta restauraciones en 16-15 y se nota la ausencia del 26."
-    _, clinicos, rechazos = _valida(
+    _, clinicos, rechazos, _ = _valida(
         texto, _h("restauraciones en 16-15", "restauracion", "16", "15"),
         _h("ausencia del 26", "ausente", "26"))
     assert clinicos == {"16": {"hallazgos": [Hallazgo.RESTAURACION]},
@@ -71,7 +71,7 @@ def test_lo_que_dice_el_informe_entra() -> None:
 
 
 def test_una_cita_inventada_se_rechaza_y_se_cuenta() -> None:
-    _, clinicos, rechazos = _valida("Sin hallazgos.", _h("caries en el 16", "caries", "16"))
+    _, clinicos, rechazos, _ = _valida("Sin hallazgos.", _h("caries en el 16", "caries", "16"))
     assert clinicos == {}
     assert "no está en el informe" in rechazos[0][1]
 
@@ -83,7 +83,7 @@ def test_una_cita_vacia_no_es_una_cita() -> None:
 def test_la_cita_real_no_sirve_para_otra_pieza() -> None:
     """La frase existe, pero habla del 16: el 17 se lo ha añadido el modelo."""
     fila = _h("Caries en el 16", "caries", "16", "17")
-    _, clinicos, rechazos = _valida("Caries en el 16.", fila)
+    _, clinicos, rechazos, _ = _valida("Caries en el 16.", fila)
     assert set(clinicos) == {"16"}
     assert "no nombra la pieza 17" in rechazos[0][1]
 
@@ -98,14 +98,14 @@ def test_mayusculas_espacios_y_comillas_no_tumban_una_cita_buena() -> None:
 @pytest.mark.parametrize("certeza", ["dudoso", None, "quizá"])
 def test_solo_entra_lo_que_el_modelo_da_por_afirmado(certeza: str | None) -> None:
     fila = _h("posible caries en el 37", "caries", "37") | {"certeza": certeza}
-    _, clinicos, rechazos = _valida("Se aprecia posible caries en el 37.", fila)
+    _, clinicos, rechazos, _ = _valida("Se aprecia posible caries en el 37.", fila)
     assert clinicos == {}
     assert "lo decide una persona" in rechazos[0][1]
 
 
 def test_una_pieza_ausente_no_tiene_nada_mas() -> None:
     frase = "Perdió por caries el 74"
-    _, clinicos, rechazos = _valida(
+    _, clinicos, rechazos, _ = _valida(
         frase, _h(frase, "caries", "74"), _h(frase, "ausente", "74"))
     assert clinicos == {"74": {"hallazgos": [Hallazgo.AUSENTE]}}
     assert [r.motivo for r in rechazos] == ["el mismo informe da la pieza por ausente"]
@@ -122,7 +122,7 @@ def test_un_rechazo_no_arrastra_la_frase_del_informe() -> None:
 # --- vocabulario y rangos ---------------------------------------------------- #
 def test_un_hallazgo_que_no_existe_cae_y_los_demas_siguen() -> None:
     frase = "Fractura y caries en el 21"
-    _, clinicos, rechazos = _valida(
+    _, clinicos, rechazos, _ = _valida(
         frase, _h(frase, "fractura", "21"), _h(frase, "caries", "21"))
     assert clinicos == {"21": {"hallazgos": [Hallazgo.CARIES]}}
     assert rechazos[0][1] == "hallazgo fuera del vocabulario"
@@ -131,7 +131,7 @@ def test_un_hallazgo_que_no_existe_cae_y_los_demas_siguen() -> None:
 def test_raices_y_conductos_dentro_del_contrato() -> None:
     frase = "La pieza 16 tiene tres raíces y 4 conductos"
     fila = {"cita": frase, "pieza": "16", "n_raices": 3, "n_conductos": 40}
-    _, clinicos, rechazos = valida_lectura(frase, {"anatomia": [fila]}, LIMITES)
+    _, clinicos, rechazos, _ = valida_lectura(frase, {"anatomia": [fila]}, LIMITES)
     assert clinicos == {"16": {"n_raices": 3}}
     assert "fuera del rango del contrato (1–8)" in rechazos[0][1]
 
@@ -139,7 +139,7 @@ def test_raices_y_conductos_dentro_del_contrato() -> None:
 def test_dos_valores_distintos_para_lo_mismo_se_avisan() -> None:
     texto = "El 16 tiene 3 raíces. El 16 tiene 2 raíces. pH 5.1 en el 16. pH 6.0 en el 16."
     fila = {"pieza": "16", "n_conductos": None}
-    ph, clinicos, rechazos = valida_lectura(texto, {
+    ph, clinicos, rechazos, _ = valida_lectura(texto, {
         "anatomia": [fila | {"cita": "El 16 tiene 3 raíces", "n_raices": 3},
                      fila | {"cita": "El 16 tiene 2 raíces", "n_raices": 2}],
         "ph": [{"cita": "pH 5.1 en el 16", "pieza": "16", "ph": 5.1},
@@ -151,13 +151,13 @@ def test_dos_valores_distintos_para_lo_mismo_se_avisan() -> None:
 
 def test_un_ph_imposible_no_entra() -> None:
     fila = {"cita": "pH 74 en el 47", "pieza": "47", "ph": 74}
-    ph, _, rechazos = valida_lectura("pH 74 en el 47", {"ph": [fila]}, LIMITES)
+    ph, _, rechazos, _ = valida_lectura("pH 74 en el 47", {"ph": [fila]}, LIMITES)
     assert ph == {} and "rango plausible" in rechazos[0][1]
 
 
 @pytest.mark.parametrize("lectura", [{}, {"hallazgos": None}, {"hallazgos": ["texto suelto"]}])
 def test_una_respuesta_rara_no_rompe_nada(lectura: dict[str, Any]) -> None:
-    assert valida_lectura("Informe.", lectura, LIMITES) == ({}, {}, [])
+    assert valida_lectura("Informe.", lectura, LIMITES) == ({}, {}, [], {})
 
 
 # --- el servidor --------------------------------------------------------------- #
@@ -250,6 +250,18 @@ def test_lo_que_solo_lee_el_modelo_se_declara_inferido_y_va_a_revision(
     assert obs.provenance.derivation is Derivation.INFERRED
     assert obs.provenance.model == "local:m@0123"
     assert salida.provenance.confidence < 0.7  # el umbral de la revisión humana
+    assert salida.para_revisar == ["26: ausente — «Se nota la ausencia del 26.»"]
+
+
+def test_la_frase_se_ensena_y_no_se_guarda(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    texto = "A Ana Ejemplo le falta el 26 y podría tener caries en el 37."
+    salida = _ingiere(tmp_path, monkeypatch, texto, _h(texto, "ausente", "26"),
+                      _h(texto, "caries", "37", certeza="dudoso"))
+    assert len(salida.para_revisar) == 2 and all("Ana" in t for t in salida.para_revisar)
+    assert "37: caries" in salida.detail
+    assert "Ana" not in salida.model_dump_json() + repr(salida)
 
 
 def test_lo_que_solo_leen_las_reglas_no_entra_y_lo_decide_alguien(

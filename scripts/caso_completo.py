@@ -831,6 +831,8 @@ def main() -> int:
     r = pipe.run(caso)
     for o in r.outcomes:
         print(linea(o))
+        for texto in o.para_revisar:
+            print(f"      ✎ {texto}")
     print(f"  → latencia {r.latency_s:.1f} s (presupuesto 60) · "
           f"snapshot {'sí' if r.snapshot else 'NO'}")
     if r.snapshot is None:

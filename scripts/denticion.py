@@ -112,6 +112,8 @@ def main() -> int:
         observaciones += r.regional
         print(f"{ruta.name}: {len(r.regional)} piezas"
               + (f". ⚠ {r.ingestion.detail}" if r.ingestion.detail else ""))
+        for texto in r.para_revisar:
+            print(f"  ✎ {texto}")
     piezas, contradichas = de_observaciones(observaciones)
     if contradichas:
         print(f"⚠ los informes se contradicen en {', '.join(contradichas)}: sin examinar.")

@@ -193,6 +193,8 @@ class Lectura(NamedTuple):
     clinicos: dict[str, dict[str, Any]]
     """`pieza → {hallazgos, n_raices, n_conductos}`, sin las claves que el informe no da."""
     rechazos: list[Rechazo]
+    citas: dict[tuple[str, str, Any], str] = {}
+    """`(pieza, campo, valor) → frase` de lo que entra, para que alguien lo compare."""
 
 
 def _motivo(texto: str, cita: str, pieza: str) -> str | None:
@@ -218,6 +220,7 @@ def valida_lectura(
     ph: dict[str, float] = {}
     clinicos: dict[str, dict[str, Any]] = {}
     rechazos: list[Rechazo] = []
+    citas: dict[tuple[str, str, Any], str] = {}
 
     def rechaza(que: str, motivo: str, cita: str = "") -> None:
         if (que, motivo) not in {(r.que, r.motivo) for r in rechazos}:
@@ -239,6 +242,7 @@ def valida_lectura(
                 rechaza(f"{pieza}: {nombre}", motivo, cita)
             else:
                 vistos.setdefault(pieza, set()).add(Hallazgo(nombre))
+                citas.setdefault((pieza, "hallazgos", Hallazgo(nombre)), cita)
     for pieza, hallazgos in vistos.items():
         if Hallazgo.AUSENTE in hallazgos and len(hallazgos) > 1:
             # Una pieza que falta no tiene caries. Se queda la ausencia y lo demás lo ve alguien.
@@ -262,6 +266,7 @@ def valida_lectura(
                 rechaza(f"{pieza}: {campo}={valor}", motivo, cita)
             else:
                 clinicos.setdefault(pieza, {})[campo] = valor
+                citas.setdefault((pieza, campo, valor), cita)
 
     for fila in filas("ph"):
         cita, pieza, leido = str(fila.get("cita", "")), str(fila.get("pieza", "")), fila.get("ph")
@@ -277,7 +282,8 @@ def valida_lectura(
             rechaza(f"{pieza}: pH={leido}", motivo, cita)
         else:
             ph[pieza] = float(leido)  # type: ignore[arg-type]
-    return Lectura(ph, clinicos, rechazos)
+            citas.setdefault((pieza, "ph", ph[pieza]), cita)
+    return Lectura(ph, clinicos, rechazos, citas)
 
 
 # --------------------------------------------------------------------------- #

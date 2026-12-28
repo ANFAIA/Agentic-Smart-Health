@@ -130,7 +130,7 @@ def cuentas(textos: list[dict[str, str]], verdad: dict[str, Any], lecturas: dict
         afirmado, dudoso, no_puntua = (
             {(str(p), h) for p, h in v.get(k, [])} for k in ("afirmado", "dudoso", "no_puntua"))
         if barrera:
-            _, clinicos, rechazos = lector_local.valida_lectura(fila["texto"], lectura, limites)
+            _, clinicos, rechazos, _ = lector_local.valida_lectura(fila["texto"], lectura, limites)
             leido = pares(clinicos)
         else:
             rechazos = []
@@ -178,7 +178,7 @@ def puntua(parte: str, modelo: str, detalle: bool) -> int:
         limites = {c: _limite(c) for c in _CAMPOS_ENTEROS}
         for fila in textos:
             v = verdad[fila["id"]]
-            _, clinicos, rechazos = lector_local.valida_lectura(
+            _, clinicos, rechazos, _ = lector_local.valida_lectura(
                 fila["texto"], lecturas[fila["id"]]["lectura"], limites)
             afirmado = {(str(p), h) for p, h in v.get("afirmado", [])}
             leido = pares(clinicos) - {(str(p), h) for p, h in v.get("no_puntua", [])}

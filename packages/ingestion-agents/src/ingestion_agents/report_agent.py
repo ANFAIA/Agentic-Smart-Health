@@ -673,13 +673,20 @@ def _por_pieza(valores: Iterable[tuple]) -> dict[str, dict[str, Any]]:
     return piezas
 
 
-def lee_en_local(text: str, *, model: str) -> tuple[list[Leido], list[Discard]]:
+def _dilo(valor: tuple) -> str:
+    pieza, campo, v = valor
+    return f"{pieza}: {v.value if isinstance(v, Hallazgo) else f'{campo}={v}'}"
+
+
+def lee_en_local(text: str, *, model: str) -> tuple[list[Leido], list[Discard], list[str]]:
     """Las reglas y el modelo, cada uno por su lado, y solo entra lo que lee el modelo.
 
     Lo que leen los dos es una transcripción, como con `rules`. Lo que solo lee el modelo entra
     declarado como inferido y con una confianza que lo manda a revisión. Lo que solo leen las
     reglas no entra: en prosa es donde se equivocan, porque «sin caries» contiene «caries». Sale
     como descarte y lo decide una persona.
+
+    Lo tercero que devuelve es para esa persona: cada valor con la frase de la que sale.
     """
     ph, descartes = extract_ph_by_rules(text)
     de_reglas = _valores(ph, extract_hallazgos_by_rules(text))
@@ -688,7 +695,10 @@ def lee_en_local(text: str, *, model: str) -> tuple[list[Leido], list[Discard]]:
     lectura = lector_local.valida_lectura(text, lector_local.lee(text, model), limites)
     del_modelo = _valores(lectura.ph, lectura.clinicos)
 
-    ambos, inferido = _por_pieza(de_reglas & del_modelo), _por_pieza(del_modelo - de_reglas)
+    solo_modelo = sorted(del_modelo - de_reglas, key=str)
+    solo_reglas = [Discard(_dilo(v), "lo leen las reglas y el modelo no")
+                   for v in sorted(de_reglas - del_modelo, key=str)]
+    ambos, inferido = _por_pieza(de_reglas & del_modelo), _por_pieza(solo_modelo)
     return [
         Leido(ambos, dict.fromkeys(ambos, _RULES_CONFIDENCE), Derivation.DETERMINISTIC, None),
         Leido(inferido, dict.fromkeys(inferido, _LOCAL_CONFIDENCE), Derivation.INFERRED,
@@ -697,9 +707,12 @@ def lee_en_local(text: str, *, model: str) -> tuple[list[Leido], list[Discard]]:
         *descartes,
         # Sin la frase: puede llevar el nombre del paciente y esto se guarda con el caso.
         *(Discard(r.que, r.motivo) for r in lectura.rechazos),
-        *(Discard(f"{p}: {getattr(v, 'value', f'{campo}={v}')}",
-                  "lo leen las reglas y el modelo no")
-          for p, campo, v in sorted(de_reglas - del_modelo, key=str)),
+        *solo_reglas,
+    ], [
+        *(f"{_dilo(v)} — «{lectura.citas[v]}»" for v in solo_modelo),
+        *(f"{r.que} → {r.motivo}" + (f" — «{r.cita}»" if r.cita else "")
+          for r in lectura.rechazos),
+        *(f"{d.line} → {d.reason}" for d in solo_reglas),
     ]
 
 
@@ -769,7 +782,7 @@ class ReportAgent(BaseIngestionAgent):
             return Derivation.DETERMINISTIC, None
         return Derivation.INFERRED, f"{self.backend}:{self.model}"
 
-    def _lee(self, text: str) -> tuple[list[Leido], list[Discard]]:
+    def _lee(self, text: str) -> tuple[list[Leido], list[Discard], list[str]]:
         """Quién lee el informe. El pH y los hallazgos los lee siempre el mismo."""
         if self.backend == "local":
             return lee_en_local(text, model=self.model)
@@ -781,7 +794,7 @@ class ReportAgent(BaseIngestionAgent):
             clinicos = extract_hallazgos_by_rules(text)
             confianza = dict.fromkeys(set(ph) | set(clinicos), _RULES_CONFIDENCE)
         piezas = {code: {"ph": ph.get(code), **clinicos.get(code, {})} for code in confianza}
-        return [Leido(piezas, confianza, *self._derivation())], discards
+        return [Leido(piezas, confianza, *self._derivation())], discards, []
 
     def _ingest(self, source: Path) -> IngestionOutput:
         text = extract_text(source)
@@ -840,7 +853,7 @@ class ReportAgent(BaseIngestionAgent):
         # el modelo quedaba enchufado al campo tabulado (el pH, que el patrón ya cubre al
         # 98%) y ausente del que viene en prosa, que es donde el regex baja al 43%.
         # Medido en `scripts/eval_informes.py` sobre `report_corpus.py`.
-        lecturas, discards = self._lee(text)
+        lecturas, discards, para_revisar = self._lee(text)
 
         # Y lo que el contrato NO interpreta. Va aparte de `findings`/`clinicos` porque no
         # es por diente y porque no está validado contra ningún rango clínico nuestro: lo
@@ -939,6 +952,7 @@ class ReportAgent(BaseIngestionAgent):
             regional=observations,
             medidas=medidas,
             detail=" ".join(motivos) if motivos else None,
+            para_revisar=para_revisar,
         )
         if leido_por_ocr and outcome.provenance is not None:
             model = outcome.provenance.model
