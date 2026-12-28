@@ -282,7 +282,7 @@ that fixes whatever the new version finds.
 | Field | Value |
 |---|---|
 | **Name** | `docs-guardian` |
-| **Version** | `0.8.0` |
+| **Version** | `0.9.0` |
 | **Location** | [`scripts/docs_sync.py`](scripts/docs_sync.py) |
 | **Status** | `active` |
 | **Trigger** | `pre-commit` hook (**does not block**) · `ai-code-review.yml` · `literature-watch.yml` |
@@ -316,7 +316,7 @@ that fixes whatever the new version finds.
 | `inventario` and `arbol` | that what exists is cited, not merely that what is cited exists |
 | `vacios` | a component with a README card ↔ that it has code, or that the card declares it a placeholder |
 | `bloques` | that the generated tables match the code |
-| `campos` | that the specification's field tables match the Pydantic types |
+| `campos` | that the specification's field tables match the Pydantic types, and the tables of the dental record its CSV files |
 | `version_uos` | `UOS_VERSION` ↔ the seven places that copy it: the package's `pyproject`, both published schemas' `title` and `$id` — the `$id` against the tag name `esquema.py` declares in `TAG`, pre-release suffix included — the report schema's `const`, the fixture bank's index, and the specification's `\uosver` |
 | `tag_esquema` | that the git tag a schema's `$id` is pinned to publishes **that** schema — existing is not enough: the tag resolved to a copy that rejected our own output. A schema whose `$id` names no tag is checked against the one tag the others name |
 
@@ -372,6 +372,7 @@ this sentence, CI says so with the file and the line. There are 13 marked number
 | 2026-08-24 | 0.6.0 | `versiones` finds the card by its **subject** rather than by any mention. The `export-agent` card names `render-export-agent` in its channel table and comes earlier, so the check was validating against the neighbour's version: invisible as long as everyone declared `0.1.0`. Along the way, the **Version** field of this card, which had stayed at `0.3.0` with the history already at `0.5.0`. |
 | 2026-09-24 | 0.7.0 | **`versiones` was dead and nobody knew.** It looked for the row labelled `**Versión**` and `AGENTS.md` had been translated: every one of the 14 agents returned no card, nothing was compared, and the check printed *no drift* on every run. A permanently green gate is worse than no gate, and this one had let two cards swap their versions — `uos-export-agent` declaring `0.6.0` against a class at `0.14.0`. Now both spellings are accepted. Plus two checks born from the same root cause: `version_uos`, which ties the seven copies of the format version to the contract, and `tag_esquema`, which checks that the tag a schema's `$id` names publishes **that** schema. Existing is not enough, and that is what it caught: `uos-spec-v0.3` resolves fine and serves a validation-report schema requiring `const: "0.2"`, so an outside implementer fetching the published identifier gets the artifact that rejects our own reports. |
 | 2026-10-10 | 0.8.0 | `tag_esquema` also checks schemas whose `$id` names no tag. `uos-fidelity-provenance-1.0.schema.json` has the URI `uos-fidelity-provenance/1.0`, so the check skipped it and nothing verified that the published copy was this one. When every other schema names the same tag, that tag is the one that publishes it; when they name several, it is left unchecked rather than guessed. |
+| 2026-12-28 | 0.9.0 | `campos` also covers the dental record: the specification's tables of fields, rules and licence notices are generated from the CSV files in `packages/uos/src/uos/ficha/`, so a row added there and not in the document fails in CI. |
 
 ---
 
@@ -1434,8 +1435,8 @@ dimensions over the model and per-case framing.
 
 | Field | Value |
 |---|---|
-| **Location** | `packages/uos/` (`agente.py` · `manifiesto.py` · `contenedor.py` · `validador.py` · `vistas.py` · `procedencia.py` · `volumen.py` · `escena.py` · `derivados.py` · `clinico.py` · `identificadores.py`) |
-| **Version** | `0.19.0` |
+| **Location** | `packages/uos/` (`agente.py` · `manifiesto.py` · `contenedor.py` · `validador.py` · `vistas.py` · `procedencia.py` · `volumen.py` · `escena.py` · `derivados.py` · `clinico.py` · `identificadores.py` · `ficha/`) |
+| **Version** | `0.20.0` |
 | **Status** | `active` |
 | **Pipeline phase** | 6 · Export (the contract → file boundary) |
 | **Common contract** | `ExportOutput` + `BaseExportAgent` |
@@ -1612,6 +1613,18 @@ wrote.
   The file says so in its own `regulatory` block, because every reader that does not know
   reads it as a contradiction. `color` carries none: that number is about the
   report-to-tooth chain and says nothing about a colour measurement.
+- ⚠️ **What a person fills in travels apart, in `clinical/record.json`** (extension `uos_record`,
+  [ADR 007](docs/architecture/007-ficha-completa.md)). `exportar(..., ficha=...)` takes a
+  `uos.ficha.Record`; without one the container comes out as before. Every answer is a
+  `core_schemas.RecordEntry` with one of four states, checked against the catalogue
+  (`ficha/campos.csv`). What the case already knows fills the blanks as `author: software`: the tooth
+  list, the findings a pattern transcribed and which images travel. Where it disagrees with the
+  person, the person's answer travels and the gate says so. What a model proposed stays in `derived/`.
+- **A gap never stops the writer.** What a rule only warns about travels as a `notice`; what a rule
+  blocks goes to the review gate, and sending the case is a person's decision. An answer that does
+  not fit the catalogue, or that names a file that is not in the case, does stop it. File names do
+  not travel: files are named by content. It stores what the clinician writes and computes no stage,
+  grade or risk.
 - **The manifest declares its extensions** (`extensions`, `extensions_used`,
   `extensions_required`), and this **was not in the draft we started from**: it is our proposal, copied from glTF,
   which UOS leans on. Without it, an outside reader ignores what we added **without
@@ -1644,6 +1657,7 @@ wrote.
 
 | Date | Version | Change |
 |---|---|---|
+| 2026-12-28 | 0.20.0 | **The dental record.** `clinical/record.json` (`uos-record/1.0`, extension `uos_record`, not required) holds why the patient came, health, teeth, gum, diagnoses, treatments and the laboratory order. The fields, codes, rules and sources are CSV tables in `ficha/`; `uos.ficha.falta` says what blocks and what warns for each `purpose_of_use`, and validator check `17p` rejects a record that does not fit the catalogue. `scripts/ficha.py` writes a template and lists what is missing; `caso_completo.py --ficha` exports it. `purpose_of_use` is declared only when the patient's consent covers it. The record's JSON Schema is generated by code and not published, because the tag that serves the published ones cannot move. The lists are a proposal nobody clinical has reviewed. Contract 1.7.0 → 1.8.0; format version unchanged. |
 | 2026-12-11 | 0.19.0 | **The format's identifiers stop naming a company: UOS 0.4.** Version 0.3 named its extensions `histora_*` and its profiles `histora-*/x.y` after the trademark of a company that does not use this code, so a reader would take the format for theirs. They become `uos_clinical`, `uos_clinical_inference`, `uos_gs_measured`, `uos_reversible`, `uos-clinical/2.0`, `uos-clinical-inference/1.0`, `uos-reversible/1.0`, `uos-twin/1.0`, `uos-twin-fitted/1.0` and `uos-gs-appearance/1.0`, under the prefix `uos_fidelity_provenance` already used, so there is one prefix where there were two. The proposed media type is `application/vnd.uos+zip` (vendor tree, product-name form, intended registrant Gemedata Inc.); the model name in `derived/` is `ash-seg-teeth`. No identifier changes meaning. Reading: a 0.3 container's old names are translated only when it declares `0.3`, and check 4 warns with the list; `remove_inference` recognises the old inference extension in a 0.3 source. A snapshot persisted before the change still says `histora-twin/1.0`; the writer normalises it so a 0.4 container never carries a 0.3 name. The specification names Histora (Gemedata Inc.) as maintainer, with copyright and licence unchanged. Contract change: format 0.3 → 0.4. |
 | 2026-11-26 | 0.18.0 | **`derived/seg_teeth` declared the wrong weights.** `caso_completo.py` passed `--modelo`, the CBCT segmenter, as the model that produced the scanner labels, so every complete-case container attributed `seg_teeth` to the CBCT checkpoint (`ec4558…`). The scanner labels come from `segmentar_fdi.py` through `--fdi`. `segmentar_fdi.py` now writes its checkpoint sha256 into `fdi_<arch>.json`. The runner reads it from there and passes it as `pesos_segmentacion_sha256`, which takes precedence over `modelo_segmentacion`. Without it, `weights_sha256` is null, never another model's hash. Containers written before this keep the wrong value. No contract change. |
 | 2026-10-07 | 0.18.0 | Separate centred field and DICOM frames; compose recorded origin with ICP; retain nonuniform slice positions. |
