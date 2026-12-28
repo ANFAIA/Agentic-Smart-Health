@@ -61,10 +61,11 @@ MEDIDAS = tuple(NORMAL_MM)
 CLINICOS = ("12", "18")
 NO_MEDIDO = "sin medida"
 
-# ── Reparto, fijado antes de ejecutar nada sobre los casos de `medida` ──────────────────
-N_MEDIDA = 300
-HUELLAS = {"diseno": "f77d314925b4fd201ec7a8f6eec59fb5b744d621e54224003489a3b69236755b",
-           "medida": ""}
+# ── Reparto, fijado el 2026-12-28 antes de numerar o medir ningún caso de `medida` ──────
+HUELLAS = {
+    "diseno": "f77d314925b4fd201ec7a8f6eec59fb5b744d621e54224003489a3b69236755b",   # 80 casos
+    "medida": "4b831791be1249f0d83758bc21d0c514d6d01ed882b08bc1a358b021b89fe9a5",   # 376
+}
 
 # ── Criterio de aceptación, fijado en el mismo commit que el reparto ────────────────────
 #
@@ -73,8 +74,9 @@ HUELLAS = {"diseno": "f77d314925b4fd201ec7a8f6eec59fb5b744d621e54224003489a3b692
 #
 #     Δ = media de κ(sistema, clínico 1) y κ(sistema, clínico 2) − κ(clínico 1, clínico 2)
 #
-# Se da por buena si el límite inferior del intervalo de Δ (bootstrap por casos, de una cola)
-# queda por encima de −MARGEN. Un caso que el sistema no mide cuenta como desacuerdo con los dos.
+# Se da por buena si el límite inferior de Δ (percentil 100·ALFA de REMUESTRAS remuestreos por
+# casos) queda por encima de −MARGEN. Un caso que el sistema no mide cuenta como desacuerdo con
+# los dos.
 MARGEN = 0.10
 ALFA = 0.05
 REMUESTRAS = 10_000
@@ -102,19 +104,17 @@ def informes_de(caso: str) -> dict[str, list[Path]]:
 
 
 def particion() -> dict[str, list[str]]:
-    """`diseno`, los casos gastados; `medida`, los primeros `N_MEDIDA` pares sin tocar.
+    """`diseno`, los casos gastados; `medida`, todos los pares sin tocar.
 
-    Un par es un caso con un informe de cada uno de los dos clínicos y ninguno más. El orden sale
-    de un sha256 del nombre, así que cualquiera lo rehace.
+    Un par es un caso con un informe de cada uno de los dos clínicos y ninguno más.
     """
     con_malla = [p.name for p in sorted(BITE2TEXT.iterdir())
                  if (p / "ios/ios_upper.stl").is_file() and (p / "reports_ios_en").is_dir()]
     # La misma muestra al azar que se sacó el 2026-12-27 en la exploración.
     diseno = random.Random(0).sample(con_malla, 80)
-    pares = [c for c in con_malla if c not in diseno
-             and {k: len(v) for k, v in informes_de(c).items()} == dict.fromkeys(CLINICOS, 1)]
-    pares.sort(key=lambda c: hashlib.sha256(f"mordida:{c}".encode()).hexdigest())
-    return {"diseno": sorted(diseno), "medida": sorted(pares[:N_MEDIDA])}
+    return {"diseno": sorted(diseno),
+            "medida": [c for c in con_malla if c not in diseno and {
+                k: len(v) for k, v in informes_de(c).items()} == dict.fromkeys(CLINICOS, 1)]}
 
 
 def huella(casos: list[str]) -> str:

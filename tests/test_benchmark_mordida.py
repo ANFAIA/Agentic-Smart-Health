@@ -55,12 +55,9 @@ def test_la_medida_solo_lleva_pares_que_no_se_han_mirado(
     firmas = [["12", "18"], ["12", "12"], ["12"], ["12", "18", "18"], ["12", "18"]]
     _bite2text(tmp_path, {f"F{i:03d}": firmas[i % 5] for i in range(200)})
     monkeypatch.setattr(bm, "BITE2TEXT", tmp_path)
-    monkeypatch.setattr(bm, "N_MEDIDA", 1000)
     p = bm.particion()
     pares = {f"F{i:03d}" for i in range(200) if i % 5 in (0, 4)}
     assert len(p["diseno"]) == 80 and set(p["medida"]) == pares - set(p["diseno"])
-    monkeypatch.setattr(bm, "N_MEDIDA", 20)
-    assert len(bm.particion()["medida"]) == 20 and set(bm.particion()["medida"]) <= pares
     with pytest.raises(SystemExit, match="reparto"):
         bm.casos_de("medida")
 
@@ -68,6 +65,7 @@ def test_la_medida_solo_lleva_pares_que_no_se_han_mirado(
 def test_el_reparto_y_el_criterio_estan_fijados_como_se_preregistraron() -> None:
     assert (bm.MARGEN, bm.ALFA, bm.REMUESTRAS, bm.CLINICOS) == (0.10, 0.05, 10_000, ("12", "18"))
     assert bm.MEDIDAS == ("resalte", "solapamiento") and bm.N_REFERENCIAS == 18
+    assert {k: v[:8] for k, v in bm.HUELLAS.items()} == {"diseno": "f77d3149", "medida": "4b831791"}
 
 
 def _kappa(x: list[int], y: list[int]) -> float:

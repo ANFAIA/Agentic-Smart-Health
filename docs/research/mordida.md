@@ -11,6 +11,8 @@ Con las dos arcadas de un paciente escaneadas en mordida, dos distancias:
   abajo.
 - **Solapamiento** (overbite): cuánto los tapan en vertical.
 
+![El resalte es la distancia horizontal entre los incisivos y el solapamiento, la vertical](mordida-esquema.svg)
+
 Hoy el caso trae la mordida solo si alguien la escribió, y con una palabra: reducida, normal o
 aumentada. Aquí sale un número, con su error y diciendo de dónde viene. Quedan fuera la clase molar,
 la mordida cruzada, la línea media, la curva de Spee y el análisis de Bolton.
@@ -20,7 +22,24 @@ un caso y [`scripts/benchmark_mordida.py`](../../scripts/benchmark_mordida.py) l
 
 ## 2. Cómo se mide
 
-Pendiente de congelar.
+Todo sale de los dientes ya numerados, no de los ejes del fichero, que cada escáner escribe a su
+manera.
+
+1. **El plano de mordida** es el que mejor pasa por las puntas de los dientes de las dos arcadas a la
+   vez. Con una sola, un incisivo salido lo inclina.
+2. **La derecha** sale de las parejas: 16 con 26, 46 con 36. Si con ella el frente no queda donde
+   están los incisivos, la numeración tiene los lados cambiados y no se mide.
+3. **El 11 y el 21 se cortan en rodajas de medio milímetro.** En cada una se mira el diente de abajo
+   que haya enfrente, lleve el número que lleve. El resalte va del borde de arriba a la cara de
+   delante del de abajo, a la altura de ese borde; el solapamiento, de un borde al otro. Un incisivo
+   vale la mediana de sus rodajas, y el caso, la media de los dos.
+4. **El error** que se declara es lo más lejos que queda ese valor de lo que daría un solo incisivo o
+   el plano de una sola arcada. Dice cuánto se puede mover el número, no si es el verdadero.
+5. **No mide, y dice por qué**, si faltan los dos incisivos centrales, si hay menos de seis dientes en
+   una arcada, si los lados están cambiados o si las arcadas no se tocan.
+
+Los dos números salen negativos cuando la relación se invierte: los de abajo muerden por delante, o
+la mordida está abierta.
 
 ## 3. Contra qué se compara
 
@@ -51,7 +70,7 @@ en `scripts/benchmark_mordida.py`, con una prueba que falla si alguien lo cambia
 | Parte | Casos | Para qué |
 |---|---:|---|
 | `diseno` | 80 | Los que ya se habían mirado en la exploración. Elegir cómo se mide y los límites. Lo que salga ahí **no es prueba** |
-| `medida` | NNN | Un informe de cada uno de los dos clínicos y nadie los ha mirado. Una sola ejecución, desde el commit que fija el método |
+| `medida` | 376 | Todos los que tienen un informe de cada uno de los dos clínicos y nadie ha mirado. Una sola ejecución, desde el commit que fija el método |
 
 ### 4.2 El criterio
 
@@ -78,4 +97,14 @@ coinciden ellos, lo daría por bueno 5 veces de cada 100.
 
 ### 4.3 Cuántos casos hacen falta
 
-Pendiente.
+La probabilidad de que cumpla, simulada con los milímetros y el acuerdo de `diseno`:
+
+| Casos | Si coincide justo como un tercer clínico: resalte · solapamiento | Si coincide como en `diseno` |
+|---:|:---:|:---:|
+| 200 | 62 % · 78 % | > 99 % |
+| 300 | 74 % · 88 % | > 99 % |
+| **376** | **82 % · 95 %** | > 99 % |
+
+Se usan los 376 pares que hay para pasar del 80 % en el supuesto exigente. Del otro no hay que fiarse:
+los límites se eligen en esos mismos casos. Después de esta prueba no quedan pares para repetirla;
+sí casos sin mirar con el informe de un solo clínico.
