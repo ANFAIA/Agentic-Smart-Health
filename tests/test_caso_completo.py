@@ -157,3 +157,28 @@ def test_los_pesos_de_las_etiquetas_salen_de_su_sidecar(tmp_path: Path) -> None:
     (tmp_path / "fdi_upper.json").write_text(
         json.dumps({"checkpoint": {"file": "c3.pt", "sha256": sha}}), encoding="utf-8")
     assert cc.pesos_de_etiquetas(etq) == sha
+
+
+def test_la_lista_de_piezas_se_lee_del_mismo_sidecar(tmp_path: Path) -> None:
+    import json
+
+    etq = tmp_path / "etiquetas_upper.npy"
+    etq.write_bytes(b"")
+    assert cc.denticion_de_etiquetas(etq) is None
+    (tmp_path / "fdi_upper.json").write_text(json.dumps({"modelo": "x"}), encoding="utf-8")
+    assert cc.denticion_de_etiquetas(etq) is None
+
+    bloque = {"source": "persona", "applied": False, "conflicts": []}
+    (tmp_path / "fdi_upper.json").write_text(json.dumps({"dentition": bloque}), encoding="utf-8")
+    assert cc.denticion_de_etiquetas(etq) == bloque
+
+
+def test_avisa_si_el_informe_da_ausentes_y_se_numero_sin_lista() -> None:
+    puestas = [17, 16, 15, 13, 12, 11, 21, 22, 23]
+    aviso = cc.aviso_sin_lista(["14"], puestas)
+    assert aviso is not None and "14" in aviso and "--denticion" in aviso
+    # Detrás del 25 ausente no hay nada: ahí el modelo no tiene qué correr.
+    assert cc.aviso_sin_lista(["25"], puestas) is None
+    # De otra arcada, o un tercer molar, no dice nada de esta numeración.
+    assert cc.aviso_sin_lista(["36", "18"], puestas) is None
+    assert cc.aviso_sin_lista([], puestas) is None
