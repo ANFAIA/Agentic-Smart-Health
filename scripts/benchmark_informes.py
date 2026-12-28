@@ -130,24 +130,28 @@ def textos_y_verdad(conjunto: str, idioma: str) -> tuple[list[dict[str, str]], d
 
 
 def acuerdo(conjunto: str) -> int:
-    """Junta las dos anotaciones a ciegas. Lo que no coincide lo decide `arbitraje-<conjunto>`."""
+    """Junta las dos anotaciones a ciegas.
+
+    Lo que uno de los dos ve discutible, no puntúa. Si uno afirma y el otro duda o calla, lo decide
+    `arbitraje-<conjunto>`.
+    """
     def por_valor(anotacion: dict[str, Any]) -> dict[tuple[str, str], str]:
         return {(str(p), h): e for e in ETIQUETAS for p, h in anotacion.get(e, [])}
 
     a, b = carga(f"anotacion-{conjunto}-a"), carga(f"anotacion-{conjunto}-b")
     arbitraje = carga(f"arbitraje-{conjunto}")
     verdad: dict[str, dict[str, list[list[str]]]] = {}
-    iguales = distintos = 0
+    cruce: Counter[tuple[str, ...]] = Counter()
     pendientes = []
     for fila in carga(f"textos-{conjunto}"):
         de_a, de_b = por_valor(a[fila["id"]]), por_valor(b[fila["id"]])
         final = {}
         for v in sorted(set(de_a) | set(de_b)):
-            if de_a.get(v) == de_b.get(v):
-                iguales += 1
-                final[v] = de_a[v]
+            dicen = tuple(sorted((de_a.get(v, "nada"), de_b.get(v, "nada"))))
+            cruce[dicen] += 1
+            if dicen[0] == dicen[1] or "no_puntua" in dicen:
+                final[v] = "no_puntua" if "no_puntua" in dicen else dicen[0]
                 continue
-            distintos += 1
             decidido = arbitraje.get(fila["id"], {}).get(" ".join(v))
             if decidido is None:
                 pendientes.append({"id": fila["id"], "valor": " ".join(v), "texto": fila["texto"],
@@ -155,8 +159,7 @@ def acuerdo(conjunto: str) -> int:
             elif decidido != "nada":
                 final[v] = decidido
         verdad[fila["id"]] = {e: [list(v) for v, x in final.items() if x == e] for e in ETIQUETAS}
-    print(f"{iguales} valores iguales y {distintos} distintos "
-          f"({iguales / max(iguales + distintos, 1):.1%} de acuerdo)")
+    print(conjunto, "·", ", ".join(f"{' / '.join(d)} {n}" for d, n in cruce.most_common()))
     if pendientes:
         print(f"{len(pendientes)} por decidir en {guarda(f'pendientes-{conjunto}', pendientes)}")
         return 1

@@ -77,9 +77,9 @@ ni las frases de diseño.
 ## 4. Cómo se anota
 
 Se anota **lo que dice el texto**, no lo que tiene el paciente. Dos anotadores trabajan por separado
-y sin ver ninguna lectura del modelo; donde no coinciden, decide un tercero con el texto delante. Los
-tres son modelos de lenguaje más capaces que el que se mide, no personas. Cada `[pieza, hallazgo]` va
-a una de tres listas:
+y sin ver ninguna lectura del modelo. Son dos modelos de lenguaje más capaces que el que se mide, no
+personas. Lo que uno de los dos ve discutible no puntúa; si uno afirma y el otro duda o calla, decide
+un tercero con el texto delante. Cada `[pieza, hallazgo]` va a una de tres listas:
 
 - **`afirmado`**: el informe lo da por hecho.
 - **`dudoso`**: lo menciona con duda («posible», «parece», «quizá», «verosimile», «a valorar»).

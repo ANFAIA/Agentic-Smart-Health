@@ -433,7 +433,7 @@ this sentence, CI says so with the file and the line. There are 13 marked number
 | Field | Value |
 |---|---|
 | **Location** | `packages/ingestion-agents/` (`mesh_agent.py` · `cbct_agent.py` · `report_agent.py`) |
-| **Version** | `mesh-agent` **0.1.0** · `cbct-agent` **0.2.0** · `report-agent` **0.2.0** |
+| **Version** | `mesh-agent` **0.1.0** · `cbct-agent` **0.2.0** · `report-agent` **0.3.0** |
 | **Status** | `active` |
 | **Pipeline phase** | 1 · Ingestion (the raw → contract boundary) |
 | **Common contract** | `IngestionOutput` + `BaseIngestionAgent` in `ingestion_agents/base.py` |
@@ -456,7 +456,7 @@ this sentence, CI says so with the file and the line. There are 13 marked number
 |---|---|---|---|---|---|
 | `mesh-agent` | intraoral OBJ / STL | `mesh` | surface | `surface_ref` (float64 positions + faces + normals + colour) | deterministic |
 | `cbct-agent` | DICOM series directory | `cbct` | volumetric | `gaussian_field_ref` (seed σ field) | deterministic |
-| `report-agent` | PDF / TXT / MD | `report` | regional | `list[RegionalObservation]` (pH, root anatomy and findings per FDI) + `list[Medida]` | deterministic (`rules`) · optional LLM (`llm`), **same fields** |
+| `report-agent` | PDF / TXT / MD | `report` | regional | `list[RegionalObservation]` (pH, root anatomy and findings per FDI) + `list[Medida]` | deterministic (`rules`) · optional model on this machine (`local`) · optional Claude (`llm`), **same fields** |
 | `image-agent` (PoC) | JPG / PNG / HEIC photo | `image` | surface | `artifact_ref` (RGB pixels, **no EXIF**) | deterministic |
 
 **Tools and permissions** (typed code, **no** MCP and no tool calling)
@@ -466,7 +466,8 @@ this sentence, CI says so with the file and the line. There are 13 marked number
 | The modality's raw file | read | The system's only read of raw data. |
 | `ArtifactStore` (`data/interim/artifacts/`) | write | Heavy blobs by SHA-256 content hash; never embedded in Pydantic. |
 | Quarantine directory | write | Only the path and the failure traceback; **never** clinical content. |
-| Anthropic API | network (only `report-agent` with `backend="llm"`, **off by default**) | Requires `ANTHROPIC_API_KEY`; without it the agent fails by declaring, it does not raise. |
+| Local model server (Ollama) | loopback only (only `report-agent` with `backend="local"`, **off by default**) | If `OLLAMA_HOST` points at another machine, the agent fails before sending anything. |
+| Anthropic API | network (only `report-agent` with `backend="llm"`, **off by default**) | Requires `ANTHROPIC_API_KEY`; without it the agent fails by declaring, it does not raise. The report leaves the machine. |
 
 **Generated outputs**
 

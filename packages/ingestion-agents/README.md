@@ -143,7 +143,7 @@ flowchart LR
   subgraph REP["report-agent · Support.REGIONAL"]
     direction TB
     R1["extract_text()<br/>.txt/.md directly · .pdf via pypdf"]
-    R2["rules backend (line-by-line regex)<br/>or llm (Claude, forced tool)"]
+    R2["rules backend (line-by-line regex)<br/>or local (model on this machine) · llm (Claude)"]
     R3["validation against ontology.py<br/>existing FDI · pH 3–9"]
     R4["whatever is rejected → Discard<br/>with a reason, never in silence"]
     R1 --> R2 --> R3 --> R4
@@ -295,18 +295,29 @@ protect**. The default salt is a development one and its name says so.
 Quarantine stores **path + traceback**, never the content: moving a DICOM into a
 quarantine directory would duplicate patient data outside the authorised storage.
 
-### 7. LLM only where the input has no schema
+### 7. A language model only where the input has no schema
 
 A DICOM and an OBJ are formats: parsing them is typed code. A report is prose. That is
-why the `report-agent` is the only one with an LLM backend — and it is **disabled by
-default**: `rules` (line-by-line regex) is deterministic, runs in CI with no network and
-no key, and gives the measurable floor to compare the LLM against.
+why the `report-agent` is the only one that can use a language model — and only if asked:
 
-> ⚠ **Open point.** The `add-ingestion-agent` skill §5 says "do not put LLM logic in:
-> ingestion is deterministic". The `llm` backend exists because a real free-prose report
-> cannot be parsed with regex, but it is opt-in and does not affect the default path.
-> **Pending team decision**: keep it here or move it out into a separate extraction
-> agent.
+| backend | who reads | does the report leave the machine? |
+|---|---|---|
+| `rules` (default) | patterns, line by line | no |
+| `local` | patterns for the numbers, a model on this machine for the findings | no: with a server anywhere else it fails before sending |
+| `llm` | Claude | yes |
+
+`rules` is deterministic, runs in CI with no network and no key, and gives the floor to
+measure the others against.
+
+With `local` (`--informes-en-prosa` in `caso_completo.py` and `denticion.py`) the code
+finds which teeth each piece of the report names, and the model fills in one box per group
+of teeth from a closed list: missing, restored, caries, pulp calcification, bone loss,
+fixed appliance, or nothing. It cannot mention a tooth the report does not name, or skip
+one it does. What both readers find is a transcription. What only the model finds enters
+as inferred with confidence 0.6, below the gate, so a person sees it next to its sentence.
+What only the patterns find does not enter: in "no caries" they read caries. How it was
+chosen and measured:
+[`informes-en-prosa-local.md`](../../docs/research/informes-en-prosa-local.md).
 
 ### 8. No agent framework (yet), and on purpose
 

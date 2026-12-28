@@ -41,7 +41,7 @@ from ingestion_agents import ontology
 SERVIDOR = "http://127.0.0.1:11434"
 """Donde escucha Ollama. Se cambia con `OLLAMA_HOST`, y solo vale una dirección de esta máquina."""
 
-MODELO = "qwen3.5:9b"
+MODELO = "gemma4:12b"
 """El modelo que se usa si no se dice otro."""
 
 CONTEXTO = 8192
@@ -223,7 +223,7 @@ carilla, corona protésica o puente apoyado en ella; «ricostruzione», «ottura
 - calcificacion_pulpar: calcificación dentro de la pulpa; «cálculo pulpar», «pulpolito». El sarro \
 no lo es.
 - hueso_perdido: ha perdido hueso de soporte alrededor; «pérdida ósea», «riassorbimento osseo», \
-«tasca ossea».
+«tasca ossea», «parodontopatia espulsiva», raíz fuera del hueso.
 - ortodoncia_fija: lleva pegado un bracket, banda, botón, attachment, retenedor o férula fija; \
 «splintaggio», «contenzione».
 - nada: el trozo no afirma ninguna de esas cosas de esas piezas.
@@ -233,10 +233,10 @@ Cuidado:
 - Lo que el informe niega («sin caries», «ausencia de caries») es nada.
 - Lo que propone para el futuro («se recomienda extraer», «plan: corona») es nada: todavía no ha \
 pasado.
-- De lo que ya pasó vale lo que hay hoy: «caries tratada, hoy obturado» es solo restaurada; \
-«caries que obligó a extraerlo» es solo falta.
+- De lo que ya pasó vale lo que hay hoy: «caries tratada, hoy obturado» y «otturazione di processo \
+carioso» son solo restaurada; «caries que obligó a extraerlo» es solo falta.
 - Si el informe duda («posible», «parece», «no se descarta», «forse», «verosimile», «potrebbe», \
-«da valutare»), pon «posible» delante: «posible caries».
+«da valutare»), pon «posible» delante: «posible caries». «Incipiente» no es una duda.
 - Son nada: endodoncias, implantes, recesiones, bolsas, movilidad, sarro, sellados, \
 pigmentaciones, desgaste, piezas incluidas o sin erupcionar, mordidas cruzadas, restos \
 radiculares, lesiones del ápice o quistes («rarefazione ossea periapicale»), atrofia de una zona \

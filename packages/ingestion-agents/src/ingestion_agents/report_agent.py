@@ -744,7 +744,7 @@ class ReportAgent(BaseIngestionAgent):
     """Ingiere el informe clínico y produce la capa dispersa de atributos por FDI."""
 
     name = "report-agent"
-    version = "0.2.0"
+    version = "0.3.0"
     modality = Modality.REPORT
     support = Support.REGIONAL
 
