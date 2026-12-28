@@ -16,6 +16,8 @@ temperatura que ya no se usa. **El servidor de ahora no se ha medido con ningún
 
 **Falta, en este orden:**
 
+0. Traer `develop` a la rama `feat/asistente-local`, que es anterior a la #131, y pasar las pruebas.
+   No hay conflictos, y ni el servidor ni `valid.uos` cambian.
 1. Preguntar `diseno` y `piezas` a cada modelo con el servidor de ahora, y leer las respuestas.
 2. Lo mismo con el servidor de antes, para saber qué se gana con el cambio.
 3. Con el mejor, dos comprobaciones para el README: qué pasa con el contexto que pone Ollama si no se
