@@ -40,6 +40,9 @@ SUPERIORES = (11, 21)
 MIN_VERTICES = 200
 # Con menos dientes por arcada el plano oclusal no está determinado.
 MIN_DIENTES = 6
+# Del incisivo superior, solo la mitad que muerde: más arriba, el modelo a veces pinta encía con
+# su número.
+CORONA_MM = 5.0
 RODAJA_MM = 0.5
 # Solo el centro del diente: en los cantos el borde sube y manda la etiqueta del vecino.
 ANCHO_UTIL = 0.7
@@ -132,6 +135,7 @@ def _por_incisivo(sup: dict[int, np.ndarray], inf: dict[int, np.ndarray],
         if c not in sup:
             continue
         S = sup[c] @ M.T
+        S = S[S[:, 2] <= S[:, 2].min() + CORONA_MM]
         izq, der = np.percentile(S[:, 0], [2, 98])
         margen = (der - izq) * (1 - ANCHO_UTIL) / 2
         rodajas = []

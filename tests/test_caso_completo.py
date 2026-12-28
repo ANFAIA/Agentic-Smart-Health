@@ -182,3 +182,26 @@ def test_avisa_si_el_informe_da_ausentes_y_se_numero_sin_lista() -> None:
     # De otra arcada, o un tercer molar, no dice nada de esta numeración.
     assert cc.aviso_sin_lista(["36", "18"], puestas) is None
     assert cc.aviso_sin_lista([], puestas) is None
+
+
+def test_la_mordida_solo_entra_si_salio_del_escaneo_de_este_caso(tmp_path: Path) -> None:
+    import hashlib
+    import json
+
+    import pytest
+    from core_schemas import Medida
+
+    malla = tmp_path / "arcada.stl"
+    malla.write_bytes(b"solid")
+    medida = Medida(nombre="resalte (overjet)", valor=2.5, unidad="mm",
+                    provenance=Provenance(source_file="x", modality=Modality.MESH, agent="a@0"))
+    datos = {"escaneos": [hashlib.sha256(b"solid").hexdigest(), "otra arcada"],
+             "medidas": [medida.model_dump(mode="json")], "motivos": ["revisar"]}
+    fichero = tmp_path / "mordida.json"
+    fichero.write_text(json.dumps(datos), encoding="utf-8")
+    assert cc.lee_mordida(fichero, malla) == ([medida], ["revisar"])
+
+    malla.write_bytes(b"de otra persona")
+    for ajena in (malla, None):
+        with pytest.raises(SystemExit, match="de este caso"):
+            cc.lee_mordida(fichero, ajena)

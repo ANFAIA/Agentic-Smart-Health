@@ -5,7 +5,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 from analysis_agents import mordida
-from analysis_agents.mordida import NoMedible, mide
+from analysis_agents.mordida import NoMedible, como_medidas, mide, nivel
+from core_schemas import Derivation
 
 # Centro (x, y) y ancho de cada posición, de la línea media hacia atrás, en mm.
 SITIO = {1: (4.4, 0.0, 8.0), 2: (11.5, -2.0, 6.5), 3: (17.5, -6.0, 7.0), 4: (21.5, -12.5, 7.0),
@@ -90,6 +91,15 @@ def test_el_incisivo_de_abajo_se_busca_por_donde_esta_y_no_por_su_numero() -> No
     assert r.solapamiento_mm == pytest.approx(2.0, abs=0.05)
 
 
+def test_la_encia_pintada_con_el_numero_del_incisivo_no_cuenta() -> None:
+    """Pasa en escaneos reales: un trozo de vestíbulo con la etiqueta 11, tan grande como el 11."""
+    b = _boca()
+    encia = _caja(12.0, 2.0, 9.0, 20.0, 1.0, 1)
+    r = _mide(_con(b, V_sup=np.concatenate([b["V_sup"], encia]),
+                   E_sup=np.concatenate([b["E_sup"], np.full(len(encia), 11)])))
+    assert r.por_incisivo[11] == pytest.approx((2.5, 2.0), abs=0.1)
+
+
 def test_cada_incisivo_cuenta_y_el_caso_es_su_media() -> None:
     b = _boca()
     b["V_sup"] = b["V_sup"] + np.where(b["E_sup"][:, None] == 11, [0.0, 2.0, 0.0], 0.0)
@@ -139,3 +149,27 @@ def test_no_mide_sin_incisivos_centrales_ni_con_cuatro_dientes() -> None:
         _mide(_con(b, E_sup=np.where(b["E_sup"] % 10 == 1, 0, b["E_sup"])))
     with pytest.raises(NoMedible, match="dientes"):
         _mide(_con(b, E_inf=np.where(np.isin(b["E_inf"], [31, 41, 36, 46]), b["E_inf"], 0)))
+
+
+def test_la_palabra_sale_de_los_limites_y_los_limites_son_normales() -> None:
+    for medida, (minimo, maximo) in mordida.NORMAL_MM.items():
+        assert nivel(medida, minimo) == nivel(medida, maximo) == "normal"
+        assert nivel(medida, minimo - 0.01) == nivel(medida, -3.0) == "reducido"
+        assert nivel(medida, maximo + 0.01) == "aumentado"
+
+
+def test_en_el_contrato_van_como_inferidas_con_su_error_y_su_origen() -> None:
+    m = mordida.Mordida(resalte_mm=2.514, solapamiento_mm=-1.0, error_resalte_mm=0.42,
+                        error_solapamiento_mm=0.2, por_incisivo={21: (2.9, -1.2), 11: (2.1, -0.8)})
+    resalte, solapamiento = como_medidas(m, escaneos=("aaa", "bbb"), modelo="c3", confianza=0.9)
+    assert (resalte.valor, solapamiento.valor) == (2.51, -1.0)
+    assert resalte.unidad == solapamiento.unidad == "mm"
+    assert (resalte.normal_min, resalte.normal_max) == mordida.NORMAL_MM["resalte"]
+    assert (solapamiento.normal_min, solapamiento.normal_max) == mordida.NORMAL_MM["solapamiento"]
+    assert "2.5 ± 0.4 mm" in resalte.texto and "11: 2.1 mm; 21: 2.9 mm" in resalte.texto
+    assert "-1.0 ± 0.2 mm" in solapamiento.texto and "11: -0.8 mm" in solapamiento.texto
+    for x in (resalte, solapamiento):
+        # La geometría es una cuenta, pero qué diente es cada uno lo dijo un modelo.
+        assert x.provenance.derivation is Derivation.INFERRED and x.provenance.model == "c3"
+        assert x.provenance.confidence == 0.9
+        assert "aaa" in x.provenance.source_file and "bbb" in x.provenance.source_file

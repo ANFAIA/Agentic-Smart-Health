@@ -56,7 +56,8 @@ NO_MEDIDO = "sin medida"
 
 # ── Reparto, fijado antes de ejecutar nada sobre los casos de `medida` ──────────────────
 N_MEDIDA = 300
-HUELLAS = {"diseno": "", "medida": ""}
+HUELLAS = {"diseno": "f77d314925b4fd201ec7a8f6eec59fb5b744d621e54224003489a3b69236755b",
+           "medida": ""}
 
 # ── Criterio de aceptación, fijado en el mismo commit que el reparto ────────────────────
 #
@@ -181,7 +182,10 @@ def _registro(parte: str) -> dict[str, Any]:
 
 
 def numera(args: argparse.Namespace) -> int:
-    """Pasa `segmentar_fdi.py`, tal cual y con sus valores por defecto, por cada arcada."""
+    """Pasa `segmentar_fdi.py`, tal cual y con sus valores por defecto, por cada arcada.
+
+    Si una no se puede numerar deja escrito por qué y sigue. Al relanzar se vuelve a intentar.
+    """
     registro = _registro(args.parte)
     seg = _carga("segmentar_fdi")
     i, n = (int(x) for x in args.trozo.split("/"))
@@ -197,7 +201,15 @@ def numera(args: argparse.Namespace) -> int:
             sys.argv = ["segmentar_fdi.py", "--arcada", arcada, "--salida", str(destino),
                         "--escaneo", str(BITE2TEXT / caso / f"ios/ios_{arcada}.stl"),
                         "--referencias-entrenamiento", str(N_REFERENCIAS)]
-            seg.main()
+            error = destino / f"error_{arcada}.txt"
+            error.unlink(missing_ok=True)
+            try:
+                seg.main()
+            except Exception as fallo:
+                destino.mkdir(exist_ok=True)
+                error.write_text(f"{type(fallo).__name__}: {fallo}\n")
+                print(f"⚠ {caso} {arcada}: {error.read_text()}", flush=True)
+                continue
             # Lo que no hace falta para medir: pesa treinta veces más que lo que sí.
             shutil.rmtree(destino / "_store")
             for sobra in ("logprob", "etiquetas"):
@@ -209,12 +221,17 @@ def numera(args: argparse.Namespace) -> int:
 # ── Medir y comparar (CPU) ──────────────────────────────────────────────────────
 
 def mide_caso(trabajo: tuple[str, str]) -> dict[str, Any]:
+    """La palabra de cada clínico y la del sistema. Si no se puede medir, «sin medida» y por qué."""
     parte, caso = trabajo
-    z = [np.load(SALIDA / parte / caso / f"segmentacion_{a}.npz") for a in ARCADAS]
+    carpeta = SALIDA / parte / caso
     fila: dict[str, Any] = {"case": caso, "words": {
         clinico: lee_palabras(fs[0].read_text(encoding="utf-8", errors="replace"))
         for clinico, fs in informes_de(caso).items()}}
+    errores = sorted(carpeta.glob("error_*.txt"))
     try:
+        if errores:
+            raise NoMedible(f"sin numerar: {errores[0].read_text().strip()}")
+        z = [np.load(carpeta / f"segmentacion_{a}.npz") for a in ARCADAS]
         m = mide(z[0]["V"], z[0]["limpias"], z[1]["V"], z[1]["limpias"])
     except NoMedible as motivo:
         return {**fila, "reason": str(motivo), "system": dict.fromkeys(MEDIDAS, NO_MEDIDO)}
@@ -234,7 +251,8 @@ def kappas(T: np.ndarray) -> np.ndarray:
         x, y = T[..., i], T[..., j]
         observado = (x == y).mean(-1)
         azar = sum((x == k).mean(-1) * (y == k).mean(-1) for k in range(len(NIVELES) + 1))
-        fuera.append((observado - azar) / (1 - azar))
+        with np.errstate(invalid="ignore"):     # todos la misma palabra: κ no existe y no pasa
+            fuera.append((observado - azar) / (1 - azar))
     return np.stack(fuera, -1)
 
 
@@ -306,13 +324,16 @@ def informe_md(r: dict[str, Any]) -> str:
                        f"{n} " + " ".join(f"{q:.1f}" for q in v)
                        for n, v in x["mm_by_word"].items()) + ".",
                    f"- Sistema|clínico: {x['confusion']}", f"- 12|18: {x['confusion_clinicians']}"]
+    lineas += ["", "## Sin medida", "", *(f"- {f['case']}: {f['reason']}" for f in r["per_case"]
+                                         if "reason" in f)]
     return "\n".join([*lineas, ""])
 
 
 def evalua(args: argparse.Namespace) -> int:
     casos = casos_de(args.parte)
-    faltan = [c for c in casos if not all(
-        (SALIDA / args.parte / c / f"fdi_{a}.json").is_file() for a in ARCADAS)]
+    faltan = [c for c in casos if not all(any(
+        (SALIDA / args.parte / c / f).is_file() for f in (f"fdi_{a}.json", f"error_{a}.txt"))
+        for a in ARCADAS)]
     if faltan:
         raise SystemExit(f"⚠ faltan por numerar {len(faltan)} de {len(casos)}.")
     registro = _registro(args.parte)
@@ -339,7 +360,7 @@ def main() -> int:
     n.set_defaults(func=numera)
     e = ordenes.add_parser("evalua", help="Mide y compara con los clínicos (CPU).")
     e.add_argument("--parte", choices=PARTES, required=True)
-    e.add_argument("--trabajos", type=int, default=6)
+    e.add_argument("--trabajos", type=int, default=3)
     e.set_defaults(func=evalua)
     args = ap.parse_args()
     return args.func(args)

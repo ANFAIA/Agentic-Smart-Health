@@ -66,6 +66,7 @@ def main() -> int:
     escaneos = (args.superior, args.inferior)
     (Vs, Es, rs), (Vi, Ei, ri) = (carga(e, args.numeracion, a)
                                   for e, a in zip(escaneos, ("upper", "lower"), strict=True))
+    huellas = tuple(hashlib.sha256(e.read_bytes()).hexdigest() for e in escaneos)
     medidas, motivos = [], []
     try:
         m = mide(Vs, Es, Vi, Ei)
@@ -73,13 +74,14 @@ def main() -> int:
         motivos.append(f"mordida sin medir: {e}")
     else:
         medidas = como_medidas(
-            m, escaneos=tuple(hashlib.sha256(e.read_bytes()).hexdigest() for e in escaneos),
+            m, escaneos=huellas,
             modelo=f"{rs['checkpoint']['file']} sha256:{rs['checkpoint']['sha256']}",
             confianza=confianza([rs, ri]))
     salida = args.salida or args.numeracion / "mordida.json"
     salida.write_text(json.dumps(
-        {"schema": "ash-mordida/1.0", "medidas": [x.model_dump(mode="json") for x in medidas],
-         "motivos": motivos}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        {"schema": "ash-mordida/1.0", "escaneos": huellas,
+         "medidas": [x.model_dump(mode="json") for x in medidas], "motivos": motivos},
+        indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     for x in medidas:
         print(f"{x.nombre}: {x.texto}")
     for motivo in motivos:

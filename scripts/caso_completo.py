@@ -39,7 +39,7 @@ for src in sorted(RAIZ.glob("packages/*/src")):
 sys.path.insert(0, str(RAIZ / "apps/agent-orchestrator/src"))
 
 from agent_orchestrator import CaseInput, IngestionPipeline  # noqa: E402
-from core_schemas import ContratoEtapa, revisa_conservacion  # noqa: E402
+from core_schemas import ContratoEtapa, Medida, revisa_conservacion  # noqa: E402
 from fusion_agents import arcada_del_nombre  # noqa: E402
 from ingestion_agents import ArtifactStore  # noqa: E402
 
@@ -149,6 +149,20 @@ def aviso_sin_lista(ausentes: list[str], etiquetas: list[int]) -> str | None:
             "diente el modelo corre los números: comprobar los de detrás del hueco, o volver a "
             "numerar con la lista de piezas (`denticion.py` la saca de los informes y "
             "`segmentar_fdi.py --denticion` la usa)")
+
+
+def lee_mordida(fichero: Path, malla: Path | None) -> tuple[list[Medida], list[str]]:
+    """Las medidas de `scripts/mordida.py` y lo que tiene que mirar una persona.
+
+    Se niega si no salieron del escaneo de este caso: serían la mordida de otro.
+    """
+    import hashlib
+    import json
+
+    datos = json.loads(fichero.read_text(encoding="utf-8"))
+    if malla is None or hashlib.sha256(malla.read_bytes()).hexdigest() not in datos["escaneos"]:
+        raise SystemExit(f"--mordida {fichero}: no salió del escaneo de este caso")
+    return [Medida.model_validate(m) for m in datos["medidas"]], datos["motivos"]
 
 
 def pesos_de_etiquetas(fdi: Path) -> str | None:
@@ -610,6 +624,9 @@ def main() -> int:
              "necesita `--fdi`. Con él se escribe `registro.json` con sus cuencas, "
              "márgenes de vuelta e incertidumbre por diente. `clasico`: el de siempre.",
     )
+    ap.add_argument("--mordida", type=Path, metavar="JSON",
+                    help="El `mordida.json` de `scripts/mordida.py`: añade al caso el resalte y "
+                         "el solapamiento. Ver docs/research/mordida.md.")
     ap.add_argument("--reusa-apariencia-uos", type=Path,
                     help="UOS anterior del mismo escaneo; recupera sus tonos sin reentrenar.")
     ap.add_argument("--reusa-apariencia-artefacto", type=Path,
@@ -636,6 +653,7 @@ def main() -> int:
         if not args.cbct.is_dir():
             ap.error("--cbct debe ser un directorio de una sola serie DICOM")
         caso = replace(caso, cbct=args.cbct)
+    mordida = lee_mordida(args.mordida, caso.mesh) if args.mordida else None
     lado_fotos: dict[Path, int] = {}
     for par in args.lado_foto:
         nombre, _, codigo = par.partition("=")
@@ -1164,6 +1182,10 @@ def main() -> int:
         fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_numeracion])
     if motivos_cbct:
         fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_cbct])
+    if mordida and fus.snapshot is not None:
+        medidas = [*fus.snapshot.medidas, *mordida[0]]
+        fus = replace(fus, snapshot=fus.snapshot.model_copy(update={"medidas": medidas}),
+                      hitl_reasons=[*fus.hitl_reasons, *mordida[1]])
 
     print("\n--- 4 · EXPORTACIÓN ---")
     pesos_escaner = pesos_de_etiquetas(args.fdi) if args.fdi else None
