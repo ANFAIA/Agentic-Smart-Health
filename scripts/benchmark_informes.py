@@ -15,9 +15,9 @@ a propósito: informes que nombran una pieza junto a una ausencia, una restaurac
 un aparato; informes que nombran piezas por otra cosa (donde lo correcto es callar); e informes que
 no nombran ninguna.
 
-**La verdad** está en `verdad-<parte>.json`, fuera del repositorio porque los textos son CC BY-NC-SA.
-Por informe: `afirmado`, `dudoso` y `no_puntua`, listas de `[pieza, hallazgo]`. Lo que el informe
-duda y el lector da por hecho cuenta como falso.
+**La verdad** está en `verdad-<parte>.json`, fuera del repositorio: los textos son CC BY-NC-SA. Por
+informe, `afirmado`, `dudoso` y `no_puntua`, listas de `[pieza, hallazgo]`. Lo que el informe duda y
+el lector da por hecho cuenta como falso.
 """
 
 from __future__ import annotations

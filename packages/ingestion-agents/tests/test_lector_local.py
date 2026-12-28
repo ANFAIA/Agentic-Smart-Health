@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any
 
 import pytest
-from core_schemas import Hallazgo
-from ingestion_agents import lector_local
+from core_schemas import Derivation, Hallazgo, ModalityStatus
+from ingestion_agents import ReportAgent, lector_local
 from ingestion_agents.lector_local import Lectura, piezas_nombradas, servidor, valida_lectura
 
 LIMITES = {"n_raices": (1, 5), "n_conductos": (1, 8)}
@@ -202,3 +203,71 @@ def test_una_lectura_a_medias_es_un_error(monkeypatch: pytest.MonkeyPatch) -> No
         lector_local.urllib.request, "urlopen", lambda *a, **k: _Respuesta(cortada))
     with pytest.raises(RuntimeError, match="no terminó"):
         lector_local.lee("Informe", "modelo")
+
+
+# --- las reglas y el modelo leen el mismo informe -------------------------------- #
+def _ingiere(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, texto: str,
+             *hallazgos: dict[str, Any], anatomia: tuple[dict[str, Any], ...] = ()) -> Any:
+    monkeypatch.setattr(lector_local, "lee", lambda *_: {
+        "hallazgos": list(hallazgos), "anatomia": list(anatomia)})
+    ruta = tmp_path / "informe.txt"
+    ruta.write_text(texto, encoding="utf-8")
+    return ReportAgent(backend="local", model="m").ingest(ruta)
+
+
+def test_lo_que_leen_los_dos_sigue_siendo_una_transcripcion(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    texto = "Diente 16 Diente, 3 raíces, 4 canales, Signos de caries (Dentina)."
+    salida = _ingiere(
+        tmp_path, monkeypatch, texto, _h(texto, "caries", "16"),
+        anatomia=({"cita": texto, "pieza": "16", "n_raices": 3, "n_conductos": 4},))
+    (obs,) = salida.regional
+    assert obs.attributes.model_dump(exclude_none=True) == {
+        "n_raices": 3, "n_conductos": 4, "hallazgos": [Hallazgo.CARIES]}
+    assert obs.provenance.derivation is Derivation.DETERMINISTIC
+    assert salida.provenance.confidence == 0.9
+
+
+def test_lo_que_solo_lee_el_modelo_se_declara_inferido_y_va_a_revision(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    texto = "Se nota la ausencia del 26."
+    salida = _ingiere(tmp_path, monkeypatch, texto, _h(texto, "ausente", "26"))
+    (obs,) = salida.regional
+    assert obs.attributes.hallazgos == [Hallazgo.AUSENTE]
+    assert obs.provenance.derivation is Derivation.INFERRED
+    assert obs.provenance.model == "local:m"
+    assert salida.provenance.confidence < 0.7  # el umbral de la revisión humana
+
+
+def test_lo_que_solo_leen_las_reglas_no_entra_y_lo_decide_alguien(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """«Sin signos de caries» contiene «caries», y las reglas la dan por buena."""
+    salida = _ingiere(tmp_path, monkeypatch, "Diente 26 Diente, sin signos de caries.")
+    assert salida.regional == []
+    assert "26: caries" in salida.detail and "el modelo no" in salida.detail
+
+
+def test_un_informe_a_medias_entre_los_dos_da_dos_procedencias(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    texto = "Diente 46 Diente, 2 raíces, 3 conductos, obturación de amalgama."
+    salida = _ingiere(
+        tmp_path, monkeypatch, texto, _h(texto, "restauracion", "46"),
+        anatomia=({"cita": texto, "pieza": "46", "n_raices": 2, "n_conductos": 3},))
+    assert [(o.region_id, o.provenance.derivation.value) for o in salida.regional] == [
+        ("46", "deterministic"), ("46", "inferred")]
+    assert salida.regional[1].attributes.hallazgos == [Hallazgo.RESTAURACION]
+
+
+def test_sin_servidor_el_informe_falla_y_se_dice(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OLLAMA_HOST", "127.0.0.1:1")
+    ruta = tmp_path / "informe.txt"
+    ruta.write_text("Diente 16: pH 5.4", encoding="utf-8")
+    salida = ReportAgent(backend="local").ingest(ruta)
+    assert salida.status is ModalityStatus.FAILED
+    assert "ollama" in salida.detail.lower()

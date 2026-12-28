@@ -25,6 +25,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import urllib.error
 import urllib.request
 from collections.abc import Iterable, Mapping
 from typing import Any, NamedTuple
@@ -36,6 +37,9 @@ from ingestion_agents import ontology
 
 SERVIDOR = "http://127.0.0.1:11434"
 """Donde escucha Ollama. Se cambia con `OLLAMA_HOST`, y solo vale una dirección de esta máquina."""
+
+MODELO = "qwen3.5:9b"
+"""El modelo que se usa si no se dice otro."""
 
 CONTEXTO = 8192
 """Tokens de contexto. Va explícito porque el servidor recorta sin avisar lo que no cabe."""
@@ -304,8 +308,17 @@ def lee(texto: str, modelo: str, *, espera_s: float = 600.0) -> dict[str, Any]:
     }).encode()
     peticion = urllib.request.Request(  # noqa: S310 - `servidor` solo admite esta máquina
         f"{servidor()}/api/chat", cuerpo, {"Content-Type": "application/json"})
-    with urllib.request.urlopen(peticion, timeout=espera_s) as r:  # noqa: S310
-        respuesta = json.load(r)
+    try:
+        with urllib.request.urlopen(peticion, timeout=espera_s) as r:  # noqa: S310
+            respuesta = json.load(r)
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError(f"Ollama no ha podido leer con {modelo}: {exc.read().decode()[:200]}"
+                           ) from exc
+    except OSError as exc:
+        raise RuntimeError(
+            f"No hay un servidor de modelos en {servidor()}. Se arranca con `ollama serve` y el "
+            f"modelo se descarga con `ollama pull {modelo}`."
+        ) from exc
     if respuesta.get("done_reason") == "length":
         raise RuntimeError("El modelo no terminó la lectura: el informe no cabe en el contexto.")
     lectura = json.loads(respuesta["message"]["content"])

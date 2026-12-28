@@ -4,15 +4,17 @@ Modalidad `report`, soporte `REGIONAL`. Es el **único agente de ingesta con un 
 de verdad**, y solo cuando hace falta: es la única modalidad cuya entrada **no
 tiene esquema**. Un DICOM y un OBJ son formatos; un informe es prosa.
 
-Dos backends, misma salida (`list[RegionalObservation]`):
+Tres backends, misma salida (`list[RegionalObservation]`):
 
 | backend | cómo extrae | cuándo usarlo |
 |---|---|---|
 | `rules` (por defecto) | regex sobre el texto, línea a línea | informes tabulados;
   **determinista**, sin red, sin coste — es el que corre en CI |
-| `llm` | Claude con *structured output* (tool use) | prosa libre, sinónimos, negaciones |
+| `local` | las reglas y un modelo que corre en esta máquina (`lector_local`) | prosa:
+  el informe no sale de la máquina |
+| `llm` | Claude con *structured output* (tool use) | prosa, si el texto puede salir |
 
-Los dos cubren los mismos campos —pH, anatomía radicular y hallazgos— y devuelven la
+Los tres cubren los mismos campos —pH, anatomía radicular y hallazgos— y devuelven la
 misma forma. Lo único que cambia es quién lee el texto.
 
 **Por qué `rules` es el defecto.** No sobre-agentificar: el LLM entra donde la
@@ -58,7 +60,7 @@ from core_schemas import (
     Support,
 )
 
-from ingestion_agents import ontology
+from ingestion_agents import lector_local, ontology
 from ingestion_agents.base import BaseIngestionAgent, IngestionOutput
 
 # Token con pinta de código dental: dos dígitos juntos ("16") o separados por
@@ -72,7 +74,7 @@ _PH_RE = re.compile(r"\bpH\b\s*[:=]?\s*(\d{1,2}(?:[.,]\d+)?)", re.IGNORECASE)
 _DATE_RE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
 
 _LLM_MODEL = "claude-sonnet-5"
-_BACKENDS = ("rules", "llm")
+_BACKENDS = ("rules", "local", "llm")
 # Confianza que se asigna a una extracción por regex: alta pero no 1.0 — el patrón
 # acertó, pero nadie ha verificado que el informe dijera lo que parece decir.
 _RULES_CONFIDENCE = 0.9
@@ -80,6 +82,10 @@ _RULES_CONFIDENCE = 0.9
 # human-in-the-loop del orquestador (0.7) a propósito: un descarte significa que
 # el informe decía algo que el twin no recoge, y eso lo decide una persona.
 _DISCARD_CONFIDENCE = 0.6
+# Lo que lee un modelo local y las reglas no confirman. También por debajo del umbral: el
+# modelo acierta casi siempre (`scripts/benchmark_informes.py`), y una persona lo compara con
+# el informe antes de darlo por bueno.
+_LOCAL_CONFIDENCE = 0.6
 
 # ⚠️ **Un informe leido por OCR NO vale lo que uno con capa de texto, y el numero lo dice.**
 # Por debajo del umbral del gate (0,70) a proposito: el OCR convierte un fichero ilegible en
@@ -468,6 +474,8 @@ class LLMExtraction(NamedTuple):
     clinicos: dict[str, dict[str, Any]]
     """`FDI → {n_raices, n_conductos, hallazgos}`, con los campos no declarados ausentes."""
     discards: list[Discard]
+    confianza: dict[str, float] = {}
+    """`FDI → confianza` de todo lo que se dice de la pieza, traiga pH o no."""
 
 
 def _limite(campo: str) -> tuple[int, int]:
@@ -520,6 +528,7 @@ def valida_propuestas(items: Iterable[Mapping[str, Any]]) -> LLMExtraction:
     findings: dict[str, tuple[float, float]] = {}
     clinicos: dict[str, dict[str, Any]] = {}
     discards: list[Discard] = []
+    confianzas: dict[str, float] = {}
 
     for item in items:
         code = str(item.get("fdi", "")).replace(".", "")
@@ -587,8 +596,10 @@ def valida_propuestas(items: Iterable[Mapping[str, Any]]) -> LLMExtraction:
 
         if campos:
             clinicos.setdefault(code, {}).update(campos)
+        if campos or code in findings:
+            confianzas[code] = min(confianza, confianzas.get(code, 1.0))
 
-    return LLMExtraction(findings, clinicos, discards)
+    return LLMExtraction(findings, clinicos, discards, confianzas)
 
 
 def extract_by_llm(text: str, *, model: str = _LLM_MODEL) -> LLMExtraction:
@@ -624,6 +635,71 @@ def extract_by_llm(text: str, *, model: str = _LLM_MODEL) -> LLMExtraction:
         for item in block.input.get("dientes", [])  # type: ignore[union-attr]
     ]
     return valida_propuestas(propuestas)
+
+
+# --------------------------------------------------------------------------- #
+# Backend local: las reglas y un modelo de esta máquina leen el mismo informe
+# --------------------------------------------------------------------------- #
+class Leido(NamedTuple):
+    """Lo que se lee de un informe por una misma vía."""
+
+    piezas: dict[str, dict[str, Any]]
+    """`FDI → campos de ClinicalAttributes`."""
+    confianza: dict[str, float]
+    derivation: Derivation
+    model: str | None
+
+
+def _valores(ph: Mapping[str, float], clinicos: Mapping[str, Mapping[str, Any]]) -> set[tuple]:
+    """`(pieza, campo, valor)`, con un hallazgo por valor, para comparar dos lecturas."""
+    return {(p, "ph", v) for p, v in ph.items()} | {
+        (p, campo, v)
+        for p, campos in clinicos.items()
+        for campo, valor in campos.items()
+        for v in (valor if campo == "hallazgos" else [valor])
+        if v is not None
+    }
+
+
+def _por_pieza(valores: Iterable[tuple]) -> dict[str, dict[str, Any]]:
+    piezas: dict[str, dict[str, Any]] = {}
+    for pieza, campo, valor in valores:
+        if campo == "hallazgos":
+            piezas.setdefault(pieza, {}).setdefault(campo, []).append(valor)
+        else:
+            piezas.setdefault(pieza, {})[campo] = valor
+    for campos in piezas.values():
+        campos.get("hallazgos", []).sort(key=list(Hallazgo).index)
+    return piezas
+
+
+def lee_en_local(text: str, *, model: str) -> tuple[list[Leido], list[Discard]]:
+    """Las reglas y el modelo, cada uno por su lado, y solo entra lo que lee el modelo.
+
+    Lo que leen los dos es una transcripción, como con `rules`. Lo que solo lee el modelo entra
+    declarado como inferido y con una confianza que lo manda a revisión. Lo que solo leen las
+    reglas no entra: en prosa es donde se equivocan, porque «sin caries» contiene «caries». Sale
+    como descarte y lo decide una persona.
+    """
+    ph, descartes = extract_ph_by_rules(text)
+    de_reglas = _valores(ph, extract_hallazgos_by_rules(text))
+    limites = {campo: _limite(campo) for campo in _CAMPOS_ENTEROS}
+    lectura = lector_local.valida_lectura(text, lector_local.lee(text, model), limites)
+    del_modelo = _valores(lectura.ph, lectura.clinicos)
+
+    ambos, inferido = _por_pieza(de_reglas & del_modelo), _por_pieza(del_modelo - de_reglas)
+    return [
+        Leido(ambos, dict.fromkeys(ambos, _RULES_CONFIDENCE), Derivation.DETERMINISTIC, None),
+        Leido(inferido, dict.fromkeys(inferido, _LOCAL_CONFIDENCE), Derivation.INFERRED,
+              f"local:{model}"),
+    ], [
+        *descartes,
+        # Sin la frase: puede llevar el nombre del paciente y esto se guarda con el caso.
+        *(Discard(r.que, r.motivo) for r in lectura.rechazos),
+        *(Discard(f"{p}: {getattr(v, 'value', f'{campo}={v}')}",
+                  "lo leen las reglas y el modelo no")
+          for p, campo, v in sorted(de_reglas - del_modelo, key=str)),
+    ]
 
 
 # --------------------------------------------------------------------------- #
@@ -677,8 +753,7 @@ class ReportAgent(BaseIngestionAgent):
                 f"Backend desconocido: {backend!r} (usa {' o '.join(map(repr, _BACKENDS))})."
             )
         self.backend = backend
-        # El modelo por defecto depende del backend: no hay uno que sirva a los tres.
-        self.model = model or (_LLM_MODEL if backend == "llm" else "")
+        self.model = model or {"llm": _LLM_MODEL, "local": lector_local.MODELO}.get(backend, "")
         self.default_timestamp = default_timestamp
 
     def _derivation(self) -> tuple[Derivation, str | None]:
@@ -692,6 +767,20 @@ class ReportAgent(BaseIngestionAgent):
         if self.backend == "rules":
             return Derivation.DETERMINISTIC, None
         return Derivation.INFERRED, f"{self.backend}:{self.model}"
+
+    def _lee(self, text: str) -> tuple[list[Leido], list[Discard]]:
+        """Quién lee el informe. El pH y los hallazgos los lee siempre el mismo."""
+        if self.backend == "local":
+            return lee_en_local(text, model=self.model)
+        if self.backend == "llm":
+            con_confianza, clinicos, discards, confianza = extract_by_llm(text, model=self.model)
+            ph = {code: valor for code, (valor, _) in con_confianza.items()}
+        else:
+            ph, discards = extract_ph_by_rules(text)
+            clinicos = extract_hallazgos_by_rules(text)
+            confianza = dict.fromkeys(set(ph) | set(clinicos), _RULES_CONFIDENCE)
+        piezas = {code: {"ph": ph.get(code), **clinicos.get(code, {})} for code in confianza}
+        return [Leido(piezas, confianza, *self._derivation())], discards
 
     def _ingest(self, source: Path) -> IngestionOutput:
         text = extract_text(source)
@@ -750,16 +839,7 @@ class ReportAgent(BaseIngestionAgent):
         # el modelo quedaba enchufado al campo tabulado (el pH, que el patrón ya cubre al
         # 98%) y ausente del que viene en prosa, que es donde el regex baja al 43%.
         # Medido en `scripts/eval_informes.py` sobre `report_corpus.py`.
-        if self.backend == "rules":
-            extraction = extract_ph_by_rules(text)
-            findings = {
-                code: (value, _RULES_CONFIDENCE)
-                for code, value in extraction.findings.items()
-            }
-            clinicos = extract_hallazgos_by_rules(text)
-            discards = extraction.discards
-        else:
-            findings, clinicos, discards = extract_by_llm(text, model=self.model)
+        lecturas, discards = self._lee(text)
 
         # Y lo que el contrato NO interpreta. Va aparte de `findings`/`clinicos` porque no
         # es por diente y porque no está validado contra ningún rango clínico nuestro: lo
@@ -783,24 +863,23 @@ class ReportAgent(BaseIngestionAgent):
         observations = [
             RegionalObservation(
                 region_id=code,
-                attributes=ClinicalAttributes(
-                    ph=findings.get(code, (None, 0.0))[0],
-                    **clinicos.get(code, {}),
-                ),
+                attributes=ClinicalAttributes(**leido.piezas[code]),
                 timestamp=timestamp,
                 provenance=self._provenance(
-                    source, confidence=findings.get(code, (None, _RULES_CONFIDENCE))[1]
+                    source, leido.confianza[code],
+                    derivation=leido.derivation, model=leido.model,
                 ),
             )
-            for code in sorted(set(findings) | set(clinicos))
+            for leido in lecturas
+            for code in sorted(leido.piezas)
         ]
 
         # Un informe del que no se extrae nada no es un éxito vacío: puede ser un
         # PDF escaneado sin OCR o un formato inesperado. Se declara con confianza
         # baja para que el gate de human-in-the-loop lo pare.
         agent_confidence = min(
-            (c for _, c in findings.values()),
-            default=_RULES_CONFIDENCE if (clinicos or medidas) else 0.0,
+            (o.provenance.confidence for o in observations),
+            default=_RULES_CONFIDENCE if medidas else 0.0,
         )
 
         # Y un informe del que se extrae *parte* tampoco lo es. Si algo se
@@ -809,7 +888,7 @@ class ReportAgent(BaseIngestionAgent):
         # era un error de tecleo del clínico o un dato que hay que recuperar.
         motivos = (
             []
-            if (findings or clinicos or medidas)
+            if (observations or medidas)
             else ["No se extrajo ningún hallazgo regional del informe."]
         )
         # Un índice fuera del rango que el propio informe declara es lo más accionable que
