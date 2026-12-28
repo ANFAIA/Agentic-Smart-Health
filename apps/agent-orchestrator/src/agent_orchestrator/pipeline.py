@@ -869,6 +869,9 @@ class IngestionPipeline:
         # Version declarada del segmentador. Sin dato va `None` y el sidecar dice `null`:
         # el hash de los pesos es lo que identifica el checkpoint de verdad.
         version_segmentador: str | None = None,
+        # La ficha del caso (`uos.ficha.Record`), que rellena una persona: por qué viene el
+        # paciente, su salud y lo que se pide. `None` = el `.uos` sale sin ella.
+        ficha: Any | None = None,
     ) -> PipelineResult:
         """Materializa el snapshot en `destino`: STL + PLY + render, con su error medido.
 
@@ -995,6 +998,7 @@ class IngestionPipeline:
                 pesos_segmentacion_sha256=pesos_segmentacion_sha256,
                 margen_gingival=margen_gingival,
                 denticion=denticion,
+                ficha=ficha,
                 motivos=list(result.hitl_reasons),
                 # Las mismas etiquetas que el visor, y por otro motivo: aquí son lo único
                 # con lo que se pueden MEDIR los ejes anatómicos de la malla —dónde queda

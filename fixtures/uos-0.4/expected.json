@@ -78,6 +78,22 @@
       "expects": "error",
       "code": "UOS-E-007",
       "why": "slice 'volume/ct_001/slice_0000.dcm' has had tags cleaned: it keeps its SOP Instance UID and its pixels, but its whole-file hash and size no longer match. UID and stored PixelData do not establish semantic equivalence; regenerate the manifest (§6)"
+    },
+    {
+      "file": "record-complete.uos",
+      "expects": "valid",
+      "why": "it carries a dental record, `clinical/record.json`, with everything its rules ask of an order for one crown, so `notices` is empty"
+    },
+    {
+      "file": "record-with-gaps.uos",
+      "expects": "valid",
+      "why": "the same order with the signature, the delivery date and the lower arch left blank and the allergies unknown. Gaps never make a container invalid: what warns travels in `notices` and what blocks was said to the sender"
+    },
+    {
+      "file": "record-grade-without-scale.uos",
+      "expects": "error",
+      "code": "UOS-E-017p",
+      "why": "a shade in the record, `A2`, does not name its guide. A grade without its scale can be read as another one, so it is an error and not a gap"
     }
   ]
 }

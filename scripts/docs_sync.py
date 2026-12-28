@@ -61,8 +61,12 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from uos.ficha.catalogo import Campo
 
 RESUMEN_EN = "Checks that documentation stays aligned with code and repository inventory."
 
@@ -969,6 +973,9 @@ TABLAS_SPEC: tuple[tuple[str, str], ...] = (
     ("Provenance", "L{4.5cm} L{2.5cm} C{1.4cm} L{5.9cm}"),
     ("Extension", "L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}"),
     ("FHIRResource", "L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}"),
+    # Los dos de la ficha viven en `core_schemas`, no en el manifiesto.
+    ("RecordEntry", "L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}"),
+    ("RecordTarget", "L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}"),
 )
 
 
@@ -1001,6 +1008,10 @@ def _tipo_tex(anot: object) -> str:
     origen = _t.get_origin(anot)
     if origen is not None:
         args = [a for a in _t.get_args(anot) if a is not type(None)]
+        if origen is _t.Annotated:
+            return _tipo_tex(args[0])
+        if origen is _t.Literal:
+            return " $|$ ".join("\\code{" + str(a).replace("_", "\\_") + "}" for a in args)
         if origen in (list, set, tuple):
             return _tipo_tex(args[0]) + "[]" if args else "array"
         if origen is dict:
@@ -1021,6 +1032,8 @@ def _tipo_tex(anot: object) -> str:
             return "number"
         if anot.__name__ == "datetime":
             return "date-time"
+        if anot.__name__ in ("date", "UUID"):
+            return anot.__name__
         if issubclass(anot, str):
             return "string"
     return "string"
@@ -1028,6 +1041,7 @@ def _tipo_tex(anot: object) -> str:
 
 def _req_tex(info: object) -> str:
     """Requerido, con defecto, o ni una cosa ni la otra."""
+    from pydantic import BaseModel
     from pydantic_core import PydanticUndefined
 
     if info.is_required():
@@ -1035,7 +1049,7 @@ def _req_tex(info: object) -> str:
     if info.default_factory is not None:
         return "---"
     d = info.default
-    if d is PydanticUndefined or d is None:
+    if d is PydanticUndefined or d is None or isinstance(d, BaseModel):
         return "---"
     if isinstance(d, str) and not d:
         return "---"
@@ -1043,11 +1057,25 @@ def _req_tex(info: object) -> str:
     return "default \\code{" + str(val).replace("_", "\\_") + "}"
 
 
+def _tabla_tex(columnas: str, cabecera: tuple[str, ...], filas: list[str]) -> str:
+    return "\n".join([
+        "\\begin{longtable}{" + columnas + "}",
+        "\\toprule",
+        " & ".join("\\textbf{" + c + "}" for c in cabecera) + "\\\\",
+        "\\midrule",
+        "\\endhead",
+        *filas,
+        "\\bottomrule",
+        "\\end{longtable}",
+    ])
+
+
 def tabla_campos(nombre: str, columnas: str) -> str:
     """La tabla de campos de un modelo, generada del propio modelo."""
+    import core_schemas
     from uos import manifiesto as M
 
-    modelo = getattr(M, nombre)
+    modelo = getattr(M if hasattr(M, nombre) else core_schemas, nombre)
     filas = []
     for campo, info in modelo.model_fields.items():
         filas.append(
@@ -1055,16 +1083,86 @@ def tabla_campos(nombre: str, columnas: str) -> str:
             + _tipo_tex(info.annotation) + " & " + _req_tex(info) + " & "
             + _tex(info.description or "") + "\\\\"
         )
-    return "\n".join([
-        "\\begin{longtable}{" + columnas + "}",
-        "\\toprule",
-        "\\textbf{Field} & \\textbf{Type} & \\textbf{Req.} & \\textbf{Description}\\\\",
-        "\\midrule",
-        "\\endhead",
-        *filas,
-        "\\bottomrule",
-        "\\end{longtable}",
-    ])
+    return _tabla_tex(columnas, ("Field", "Type", "Req.", "Description"), filas)
+
+
+def _codigos(palabras: Iterable[str]) -> str:
+    return ", ".join(f"`{p}`" for p in palabras)
+
+
+def _fila_tex(*celdas: str) -> str:
+    """Una fila que deja partir los identificadores largos por el guion bajo."""
+    return " & ".join(map(_tex, celdas)).replace("\\_", "\\_\\allowbreak{}") + "\\\\"
+
+
+def _valor_de_ficha(c: Campo) -> str:
+    """Qué valor admite un campo de la ficha, en el inglés de la spec."""
+    rango = f", {c.min:g} to {c.max:g}" if c.min is not None and c.max is not None else ""
+    escalas = [f"{e} ({' '.join(v)})" if v else e for e, v in c.scales.items()]
+    escalas += ["any named scale"] if c.open_scale else []
+    texto = {
+        "code": f"one of {_codigos(c.options)}", "codes": f"any of {_codigos(c.options)}",
+        "coding": "`system|code`", "date": "date, year or month", "flag": "`true`",
+        "file": "a file of the case", "grade": f"grade on {' or '.join(escalas)}",
+        "manifest": "---", "number": f"number{', ' + c.unit if c.unit else ''}{rango}",
+        "teeth": "list of teeth", "text": "text",
+    }[c.type]
+    return texto + ("; or `absent`" if c.none else "")
+
+
+def tabla_ficha() -> str:
+    """Los campos de `clinical/record.json`, tal como están en `campos.csv`."""
+    from uos.ficha.catalogo import CATALOG, LEVELS
+
+    filas: list[str] = []
+    grupo = ""
+    for c in CATALOG.values():
+        if c.type == "attribute":  # son los de `RecordEntry`, que tiene su tabla
+            continue
+        if c.group != grupo:
+            grupo = c.group
+            filas.append("\\multicolumn{4}{l}{\\textbf{" + _tex(grupo) + "}}\\\\*")
+        sitios = " or ".join("+".join(LEVELS[n]) or "case" for n in c.levels)
+        filas.append(_fila_tex(f"`{c.name}`", sitios + ("; repeats" if c.repeat else ""),
+                               _valor_de_ficha(c), c.en))
+    return _tabla_tex("L{3.6cm} L{2.5cm} L{5.2cm} L{3.9cm}",
+                      ("Field", "Target", "Value", "Meaning"), filas)
+
+
+def tabla_reglas() -> str:
+    """Lo que bloquea y lo que avisa, tal como está en `reglas.csv`."""
+    from uos.ficha.catalogo import RULES
+
+    hechos = {"@scan": "a scan or a CBCT travels", "@cbct": "a CBCT travels"}
+    cada = {"position": "each tooth position", "neighbor": "the tooth and its neighbours"}
+    filas: list[str] = []
+    destinos: tuple[str, ...] = ()
+    for r in RULES:
+        if r.purposes != destinos:
+            destinos = r.purposes
+            filas.append("\\multicolumn{3}{l}{" + _tex(" and ".join(f"`{p}`" for p in destinos))
+                         + "}\\\\*")
+        pide = "; ".join(_codigos(f.split("|")).replace(", ", " or ") for f in r.fields) or r.en
+        if r.needs:
+            pide += " with " + ", ".join(
+                _codigos(n.split("|")).replace(", ", " or ") for n in r.needs)
+        cuando = [hechos.get(t, f"`{t}`".replace("|", "` or `"))
+                  for t in map(str.strip, r.when_text.split(";")) if t]
+        if r.each:
+            cuando.append(cada.get(r.each[0], "each " + (
+                r.each[0] if len(r.each) == 1 else "of " + ", ".join(r.each))))
+        if r.stale:
+            cuando.append("older than " + (r.stale if " " in r.stale else f"`{r.stale}`"))
+        filas.append(_fila_tex(r.action, pide, "; ".join(cuando) or "always"))
+    return _tabla_tex("L{1.4cm} L{7.4cm} L{6.6cm}", ("Action", "What", "When"), filas)
+
+
+def avisos_de_licencia() -> str:
+    """Lo que cada terminología pide que se escriba junto a sus códigos."""
+    from uos.ficha.catalogo import ATTRIBUTION
+
+    return "\n".join(["\\begin{itemize}", *("  \\item " + _tex(t) for t in ATTRIBUTION.values()),
+                      "\\end{itemize}"])
 
 
 
@@ -1097,7 +1195,9 @@ def sincronizar_spec(_ficheros: set[str], escribir: bool) -> list[str]:
     """
     bloques = tuple(
         (SPEC, f"tabla-{n}", tabla_campos(n, cols)) for n, cols in TABLAS_SPEC
-    ) + ((SPEC, "manifiesto-completo", manifiesto_completo()),)
+    ) + ((SPEC, "manifiesto-completo", manifiesto_completo()),
+         (SPEC, "ficha-campos", tabla_ficha()), (SPEC, "ficha-reglas", tabla_reglas()),
+         (SPEC, "ficha-licencias", avisos_de_licencia()))
     return [p for p in (_sincronizar(*b, escribir) for b in bloques) if p]
 
 

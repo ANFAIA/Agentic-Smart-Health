@@ -14,10 +14,12 @@ color en el snapshot.
 from __future__ import annotations
 
 import importlib.util
+import sys
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
 from core_schemas import (
     ClinicalAttributes,
     Derivation,
@@ -182,3 +184,27 @@ def test_avisa_si_el_informe_da_ausentes_y_se_numero_sin_lista() -> None:
     # De otra arcada, o un tercer molar, no dice nada de esta numeración.
     assert cc.aviso_sin_lista(["36", "18"], puestas) is None
     assert cc.aviso_sin_lista([], puestas) is None
+
+
+@pytest.mark.parametrize(("entrada", "porque"), [
+    ({"field": "mobility", "value": "2", "target": {"tooth": "16"}}, "sin su escala"),
+    ({"field": "lesion_photo", "value": "otra.jpg", "target": {"lesion": 1}},
+     "no están en el caso: otra.jpg"),
+])
+def test_una_ficha_que_no_encaja_se_dice_antes_de_empezar(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+        entrada: dict, porque: str) -> None:
+    """La exportación es lo último: enterarse allí tira todo lo anterior."""
+    import json
+
+    ficha = tmp_path / "ficha.json"
+    ficha.write_text(json.dumps({"schema": "uos-record/1.0", "entries": [entrada]}),
+                     encoding="utf-8")
+    (tmp_path / "caso").mkdir()
+    monkeypatch.setattr(sys, "argv", [
+        "caso_completo.py", "--caso", str(tmp_path / "caso"), "--ficha", str(ficha),
+        "--salida", str(tmp_path / "salida")])
+    with pytest.raises(SystemExit) as fallo:
+        cc.main()
+    assert fallo.value.code == 2
+    assert porque in capsys.readouterr().err

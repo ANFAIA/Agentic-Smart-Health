@@ -18,8 +18,11 @@ from pathlib import Path
 
 from uos.clinico import OBSERVATIONS
 from uos.contenedor import MANIFIESTO, identidad_dicom_de, read_manifest_from
+from uos.ficha import RECORD, Record, named_files, problems
 from uos.identificadores import (
     ESQUEMA_CLINICAL_INFERENCE,
+    ESQUEMA_RECORD,
+    EXT_RECORD,
     LEGADO_0_3,
     canonico,
     nombres_legados,
@@ -217,6 +220,7 @@ def validate(ruta: Path) -> Report:
         _valida_assets(z, m, inf)
         _valida_capas_en_la_escena(z, m, inf)
         _valida_capas_clinicas(z, inf)
+        _valida_ficha(z, m, inf)
         _valida_derivados(z, m, inf)
         from uos.auditoria import validate_audit
 
@@ -1114,6 +1118,55 @@ def _valida_capas_clinicas(z: zipfile.ZipFile, inf: Report) -> None:
         if (provenance.get("derivation") == "inferred"
                 or provenance.get("regulatory", {}).get("layer") == 3):
             inf.error("17d", "inferred global measurement outside derived/")
+
+
+def _valida_ficha(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
+    """Que `clinical/record.json` encaje con el catálogo de campos (17p).
+
+    ⚠️ Que falte un dato NO se dice aquí: un caso con huecos es válido. Eso lo contesta
+    `uos.ficha.falta`, y los avisos que ya se conocían viajan dentro del propio fichero.
+    """
+    ext = m.extensions.get(EXT_RECORD)
+    esta = any(a.uri == RECORD and not a.external for a in m.assets)
+    if ext is None and not esta:
+        return
+    if ext is None or ext.uri != RECORD or not esta:
+        inf.error("17p", f"{RECORD} y la extensión `{EXT_RECORD}` van juntos: el fichero viaja "
+            "como asset y la extensión lo nombra en su `uri`"
+        )
+        return
+    if ext.version != "1.0":
+        inf.warn("17p", f"{RECORD} es de la versión {ext.version} de `{EXT_RECORD}` y este "
+            "validador implementa la 1.0: no se comprueba"
+        )
+        return
+    try:
+        ficha = Record.model_validate_json(z.read(RECORD))
+    except (KeyError, ValueError) as e:
+        inf.error("17p", f"{RECORD} no tiene la forma de `{ESQUEMA_RECORD}`: {e}")
+        return
+    for fallo in problems(ficha, container=True):
+        inf.error("17p", f"{RECORD}: {fallo}")
+    if ficha.purpose and m.purpose_of_use and ficha.purpose != m.purpose_of_use:
+        inf.error("17p", f"{RECORD} se comprobó para `{ficha.purpose}` y el contenedor se "
+            f"emite para `{m.purpose_of_use}`: sus avisos son de otro envío"
+        )
+    if m.phi_state is not PHIState.IDENTIFIED and (
+            sin_revisar := sum(dato.reviewed is False for dato in ficha.entries)):
+        inf.warn("17p", f"{RECORD} lleva {sin_revisar} texto(s) libre(s) sin revisar, que pueden "
+            f"nombrar a alguien, y el contenedor declara `phi_state: {m.phi_state}`"
+        )
+    uris = {a.uri for a in m.assets}
+    for dato in ficha.entries:
+        for ref in named_files(dato):
+            if ref.startswith("sha256:") and ref not in uris:
+                inf.error("17p", f"{RECORD}: `{dato.field}` nombra {ref}, y ningún asset lo "
+                    "declara"
+                )
+        if dato.source_ref and dato.source_ref not in uris:
+            inf.warn("17p", f"{RECORD}: `{dato.field}` sale de {dato.source_ref}, y ningún "
+                "asset lo declara: no se puede seguir hasta su documento"
+            )
 
 
 def _valida_procedencia(

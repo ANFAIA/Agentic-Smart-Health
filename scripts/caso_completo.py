@@ -610,6 +610,12 @@ def main() -> int:
              "necesita `--fdi`. Con él se escribe `registro.json` con sus cuencas, "
              "márgenes de vuelta e incertidumbre por diente. `clasico`: el de siempre.",
     )
+    ap.add_argument(
+        "--ficha", type=Path, default=None,
+        help="La ficha del caso, rellena: por qué viene el paciente, su salud y lo que se "
+             "pide. La plantilla la escribe `scripts/ficha.py plantilla`. Viaja en "
+             "`clinical/record.json`, y lo que falte para su destino sale por la compuerta.",
+    )
     ap.add_argument("--reusa-apariencia-uos", type=Path,
                     help="UOS anterior del mismo escaneo; recupera sus tonos sin reentrenar.")
     ap.add_argument("--reusa-apariencia-artefacto", type=Path,
@@ -636,6 +642,18 @@ def main() -> int:
         if not args.cbct.is_dir():
             ap.error("--cbct debe ser un directorio de una sola serie DICOM")
         caso = replace(caso, cbct=args.cbct)
+    # Antes de nada caro: una ficha que no encaja tiraría la exportación, que es lo último.
+    ficha = None
+    if args.ficha is not None:
+        from uos.ficha import read_record, unknown_files
+
+        try:
+            ficha = read_record(args.ficha)
+        except (OSError, ValueError) as e:
+            ap.error(f"--ficha {args.ficha}:\n{e}")
+        if ajenos := unknown_files(ficha, [p.name for p in (*caso.images, *caso.reports,
+                                                            caso.mesh) if p is not None]):
+            ap.error(f"--ficha nombra ficheros que no están en el caso: {', '.join(ajenos)}")
     lado_fotos: dict[Path, int] = {}
     for par in args.lado_foto:
         nombre, _, codigo = par.partition("=")
@@ -660,6 +678,7 @@ def main() -> int:
     print(f"  informes {len(caso.reports)} (los ilegibles NO se filtran: los declara "
           f"el `report-agent`)")
     print(f"  fotos    {len(caso.images)}")
+    print(f"  ficha    {'— sin ficha' if ficha is None else f'{len(ficha.entries)} entradas'}")
 
     # Se pasa una FÁBRICA, no un `Segmenter`: la segmentación necesita las coronas ya
     # movidas al marco del CBCT, y esa pose no existe hasta que `fuse()` registra.
@@ -1194,6 +1213,7 @@ def main() -> int:
         pesos_segmentacion_sha256=pesos_escaner,
         margen_gingival=margen_gingival,
         denticion=denticion,
+        ficha=ficha,
         # El campo ajustado va APARTE en el `.uos`: el twin lleva la semilla medida
         # (en `fus.snapshot.gaussian_field_ref`) y el ajustado como `asset.field_fit`.
         campo_ajustado=campo_ajustado_ref,

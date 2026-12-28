@@ -1,0 +1,180 @@
+name,group,levels,type,unit,min,max,repeat,es,en,options,scales,none,source
+status,Every entry,entry,attribute,,,,,Estado del dato,What is known of the value,,,,rd1093 anexo I
+observed,Every entry,entry,attribute,,,,,Fecha en que se preguntó o se exploró,"Date it was asked, examined or measured",,,,pv art. 7
+author,Every entry,entry,attribute,,,,,"Quién lo puso, por su función","Who entered it, by role",,,,pv art. 7; aitrans
+scale,Every entry,entry,attribute,,,,,Escala de la nota,Scale a grade belongs to,,,,sco-escalas; l-mov
+reviewed,Every entry,entry,attribute,,,,,Alguien ha comprobado que el texto no lleva nombres,Whether someone checked that free text names nobody,,,,cho
+personal,Every entry,entry,attribute,,,,,"Anotación personal, que no se envía",Private note of the clinician; it never travels,,,,ley41 art. 18.3
+birth_year,The visit,case,number,,1900,2100,,Año de nacimiento,"Year of birth, never the full date",,,,bsrd
+sex,The visit,case,code,,,,,Sexo,Sex,female: mujer | male: hombre | other: otro,,,bsrd
+visit_reason,The visit,case,text,,,,,"Motivo de la visita, con palabras del paciente","Why the patient comes, in their own words",,,,eng; dde-ref; rd1093
+visit_reason_code,The visit,case,codes,,,,,"Motivo de la visita, de la lista","Why the patient comes, from a list",toothache: dolor de muelas | caries: caries | abscess: absceso | trauma: golpe | oral_lesion: lesión en la boca | malocclusion: dientes mal encajados,,,dde-motivo
+concern_teeth,The visit,case,teeth,,,,,Piezas de las que trata el caso,Teeth the case is about,,,,mad p. 26; m3; apx
+concern_area,The visit,case,text,,,,,"Zona de la que trata, si no es una pieza","Area the case is about, when it is not a tooth",,,,mad p. 26
+pain,The visit,case tooth,flag,,,,,Dolor,Pain,,,No le duele,thyva
+pain_intensity,The visit,case tooth,grade,,,,,Cuánto le duele,How much it hurts,,*,,thyva
+pain_onset,The visit,case tooth,date,,,,,Desde cuándo le duele,Since when it hurts,,,,thyva
+symptoms,The visit,case tooth,text,,,,,Síntomas,Symptoms,,,Sin síntomas,dde-ref; omc; mad
+problem_onset,The visit,case tooth,date,,,,,Cuándo empezó el problema,When the problem began,,,,dde-ref; omc
+condition,Health,case,text,,,,yes,Enfermedad,"Known disease, one entry each",,,Ninguna enfermedad conocida,ley41 art. 15.2.d; eng
+condition_code,Health,case,coding,,,,yes,Código de la enfermedad,Code of the disease,,,,ley41 art. 15.2.d; eng
+allergy,Health,case,text,,,,yes,Alergia: a qué,"Allergy: to what, one entry each",,,Ninguna alergia conocida,cyl art. 9.2; ips
+allergy_kind,Health,case,code,,,,yes,Clase de alergia,Kind of allergy,latex: látex | local_anesthetic: anestésico local | dental_material: material dental | medicine: medicamento | other: otra,,,cyl art. 9.2; ips
+allergy_reaction,Health,case,text,,,,yes,Qué reacción le dio,Reaction to it,,,,ips
+allergy_severity,Health,case,code,,,,yes,Gravedad de la reacción,How severe the reaction was,mild: leve | moderate: moderada | severe: grave,,,ips
+medication,Health,case,text,,,,yes,Medicamento,"Medicine taken, one entry each",,,No toma ninguno,cyl art. 9.2; pv art. 9.2.f; sco-coag § 3.2
+medication_code,Health,case,coding,,,,yes,"Código del medicamento, solo como referencia","Code of the medicine, as a reference only",,,,atc
+medication_dose,Health,case,text,,,,yes,Dosis,Dose,,,,pv art. 9.2.f
+medication_schedule,Health,case,text,,,,yes,Pauta,Schedule,,,,pv art. 9.2.f
+medication_start,Health,case,date,,,,yes,Desde cuándo lo toma,Taken since,,,,sco-coag § 3.2
+medication_end,Health,case,date,,,,yes,Hasta cuándo,Taken until,,,Lo sigue tomando,sco-coag § 3.2
+medication_prescribed,Health,case,flag,,,,yes,Con receta,Taken on prescription,,,Sin receta,sco-coag § 3.2
+bleeding_drug,Health,case,codes,,,,,Fármacos que frenan la coagulación o las plaquetas,Drugs that slow clotting or platelets,"vitamin_k_antagonist: antagonista de la vitamina K, como la warfarina | other_anticoagulant: otro anticoagulante | antiplatelet: antiagregante",,Ninguno,sco-coag
+bleeding_drug_lifelong,Health,case,flag,,,,,Los toma de por vida,Taken for life,,,Solo por un tiempo,sco-coag
+previous_bleeding,Health,case,flag,,,,,Sangrados previos,Earlier bleeding problems,,,Sin sangrados previos,sco-coag
+bleeding_condition,Health,case,codes,,,,,Enfermedad que favorece el sangrado,Disease that raises the bleeding risk,liver: hígado | kidney: riñón | bone_marrow: médula,,Ninguna,sco-coag
+inr,Health,case,number,,0.5,20,,INR,INR; the date of the entry is when it was measured,,,,sco-coag
+bone_drug,Health,case,text,,,,yes,Fármaco que afecta al hueso de la mandíbula,"Drug that affects the jaw bone, taken now or before",,,Ni lo toma ni lo tomó,sco-hueso § 3.2
+bone_drug_class,Health,case,code,,,,yes,Clase de fármaco del hueso,Class of the bone drug,bisphosphonate: bifosfonato | denosumab: denosumab | other: otro,,,sco-hueso § 3.2
+bone_drug_route,Health,case,code,,,,yes,Vía del fármaco del hueso,Route of the bone drug,oral: por la boca | intravenous: en vena | subcutaneous: bajo la piel,,,sco-hueso § 3.2
+bone_drug_start,Health,case,date,,,,yes,Desde cuándo toma el fármaco del hueso,Bone drug taken since,,,,sco-hueso § 3.2
+bone_drug_end,Health,case,date,,,,yes,Hasta cuándo tomó el fármaco del hueso,Bone drug taken until,,,Lo sigue tomando,sco-hueso § 3.2
+bone_drug_reason,Health,case,code,,,,yes,Por qué toma el fármaco del hueso,Why the bone drug is taken,cancer: cáncer | bone_disease: enfermedad del hueso,,,sco-hueso § 3.2
+systemic_corticosteroids,Health,case,flag,,,,,Toma corticoides,Takes systemic corticosteroids,,,No toma corticoides,sco-hueso § 3.2
+previous_osteonecrosis,Health,case,flag,,,,,Necrosis previa del hueso,Earlier osteonecrosis of the jaw,,,Nunca,sco-hueso § 3.2
+osteonecrosis_risk,Health,case,code,,,,,"Riesgo de necrosis del hueso, según el clínico","Osteonecrosis risk, as the clinician wrote it",low: bajo | higher: mayor,,,sco-hueso § 3.2
+endocarditis_risk,Health,case,code,,,,,"Riesgo de endocarditis, según el clínico","Endocarditis risk, as the clinician wrote it",high: alto | moderate: moderado,,Ninguno,sco-endo
+endocarditis_risk_reason,Health,case,codes,,,,,Motivo del riesgo de endocarditis,Reason for the endocarditis risk,prosthetic_valve: válvula artificial | previous_endocarditis: endocarditis previa | cyanotic_heart_disease: cardiopatía cianótica | assist_device: asistencia ventricular | other: otro,,,sco-endo
+diabetes,Health,case,flag,,,,,Diabetes,Diabetes,,,Sin diabetes,par § 3; per
+hba1c,Health,case,number,%,3,20,,"HbA1c, el azúcar medio en sangre",HbA1c; the date of the entry is when it was measured,,,,par § 3; per
+support_need,Health,case,codes,,,,,Necesidades de apoyo,Support the patient needs,interpreter: intérprete | disability: discapacidad | responsible_adult: menor con adulto responsable,,Ninguna,os; pae
+tobacco,Habits,case,code,,,,,Tabaco,Smoking,never: nunca | former: antes | current: ahora,,,par § 3; cyl art. 9.2
+tobacco_quit,Habits,case,date,,,,,Cuándo dejó de fumar,When the patient stopped smoking,,,,par § 3
+cigarettes_per_day,Habits,case,code,,,,,Cigarrillos al día,Cigarettes a day,under_10: menos de 10 | 10_or_more: 10 o más,,,par § 3
+alcohol,Habits,case,number,units/week,0,200,,"Alcohol, en unidades por semana",Alcohol,,,No bebe,res
+tooth_status,Teeth,tooth,code,,,,,Estado de la pieza,State of the tooth; `not_asked` is not examined,present: presente | missing: ausente | unerupted: sin salir | partially_erupted: salida a medias | impacted: atrapada | retained_root: resto de raíz | implant: implante,,,fi-pieza; bema; iso10394
+unerupted_palpable,Teeth,tooth,flag,,,,,La pieza sin salir se palpa,The unerupted tooth can be felt,,,No se palpa,fi-pieza; ort
+caries,Teeth,surface tooth,flag,,,,,Caries,Caries,,,Sin caries,fi-pieza
+caries_extent,Teeth,surface tooth,code,,,,,Hasta dónde llega la caries,"Deepest tissue reached; the last three, when only the severity by sight is known","enamel: esmalte | enamel_outer_half: esmalte, mitad de fuera | enamel_inner_half: esmalte, mitad de dentro | dentin: dentina | dentin_outer_third: dentina, tercio de fuera | dentin_middle_third: dentina, tercio medio | dentin_inner_third: dentina, tercio de dentro | cementum: cemento | pulp: pulpa | initial: inicial a simple vista | moderate: moderada a simple vista | extensive: extensa a simple vista",,,fi-pieza 33-36; iccms
+caries_activity,Teeth,surface tooth,code,,,,,Caries activa o parada,Whether the caries is active,active: activa | inactive: parada,,,fi-pieza 33-36; iccms
+caries_relation,Teeth,surface tooth,code,,,,,Caries nueva o junto a un empaste,"New caries, or next to a restoration",primary: nueva | secondary: junto a un empaste,,,fi-pieza
+icdas,Teeth,surface,grade,,,,,"ICDAS, solo el número","ICDAS score, the number only",,ICDAS: 0 1 2 3 4 5 6,,iccms; de-matriz
+restoration_type,Teeth,surface tooth,code,,,,yes,Restauración que lleva: tipo,Restoration in the mouth: type,filling: empaste | inlay: incrustación (inlay) | onlay: incrustación que cubre cúspides (onlay) | veneer: carilla | crown: corona | bridge_unit: pieza de puente | telescopic_crown: corona telescópica | partial_denture: prótesis parcial | complete_denture: prótesis completa,,Sin restaurar,eng; dc-listas
+restoration_material,Teeth,surface tooth,code,,,,yes,Restauración que lleva: material,Restoration in the mouth: material,"gold: oro | amalgam: amalgama | steel: acero | composite: composite | glass_ionomer: ionómero de vidrio | compomer: compómero | fiber_composite: composite con fibra | metal_ceramic: metal-cerámica | porcelain: porcelana | zirconia: circonio | ceramic: cerámica, sin precisar | acrylic: acrílico | temporary: provisional | other: otro",,,fi-pieza
+restoration_condition,Teeth,surface tooth,code,,,,yes,Restauración que lleva: estado,Restoration in the mouth: condition,sound: bien | open_margin: borde abierto | broken: rota | worn: gastada | leaking: filtra,,,eng
+implant_manufacturer,Implants,tooth arch,text,,,,,Fabricante del implante,Implant manufacturer,,,,rd192 arts. 5.4 y 36.6; fi-pieza 86-99
+implant_product,Implants,tooth arch,text,,,,,Nombre comercial y tipo del implante,Implant trade name and type,,,,rd192 arts. 5.4 y 36.6; fi-pieza 86-99
+implant_udi,Implants,tooth arch,text,,,,,UDI del implante,"Implant UDI, as printed on its label or card",,,,rd192 arts. 5.4 y 36.6
+implant_lot,Implants,tooth arch,text,,,,,Lote del implante,Implant lot,,,,rd192 arts. 5.4 y 36.6; fi-pieza 86-99
+implant_serial,Implants,tooth arch,text,,,,,Número de serie del implante,Implant serial number,,,,rd192 arts. 5.4 y 36.6
+implant_length,Implants,tooth arch,number,mm,2,70,,Longitud del implante,Implant length,,,,fi-pieza 86-99
+implant_diameter,Implants,tooth arch,number,mm,1,10,,Diámetro del implante,Implant diameter,,,,fi-pieza 86-99
+implant_platform,Implants,tooth arch,text,,,,,Plataforma y conexión del implante,"Implant platform and connection, as the maker names them",,,,bay-impl
+implant_placed,Implants,tooth arch,date,,,,,Cuándo se colocó el implante,When the implant was placed,,,,clm art. 11
+implant_placed_elsewhere,Implants,tooth arch,flag,,,,,El implante lo puso otra clínica,Implant placed by another clinic,,,Se puso aquí,rd192 art. 5.4
+implant_removed,Implants,tooth arch,date,,,,,Cuándo se quitó el implante,When the implant was removed,,,Sigue puesto,clm art. 11
+implant_removal_reason,Implants,tooth arch,text,,,,,Por qué se quitó el implante,Why the implant was removed,,,,clm art. 11
+implant_mobile,Implants,tooth arch,flag,,,,,El implante se mueve,The implant moves,,,No se mueve,de-encia
+peri_implant_condition,Implants,tooth arch,code,,,,,Enfermedad alrededor del implante,Disease around the implant,mucositis: encía inflamada | peri_implantitis: con pérdida de hueso,,Sin enfermedad,de-encia
+probing_depth,Gum and bone,site,number,mm,0,20,,Sondaje,Probing depth; `absent` is probed and below what the chart records,,,Por debajo de lo que se anota,sco-seis; par § 3
+probing_charted_from,Gum and bone,case,number,mm,0,20,,Desde cuántos milímetros se anota el sondaje,Smallest probing depth the chart records,,,,sco-seis
+gingival_margin,Gum and bone,site,number,mm,-10,20,,"Margen de la encía, positivo si está retirada",Gum margin to the cement-enamel junction; positive when the gum has receded,,,,sco-seis
+bleeding_on_probing,Gum and bone,site,flag,,,,,Sangra al sondar,Bleeds on probing,,,No sangra,sco-seis; par § 3
+suppuration_on_probing,Gum and bone,site,flag,,,,,Pus al sondar,Pus on probing,,,Sin pus,sco-seis
+plaque,Gum and bone,site surface,flag,,,,,Placa,Plaque,,,Sin placa,sco-seis
+mobility,Gum and bone,tooth,grade,,,,,Movilidad de la pieza,Tooth mobility,,Miller: 1 2 3 | *,No se mueve,sco-escalas; par § 3
+furcation,Gum and bone,furcation,grade,,,,,Furca,Furcation involvement,,Glickman: I II III IV | *,Sin furca abierta,sco-escalas; par § 3
+bone_loss_percent,Gum and bone,tooth,number,%,0,100,,Hueso perdido en la radiografía,Bone loss on the radiograph,,,Sin pérdida,par § 3
+bone_loss_pattern,Gum and bone,tooth,code,,,,,Forma de la pérdida de hueso,Shape of the bone loss,horizontal: horizontal | vertical: vertical,,,par § 3
+gum_screening,Gum and bone,sextant,grade,,,,,Revisión rápida de encías,"Gum screening; `*` is furcation, `X` cannot be scored",,BPE: 0 1 2 3 4 0* 1* 2* 3* 4* X | PSR: 0 1 2 3 4 0* 1* 2* 3* 4* X,,eng; per
+pulp_status,Pulp and root tip,tooth,code,,,,,Estado de la pulpa,Pulp diagnosis,"normal: sana | reversible_pulpitis: inflamada y recuperable | symptomatic_irreversible_pulpitis: inflamada sin vuelta atrás, con síntomas | asymptomatic_irreversible_pulpitis: inflamada sin vuelta atrás, sin síntomas | necrosis: muerta | previously_treated: ya tratada | treatment_started: tratamiento empezado",,,aae
+apical_status,Pulp and root tip,tooth root,code,,,,,Estado del ápice,Apical diagnosis,"normal: sano | symptomatic_apical_periodontitis: inflamado, con síntomas | asymptomatic_apical_periodontitis: inflamado, sin síntomas | acute_apical_abscess: absceso agudo | chronic_apical_abscess: absceso crónico | condensing_osteitis: hueso más denso",,,aae
+pulp_vitality,Pulp and root tip,tooth,flag,,,,,El nervio responde a la prueba de vitalidad,Responds to the vitality test,,,No responde,apx
+percussion_pain,Pulp and root tip,tooth,flag,,,,,Duele al golpear la pieza,Hurts on percussion,,,No duele,apx
+diagnosis,Diagnosis,case tooth,text,,,,yes,Diagnóstico,"Diagnosis, one entry each",,,,dde-ref; res; soft; pae
+diagnosis_code,Diagnosis,case tooth,coding,,,,yes,Código del diagnóstico,Code of the diagnosis,,,,dde-dx
+diagnosis_certainty,Diagnosis,case tooth,code,,,,yes,Certeza del diagnóstico,How sure the diagnosis is,unconfirmed: sin confirmar | provisional: provisional | differential: uno de varios posibles | confirmed: confirmado | refuted: descartado,,,dde-dx
+periodontitis_stage,Diagnosis,case,grade,,,,,"Estadio de la periodontitis, según el clínico","Periodontitis stage, as the clinician wrote it",,AAP/EFP 2017: I II III IV,,par § 4; and p. 11
+periodontitis_grade,Diagnosis,case,grade,,,,,"Grado de la periodontitis, según el clínico","Periodontitis grade, as the clinician wrote it",,AAP/EFP 2017: A B C,,par § 4; and p. 11
+periodontitis_extent,Diagnosis,case,code,,,,,"Extensión de la periodontitis, según el clínico","Periodontitis extent, as the clinician wrote it",localized: localizada | generalized: generalizada | molar_incisor: molares e incisivos,,,par § 4
+procedure,Treatment,case tooth surface,text,,,,yes,Tratamiento ya hecho,"Treatment already done, one entry each",,,Nada hecho,dde-ref; per; res
+procedure_code,Treatment,case tooth surface,coding,,,,yes,Código del tratamiento hecho,"Code of the treatment done, with its system and version",,,,omd
+procedure_date,Treatment,case tooth surface,date,,,,yes,Cuándo se hizo el tratamiento,When the treatment was done,,,,dde-ref; per
+procedure_elsewhere,Treatment,case tooth surface,flag,,,,yes,El tratamiento se hizo en otro sitio,Treatment done elsewhere,,,Se hizo aquí,dde-ref
+procedure_outcome,Treatment,case tooth surface,text,,,,yes,Cómo quedó el tratamiento,Result of the treatment,,,,dde-ref; per
+planned_procedure,Treatment,case tooth surface,text,,,,yes,Tratamiento que queda por hacer,"Treatment still to do, one entry each",,,Nada pendiente,dde-ref
+planned_procedure_code,Treatment,case tooth surface,coding,,,,yes,Código del tratamiento pendiente,"Code of the planned treatment, with its system and version",,,,omd
+planned_procedure_status,Treatment,case tooth surface,code,,,,yes,Tratamiento previsto o cancelado,Whether the planned treatment stands,planned: previsto | cancelled: cancelado,,,dde-ref
+overjet,Bite,case,number,mm,-20,30,,"Resalte, negativo si los dientes de abajo van por delante",Overjet; negative when the lower teeth are ahead,,,,fi-mordida
+overbite,Bite,case,number,mm,-20,20,,"Sobremordida, negativa si la mordida es abierta",Overbite; negative for an open bite,,,,fi-mordida
+soft_tissue_lesion,Soft tissue,case,flag,,,,,"Lesión en la mucosa, la cara o el cuello","Lesion of the mucosa, face or neck; `absent` is examined and clear",,,Explorado y sin hallazgos,eng; bema
+lesion_type,Soft tissue,lesion,code,,,,,Tipo de lesión,Kind of lesion,ulcer: úlcera | infection: infección | lump: bulto | white: blanca | red: roja | pigmented: pigmentada | bone: de hueso | salivary: de saliva | pain: dolor,,,soft
+lesion_site,Soft tissue,lesion,text,,,,,Sitio de la lesión,Where the lesion is,,,,soft; brasil-les
+lesion_size,Soft tissue,lesion,number,mm,0,200,,Tamaño de la lesión,Largest dimension of the lesion,,,,soft; brasil-les
+lesion_border,Soft tissue,lesion,text,,,,,Bordes de la lesión,Borders of the lesion,,,,brasil-les
+lesion_duration,Soft tissue,lesion,number,weeks,0,5200,,Semanas que lleva la lesión,How long the lesion has been there,,,,soft; brasil-les
+lesion_symptoms,Soft tissue,lesion,text,,,,,Síntomas de la lesión,Symptoms of the lesion,,,Sin síntomas,soft; brasil-les
+lesion_photo,Soft tissue,lesion,file,,,,,Foto de la lesión,Photograph of the lesion,,,No hay foto,soft
+work_type,Laboratory order,order,code,,,,,Tipo de trabajo,What to make,crown: corona | bridge: puente | veneer: carilla | inlay: incrustación | implant_crown: corona sobre implante | partial_denture: prótesis parcial | complete_denture: prótesis completa | splint: férula | orthodontic_appliance: aparato de ortodoncia | aligners: alineadores | surgical_guide: guía quirúrgica | repair: reparación,,,rd1594 art. 1
+repair_request,Laboratory order,order,text,,,,,Qué reparar o cambiar,What to repair or change,,,,rd1594 art. 1
+work_purpose,Laboratory order,order,codes,,,,,Finalidad del trabajo,What the work is for,replace_teeth: reponer dientes | restore_shape: restaurar la forma | rehabilitate_bite: rehabilitar la mordida | correct_position: corregir la posición | deprogram_bite: desprogramar la mordida | protect: proteger,,,etica p. 34
+work_teeth,Laboratory order,order,teeth,,,,,Piezas del trabajo,Teeth the work covers,,,,bsrd
+work_design,Laboratory order,order,text,,,,,Diseño,"Design, in words",,,,mdr art. 2(3); etica p. 34
+work_design_drawing,Laboratory order,order,file,,,,,Dibujo del diseño,Drawing of the design,,,,etica p. 34
+work_design_standard,Laboratory order,order,flag,,,,,"Diseño estándar, elegido a propósito","Standard design, chosen on purpose",,,,etica p. 34
+work_material,Laboratory order,order,code,,,,,Material del trabajo,Material to use,"gold: oro | metal: otro metal | metal_ceramic: metal-cerámica | zirconia: circonio | glass_ceramic: cerámica translúcida | porcelain: porcelana | ceramic: cerámica, sin precisar | composite: composite | acrylic: acrílico | other: otro",,,etica p. 34; itero p. 68
+work_material_brand,Laboratory order,order,text,,,,,Marca del material,Brand of the material,,,,etica p. 34
+shade,Laboratory order,order_tooth order,grade,,,,,Color: la muestra y su guía,Body shade: the tab is the value and the guide its scale,,VITA classical: A1 A2 A3 A3.5 A4 B1 B2 B3 B4 C1 C2 C3 C4 D2 D3 D4 | VITA 3D-Master | *,,etica p. 34; itero p. 68
+shade_stump,Laboratory order,order_tooth order,grade,,,,,Color del diente tallado,Shade of the prepared tooth,,*,,dds
+shade_incisal,Laboratory order,order_tooth order,grade,,,,,Color del borde,Shade of the incisal edge,,*,,itero p. 69
+shade_gingival,Laboratory order,order_tooth order,grade,,,,,Color junto a la encía,Shade next to the gum,,*,,itero p. 69
+work_shape,Laboratory order,order_tooth order,text,,,,,"Forma, tamaño y detalles","Shape, size and details",,,,etica p. 34
+finish_line,Laboratory order,order_tooth order,code,,,,,Borde del tallado,Finish line of the preparation,shoulder: hombro | chamfer: chamfer | other: otro,,,itero p. 69; bay-impl
+metal_ceramic_margin,Laboratory order,order_tooth order,codes,,,,,"Borde de la metal-cerámica, por fuera y por dentro","Margin of the metal-ceramic work, outside and inside",no_metal: sin metal | porcelain_shoulder_360: hombro de porcelana en todo el contorno | metal_collar_360: collar de metal en todo el contorno | porcelain_shoulder_buccal: hombro de porcelana solo por fuera | metal_collar_lingual: collar de metal por dentro | metal_occlusal: cara que mastica de metal | metal_lingual: cara de dentro de metal,,,itero p. 69; dds
+pontic_form,Laboratory order,order_tooth order,code,,,,,Forma del póntico,Pontic design,modified_ridge_lap: ridge-lap modificado | saddle_ridge_lap: en silla de montar | sanitary: higiénico | conical: cónico | ovate: ovoide,,,itero pp. 73-74; dds
+bridge_role,Laboratory order,order_tooth,code,,,,,Papel de la pieza en el puente,Role of the tooth in the bridge,"abutment: apoyo | pontic: póntico, el diente falso",,,bsrd; itero pp. 73-74
+bridge_joined,Laboratory order,order,flag,,,,,Las piezas van unidas,The units are joined,,,Van sueltas,exo-piezas
+scan_body,Laboratory order,order_tooth order,text,,,,,Pieza que se escanea sobre el implante (scan body),Scan body on the implant,,,,itero pp. 71-72; bay-impl
+abutment,Laboratory order,order_tooth order,text,,,,,"Pilar, la pieza que une implante y corona",Abutment,,,,itero pp. 71-72
+abutment_material,Laboratory order,order_tooth order,text,,,,,Material del pilar,Material of the abutment,,,,itero pp. 71-72
+crown_retention,Laboratory order,order_tooth order,code,,,,,Atornillada o cementada,How the crown is held,screw: atornillada | cement: cementada,,,bay-impl
+abutment_margin_depth,Laboratory order,order_tooth order,number,mm,-5,10,,Profundidad del borde bajo la encía,Depth of the margin below the gum,,,,bay-impl
+emergence_profile,Laboratory order,order_tooth order,text,,,,,Perfil de la encía alrededor del pilar,Shape of the gum around the abutment,,,,bay-impl
+upper_arch_file,Laboratory order,case order,file,,,,,Fichero de la arcada de arriba,File of the upper arch,,,,itero p. 108; bsrd
+lower_arch_file,Laboratory order,case order,file,,,,,Fichero de la arcada de abajo,File of the lower arch,,,,itero p. 108; bsrd
+bite_file,Laboratory order,case order,file,,,,,Fichero de la mordida,File of the bite,,,,itero p. 108; bsrd
+opposing_teeth,Laboratory order,case order,flag,,,,,Hay dientes enfrente,There are opposing teeth,,,No hay dientes enfrente,itero p. 108
+contact_instructions,Laboratory order,case order,text,,,,,Cómo deben tocar los dientes,How the teeth should meet,,,,bsrd
+enclosure,Laboratory order,case order,codes,,,,,Qué se adjunta,What goes with the order,upper_arch: arcada de arriba | lower_arch: arcada de abajo | bite: mordida | facebow: arco facial | wax_up: encerado | parts: piezas del implante | photos: fotos,,,etica p. 34
+signed_prescription,Laboratory order,order,flag,,,,,La prescripción firmada va aparte,The signed prescription travels separately,,,,rd1594 art. 1
+prescription_date,Laboratory order,order,date,,,,,Fecha de la prescripción,Date of the prescription,,,,rd1594 art. 1
+delivery_date,Laboratory order,order,date,,,,,Fecha de entrega,Delivery date,,,,bsrd
+splint_arch,Laboratory order,order,code,,,,,Arcada de la férula,Arch of the splint,upper: arriba | lower: abajo,,,itero p. 86
+splint_hardness,Laboratory order,order,code,,,,,Dureza de la férula,Hardness of the splint,soft: blanda | dual: mixta | hard: dura,,,s4s
+splint_thickness,Laboratory order,order,number,mm,0.5,10,,Grosor de la férula,Thickness of the splint,,,,s4s
+splint_position,Laboratory order,order,text,,,,,Posición de la mordida con la férula,Bite position with the splint,,,,s4s
+splint_opening,Laboratory order,order,number,mm,0,30,,Apertura con la férula,Opening with the splint,,,,s4s
+request_type,Request and images,case,code,,,,,Qué se pide,What is asked for,opinion: opinión | opinion_and_treatment: opinión y tratamiento | second_opinion: segunda opinión | transfer: traspaso | imaging: prueba de imagen,,,per; res; ort
+specialty,Request and images,case,code,,,,,Especialidad,Field of the request,periodontics: encías | endodontics: endodoncia | apical_surgery: cirugía de la punta de la raíz | third_molar: muela del juicio | oral_medicine: mucosa | oral_surgery: cirugía oral | orthodontics: ortodoncia | prosthodontics: prótesis | implantology: implantes | pediatric: niños | other: otra,,,per; res; ort
+requested_imaging,Request and images,case,codes,,,,,Prueba de imagen que se pide,Imaging asked for,periapical: periapical | bitewing: aleta de mordida | occlusal: oclusal | panoramic: panorámica | cephalometric: telerradiografía | cbct: CBCT,,,rd601 art. 3.6
+question,Request and images,case,text,,,,,"La pregunta, una y concreta","The question, one and specific",,,,os; gal
+pending_decision,Request and images,case,code,,,,,Decisión pendiente,Decision that is pending,confirm_diagnosis: confirmar el diagnóstico | confirm_plan: confirmar el plan | choose_option: elegir entre opciones,,,gal
+cbct_justification,Request and images,case,text,,,,,Por qué no basta una radiografía normal,Why a conventional radiograph is not enough,,,,rp172 principio 6
+priority,Request and images,case,code,,,,,Prioridad,Priority,routine: normal | urgent: urgente | asap: cuanto antes | stat: inmediata,,,dde-sr; os; pae
+priority_reason,Request and images,case,text,,,,,Por qué esa prioridad,Why that priority,,,,os; pae
+deadline,Request and images,case,date,,,,,Plazo,When the answer is needed,,,,os; pae
+image_kind,Request and images,image,code,,,,,Tipo de imagen,Kind of image,periapical: periapical | bitewing: aleta de mordida | occlusal: oclusal | panoramic: panorámica | cephalometric: telerradiografía | cbct: CBCT | photo: foto | other: otra,,,soft; pae
+image_date,Request and images,image,date,,,,,Fecha de la imagen,Date of the image,,,,soft; pae; lrad
+image_teeth,Request and images,image,teeth,,,,,Piezas que enseña la imagen,Teeth the image shows,,,,soft; pae
+image_area,Request and images,image,text,,,,,Zona que enseña la imagen,Area the image shows,,,,soft; pae
+image_side,Request and images,image,code,,,,,Lado del paciente que enseña la imagen,Side of the patient the image shows,right: derecho | left: izquierdo | both: los dos,,,soft; pae
+image_orientation,Request and images,image,text,,,,,Orientación de la imagen,Orientation of the image,,,,soft; pae
+no_images_reason,Request and images,case,text,,,,,Por qué no hay imágenes,Why there are no images,,,,soft; pae
+image_report,Request and images,image,code,,,,,Informe de la imagen,Report of the image,done: hecho | pending: pendiente,,,rd601 art. 11.2
+image_report_date,Request and images,image,date,,,,,Fecha del informe de la imagen,Date of the image report,,,,rd601 art. 11.2
+terms_of_use,Request and images,case,text,,,,,Condiciones de uso,"Terms of use, or the name of a licence",,,,b2t-julio; b2t-agosto
+patient_code,Kept in the manifest,case,manifest,,,,,Código del paciente,`subject.pseudonym`,,,,mdr anexo XIII.1
+consent_scope,Kept in the manifest,case,manifest,,,,,Permiso del paciente para ese uso,`subject.consent.scope`,,,,rgpd art. 9
+recognizable_person,Kept in the manifest,case,manifest,,,,,Declarado que se puede reconocer a la persona,`phi_state` and `deidentification`,,,,dicom-cara
+cbct_model,Kept in the manifest,case,manifest,,,,,Modelo del aparato de CBCT,`acquisition.device.model` of the volume,,,,canal; bolelli
+cbct_voxel,Kept in the manifest,case,manifest,,,,,Tamaño de vóxel del CBCT,`spacing_mm` of the volume sidecar,,,,canal; bolelli
