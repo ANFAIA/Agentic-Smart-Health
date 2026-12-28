@@ -21,6 +21,16 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ## [Unreleased]
 
+### Added
+
+- **Ask a case** ([`apps/uos-query-server`](apps/uos-query-server/README.md)). A local, read-only
+  MCP server that opens one `.uos` so an assistant can answer questions about it. The model chooses
+  what to look up; the code (`uos.consulta`) copies the values and gives each one its layer,
+  `derivation`, `confidence`, source and an identifier derived from the file's hash and the path
+  inside it. "Absent", "not examined" and "not on record" are different answers. No network, no
+  writes, no format change. Whatever it returns is read by the assistant, which may be a cloud
+  service. See [ADR 006](docs/architecture/006-preguntar-al-caso.md).
+
 ### UOS format 0.4
 
 The format's identifiers stop carrying a company's name. Version 0.3 named its

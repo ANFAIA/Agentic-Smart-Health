@@ -15,6 +15,7 @@ dependencies = [
     "ingestion-agents",
     "tooth-aggregation",
     "uos",
+    "uos-query-server",
 ]
 
 # ⚠️ **Solo la VISION, no el entrenamiento.** Los tests de `pose_foto` necesitan opencv y
@@ -65,6 +66,7 @@ source = [
     "packages/export-agents/src",
     "packages/tooth-aggregation/src",
     "apps/agent-orchestrator/src",
+    "apps/uos-query-server/src",
 ]
 # `research-agent` queda fuera a proposito y conviene que se sepa: es un CLI que
 # habla con un LLM y con Qdrant, no tiene pruebas hoy, e incluirlo hundiria el
@@ -90,6 +92,7 @@ gaussian-engine = { workspace = true }
 ingestion-agents = { workspace = true }
 tooth-aggregation = { workspace = true }
 uos = { workspace = true }
+uos-query-server = { workspace = true }
 
 [tool.ruff]
 line-length = 100
