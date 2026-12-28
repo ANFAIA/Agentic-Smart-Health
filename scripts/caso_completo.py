@@ -42,6 +42,7 @@ from agent_orchestrator import CaseInput, IngestionPipeline  # noqa: E402
 from core_schemas import ContratoEtapa, revisa_conservacion  # noqa: E402
 from fusion_agents import arcada_del_nombre  # noqa: E402
 from ingestion_agents import ArtifactStore  # noqa: E402
+from ingestion_agents.lector_local import MODELO as MODELO_INFORMES  # noqa: E402
 
 FOTOS = ("*.jpg", "*.jpeg", "*.png")
 
@@ -575,6 +576,11 @@ def main() -> int:
              "cada diente: el modelo del CBCT es binario y no puede darla.",
     )
     ap.add_argument(
+        "--informes-en-prosa", nargs="?", const=MODELO_INFORMES, default=None, metavar="MODELO",
+        help="Leer los informes también con un modelo de lenguaje de esta máquina (Ollama; por "
+             f"defecto `{MODELO_INFORMES}`). Lo que solo lee el modelo va a revisión.",
+    )
+    ap.add_argument(
         "--lado-foto", action="append", default=[], metavar="FOTO=FDI",
         help="De qué lado es una foto, como `nombre=FDI` de su PRIMERA corona (la de más "
              "a la izquierda del encuadre). Repetible. ⚠️ Es el ÚNICO dato de aquí que no "
@@ -817,6 +823,8 @@ def main() -> int:
                             quarantine_dir=args.salida / "quarantine",
                             cbct_recorte_dental=not args.sin_recorte_dental,
                             cbct_max_primitivas=args.max_primitivas,
+                            report_backend="local" if args.informes_en_prosa else "rules",
+                            report_model=args.informes_en_prosa,
                             segmenter_factory=fabrica)
 
     print("\n--- 1 · INGESTA ---")

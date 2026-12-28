@@ -347,6 +347,7 @@ class IngestionPipeline:
         quarantine_dir: str | Path | None = None,
         hitl_threshold: float = DEFAULT_HITL_THRESHOLD,
         report_backend: str = "rules",
+        report_model: str | None = None,
         parallel: bool = True,
         segmenter: Segmenter | None = None,
         cbct_recorte_dental: bool = False,
@@ -378,7 +379,7 @@ class IngestionPipeline:
                 recorte_dental=cbct_recorte_dental,
             ),
             Modality.REPORT: ReportAgent(
-                backend=report_backend, quarantine_dir=quarantine_dir
+                backend=report_backend, model=report_model, quarantine_dir=quarantine_dir
             ),
             Modality.IMAGE: ImageAgent(store, quarantine_dir=quarantine_dir),
         }

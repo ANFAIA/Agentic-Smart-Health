@@ -10,7 +10,8 @@ Con ella numera `segmentar_fdi.py --denticion` un escaneo en el que faltan dient
 
 **De un informe se saca lo que dice y nada más.** Una pieza que da por ausente, ausente. Una de la
 que cuenta raíces, conductos, pH o hallazgos, presente. Donde dos informes se contradicen no se
-elige: la pieza se queda sin examinar y se avisa.
+elige: la pieza se queda sin examinar y se avisa. Los informes en tabla los leen unas reglas; los
+escritos en prosa, con `--informes-en-prosa`, un modelo de lenguaje de esta máquina.
 
 ⚠️ **Para recolocar los números hay que saber qué pasa con todas las piezas de la 1 a la 7 de cada
 lado.** Muchos informes solo nombran las que faltan, y que las demás estén lo tiene que decir una
@@ -36,6 +37,7 @@ for _src in sorted(RAIZ.glob("packages/*/src")):
 
 from analysis_agents.denticion import codigos_de_arcada, de_leche_en  # noqa: E402
 from core_schemas import Denticion, EstadoPieza, Hallazgo, RegionalObservation  # noqa: E402
+from ingestion_agents.lector_local import MODELO  # noqa: E402
 from ingestion_agents.ontology import is_valid_fdi  # noqa: E402
 from ingestion_agents.report_agent import ReportAgent  # noqa: E402
 
@@ -86,6 +88,9 @@ def main() -> int:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("informes", type=Path, nargs="*", help="Informes del caso: PDF, TXT o MD.")
     ap.add_argument("--salida", type=Path, required=True)
+    ap.add_argument("--informes-en-prosa", nargs="?", const=MODELO, metavar="MODELO",
+                    help="Leer los informes también con un modelo de lenguaje de esta máquina "
+                         f"(Ollama; por defecto `{MODELO}`).")
     for estado in ("ausentes", "presentes", "implantes"):
         ap.add_argument(f"--{estado}", type=_fdi, nargs="+", default=[], metavar="FDI",
                         help="Lo dice una persona, y manda sobre los informes.")
@@ -102,7 +107,8 @@ def main() -> int:
 
     observaciones: list[RegionalObservation] = []
     for ruta in args.informes:
-        r = ReportAgent().ingest(ruta)
+        r = ReportAgent(backend="local" if args.informes_en_prosa else "rules",
+                        model=args.informes_en_prosa).ingest(ruta)
         observaciones += r.regional
         print(f"{ruta.name}: {len(r.regional)} piezas"
               + (f". ⚠ {r.ingestion.detail}" if r.ingestion.detail else ""))

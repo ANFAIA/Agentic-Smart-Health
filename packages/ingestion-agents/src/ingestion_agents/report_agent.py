@@ -684,6 +684,7 @@ def lee_en_local(text: str, *, model: str) -> tuple[list[Leido], list[Discard]]:
     ph, descartes = extract_ph_by_rules(text)
     de_reglas = _valores(ph, extract_hallazgos_by_rules(text))
     limites = {campo: _limite(campo) for campo in _CAMPOS_ENTEROS}
+    version = lector_local.version(model)
     lectura = lector_local.valida_lectura(text, lector_local.lee(text, model), limites)
     del_modelo = _valores(lectura.ph, lectura.clinicos)
 
@@ -691,7 +692,7 @@ def lee_en_local(text: str, *, model: str) -> tuple[list[Leido], list[Discard]]:
     return [
         Leido(ambos, dict.fromkeys(ambos, _RULES_CONFIDENCE), Derivation.DETERMINISTIC, None),
         Leido(inferido, dict.fromkeys(inferido, _LOCAL_CONFIDENCE), Derivation.INFERRED,
-              f"local:{model}"),
+              f"local:{version}"),
     ], [
         *descartes,
         # Sin la frase: puede llevar el nombre del paciente y esto se guarda con el caso.

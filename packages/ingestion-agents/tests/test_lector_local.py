@@ -195,6 +195,16 @@ class _Respuesta:
         return self.cuerpo
 
 
+def test_el_modelo_se_nombra_con_la_huella_de_sus_pesos(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("OLLAMA_HOST", raising=False)
+    modelos = {"models": [{"name": "m:9b", "digest": "abcdef0123456789"}]}
+    monkeypatch.setattr(
+        lector_local.urllib.request, "urlopen", lambda *a, **k: _Respuesta(modelos))
+    assert lector_local.version("m:9b") == "m:9b@abcdef012345"
+    with pytest.raises(RuntimeError, match="ollama pull otro"):
+        lector_local.version("otro")
+
+
 def test_una_lectura_a_medias_es_un_error(monkeypatch: pytest.MonkeyPatch) -> None:
     """Si el modelo se queda sin sitio, lo que falta parecería que el informe no lo dice."""
     monkeypatch.delenv("OLLAMA_HOST", raising=False)
@@ -210,6 +220,7 @@ def _ingiere(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, texto: str,
              *hallazgos: dict[str, Any], anatomia: tuple[dict[str, Any], ...] = ()) -> Any:
     monkeypatch.setattr(lector_local, "lee", lambda *_: {
         "hallazgos": list(hallazgos), "anatomia": list(anatomia)})
+    monkeypatch.setattr(lector_local, "version", lambda m: f"{m}@0123")
     ruta = tmp_path / "informe.txt"
     ruta.write_text(texto, encoding="utf-8")
     return ReportAgent(backend="local", model="m").ingest(ruta)
@@ -237,7 +248,7 @@ def test_lo_que_solo_lee_el_modelo_se_declara_inferido_y_va_a_revision(
     (obs,) = salida.regional
     assert obs.attributes.hallazgos == [Hallazgo.AUSENTE]
     assert obs.provenance.derivation is Derivation.INFERRED
-    assert obs.provenance.model == "local:m"
+    assert obs.provenance.model == "local:m@0123"
     assert salida.provenance.confidence < 0.7  # el umbral de la revisión humana
 
 

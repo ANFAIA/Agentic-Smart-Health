@@ -33,8 +33,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--quarantine", type=Path, default=Path("data/interim/quarantine"))
     parser.add_argument("--out", type=Path, help="Ruta del JSON del snapshot.")
     parser.add_argument(
-        "--report-backend", choices=("rules", "llm"), default="rules",
-        help="`rules` es determinista y no necesita red ni clave de API.",
+        "--report-backend", choices=("rules", "local", "llm"), default="rules",
+        help="`rules` es determinista y no necesita red ni clave de API. `local` añade un modelo "
+             "que corre en esta máquina, para los informes en prosa.",
     )
     return parser
 
