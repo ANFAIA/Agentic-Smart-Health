@@ -42,7 +42,14 @@ RAIZ = Path(__file__).resolve().parent.parent
 for _src in sorted(RAIZ.glob("packages/*/src")):
     sys.path.insert(0, str(_src))
 
-from analysis_agents.mordida import NIVELES, NORMAL_MM, NoMedible, mide, nivel  # noqa: E402
+from analysis_agents.mordida import (  # noqa: E402
+    NIVELES,
+    NORMAL_MM,
+    Arcada,
+    NoMedible,
+    mide,
+    nivel,
+)
 
 BITE2TEXT = Path.home() / "anfaia/Bite2Text"
 SALIDA = RAIZ / "data/processed/benchmark-mordida"
@@ -232,7 +239,7 @@ def mide_caso(trabajo: tuple[str, str]) -> dict[str, Any]:
         if errores:
             raise NoMedible(f"sin numerar: {errores[0].read_text().strip()}")
         z = [np.load(carpeta / f"segmentacion_{a}.npz") for a in ARCADAS]
-        m = mide(z[0]["V"], z[0]["limpias"], z[1]["V"], z[1]["limpias"])
+        m = mide(*(Arcada(x["V"], x["F"], x["limpias"]) for x in z))
     except NoMedible as motivo:
         return {**fila, "reason": str(motivo), "system": dict.fromkeys(MEDIDAS, NO_MEDIDO)}
     mm = {"resalte": m.resalte_mm, "solapamiento": m.solapamiento_mm}

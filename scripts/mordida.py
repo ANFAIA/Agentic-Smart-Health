@@ -32,17 +32,17 @@ RAIZ = Path(__file__).resolve().parent.parent
 for _src in sorted(RAIZ.glob("packages/*/src")):
     sys.path.insert(0, str(_src))
 
-from analysis_agents.mordida import NoMedible, como_medidas, mide  # noqa: E402
+from analysis_agents.mordida import Arcada, NoMedible, como_medidas, mide  # noqa: E402
 from ingestion_agents.mesh_agent import read_mesh  # noqa: E402
 
 
-def carga(escaneo: Path, numeracion: Path, arcada: str) -> tuple[np.ndarray, np.ndarray, dict]:
-    """Vértices, código FDI de cada uno y el registro de `segmentar_fdi.py`."""
+def carga(escaneo: Path, numeracion: Path, arcada: str) -> tuple[Arcada, dict]:
+    """La arcada numerada y el registro que dejó `segmentar_fdi.py`."""
     with np.load(numeracion / f"segmentacion_{arcada}.npz") as z:
-        V, etiquetas = z["V"], z["limpias"]
-    if not np.array_equal(np.asarray(read_mesh(escaneo)["positions"], dtype=V.dtype), V):
+        a = Arcada(z["V"], z["F"], z["limpias"])
+    if not np.array_equal(np.asarray(read_mesh(escaneo)["positions"], dtype=a.V.dtype), a.V):
         raise SystemExit(f"⚠ {numeracion}/segmentacion_{arcada}.npz no es de {escaneo.name}.")
-    return V, etiquetas, json.loads((numeracion / f"fdi_{arcada}.json").read_text())
+    return a, json.loads((numeracion / f"fdi_{arcada}.json").read_text())
 
 
 def confianza(registros: list[dict], arcadas: tuple[str, str] = ("upper", "lower")) -> float:
@@ -64,12 +64,12 @@ def main() -> int:
                     help="Por defecto, mordida.json dentro de --numeracion.")
     args = ap.parse_args()
     escaneos = (args.superior, args.inferior)
-    (Vs, Es, rs), (Vi, Ei, ri) = (carga(e, args.numeracion, a)
-                                  for e, a in zip(escaneos, ("upper", "lower"), strict=True))
+    (superior, rs), (inferior, ri) = (carga(e, args.numeracion, a) for e, a in
+                                      zip(escaneos, ("upper", "lower"), strict=True))
     huellas = tuple(hashlib.sha256(e.read_bytes()).hexdigest() for e in escaneos)
     medidas, motivos = [], []
     try:
-        m = mide(Vs, Es, Vi, Ei)
+        m = mide(superior, inferior)
     except NoMedible as e:
         motivos.append(f"mordida sin medir: {e}")
     else:

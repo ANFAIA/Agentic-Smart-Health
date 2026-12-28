@@ -1,13 +1,81 @@
 # La mordida: resalte y solapamiento en milímetros
 
-> **Estado: en diseño.** Todavía no se ha medido nada sobre casos sin mirar.
+> **Estado (2026-12-28): criterios fijados, sin medir.** Lo que hay en §3 y §4 se escribió antes de
+> ejecutar nada sobre los casos de la medida.
 
-Con las dos arcadas de un paciente escaneadas en mordida se miden dos cosas en milímetros:
+## 1. Qué se mide y para qué
 
-- **Resalte** (overjet): cuánto sobresalen hacia delante los incisivos de arriba respecto a los
-  de abajo.
+Con las dos arcadas de un paciente escaneadas en mordida, dos distancias:
+
+- **Resalte** (overjet): cuánto sobresalen hacia delante los incisivos de arriba respecto a los de
+  abajo.
 - **Solapamiento** (overbite): cuánto los tapan en vertical.
 
-El código es `analysis_agents.mordida`. [`scripts/mordida.py`](../../scripts/mordida.py) lo pasa
-por un caso y [`scripts/benchmark_mordida.py`](../../scripts/benchmark_mordida.py) lo compara con
-lo que escribieron los clínicos de [Bite2Text](dataset-bite2text.md).
+Hoy el caso trae la mordida solo si alguien la escribió, y con una palabra: reducida, normal o
+aumentada. Aquí sale un número, con su error y diciendo de dónde viene. Quedan fuera la clase molar,
+la mordida cruzada, la línea media, la curva de Spee y el análisis de Bolton.
+
+El código es `analysis_agents.mordida`. [`scripts/mordida.py`](../../scripts/mordida.py) lo pasa por
+un caso y [`scripts/benchmark_mordida.py`](../../scripts/benchmark_mordida.py) lo juzga.
+
+## 2. Cómo se mide
+
+Pendiente de congelar.
+
+## 3. Contra qué se compara
+
+[Bite2Text](dataset-bite2text.md) trae las dos arcadas en mordida y lo que escribió el clínico al
+verlas. Casi todos los informes son de dos clínicos, el `12` y el `18`, y hay casos que miraron los
+dos. Eso da la vara de medir: **cuánto coinciden dos clínicos entre sí**.
+
+- **No hay milímetros en ningún informe.** Se compara la palabra del sistema con la del clínico. De
+  la exactitud en milímetros esta medida no dice nada.
+- La palabra se lee del informe en italiano, que es el original, con reglas fijas (`lee_palabras`).
+  Manda la primera: «nella norma o di poco ridotto» es normal. Si el informe no se pronuncia, no
+  cuenta.
+- Las reglas se repasaron a ojo en los informes de los casos ya gastados. De los otros 618 que no
+  entran en la medida se miraron los que se quedaban sin palabra: no la dicen, salvo uno. Solo se
+  leyó el texto; sus escaneos no se han tocado.
+
+En los casos gastados, los dos clínicos dicen la misma palabra en el 74 % para el resalte (κ 0,55, 39
+casos) y en el 84 % para el solapamiento (κ 0,73, 37 casos). κ es el acuerdo que queda al descontar
+el que saldría por azar: 0 es azar y 1, siempre iguales.
+
+## 4. El reparto y los criterios
+
+Fijado el 28 de diciembre de 2026, **antes de numerar ni medir ningún caso de `medida`**. Está también
+en `scripts/benchmark_mordida.py`, con una prueba que falla si alguien lo cambia.
+
+### 4.1 El reparto
+
+| Parte | Casos | Para qué |
+|---|---:|---|
+| `diseno` | 80 | Los que ya se habían mirado en la exploración. Elegir cómo se mide y los límites. Lo que salga ahí **no es prueba** |
+| `medida` | NNN | Un informe de cada uno de los dos clínicos y nadie los ha mirado. Una sola ejecución, desde el commit que fija el método |
+
+### 4.2 El criterio
+
+Para cada medida, en los casos de `medida` en que se pronuncian los dos clínicos:
+
+> **Δ** = media de κ(sistema, `12`) y κ(sistema, `18`) − κ(`12`, `18`)
+
+**Se da por buena si el límite inferior de Δ queda por encima de −0,10.** El límite es el percentil 5
+de 10.000 remuestreos por casos: si el sistema coincidiera con los clínicos 0,10 menos de lo que
+coinciden ellos, lo daría por bueno 5 veces de cada 100.
+
+- **0,10** es medio escalón de la escala con la que se suele leer κ (0,41–0,60 moderado, 0,61–0,80
+  bueno).
+- **El resalte y el solapamiento se deciden por separado.** El que no cumpla se queda desactivado.
+- **Un caso que el sistema no mide cuenta como desacuerdo con los dos.** Así no gana quien solo mide
+  los fáciles.
+- La numeración es la de `segmentar_fdi.py` por defecto, con 18 referencias y **sin** lista de
+  piezas. Una arcada que no se pueda numerar se intenta otra vez; si vuelve a fallar, el caso cuenta
+  como no medido.
+- Si no cumple, no se retoca el método para volver a probarlo sobre `medida`.
+- Se informa además, sin criterio: en cuántos coinciden, qué confunde con qué, cuántas veces dice lo
+  contrario de lo que dicen los dos, cuántos no mide y por qué, los milímetros que hay detrás de cada
+  palabra y el error que declara.
+
+### 4.3 Cuántos casos hacen falta
+
+Pendiente.

@@ -7,6 +7,7 @@ import json
 import math
 import struct
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -31,17 +32,16 @@ cc = _carga("caso_completo_mordida", "scripts/caso_completo.py")
 _boca = _carga("boca_de_cajas", "packages/analysis-agents/tests/test_mordida.py")._boca
 
 
-def _corre(monkeypatch: pytest.MonkeyPatch, carpeta: Path, boca: dict[str, np.ndarray]) -> dict:
+def _corre(monkeypatch: pytest.MonkeyPatch, carpeta: Path, boca: tuple) -> dict:
     """Escribe la boca como la dejan el escáner y `segmentar_fdi.py`, y ejecuta el script."""
-    for corta, arcada in (("sup", "upper"), ("inf", "lower")):
-        P = boca[f"V_{corta}"][:len(boca[f"V_{corta}"]) // 3 * 3]
-        t = np.zeros(len(P) // 3, dtype=[("n", "<3f4"), ("v", "<3,3f4"), ("a", "<u2")])
-        t["v"] = P.reshape(-1, 3, 3)
+    for a, arcada in zip(boca, ("upper", "lower"), strict=True):
+        t = np.zeros(len(a.F), dtype=[("n", "<3f4"), ("v", "<3,3f4"), ("a", "<u2")])
+        t["v"] = a.V[a.F]
         stl = carpeta / f"{arcada}.stl"
         stl.write_bytes(bytes(80) + struct.pack("<I", len(t)) + t.tobytes())
-        V = read_mesh(stl)["positions"]
-        np.savez(carpeta / f"segmentacion_{arcada}.npz", V=V,
-                 limpias=boca[f"E_{corta}"][cKDTree(P).query(V)[1]])
+        malla = read_mesh(stl)
+        np.savez(carpeta / f"segmentacion_{arcada}.npz", V=malla["positions"], F=malla["faces"],
+                 limpias=a.etiquetas[cKDTree(a.V).query(malla["positions"])[1]])
         (carpeta / f"fdi_{arcada}.json").write_text(json.dumps({
             "arcada": arcada, "checkpoint": {"file": "c3.pt", "sha256": "abc"},
             "instancias": [{"fdi": c, "n": 500, "confianza": math.log(0.8 if c == 31 else 0.9)}
@@ -67,9 +67,8 @@ def test_lo_que_escribe_entra_en_el_caso_con_cualquiera_de_sus_dos_arcadas(
 
 def test_si_no_se_puede_medir_no_inventa_nada_y_dice_por_que(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    boca = _boca()
-    boca["V_inf"] = boca["V_inf"] - [0.0, 0.0, 8.0]
-    datos = _corre(monkeypatch, tmp_path, boca)
+    sup, inf = _boca()
+    datos = _corre(monkeypatch, tmp_path, (sup, replace(inf, V=inf.V - [0.0, 0.0, 8.0])))
     assert datos["medidas"] == []
     assert len(datos["motivos"]) == 1 and "no se tocan" in datos["motivos"][0]
 

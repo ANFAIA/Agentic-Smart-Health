@@ -15,8 +15,8 @@ escribe a su manera:
 2. La derecha sale de las parejas 16-26, 46-36, etc. Si el frente que resulta no es donde están
    los incisivos, la numeración tiene los lados cambiados y no se mide.
 3. El 11 y el 21 se cortan en rodajas de medio milímetro y en cada una se mide contra lo que
-   haya delante o detrás en la arcada inferior, se llame como se llame. El valor de cada
-   incisivo es la mediana de sus rodajas, y el del caso, la media de los dos.
+   haya enfrente en la arcada inferior, se llame como se llame. El valor de cada incisivo es la
+   mediana de sus rodajas, y el del caso, la media de los dos.
 
 **El error que se declara** es lo más lejos que queda ese valor de lo que saldría mirando un solo
 incisivo o tomando el plano de una sola arcada. Es precisión, no exactitud: no hay milímetros de
@@ -44,6 +44,9 @@ MIN_DIENTES = 6
 # su número.
 CORONA_MM = 5.0
 RODAJA_MM = 0.5
+# Se mide sobre la superficie y no sobre los vértices: donde los triángulos son grandes, en una
+# rodaja puede no caer ningún vértice de la cara de delante.
+PASO_MM = 0.2
 # Solo el centro del diente: en los cantos el borde sube y manda la etiqueta del vecino.
 ANCHO_UTIL = 0.7
 MIN_RODAJAS = 5
@@ -55,6 +58,15 @@ HUECO_MAXIMO_MM = 1.5
 
 class NoMedible(ValueError):
     """La mordida no se puede medir en este caso. El mensaje dice por qué."""
+
+
+@dataclass(frozen=True)
+class Arcada:
+    """Una arcada escaneada: vértices en mm, caras y el código FDI de cada vértice (0, encía)."""
+
+    V: np.ndarray
+    F: np.ndarray
+    etiquetas: np.ndarray
 
 
 @dataclass(frozen=True)
@@ -72,11 +84,25 @@ def _unitario(v: np.ndarray) -> np.ndarray:
     return v / np.linalg.norm(v)
 
 
-def dientes(V: np.ndarray, etiquetas: np.ndarray) -> dict[int, np.ndarray]:
+def dientes(a: Arcada) -> dict[int, np.ndarray]:
     """`código FDI → sus vértices`, sin los restos de menos de `MIN_VERTICES`."""
-    codigos, cuantos = np.unique(etiquetas, return_counts=True)
-    return {int(c): np.asarray(V, dtype=np.float64)[etiquetas == c]
+    codigos, cuantos = np.unique(a.etiquetas, return_counts=True)
+    return {int(c): np.asarray(a.V, dtype=np.float64)[a.etiquetas == c]
             for c, n in zip(codigos, cuantos, strict=True) if c > 0 and n >= MIN_VERTICES}
+
+
+def superficie(a: Arcada, codigos: list[int]) -> np.ndarray:
+    """Puntos cada `PASO_MM` sobre los triángulos que son enteros de uno de esos dientes."""
+    E = a.etiquetas[a.F]
+    T = np.asarray(a.V, dtype=np.float64)[a.F[(E == E[:, :1]).all(1) & np.isin(E[:, 0], codigos)]]
+    lado = np.linalg.norm(T - np.roll(T, 1, axis=1), axis=2).max(axis=1)
+    partes = np.maximum(1, np.ceil(lado / PASO_MM)).astype(int)
+    puntos = [np.zeros((0, 3))]
+    for n in np.unique(partes):
+        i, j = np.nonzero(np.add.outer(np.arange(n + 1), np.arange(n + 1)) <= n)
+        pesos = np.stack([n - i - j, i, j], axis=1) / n
+        puntos.append(np.einsum("pk,tkd->tpd", pesos, T[partes == n]).reshape(-1, 3))
+    return np.concatenate(puntos)
 
 
 def _puntas(piezas: dict[int, np.ndarray], hacia: np.ndarray) -> np.ndarray:
@@ -125,23 +151,25 @@ def ejes(sup: dict[int, np.ndarray], inf: dict[int, np.ndarray],
     return np.stack([derecha, anterior, z])
 
 
-def _por_incisivo(sup: dict[int, np.ndarray], inf: dict[int, np.ndarray],
+def _por_incisivo(arriba: dict[int, np.ndarray], abajo: np.ndarray,
                   M: np.ndarray) -> dict[int, tuple[float, float]]:
-    """`(resalte, solapamiento)` de cada incisivo central superior que se pueda medir."""
-    frente = [X for c, X in inf.items() if c % 10 <= 3] or [np.zeros((0, 3))]
-    abajo = np.concatenate(frente) @ M.T
+    """`(resalte, solapamiento)` de cada incisivo central superior que se pueda medir.
+
+    `arriba` es la superficie de cada uno y `abajo`, la de los seis dientes de delante.
+    """
     medidas = {}
-    for c in SUPERIORES:
-        if c not in sup:
+    frente = abajo @ M.T
+    for c, X in arriba.items():
+        if not len(X):
             continue
-        S = sup[c] @ M.T
+        S = X @ M.T
         S = S[S[:, 2] <= S[:, 2].min() + CORONA_MM]
         izq, der = np.percentile(S[:, 0], [2, 98])
         margen = (der - izq) * (1 - ANCHO_UTIL) / 2
         rodajas = []
         for x in np.arange(izq + margen, der - margen, RODAJA_MM):
             s = S[(S[:, 0] >= x) & (S[:, 0] < x + RODAJA_MM)]
-            i = abajo[(abajo[:, 0] >= x) & (abajo[:, 0] < x + RODAJA_MM)]
+            i = frente[(frente[:, 0] >= x) & (frente[:, 0] < x + RODAJA_MM)]
             if not len(s) or not len(i):
                 continue
             borde_s, borde_i = s[:, 2].min(), i[:, 2].max()
@@ -158,21 +186,22 @@ def _por_incisivo(sup: dict[int, np.ndarray], inf: dict[int, np.ndarray],
     return medidas
 
 
-def mide(V_sup: np.ndarray, etiquetas_sup: np.ndarray, V_inf: np.ndarray,
-         etiquetas_inf: np.ndarray) -> Mordida:
+def mide(superior: Arcada, inferior: Arcada) -> Mordida:
     """La mordida de un caso. Las dos arcadas, en el marco común en que las dejó el escáner.
 
     Lanza `NoMedible` con el motivo si faltan dientes, si los lados están cambiados o si las
     arcadas no están en mordida.
     """
-    sup, inf = dientes(V_sup, etiquetas_sup), dientes(V_inf, etiquetas_inf)
+    sup, inf = dientes(superior), dientes(inferior)
     M = ejes(sup, inf)
     hueco = cKDTree(np.concatenate(list(inf.values()))).query(
         np.concatenate(list(sup.values()))[::5])[0].min()
     if hueco > HUECO_MAXIMO_MM:
         raise NoMedible(f"las arcadas no se tocan: la distancia mínima es de {hueco:.1f} mm, "
                         "así que no están escaneadas en mordida")
-    por_incisivo = _por_incisivo(sup, inf, M)
+    arriba = {c: superficie(superior, [c]) for c in SUPERIORES if c in sup}
+    abajo = superficie(inferior, [c for c in inf if c % 10 <= 3])
+    por_incisivo = _por_incisivo(arriba, abajo, M)
     if not por_incisivo:
         raise NoMedible("no hay ningún incisivo central superior (11 o 21) con un diente "
                         "inferior enfrente")
@@ -180,7 +209,7 @@ def mide(V_sup: np.ndarray, etiquetas_sup: np.ndarray, V_inf: np.ndarray,
     # El error: lo más lejos que queda ese valor de lo que da un solo incisivo o el plano de una
     # sola arcada.
     otras = [v for arcadas in (("sup", "inf"), ("sup",), ("inf",))
-             for v in _por_incisivo(sup, inf, ejes(sup, inf, arcadas)).values()]
+             for v in _por_incisivo(arriba, abajo, ejes(sup, inf, arcadas)).values()]
     error = np.abs(np.array(otras) - valor).max(axis=0)
     return Mordida(resalte_mm=float(valor[0]), solapamiento_mm=float(valor[1]),
                    error_resalte_mm=float(error[0]), error_solapamiento_mm=float(error[1]),
