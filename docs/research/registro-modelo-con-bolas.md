@@ -75,7 +75,27 @@ raíz) y el giro, y lo mismo por pieza.
 
 ### 3.4 · Lo que ya se ha visto en el maniquí
 
-@@MANIQUI@@
+Dos arcadas sintéticas en oclusión y diez bolas de 6 mm, con ruido y desenfoque en el CBCT (vóxel de
+0,4 mm) y ruido en la malla. Medido el 2026-12-28 con el código de `da0c08e`; lo vigilan
+`test_bolas.py` y `test_tre_bolas.py`.
+
+- **Encuentra las diez y ninguna de más**, también si se le piden trece, en 20 escaneos. Para eso se
+  subió a 0,5 <!--const:COBERTURA_MINIMA--> la parte de la esfera que hay que ver (`8c21a11`): con
+  0,4, en uno de cinco escaneos una corona pasaba por bola.
+- **Centros:** error máximo de 0,01 mm en el escaneo y de 0,02 mm en el CBCT, 0,06 vóxeles.
+- **Transformación:** deja las coronas a 0,01 mm de su sitio como mucho. U da 0,03 mm.
+- **El error medido contra las bolas es el verdadero**, con 0,01 mm de diferencia como mucho:
+
+  | `auto`, bolas de 900 HU | Medido, mediana / máximo | Verdadero | Con las bolas a la vista |
+  |---|---|---|---|
+  | Serie completa (ICP clásico) | 2,66 / 2,74 mm | 2,66 / 2,74 mm | 7,01 mm |
+  | Con huecos (por cortes) | 6,71 / 10,03 mm | 6,71 / 10,02 mm | 6,11 mm |
+
+- **Tapar las bolas importa, y no siempre en el mismo sentido.** Si son más densas que el esmalte,
+  el ICP clásico las encaja y el error baja: de 4,2 a 3,0 mm con huecos y sin etiquetas. Si lo son
+  menos, estorban, y sube de 2,7 a 7,0. Ninguno de los dos es el error que habría sin bolas.
+- **El registro se equivoca mucho en el maniquí**, y en los dos casos de la tabla lo avisa: confianza
+  de 0,00 y 0,67. Ya se sabía de las notas citadas en §1. No dice nada de un caso real.
 
 ## 4 · Límites para dar por buena la referencia
 
