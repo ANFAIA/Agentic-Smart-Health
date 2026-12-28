@@ -249,10 +249,12 @@ def test_la_prueba_no_se_abre_con_codigo_sin_confirmar_ni_a_trozos(
 ) -> None:
     monkeypatch.setattr(ba, "SALIDA", tmp_path)
     monkeypatch.setattr(ba, "ollama", lambda *_: pytest.fail("no debía llegar al modelo"))
-    pedido = {"parte": "prueba", "modelo": "x", "etiqueta": None, "solo": None}
+    pedido = {"parte": ["prueba"], "modelo": "x", "etiqueta": None, "solo": None,
+              "servidor": ba.SERVIDOR}
     for codigo, cambio in (({"git_dirty": True, "git_head": "a"}, {}),
                            ({"git_dirty": False, "git_head": "a"}, {"solo": "consta-4"}),
-                           ({"git_dirty": False, "git_head": "a"}, {"etiqueta": "otra"})):
+                           ({"git_dirty": False, "git_head": "a"}, {"etiqueta": "otra"}),
+                           ({"git_dirty": False, "git_head": "a"}, {"servidor": Path("otro")})):
         monkeypatch.setattr(ba, "_commit", lambda c=codigo: c)
         with pytest.raises(SystemExit, match="commit limpio"):
             ba.corre(argparse.Namespace(**pedido | cambio))

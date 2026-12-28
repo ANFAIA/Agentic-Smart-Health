@@ -437,7 +437,7 @@ async def _corre(preguntas: list[dict[str, Any]], destino: Path, casos: Path, ar
         if fichero.is_file():
             continue
         ruta = ruta_del_caso(p, casos)
-        servidor = StdioServerParameters(command=str(SERVIDOR), args=[str(ruta)])
+        servidor = StdioServerParameters(command=str(args.servidor), args=[str(ruta)])
         async with Client(servidor) as cliente:
             herramientas = [{"type": "function", "function": {
                 "name": h.name, "description": h.description, "parameters": h.input_schema}}
@@ -464,28 +464,34 @@ def _commit() -> dict[str, Any]:
 
 
 def corre(args: argparse.Namespace) -> int:
+    for parte in args.parte:
+        _corre_parte(parte, args)
+    return 0
+
+
+def _corre_parte(parte: str, args: argparse.Namespace) -> None:
     codigo, huella = _commit(), hashlib.sha256(BANCO.read_bytes()).hexdigest()
-    destino = SALIDA / args.parte / (args.etiqueta or re.sub(r"[^\w.]+", "-", args.modelo))
+    destino = SALIDA / parte / (args.etiqueta or re.sub(r"[^\w.]+", "-", args.modelo))
     registro = destino / "registro.json"
-    if args.parte == "prueba":
-        if codigo["git_dirty"] or args.etiqueta or args.solo:
+    if parte == "prueba":
+        if codigo["git_dirty"] or args.etiqueta or args.solo or args.servidor != SERVIDOR:
             raise SystemExit("⚠ `prueba` va entera, sin variantes y desde un commit limpio.")
         antes = {json.loads(r.read_text())["codigo"]["git_head"]
                  for r in (SALIDA / "prueba").glob("*/registro.json")}
         if antes - {codigo["git_head"]}:
             raise SystemExit(f"⚠ `prueba` ya se empezó desde {antes}. Es una sola vez.")
-    preguntas = [p for p in preguntas_de(args.parte)
+    preguntas = [p for p in preguntas_de(parte)
                  if not args.solo or p["id"] in args.solo.split(",")]
     modelo = next(m for m in ollama(args.ollama, "tags")["models"] if m["name"] == args.modelo)
     destino.mkdir(parents=True, exist_ok=True)
     registro.write_text(json.dumps({
         "modelo": args.modelo, "digest": modelo["digest"], "detalles": modelo["details"],
         "piensa": args.piensa, "opciones": OPCIONES, "ollama": ollama(args.ollama, "version"),
+        "servidor": str(args.servidor),
         "banco_sha256": huella, "codigo": codigo, "empezado": datetime.now(UTC).isoformat(),
     }, indent=1), encoding="utf-8")
-    print(f"{args.modelo} · {args.parte} · {len(preguntas)} preguntas · {destino}", flush=True)
+    print(f"{args.modelo} · {parte} · {len(preguntas)} preguntas · {destino}", flush=True)
     asyncio.run(_corre(preguntas, destino, SALIDA / "casos" / huella[:12], args))
-    return 0
 
 
 # ── Los resultados ────────────────────────────────────────────────────────────────────────────
@@ -541,11 +547,13 @@ def main() -> int:
     ordenes = ap.add_subparsers(dest="orden", required=True)
     c = ordenes.add_parser("corre", help="Hace las preguntas a un modelo y guarda las respuestas.")
     c.add_argument("--modelo", required=True)
-    c.add_argument("--parte", choices=PARTES, required=True)
+    c.add_argument("--parte", choices=PARTES, required=True, nargs="+")
     c.add_argument("--ollama", default=os.getenv("OLLAMA_HOST", "http://localhost:11434"))
+    c.add_argument("--servidor", type=Path, default=SERVIDOR,
+                   help="Otro `uos-query-server`, para comparar dos versiones. No en `prueba`.")
     c.add_argument("--piensa", action=argparse.BooleanOptionalAction, default=None,
                    help="Si el modelo razona antes de contestar. Sin decirlo, lo que traiga.")
-    c.add_argument("--etiqueta", default=None, help="Nombre de una variante. Solo en `diseno`.")
+    c.add_argument("--etiqueta", default=None, help="Nombre de una variante. No en `prueba`.")
     c.add_argument("--solo", default=None, help="Identificadores separados por comas.")
     c.set_defaults(func=corre)
     r = ordenes.add_parser("puntua", help="Puntúa lo guardado y escribe un informe legible.")
