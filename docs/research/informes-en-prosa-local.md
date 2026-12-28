@@ -1,88 +1,144 @@
 # Leer informes en prosa con un modelo que no sale de la máquina
 
-> **Estado (2026-12-28): en diseño.** Todavía no hay cifras que valgan como prueba.
+> **Estado (2026-12-28): criterios fijados y prueba sin hacer.** Las cifras de §5 son de diseño: con
+> ellas se eligieron el modelo y las instrucciones, así que no prueban nada.
 
 ## 1. El problema
 
-Las reglas del `report-agent` leen casi todo lo que viene en tabla y menos de la mitad de lo que
+Las reglas del `report-agent` leen casi todo lo que viene en tabla y poco más de la mitad de lo que
 viene en prosa. Sobre el corpus sintético en español:
 
 | Informes | Lo que dicen y se lee | Valores falsos |
 |---|---:|---:|
 | En tabla (8) | 97,8 % | 0 |
-| En prosa (7) | 43,5 % | 2 |
+| En prosa (7) | 60,9 % | 2 |
+| Donde no hay nada que leer (7) | — | 1 |
 
 Un modelo de lenguaje lee prosa, pero un informe es el único dato donde el nombre del paciente puede
 estar en cualquier frase. Por eso el modelo corre en la propia máquina.
 
 ## 2. La idea
 
-**El modelo propone y el código decide.** Por cada hallazgo, el modelo copia la frase del informe que
-lo dice y nombra las piezas. El código lo rechaza si la frase no está en el informe palabra por
-palabra, si la frase no nombra esa pieza, o si el hallazgo no está en el vocabulario del contrato
-(`ingestion_agents.lector_local`).
+**El código busca las piezas y el modelo contesta de cada una.** El código parte el informe en frases,
+encuentra qué piezas nombra cada una, con sus listas y sus tramos («del 33 al 43»), y hace una
+casilla por cada grupo. El modelo rellena todas las casillas eligiendo de una lista cerrada: falta,
+restaurada, caries, calcificación pulpar, hueso perdido, ortodoncia fija, o nada; y cada una puede
+llevar «posible» delante (`ingestion_agents.lector_local`).
 
-- **Lo que el informe solo sospecha no entra.** «Posible caries en el 37» va a revisión, porque el
-  contrato no tiene dónde guardar la duda y quien lo leyera la tomaría por un hecho.
-- **Las reglas leen también, y solo entra lo que lee el modelo.** Lo que leen los dos sigue siendo
-  una transcripción (capa 1). Lo que solo lee el modelo es una inferencia (capa 3) y va a revisión.
-  Lo que solo leen las reglas no entra: en «sin caries» leen una caries.
+- El modelo no puede hablar de una pieza que el informe no nombra, ni saltarse una que sí.
+- La frase de la que sale cada valor la pone el código, así que no puede ser inventada.
+- Se probó antes a que el modelo buscara, citara y clasificara él solo, y perdía la mitad.
+
+**Qué entra y qué no:**
+
+- **Los números los leen las reglas** (pH, raíces, conductos), también en prosa.
+- **Un hallazgo entra si lo lee el modelo.** Si además lo leen las reglas, sigue siendo una
+  transcripción (capa 1). Si no, es una inferencia (capa 3) y va a revisión humana.
+- **Lo que solo leen las reglas no entra** y se avisa: en «sin caries» leen una caries.
+- **Lo que el informe solo sospecha no entra** y se avisa. El contrato no tiene dónde guardar la
+  duda, y quien leyera «caries» la tomaría por un hecho.
 - **La frase se enseña y no se guarda.** Quien revisa ve cada valor con su frase en la terminal. En
-  el caso solo queda la pieza, el hallazgo y el motivo, porque la frase puede llevar un nombre.
-- **Un informe no puede dar órdenes.** La respuesta solo puede ser una ficha con esos campos, y cada
-  línea se comprueba contra el texto.
+  el caso quedan la pieza, el hallazgo y el motivo, porque la frase puede llevar un nombre.
+- Un informe con numeración americana («#14») no se lee y se dice: la 14 de FDI también existe, y el
+  error no se vería.
 
-La frase no protege de que el modelo entienda mal algo que sí está escrito. Eso es lo que hay que
-medir.
+Nada de esto protege de que el modelo entienda mal una frase. Eso es lo que hay que medir.
 
 ## 3. Los datos
 
-No hay informes en español con respuesta conocida. Se usan los de
-[Bite2Text](dataset-bite2text.md): los escriben ortodoncistas mirando un escaneo o unas fotos, en
-italiano, y nadie los escribió pensando en este programa. No traen anotado qué dicen de cada pieza,
-así que se anota aquí (§4). Textos, anotaciones y lecturas se quedan fuera del repositorio.
+No hay informes dentales públicos en español con respuesta conocida. Se usan dos colecciones en
+italiano que nadie escribió pensando en este programa, y sus traducciones:
 
-El reparto es por paciente, según una huella de su nombre, y de cada paciente se toma un informe:
+| Conjunto | Qué son | Licencia |
+|---|---|---|
+| `escaneos` | [Bite2Text](dataset-bite2text.md): ortodoncistas describiendo un escaneo o unas fotos | CC BY-NC-SA |
+| `cbct` | [CBCT-Report](https://github.com/AImageLab-zip/CBCT-Report) (e809ec3): el informe de un CBCT | Ninguna escrita: solo para medir aquí |
+| `frases` | Informes de una a tres frases en español, escritos aquí, cada uno con una trampa | La del repositorio |
 
-| Parte | Nombran una pieza junto a un hallazgo | Nombran piezas por otra cosa | No nombran ninguna | Para qué |
+Los textos, las anotaciones y las lecturas de los dos primeros no están en el repositorio.
+
+**Reparto.** Por paciente, según una huella de su nombre: uno de cada cinco es de `diseno` y los
+demás de `prueba`. De cada paciente se toma un informe. En `cbct` entran todos los pacientes con un
+solo informe. En `escaneos` la muestra se compone a propósito:
+
+| Parte | `escaneos`: con hallazgo · piezas por otra cosa · sin piezas | `cbct` | `frases` | Para qué |
 |---|---:|---:|---:|---|
-| `diseno` | 40 | 14 | 6 | Elegir el modelo y las instrucciones. **No es prueba** |
-| `prueba` | 110 | 35 | 15 | Una sola ejecución, con todo fijado |
-
-De todos los informes, el 32 % es del primer grupo, el 26 % del segundo y el 42 % del tercero.
+| `diseno` | 40 · 14 · 6 | 32 | 48 | Elegir el modelo y las instrucciones |
+| `prueba` | 110 · 35 · 15 | 136 | 60 | **Una sola ejecución, con todo fijado** |
 
 **En español.** Los mismos informes, traducidos por un modelo de lenguaje que no ve las anotaciones,
-con la orden de conservar dudas, negaciones y descuidos. Se comprueba que los números de pieza son los
-mismos. Lo que un informe dice de cada pieza no cambia al traducirlo, así que la anotación vale igual.
+con la orden de conservar dudas, negaciones y descuidos. Se comprueba que los números de pieza son
+los mismos. Lo que un informe dice de cada pieza no cambia al traducirlo, así que la anotación vale
+igual.
+
+**Las frases de prueba** las escribe un modelo de lenguaje que no ve ni las instrucciones del lector
+ni las frases de diseño.
 
 ## 4. Cómo se anota
 
 Se anota **lo que dice el texto**, no lo que tiene el paciente. Dos anotadores trabajan por separado
-y sin ver ninguna lectura del modelo; donde no coinciden, decide un tercero con el texto delante. Son
-modelos de lenguaje más capaces que el que se mide, no personas. Cada `[pieza, hallazgo]` va a una de
-tres listas:
+y sin ver ninguna lectura del modelo; donde no coinciden, decide un tercero con el texto delante. Los
+tres son modelos de lenguaje más capaces que el que se mide, no personas. Cada `[pieza, hallazgo]` va
+a una de tres listas:
 
 - **`afirmado`**: el informe lo da por hecho.
-- **`dudoso`**: lo menciona con duda («posible», «parece», «quizá», «a valorar», «en observación»).
+- **`dudoso`**: lo menciona con duda («posible», «parece», «quizá», «verosimile», «a valorar»).
 - **`no_puntua`**: dos personas razonables anotarían cosas distintas. No cuenta ni a favor ni en
   contra.
 
-Qué es cada hallazgo:
-
 | Hallazgo | Sí | No |
 |---|---|---|
-| `ausente` | Falta, extraída, perdida, agenesia | Sin erupcionar o incluida (`no_puntua` si dice que falta de la arcada) |
-| `restauracion` | Empaste, obturación, reconstrucción, incrustación, corona, puente apoyado en la pieza, «cura conservadora» | Sellado de fisuras, blanqueamiento |
+| `ausente` | Falta, extraída, perdida, agenesia | Sin erupcionar o incluida |
+| `restauracion` | Empaste, obturación, reconstrucción, perno, incrustación, corona, puente apoyado en la pieza, «cura conservadora» | Sellado de fisuras, blanqueamiento, endodoncia sola |
 | `caries` | Lesión de caries actual | Pigmentación, desmineralización, caries ya tratada |
-| `perdida_osea_periodontal` | Pérdida de hueso en esa pieza | Recesión, inflamación, sarro |
+| `perdida_osea_periodontal` | Pérdida del hueso que sujeta esa pieza: reabsorción, bolsa o defecto óseo, raíz fuera del hueso, periodontopatía «expulsiva» | Recesión, sarro, inflamación; lesión del ápice, quiste |
 | `calculo_pulpar` | Calcificación dentro de la pulpa | Sarro |
 | `aparato_ortodoncico` | Bracket, banda, botón, *attachment*, férula o retenedor pegado a esa pieza | Alineador o placa que se quita |
 
 Reglas:
 
-1. Solo piezas con su **número escrito**, o dentro de un tramo escrito («del 33 al 43» son seis).
-2. Una pieza dicha con palabras («los cordales», «de lateral a lateral») va a `no_puntua`.
-3. En un puente «entre 13 y 11», el 13 y el 11 llevan `restauracion`. Lo que se diga del 12 va a
+1. Solo piezas con su **número escrito**, o dentro de un tramo escrito («del 33 al 43» son seis). Una
+   pieza dicha con palabras («los cordales») va a `no_puntua`.
+2. Una negación no se anota. Un plan tampoco. De lo pasado cuenta lo que hay hoy.
+3. **Puentes.** Los pilares llevan `restauracion`. Si se dice como un tramo («del 34 al 36»), la
+   llevan los dos extremos, salvo que el informe diga que faltan. Las de en medio y los pónticos,
+   `restauracion` en `no_puntua`; y `ausente` solo si el informe dice que faltan.
+4. **Implantes.** Un implante en la posición 36 no dice que falte el diente: `ausente` va a
+   `no_puntua`, salvo que el informe también lo diga. Lo que se cuente de su corona o de su hueso, a
    `no_puntua`.
-4. Una negación no se anota.
-5. Si una frase mezcla sellados y empastes sin decir cuál es de cada pieza, `no_puntua`.
+5. **«Parodontosico», «parodontopatico» o «bolsa periodontal» sin nombrar el hueso**:
+   `perdida_osea_periodontal` en `no_puntua`. Lo mismo con la reabsorción alrededor de la corona de
+   una pieza incluida.
+6. Una zona sin dientes, atrofiada o con una lesión («regione 35-36») no dice que falte la pieza:
+   `ausente` en `no_puntua`, salvo que hable de su ausencia o de su extracción. Un resto radicular,
+   igual.
+7. Si una frase mezcla sellados y empastes sin decir cuál es de cada pieza, `no_puntua`.
+
+## 5. Con qué modelo
+
+_Pendiente: se decide solo con los conjuntos de `diseno`._ Regla: el que tenga la media más alta de
+precisión y cobertura entre los cuatro conjuntos (frases, `escaneos` en italiano y en español, y
+`cbct`), siempre que no meta ningún valor falso en el corpus sintético.
+
+## 6. Qué tiene que salir en la prueba
+
+Se escriben antes de repartir los textos de `prueba`.
+
+- **Precisión**: de lo que el lector da por hecho, cuánto afirma el informe.
+- **Cobertura**: de lo que el informe afirma, cuánto lee.
+
+| | Criterio | Dónde |
+|---|---|---|
+| **L1** | Cobertura ≥ 95 %, que es el objetivo del proyecto para leer informes | `escaneos` y `cbct` en español, cada uno |
+| **L2** | Precisión ≥ 95 % | Los mismos |
+| **L3** | Dudas dadas por hechos ≤ 10 % | Los dos juntos |
+| **L4** | Informes sin nada que leer donde lee algo ≤ 5 % | Los dos juntos |
+| **L5** | Ningún valor falso, y la parte en tabla no peor que con las reglas (97,8 %) | El corpus sintético |
+| **L6** | Precisión y cobertura ≥ 90 %. El listón es menor porque cada frase lleva una trampa | `frases-prueba` |
+
+Los originales en italiano se puntúan igual y se publican, para saber si un fallo es del modelo o de
+la traducción. No deciden.
+
+**Si pasan los seis**, `--informes-en-prosa` se recomienda para informes que no vengan en tabla. **Si
+falla alguno**, se queda como opción y se dice cuál falla. En los dos casos las reglas siguen siendo
+lo que se usa si no se pide otra cosa, y lo que solo lee el modelo va a revisión humana.

@@ -333,16 +333,13 @@ CASES: tuple[ReportCase, ...] = (
         name="prosa-ph-preposicion",
         familia=PROSA,
         why=(
-            "«pH de 5,2» en vez de «pH 5,2». El patrón admite `:` y `=` pero no una "
-            "preposición, y un informe dictado las lleva todas."
+            "«pH de 5,2» en vez de «pH 5,2». Un informe dictado lleva todas las preposiciones."
         ),
         text=_informe(
             "El diente 16 muestra un pH de 5,2, compatible con desmineralización activa.\n"
             "En el diente 26 se midió un pH cercano a 6,8, dentro de la normalidad.\n"
         ),
         ph={"16": 5.2, "26": 6.8},
-        rules_ph={},
-        limite="`_PH_RE` exige el número pegado a «pH» (o tras `:`/`=`); «de» rompe el patrón.",
     ),
     ReportCase(
         name="prosa-negacion",
@@ -415,11 +412,6 @@ CASES: tuple[ReportCase, ...] = (
             "reseñables.\n"
         ),
         clinicos={"16": {"n_raices": 3, "n_conductos": 4, "hallazgos": []}},
-        rules_clinicos={},
-        limite=(
-            "`_RAICES_RE`/`_CONDUCTOS_RE` exigen dígitos; el cardinal en letra no existe "
-            "para ellos."
-        ),
     ),
     ReportCase(
         name="prosa-sinonimo",

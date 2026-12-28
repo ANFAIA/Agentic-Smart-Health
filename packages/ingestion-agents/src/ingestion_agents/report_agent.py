@@ -69,8 +69,9 @@ from ingestion_agents.base import BaseIngestionAgent, IngestionOutput
 # Es lo que permite distinguir «aquí no había ningún diente» de «había un 19, que
 # no existe» — y por tanto reportar el descarte con el motivo correcto.
 _TOOTH_TOKEN_RE = re.compile(r"(?<![\d.,])(\d)\.?(\d)(?![\d.,])")
-# Valor de pH: "pH 5.4", "pH: 5,4", "pH = 5.4".
-_PH_RE = re.compile(r"\bpH\b\s*[:=]?\s*(\d{1,2}(?:[.,]\d+)?)", re.IGNORECASE)
+# Valor de pH: "pH 5.4", "pH: 5,4", "pH = 5.4", "pH de 5,4", "pH cercano a 5,4".
+_PH_RE = re.compile(
+    r"\bpH\b\s*(?:[:=]|de\b|cercano\s+a\b)?\s*(\d{1,2}(?:[.,]\d+)?)", re.IGNORECASE)
 _DATE_RE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
 
 _LLM_MODEL = "claude-sonnet-5"
@@ -278,10 +279,13 @@ def extract_ph_by_rules(text: str) -> RuleExtraction:
 # exactamente el soporte regional del contrato, en un formato que el extractor de pH no
 # ve. Sin esto, un informe con hallazgos de 28 piezas se ingería con 0 observaciones.
 _DIENTE_RE = re.compile(r"Diente\s+(\d{2})\s+(.*?)(?=Diente\s+\d{2}\s|\Z)", re.S)
-_RAICES_RE = re.compile(r"(\d+)\s+ra[íi](?:z|ces)\b", re.IGNORECASE)
+# Un número en cifra o en letra. «Una» no: en «una raíz fracturada» no cuenta raíces.
+_CARDINALES = {"dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7, "ocho": 8}
+_CUANTOS = rf"(\d+|{'|'.join(_CARDINALES)})"
+_RAICES_RE = re.compile(rf"\b{_CUANTOS}\s+ra[íi](?:z|ces)\b", re.IGNORECASE)
 # El informe alterna «conducto» y «canal» para lo mismo. Un vocabulario controlado existe
 # precisamente para que esa variación no llegue al twin.
-_CONDUCTOS_RE = re.compile(r"(\d+)\s+(?:conducto|canal)e?s?\b", re.IGNORECASE)
+_CONDUCTOS_RE = re.compile(rf"\b{_CUANTOS}\s+(?:conducto|canal)e?s?\b", re.IGNORECASE)
 
 _HALLAZGOS_RE: tuple[tuple[re.Pattern[str], Hallazgo], ...] = (
     (re.compile(r"\bausente\b", re.I), Hallazgo.AUSENTE),
@@ -344,6 +348,10 @@ def extract_medidas_by_rules(texto: str) -> list[dict]:
     return fuera
 
 
+def _entero(texto: str) -> int:
+    return _CARDINALES.get(texto.lower()) or int(texto)
+
+
 def extract_hallazgos_by_rules(text: str) -> dict[str, dict]:
     r"""`FDI → {n_raices, n_conductos, hallazgos}` de un informe tabulado por diente.
 
@@ -364,8 +372,8 @@ def extract_hallazgos_by_rules(text: str) -> dict[str, dict]:
         if not (raices or conductos or hallazgos):
             continue
         fuera[codigo] = {
-            "n_raices": int(raices.group(1)) if raices else None,
-            "n_conductos": int(conductos.group(1)) if conductos else None,
+            "n_raices": _entero(raices.group(1)) if raices else None,
+            "n_conductos": _entero(conductos.group(1)) if conductos else None,
             "hallazgos": hallazgos,
         }
     return fuera
@@ -650,69 +658,56 @@ class Leido(NamedTuple):
     model: str | None
 
 
-def _valores(ph: Mapping[str, float], clinicos: Mapping[str, Mapping[str, Any]]) -> set[tuple]:
-    """`(pieza, campo, valor)`, con un hallazgo por valor, para comparar dos lecturas."""
-    return {(p, "ph", v) for p, v in ph.items()} | {
-        (p, campo, v)
-        for p, campos in clinicos.items()
-        for campo, valor in campos.items()
-        for v in (valor if campo == "hallazgos" else [valor])
-        if v is not None
-    }
-
-
-def _por_pieza(valores: Iterable[tuple]) -> dict[str, dict[str, Any]]:
-    piezas: dict[str, dict[str, Any]] = {}
-    for pieza, campo, valor in valores:
-        if campo == "hallazgos":
-            piezas.setdefault(pieza, {}).setdefault(campo, []).append(valor)
-        else:
-            piezas.setdefault(pieza, {})[campo] = valor
-    for campos in piezas.values():
-        campos.get("hallazgos", []).sort(key=list(Hallazgo).index)
-    return piezas
-
-
-def _dilo(valor: tuple) -> str:
-    pieza, campo, v = valor
-    return f"{pieza}: {v.value if isinstance(v, Hallazgo) else f'{campo}={v}'}"
-
-
 def lee_en_local(text: str, *, model: str) -> tuple[list[Leido], list[Discard], list[str]]:
-    """Las reglas y el modelo, cada uno por su lado, y solo entra lo que lee el modelo.
+    """Las reglas leen los números y el modelo los hallazgos. Los de las reglas se cotejan.
 
-    Lo que leen los dos es una transcripción, como con `rules`. Lo que solo lee el modelo entra
-    declarado como inferido y con una confianza que lo manda a revisión. Lo que solo leen las
+    El hallazgo que leen los dos es una transcripción, como con `rules`. El que solo lee el modelo
+    entra declarado como inferido y con una confianza que lo manda a revisión. El que solo leen las
     reglas no entra: en prosa es donde se equivocan, porque «sin caries» contiene «caries». Sale
     como descarte y lo decide una persona.
 
     Lo tercero que devuelve es para esa persona: cada valor con la frase de la que sale.
     """
-    ph, descartes = extract_ph_by_rules(text)
-    de_reglas = _valores(ph, extract_hallazgos_by_rules(text))
-    limites = {campo: _limite(campo) for campo in _CAMPOS_ENTEROS}
     version = lector_local.version(model)
-    lectura = lector_local.valida_lectura(text, lector_local.lee(text, model), limites)
-    del_modelo = _valores(lectura.ph, lectura.clinicos)
+    hallazgos, rechazos = lector_local.lee(text, model)
+    if lector_local.otra_numeracion(text):
+        return [], [Discard(r.que, r.motivo) for r in rechazos], []
 
-    solo_modelo = sorted(del_modelo - de_reglas, key=str)
-    solo_reglas = [Discard(_dilo(v), "lo leen las reglas y el modelo no")
-                   for v in sorted(de_reglas - del_modelo, key=str)]
-    ambos, inferido = _por_pieza(de_reglas & del_modelo), _por_pieza(solo_modelo)
+    ph, descartes = extract_ph_by_rules(text)
+    tabla = extract_hallazgos_by_rules(text)
+    de_reglas = {(pieza, h) for pieza, campos in tabla.items() for h in campos["hallazgos"]}
+    orden = list(Hallazgo).index
+
+    def ficha(leidos: set[tuple[str, Hallazgo]]) -> dict[str, dict[str, Any]]:
+        return {pieza: {"hallazgos": sorted((h for p, h in leidos if p == pieza), key=orden)}
+                for pieza in {p for p, _ in leidos}}
+
+    transcrito = ficha(de_reglas & set(hallazgos))
+    for pieza, campos in tabla.items():
+        for campo in _CAMPOS_ENTEROS:
+            if campos[campo] is not None:
+                transcrito.setdefault(pieza, {})[campo] = campos[campo]
+    for pieza, valor in ph.items():
+        transcrito.setdefault(pieza, {})["ph"] = valor
+
+    solo_modelo = sorted(set(hallazgos) - de_reglas)
+    solo_reglas = [Discard(f"{pieza}: {h.value}", "lo leen las reglas y el modelo no")
+                   for pieza, h in sorted(de_reglas - set(hallazgos))]
+    inferido = ficha(set(solo_modelo))
     return [
-        Leido(ambos, dict.fromkeys(ambos, _RULES_CONFIDENCE), Derivation.DETERMINISTIC, None),
+        Leido(transcrito, dict.fromkeys(transcrito, _RULES_CONFIDENCE),
+              Derivation.DETERMINISTIC, None),
         Leido(inferido, dict.fromkeys(inferido, _LOCAL_CONFIDENCE), Derivation.INFERRED,
               f"local:{version}"),
     ], [
         *descartes,
         # Sin la frase: puede llevar el nombre del paciente y esto se guarda con el caso.
-        *(Discard(r.que, r.motivo) for r in lectura.rechazos),
+        *(Discard(r.que, r.motivo) for r in rechazos),
         *solo_reglas,
     ], [
-        *(f"{_dilo(v)} — «{lectura.citas[v]}»" for v in solo_modelo),
-        *(f"{r.que} → {r.motivo}" + (f" — «{r.cita}»" if r.cita else "")
-          for r in lectura.rechazos),
-        *(f"{d.line} → {d.reason}" for d in solo_reglas),
+        *(f"{pieza}: {h.value} — «{hallazgos[pieza, h]}»" for pieza, h in solo_modelo),
+        *(f"{r.que} → {r.motivo} — «{r.cita}»" for r in rechazos),
+        *(f"{r.line} → {r.reason}" for r in solo_reglas),
     ]
 
 
