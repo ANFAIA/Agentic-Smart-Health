@@ -138,6 +138,15 @@ assumptions and gets a plausible wrong answer.
 
 ### Added
 
+- **Registration error against a dental model with balls glued to it** (`fusion_agents.bolas`,
+  `scripts/tre_bolas.py`). Until now the pipeline only declared precision: how far its pose moves,
+  not how wrong it is. A model with balls is scanned with the intraoral scanner and the CBCT, the
+  ball centres are found with no clicks and give the true transform, and the pipeline's pose is
+  measured against it. The balls are masked before registering, and a reference that fails its own
+  limits is refused. There is a [scanning guide](docs/spec/uos-protocolo-modelo-con-bolas.md) for a
+  clinic, and the [limits and acceptance criteria](docs/research/registro-modelo-con-bolas.md) were
+  fixed before any scan. No scan exists yet: it has only run on a synthetic phantom. The
+  registration itself does not change.
 - **UOS format specification** (`docs/spec/uos-format-spec-v0.4.tex`, written as v0.3): a self-contained
   LaTeX source covering the container, data model, manifest, scenes, volume, clinical
   layer, `derived/`, views, provenance, extensions, the 22-check validation algorithm and

@@ -63,6 +63,14 @@ default gate (0.7) amounts to requiring `rms ≤ 0.3·ε`. A registration outsid
 **does not fail**: it is delivered with low confidence and asks for review. That is the
 difference between a declared failure and a silent one.
 
+**Measuring its error.** Everything the registration declares is precision: how far the pose moves,
+not how wrong it is. `fusion_agents.bolas` measures the error against a dental model with balls
+glued to it, scanned with both devices. The ball centres are found automatically and give the true
+transform; the balls are then masked, so the registration cannot lean on them. Run it with
+[`scripts/tre_bolas.py`](../../scripts/tre_bolas.py). The limits were
+[fixed before any scan](../../docs/research/registro-modelo-con-bolas.md), and none exists yet.
+`fusion_agents.tre` does the same from landmarks that a person marks.
+
 ## Colour
 
 It comes from the **mesh**, not from the photos: every Gaussian inside the ε band takes

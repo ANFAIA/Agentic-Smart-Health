@@ -534,6 +534,7 @@ Technical documentation aimed at developers and contributors stays in this READM
 | [`docs/spec/uos-uso-previsto-v0.1.md`](docs/spec/uos-uso-previsto-v0.1.md) | the intended use the system is evaluated against, with acceptance criteria fixed before evaluating |
 | [`docs/spec/uos-paquete-clinica-plantilla.md`](docs/spec/uos-paquete-clinica-plantilla.md) | what the de-identified CBCT inventory for the clinic contains, and what it does not |
 | [`docs/spec/uos-protocolo-puntos-anatomicos.md`](docs/spec/uos-protocolo-puntos-anatomicos.md) | how specialists mark landmarks to measure CBCT-to-scanner registration error |
+| [`docs/spec/uos-protocolo-modelo-con-bolas.md`](docs/spec/uos-protocolo-modelo-con-bolas.md) | how to scan a dental model with balls glued to it, so the registration error is measured without marking landmarks |
 | [`docs/spec/uos-protocolo-margen-gingival.md`](docs/spec/uos-protocolo-margen-gingival.md) | how a person traces gingival margin lines on a scan so a case's segmentation can be scored |
 
 ---
