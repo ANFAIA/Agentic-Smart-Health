@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import struct
 import sys
 import zipfile
@@ -86,6 +87,155 @@ def _cabecera_ply(crudo: bytes) -> tuple[dict[str, str], int, list[str], list[st
     return comentarios, n, malos, propiedades
 
 
+def _json_glb(crudo: bytes) -> dict:
+    """El trozo JSON de un `.glb`."""
+    largo = struct.unpack("<I", crudo[12:16])[0]
+    return json.loads(crudo[20:20 + largo].decode("utf-8"))
+
+
+#: Que columnas del descriptor son cada atributo de una primitiva de gaussianas. Un atributo
+#: que no este aqui se nombra a si mismo, y entonces el descriptor tiene que nombrarlo igual.
+_COLUMNAS_GLTF = {
+    "POSITION": ("x", "y", "z"),
+    "NORMAL": ("nx", "ny", "nz"),
+    "_AO": ("ao",),
+    "_REGION_ID": ("region_id",),
+    "KHR_gaussian_splatting:SCALE": ("scale_0", "scale_1", "scale_2"),
+    "KHR_gaussian_splatting:ROTATION": ("rot_0", "rot_1", "rot_2", "rot_3"),
+    "KHR_gaussian_splatting:OPACITY": ("opacity",),
+    "KHR_gaussian_splatting:SH_DEGREE_0_COEF_0": ("f_dc_0", "f_dc_1", "f_dc_2"),
+    # El PLY guarda el grado 1 por canal y glTF por coeficiente: el k es el k de cada color.
+    **{f"KHR_gaussian_splatting:SH_DEGREE_1_COEF_{k}":
+       (f"f_rest_{k}", f"f_rest_{k + 3}", f"f_rest_{k + 6}") for k in range(3)},
+}
+
+
+def _gaussianas_glb(crudo: bytes) -> tuple[int, list[str]]:
+    """`(cuantas, columnas)` de la primitiva de gaussianas de un glTF; `(-1, [])` si no hay."""
+    doc = _json_glb(crudo)
+    for malla in doc.get("meshes", []):
+        for primitiva in malla["primitives"]:
+            atributos = primitiva.get("attributes", {})
+            if any(a.startswith("KHR_gaussian_splatting:") for a in atributos):
+                n = doc["accessors"][atributos["POSITION"]]["count"]
+                return n, [c for a in atributos for c in _COLUMNAS_GLTF.get(a, (a,))]
+    return -1, []
+
+
+def _rutas(m: dict, dentro: set[str]) -> list[str]:
+    """Que lo declarado viaje, y que lo externo se nombre por su contenido."""
+    fallos: list[str] = []
+    for a in m["assets"]:
+        uri, sidecar = a["uri"], a.get("sidecar_uri")
+        if a.get("external"):
+            # Un asset externo se nombra por su contenido, no por una ruta.
+            if not uri.startswith("sha256:"):
+                fallos.append(f"{a['id']}: es externo y su uri {uri!r} es una ruta")
+            elif uri.split(":", 1)[1] != a["sha256"]:
+                fallos.append(f"{a['id']}: la direccion de contenido no es su sha256")
+            continue
+        if sidecar and sidecar not in dentro:
+            fallos.append(f"{a['id']}: declara el sidecar {sidecar} y no viaja")
+        if not uri.endswith("/") and uri not in dentro:
+            fallos.append(f"{a['id']}: declara {uri} y no viaja")
+    return fallos
+
+
+def _capa(id_: str, d: dict, perfil: str | None, crudo: bytes) -> list[str]:
+    """Una capa de gaussianas, sea un PLY o la primitiva de un glTF, contra su descriptor."""
+    fallos: list[str] = []
+    es_glb = crudo[:4] == b"glTF"
+    que = "glTF" if es_glb else "PLY"
+    com: dict[str, str] = {}
+    no_ascii: list[str] = []
+    if es_glb:
+        n, props = _gaussianas_glb(crudo)
+    else:
+        com, n, no_ascii, props = _cabecera_ply(crudo[:65536])
+    if no_ascii:
+        fallos.append(
+            f"{id_}: la cabecera del PLY trae {len(no_ascii)} byte(s) "
+            f"no-ASCII ({no_ascii[0]}); el formato PLY la define ASCII"
+        )
+    if n < 0:
+        return [*fallos, f"{id_}: el sidecar describe gaussianas y en el fichero no hay "
+                         "ninguna que se pueda leer"]
+    dice = d.get("n_primitives")
+    if dice != n:
+        fallos.append(
+            f"{id_}: el sidecar dice {f'{dice:,}' if isinstance(dice, int) else dice} "
+            f"primitivas y el fichero trae {n:,}"
+        )
+    # Las unidades: si el fichero las declara, tienen que ser las del sidecar. Se escriben
+    # `units`; los ficheros de antes decian `unidades`.
+    if (u := com.get("units") or com.get("unidades")) and u != d.get("units"):
+        fallos.append(
+            f"{id_}: el fichero dice unidades {u!r} y el sidecar {d.get('units')!r}"
+        )
+
+    # ⚠️ **Un campo MEDIDO dice con que paso y que umbral se eligio cada gaussiana** (§5.3 del
+    # formato). Subir el umbral borra dentina antes que esmalte, asi que callarlo afirma que
+    # el campo es la medida cuando es la medida por encima de un corte. En el compuesto, el
+    # bloque habla solo de las del CBCT, y por eso alli no tienen que ser todas.
+    sub = d.get("subsampling") or {}
+    if perfil == "uos-twin/1.0" and d.get("measured") and not (
+            sub.get("method") and sub.get("occupancy")):
+        fallos.append(f"{id_}: es una capa medida y el sidecar no dice con que paso ni con "
+                      "que umbral se eligieron sus gaussianas")
+    quedan = sub.get("to")
+    if quedan is not None and (quedan > n or (quedan != n and "source_modality" not in props)):
+        fallos.append(f"{id_}: el sidecar dice que el submuestreo dejo {quedan:,} gaussianas "
+                      f"y el fichero trae {n:,}")
+
+    # ⚠️ **Las columnas declaradas tienen que ser las propiedades del fichero.**
+    # El sidecar de la apariencia declaraba catorce columnas sobre un PLY de
+    # dieciocho propiedades: `region_id` —el codigo FDI por gaussiana, que es lo
+    # que permite encender una pieza sin malla— viajaba en los bytes y no en el
+    # descriptor. Ningun lector ajeno podia saber que estaba ahi, y el fichero
+    # tampoco se rompia: simplemente el dato no existia para nadie mas.
+    #
+    # Se mira en las dos direcciones porque las dos son mentiras distintas:
+    # declarar de menos esconde un dato, declarar de mas promete uno que no esta
+    # y descoloca a quien monte el registro desde `columns`.
+    if props and isinstance(d.get("columns"), list):
+        declaradas = [c.get("name") for c in d["columns"]]
+        sobran = [c for c in declaradas if c not in props]
+        faltan = [p for p in props if p not in declaradas]
+        if faltan:
+            fallos.append(f"{id_}: el {que} trae {len(faltan)} propiedad(es) que el "
+                          f"sidecar no declara ({', '.join(faltan)})")
+        if sobran:
+            fallos.append(f"{id_}: el sidecar declara {len(sobran)} columna(s) que el "
+                          f"{que} no trae ({', '.join(str(c) for c in sobran)})")
+        elif not faltan and declaradas != props and not es_glb:
+            # En un glTF cada atributo se busca por su nombre: el orden no significa nada.
+            fallos.append(f"{id_}: el sidecar declara las mismas columnas en otro orden "
+                          "que el PLY; quien monte el registro desde `columns` lee cruzado")
+    return fallos
+
+
+def _capas(z: zipfile.ZipFile, m: dict, dentro: set[str]) -> list[str]:
+    """Cada capa de gaussianas contra su descriptor, que es lo que nadie mas compara."""
+    fallos: list[str] = []
+    for a in m["assets"]:
+        sc = a.get("sidecar_uri")
+        # La apariencia viaja como glTF y su descriptor se llama `.meta.json`: buscando solo
+        # `.gs.json` se quedaba sin mirar, y es la capa por la que existe este fichero.
+        if not sc or sc not in dentro or not (
+                sc.endswith(".gs.json") or a.get("kind") == "mesh_gs_scene"):
+            continue
+        d = json.loads(z.read(sc))
+        perfil = canonico(d.get("profile"), str(m.get("uos_version", "")))
+        if perfil not in PERFILES:
+            fallos.append(f"{a['id']}: perfil desconocido {d.get('profile')!r}")
+        if (u := d.get("units")) not in (None, "mm"):
+            fallos.append(f"{a['id']}: el sidecar dice que las posiciones estan en {u!r} y el "
+                          "formato las coloca en mm: un visor la pinta a otro tamaño")
+        if a["uri"] in dentro:
+            fallos += _capa(a["id"], d, perfil, z.read(a["uri"]))
+    return fallos
+
+
 def _terminos(hallazgos: object) -> set[str]:
     """Los hallazgos de una pieza como palabras, en cualquiera de las formas en que viajan.
 
@@ -100,149 +250,101 @@ def _terminos(hallazgos: object) -> set[str]:
     return {str(h.get("display") if isinstance(h, dict) else h) for h in hallazgos}
 
 
+#: Un codigo FDI suelto en un texto. Ni el 28 de `0.28` ni el de `1.280`.
+_FDI = re.compile(r"(?<![\d.,])([1-8][1-8])(?![\d]|[.,]\d)")
+
+
+def _ya_avisadas(clinico: dict, listas: list[dict]) -> set[int]:
+    """Las piezas cuyo desacuerdo el contenedor ya explica o ya manda revisar."""
+    fuera: set[int] = set()
+    for lista in listas:
+        # Un implante no es la pieza y lleva corona; un diente de leche lleva en las etiquetas
+        # el codigo del que le sucede. Las dos cosas son «ausente» y «hay un diente ahi».
+        fuera |= {int(p) for p, e in (lista.get("states") or {}).items() if e == "implant"}
+        fuera |= {int(c) for c in (lista.get("primary_teeth") or {}).values()}
+        fuera |= {int(c["fdi"]) for c in lista.get("conflicts") or []}
+    for motivo in (clinico.get("review") or {}).get("reasons") or []:
+        if "ausente" in motivo.lower():
+            fuera |= {int(c) for c in _FDI.findall(motivo)}
+    return fuera
+
+
+def _ausentes(z: zipfile.ZipFile, m: dict, dentro: set[str]) -> list[str]:
+    """Piezas que el informe da por ausentes y un modelo pone, sin que el caso lo avise.
+
+    ⚠️ **El desacuerdo no es el fallo; callarlo si.** En un caso real el informe decia «Diente
+    28 Ausente» —transcripcion de un documento que firmo una persona, Layer 1— y la
+    segmentacion emitia un FDI 28 de 275 vertices, que ademas obligaba al watershed de la pose
+    a partir la foto en una pieza de mas. Las dos afirmaciones viajaban juntas y nadie las
+    cruzaba. Pero el informe y el modelo tambien discrepan por motivos buenos —un implante, un
+    diente de leche— y entonces lo que se pide es que el contenedor lo diga.
+
+    Va aqui, en el verificador, y no solo aguas arriba: el formato promete que un `.uos` no se
+    contradice, y esa promesa la tiene que poder comprobar quien lo RECIBE, sin acceso al
+    pipeline que lo escribio.
+    """
+    obs = next((a["uri"] for a in m["assets"]
+                if a["uri"].endswith("clinical/observations.json") and a["uri"] in dentro), None)
+    # Las del escaner y las de cada capa de gaussianas: en un caso de solo gaussianas son las
+    # unicas que hay.
+    segs = [a for a in m["assets"] if a["uri"] in dentro
+            and a["uri"].startswith("derived/seg_") and a["uri"].endswith(".bin")]
+    if obs is None or not segs:
+        return []
+    clinico = json.loads(z.read(obs))
+    ausentes = {
+        int(t["fdi"]) for t in clinico.get("teeth", [])
+        if "ausente" in _terminos(t.get("findings")) and str(t.get("fdi", "")).isdigit()
+    }
+    listas = [json.loads(z.read(a["sidecar_uri"])).get("dentition") or {}
+              for a in segs if a.get("sidecar_uri") in dentro]
+    ausentes -= _ya_avisadas(clinico, listas)
+    puesto: dict[int, list[str]] = {}
+    for a in segs:
+        codigos = np.frombuffer(z.read(a["uri"]), dtype="<i2")
+        de = "vertice(s)" if a["uri"].startswith("derived/seg_teeth") else "gaussiana(s)"
+        for c in sorted(ausentes & {int(c) for c in np.unique(codigos)}):
+            puesto.setdefault(c, []).append(
+                f"{int((codigos == c).sum()):,} {de} en {a['uri']}")
+    return [
+        f"el informe da por AUSENTE la pieza FDI {c} y la segmentacion la pone "
+        f"({'; '.join(donde)}), sin que nada lo avise. Puede ser un implante, un diente de "
+        "leche o la numeracion corrida: lo tiene que mirar una persona"
+        for c, donde in sorted(puesto.items())
+    ]
+
+
+def _escena(z: zipfile.ZipFile, m: dict, dentro: set[str]) -> list[str]:
+    """Que las etiquetas del escaner indexen los vertices de su escena."""
+    seg = next((a for a in m["assets"] if a["uri"].startswith("derived/seg_teeth")), None)
+    if seg is None:
+        return []
+    # La de `scene/`: la apariencia tambien es un glTF, y sus vertices son gaussianas.
+    glb = next((a for a in m["assets"]
+                if a.get("media_type") == "model/gltf-binary"
+                and a["uri"] in dentro and not a["uri"].startswith("derived/")), None)
+    if glb is None:
+        return ["derived/seg_teeth viaja y la escena glTF no: esas etiquetas indexan sus "
+                "vertices, asi que no indexan nada"]
+    if seg["uri"] not in dentro:
+        return []
+    doc = _json_glb(z.read(glb["uri"]))
+    vertices = doc["accessors"][
+        doc["meshes"][0]["primitives"][0]["attributes"]["POSITION"]]["count"]
+    codigos = len(z.read(seg["uri"])) // 2
+    if vertices == codigos:
+        return []
+    return [f"seg_teeth trae {codigos:,} codigos y la escena {vertices:,} vertices: "
+            "no se pueden cruzar por indice"]
+
+
 def verifica(ruta: Path) -> list[str]:
     """Las incoherencias encontradas. Vacia si el contenedor no se contradice."""
-    fallos: list[str] = []
     with zipfile.ZipFile(ruta) as z:
         dentro = set(z.namelist())
         m = json.loads(z.read("manifest.json"))
-
-        for a in m["assets"]:
-            uri, sidecar = a["uri"], a.get("sidecar_uri")
-            if a.get("external"):
-                # Un asset externo se nombra por su contenido, no por una ruta.
-                if not uri.startswith("sha256:"):
-                    fallos.append(f"{a['id']}: es externo y su uri {uri!r} es una ruta")
-                elif uri.split(":", 1)[1] != a["sha256"]:
-                    fallos.append(f"{a['id']}: la direccion de contenido no es su sha256")
-                continue
-            if sidecar and sidecar not in dentro:
-                fallos.append(f"{a['id']}: declara el sidecar {sidecar} y no viaja")
-            if not uri.endswith("/") and uri not in dentro:
-                fallos.append(f"{a['id']}: declara {uri} y no viaja")
-
-        # --- lo que ningun validador de contrato mira -----------------------
-        for a in m["assets"]:
-            sc = a.get("sidecar_uri")
-            if not sc or not sc.endswith(".gs.json") or sc not in dentro:
-                continue
-            d = json.loads(z.read(sc))
-            if canonico(d.get("profile"), str(m.get("uos_version", ""))) not in PERFILES:
-                fallos.append(f"{a['id']}: perfil desconocido {d.get('profile')!r}")
-            if a["uri"] not in dentro:
-                continue
-            crudo = z.read(a["uri"])
-            com, n, no_ascii, props = _cabecera_ply(crudo[:65536])
-
-            if n >= 0 and d.get("n_primitives") != n:
-                fallos.append(
-                    f"{a['id']}: el sidecar dice {d.get('n_primitives'):,} primitivas y "
-                    f"el fichero trae {n:,}"
-                )
-            if no_ascii:
-                fallos.append(
-                    f"{a['id']}: la cabecera del PLY trae {len(no_ascii)} byte(s) "
-                    f"no-ASCII ({no_ascii[0]}); el formato PLY la define ASCII"
-                )
-            # Las unidades: si el fichero las declara, tienen que ser las del sidecar.
-            if (u := com.get("unidades")) and u != d.get("units"):
-                fallos.append(
-                    f"{a['id']}: el fichero dice unidades {u!r} y el sidecar {d.get('units')!r}"
-                )
-            # Un campo MEDIDO que viaja submuestreado tiene que decirlo.
-            if d.get("measured") and "diezmado" in json.dumps(d, ensure_ascii=False):
-                pass
-            if com.get("submuestreo") and "submuestreo" not in d:
-                fallos.append(f"{a['id']}: el fichero declara submuestreo y el sidecar no")
-
-            # ⚠️ **Las columnas declaradas tienen que ser las propiedades del fichero.**
-            # El sidecar de la apariencia declaraba catorce columnas sobre un PLY de
-            # dieciocho propiedades: `region_id` —el codigo FDI por gaussiana, que es lo
-            # que permite encender una pieza sin malla— viajaba en los bytes y no en el
-            # descriptor. Ningun lector ajeno podia saber que estaba ahi, y el fichero
-            # tampoco se rompia: simplemente el dato no existia para nadie mas.
-            #
-            # Se mira en las dos direcciones porque las dos son mentiras distintas:
-            # declarar de menos esconde un dato, declarar de mas promete uno que no esta
-            # y descoloca a quien monte el registro desde `columns`.
-            if props and isinstance(d.get("columns"), list):
-                declaradas = [c.get("name") for c in d["columns"]]
-                sobran = [c for c in declaradas if c not in props]
-                faltan = [p for p in props if p not in declaradas]
-                if faltan:
-                    fallos.append(
-                        f"{a['id']}: el PLY trae {len(faltan)} propiedad(es) que el "
-                        f"sidecar no declara ({', '.join(faltan)})"
-                    )
-                if sobran:
-                    fallos.append(
-                        f"{a['id']}: el sidecar declara {len(sobran)} columna(s) que el "
-                        f"PLY no trae ({', '.join(str(c) for c in sobran)})"
-                    )
-                elif not faltan and declaradas != props:
-                    fallos.append(
-                        f"{a['id']}: el sidecar declara las mismas columnas en otro orden "
-                        f"que el PLY; quien monte el registro desde `columns` lee cruzado"
-                    )
-
-        seg = next((a for a in m["assets"] if a["uri"].startswith("derived/seg_teeth")), None)
-
-        # --- el informe frente a lo que el modelo emitio ---------------------
-        # ⚠️ **Una pieza que el informe declara AUSENTE no puede estar segmentada.** Las dos
-        # afirmaciones viajan hoy en el mismo contenedor y nadie las cruzaba: en un caso
-        # real el informe decia «Diente 28 Ausente» —transcripcion determinista de un
-        # documento que firmo una persona, Layer 1— y la segmentacion emitia un FDI 28 de
-        # 275 vertices, que ademas obligaba al watershed de la pose a partir la foto en una
-        # pieza de mas. El contenedor se contradecia a si mismo y se declaraba coherente.
-        #
-        # Va aqui, en el verificador, y no solo aguas arriba: el formato promete que un
-        # `.uos` no se contradice, y esa promesa la tiene que poder comprobar quien lo
-        # RECIBE, sin acceso al pipeline que lo escribio.
-        obs = next((a for a in m["assets"]
-                    if a["uri"].endswith("clinical/observations.json")
-                    and a["uri"] in dentro), None)
-        if obs and seg is not None and seg["uri"] in dentro:
-            clinico = json.loads(z.read(obs["uri"]))
-            ausentes = {
-                int(t["fdi"]) for t in clinico.get("teeth", [])
-                if "ausente" in _terminos(t.get("findings")) and str(t.get("fdi", "")).isdigit()
-            }
-            codigos = np.frombuffer(z.read(seg["uri"]), dtype="<i2")
-            emitidos = {int(c) for c in np.unique(codigos) if c > 0}
-            choque = sorted(ausentes & emitidos)
-            if choque:
-                cuantos = {c: int((codigos == c).sum()) for c in choque}
-                fallos.append(
-                    "el informe declara AUSENTE(S) la(s) pieza(s) "
-                    + ", ".join(f"FDI {c} y la segmentacion emite {n:,} vertice(s) suyos"
-                                for c, n in cuantos.items())
-                    + ". La transcripcion del informe es Layer 1 y la segmentacion Layer 3: "
-                    "el contenedor afirma dos cosas incompatibles sobre la misma pieza"
-                )
-
-        # --- la escena glTF, si viaja ---------------------------------------
-        glb = next((a for a in m["assets"]
-                    if a.get("media_type") == "model/gltf-binary"
-                    and a["uri"] in dentro), None)
-        if seg and not glb:
-            fallos.append(
-                "derived/seg_teeth viaja y la escena glTF no: esas etiquetas indexan sus "
-                "vertices, asi que no indexan nada"
-            )
-        if glb and seg and seg["uri"] in dentro:
-            b = z.read(glb["uri"])
-            largo = struct.unpack("<I", b[12:16])[0]
-            cab = json.loads(b[20:20 + largo].decode("utf-8"))
-            acc = cab["accessors"][
-                cab["meshes"][0]["primitives"][0]["attributes"]["POSITION"]
-            ]["count"]
-            codigos = len(z.read(seg["uri"])) // 2
-            if acc != codigos:
-                fallos.append(
-                    f"seg_teeth trae {codigos:,} codigos y la escena {acc:,} vertices: "
-                    "no se pueden cruzar por indice"
-                )
-    return fallos
+        return [*_rutas(m, dentro), *_capas(z, m, dentro),
+                *_ausentes(z, m, dentro), *_escena(z, m, dentro)]
 
 
 def main() -> int:
