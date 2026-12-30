@@ -1,0 +1,128 @@
+# Contradicciones entre las fuentes de un caso
+
+> **Estado (2026-12-30): criterios fijados, sin medir.** Los límites de §5 entran en el historial
+> antes de ejecutar la parte que decide. El resultado se escribe en §8, salga como salga.
+
+## 1. El problema
+
+El informe da la 36 por ausente, la ficha le apunta una endodoncia y el escaneo la enseña. Las tres
+cosas viajan en el mismo `.uos`. Hasta ahora cada pareja de fuentes se miraba en un sitio distinto, o
+no se miraba:
+
+| Pareja | Quién la miraba |
+|---|---|
+| Informe y segmentación | `semantic-fusion-agent`, pieza a pieza |
+| Lista de piezas y escaneo | `analysis_agents.denticion`, por cuadrante |
+| Ficha e informe o lista | Una línea al completar la ficha, aunque hubiera explicación |
+| Las demás parejas, y todo lo que no sea si la pieza está | Nadie |
+
+Además, esos avisos salen al escribir el caso, y quien lo recibe no los puede repetir.
+
+`uos.contradicciones` lo mira todo junto y parte del `.uos`. Por qué es así está en el
+[ADR 008](../architecture/008-contradicciones.md). Este documento dice cómo se comprueba que hace lo
+que se pensó.
+
+## 2. Qué es una contradicción
+
+Que dos fuentes distintas digan dos cosas que no pueden ser verdad a la vez, o que solo lo serían con
+algo que nadie ha apuntado: un implante, una prótesis, una extracción con su fecha. Apuntarlo en la
+ficha apaga el aviso.
+
+Las fuentes son seis: los informes, lo que un modelo leyó en ellos, la ficha, la lista de piezas con
+la que se numeró el escaneo, y lo que un modelo ve en el escaneo y en el CBCT. Se cruzan con las 19
+reglas de [`reglas.csv`](../../packages/uos/src/uos/contradicciones/reglas.csv): si la pieza está, si
+es un implante, si algo apuntado la necesita, si hay un lado cambiado, las raíces y los conductos, la
+zona y las fechas. Siete bloquean y doce avisan. De si una pieza está, lo que dice un modelo avisa y
+no bloquea.
+
+## 3. Lo que parece una contradicción y no lo es
+
+| Parece que chocan | Por qué no se avisa |
+|---|---|
+| El informe da la pieza por ausente, el escaneo la enseña, y consta un implante | Donde va un implante falta el diente, y su corona se escanea |
+| Lo mismo, y consta un puente o una prótesis | Se ve el póntico. Una prótesis se quita para escanear |
+| Lo mismo, y consta un resto de raíz | Unos dicen que la pieza falta y otros la ven |
+| El informe da por ausente una pieza que la ficha dice sin salir | En la boca parece que falta. Solo se ve en el CBCT |
+| El informe habla de la 36 y la ficha dice que ya no está | Había diente y luego no. Tiene que constar: dos visitas, o la extracción con su fecha |
+| El informe la da por ausente y la ficha apunta una endodoncia de hace años | Lo mismo |
+| El informe da la 35 por ausente, el escaneo enseña algo ahí, y consta la 75 | Sigue el de leche. El modelo no los conoce y le pone el número del que lo sustituye |
+| El escaneo trae unos pocos vértices con el número de una pieza que falta | Son motas: menos de la décima parte de lo que ocupa el diente mayor |
+| El escaneo enseña un 8 que nadie da por presente | El modelo pone a menudo uno sobre la encía. Los terceros molares no se comparan con lo que ve un modelo |
+| La lista da por presente una pieza que el escaneo no enseña | Solo cuenta si hay dientes a los dos lados: si no, puede que el escaneo no llegue |
+| Falta la pieza y la ficha apunta un supernumerario con su número | Es otro diente, y la ficha lo marca |
+| El informe da el pH de una pieza que falta | Para medirlo no hace falta que haya diente |
+
+Y una que se queda a medias. Si lo que habla del diente es más antiguo que lo que dice que ya no está,
+y nadie apuntó que se quitara, pudo pasar pero no consta. **Avisa y no bloquea**: lo que falta es
+apuntarlo.
+
+## 4. El banco
+
+[`scripts/benchmark_contradicciones.py`](../../scripts/benchmark_contradicciones.py) inventa bocas y
+hace que las seis fuentes hablen de cada una. El `.uos` lo escribe `UOSExportAgent`, y los avisos que
+ya existían los dan `SemanticFusionAgent` y `analysis_agents.denticion`, los de verdad.
+
+- **Casos limpios: 2.000.** Todo lo que dicen las fuentes es verdad a la vez. A una de cada cinco
+  piezas, y a la mitad de las muelas del juicio, les pasa algo de §3: falta, es un implante, queda la
+  raíz. Lo que hace falta para entenderlo está apuntado en alguna fuente.
+- **Casos sembrados: 1.975.** A un caso limpio se le cambia lo que dice una fuente. Son 79 variantes
+  con 25 casos cada una, y cada variante dice qué regla, qué pieza y qué dos fuentes tienen que
+  salir. Todas las reglas tienen al menos una.
+- **El banco del formato: 16 contenedores**, los de `fixtures/uos-0.4/`. Seis son válidos y diez
+  están rotos a propósito.
+
+## 5. Los criterios
+
+| | Criterio | Límite |
+|---|---|---|
+| C1 | Contradicciones sembradas que salen una vez, con su regla, su pieza, sus dos fuentes y la gravedad que les da la tabla | 1.975 de 1.975 |
+| C2 | Casos limpios con algún aviso | 0 de 2.000 |
+| C3 | Casos sembrados con algún aviso que no es el sembrado | 0 de 1.975 |
+| C4 | Afirmaciones cuya ruta no lleva a lo que se dice, o con otra capa. Lo mira un lector del ZIP escrito aparte | 0 |
+| C5 | Contradicciones que en la compuerta del escritor no salen una vez, o que salen aunque otro agente ya las hubiera dicho enteras | 0 |
+| C6 | Contenedores de `fixtures/` que la orden trata mal: los válidos salen con 0 y sin avisos, y los rotos, con 2 | 0 de 16 |
+| C7 | Casos limpios que avisarían si se apagara cada una de las cuatro excepciones: qué explica un implante o una prótesis, las fechas y visitas, los dientes de leche y las motas | Al menos 100 con cada una |
+
+C7 no mide el programa: mide que los casos limpios ponen a prueba lo que tienen que poner. Sin él,
+C2 podría salir bien porque en las bocas no había nada raro. C5 no se mira en los casos de dos
+visitas: nuestro escritor solo escribe una, y el banco rehace el contenedor después.
+
+- **Una sola ejecución** de `benchmark_contradicciones.py medida`, desde un commit limpio y con
+  semillas a partir de 9.000.000, que no se han usado para nada. El script se niega si hay código sin
+  confirmar o si el resultado ya existe.
+- **Un solo caso basta para no cumplir** un criterio de los que piden 0 o todos. Se escribe así. Si
+  luego se corrige algo y se repite, será con otras semillas y se dirá.
+- **Se da por bueno si se cumplen los siete.**
+
+## 6. Lo que ya se sabe antes de ejecutar
+
+El mismo banco se ha ejecutado muchas veces durante el desarrollo con otras semillas, a partir de
+1.000.000. Ahí se corrigieron fallos del programa y del propio banco. La última vez, con este mismo
+código, se cumplían los siete criterios: salieron las 1.975 contradicciones y ninguno de los 2.000
+casos limpios avisó.
+
+**Así que lo esperable es que pase.** Lo que añade la ejecución que decide es que nada dependía de
+las semillas con las que se trabajó. No es una prueba independiente de las reglas.
+
+De lo que el desarrollo destapó, esto cambió el programa:
+
+- Un resto de raíz y un diente sin salir hacían saltar el aviso contra un informe que da la pieza por
+  ausente.
+- Una pieza que la lista da por presente y queda fuera de lo escaneado parecía faltar.
+- Una extracción apuntada sin fecha bloqueaba el caso. Ahora avisa y pide la fecha: la de un informe
+  puede ser la del fichero y no la del día en que se hizo.
+- Un informe viejo que habla de un diente perdido después también lo bloqueaba. Ahora avisa.
+- «Limpieza, sin extracciones» contaba como una extracción.
+
+## 7. Lo que esto no dice
+
+- **Las bocas las inventa quien escribió las reglas.** Se comprueba que el programa hace lo que se
+  pensó, no que lo pensado sirva en una clínica. No se ha usado ningún caso real.
+- **Ningún dentista ha revisado las dos tablas**, ni qué bloquea y qué avisa.
+- **No se sabe cuántas contradicciones hay en los casos de verdad**, ni cuántos avisos serían falsos.
+  Los errores de la segmentación también salen como contradicciones, y con razón: son dos fuentes que
+  no coinciden.
+
+## 8. Resultado
+
+Sin ejecutar.
