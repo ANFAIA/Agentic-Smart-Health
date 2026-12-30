@@ -1889,10 +1889,12 @@ reproducible. Silence never gets promoted to an assertion.
                    it is dominated by the segmenter's confidence in the FDI code" },
   "teeth": [
     { "fdi": "11",
-      "findings": { "value": ["aparato_ortodoncico"],
+      "findings": { "value": [ { "system": "http://snomed.info/sct", "code": null,
+                                 "display": "aparato_ortodoncico",
+                                 "provenance": {"regulatory": {"layer": 1}, ...} } ],
                     "regulatory": {"layer": 1}, "derivation": "deterministic",
                     "confidence": 0.745, "agent": "report-agent@0.1.0",
-                    "observed": "2026-08-17T15:39:38.921947+00:00" },
+                    "observed": "2026-08-17T15:39:38.921947+00:00", ... },
       "n_roots": { "value": 1, "regulatory": {"layer": 1}, ... },
       "color":   { "regulatory": {"layer": 2}, "derivation": "deterministic",
                    "derived_from": ["sha256:baeb31fa..."],
@@ -2327,7 +2329,9 @@ code is the contract, and is what a program should branch on.
 \midrule
 \endhead
 1 & E & First ZIP entry is \code{manifest.json}. If not, stop.\\
-2 & E & No entry uses a compression method other than STORE.\\
+2 & E & No entry uses a compression method other than STORE. If one does, stop: a
+compressed entry can take a thousand times its size in memory, and the checks below read
+entries whole.\\
 3 & W & The manifest validates against the distributed JSON Schema. A failure here is
 a warning, not an error: what it detects is that our distributed schema has fallen behind the
 contract, which is our publication problem, not the file's.\\
@@ -2856,7 +2860,8 @@ checking nothing. The fixture is what makes that unnecessary.
 
 It ships two \textbf{valid} containers, one that is valid but must warn, and ten broken ones, each carrying \emph{a single}
 defect, with the class of result each should produce written beside it in
-\code{expected.json}. An implementer runs their validator over the directory and compares.
+\code{expected.json}, and the \code{code} of the finding (\S\ref{sec:report}) that must be
+among those reported. An implementer runs their validator over the directory and compares.
 Accepting one of the broken ones, or rejecting the valid one, tells them precisely what
 they are missing.
 

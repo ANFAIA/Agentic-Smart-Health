@@ -208,6 +208,7 @@ agentic-smart-health/          ← workspace root
 ├── apps/
 │   ├── agent-orchestrator/    ← orchestrator of the multi-agent system
 │   ├── research-agent/        ← research agent (RAG + scientific literature)
+│   └── uos-query-server/      ← read-only MCP server: ask a .uos, every value with its origin
 ├── packages/
 │   ├── core-schemas/          ← shared Pydantic schemas (the TwinSnapshot contract)
 │   ├── ingestion-agents/      ← 4 ingestion agents (mesh · cbct · report · image)
@@ -259,8 +260,8 @@ depended on a third party confirming the call's format and direction. An empty p
 cannot unblock ourselves is not architecture: it is an intention written where facts are
 documented.
 
-An MCP server would make sense for **live, bidirectional** interaction — an agent driving
-the Slicer session, not reading a file. Nobody has asked for that yet, and when they do it
+An MCP server for Slicer would make sense for **live, bidirectional** interaction — an agent
+driving the Slicer session, not reading a file. Nobody has asked for that yet, and when they do it
 gets built. See issue #40, which is now a question for the partner rather than a component
 of this repository.
 
@@ -306,6 +307,22 @@ It does not depend on `core-schemas`; it keeps its own internal models for RAG.
 
 **Note:** this agent is a port of [jeicob](https://github.com/lgarbayo/jeicob), adapted to fit the monorepo.
 
+### `uos-query-server`
+
+**Ask a case.** A local, read-only [MCP](https://modelcontextprotocol.io) server that opens one
+`.uos` and lets an assistant (Claude, VS Code or any other MCP client) answer questions about it.
+The model chooses what to look up and writes the answer; the code supplies the figures, each with
+its layer, its `derivation`, its `confidence` and its source. "Absent", "not examined" and "not on
+record" are three different answers.
+
+It runs over `stdio` only, opens no connection and writes nothing. ⚠️ But **the assistant reads
+whatever it returns**, and the assistant may be a cloud service: with real patients, use a local
+model. It answers what the case says; it is not a diagnosis and has not been clinically validated.
+
+How to connect it: [`apps/uos-query-server/README.md`](apps/uos-query-server/README.md). Why it
+works this way, and what the format is missing:
+[ADR 006](docs/architecture/006-preguntar-al-caso.md).
+
 ---
 
 ## Shared packages (`packages/`)
@@ -340,7 +357,8 @@ the whole case with **the relations between its parts declared**. The rule that 
 up is that **the measured and the inferred do not mix**: inference lives only under
 `derived/`, and a `.uos` with no `derived/` is still valid and complete. Schema in
 [`schemas/`](schemas/), format in
-[`docs/spec/uos-format-spec-v0.4.tex`](docs/spec/uos-format-spec-v0.4.tex).
+[`docs/spec/uos-format-spec-v0.4.tex`](docs/spec/uos-format-spec-v0.4.tex). `uos.consulta` answers
+questions about a container and says where each value comes from; `uos-query-server` serves it.
 
 ### `fusion-agents`
 
