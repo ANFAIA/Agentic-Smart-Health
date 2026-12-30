@@ -59,3 +59,31 @@ ver que mide lo que dice. Todo se compara a 0,3 mm de vóxel.
   diseño**, y se congelan. Después se comprueba con los pacientes apartados, sin volver a tocarlos.
 - **Si alguna cifra se sale en los apartados, el resultado no vale** y se dice así.
 - De los CBCT reales solo salen estas cifras. Ni imágenes, ni rutas, ni nombres.
+
+**Enmienda 1, al medir los dos CBCT reales y antes de simular nada.** Las tolerancias no cambian;
+cambia qué bordes se miden, porque la regla suponía dos cosas que en ellos no son verdad:
+
+- **Casi no hay esmalte contra aire.** Son dos bocas cerradas, con los labios, las mejillas y la
+  lengua contra los dientes: 3 bordes limpios en uno y 30 en el otro. Se miden los bordes de corona
+  contra lo que tengan fuera, que casi siempre es tejido blando.
+- **El esmalte no llega a 1800 en buena parte de la corona**, así que no se puede reconocer por el
+  gris. Los bordes de corona se buscan ahora donde los pone el escaneo ya registrado, a 2 mm como
+  mucho. En los simulados, donde los pone la verdad. El borde se centra en la imagen, así que un
+  escaneo mal puesto no cambia la cifra.
+
+Lo que dan los dos casos reales, y lo que se admite:
+
+| Cifra | Reales | Se admite |
+|---|---|---|
+| Anchura del borde | 0,77 y 1,05 mm | 0,62–1,31 |
+| Sitio del borde a 1100 | −0,17 y −0,08 mm | −0,27 a 0,02 |
+| Sitio del borde a 1400 | −0,33 y −0,24 mm | −0,43 a −0,14 |
+| Sitio del borde a 1900 | −0,47 y −0,23 mm | −0,57 a −0,13 |
+| Ruido | 17 y 22 | 12–33 |
+| Esmalte | 1422 y 1803 | 1222–2003 |
+| Dentina | 1275 y 1479 | 1075–1679 |
+| Hueso cortical | 994 y 1109 | 794–1309 |
+
+El signo menos dice que el contorno cae hacia dentro del diente: a 1400, el umbral con el que
+registra el producto, el diente se dibuja unos 0,3 mm más estrecho de lo que es por cada lado. Es
+el primer sesgo que el simulador tiene que reproducir.
