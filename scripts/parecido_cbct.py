@@ -139,7 +139,9 @@ def mide(serie: cbct_agent.Serie, V: np.ndarray, F: np.ndarray, fdi: np.ndarray)
             borde = borde[rng.permutation(len(borde))[:300]]
             g = np.stack(np.gradient(suave), -1)[tuple(borde.T)]
             g /= -np.maximum(np.linalg.norm(g, axis=1, keepdims=True), 1e-9)
-            de_hueso.append(perfiles(corte, borde[:, ::-1] * PASO_MM + origen, g[:, ::-1], origen))
+            if len(borde):
+                de_hueso.append(perfiles(corte, borde[:, ::-1] * PASO_MM + origen, g[:, ::-1],
+                                         origen))
     todos = np.vstack(de_corona)
     c = limpios(todos)
     # Cada perfil se centra en la mitad de su propio salto y se toma la mediana de todos.
