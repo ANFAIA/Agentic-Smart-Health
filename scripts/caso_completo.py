@@ -423,6 +423,38 @@ def _fabrica_segmentador(caso, args, almacen, etq, motivos):
     return fabrica
 
 
+def control_del_cbct(revision, lectura, snapshot, malla, etiquetas, salida: Path) -> list[str]:
+    """Qué dientes caben en el campo, con la pose de la fusión, y lo que pasa a la compuerta.
+
+    Deja `control-cbct.json` en la salida. Lo primero que imprime el script es si la serie
+    sirve; esto se sabe solo cuando el escaneo ya está encajado.
+    """
+    import json
+
+    import numpy as np
+    from fusion_agents.registration import apply, quaternion_to_matrix
+    from ingestion_agents.mesh_agent import parse_stl
+    from uos import control
+    from uos.cobertura import cobertura
+
+    piezas = pose = None
+    t = snapshot.provenance.transform if snapshot is not None else None
+    if revision.campo is not None and etiquetas is not None and t is not None:
+        v = np.asarray(parse_stl(malla)["positions"], dtype=np.float64)
+        v = apply(quaternion_to_matrix(t.rotation), np.asarray(t.translation), v)
+        piezas = cobertura(revision.campo, revision.huecos, v, etiquetas)
+        pose = {"rms_error_mm": t.rms_mm, "reviewed": False}
+    (salida / "control-cbct.json").write_text(
+        json.dumps(control.informe(revision, lectura, piezas, pose), indent=2,
+                   ensure_ascii=False) + "\n", encoding="utf-8")
+    motivos = [f"CBCT: {p.message}" for p in revision.problemas if p.level == "limits"]
+    if cortadas := [str(p.fdi) for p in piezas or () if p.corona != "inside"]:
+        motivos.append("CBCT: no tienen la corona entera dentro del campo: " + ", ".join(cortadas))
+    if sin := [str(p.fdi) for p in piezas or () if p.sin_cortes_mm > 0]:
+        motivos.append("CBCT: faltan cortes a la altura de la corona en " + ", ".join(sin))
+    return motivos
+
+
 def linea(o) -> str:
     conf = f"{o.provenance.confidence:.2f}" if getattr(o, "provenance", None) else "—"
     return (f"  {o.agent.split('@')[0]:<24} {o.status.value:<8} conf {conf:<5} "
@@ -674,6 +706,21 @@ def main() -> int:
     # Se pasa una FÁBRICA, no un `Segmenter`: la segmentación necesita las coronas ya
     # movidas al marco del CBCT, y esa pose no existe hasta que `fuse()` registra.
     almacen = ArtifactStore(args.salida / "artifacts")
+    # El CBCT se revisa antes de empezar: en un caso real faltaban cortes y no se supo hasta que
+    # falló la segmentación, media hora después. Con una serie que no se puede cargar, o que
+    # daría medidas falsas, no se sigue.
+    revision, lectura = None, {}
+    if caso.cbct:
+        from uos import control
+        from uos.serie import revisa
+
+        revision = revisa(caso.cbct)
+        print("\n--- 0 · CONTROL DEL CBCT ---\n" + control.texto_serie(revision))
+        if revision.sirve == "no":
+            print("✗ Con este CBCT el recorrido no puede seguir.")
+            return 1
+        for anterior in sorted(args.salida.glob("export/*.uos")):
+            lectura = control.lectura_previa(anterior, revision.clave)
     # ⚠️ Las etiquetas se cargan y se rellenan UNA VEZ, y las usan los dos: el segmentador
     # y el canal del visor. Estaban duplicadas —el segmentador con los huecos cerrados y
     # el visor con las crudas— y las dos mitades discrepaban sobre qué vértice es corona.
@@ -1176,6 +1223,9 @@ def main() -> int:
         motivos_numeracion = [_aviso_lista] if _aviso_lista else []
     if motivos_numeracion:
         fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_numeracion])
+    if revision is not None:
+        motivos_cbct += control_del_cbct(revision, lectura, fus.snapshot, caso.mesh, etq_ios,
+                                         args.salida)
     if motivos_cbct:
         fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_cbct])
 
@@ -1229,6 +1279,12 @@ def main() -> int:
     # no está aportando nada y la reversibilidad no cierra. Leerlo de `vcol`, que está a
     # dos variables de distancia, sería más rápido y no demostraría eso.
     contenedor = next(iter(sorted(args.salida.glob("export/*.uos"))), None)
+    if contenedor is not None and revision is not None:
+        try:
+            control.adjunta(contenedor, contenedor, revision, lectura)
+            print("  control del CBCT y lista de lectura: dentro del `.uos`")
+        except ValueError as exc:
+            print(f"  ⚠ el control del CBCT no entra en el `.uos`: {exc}")
     if contenedor is not None:
         import subprocess
 

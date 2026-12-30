@@ -130,6 +130,23 @@ def _es_dicom(path: Path) -> bool:
         return False
 
 
+def cortes_de(directory: Path) -> tuple[list[Path], list[Path]]:
+    """Los cortes de la carpeta, y los ficheros que parecen un corte y no son DICOM.
+
+    Todo lo que no sea claramente accesorio se considera candidato a corte, y un candidato
+    que no supere la firma es un fallo, no algo que saltarse. El defecto por omisión es
+    **sospechar**: si se ignorase en silencio, un corte truncado desaparecería de la serie y
+    el volumen saldría con medio maxilar de menos.
+    """
+    dicom: list[Path] = []
+    otros: list[Path] = []
+    for p in sorted(directory.iterdir()):
+        accesorio = p.suffix.lower() in _EXTENSIONES_ACCESORIAS or p.name.upper() == "DICOMDIR"
+        if p.is_file() and not accesorio:
+            (dicom if _es_dicom(p) else otros).append(p)
+    return dicom, otros
+
+
 @dataclass(frozen=True)
 class Serie:
     """Una serie DICOM ya leída y ordenada."""
@@ -252,18 +269,8 @@ def _read_series(directory: Path) -> Serie:
             "El `cbct-agent` necesita `pydicom` (dependencia de `ingestion-agents`)."
         ) from exc
 
-    # Todo lo que no sea claramente accesorio se considera candidato a corte, y un
-    # candidato que no supere la firma es un fallo, no algo que saltarse. El defecto
-    # por omisión es **sospechar**: si se ignorase en silencio, un corte truncado
-    # desaparecería de la serie y el volumen saldría con medio maxilar de menos.
-    candidatos = [
-        p
-        for p in sorted(directory.iterdir())
-        if p.is_file() and p.suffix.lower() not in _EXTENSIONES_ACCESORIAS
-        and p.name.upper() != "DICOMDIR"
-    ]
-    files = [p for p in candidatos if _es_dicom(p)]
-    ilegibles = [p.name for p in candidatos if p not in set(files)]
+    files, sueltos = cortes_de(directory)
+    ilegibles = [p.name for p in sueltos]
     if ilegibles:
         raise ValueError(
             f"{len(ilegibles)} fichero(s) del directorio no son DICOM legible: "

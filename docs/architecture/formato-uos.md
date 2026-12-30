@@ -53,6 +53,8 @@ referencia lleva **12 entradas y 18 assets, 13 de ellos externos**.
 | `scene/scene.glb` | la malla para el visor |
 | `derived/` | lo que infirió un algoritmo, separable de un tirón |
 | `clinical/observations.json` | las observaciones colgadas de sus códigos FDI |
+| `volume/<id>.check.json` | si la serie CBCT está entera y se lee bien, y cuánto mide su campo ([`control-cbct.md`](../research/control-cbct.md)) |
+| `clinical/volume_reading.json` | qué regiones del CBCT dice haber mirado una persona; nunca lo que vio |
 
 Cada asset lleva su `sha256`, y el volumen además **un hash por corte**. Eso no es un
 adorno de integridad: es lo que permite que quien custodie el DICOM demuestre que el suyo
