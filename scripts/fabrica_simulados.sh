@@ -8,7 +8,7 @@
 #
 # Para cada paciente: la anatomía y los dos escaneos, el CBCT y las etiquetas FDI de cada escaneo
 # con el mismo comando que en un caso real. Se salta lo que ya está, así que si se corta se vuelve a
-# lanzar igual. Unos 10 minutos por paciente con cuatro núcleos y sin tarjeta gráfica.
+# lanzar igual. Unos 8 minutos por paciente con cuatro núcleos y sin tarjeta gráfica.
 #
 # Cada paso va en su entorno: el del proyecto, el de RTK (lo crea `uv` con la cabecera de
 # `cbct_simulado.py`) y el de torch (`~/.venvs/dental-gpu`), que aquí se usa en CPU.
@@ -20,6 +20,8 @@ total=$(uv run --no-sync python -c \
   "import sys; sys.path.insert(0, 'scripts'); from paciente_simulado import GRUPOS; print(GRUPOS['$grupo'])")
 hasta=${2:-$total}
 export OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 PYTHONWARNINGS=ignore
+# Sin esto, glibc devuelve al sistema cada matriz grande y la vuelve a pedir: es la mitad del tiempo.
+export MALLOC_MMAP_THRESHOLD_=1073741824 MALLOC_TRIM_THRESHOLD_=4294967296
 con_tope=(env)
 command -v systemd-run >/dev/null && con_tope=(
   systemd-run --user --scope -q --slice-inherit
@@ -34,13 +36,15 @@ for k in $(seq 0 $((hasta - 1))); do
     "${con_tope[@]}" uv run -q --script scripts/cbct_simulado.py "$d"
     rm -f "$d/paciente.npz"  # 190 MB que se vuelven a fabricar iguales
   fi
-  for arcada in superior:upper inferior:lower; do
+  for arcada in superior:upper inferior:lower; do  # las dos a la vez: con más hilos no van más deprisa
     f=$d/fdi-${arcada%:*}
     if [ ! -f "$f/etiquetas_${arcada#*:}.npy" ]; then
-      CUDA_VISIBLE_DEVICES="" "${con_tope[@]}" ~/.venvs/dental-gpu/bin/python \
+      CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=1 "${con_tope[@]}" ~/.venvs/dental-gpu/bin/python \
         scripts/segmentar_fdi.py --escaneo "$d/escaneo-${arcada%:*}.stl" \
-        --arcada "${arcada#*:}" --referencias-entrenamiento 18 --salida "$f" > "$f.log" 2>&1
+        --arcada "${arcada#*:}" --referencias-entrenamiento 18 --salida "$f" > "$f.log" 2>&1 &
     fi
   done
+  wait
+  ls "$d"/fdi-superior/etiquetas_upper.npy "$d"/fdi-inferior/etiquetas_lower.npy > /dev/null
   echo "$(date '+%H:%M') $grupo/$k listo"
 done
