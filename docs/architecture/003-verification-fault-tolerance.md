@@ -19,6 +19,9 @@
 > **sobrevive independientemente de esa premisa** —verificador `fdi-consistency-agent`,
 > event sourcing y HIL con timeout—. Se conserva como material para discutir,
 > no como parte del diseño vigente.
+>
+> **2026-12-30.** De lo que explora, D4 la cerró el [ADR 008](008-contradicciones.md), y sin un
+> agente verificador: son tablas que se comparan.
 
 ---
 

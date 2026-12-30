@@ -52,7 +52,7 @@ CONVENTIONS = {
 }
 
 _CODIGO = re.compile(r"([a-z0-9]+)(\|[^|\s]+)?\|[^|\s]+")
-_FDI = re.compile(r"[1-4][1-8]|[5-8][1-5]")
+FDI = re.compile(r"[1-4][1-8]|[5-8][1-5]")
 _FECHA = re.compile(r"\d{4}(-\d{2}){0,2}")
 #: Cómo se nombra dentro del contenedor un fichero del caso: por su contenido. O con un
 #: número, si es una imagen que se describe y no está en el caso.
@@ -214,7 +214,7 @@ def _mal_valor(c: Campo, v: Any) -> str | None:
         "file": texto and bool(v),
         "code": texto and v in c.options,
         "codes": lista and set(v) <= set(c.options),
-        "teeth": lista and all(_FDI.fullmatch(x) for x in v),
+        "teeth": lista and all(FDI.fullmatch(x) for x in v),
         "coding": texto and _es_codigo(v),
         "date": texto and _es_fecha(v),
         "flag": v is True,
@@ -324,7 +324,9 @@ def prefill(
     avisos = []
     for nueva in propuestas:
         vieja = puestas.setdefault((nueva.field, nueva.target), nueva)
-        if (vieja.status, vieja.value) != (nueva.status, nueva.value):
+        # Si la pieza está o no lo compara `uos.contradicciones`, que sabe cuándo no chocan.
+        if nueva.field != "tooth_status" and (
+                vieja.status, vieja.value) != (nueva.status, nueva.value):
             avisos.append(
                 f"ficha, `{nueva.field}`{_en(nueva.target)}: viaja "
                 f"{vieja.value or vieja.status.value!r}, y el caso trae también "

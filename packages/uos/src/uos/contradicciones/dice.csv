@@ -1,0 +1,66 @@
+source,field,value,says,es
+report,ausente,,missing,ausente
+report,caries,,natural,caries
+report,calculo_pulpar,,natural,cálculo pulpar
+report,n_roots,,natural,raíces: {}
+report,n_canals,,natural,conductos: {}
+report,ph,,,pH
+report,perdida_osea_periodontal,,any,pérdida de hueso
+report,restauracion,,visible,restauración
+report,aparato_ortodoncico,,visible,aparato de ortodoncia
+list,present,,present,presente
+list,absent,,missing,ausente
+list,implant,,implant,implante
+record,tooth_status,present partially_erupted,present,
+record,tooth_status,missing,missing,
+record,tooth_status,unerupted impacted,hidden,
+record,tooth_status,retained_root,root,
+record,tooth_status,implant,implant,
+record,unerupted_palpable,,hidden,
+record,caries,,natural,
+record,caries_extent,,natural,
+record,caries_activity,,natural,
+record,caries_relation,,natural,
+record,icdas,,natural,
+record,pulp_status,,natural,
+record,apical_status,,natural,
+record,pulp_vitality,,natural,
+record,mobility,,natural,
+record,furcation,,natural,
+record,percussion_pain,,any,
+record,probing_depth,,any,
+record,gingival_margin,,any,
+record,bleeding_on_probing,,any,
+record,suppuration_on_probing,,any,
+record,bone_loss_percent,,any,
+record,bone_loss_pattern,,any,
+record,restoration_type,filling inlay onlay veneer,natural,
+record,restoration_type,crown telescopic_crown,visible,
+record,restoration_type,bridge_unit partial_denture complete_denture,replaced,
+record,implant_manufacturer,,implant,
+record,implant_product,,implant,
+record,implant_udi,,implant,
+record,implant_lot,,implant,
+record,implant_serial,,implant,
+record,implant_length,,implant,
+record,implant_diameter,,implant,
+record,implant_platform,,implant,
+record,implant_placed,,implant,
+record,implant_placed_elsewhere,,implant,
+record,implant_mobile,,implant,
+record,peri_implant_condition,,implant,
+record,implant_removed,,missing,
+record,work_type,crown veneer inlay,natural,
+record,work_type,implant_crown,implant,
+record,bridge_role,abutment,any,
+record,procedure,\bsin\b|\bno\b|retir|quita|remov,,
+record,procedure,implant,implant,implante
+record,procedure,extracc|exodonc|extraction,missing,extracción
+record,procedure,endodon|conducto|root canal|pulpotom|pulpectom|apicectom|apicoect,natural,endodoncia
+record,procedure,obturacion|empaste|incrustacion|carilla|sellador|filling|inlay|onlay|veneer|sealant,natural,obturación
+record,procedure,\bcoronas?\b|\bcrowns?\b,visible,corona
+record,planned_procedure,\bsin\b|\bno\b|retir|quita|remov|implant,,
+record,planned_procedure,extracc|exodonc|extraction,any,extracción
+record,planned_procedure,endodon|conducto|root canal|pulpotom|pulpectom|apicectom|apicoect,natural,endodoncia
+record,planned_procedure,obturacion|empaste|incrustacion|carilla|sellador|filling|inlay|onlay|veneer|sealant,natural,obturación
+record,planned_procedure,\bcoronas?\b|\bcrowns?\b,visible,corona

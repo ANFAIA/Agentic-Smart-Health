@@ -243,6 +243,10 @@ tres nubes de datos inconexas.
 > un vocabulario para los casos borde— queda **abierta** (se explora, sin validar, en
 > el borrador especulativo ADR 003); se deja aquí **nombrada** para no tratarla como
 > resuelta.
+>
+> **2026-12-30.** Lo cierra el [ADR 008](008-contradicciones.md): compara los dientes entre
+> todas las fuentes de un caso, con los casos borde. Sigue sin verse un pH colgado del
+> diente equivocado si los dos dientes están.
 
 ### 4.7 Validación *fail-loud*
 

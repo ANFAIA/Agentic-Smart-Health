@@ -92,6 +92,11 @@ porque «no tiene alergias» y «nadie se lo preguntó» no son lo mismo. Antes 
 comprueba qué falta para quien lo va a recibir, y lo que falta viaja escrito dentro. Es opcional: sin
 ella el caso sale igual. El porqué, en el [ADR 007](007-ficha-completa.md).
 
+**Contradicciones.** El informe, la ficha, la lista de piezas, el escaneo y el CBCT hablan de los
+mismos dientes y pueden no coincidir. Como todo va en el mismo fichero, se compara ahí, y lo puede
+repetir quien lo recibe. Se dice lo que afirma cada fuente, dónde lo pone y con qué capa, y decide una
+persona. No se guarda en el contenedor. El porqué, en el [ADR 008](008-contradicciones.md).
+
 **Vistas.** `views.json` guarda puntos de vista con nombre —oclusal, frontal, vestibular,
 y **una por pieza**— con sus planos de corte y sus capas. Abrir un caso deja la cámara
 donde el clínico la pondría, y navegar diente a diente es una lista, no un ejercicio de

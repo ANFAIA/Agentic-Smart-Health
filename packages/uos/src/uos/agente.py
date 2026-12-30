@@ -43,6 +43,7 @@ from uos.contenedor import (
     partes_y_rango,
     write_uos,
 )
+from uos.contradicciones import compare_sources, review_reasons
 from uos.derivados import (
     INVESTIGACIONAL,
     SEG_GAUSSIANAS,
@@ -245,7 +246,7 @@ class UOSExportAgent(BaseExportAgent):
     """
 
     name = "uos-export-agent"
-    version = "0.20.0"
+    version = "0.21.0"
 
     def __init__(self, store: Any, **kwargs: Any) -> None:
         super().__init__(**kwargs)
@@ -1262,8 +1263,10 @@ class UOSExportAgent(BaseExportAgent):
                 + "; ".join(informe.errors[:3])
             )
 
+        # Se comparan las fuentes en el contenedor escrito, como hará quien lo reciba.
         avisos = (list(motivos or []) + aviso_vistas + aviso_volumen
-                  + aviso_derivados + list(informe.warnings))
+                  + aviso_derivados + list(informe.warnings)
+                  + review_reasons(compare_sources(salida), motivos or []))
         if not informe.distributable:
             avisos.append(
                 "NO es UOS-Distributable, asi que no debe salir de la organizacion que lo "

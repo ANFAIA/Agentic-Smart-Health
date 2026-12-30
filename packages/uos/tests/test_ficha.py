@@ -630,10 +630,11 @@ def test_lo_que_ya_se_sabe_rellena_y_dice_de_donde_sale(
     assert puesto[("caries", "24")]["source_ref"] == _uri(caso["informes"][0])
     # Nadie ha leído la fecha del informe, así que no se inventa ninguna.
     assert "observed" not in puesto[("caries", "24")]
-    # Lo que propuso un modelo se queda en `derived/`, y donde no coinciden manda la persona.
+    # Lo que propuso un modelo se queda en `derived/`, y donde no coinciden viaja lo de la persona.
     assert ("caries", "25") not in puesto
     assert puesto[("tooth_status", "36")]["author"] == AuthorRole.DENTIST
-    assert any("`tooth_status` (tooth 36)" in m for m in salida.hitl_reasons)
+    [choca] = [m for m in salida.hitl_reasons if " 36 " in m]
+    assert "SÍ la ficha" in choca and "NO el informe" in choca
 
 
 def test_quitar_la_inferencia_conserva_la_ficha(tmp_path: Path, caso: dict[str, Any]) -> None:

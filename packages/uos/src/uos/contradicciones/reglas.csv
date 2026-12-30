@@ -1,0 +1,20 @@
+id,question,a,b,action,es
+presence-people,presence,report record list,report record list,block,Dos fuentes escritas no coinciden en si la pieza está.
+presence-seen,presence,model scan cbct,report record list,warn,Lo escrito y lo que ve un modelo no coinciden en si la pieza está.
+presence-models,presence,model scan cbct,model scan cbct,warn,Dos modelos no coinciden en si la pieza está.
+presence-lost,lost,report record list,report record list,warn,"Una fuente habla del diente y otra posterior dice que ya no está. Si se quitó entre medias, falta apuntarlo."
+presence-removed,removed,report model record list scan cbct,report model record list scan cbct,warn,"Consta que la pieza se quitó, y las fechas no dicen que lo demás sea de antes."
+needs-people,needs,report record,report record list,block,Hay algo apuntado que necesita la pieza y otra fuente la da por ausente.
+needs-model,needs,model,report record list model,warn,"Hay algo apuntado que necesita la pieza y otra fuente la da por ausente. Una de las dos cosas la leyó un modelo."
+implant-people,implant,report record list,report record list,block,"Para una fuente es un implante y para otra, un diente natural."
+implant-model,implant,model,record list,warn,"Para una fuente es un implante y un modelo leyó en el informe algo de un diente natural."
+roots-people,roots,report record,report record,warn,Dos fuentes escritas no cuentan las mismas raíces o conductos.
+roots-model,roots,model,report record model,warn,"Dos fuentes no cuentan las mismas raíces o conductos, y una de las cuentas la leyó un modelo."
+side-people,side,report record list,report record list,block,Una fuente dice de una pieza lo que otra dice de la del otro lado. Puede estar cambiado el lado.
+side-seen,side,model scan cbct,report record list model scan cbct,warn,Una fuente dice de una pieza lo que un modelo ve en la del otro lado. Puede estar cambiado el lado.
+area-order,area,record,scan,block,El encargo es para una zona de la boca que no está en el escaneo y que nadie adjunta.
+area-file,area,record,scan,block,La ficha dice que el escaneo es de una arcada y sus dientes son de la otra.
+area-concern,area,record,scan,warn,El caso trata de una zona de la boca de la que no hay ninguna imagen.
+date-future,dates,record,manifest,warn,La ficha da por pasado algo con fecha posterior a la del propio caso.
+date-image,dates,record,manifest,warn,La ficha fecha una imagen después de cuando el caso dice que se tomó.
+date-birth,dates,record,report manifest,block,Un informe o una visita son de antes de que naciera el paciente.

@@ -69,6 +69,7 @@ los informes, y qué imágenes viajan. Lo que propuso un modelo se queda en `der
 
 Esas entradas llevan `author: software` y no llevan fecha, porque nadie ha leído la del documento. Si
 no coinciden con lo que puso la persona, viaja lo de la persona y la diferencia sale por la compuerta.
+De si una pieza está se ocupa el [ADR 008](008-contradicciones.md), que sabe cuándo no chocan.
 
 ## 4. Lo que se descartó
 
