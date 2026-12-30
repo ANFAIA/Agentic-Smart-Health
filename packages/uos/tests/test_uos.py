@@ -535,6 +535,29 @@ def test_reexportar_encima_produce_la_version_2_y_no_un_borrado(tmp_path, malla)
     assert validate(segunda.path).version == 2
 
 
+def test_una_exportacion_que_no_valida_no_PISA_la_buena(tmp_path, malla, monkeypatch):
+    """Se escribía encima y se validaba después: una exportación fallida dejaba el contenedor
+    malo donde estaba el bueno, y la siguiente se encadenaba a él."""
+    from types import SimpleNamespace
+
+    from uos import UOSExportAgent
+
+    def exporta():
+        return UOSExportAgent(None).export(
+            _snapshot(), tmp_path / "caso", pseudonimo="P-1", malla=malla)
+
+    buena = exporta()
+    assert buena.ok, buena.detail
+    antes = buena.path.read_bytes()
+    monkeypatch.setattr("uos.validador.validate", lambda _r: SimpleNamespace(
+        valid=False, errors=["un error a proposito"], warnings=[]))
+
+    mala = exporta()
+    assert not mala.ok and "un error a proposito" in mala.detail
+    assert buena.path.read_bytes() == antes
+    assert [x.name for x in buena.path.parent.glob("*.uos*")] == [buena.path.name]
+
+
 def test_una_vista_que_apunta_a_una_visita_inexistente_invalida(tmp_path, malla):
     """Un deep-link a una visita que el manifiesto no declara abre en ninguna parte."""
     from uos.vistas import VIEWS
@@ -1040,31 +1063,34 @@ def test_la_direccion_tiene_que_ser_el_MISMO_hash_que_el_campo_del_contrato():
 
 
 # --- el descriptor describe el FICHERO, no lo que alguien cree ---------------- #
-def _ply_apariencia(ruta, *, unidades: str | None, n: int = 7) -> None:
+def _ply_apariencia(ruta, *, unidades: str | None, n: int = 7, palabra: str = "units") -> None:
     """Un PLY de apariencia mínimo, con o sin la línea de unidades."""
     import struct
 
     cab = ["ply", "format binary_little_endian 1.0",
            "comment perfil INRIA 3DGS grado 0 - APARIENCIA, no medida"]
     if unidades is not None:
-        cab.append(f"comment unidades {unidades}")
+        cab.append(f"comment {palabra} {unidades}")
     cab += [f"element vertex {n}", "property float x", "end_header"]
     ruta.write_bytes(("\n".join(cab) + "\n").encode("ascii") + struct.pack(f"<{n}f", *range(n)))
 
 
-def test_el_descriptor_lee_las_unidades_DEL_FICHERO(tmp_path):
+@pytest.mark.parametrize("palabra", ["units", "unidades"])
+def test_el_descriptor_lee_las_unidades_DEL_FICHERO(tmp_path, palabra):
     """⚠️ El fallo que esto guarda: el sidecar afirmaba `units: "mm"` con un literal y el
     PLY de apariencia estaba en el espacio normalizado de Blender —32 veces más pequeño—.
     Nada contrastaba una cosa con la otra, así que la contradicción no podía fallar: solo
     verse, y solo comparando la nube con la malla.
+
+    ⚠️ Y volvió: el escritor pasó a decir `units` y aquí se seguía buscando `unidades`.
     """
     from uos import UOSExportAgent
 
     p = tmp_path / "a.ply"
-    _ply_apariencia(p, unidades="normalizado", n=11)
+    _ply_apariencia(p, unidades="normalizado", n=11, palabra=palabra)
     assert UOSExportAgent(None)._cabecera_ply(p) == ("normalizado", 11, ["x"])
 
-    _ply_apariencia(p, unidades="mm", n=11)
+    _ply_apariencia(p, unidades="mm", n=11, palabra=palabra)
     assert UOSExportAgent(None)._cabecera_ply(p) == ("mm", 11, ["x"])
 
 
@@ -1922,3 +1948,54 @@ def test_apariencia_separada_no_contamina_la_escena_base(tmp_path, malla):
         assert z.read("scene/scene.glb") == base
         assert appearance.uri not in z.namelist()
         assert labels.uri not in z.namelist()
+
+
+def _apariencia(**mas) -> dict:
+    """Dos gaussianas de apariencia como las deja el optimizador."""
+    import numpy as np
+
+    return {
+        "means": np.array([[0, 0, 0], [1, 1, 1]], dtype=np.float32),
+        "quats": np.array([[1, 0, 0, 0]] * 2, dtype=np.float32),
+        "scales": np.full((2, 3), -1, dtype=np.float32),
+        "opacities": np.zeros(2, dtype=np.float32),
+        "colors": np.full((2, 3), 0.5, dtype=np.float32), **mas,
+    }
+
+
+def test_una_apariencia_que_no_esta_en_mm_NO_viaja(tmp_path, malla):
+    """Sin la escala del escáner el PLY sale en el espacio de Blender. Meterlo tal cual pinta
+    una mota en el origen, y convertirlo exige una escala que el fichero no trae."""
+    from uos import UOSExportAgent
+
+    class Almacen:
+        def load(self, _ref):
+            return _apariencia()
+
+    salida = UOSExportAgent(Almacen()).export(
+        _snapshot(apariencia_ref="sha256:test"), tmp_path / "caso", malla=malla,
+        pseudonimo="P-1",
+    )
+    assert salida.ok, salida.detail
+    assert not [a.id for a in read_manifest(salida.path).assets if "appearance" in a.id]
+    assert any("'normalizado'" in x and "NO viaja" in x for x in salida.hitl_reasons)
+
+
+def test_un_PLY_de_apariencia_se_describe_como_apariencia(tmp_path, malla):
+    """⚠️ Salía con el perfil del campo de densidad: la escala, que va en logaritmo, declarada
+    en milímetros, y el color sin nombrar. Las columnas se llaman igual y dicen otra cosa."""
+    import numpy as np
+    from gaussian_engine.apariencia import escribe_inria
+    from uos import UOSExportAgent
+
+    ply = tmp_path / "gs.ply"
+    escribe_inria(ply, _apariencia(scan_scale=np.array(1.0), scan_offset=np.zeros(3)))
+    salida = UOSExportAgent(None).export(
+        _snapshot(), tmp_path / "caso", malla=malla, pseudonimo="P-1", escena_gs=ply)
+    assert salida.ok, salida.detail
+    with zipfile.ZipFile(salida.path) as z:
+        d = json.loads(z.read("derived/appearance.gs.json"))
+    unidad = {c["name"]: c["unit"] for c in d["columns"]}
+    assert d["profile"] == "uos-gs-appearance/1.0" and d["measured"] is False
+    assert unidad["scale_0"] == "log(mm)" and unidad["opacity"] == "logit"
+    assert "f_dc_0" in unidad

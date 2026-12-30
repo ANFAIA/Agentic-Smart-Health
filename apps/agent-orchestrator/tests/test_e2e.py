@@ -389,12 +389,13 @@ def test_un_caso_SIN_REGISTRAR_escribe_su_uos_sin_nada_del_CBCT(
     from uos import read_manifest, validate
 
     resultado = pipeline.run(CaseInput(
-        acquisition_id="acq-sin-registrar",
+        acquisition_id="acq-sin-registrar", reports=[case_dir / "informe.txt"],
         mesh=case_dir / "scan_upper.obj", cbct=case_dir / "cbct",
     ))
     fuera = pipeline.exportar(
         resultado, tmp_path / "export", render=False,
         malla=case_dir / "scan_upper.obj", cbct=case_dir / "cbct",
+        informes=[case_dir / "informe.txt"],
         # El campo ajustado vive en el mismo marco que la semilla: tampoco cabe.
         campo_ajustado=resultado.snapshot.gaussian_field_ref,
         campo_ajustado_descriptor={"profile": "uos-twin-fitted/1.0"},
@@ -406,11 +407,38 @@ def test_un_caso_SIN_REGISTRAR_escribe_su_uos_sin_nada_del_CBCT(
     m = read_manifest(uos.path)
     assert {a.id for a in m.assets} >= {"asset.scene", "asset.ios"}
     assert all(a.frame == m.canonical_frame.id for a in m.assets), "nada del CBCT"
-    assert m.registrations == []
-    assert any(
-        "el CBCT NO viaja" in x and "la serie DICOM" in x and "el campo de densidad" in x
-        for x in fuera.hitl_reasons
-    ), fuera.hitl_reasons
+    assert m.registrations == [] and m.frames == [], "ni un marco que nadie usa"
+
+    # Y quien lo reciba tiene que saberlo por el fichero, no por la consola de quien lo hizo.
+    def lo_dice(textos: list[str]) -> bool:
+        return any("el CBCT NO viaja" in x and "la serie DICOM" in x
+                   and "el campo de densidad" in x for x in textos)
+
+    assert lo_dice(fuera.hitl_reasons), fuera.hitl_reasons
+    with zipfile.ZipFile(uos.path) as z:
+        assert lo_dice(json.loads(z.read("clinical/observations.json"))["review"]["reasons"])
+        cadena = json.loads(z.read("provenance/chain.json"))["links"]
+    assert "sin registrar" in cadena[-1]["note"], cadena
+
+
+def test_solo_gaussianas_y_SIN_REGISTRAR_no_escribe_un_uos_vacio(
+    pipeline, case_dir: Path, tmp_path: Path
+) -> None:
+    """La malla se queda fuera porque se pidió y el campo porque no se sabe dónde va. Lo que
+    quedaba era un contenedor válido, en verde y sin nada que ver."""
+    resultado = pipeline.run(CaseInput(
+        acquisition_id="acq-vacio", mesh=case_dir / "scan_upper.obj", cbct=case_dir / "cbct",
+    ))
+    fuera = pipeline.exportar(
+        resultado, tmp_path / "export", render=False, sin_malla=True,
+        malla=case_dir / "scan_upper.obj", cbct=case_dir / "cbct",
+    )
+
+    uos = fuera.export("uos-export-agent")
+    assert uos.status is ModalityStatus.MISSING, uos.detail
+    assert "ni malla ni gaussianas" in uos.detail
+    assert not list(tmp_path.rglob("*.uos*"))
+    assert any("el CBCT NO viaja" in x for x in fuera.hitl_reasons)
 
 
 def test_un_twin_parcial_llega_marcado_hasta_los_ficheros(
