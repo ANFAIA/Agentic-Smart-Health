@@ -20,7 +20,7 @@ from ingestion_agents.base import (
     IngestionAgent,
     IngestionOutput,
 )
-from ingestion_agents.cbct_agent import CBCTAgent, pseudonymize
+from ingestion_agents.cbct_agent import CBCTAgent, pseudonymize, sal_publica
 from ingestion_agents.image_agent import ImageAgent
 from ingestion_agents.mesh_agent import MeshAgent
 from ingestion_agents.report_agent import ReportAgent
@@ -36,4 +36,5 @@ __all__ = [
     "MeshAgent",
     "ReportAgent",
     "pseudonymize",
+    "sal_publica",
 ]

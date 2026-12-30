@@ -95,6 +95,12 @@ class IngestionOutput(BaseModel):
         "Es para enseñarlo y no se guarda: la frase puede llevar el nombre del paciente.",
     )
 
+    patient_pseudonym: str | None = Field(
+        default=None,
+        description="Seudónimo del paciente que declara el propio fichero, si declara uno. "
+        "Nunca su identificador. Hoy solo lo trae el CBCT, de `PatientID`.",
+    )
+
     # --- trazabilidad y métrica ------------------------------------------ #
     provenance: Provenance | None = Field(
         default=None, description="None solo si la modalidad no se aportó (missing)."

@@ -290,7 +290,8 @@ The `cbct-agent` derives the DICOM `patient_id` into a truncated HMAC-SHA256
 (`ASH_PSEUDONYM_SALT`). It is **stable** — the same patient yields the same pseudonym
 across acquisitions, which is what makes their time series possible — and not reversible
 without the salt. This is pseudonymisation, not anonymisation: **the salt is the thing to
-protect**. The default salt is a development one and its name says so.
+protect**. The default salt is a development one and its name says so. A `PatientID` that an
+anonymiser erased (`ANONYMOUS`, `0`) gives no pseudonym: it would make every such case one patient.
 
 Quarantine stores **path + traceback**, never the content: moving a DICOM into a
 quarantine directory would duplicate patient data outside the authorised storage.

@@ -38,7 +38,11 @@ for src in sorted(RAIZ.glob("packages/*/src")):
     sys.path.insert(0, str(src))
 sys.path.insert(0, str(RAIZ / "apps/agent-orchestrator/src"))
 
-from agent_orchestrator import CaseInput, IngestionPipeline  # noqa: E402
+from agent_orchestrator import (  # noqa: E402
+    CaseInput,
+    IngestionPipeline,
+    codigo_de_carpeta,
+)
 from core_schemas import ContratoEtapa, revisa_conservacion  # noqa: E402
 from fusion_agents import arcada_del_nombre  # noqa: E402
 from ingestion_agents import ArtifactStore  # noqa: E402
@@ -167,8 +171,11 @@ def pesos_de_etiquetas(fdi: Path) -> str | None:
     return sha if isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{64}", sha) else None
 
 
-def registro_ejecucion(argv: list[str], semilla: int) -> dict:
-    """Lo que identifica una ejecución: orden, semilla, código, entorno y versiones."""
+def registro_ejecucion(argv: list[str], semilla: int, paciente: str | None = None) -> dict:
+    """Lo que identifica una ejecución: orden, semilla, código, entorno y versiones.
+
+    La orden se guarda tal cual, salvo `paciente`: el identificador de una persona no se escribe.
+    """
     from datetime import UTC, datetime
 
     from fusion_agents.geometric import GeometricFusionAgent
@@ -178,7 +185,7 @@ def registro_ejecucion(argv: list[str], semilla: int) -> dict:
 
     return {
         "schema": "ash-run-record/1.0",
-        "argv": list(argv),
+        "argv": [a.replace(paciente, "<oculto>") if paciente else a for a in argv],
         "seed": semilla,
         "code": revision_de_codigo(),
         "environment": entorno_de_software(),
@@ -274,7 +281,7 @@ def descubre(raiz: Path) -> CaseInput:
     fotos = sorted(p for pat in FOTOS for p in raiz.glob(pat))
 
     return CaseInput(
-        acquisition_id=raiz.name,
+        acquisition_id=codigo_de_carpeta(raiz.name),
         cbct=cbct,
         mesh=mallas[0] if mallas else None,
         reports=informes,
@@ -495,6 +502,9 @@ def main() -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     ap.add_argument("--caso", type=Path, required=True)
+    ap.add_argument("--paciente", metavar="ID",
+                    help="Identificador del paciente en la clínica, si el CBCT no lo trae. No "
+                    "se escribe en ningún sitio: solo su seudónimo.")
     ap.add_argument("--cbct", type=Path,
                     help="Directorio de una serie CBCT seleccionada explícitamente.")
     ap.add_argument("--semilla", type=int, default=0,
@@ -634,10 +644,10 @@ def main() -> int:
         ap.error("La reutilización requiere el UOS anterior y su artefacto")
     if args.reusa_apariencia_uos and args.entrena_apariencia:
         ap.error("Reutilizar y entrenar apariencia son operaciones distintas")
-    registro = registro_ejecucion(sys.argv, args.semilla)
+    registro = registro_ejecucion(sys.argv, args.semilla, args.paciente)
     escribe_registro(registro, args.salida)
 
-    caso = descubre(args.caso)
+    caso = replace(descubre(args.caso), patient_id=args.paciente)
     if args.cbct is not None:
         if not args.cbct.is_dir():
             ap.error("--cbct debe ser un directorio de una sola serie DICOM")
@@ -658,7 +668,7 @@ def main() -> int:
             raise SystemExit(f"--lado-foto {par!r}: {que}")
         lado_fotos[elegidas[0]] = int(codigo)
     print("=" * 78)
-    print(f"CASO: {caso.acquisition_id}")
+    print(f"CASO: {args.caso.name}")
     print("=" * 78)
     print(f"  CBCT     {caso.cbct.name if caso.cbct else '— no encontrado'}"
           + (f"  ({len(list(caso.cbct.glob('*.dcm')))} cortes)" if caso.cbct else ""))
@@ -839,6 +849,10 @@ def main() -> int:
         print("\n✗ Sin campo gaussiano no hay TwinSnapshot. El recorrido para aquí.")
         for m in r.hitl_reasons:
             print(f"    · {m}")
+        return 1
+    if not r.patient_pseudonym:
+        print("\n✗ No se sabe de qué paciente es: el CBCT no trae su identificador, o lo trae "
+              "borrado. Repetir con `--paciente ID`.")
         return 1
     print(f"  → {r.snapshot.n_primitives:,} primitivas · "
           f"{len(r.snapshot.regional)} observación(es) regional(es) · "
@@ -1186,6 +1200,7 @@ def main() -> int:
     # cubre el 51 % del volumen de cada pieza y de forma desigual.
     fin = pipe.exportar(
         fus, args.salida / "export",
+        nombre=args.caso.name,
         etiquetas_ios=None if etq_ios is None else etq_ios.astype("int16"),
         sin_malla=args.solo_gaussianas,
         gs_apariencia=args.gs_apariencia,

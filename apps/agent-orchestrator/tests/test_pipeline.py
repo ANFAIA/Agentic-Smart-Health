@@ -10,7 +10,7 @@ import pytest
 from agent_orchestrator import LATENCY_BUDGET_S, CaseInput, IngestionPipeline, PipelineResult
 from analysis_agents import DEFAULT_CODES
 from core_schemas import Modality, ModalityStatus, PatientDigitalTwin, TwinSnapshot
-from ingestion_agents import ArtifactStore, synthetic
+from ingestion_agents import ArtifactStore, pseudonymize, synthetic
 from ingestion_agents.ontology import all_fdi_codes
 
 # Fixtures de módulo que se calculan una vez y comparten varios tests: en el CI sus
@@ -215,6 +215,50 @@ def test_el_paciente_se_seudonimiza(pipeline: IngestionPipeline, case_dir: Path)
     assert "PAC-REAL-001" not in result.patient_pseudonym
 
 
+def test_el_paciente_es_el_del_cbct_si_nadie_da_otro(
+    pipeline: IngestionPipeline, case_dir: Path, tmp_path: Path
+) -> None:
+    """⚠️ Había un identificador por defecto y nadie pasaba otro: todos los casos salían con el
+    mismo seudónimo, o sea dos pacientes distintos declarados el mismo."""
+    def de(patient_id: str, carpeta: str) -> str:
+        volumen, sp = synthetic.build_volume(spacing=2.5)
+        cbct = synthetic.write_dicom_series(tmp_path / carpeta, volumen, sp, patient_id=patient_id)
+        return pipeline.run(CaseInput("acq", cbct=cbct)).patient_pseudonym
+
+    antes, despues, otro = de("ANA", "antes"), de("ANA", "despues"), de("EVA", "otro")
+    assert antes == despues == pseudonymize("ANA")
+    assert otro == pseudonymize("EVA") != antes
+    # Y el que se da a mano gana.
+    dado = pipeline.run(CaseInput.from_case_dir(case_dir, patient_id="ANA"))
+    assert dado.patient_pseudonym == antes
+
+
+def test_sin_paciente_no_hay_uos_ni_serie(
+    pipeline: IngestionPipeline, case_dir: Path, tmp_path: Path
+) -> None:
+    volumen, sp = synthetic.build_volume(spacing=2.5)
+    caso = CaseInput.from_case_dir(case_dir)
+    caso.cbct = synthetic.write_dicom_series(tmp_path / "ct", volumen, sp, patient_id="ANONYMOUS")
+    with pytest.raises(ValueError, match="de qué paciente"):
+        pipeline.run_into_twin(caso)
+    fuera = pipeline.exportar(
+        pipeline.run(caso), tmp_path / "export", render=False, malla=caso.mesh)
+    uos = fuera.export("uos-export-agent")
+    assert not uos.ok
+    assert "seudonimo" in uos.detail
+    assert not list((tmp_path / "export").glob("*.uos"))
+
+
+def test_los_ficheros_se_llaman_como_se_pida_y_dentro_va_el_codigo(
+    pipeline: IngestionPipeline, case_dir: Path, tmp_path: Path
+) -> None:
+    resultado = pipeline.run(CaseInput.from_case_dir(case_dir))
+    fuera = pipeline.exportar(resultado, tmp_path, nombre="visita", render=False)
+    stl = fuera.export("export-agent").path
+    assert stl == tmp_path / "visita.stl"
+    assert resultado.snapshot.acquisition_id.encode() in stl.read_bytes()[:80]
+
+
 def test_el_twin_acumula_snapshots(pipeline: IngestionPipeline, case_dir: Path) -> None:
     """La serie temporal del paciente se construye añadiendo adquisiciones."""
     case = CaseInput.from_case_dir(case_dir, patient_id="PAC-001")
@@ -256,7 +300,6 @@ def test_no_se_mezclan_pacientes(pipeline: IngestionPipeline, case_dir: Path) ->
 # --- descubrimiento del caso ----------------------------------------------- #
 def test_from_case_dir_descubre_las_modalidades(case_dir: Path) -> None:
     case = CaseInput.from_case_dir(case_dir)
-    assert case.acquisition_id == "acq-001"
     assert case.mesh is not None and case.mesh.suffix == ".obj"
     assert case.cbct is not None and case.cbct.is_dir()
     assert case.reports
@@ -956,6 +999,7 @@ def test_el_orquestador_reenvia_TODO_lo_que_el_agente_de_UOS_acepta():
         "previo",        # por defecto es el propio destino
         "pseudonimo",    # sale del snapshot
         "registrador",   # lo sabe la fusión geométrica
+        "sal_publica",   # lo dice el entorno, no quien exporta
         # ⚠️ **Éste no es «lo calcula el orquestador»: es una decisión del FORMATO.**
         # Se reenviaba, con un `sin_originales: bool = False` propio en la firma de
         # `exportar`, y ese defecto duplicado le ganó al `= True` del agente: el
