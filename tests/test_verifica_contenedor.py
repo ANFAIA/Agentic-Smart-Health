@@ -291,11 +291,14 @@ def test_caza_la_AUSENTE_tambien_en_un_caso_de_solo_gaussianas(tmp_path):
 
 @pytest.mark.parametrize(("lista", "motivos"), [
     ({"states": {"28": "implant"}}, ()),
+    ({"states": {"28": "present"}, "source": "informe", "reviewed": True}, ()),
+    ({"states": {"28": "present"}, "source": "persona", "reviewed": False}, ()),
     ({"primary_teeth": {"68": 28}}, ()),
     ({"conflicts": [{"fdi": 28, "kind": "absent_but_found"}]}, ()),
     (None, ("FDI 28: el informe lo da por AUSENTE y la segmentación sí lo encontró "
             "(confianza 0.87)",)),
-], ids=["implante", "de_leche", "la_lista_lo_discute", "va_a_revision"])
+], ids=["implante", "una_persona_revisa_que_esta", "una_persona_dice_que_esta", "de_leche",
+        "la_lista_lo_discute", "va_a_revision"])
 def test_una_AUSENTE_que_el_contenedor_ya_explica_no_es_un_fallo(tmp_path, lista, motivos):
     """El informe y el modelo discrepan a veces con razón: un implante lleva corona y un diente
     de leche lleva el número del que le sucede. Lo que se exige es que el fichero lo diga."""
@@ -312,6 +315,107 @@ def test_un_motivo_que_habla_de_otra_cosa_no_la_explica(tmp_path, motivo):
     f = vc.verifica(_con_informe(tmp_path, _codificado("ausente"), (0, 28, 28),
                                  motivos=(motivo,)))
     assert any("AUSENTE la pieza FDI 28" in x for x in f), f
+
+
+def test_el_aviso_de_OTRA_pieza_del_cuadrante_no_la_explica(tmp_path):
+    """⚠️ El aviso de la lista acaba en «comprobar qué diente lleva cada número del 21 al 28», y
+    daba por explicadas la 21 y la 28. Con el texto que se escribe hoy, no con uno de aquí."""
+    from analysis_agents import denticion as D
+    from core_schemas import Denticion
+
+    lista = Denticion(origen="informe", piezas={"25": "ausente", "26": "presente"})
+    areas = {25: 80.0, 27: 90.0, 28: 85.0}
+    bloque = D.registro(lista, "upper", areas, D.compara(areas, lista, "upper"), aplicada=False)
+    motivos = tuple(D.motivos(bloque))
+    assert any("ausente 25" in x and "del 21 al 28" in x for x in motivos), motivos
+
+    f = vc.verifica(_con_informe(tmp_path, _codificado("ausente"), (25, 28, 28),
+                                 lista=bloque, motivos=motivos))
+    assert any("AUSENTE la pieza FDI 28" in x for x in f), f
+
+
+def _altera(origen: Path, destino: Path, **cambios: bytes) -> Path:
+    with zipfile.ZipFile(origen) as z:
+        dentro = {n: z.read(n) for n in z.namelist()}
+    with zipfile.ZipFile(destino, "w") as z:
+        for nombre, crudo in {**dentro, **cambios}.items():
+            z.writestr(nombre, crudo)
+    return destino
+
+
+_CLINICO = {"teeth": [{"fdi": "28", "findings": _codificado("ausente")}, None, "x"]}
+
+
+@pytest.mark.parametrize(("fichero", "crudo", "avisa"), [
+    ("derived/seg_teeth.meta.json", b'{"dentition": {"states"', True),
+    ("derived/seg_teeth.meta.json", b"[]", True),
+    ("derived/seg_teeth.meta.json", b'{"dentition": {"conflicts": [{}, 3], "states": []}}', False),
+    ("clinical/observations.json",
+     json.dumps({**_CLINICO, "review": ["no soy un objeto"]}).encode(), False),
+    ("clinical/observations.json",
+     json.dumps({**_CLINICO, "review": {"reasons": [None, 4]}}).encode(), False),
+])
+def test_un_fichero_raro_no_esconde_los_demas_fallos(tmp_path, fichero, crudo, avisa):
+    """Reventaba con cualquiera de estos y se perdía todo lo que ya había encontrado."""
+    caso = _con_informe(tmp_path, _codificado("ausente"), (0, 28))
+    f = vc.verifica(_altera(caso, tmp_path / "raro.uos", **{fichero: crudo}))
+    assert any("AUSENTE la pieza FDI 28" in x for x in f), f
+    assert any("no se ha podido comprobar" in x and fichero in x for x in f) is avisa, f
+
+
+def test_unas_etiquetas_partidas_y_una_capa_rara_tambien_se_dicen(tmp_path):
+    caso = _con_informe(tmp_path, _codificado("ausente"), (0, 28))
+    f = vc.verifica(_altera(caso, tmp_path / "raro.uos", **{"derived/seg_teeth.bin": b"\x1c\0\1"}))
+    assert any("3 bytes" in x for x in f), f
+
+    capa = _caso(tmp_path)
+    f = vc.verifica(_altera(capa, tmp_path / "raro.uos", **{"scene/field.gs.json": b'{"unit'}))
+    assert len(f) == 1 and "scene/field.gs.json no se puede leer" in f[0], f
+
+
+def _con_sidecar(caso: Path, destino: Path, **cambios: object) -> Path:
+    with zipfile.ZipFile(caso) as z:
+        d = {**json.loads(z.read("scene/field.gs.json")), **cambios}
+    return _altera(caso, destino, **{"scene/field.gs.json": json.dumps(d).encode()})
+
+
+def test_el_umbral_vale_tambien_fuera_del_bloque_de_submuestreo(tmp_path):
+    """El §5.3 se lee así: `occupancy` en el descriptor y `subsampling.method` en el suyo."""
+    caso = _con_sidecar(_caso(tmp_path), tmp_path / "otro.uos", subsampling={"method": "stride"},
+                        occupancy={"threshold": 300.0, "unit": "grey_value"})
+    assert vc.verifica(caso) == []
+
+
+def test_una_capa_que_no_sabemos_abrir_no_es_un_fallo_y_se_dice(tmp_path, monkeypatch, capsys):
+    """La norma recomienda comprimir la capa por dentro, en SPZ. No poder mirarla no es que
+    esté mal, y tampoco que esté bien."""
+    destino = tmp_path / "spz.uos"
+    m = {"uos_version": "0.4", "assets": [
+        {"id": "asset.field", "uri": "scene/field.spz", "sidecar_uri": "scene/field.gs.json",
+         "kind": "mesh_gs_scene", "sha256": "0" * 64, "bytes": 4}]}
+    with zipfile.ZipFile(destino, "w") as z:
+        z.writestr("manifest.json", json.dumps(m))
+        z.writestr("scene/field.spz", b"\x1f\x8b\x08\x00")
+        z.writestr("scene/field.gs.json", json.dumps(
+            {"profile": "uos-twin-fitted/1.0", "units": "mm", "n_primitives": 9}))
+    assert vc.verifica(destino) == []
+    monkeypatch.setattr("sys.argv", ["verifica_contenedor.py", str(destino)])
+    assert vc.main() == 0
+    assert "sin comprobar" in (dicho := capsys.readouterr().out) and "asset.field" in dicho
+
+
+def test_una_malla_con_su_propio_sidecar_no_es_una_capa_de_gaussianas(tmp_path):
+    destino = tmp_path / "malla.uos"
+    cab = json.dumps({"meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
+                      "accessors": [{"count": 3}]}).encode()
+    m = {"uos_version": "0.4", "assets": [
+        {"id": "asset.scene", "uri": "scene/scene.glb", "sidecar_uri": "scene/scene.meta.json",
+         "kind": "mesh_gs_scene", "media_type": "model/gltf-binary", "sha256": "0" * 64}]}
+    with zipfile.ZipFile(destino, "w") as z:
+        z.writestr("manifest.json", json.dumps(m))
+        z.writestr("scene/scene.glb", b"glTF" + struct.pack("<IIII", 2, 0, len(cab), 0) + cab)
+        z.writestr("scene/scene.meta.json", json.dumps({"decimated": False}))
+    assert vc.verifica(destino) == []
 
 
 # --- sobre un contenedor escrito hoy, y no fabricado aquí --------------------- #

@@ -40,7 +40,9 @@ import re
 import struct
 import sys
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -141,6 +143,34 @@ def _rutas(m: dict, dentro: set[str]) -> list[str]:
     return fallos
 
 
+def _objeto(z: zipfile.ZipFile, uri: str) -> dict:
+    """Un JSON del contenedor. Si no es un objeto, el error dice de quién es."""
+    try:
+        d = json.loads(z.read(uri))
+    except (ValueError, zipfile.BadZipFile) as e:
+        raise ValueError(f"{uri} no se puede leer: {e}") from e
+    if not isinstance(d, dict):
+        raise ValueError(f"{uri} no es un objeto JSON")
+    return d
+
+
+def _dic(x: object) -> dict:
+    return x if isinstance(x, dict) else {}
+
+
+def _lis(x: object) -> list:
+    return x if isinstance(x, list) else []
+
+
+def _intenta(que: str, comprueba: Callable[..., list[str]], *args: Any) -> list[str]:
+    """Un fichero roto es un fallo más, y no puede esconder los otros."""
+    try:
+        return comprueba(*args)
+    except (ValueError, KeyError, TypeError, AttributeError, IndexError, struct.error,
+            zipfile.BadZipFile) as e:
+        return [f"{que}: no se ha podido comprobar ({type(e).__name__}: {e})"]
+
+
 def _capa(id_: str, d: dict, perfil: str | None, crudo: bytes) -> list[str]:
     """Una capa de gaussianas, sea un PLY o la primitiva de un glTF, contra su descriptor."""
     fallos: list[str] = []
@@ -177,9 +207,10 @@ def _capa(id_: str, d: dict, perfil: str | None, crudo: bytes) -> list[str]:
     # formato). Subir el umbral borra dentina antes que esmalte, asi que callarlo afirma que
     # el campo es la medida cuando es la medida por encima de un corte. En el compuesto, el
     # bloque habla solo de las del CBCT, y por eso alli no tienen que ser todas.
-    sub = d.get("subsampling") or {}
+    # El umbral puede ir dentro del bloque, como lo escribimos, o al lado, como se lee en la norma.
+    sub = _dic(d.get("subsampling"))
     if perfil == "uos-twin/1.0" and d.get("measured") and not (
-            sub.get("method") and sub.get("occupancy")):
+            sub.get("method") and (sub.get("occupancy") or d.get("occupancy"))):
         fallos.append(f"{id_}: es una capa medida y el sidecar no dice con que paso ni con "
                       "que umbral se eligieron sus gaussianas")
     quedan = sub.get("to")
@@ -214,26 +245,57 @@ def _capa(id_: str, d: dict, perfil: str | None, crudo: bytes) -> list[str]:
     return fallos
 
 
+def _sin_mirar(uri: str, crudo: bytes) -> bool:
+    """Una capa en un formato que aqui no se abre, como SPZ: ni bien ni mal, sin comprobar."""
+    return not crudo.startswith((b"ply", b"glTF")) and not uri.endswith((".ply", ".glb"))
+
+
+def _describe_gaussianas(sidecar: str, d: dict, crudo: bytes) -> bool:
+    """Si el sidecar habla de gaussianas. Una malla tambien puede llevar el suyo."""
+    return (sidecar.endswith(".gs.json") or "profile" in d or "n_primitives" in d
+            or (crudo[:4] == b"glTF" and _gaussianas_glb(crudo)[0] >= 0))
+
+
+def _una_capa(z: zipfile.ZipFile, a: dict, dentro: set[str], version: str) -> list[str]:
+    sc = a["sidecar_uri"]
+    d, crudo = _objeto(z, sc), z.read(a["uri"]) if a["uri"] in dentro else b""
+    if not _describe_gaussianas(sc, d, crudo):
+        return []
+    fallos: list[str] = []
+    perfil = canonico(d.get("profile"), version)
+    if perfil not in PERFILES:
+        fallos.append(f"{a['id']}: perfil desconocido {d.get('profile')!r}")
+    if (u := d.get("units")) not in (None, "mm"):
+        fallos.append(f"{a['id']}: el sidecar dice que las posiciones estan en {u!r} y el "
+                      "formato las coloca en mm: un visor la pinta a otro tamaño")
+    if crudo and not _sin_mirar(a["uri"], crudo):
+        fallos += _capa(a["id"], d, perfil, crudo)
+    return fallos
+
+
+def _con_descriptor(m: dict, dentro: set[str]) -> list[dict]:
+    """Los assets que pueden ser una capa de gaussianas y llevan quien los describa.
+
+    La apariencia viaja como glTF y su descriptor se llama `.meta.json`: buscando solo `.gs.json`
+    se quedaba sin mirar, y es la capa por la que existe este fichero.
+    """
+    return [a for a in m["assets"] if (sc := a.get("sidecar_uri")) in dentro
+            and (sc.endswith(".gs.json") or a.get("kind") == "mesh_gs_scene")]
+
+
 def _capas(z: zipfile.ZipFile, m: dict, dentro: set[str]) -> list[str]:
     """Cada capa de gaussianas contra su descriptor, que es lo que nadie mas compara."""
-    fallos: list[str] = []
-    for a in m["assets"]:
-        sc = a.get("sidecar_uri")
-        # La apariencia viaja como glTF y su descriptor se llama `.meta.json`: buscando solo
-        # `.gs.json` se quedaba sin mirar, y es la capa por la que existe este fichero.
-        if not sc or sc not in dentro or not (
-                sc.endswith(".gs.json") or a.get("kind") == "mesh_gs_scene"):
-            continue
-        d = json.loads(z.read(sc))
-        perfil = canonico(d.get("profile"), str(m.get("uos_version", "")))
-        if perfil not in PERFILES:
-            fallos.append(f"{a['id']}: perfil desconocido {d.get('profile')!r}")
-        if (u := d.get("units")) not in (None, "mm"):
-            fallos.append(f"{a['id']}: el sidecar dice que las posiciones estan en {u!r} y el "
-                          "formato las coloca en mm: un visor la pinta a otro tamaño")
-        if a["uri"] in dentro:
-            fallos += _capa(a["id"], d, perfil, z.read(a["uri"]))
-    return fallos
+    version = str(m.get("uos_version", ""))
+    return [f for a in _con_descriptor(m, dentro)
+            for f in _intenta(a["id"], _una_capa, z, a, dentro, version)]
+
+
+def sin_comprobar(ruta: Path) -> list[str]:
+    """Las capas en un formato que aqui no se abre. No es un fallo, y tampoco un visto bueno."""
+    with zipfile.ZipFile(ruta) as z:
+        dentro = set(z.namelist())
+        return [a["id"] for a in _con_descriptor(json.loads(z.read("manifest.json")), dentro)
+                if a["uri"] in dentro and _sin_mirar(a["uri"], z.open(a["uri"]).read(4))]
 
 
 def _terminos(hallazgos: object) -> set[str]:
@@ -245,9 +307,7 @@ def _terminos(hallazgos: object) -> set[str]:
     """
     if isinstance(hallazgos, dict):
         hallazgos = hallazgos.get("value")
-    if not isinstance(hallazgos, list):
-        return set()
-    return {str(h.get("display") if isinstance(h, dict) else h) for h in hallazgos}
+    return {str(h.get("display") if isinstance(h, dict) else h) for h in _lis(hallazgos)}
 
 
 #: Un codigo FDI suelto en un texto. Ni el 28 de `0.28` ni el de `1.280`.
@@ -256,17 +316,24 @@ _FDI = re.compile(r"(?<![\d.,])([1-8][1-8])(?![\d]|[.,]\d)")
 
 def _ya_avisadas(clinico: dict, listas: list[dict]) -> set[int]:
     """Las piezas cuyo desacuerdo el contenedor ya explica o ya manda revisar."""
-    fuera: set[int] = set()
+    fuera: list[object] = []
     for lista in listas:
         # Un implante no es la pieza y lleva corona; un diente de leche lleva en las etiquetas
-        # el codigo del que le sucede. Las dos cosas son «ausente» y «hay un diente ahi».
-        fuera |= {int(p) for p, e in (lista.get("states") or {}).items() if e == "implant"}
-        fuera |= {int(c) for c in (lista.get("primary_teeth") or {}).values()}
-        fuera |= {int(c["fdi"]) for c in lista.get("conflicts") or []}
-    for motivo in (clinico.get("review") or {}).get("reasons") or []:
-        if "ausente" in motivo.lower():
-            fuera |= {int(c) for c in _FDI.findall(motivo)}
-    return fuera
+        # el codigo del que le sucede. Las dos cosas son «ausente» y «hay un diente ahi». Y si una
+        # persona dice que la pieza esta, el informe se queda sin razon.
+        de_persona = (lista.get("reviewed") is True
+                      or lista.get("source") in ("persona", "odontograma"))
+        fuera += [p for p, e in _dic(lista.get("states")).items()
+                  if e == "implant" or (e == "present" and de_persona)]
+        fuera += _dic(lista.get("primary_teeth")).values()
+        fuera += [_dic(c).get("fdi") for c in _lis(lista.get("conflicts"))]
+    for motivo in _lis(_dic(clinico.get("review")).get("reasons")):
+        # Solo la frase que habla de una ausencia: la siguiente puede acabar en «comprobar qué
+        # diente lleva cada número del 21 al 28», y no explica ni la 21 ni la 28.
+        for frase in re.split(r"[;.]\s", motivo) if isinstance(motivo, str) else ():
+            if "ausente" in frase.lower():
+                fuera += _FDI.findall(frase)
+    return {int(str(c)) for c in fuera if str(c).isdigit()}
 
 
 def _ausentes(z: zipfile.ZipFile, m: dict, dentro: set[str]) -> list[str]:
@@ -291,22 +358,32 @@ def _ausentes(z: zipfile.ZipFile, m: dict, dentro: set[str]) -> list[str]:
             and a["uri"].startswith("derived/seg_") and a["uri"].endswith(".bin")]
     if obs is None or not segs:
         return []
-    clinico = json.loads(z.read(obs))
+    clinico = _objeto(z, obs)
     ausentes = {
-        int(t["fdi"]) for t in clinico.get("teeth", [])
+        int(t["fdi"]) for t in map(_dic, _lis(clinico.get("teeth")))
         if "ausente" in _terminos(t.get("findings")) and str(t.get("fdi", "")).isdigit()
     }
-    listas = [json.loads(z.read(a["sidecar_uri"])).get("dentition") or {}
-              for a in segs if a.get("sidecar_uri") in dentro]
-    ausentes -= _ya_avisadas(clinico, listas)
+    listas: list[dict] = []
     puesto: dict[int, list[str]] = {}
-    for a in segs:
-        codigos = np.frombuffer(z.read(a["uri"]), dtype="<i2")
+
+    def lee(a: dict) -> list[str]:
+        crudo = z.read(a["uri"])
+        if len(crudo) % 2:
+            raise ValueError(f"{a['uri']} trae {len(crudo)} bytes, y son codigos de dos en dos")
+        codigos = np.frombuffer(crudo, dtype="<i2")
         de = "vertice(s)" if a["uri"].startswith("derived/seg_teeth") else "gaussiana(s)"
         for c in sorted(ausentes & {int(c) for c in np.unique(codigos)}):
             puesto.setdefault(c, []).append(
                 f"{int((codigos == c).sum()):,} {de} en {a['uri']}")
-    return [
+        # Lo ultimo: con el sidecar roto, los codigos ya estan leidos.
+        if a.get("sidecar_uri") in dentro:
+            listas.append(_dic(_objeto(z, a["sidecar_uri"]).get("dentition")))
+        return []
+
+    fallos = [f for a in segs for f in _intenta(a["id"], lee, a)]
+    for c in _ya_avisadas(clinico, listas):
+        puesto.pop(c, None)
+    return fallos + [
         f"el informe da por AUSENTE la pieza FDI {c} y la segmentacion la pone "
         f"({'; '.join(donde)}), sin que nada lo avise. Puede ser un implante, un diente de "
         "leche o la numeracion corrida: lo tiene que mirar una persona"
@@ -344,7 +421,8 @@ def verifica(ruta: Path) -> list[str]:
         dentro = set(z.namelist())
         m = json.loads(z.read("manifest.json"))
         return [*_rutas(m, dentro), *_capas(z, m, dentro),
-                *_ausentes(z, m, dentro), *_escena(z, m, dentro)]
+                *_intenta("piezas ausentes", _ausentes, z, m, dentro),
+                *_intenta("etiquetas del escaner", _escena, z, m, dentro)]
 
 
 def main() -> int:
@@ -354,6 +432,8 @@ def main() -> int:
     args = ap.parse_args()
 
     fallos = verifica(args.caso)
+    if saltadas := sin_comprobar(args.caso):
+        print(f"· sin comprobar, van en un formato que este script no abre: {', '.join(saltadas)}")
     if not fallos:
         print(f"✓ {args.caso.name}: no se contradice a si mismo")
         return 0
