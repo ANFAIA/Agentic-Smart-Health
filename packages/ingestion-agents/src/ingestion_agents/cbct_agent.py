@@ -70,6 +70,14 @@ HU_SATURATION = 2000.0
 ACCEPTED_MODALITIES = frozenset({"CT", "CBCT"})
 
 _PSEUDONYM_SALT_ENV = "ASH_PSEUDONYM_SALT"
+_SAL_DE_DESARROLLO = "dev-salt-no-usar-en-produccion"
+
+# Lo que los anonimizadores escriben en `PatientID` para borrarlo. No nombra a nadie: con
+# uno de éstos, dos pacientes distintos saldrían con el mismo seudónimo.
+_SIN_PACIENTE = frozenset(
+    {"", "0", "anon", "anonymous", "anonymized", "anonymised", "anonimo", "anónimo",
+     "none", "null", "unknown", "patient", "patientid"}
+)
 
 # Lo que una exportación clínica deja junto a los cortes y no pretende ser uno:
 # informes, miniaturas, visores. Todo lo demás se trata como candidato a corte.
@@ -87,11 +95,21 @@ def pseudonymize(patient_id: str, *, salt: str | None = None) -> str:
     temporal del `PatientDigitalTwin`) y no reversible sin la sal (RGPD: es
     seudonimización, no anonimización — la sal es el dato a proteger).
 
-    La sal se lee de ``ASH_PSEUDONYM_SALT``. Si no está definida se usa una de
-    desarrollo: sirve para datos sintéticos, **nunca** para datos de paciente.
+    La sal se lee de ``ASH_PSEUDONYM_SALT``. Si no está definida, o está vacía, se usa
+    una de desarrollo: sirve para datos sintéticos, **nunca** para datos de paciente
+    (ver `sal_publica`).
     """
-    key = (salt or os.environ.get(_PSEUDONYM_SALT_ENV, "dev-salt-no-usar-en-produccion")).encode()
+    key = (salt or os.environ.get(_PSEUDONYM_SALT_ENV) or _SAL_DE_DESARROLLO).encode()
     return hmac.new(key, patient_id.encode("utf-8"), hashlib.sha256).hexdigest()[:16]
+
+
+def sal_publica() -> bool:
+    """Si los seudónimos se están calculando con la sal de desarrollo.
+
+    ⚠️ Esa sal está escrita en este fichero, que es público. Con ella un seudónimo se puede
+    comprobar: quien tenga una lista de pacientes los prueba uno a uno. Hay que decirlo.
+    """
+    return not os.environ.get(_PSEUDONYM_SALT_ENV)
 
 
 def _es_dicom(path: Path) -> bool:
@@ -388,7 +406,6 @@ class CBCTAgent(BaseIngestionAgent):
         # uno que ya venga acotado a la dentadura solo quitaria margen sin ganar nada.
         # Quien sabe que su serie es de cabeza entera lo pide.
         self.recorte_dental = recorte_dental
-        self.patient_pseudonym: str | None = None
 
     def _ingest(self, source: Path) -> IngestionOutput:
         if not source.is_dir():
@@ -398,7 +415,6 @@ class CBCTAgent(BaseIngestionAgent):
 
         serie = _read_series(source)
         volume, spacing = serie.volume, serie.spacing
-        self.patient_pseudonym = pseudonymize(serie.patient_id) if serie.patient_id else None
 
         occupied = np.argwhere(volume >= self.hu_threshold)  # (M, 3) índices (z, y, x)
         if occupied.size == 0:
@@ -527,6 +543,10 @@ class CBCTAgent(BaseIngestionAgent):
                 n_origen=np.asarray(int(n_origen), dtype=np.int64),
             ),
             n_primitives=int(centers.shape[0]),
+            patient_pseudonym=(
+                None if serie.patient_id.strip().lower() in _SIN_PACIENTE
+                else pseudonymize(serie.patient_id)
+            ),
             detail=(
                 None if recorte is None else
                 f"recorte dental: {recorte[1]:,} de {recorte[0]:,} vóxeles de tejido duro "

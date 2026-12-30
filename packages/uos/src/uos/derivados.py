@@ -28,6 +28,12 @@ from typing import Any
 
 import numpy as np
 
+from uos.manifiesto import Clearance, ClearanceStatus, Regulatory
+
+# Lo que dicen los reguladores de nuestra segmentación. El asset y su sidecar llevan el mismo.
+INVESTIGACIONAL = Regulatory(layer=3, clearances=[Clearance(
+    jurisdiction="EU", regime="MDR", status=ClearanceStatus.INVESTIGACION)])
+
 SEGMENTACION = "derived/seg_teeth.bin"
 SEGMENTACION_META = "derived/seg_teeth.meta.json"
 
@@ -109,8 +115,7 @@ def meta_segmentacion(
     modelo: str,
     version: str | None,
     pesos_sha256: str | None = None,
-    estado: str = "investigational",
-    jurisdicciones: list[str] | None = None,
+    regulatorio: Regulatory = INVESTIGACIONAL,
     calidad: dict[int, dict] | None = None,
     unidad: str = "vertice",
     posiciones_sha256: str | None = None,
@@ -132,11 +137,7 @@ def meta_segmentacion(
             "weights_sha256": pesos_sha256,
         },
         "source_assets": [asset_origen],
-        "regulatory": {
-            "layer": 3,
-            "status": estado,
-            "jurisdictions": jurisdicciones or [],
-        },
+        "regulatory": regulatorio.model_dump(mode="json"),
         "generated": datetime.now(UTC).isoformat(),
         # Qué indexa esto. Sin esto, un `int16` suelto es un montón de números.
         "encoding": {

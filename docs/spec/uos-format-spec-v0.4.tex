@@ -946,7 +946,7 @@ What \emph{one} jurisdiction says about one asset under one regime. A status wit
 \endhead
 \code{jurisdiction} & string & \MUST{} & Regulator the statement is made before, e.g. \code{EU} or \code{US}. A status without a jurisdiction means nothing.\\
 \code{regime} & string & \MUST{} & Regulatory framework under that jurisdiction, e.g. \code{MDR} or \code{FDA-510k}.\\
-\code{status} & string & \MUST{} & What this jurisdiction says about the asset under that regime.\\
+\code{status} & enum & \MUST{} & What this jurisdiction says about the asset under that regime.\\
 \code{reference} & string & --- & Dossier or clearance number when one exists. \code{null} is 'not recorded here', never 'there is none'.\\
 \bottomrule
 \end{longtable}

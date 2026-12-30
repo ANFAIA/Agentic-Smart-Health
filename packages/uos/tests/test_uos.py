@@ -305,6 +305,21 @@ def test_sin_seudonimo_NO_se_cae_al_identificador_del_caso(tmp_path, malla):
     assert "perez_garcia_juan" not in (salida.detail or "")
 
 
+def test_un_seudonimo_hecho_con_una_sal_publica_se_declara(tmp_path, malla):
+    """Decir «no invertible sin la sal» cuando la sal esta en un repositorio publico es falso."""
+    from uos import UOSExportAgent, read_manifest
+
+    con = {publica: UOSExportAgent(None).export(
+        _snapshot(), tmp_path / f"c{publica}", pseudonimo="P-1", malla=malla, sal_publica=publica)
+        for publica in (False, True)}
+    nota = {publica: read_manifest(s.path).deidentification.note for publica, s in con.items()}
+
+    assert "no invertible sin la sal" in nota[False] and "PUBLICA" not in nota[False]
+    assert "PUBLICA" in nota[True] and "no invertible" not in nota[True]
+    assert not any("sal de desarrollo" in m for m in con[False].hitl_reasons)
+    assert any("ASH_PSEUDONYM_SALT" in m for m in con[True].hitl_reasons)
+
+
 def test_sin_malla_no_hay_frame_canonico_y_se_declara(tmp_path):
     """En UOS el hub geometrico ES el escaner (§2.2). Sin el, todo lo demas queda sin
     ancla y no hay escena que empaquetar — se dice, no se empaqueta a medias."""
