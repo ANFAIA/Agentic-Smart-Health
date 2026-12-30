@@ -3,12 +3,13 @@
 > **Estado (2026-12-28): probado una vez. Cumple cinco de los siete criterios, así que se queda como
 > opción y no se recomienda.** En informes de verdad, traducidos al español, lee entre el 95 y el
 > 100 % de lo que dicen y acierta el 98 % de las veces. Falla en las frases escritas con trampa y en
-> las tablas largas (§7).
+> las tablas largas (§7). Después de la prueba se endureció lo que entra sin revisión; lo que se le
+> pregunta al modelo no cambió (§9).
 
 ## 1. El problema
 
 Las reglas del `report-agent` leen casi todo lo que viene en tabla y poco más de la mitad de lo que
-viene en prosa. Sobre el corpus sintético en español:
+viene en prosa. Sobre el corpus sintético en español, cuando se empezó:
 
 | Informes | Lo que dicen y se lee | Valores falsos |
 |---|---:|---:|
@@ -36,14 +37,22 @@ pulpar, hueso perdido, ortodoncia fija, o nada; y cada una puede llevar «posibl
 
 **Qué entra y qué no:**
 
-- **Los números los leen las reglas** (pH, raíces, conductos), también en prosa.
-- **Un hallazgo entra si lo lee el modelo.** Si además lo leen las reglas, sigue siendo una
-  transcripción (capa 1). Si no, es una inferencia (capa 3) y va a revisión humana.
+- **Los números los leen las reglas** (pH, raíces, conductos), y solo si el informe los da como un
+  dato suelto: «pH 5,2», «3 raíces». Dentro de una frase pueden decir otra cosa («lesión en dos
+  raíces»), así que no entran y se avisa. Raíces y conductos se buscan solo en los informes que
+  marcan cada pieza con «Diente NN».
+- **Un hallazgo es una transcripción (capa 1)** si el informe lo da suelto («Diente 16, caries») y lo
+  leen el modelo y las reglas. Lo que el modelo entiende de una frase es una inferencia (capa 3) y va
+  a revisión humana.
 - **Lo que solo leen las reglas no entra** y se avisa: en «sin caries» leen una caries.
 - **Lo que el informe solo sospecha no entra** y se avisa. El contrato no tiene dónde guardar la
-  duda, y quien leyera «caries» la tomaría por un hecho.
-- **La frase se enseña y no se guarda.** Quien revisa ve cada valor con su frase en la terminal. En
-  el caso quedan la pieza, el hallazgo y el motivo, porque la frase puede llevar un nombre.
+  duda, y quien leyera «caries» la tomaría por un hecho. Si el modelo contesta dos cosas que se
+  contradicen, tampoco.
+- **La frase se enseña y no se guarda.** Quien revisa ve en la terminal, con su frase, lo inferido y
+  lo descartado. En el caso quedan la pieza, el valor y el motivo, porque la frase puede llevar un
+  nombre.
+- **El informe no sale de la máquina.** Con un servidor en otra, o con un modelo que Ollama corre en
+  su nube, falla antes de mandar nada; y no pasa por el proxy del sistema.
 - Un informe con numeración americana («#14») no se lee y se dice: la 14 de FDI también existe, y el
   error no se vería.
 
@@ -151,8 +160,8 @@ en una tarjeta de 12 GB o casi. En cada casilla, precisión y cobertura:
 | `qwen3.5:9b` | 6,6 GB | 96,1 · 97,3 | 94,6 · 92,9 | 99,4 · 92,9 | 96,7 · 97,5 | sin acabar | 95,9 % |
 
 **Queda fijado `gemma4:12b`** (pesos `6114515d63c1`, instrucciones `e443816105fb`, Ollama 0.40.26,
-temperatura 0). Tarda medio segundo por informe. En el corpus sintético no mete ningún valor falso y
-lee el 97,2 %.
+temperatura 0). En `diseno` tarda medio segundo por informe; en `prueba`, alrededor de uno, y ocho en
+una tabla de 32 piezas. En el corpus sintético no mete ningún valor falso y lee el 97,2 %.
 
 ## 6. Qué tiene que salir en la prueba
 
@@ -226,3 +235,37 @@ ver los fallos haría falta otra prueba con textos nuevos.
 - **No responde siempre igual.** Al preguntar todo otra vez en el orden contrario cambiaron 6 de 1.706
   casillas: 1 en `escaneos`, 4 en `cbct`, 1 en `frases` y ninguna en `tablas`.
 - **Solo lee seis hallazgos.** Endodoncias, implantes, fracturas o lesiones del ápice no los busca.
+- **No prueba lo que entra sin revisión.** En los 296 informes y las 60 frases no hubo ni un número ni
+  una transcripción: todo lo leído era inferido. Eso solo lo prueban las tablas y el corpus sintético,
+  que están escritos aquí.
+
+## 9. Qué ha cambiado después de la prueba
+
+El 30 de diciembre, antes de juntar esto con el programa, otro agente revisó el código con frases
+inventadas para hacerlo fallar. Encontró esto, que está corregido:
+
+- **Un número dentro de una frase entraba sin revisión**, también con las reglas solas: «el diente 14
+  no tiene dos raíces» daba dos raíces.
+- **Que coincidieran el modelo y las reglas bastaba para transcribir**, y dentro de una frase se
+  equivocan en lo mismo: en «ausente en el informe anterior» los dos pueden ver un diente que falta.
+- **Una respuesta contradictoria del modelo entraba** como si fuera segura.
+- **El informe podía salir de la máquina** por el proxy del sistema o con un modelo en la nube.
+- **La frase, con el nombre del paciente, podía quedar guardada** con el caso.
+- **`denticion.py` apuntaba lo leído por el modelo** como dicho por una persona. Ahora lo propone.
+
+**La prueba del §7 sigue valiendo**, porque lo que se le pregunta al modelo es lo mismo: las
+instrucciones tienen la misma huella (`e443816105fb`), los 672 textos dan las mismas preguntas y, con
+las respuestas guardadas, salen las mismas cifras. L5 no tenía respuestas guardadas y se ha vuelto a
+leer con el modelo: ningún valor falso, y el 100 % de lo que viene en tabla.
+
+Las reglas solas, sobre el corpus sintético, leen ahora el 100 % de lo que viene en tabla y meten dos
+valores falsos, uno menos que antes.
+
+**Queda sin corregir**, porque cambiaría las preguntas y haría falta otra prueba con textos nuevos:
+
+- Se pregunta por números que no son piezas: fechas («12/11/24»), teléfonos, edades. Si el modelo
+  contesta algo, va a revisión.
+- «Del 13 al 23, excepto el 12» incluye la 12. Va a revisión.
+- «Cuadrante 1: 6 con caries» y «faltan los cordales» no se leen, y no se avisa.
+- Una línea con muchas piezas y cosas distintas junta más de diez casillas en una pregunta.
+- Un «#12» que no es una pieza («Informe #12») hace que no se lea nada. Se avisa.

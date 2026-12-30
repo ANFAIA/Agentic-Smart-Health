@@ -167,9 +167,9 @@ Details the diagram compresses and that are worth not losing:
   volume **silently**.
 - **CBCT subsampling** uses a uniform stride, not randomness: ingestion has to be
   reproducible for reliability to be measurable.
-- The `report-agent` processes **line by line** because a dental report lists one finding
-  per line; pairing a pH with the tooth on *its* line avoids hanging the value off the
-  wrong tooth.
+- The `report-agent` never looks for a tooth on **another line**, because a dental report
+  lists one finding per line. It pairs a pH with the tooth of its own sentence, and only
+  if that sentence names a single one: that avoids hanging the value off the wrong tooth.
 - The **CBCT Gaussian field is a seed**, not an RGS reconstruction: it is the
   initialisation an optimiser would refine afterwards.
 
@@ -304,7 +304,7 @@ why the `report-agent` is the only one that can use a language model — and onl
 | backend | who reads | does the report leave the machine? |
 |---|---|---|
 | `rules` (default) | patterns, line by line | no |
-| `local` | patterns for the numbers, a model on this machine for the findings | no: with a server anywhere else it fails before sending |
+| `local` | patterns for the numbers, a model on this machine for the findings | no: with a server anywhere else, or a model that Ollama runs in its cloud, it fails before sending |
 | `llm` | Claude | yes |
 
 `rules` is deterministic, runs in CI with no network and no key, and gives the floor to
@@ -314,11 +314,21 @@ With `local` (`--informes-en-prosa` in `caso_completo.py` and `denticion.py`) th
 finds which teeth each piece of the report names, and the model fills in one box per group
 of teeth from a closed list: missing, restored, caries, pulp calcification, bone loss,
 fixed appliance, or nothing. It cannot mention a tooth the report does not name, or skip
-one it does. What both readers find is a transcription. What only the model finds enters
-as inferred with confidence 0.6, below the gate, so a person sees it next to its sentence.
-What only the patterns find does not enter: in "no caries" they read caries. How it was
-chosen and measured:
+one it does. How it was chosen and measured:
 [`informes-en-prosa-local.md`](../../docs/research/informes-en-prosa-local.md).
+
+| What the report says | With `rules` | With `local` |
+|---|---|---|
+| A number for one tooth, stated on its own: "pH 5.2", "3 raíces" | enters, 0.9 | the same: the patterns read it |
+| A number inside a sentence that could mean something else: "lesión en dos raíces" | discarded | discarded |
+| A finding stated on its own: "Diente 16, caries" | enters, 0.9 | enters, 0.9, if the model reads it too |
+| A finding inside a sentence | enters, 0.9, if its word appears, even in "no caries" | enters as inferred, 0.6, if the model reads it |
+| A finding the patterns read and the model does not | — | discarded |
+
+Below 0.7 a value goes to a person, and so does everything discarded. They see each one
+next to its sentence, on the terminal. The sentence is never stored, because it can carry
+the patient's name. `denticion.py` goes one step further: it does not write what a model
+read to the tooth list, it prints it with the command that would record it.
 
 ### 8. No agent framework (yet), and on purpose
 
@@ -373,10 +383,10 @@ Measured over the corpus (22 reports · 19 pH values · 47 clinical · 5 indices
 
 | family | `rules` coverage | false values | `local` coverage | false values |
 |---|---|---|---|---|
-| tabular (8 reports) | **97.8%** | 0 | 97.8% | 0 |
+| tabular (8 reports) | **100%** | 0 | 100% | 0 |
 | prose (7 reports) | **60.9%** | 2 | **95.7%** | 0 |
-| abstention (7 reports) | 100% | 1 | 100% | 0 |
-| **total** | **85.9%** | **3** | **97.2%** | **0** |
+| abstention (7 reports) | 100% | 0 | 100% | 0 |
+| **total** | **87.3%** | **2** | **98.6%** | **0** |
 
 `local` was tuned with this corpus in sight, so its column is a regression check, not a
 proof. The proof is on reports nobody here wrote:
@@ -385,19 +395,19 @@ proof. The proof is on reports nobody here wrote:
 Two readings of the `rules` columns, and the second matters more than the first:
 
 1. The deterministic backend **meets the brief's >95% on the ground it was written for**
-   (tabular) and drops to 61% on prose. The global 85.9% figure is not a verdict on the
+   (tabular) and drops to 61% on prose. The global 87.3% figure is not a verdict on the
    extractor: it is the proportion of each format in the corpus. That is why it is
    reported per family.
-2. There are **3 false values** inside the contract, and they are a different failure
-   from the gap. The worst: `Tooth #14` (Universal notation, which is 26 in FDI) is
-   ingested as FDI 14 — a different tooth — with confidence 0.9 and no discard to give it
-   away. All three are pinned in
-   `test_corpus_informes.py::FALSOS_POSITIVOS_RULES`, a number that can only go down.
+2. There are **2 false values** inside the contract, and they are a different failure
+   from the gap. Both are findings: in "sin signos de caries ni de restauración" the
+   patterns read both, and in "antecedente de caries tratada" they read caries. They are
+   pinned in `test_corpus_informes.py::FALSOS_POSITIVOS_RULES`, a number that can only go
+   down.
 
 The corpus was not written to give the current extractor a pass, but to give the `llm`
 backend something to measure itself against. And it already served for that: measuring
 this table is what exposed that the LLM only produced pH — the field the regex already
-covers at 98% — while the prose fields came out of the regex even with `backend="llm"`.
+covers — while the prose fields came out of the regex even with `backend="llm"`.
 The three backends cover the same fields today, so they are comparable value by value.
 
 ## Tests

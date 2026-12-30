@@ -516,14 +516,21 @@ ZIP preparation preserves same-named instances in separate series directories. T
   quaternion) that an optimiser would refine.
 - `report-agent` — it validates every value against the **minimal clinical ontology**
   (`ingestion_agents/ontology.py`) before writing it into the contract.
+- ⚠️ `report-agent` — **a number enters only if the report states it on its own**: "pH 5.2",
+  "3 raíces". Inside a sentence it can mean something else ("lesión en dos raíces", the pH of the
+  saliva), so it is discarded and a person sees the sentence. This is the default backend too.
 - ⚠️ `report-agent` — **with `backend="local"` a report in prose is read by a model on this
   machine, and the code keeps the parts a model gets wrong.** The code finds which teeth each
   sentence names, and the model fills one box per group of teeth from a closed list: it cannot
   mention a tooth the report does not name, nor skip one it does, and the sentence behind each value
-  comes from the code. A finding enters only if the model reads it. If the patterns read it too it is
-  a transcription; alone it is inferred, at 0.6, and goes to the gate. What only the patterns read,
-  and what the report merely suspects, is declared and does not enter. The sentence is shown and
-  never stored. [Measured once](docs/research/informes-en-prosa-local.md) on translated real
+  comes from the code. What the model understands from a sentence is inferred, at 0.6, and goes to the
+  gate. It is a transcription only if the patterns read it too and the report states it on its own
+  ("Diente 16, caries"). What only the patterns read, what the report merely suspects and answers
+  that contradict themselves are declared and do not enter. The sentence is shown and never stored.
+  A server on another machine and a model that Ollama runs in its cloud are refused before sending
+  anything, and the system proxy is not used. `scripts/denticion.py` does not write what a model read
+  to the tooth list: it proposes it.
+  [Measured once](docs/research/informes-en-prosa-local.md) on translated real
   reports: 95–100 % of what they say, right 98 % of the time. It **fails two of its seven criteria**
   (trick sentences, and long tables with a word it does not know), so `rules` stays the default and
   `--informes-en-prosa` an option.
@@ -532,6 +539,7 @@ ZIP preparation preserves same-named instances in separate series directories. T
 
 | Date | Version | Change |
 |---|---|---|
+| 2026-12-30 | report-agent 0.3.0 | **What enters without review is stricter, also with the default rules.** An independent review got false values in at 0.9 with sentences such as "Diente 14 no tiene dos raíces". A number now enters only if the report states it on its own. With `local`, a finding is a transcription under the same rule; that both readers agree is no longer enough. Contradictory answers are refused. The system proxy and Ollama's cloud models can no longer take the report off the machine, and the sentence, which can carry a name, is no longer stored with the case. The rules refuse a report that says it uses American numbering. The questions to the model are the same (instructions `e443816105fb`), so the measured figures stand. On the synthetic corpus the rules read 87.3 % (85.9 before) with 2 false values (3 before). No contract change. |
 | 2026-12-28 | report-agent 0.3.0 | `backend="local"`: a model on this machine reads prose (`ingestion_agents.lector_local`, `gemma4:12b` through Ollama on loopback). The code picks the teeth and the sentence, the model answers from a closed list. Chosen on design sets, criteria fixed in `304cc7c` and run once from it on 296 real reports in Italian translated to Spanish, 60 trick sentences and 20 generated tables. Five of seven criteria pass; trick sentences (88.1 % right, 87.4 % read against 90) and tables (93.1 % read against 97, one word) do not, so it stays an option. The rules also read numbers written in words. No contract change. |
 | 2026-11-10 | cbct-agent 0.2.0 | `cuenta_huecos`, `tramo_regular` and `recorta_serie`: a series with gaps can be cropped to its longest contiguous run without interpolating. The complete-case runner uses it so one missing slice in the skull vault no longer blocks `--modelo`. Ingestion itself is unchanged. |
 | 2026-10-07 | cbct-agent 0.2.0 | Reject mixed DICOM studies, series and reference frames before pixel decoding. |
