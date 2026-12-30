@@ -13,7 +13,10 @@ que mirar una persona. `caso_completo.py --mordida` las añade al caso. Cómo se
 coincide con un clínico: `docs/research/mordida.md`.
 
 ⚠️ Los dos escaneos tienen que venir **en mordida**, como los deja el escáner cuando registra el
-cierre. Si no se tocan, no se mide.
+cierre. Si no se tocan, o se atraviesan, no se mide.
+
+⚠️ **No distingue los dientes de leche.** Si el paciente aún tiene incisivos de leche, no lo uses:
+saldría un número igual, y sin aviso.
 """
 
 from __future__ import annotations
@@ -32,7 +35,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 for _src in sorted(RAIZ.glob("packages/*/src")):
     sys.path.insert(0, str(_src))
 
-from analysis_agents.mordida import Arcada, NoMedible, como_medidas, mide  # noqa: E402
+from analysis_agents.mordida import Arcada, NoMedible, avisos, como_medidas, mide  # noqa: E402
 from ingestion_agents.mesh_agent import read_mesh  # noqa: E402
 
 
@@ -73,10 +76,11 @@ def main() -> int:
     except NoMedible as e:
         motivos.append(f"mordida sin medir: {e}")
     else:
+        fiable = confianza([rs, ri])
         medidas = como_medidas(
-            m, escaneos=huellas,
-            modelo=f"{rs['checkpoint']['file']} sha256:{rs['checkpoint']['sha256']}",
-            confianza=confianza([rs, ri]))
+            m, escaneos=huellas, confianza=fiable,
+            modelo=f"{rs['checkpoint']['file']} sha256:{rs['checkpoint']['sha256']}")
+        motivos = avisos(m, fiable)
     salida = args.salida or args.numeracion / "mordida.json"
     salida.write_text(json.dumps(
         {"schema": "ash-mordida/1.0", "escaneos": huellas,

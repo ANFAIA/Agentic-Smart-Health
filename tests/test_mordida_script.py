@@ -43,15 +43,18 @@ def _escribe_stl(ruta: Path, V: np.ndarray, F: np.ndarray) -> Path:
     return ruta
 
 
-def _corre(monkeypatch: pytest.MonkeyPatch, carpeta: Path, boca: tuple) -> dict:
-    """Escribe la boca como la dejan el escáner y `segmentar_fdi.py`, y ejecuta el script."""
+def _corre(monkeypatch: pytest.MonkeyPatch, carpeta: Path, boca: tuple, peor: float = 0.8) -> dict:
+    """Escribe la boca como la dejan el escáner y `segmentar_fdi.py`, y ejecuta el script.
+
+    `peor` es la confianza del 31, la más baja de los cuatro incisivos centrales.
+    """
     for a, arcada in zip(boca, ("upper", "lower"), strict=True):
         malla = read_mesh(_escribe_stl(carpeta / f"{arcada}.stl", a.V, a.F))
         np.savez(carpeta / f"segmentacion_{arcada}.npz", V=malla["positions"], F=malla["faces"],
                  limpias=a.etiquetas[cKDTree(a.V).query(malla["positions"])[1]])
         (carpeta / f"fdi_{arcada}.json").write_text(json.dumps({
             "arcada": arcada, "checkpoint": {"file": "c3.pt", "sha256": "abc"},
-            "instancias": [{"fdi": c, "n": 500, "confianza": math.log(0.8 if c == 31 else 0.9)}
+            "instancias": [{"fdi": c, "n": 500, "confianza": math.log(peor if c == 31 else 0.9)}
                            for c in (11, 21, 31, 41, 16, 36)]}))
     monkeypatch.setattr(sys, "argv", [
         "mordida.py", "--superior", str(carpeta / "upper.stl"),
@@ -72,6 +75,13 @@ def test_lo_que_escribe_entra_en_el_caso_con_cualquiera_de_sus_dos_arcadas(
         # La peor de los cuatro incisivos centrales, que es el 31.
         assert medidas[0].provenance.confidence == pytest.approx(0.8)
         assert medidas[0].provenance.model == "c3.pt sha256:abc"
+
+
+def test_si_la_numeracion_es_dudosa_mide_y_pide_que_lo_mire_una_persona(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    datos = _corre(monkeypatch, tmp_path, _boca(), peor=0.35)
+    assert len(datos["medidas"]) == 2
+    assert len(datos["motivos"]) == 1 and "confianza de 0.35" in datos["motivos"][0]
 
 
 def test_si_no_se_puede_medir_no_inventa_nada_y_dice_por_que(

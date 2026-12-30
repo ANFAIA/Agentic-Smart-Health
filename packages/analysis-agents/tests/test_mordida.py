@@ -8,7 +8,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 from analysis_agents import mordida
-from analysis_agents.mordida import Arcada, NoMedible, como_medidas, mide, nivel
+from analysis_agents.mordida import Arcada, NoMedible, avisos, como_medidas, mide, nivel
 from core_schemas import Derivation
 
 # Centro (x, y) y ancho de cada posición, de la línea media hacia atrás, en mm.
@@ -326,10 +326,12 @@ def test_en_el_contrato_van_como_inferidas_con_su_error_y_su_origen() -> None:
     assert resalte.unidad == solapamiento.unidad == "mm"
     assert "2.5 ± 0.4 mm" in resalte.texto and "11: 2.1 mm; 21: 2.9 mm" in resalte.texto
     assert "-1.0 ± 0.2 mm" in solapamiento.texto and "11: -0.8 mm" in solapamiento.texto
-    assert "normal:" in resalte.texto and "reducido:" in solapamiento.texto
+    assert "Sería normal." in resalte.texto and "Sería reducido." in solapamiento.texto
+    # «Reducido» a secas no dice que la relación está invertida.
+    assert "negativo" not in resalte.texto and "está abierta por delante" in solapamiento.texto
     for x, (minimo, maximo) in zip((resalte, solapamiento), mordida.NORMAL_MM.values(),
                                    strict=True):
-        assert f"de {minimo:g} a {maximo:g} mm" in x.texto
+        assert f"de {minimo:g} a {maximo:g} mm" in x.texto and "leche" in x.texto
     for x in (resalte, solapamiento):
         # En el contrato el rango lo pone el informe, y aquí no hay informe.
         assert x.normal_min is None and x.normal_max is None and x.fuera_de_rango is None
@@ -337,3 +339,20 @@ def test_en_el_contrato_van_como_inferidas_con_su_error_y_su_origen() -> None:
         assert x.provenance.derivation is Derivation.INFERRED and x.provenance.model == "c3"
         assert x.provenance.confidence == 0.9
         assert "aaa" in x.provenance.source_file and "bbb" in x.provenance.source_file
+
+
+def test_avisa_de_lo_que_tiene_que_mirar_una_persona() -> None:
+    bien = mordida.Mordida(2.5, 2.0, 0.3, 0.2, {11: (2.0, 2.0), 21: (3.0, 2.0)})
+    assert avisos(bien, 0.7) == []
+    [floja] = avisos(bien, 0.35)
+    assert "confianza de 0.35" in floja
+    [falta_uno] = avisos(replace(bien, por_incisivo={21: (3.0, 2.0)}), 0.9)
+    assert "solo se ha podido medir el 21" in falta_uno
+    # Uno muerde por detrás y el otro por delante: la media, −1, no describe a ninguno.
+    cruzado = replace(bien, resalte_mm=-1.0, por_incisivo={11: (-3.0, 2.0), 21: (1.0, 2.0)})
+    [desiguales] = avisos(cruzado, 0.9)
+    assert "no dan el mismo resalte (-3.0 y 1.0 mm)" in desiguales
+    resalte, solapamiento = como_medidas(cruzado, escaneos=("a", "b"), modelo="c3", confianza=0.9)
+    assert "mira cada uno, no la media" in resalte.texto
+    assert "los incisivos de abajo quedan por delante" in resalte.texto
+    assert "mira cada uno" not in solapamiento.texto

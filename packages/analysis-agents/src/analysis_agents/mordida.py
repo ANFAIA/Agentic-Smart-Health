@@ -35,8 +35,11 @@ import numpy as np
 from core_schemas import Derivation, Medida, Modality, Provenance
 from scipy.spatial import cKDTree
 
+from analysis_agents.base import DEFAULT_HITL_THRESHOLD
+
 NIVELES = ("reducido", "normal", "aumentado")
-# Entre qué milímetros escriben «normal» los dos clínicos de Bite2Text, redondeado a medio.
+# Lo que mide este programa donde dos clínicos escriben «normal», redondeado a medio milímetro. Sale
+# de los 80 casos de diseño: ningún clínico midió nada.
 NORMAL_MM = {"resalte": (1.0, 3.5), "solapamiento": (0.5, 3.0)}
 
 SUPERIORES = (11, 21)
@@ -62,6 +65,8 @@ HUECO_MAXIMO_MM = 1.5
 # se meten 0,6 mm como mucho; con la de abajo subida 3 mm a propósito, 1,7 como poco.
 ATRAVIESAN_MAXIMO_MM = 1.5
 CUADRO_MM = 0.25
+# Si el 11 y el 21 difieren en más que esto, la media no describe a ninguno. Pasa en 6 de las 78.
+DISTINTOS_MM = 1.5
 
 
 class NoMedible(ValueError):
@@ -275,6 +280,27 @@ def nivel(medida: str, mm: float) -> str:
     return NIVELES[int(mm >= minimo) + int(mm > maximo)]
 
 
+def _desiguales(m: Mordida) -> dict[str, str]:
+    """Las medidas en que el 11 y el 21 difieren demasiado, con lo que da cada uno."""
+    por_medida = zip(NORMAL_MM, zip(*(v for _, v in sorted(m.por_incisivo.items())), strict=True),
+                     strict=True)
+    return {medida: " y ".join(f"{x:.1f}" for x in v) for medida, v in por_medida
+            if max(v) - min(v) > DISTINTOS_MM}
+
+
+def avisos(m: Mordida, confianza: float) -> list[str]:
+    """Lo que tiene que mirar una persona antes de usar las dos medidas."""
+    fuera = []
+    if confianza < DEFAULT_HITL_THRESHOLD:
+        fuera.append(f"mordida: la numeración de los incisivos centrales tiene una confianza de "
+                     f"{confianza:.2f}. Comprueba que lo que se ha medido son ellos")
+    if len(m.por_incisivo) < len(SUPERIORES):
+        fuera.append(f"mordida: solo se ha podido medir el {min(m.por_incisivo)}. Sin el otro "
+                     "incisivo no se sabe el error")
+    return fuera + [f"mordida: el 11 y el 21 no dan el mismo {medida} ({mm} mm). Mira cada uno, no "
+                    "la media" for medida, mm in _desiguales(m).items()]
+
+
 def como_medidas(m: Mordida, *, escaneos: tuple[str, str], modelo: str,
                  confianza: float) -> list[Medida]:
     """Las dos medidas en el contrato. Van en `TwinSnapshot.medidas`: no son de un diente.
@@ -286,18 +312,28 @@ def como_medidas(m: Mordida, *, escaneos: tuple[str, str], modelo: str,
     aquí no hay informe. Los nuestros van en `texto`, con su origen.
     """
     fuera = []
-    for j, (nombre, ingles, valor, error) in enumerate((
-            ("resalte", "overjet", m.resalte_mm, m.error_resalte_mm),
-            ("solapamiento", "overbite", m.solapamiento_mm, m.error_solapamiento_mm))):
+    for j, (nombre, ingles, valor, error, si_negativo) in enumerate((
+            ("resalte", "overjet", m.resalte_mm, m.error_resalte_mm,
+             "los incisivos de abajo quedan por delante de los de arriba"),
+            ("solapamiento", "overbite", m.solapamiento_mm, m.error_solapamiento_mm,
+             "la mordida está abierta por delante, los incisivos no se tapan"))):
         cada_uno = "; ".join(f"{c}: {v[j]:.1f} mm" for c, v in sorted(m.por_incisivo.items()))
         cuanto = f"{valor:.1f} ± {error:.1f} mm ({cada_uno})" if error is not None else (
             f"{valor:.1f} mm, solo con un incisivo ({cada_uno}): sin el otro no se sabe el error")
+        frases = [cuanto]
+        if nombre in _desiguales(m):
+            frases.append("El 11 y el 21 no están igual: mira cada uno, no la media")
+        if valor < 0:
+            frases.append(f"Es negativo: {si_negativo}")
         minimo, maximo = NORMAL_MM[nombre]
+        frases += [f"Sería {nivel(nombre, valor)}",
+                   f"Normal es aquí de {minimo:g} a {maximo:g} mm: lo que mide este programa donde "
+                   "dos clínicos escribieron «normal», en 80 casos",
+                   "El error es precisión, no exactitud",
+                   "No vale con incisivos de leche: el programa no los distingue"]
         fuera.append(Medida(
             nombre=f"{nombre} ({ingles})", valor=round(valor, 2), unidad="mm",
-            texto=f"{cuanto}. Sería {nivel(nombre, valor)}: dos "
-                  f"clínicos de Bite2Text llaman normal a lo que mide de {minimo:g} a {maximo:g} "
-                  "mm. El error es precisión, no exactitud.",
+            texto=". ".join(frases) + ".",
             provenance=Provenance(
                 source_file=f"escaneos superior sha256:{escaneos[0]} e inferior "
                             f"sha256:{escaneos[1]}",
