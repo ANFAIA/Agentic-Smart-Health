@@ -77,6 +77,11 @@ def _mueve(a: Arcada, desplaza: np.ndarray | list[float], codigos: list[int] | N
     return replace(a, V=a.V + np.where(quien[:, None], desplaza, 0.0))
 
 
+def _borra(a: Arcada, quien: np.ndarray) -> Arcada:
+    """La arcada con esos vértices sin etiqueta: como si fueran encía."""
+    return replace(a, etiquetas=np.where(quien, 0, a.etiquetas))
+
+
 def _otro_escaner(boca: Boca, semilla: int) -> Boca:
     """Un giro y una traslación cualesquiera, los mismos para las dos arcadas."""
     rng = np.random.default_rng(semilla)
@@ -87,9 +92,9 @@ def _otro_escaner(boca: Boca, semilla: int) -> Boca:
 
 
 @pytest.mark.parametrize(("resalte", "solape"), [
-    (2.5, 2.0), (6.0, 5.0), (1.0, 0.5), (4.0, -1.5), (-2.0, 1.5), (3.0, ALTO + 1.5)],
-    ids=["normal", "aumentados", "justo", "mordida abierta", "cruzada anterior",
-         "el de arriba tapa entero al de abajo"])
+    (2.5, 2.0), (6.0, 5.0), (1.0, 0.5), (0.5, 3.0), (4.0, -1.5), (-2.0, 1.5), (3.0, ALTO + 1.5)],
+    ids=["normal", "aumentados", "justo", "profunda y sin resalte", "mordida abierta",
+         "cruzada anterior", "el de arriba tapa entero al de abajo"])
 def test_mide_lo_que_hay_lo_escriba_como_lo_escriba_el_escaner(
         resalte: float, solape: float) -> None:
     for semilla in range(4):
@@ -153,13 +158,68 @@ def test_cada_incisivo_cuenta_y_el_caso_es_su_media() -> None:
     assert r.por_incisivo[11][0] == pytest.approx(4.5, abs=0.1)
     assert r.por_incisivo[21][0] == pytest.approx(2.5, abs=0.1)
     assert r.resalte_mm == pytest.approx(3.5, abs=0.1)
-    solo = replace(sup, etiquetas=np.where(sup.etiquetas == 11, 0, sup.etiquetas))
-    assert set(mide(solo, inf).por_incisivo) == {21}
+
+
+def test_con_un_solo_incisivo_mide_pero_no_declara_un_error() -> None:
+    """Sin el otro no hay con qué comparar: saldría un error más pequeño que con los dos."""
+    sup, inf = _boca()
+    r = mide(_borra(sup, sup.etiquetas == 11), inf)
+    assert set(r.por_incisivo) == {21} and r.resalte_mm == pytest.approx(2.5, abs=0.05)
+    assert r.error_resalte_mm is None and r.error_solapamiento_mm is None
+    resalte, _ = como_medidas(r, escaneos=("a", "b"), modelo="c3", confianza=0.9)
+    assert "±" not in resalte.texto and "no se sabe el error" in resalte.texto
+
+
+def test_una_esquina_rota_no_cuenta() -> None:
+    """A los dos incisivos les falta la cuarta parte del borde, 2 mm hacia arriba."""
+    sup, inf = _boca()
+    x, _, z = sup.V.T
+    rota = np.isin(sup.etiquetas, [11, 21]) & (np.abs(x) < 2.7) & (z < z.min() + 2.0)
+    r = mide(_borra(sup, rota), inf)
+    assert (r.resalte_mm, r.solapamiento_mm) == pytest.approx((2.5, 2.0), abs=0.1)
+
+
+def test_lo_que_no_es_un_diente_de_delante_no_cuenta_aunque_este_en_medio() -> None:
+    """Un trozo con número de premolar detrás de los incisivos de abajo, 6 mm más alto."""
+    sup, inf = _boca()
+    V, F = _corona(3.0, 1.0, -1, basta=False)
+    con_trozo = Arcada(*_junta([(inf.V, inf.F), (V + [4.4, -9.0, 6.0], F)]),
+                       np.concatenate([inf.etiquetas, np.full(len(V), 45)]))
+    assert mide(sup, con_trozo).solapamiento_mm == pytest.approx(2.0, abs=0.1)
+
+
+def test_un_triangulo_a_medias_entre_dos_dientes_no_es_de_ninguno() -> None:
+    V = np.array([[0.0, 0, 0], [1, 0, 0], [0, 1, 0], [5, 5, 5]])
+    a = Arcada(V, np.array([[0, 1, 2], [0, 1, 3]]), np.array([11, 11, 11, 21]))
+    assert mordida.superficie(a, [11]).max() == pytest.approx(1.0)
+
+
+def test_las_coronas_cortas_de_atras_no_inclinan_el_plano() -> None:
+    """El plano sale de las puntas que muerden; dónde empieza la encía da igual."""
+    sup, inf = _boca()
+    r = mide(_borra(sup, (sup.etiquetas % 10 > 3) & (sup.V[:, 2] > 3.0)), inf)
+    assert (r.resalte_mm, r.solapamiento_mm) == pytest.approx((2.5, 2.0), abs=0.05)
+    assert max(r.error_resalte_mm, r.error_solapamiento_mm) < 0.2
+
+
+def test_una_muela_del_juicio_salida_no_inclina_el_plano() -> None:
+    sup, inf = _boca()
+    con_ochos = replace(sup, etiquetas=sup.etiquetas + (sup.etiquetas % 10 == 7))
+    r = mide(_mueve(con_ochos, [0.0, 0.0, -6.0], [18, 28]), _borra(inf, inf.etiquetas % 10 == 7))
+    assert r.solapamiento_mm == pytest.approx(2.0, abs=0.05) and r.error_solapamiento_mm < 0.2
+
+
+def test_los_ejes_son_perpendiculares_aunque_un_lado_tenga_la_corona_mas_corta() -> None:
+    sup, inf = (_borra(a, (a.etiquetas // 10 % 3 == 1) & (np.abs(a.V[:, 2]) > 3.0))
+                for a in _boca())
+    M = mordida.ejes(mordida.dientes(sup), mordida.dientes(inf))
+    assert M @ M.T == pytest.approx(np.eye(3), abs=1e-9)
 
 
 def test_el_error_sube_si_los_incisivos_o_las_arcadas_no_dicen_lo_mismo() -> None:
     sup, inf = _boca()
     igual = mide(sup, inf)
+    assert igual.error_resalte_mm is not None and igual.error_solapamiento_mm is not None
     assert max(igual.error_resalte_mm, igual.error_solapamiento_mm) < 0.2
     # El 11, 2 mm más adelante que el 21: el valor es la media y queda a 1 mm de cada uno.
     uno = mide(_mueve(sup, [0.0, 2.0, 0.0], [11]), inf)
@@ -170,27 +230,85 @@ def test_el_error_sube_si_los_incisivos_o_las_arcadas_no_dicen_lo_mismo() -> Non
     assert 0.1 < r.error_solapamiento_mm < 0.5
 
 
+def _lados_cambiados(a: Arcada) -> Arcada:
+    otro = np.array([0, 20, 10, 40, 30])
+    return replace(a, etiquetas=otro[a.etiquetas // 10] + a.etiquetas % 10)
+
+
 def test_no_mide_si_la_numeracion_tiene_los_lados_cambiados() -> None:
-    otro_lado = {0: 0, 10: 20, 20: 10, 30: 40, 40: 30}
-    cambia = np.vectorize(lambda c: otro_lado[c // 10 * 10] + c % 10)
-    with pytest.raises(NoMedible, match="lados"):
-        mide(*(replace(a, etiquetas=cambia(a.etiquetas)) for a in _boca()))
+    with pytest.raises(NoMedible, match="no quedan delante"):
+        mide(*(_lados_cambiados(a) for a in _boca()))
+
+
+@pytest.mark.parametrize("cual", [0, 1], ids=["la de arriba", "la de abajo"])
+def test_no_mide_si_solo_una_arcada_tiene_los_lados_cambiados(cual: int) -> None:
+    """La otra tiene una pareja más y pone ella la derecha: el frente queda bien y no se nota."""
+    boca = list(_boca())
+    boca[cual] = _lados_cambiados(_borra(boca[cual], boca[cual].etiquetas % 10 == 7))
+    with pytest.raises(NoMedible, match="cada arcada pone la derecha en un lado"):
+        mide(*boca)
+
+
+@pytest.mark.parametrize("cual", [0, 1], ids=["la de arriba", "la de abajo"])
+def test_si_a_una_arcada_le_falta_un_lado_la_derecha_sale_de_la_otra(cual: int) -> None:
+    boca = list(_boca())
+    boca[cual] = _borra(boca[cual], boca[cual].V[:, 0] > 0)
+    r = mide(*boca)
+    assert set(r.por_incisivo) == {21} and r.resalte_mm == pytest.approx(2.5, abs=0.05)
+
+
+def test_no_mide_si_no_se_sabe_donde_esta_la_derecha() -> None:
+    with pytest.raises(NoMedible, match="pareja"):
+        mide(*(_borra(a, a.V[:, 0] > 0) for a in _boca()))
 
 
 def test_no_mide_dos_arcadas_que_no_se_tocan() -> None:
-    sup, inf = _boca()
-    with pytest.raises(NoMedible, match="mordida"):
-        mide(sup, _mueve(inf, [0.0, 0.0, -8.0]))
+    sup, inf = _boca(solape=-1.0)
+    assert mide(sup, _mueve(inf, [0.0, 0.0, -1.0])).solapamiento_mm == pytest.approx(-2.0, abs=0.1)
+    with pytest.raises(NoMedible, match="no se tocan"):
+        mide(sup, _mueve(inf, [0.0, 0.0, -2.0]))
 
 
-def test_no_mide_sin_incisivos_centrales_ni_con_cuatro_dientes() -> None:
+def test_no_mide_dos_arcadas_metidas_una_en_otra() -> None:
     sup, inf = _boca()
-    E = sup.etiquetas
+    assert mide(sup, _mueve(inf, [0.0, 0.0, 1.0])).solapamiento_mm == pytest.approx(3.0, abs=0.1)
+    with pytest.raises(NoMedible, match="se meten 2.0 mm"):
+        mide(sup, _mueve(inf, [0.0, 0.0, 2.0]))
+    with pytest.raises(NoMedible, match="se meten"):       # dos muelas de un lado, y nada más
+        mide(sup, _mueve(inf, [0.0, 0.0, 3.0], [36, 37]))
+
+
+def test_una_muela_cruzada_no_es_atravesarse() -> None:
+    """Queda detrás de la de arriba, 4 mm más alta: sus paredes van juntas y no se atraviesan."""
+    sup, inf = _boca()
+    assert mide(sup, _mueve(inf, [0.0, -6.1, 4.0], [47])).solapamiento_mm == pytest.approx(
+        2.0, abs=0.1)
+
+
+def test_no_mide_sin_incisivos_centrales() -> None:
+    sup, inf = _boca()
     with pytest.raises(NoMedible, match="incisivo central"):
-        mide(replace(sup, etiquetas=np.where(E % 10 == 1, 0, E)), inf)
-    E = inf.etiquetas
-    with pytest.raises(NoMedible, match="dientes"):
-        mide(sup, replace(inf, etiquetas=np.where(np.isin(E, [31, 41, 36, 46]), E, 0)))
+        mide(_borra(sup, sup.etiquetas % 10 == 1), inf)
+
+
+def test_hacen_falta_seis_dientes_y_los_restos_de_etiqueta_no_son_dientes() -> None:
+    sup, inf = _boca()
+    E, seis = inf.etiquetas, [31, 41, 32, 42, 36, 46]
+    con_seis = _borra(inf, ~np.isin(E, seis))
+    assert mide(sup, con_seis).resalte_mm == pytest.approx(2.5, abs=0.1)
+    resto = np.flatnonzero(E == 42)[mordida.MIN_VERTICES - 1:]
+    with pytest.raises(NoMedible, match="y 5 abajo"):
+        mide(sup, _borra(con_seis, np.isin(np.arange(len(E)), resto)))
+
+
+def test_el_metodo_y_los_limites_son_los_que_se_congelaron() -> None:
+    """Fijados el 2026-12-31, antes de medir: cambiar uno invalida `docs/research/mordida.md`."""
+    m = mordida
+    assert m.NORMAL_MM == {"resalte": (1.0, 3.5), "solapamiento": (0.5, 3.0)}
+    assert (m.SUPERIORES, m.CORONA_MM, m.BORDE_MM, m.ANCHO_UTIL) == ((11, 21), 3.0, 0.5, 0.7)
+    assert (m.RODAJA_MM, m.MIN_RODAJAS, m.PASO_MM, m.CUADRO_MM) == (0.5, 5, 0.2, 0.25)
+    assert (m.HUECO_MAXIMO_MM, m.ATRAVIESAN_MAXIMO_MM) == (1.5, 1.5)
+    assert (m.MIN_DIENTES, m.MIN_VERTICES) == (6, 200)
 
 
 def test_la_palabra_sale_de_los_limites_y_los_limites_son_normales() -> None:

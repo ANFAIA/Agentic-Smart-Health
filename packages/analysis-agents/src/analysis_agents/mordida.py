@@ -13,14 +13,18 @@ escribe a su manera:
 1. El plano oclusal es el que mejor pasa por las puntas de los dientes de las dos arcadas a la
    vez. Con una sola, un incisivo salido lo inclina.
 2. La derecha sale de las parejas 16-26, 46-36, etc. Si el frente que resulta no es donde están
-   los incisivos, la numeración tiene los lados cambiados y no se mide.
+   los incisivos, o cada arcada pone la derecha en un lado, la numeración tiene los lados
+   cambiados y no se mide.
 3. El 11 y el 21 se cortan en rodajas de medio milímetro y en cada una se mide contra lo que
    haya enfrente en la arcada inferior, se llame como se llame. El valor de cada incisivo es la
    mediana de sus rodajas, y el del caso, la media de los dos.
 
+Tampoco se mide si las arcadas no se tocan o si se meten una en otra: no están en mordida.
+
 **El error que se declara** es lo más lejos que queda ese valor de lo que saldría mirando un solo
-incisivo o tomando el plano de una sola arcada. Es precisión, no exactitud: no hay milímetros de
-un clínico con los que comparar. Ver `docs/research/mordida.md`.
+incisivo o tomando el plano de una sola arcada. Si solo se pudo medir un incisivo no se conoce, y se
+dice. Es precisión, no exactitud: no hay milímetros de un clínico con los que comparar. Ver
+`docs/research/mordida.md`.
 """
 
 from __future__ import annotations
@@ -54,6 +58,10 @@ MIN_RODAJAS = 5
 BORDE_MM = 0.5
 # Si ninguna corona de una arcada llega a esta distancia de la otra, no están en mordida.
 HUECO_MAXIMO_MM = 1.5
+# Y si las muelas de una se meten más que esto en las de la otra, tampoco. En las 78 bocas de diseño
+# se meten 0,6 mm como mucho; con la de abajo subida 3 mm a propósito, 1,7 como poco.
+ATRAVIESAN_MAXIMO_MM = 1.5
+CUADRO_MM = 0.25
 
 
 class NoMedible(ValueError):
@@ -71,12 +79,15 @@ class Arcada:
 
 @dataclass(frozen=True)
 class Mordida:
-    """Las dos medidas del caso, en mm, con su error y lo que dio cada incisivo superior."""
+    """Las dos medidas del caso, en mm, con su error y lo que dio cada incisivo superior.
+
+    El error es `None` si solo se pudo medir uno: sin el otro no se sabe cuánto se movería.
+    """
 
     resalte_mm: float
     solapamiento_mm: float
-    error_resalte_mm: float
-    error_solapamiento_mm: float
+    error_resalte_mm: float | None
+    error_solapamiento_mm: float | None
     por_incisivo: dict[int, tuple[float, float]]
 
 
@@ -117,6 +128,18 @@ def _puntas(piezas: dict[int, np.ndarray], hacia: np.ndarray) -> np.ndarray:
     return P - P.mean(0)
 
 
+def _centros(*arcadas: dict[int, np.ndarray]) -> dict[int, np.ndarray]:
+    return {c: X.mean(0) for piezas in arcadas for c, X in piezas.items()}
+
+
+def _derecha(centros: dict[int, np.ndarray]) -> np.ndarray:
+    """Hacia dónde pone la derecha la numeración: de cada diente a su pareja, del 26 al 16 y del 36
+    al 46, todo sumado. Cero si no hay ninguna pareja."""
+    return np.sum([centros[d + p] - centros[i + p] for d, i in ((10, 20), (40, 30))
+                   for p in range(1, 8) if d + p in centros and i + p in centros]
+                  or [np.zeros(3)], axis=0)
+
+
 def ejes(sup: dict[int, np.ndarray], inf: dict[int, np.ndarray],
          arcadas: tuple[str, ...] = ("sup", "inf")) -> np.ndarray:
     """Filas `[derecha, anterior, craneal]` del paciente, a partir de los dientes numerados.
@@ -126,7 +149,7 @@ def ejes(sup: dict[int, np.ndarray], inf: dict[int, np.ndarray],
     if min(len(sup), len(inf)) < MIN_DIENTES:
         raise NoMedible(f"hay {len(sup)} dientes arriba y {len(inf)} abajo: hacen falta "
                         f"{MIN_DIENTES} en cada arcada para saber cuál es el plano oclusal")
-    centros = {c: X.mean(0) for c, X in {**sup, **inf}.items()}
+    centros = _centros(sup, inf)
     arriba = np.mean([centros[c] for c in sup], 0) - np.mean([centros[c] for c in inf], 0)
     z = _unitario(np.linalg.svd(np.stack([centros[c] - np.mean([centros[k] for k in lado], 0)
                                           for lado in (sup, inf) for c in lado]))[2][2])
@@ -135,12 +158,10 @@ def ejes(sup: dict[int, np.ndarray], inf: dict[int, np.ndarray],
         puntas = {"sup": _puntas(sup, -z), "inf": _puntas(inf, z)}
         z = np.linalg.svd(np.concatenate([puntas[a] for a in arcadas]))[2][2]
     z = z if z @ arriba > 0 else -z
-    parejas = [centros[d + p] - centros[i + p] for d, i in ((10, 20), (40, 30))
-               for p in range(1, 8) if d + p in centros and i + p in centros]
-    if not parejas:
+    derecha = _derecha(centros)
+    if not derecha.any():
         raise NoMedible("ningún diente tiene a su pareja del otro lado: no se sabe dónde está "
                         "la derecha")
-    derecha = np.sum(parejas, 0)
     derecha = _unitario(derecha - (derecha @ z) * z)
     anterior = np.cross(z, derecha)
     delante = [x for c, x in centros.items() if c % 10 <= 2]
@@ -149,6 +170,25 @@ def ejes(sup: dict[int, np.ndarray], inf: dict[int, np.ndarray],
         raise NoMedible("los incisivos no quedan delante de las muelas: la numeración tiene los "
                         "lados cambiados o le faltan dientes")
     return np.stack([derecha, anterior, z])
+
+
+def _cuanto_se_atraviesan(arriba: np.ndarray, abajo: np.ndarray) -> float:
+    """Cuántos mm se mete la superficie de abajo en la de arriba, mirando en vertical por cuadros.
+
+    Es el percentil 90 y no el máximo: en una mordida cruzada, dos paredes que van una junto a otra
+    caen en el mismo cuadro y parecen atravesarse.
+    """
+    if not len(arriba) or not len(abajo):
+        return 0.0
+    origen = np.minimum(arriba.min(0), abajo.min(0))[:2]
+    i, j = (((P[:, :2] - origen) / CUADRO_MM).astype(int) for P in (arriba, abajo))
+    cuadros = np.maximum(i.max(0), j.max(0)) + 1
+    techo, suelo = np.full(cuadros, np.inf), np.full(cuadros, -np.inf)
+    np.minimum.at(techo, tuple(i.T), arriba[:, 2])
+    np.maximum.at(suelo, tuple(j.T), abajo[:, 2])
+    dentro = suelo - techo
+    dentro = dentro[np.isfinite(dentro)]
+    return float(np.percentile(dentro, 90)) if len(dentro) else 0.0
 
 
 def _por_incisivo(arriba: dict[int, np.ndarray], abajo: np.ndarray,
@@ -207,14 +247,25 @@ def mide(superior: Arcada, inferior: Arcada) -> Mordida:
     if not por_incisivo:
         raise NoMedible("no hay ningún incisivo central superior (11 o 21) con un diente "
                         "inferior enfrente")
+    # Dos fallos con los que saldría un número, y mal.
+    if _derecha(_centros(sup)) @ _derecha(_centros(inf)) < 0:
+        raise NoMedible("cada arcada pone la derecha en un lado: la numeración de una de las dos "
+                        "tiene los lados cambiados")
+    dentro = _cuanto_se_atraviesan(*(superficie(a, [c for c in piezas if c % 10 > 3]) @ M.T
+                                     for a, piezas in ((superior, sup), (inferior, inf))))
+    if dentro > ATRAVIESAN_MAXIMO_MM:
+        raise NoMedible(f"las muelas de una arcada se meten {dentro:.1f} mm en las de la otra, así "
+                        "que no están en la posición en que muerden")
     valor = np.mean(list(por_incisivo.values()), axis=0)
     # El error: lo más lejos que queda ese valor de lo que da un solo incisivo o el plano de una
-    # sola arcada.
-    otras = [v for arcadas in (("sup", "inf"), ("sup",), ("inf",))
-             for v in _por_incisivo(arriba, abajo, ejes(sup, inf, arcadas)).values()]
-    error = np.abs(np.array(otras) - valor).max(axis=0)
+    # sola arcada. Con uno solo no hay con qué comparar, y saldría más pequeño que con los dos.
+    error: list[float | None] = [None, None]
+    if len(por_incisivo) > 1:
+        otras = [v for arcadas in (("sup", "inf"), ("sup",), ("inf",))
+                 for v in _por_incisivo(arriba, abajo, ejes(sup, inf, arcadas)).values()]
+        error = [float(e) for e in np.abs(np.array(otras) - valor).max(axis=0)]
     return Mordida(resalte_mm=float(valor[0]), solapamiento_mm=float(valor[1]),
-                   error_resalte_mm=float(error[0]), error_solapamiento_mm=float(error[1]),
+                   error_resalte_mm=error[0], error_solapamiento_mm=error[1],
                    por_incisivo=por_incisivo)
 
 
@@ -239,10 +290,12 @@ def como_medidas(m: Mordida, *, escaneos: tuple[str, str], modelo: str,
             ("resalte", "overjet", m.resalte_mm, m.error_resalte_mm),
             ("solapamiento", "overbite", m.solapamiento_mm, m.error_solapamiento_mm))):
         cada_uno = "; ".join(f"{c}: {v[j]:.1f} mm" for c, v in sorted(m.por_incisivo.items()))
+        cuanto = f"{valor:.1f} ± {error:.1f} mm ({cada_uno})" if error is not None else (
+            f"{valor:.1f} mm, solo con un incisivo ({cada_uno}): sin el otro no se sabe el error")
         minimo, maximo = NORMAL_MM[nombre]
         fuera.append(Medida(
             nombre=f"{nombre} ({ingles})", valor=round(valor, 2), unidad="mm",
-            texto=f"{valor:.1f} ± {error:.1f} mm ({cada_uno}). Sería {nivel(nombre, valor)}: dos "
+            texto=f"{cuanto}. Sería {nivel(nombre, valor)}: dos "
                   f"clínicos de Bite2Text llaman normal a lo que mide de {minimo:g} a {maximo:g} "
                   "mm. El error es precisión, no exactitud.",
             provenance=Provenance(

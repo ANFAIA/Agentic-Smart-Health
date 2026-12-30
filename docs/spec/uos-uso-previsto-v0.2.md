@@ -39,7 +39,7 @@ De más a menos grave.
 
 | Id | Criterio | Cómo se mide | Umbral |
 |---|---|---|---|
-| B1 | Coincide con un clínico tanto como dos clínicos entre sí. Se decide **por separado** para el resalte y para el solapamiento | κ con lo que escribieron dos clínicos de [Bite2Text](../research/dataset-bite2text.md), en casos que nadie ha mirado y en una sola ejecución ([la nota](../research/mordida.md)) | El límite inferior de la diferencia, por encima de −0,10 |
+| B1 | Coincide con un clínico tanto como dos clínicos entre sí. Se decide **por separado** para el resalte y para el solapamiento | κ con lo que escribieron dos clínicos de [Bite2Text](../research/dataset-bite2text.md), en casos cuya mordida nadie ha mirado y en una sola ejecución ([la nota](../research/mordida.md)) | El límite inferior de la diferencia, por encima de −0,10 |
 | B2 | Nada sin medir en silencio | Todo caso que no se puede medir dice por qué, y cuenta como desacuerdo en B1 | Todos |
 | B3 | Exactitud en milímetros | Contra lo que mide un especialista con calibre o en su visor, sin ver el resultado | **Por fijar con el especialista antes de medir** |
 

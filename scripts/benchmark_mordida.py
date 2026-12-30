@@ -13,7 +13,7 @@ escribió el clínico al verlas. No se versiona nada de él y sus casos no salen
 
 - `diseno`, los 80 casos que ya se habían mirado: para elegir cómo se mide y los límites. Lo que
   salga ahí no es prueba.
-- `medida`, casos que nadie ha mirado y con un informe de cada uno de los dos clínicos: se
+- `medida`, casos cuya mordida nadie ha mirado y con un informe de cada uno de los dos clínicos: se
   ejecuta **una sola vez**, desde el commit que fija el método.
 
 ⚠️ **Bite2Text no trae milímetros.** Aquí se compara una palabra con otra. De la exactitud en
@@ -23,15 +23,18 @@ milímetros este banco no dice nada.
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import importlib.util
 import json
 import random
 import re
 import shutil
+import subprocess
 import sys
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
+from modulefinder import ModuleFinder
 from pathlib import Path
 from typing import Any
 
@@ -60,6 +63,10 @@ MEDIDAS = tuple(NORMAL_MM)
 # Los dos clínicos que firman casi todos los informes, por el prefijo del fichero.
 CLINICOS = ("12", "18")
 NO_MEDIDO = "sin medida"
+# Los pesos con los que se numera: C3, `fdi-8k-rot15-s0-gastadas.pt`.
+PESOS = "b0a280644590e2dc7861d3f448b8321115d459d1f38b9158d74089a3f37006ea"
+# Lo que falla por la máquina y no por el escaneo se vuelve a numerar: no es «sin medida».
+DE_LA_MAQUINA = re.compile(r"cuda|cudnn|cublas|memory|allocat|no space", re.IGNORECASE)
 
 # ── Reparto, fijado el 2026-12-28 antes de numerar o medir ningún caso de `medida` ──────
 HUELLAS = {
@@ -133,13 +140,22 @@ def casos_de(parte: str) -> list[str]:
 _PALABRAS = (("aumentado", r"aumentat|profond|accentuat|eccessiv|deepbite"),
              ("reducido", r"ridott|diminuit|negativ|null|apert|openbite"),
              ("normal", r"norma\b|normal|corrett"),
-             ("sin valorar", r"valutabil|definibil|\bnon (?:è|sono) corrett"))
+             ("sin valorar", r"valutabil|definibil"))
+# «Non è nella norma», «inferiore alla norma»: la palabra no dice eso, y no se adivina qué dice.
+_NO_ES = re.compile(r"\b(?:non|senza|assenza|superior\w|inferior\w|sopra|sotto|oltre|maggior\w|"
+                    r"minor\w)\b[^,.;]{0,30}$")
+# Lo único que puede haber entre «overjet» y «overbite» para que compartan palabra.
+_NEXO = re.compile(r"(?:\W|\b(?:e|ed|è|o|l|così|come|anche|pure|mentre)\b)*")
+_IGUAL_QUE = re.compile(r"\b(?:come|anche|pure|e)\b\W*(?:mentre)?\W*l?\W*$")
 
 
 def _primera(texto: str) -> str:
     """El nivel que aparece ANTES: «nella norma o lievemente ridotto» es normal."""
     donde = [(m.start(), n) for n, p in _PALABRAS if (m := re.search(p, texto))]
-    return min(donde)[1] if donde else ""
+    if not donde:
+        return ""
+    inicio, palabra = min(donde)
+    return "sin valorar" if _NO_ES.search(texto[:inicio]) else palabra
 
 
 def lee_palabras(informe: str) -> dict[str, str | None]:
@@ -151,9 +167,13 @@ def lee_palabras(informe: str) -> dict[str, str | None]:
         trozos = re.split(r"(overjet|overbite)", frase)
         niveles = [_primera(cola) for cola in trozos[2::2]]
         for i, termino in enumerate(trozos[1::2]):
-            # «overjet e overbite nella norma», «overjet aumentato così come l'overbite»: el que
-            # no lleva palabra toma la del otro.
-            suyo = next((n for n in niveles[i:] + niveles[:i][::-1] if n), "")
+            # El que no lleva palabra toma la del otro solo si van juntos: «overjet e overbite nella
+            # norma», «overjet aumentato così come l'overbite». Si no, es que no se ha entendido.
+            suyo = niveles[i]
+            if not suyo and i + 1 < len(niveles):
+                suyo = niveles[i + 1] if _NEXO.fullmatch(trozos[2 * i + 2]) else "sin valorar"
+            elif not suyo and i and _IGUAL_QUE.search(trozos[2 * i]):
+                suyo = niveles[i - 1]
             if suyo:
                 leido.setdefault("resalte" if termino == "overjet" else "solapamiento", suyo)
     if "solapamiento" not in leido:
@@ -171,10 +191,57 @@ def lee_palabras(informe: str) -> dict[str, str | None]:
 
 # ── Numerar las arcadas (GPU) ───────────────────────────────────────────────────
 
+def codigo_que_numera() -> list[str]:
+    """Los ficheros del repositorio que carga `segmentar_fdi.py`, siguiendo sus importaciones y los
+    scripts que abre por su ruta. Se leen sin ejecutarlos: donde se evalúa no hay torch."""
+    vistos: set[Path] = set()
+    pendientes = [RAIZ / "scripts/segmentar_fdi.py"]
+    while pendientes:
+        buscador = ModuleFinder([str(p) for p in (*RAIZ.glob("packages/*/src"), RAIZ / "scripts")])
+        buscador.run_script(str(pendientes.pop()))
+        nuevos = {Path(m.__file__) for m in buscador.modules.values() if m.__file__} - vistos
+        vistos |= nuevos
+        por_ruta = {RAIZ / s for f in nuevos
+                    for s in re.findall(r'"(scripts/\w+\.py)"', f.read_text(encoding="utf-8"))}
+        pendientes += por_ruta - vistos
+    return sorted(str(f.relative_to(RAIZ)) for f in vistos)
+
+
+def _lo_que_usa(funcion: str, texto: str) -> dict[str, str]:
+    """El código de esa función y el de todo lo de este fichero que usa. Menos `_registro`, que
+    decide si se puede ejecutar y qué se anota, pero no qué sale."""
+    donde = {nombre: nodo for nodo in ast.parse(texto).body for nombre in (
+        [nodo.name] if isinstance(nodo, ast.FunctionDef) else
+        [x.id for x in getattr(nodo, "targets", ()) if isinstance(x, ast.Name)])}
+    usa: dict[str, str] = {}
+    pendientes = [funcion]
+    while pendientes:
+        nombre = pendientes.pop()
+        if nombre in donde and nombre not in usa and nombre != "_registro":
+            usa[nombre] = ast.get_source_segment(texto, donde[nombre]) or ""
+            pendientes += [x.id for x in ast.walk(donde[nombre]) if isinstance(x, ast.Name)]
+    return usa
+
+
+def cambios_al_numerar(antes: str, ahora: str) -> list[str]:
+    """Qué ha cambiado entre dos commits de lo que se ejecuta al numerar, byte a byte."""
+    def git(*orden: str) -> str:
+        return subprocess.run(["git", "-C", str(RAIZ), *orden], check=True, capture_output=True,
+                              text=True).stdout
+
+    cambiados = git("diff", "--name-only", antes, ahora, "--", *codigo_que_numera()).splitlines()
+    banco = "scripts/benchmark_mordida.py"
+    una, otra = (_lo_que_usa("numera", git("show", f"{c}:{banco}")) for c in (antes, ahora))
+    return cambiados + [f"{banco}: {n}" for n in sorted(una.keys() | otra.keys())
+                        if una.get(n) != otra.get(n)]
+
+
 def _registro(parte: str) -> dict[str, Any]:
-    """El registro de ejecución. En `medida`, exige commit limpio y que sea siempre el mismo."""
+    """El registro de ejecución. En `medida` exige commit limpio, y que lo que ya esté numerado
+    desde otro commit lo haya hecho exactamente el mismo código."""
     cc = _carga("caso_completo")
     codigo = cc.revision_de_codigo()
+    numerado: dict[str, Any] = {}
     if parte == "medida":
         if codigo["git_head"] is None or codigo["git_dirty"]:
             raise SystemExit("⚠ hay código sin confirmar: `medida` sale de un commit limpio.")
@@ -182,9 +249,14 @@ def _registro(parte: str) -> dict[str, Any]:
             raise SystemExit("⚠ `medida` ya se evaluó. Se ejecuta una sola vez.")
         otros = {json.loads(f.read_text())["code"]["git_head"]
                  for f in (SALIDA / parte).glob("run-record-*.json")} - {codigo["git_head"]}
+        for otro in sorted(otros):
+            if cambiados := cambios_al_numerar(otro, codigo["git_head"]):
+                raise SystemExit(f"⚠ `medida` se numeró desde otro commit, {otro}, y desde "
+                                 f"entonces ha cambiado lo que numera: {cambiados}")
         if otros:
-            raise SystemExit(f"⚠ `medida` se empezó desde otro commit: {otros}")
-    return {"schema": "ash-run-record/1.0", "argv": list(sys.argv), "code": codigo,
+            numerado = {"numbered_from": {"commits": sorted(otros), "weights_sha256": PESOS,
+                                          "identical_files": codigo_que_numera()}}
+    return {"schema": "ash-run-record/1.0", "argv": list(sys.argv), "code": codigo, **numerado,
             "environment": cc.entorno_de_software()}
 
 
@@ -289,6 +361,9 @@ def resume(filas: list[dict[str, Any]], medida: str) -> dict[str, Any]:
     unanimes = [t for t in ternas if t[1] == t[2]]
     dichas = [(f["words"][c][medida], f["mm"][medida]) for f in filas if "mm" in f
               for c in CLINICOS if f["words"].get(c, {}).get(medida)]
+    # Sin el otro incisivo el error no se conoce.
+    errores = [f["error_mm"][medida] for f in filas if "mm" in f]
+    conocidos = [e for e in errores if e is not None]
     return {**r, "agree": acuerdo,
             "not_measured": sum(t[0] == NO_MEDIDO for t in ternas),
             # Llamar reducido a lo que los dos dan por aumentado, o al revés.
@@ -302,12 +377,14 @@ def resume(filas: list[dict[str, Any]], medida: str) -> dict[str, Any]:
             "mm_by_word": {n: [float(q) for q in np.percentile(
                 [mm for p, mm in dichas if p == n], (10, 25, 50, 75, 90))]
                 for n in NIVELES if any(p == n for p, _ in dichas)},
-            "error_mm": [float(q) for q in np.percentile(
-                [f["error_mm"][medida] for f in filas if "mm" in f], (50, 90))]}
+            "error_mm": [float(q) for q in np.percentile(conocidos or [np.nan], (50, 90))],
+            "unknown_error": len(errores) - len(conocidos)}
 
 
 def informe_md(r: dict[str, Any]) -> str:
+    otros = r["run_record"].get("numbered_from", {}).get("commits", [])
     lineas = [f"# Mordida · `{r['part']}` · commit `{r['commit'][:12]}`", "",
+              *(f"Arcadas numeradas desde `{c[:12]}`, con el mismo código.\n" for c in otros),
               f"{r['cases']} casos, {r['not_measured']} sin medida.", "",
               "| Medida | Casos | κ sistema–12 | κ sistema–18 | κ 12–18 | Δ | Límite inferior | |",
               "|---|---:|---:|---:|---:|---:|---:|---|"]
@@ -326,7 +403,8 @@ def informe_md(r: dict[str, Any]) -> str:
                    f"contrario (reducido por aumentado, o al revés) en {x['opposite']}.",
                    f"- Sin medida: {x['not_measured']}.",
                    f"- Error declarado, mediana y percentil 90: {x['error_mm'][0]:.2f} y "
-                   f"{x['error_mm'][1]:.2f} mm.",
+                   f"{x['error_mm'][1]:.2f} mm. Con un solo incisivo, sin error conocido: "
+                   f"{x['unknown_error']}.",
                    "- mm según la palabra (p10, p25, mediana, p75, p90): " + "; ".join(
                        f"{n} " + " ".join(f"{q:.1f}" for q in v)
                        for n, v in x["mm_by_word"].items()) + ".",
@@ -338,11 +416,20 @@ def informe_md(r: dict[str, Any]) -> str:
 
 def evalua(args: argparse.Namespace) -> int:
     casos = casos_de(args.parte)
-    faltan = [c for c in casos if not all(any(
-        (SALIDA / args.parte / c / f).is_file() for f in (f"fdi_{a}.json", f"error_{a}.txt"))
-        for a in ARCADAS)]
+    carpetas = [SALIDA / args.parte / c for c in casos]
+    faltan = [c for c in carpetas if not all(any(
+        (c / f).is_file() for f in (f"fdi_{a}.json", f"error_{a}.txt")) for a in ARCADAS)]
     if faltan:
         raise SystemExit(f"⚠ faltan por numerar {len(faltan)} de {len(casos)}.")
+    repetir = [f for c in carpetas for f in sorted(c.glob("error_*.txt"))
+               if DE_LA_MAQUINA.search(f.read_text())]
+    if repetir:
+        raise SystemExit(f"⚠ {len(repetir)} arcadas fallaron por la máquina y no por el escaneo: "
+                         "vuelve a numerar.")
+    pesos = {json.loads(f.read_text())["checkpoint"]["sha256"]
+             for c in carpetas for f in c.glob("fdi_*.json")}
+    if pesos != {PESOS}:
+        raise SystemExit(f"⚠ hay arcadas numeradas con otros pesos: {pesos - {PESOS}}")
     registro = _registro(args.parte)
     with ProcessPoolExecutor(args.trabajos) as ex:
         filas = list(ex.map(mide_caso, [(args.parte, c) for c in casos]))

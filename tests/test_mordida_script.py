@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import math
 import struct
 import sys
+import zipfile
 from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 import pytest
+from core_schemas import Derivation, Medida, Modality, Provenance
+from ingestion_agents import synthetic
 from ingestion_agents.mesh_agent import read_mesh
 from scipy.spatial import cKDTree
 
@@ -32,14 +36,17 @@ cc = _carga("caso_completo_mordida", "scripts/caso_completo.py")
 _boca = _carga("boca_de_cajas", "packages/analysis-agents/tests/test_mordida.py")._boca
 
 
+def _escribe_stl(ruta: Path, V: np.ndarray, F: np.ndarray) -> Path:
+    t = np.zeros(len(F), dtype=[("n", "<3f4"), ("v", "<3,3f4"), ("a", "<u2")])
+    t["v"] = V[F]
+    ruta.write_bytes(bytes(80) + struct.pack("<I", len(t)) + t.tobytes())
+    return ruta
+
+
 def _corre(monkeypatch: pytest.MonkeyPatch, carpeta: Path, boca: tuple) -> dict:
     """Escribe la boca como la dejan el escáner y `segmentar_fdi.py`, y ejecuta el script."""
     for a, arcada in zip(boca, ("upper", "lower"), strict=True):
-        t = np.zeros(len(a.F), dtype=[("n", "<3f4"), ("v", "<3,3f4"), ("a", "<u2")])
-        t["v"] = a.V[a.F]
-        stl = carpeta / f"{arcada}.stl"
-        stl.write_bytes(bytes(80) + struct.pack("<I", len(t)) + t.tobytes())
-        malla = read_mesh(stl)
+        malla = read_mesh(_escribe_stl(carpeta / f"{arcada}.stl", a.V, a.F))
         np.savez(carpeta / f"segmentacion_{arcada}.npz", V=malla["positions"], F=malla["faces"],
                  limpias=a.etiquetas[cKDTree(a.V).query(malla["positions"])[1]])
         (carpeta / f"fdi_{arcada}.json").write_text(json.dumps({
@@ -57,6 +64,8 @@ def test_lo_que_escribe_entra_en_el_caso_con_cualquiera_de_sus_dos_arcadas(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     datos = _corre(monkeypatch, tmp_path, _boca(resalte=4.0, solape=2.0))
     assert datos["motivos"] == []
+    assert datos["escaneos"] == [hashlib.sha256((tmp_path / f"{a}.stl").read_bytes()).hexdigest()
+                                 for a in ("upper", "lower")]
     for arcada in ("upper", "lower"):
         medidas, _ = cc.lee_mordida(tmp_path / "mordida.json", tmp_path / f"{arcada}.stl")
         assert [m.valor for m in medidas] == pytest.approx([4.0, 2.0], abs=0.1)
@@ -81,3 +90,40 @@ def test_no_mezcla_un_escaneo_con_la_numeracion_de_otro(
         "--inferior", str(tmp_path / "lower.stl"), "--numeracion", str(tmp_path)])
     with pytest.raises(SystemExit, match="no es de"):
         guion.main()
+
+
+def test_la_confianza_es_la_del_peor_incisivo_central_y_no_la_de_un_resto() -> None:
+    def arcada(nombre: str, *instancias: tuple[int, int, float]) -> dict:
+        return {"arcada": nombre, "instancias": [
+            {"fdi": c, "n": n, "confianza": math.log(p)} for c, n, p in instancias]}
+
+    arriba = arcada("upper", (11, 900, 0.9), (21, 900, 0.8), (11, 50, 0.1), (16, 900, 0.2))
+    assert guion.confianza([arriba, arcada("lower", (31, 900, 0.7), (41, 900, 0.9))]
+                           ) == pytest.approx(0.7)
+    assert guion.confianza([arriba, arcada("lower")]) == pytest.approx(0.8)
+    assert guion.confianza([arcada("upper"), arcada("lower")]) == 0.0
+
+
+def test_el_caso_completo_las_lleva_al_contenedor_y_los_motivos_a_la_revision(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
+    """`caso_completo.py --mordida` de verdad, con un caso sintético."""
+    caso = tmp_path / "caso"
+    synthetic.write_case(caso, spacing=1.2)
+    (caso / "cbct").rename(caso / "cbct_files")
+    malla = read_mesh(next(caso.rglob("*.obj")))
+    stl = _escribe_stl(caso / "upper.stl", malla["positions"], malla["faces"])
+    medida = Medida(nombre="resalte (overjet)", valor=2.5, unidad="mm", provenance=Provenance(
+        source_file="x", modality=Modality.MESH, agent="analysis_agents.mordida", confidence=0.9,
+        derivation=Derivation.INFERRED, model="c3"))
+    fichero = tmp_path / "mordida.json"
+    fichero.write_text(json.dumps({
+        "escaneos": [hashlib.sha256(stl.read_bytes()).hexdigest()],
+        "medidas": [medida.model_dump(mode="json")], "motivos": ["hay que mirar la mordida"]}))
+    monkeypatch.setattr(sys, "argv", ["caso_completo.py", "--caso", str(caso), "--salida",
+                                      str(tmp_path / "salida"), "--mordida", str(fichero)])
+    assert cc.main() == 0
+    assert "· hay que mirar la mordida" in capsys.readouterr().out
+    with zipfile.ZipFile(next((tmp_path / "salida/export").glob("*.uos"))) as z:
+        medidas = [m for n in z.namelist() if n.startswith("derived/") and n.endswith(".json")
+                   for m in json.loads(z.read(n)).get("measurements", [])]
+    assert [(m["name"], m["value"]) for m in medidas] == [("resalte (overjet)", 2.5)]
