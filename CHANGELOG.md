@@ -51,6 +51,15 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **A case with a scan and a CBCT nobody has registered writes its container.** The DICOM series
+  stayed out, as documented, but the density field went in with a frame that connects to nothing:
+  the manifest did not validate and the whole case was lost. Now nothing from the CBCT travels, the
+  gate says what stayed out and why, and the mesh, the photos and the clinical layer ship.
+- **The fitted field declares every column it carries.** In a segmented case its PLY has a
+  `region_id` column that its `.gs.json` did not mention.
+- **`verifica_contenedor.py` catches a tooth the report calls absent and the segmentation emits.**
+  Findings have been coded since the clinical payload 2.0 and the check kept looking for the bare
+  word, so it never fired.
 - **A segmentation's sidecar says what each regulator says.** It still wrote `status` and
   `jurisdictions`, the pair `clearances[]` replaced because a status with no jurisdiction means
   nothing. The asset and its sidecar now carry the same block.

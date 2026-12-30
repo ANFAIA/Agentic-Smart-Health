@@ -1587,11 +1587,13 @@ wrote.
   never its value. `PatientID` is deliberately off the list: an anonymised export fills it
   with an opaque identifier, and demanding that it be empty would reject perfectly
   anonymous series.
-- ⚠️ **With no registration, the volume stays out and the rest of the case ships anyway.**
-  Its frame would not connect to the canonical one, so a viewer would place it in the wrong
-  spot with no way to detect it — worse than not carrying it. And killing the whole export
-  over that would be disproportionate: the mesh, the photos and the views are fine. It is
-  declared and the case drops to UOS-Core.
+- ⚠️ **With no registration, nothing from the CBCT travels and the rest of the case ships
+  anyway**: neither the series nor the density field, fitted or not. Its frame would not
+  connect to the canonical one, so a viewer would place it in the wrong spot with no way to
+  detect it — worse than not carrying it. And killing the whole export over that would be
+  disproportionate: the mesh, the photos and the views are fine. It is declared and the case
+  drops to UOS-Core. Until 2026-12-30 only the series stayed out: the field went in, the
+  manifest did not validate, and the case wrote no container at all.
 - **The volume sits behind a flag** (`--con-volumen`), because of weight: hundreds of
   megabytes that multiply the container tenfold. Carrying them is the exporter's decision.
 - **The clinical layer is OUR extension, and is declared as such.** The draft does not
@@ -1645,6 +1647,7 @@ wrote.
 
 | Date | Version | Change |
 |---|---|---|
+| 2026-12-30 | 0.19.0 | **A case with a scan and a CBCT nobody had registered wrote no container.** The series stayed out, as this card says, but the density field went in with a frame that connects to nothing and the manifest did not validate. Now nothing from the CBCT travels without a registration, and the gate says what stayed out. The fitted field also declares the `region_id` column a segmented case carries, which one real container was missing. No contract change. |
 | 2026-12-28 | 0.19.0 | **Every container declared the same patient.** The clinical runner never passed a patient and the pipeline had a default, so the containers of two different people carried the same `subject.pseudonym`. The pseudonym now comes from the DICOM `PatientID` (`cbct-agent`) or from `caso_completo.py --paciente`, an erased `PatientID` does not count, and without one no `.uos` is written. Two more on the same subject: the case folder's name, often the patient's, went in clear text into the PLY headers inside the container and unsalted into `case_id`, and is now a salted code; and `sal_publica` makes the container say so when the salt is the development one, which is public. Containers written before this have to be exported again. No format change. |
 | 2026-12-11 | 0.19.0 | **The format's identifiers stop naming a company: UOS 0.4.** Version 0.3 named its extensions `histora_*` and its profiles `histora-*/x.y` after the trademark of a company that does not use this code, so a reader would take the format for theirs. They become `uos_clinical`, `uos_clinical_inference`, `uos_gs_measured`, `uos_reversible`, `uos-clinical/2.0`, `uos-clinical-inference/1.0`, `uos-reversible/1.0`, `uos-twin/1.0`, `uos-twin-fitted/1.0` and `uos-gs-appearance/1.0`, under the prefix `uos_fidelity_provenance` already used, so there is one prefix where there were two. The proposed media type is `application/vnd.uos+zip` (vendor tree, product-name form, intended registrant Gemedata Inc.); the model name in `derived/` is `ash-seg-teeth`. No identifier changes meaning. Reading: a 0.3 container's old names are translated only when it declares `0.3`, and check 4 warns with the list; `remove_inference` recognises the old inference extension in a 0.3 source. A snapshot persisted before the change still says `histora-twin/1.0`; the writer normalises it so a 0.4 container never carries a 0.3 name. The specification names Histora (Gemedata Inc.) as maintainer, with copyright and licence unchanged. Contract change: format 0.3 → 0.4. |
 | 2026-11-26 | 0.18.0 | **`derived/seg_teeth` declared the wrong weights.** `caso_completo.py` passed `--modelo`, the CBCT segmenter, as the model that produced the scanner labels, so every complete-case container attributed `seg_teeth` to the CBCT checkpoint (`ec4558…`). The scanner labels come from `segmentar_fdi.py` through `--fdi`. `segmentar_fdi.py` now writes its checkpoint sha256 into `fdi_<arch>.json`. The runner reads it from there and passes it as `pesos_segmentacion_sha256`, which takes precedence over `modelo_segmentacion`. Without it, `weights_sha256` is null, never another model's hash. Containers written before this keep the wrong value. No contract change. |
