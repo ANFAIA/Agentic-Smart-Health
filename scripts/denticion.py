@@ -14,8 +14,9 @@ elige: la pieza se queda sin examinar y se avisa.
 
 **Lo que lee un modelo no entra: se propone.** Un informe en prosa lo puede leer un modelo de
 lenguaje de esta máquina (`--informes-en-prosa`), y uno escaneado, un OCR. Los dos se equivocan, y
-con esta lista se numera el escaneo. El script enseña lo que han leído, con su frase, y quien lo da
-por bueno lo dice con `--ausentes` y `--presentes`.
+con esta lista se numera el escaneo. El script enseña lo que han leído, con su frase, y **no escribe
+la lista** hasta que una persona decida cada una: `--ausentes`, `--presentes`, `--implantes` o, si
+no se sabe, `--sin-examinar`.
 
 ⚠️ **Para recolocar los números hay que saber qué pasa con todas las piezas de la 1 a la 7 de cada
 lado.** Muchos informes solo nombran las que faltan, y que las demás estén lo tiene que decir una
@@ -29,6 +30,7 @@ sha256.
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from collections import defaultdict
 from collections.abc import Iterable
@@ -67,12 +69,16 @@ def de_observaciones(
             sorted(c for c, e in dicho.items() if len(e) > 1))
 
 
-def propuesta(leido: dict[str, EstadoPieza]) -> str:
-    """Lo que ha leído un modelo, y la orden que lo apunta si una persona lo da por bueno."""
+def propuesta(leido: dict[str, EstadoPieza], dudosas: list[str]) -> str:
+    """Lo que ha leído un modelo, y lo que se añade a la orden si una persona lo da por bueno."""
     por_estado = [(e, sorted(c for c, x in leido.items() if x is e))
                   for e in (EstadoPieza.AUSENTE, EstadoPieza.PRESENTE)]
-    return "⚠ esto lo ha leído un modelo y no se apunta. Si es verdad, vuelve a lanzarlo con " + (
-        " ".join(f"--{e.value}s {' '.join(c)}" for e, c in por_estado if c))
+    return "\n".join([
+        "⚠ no se escribe la lista: antes tiene que decidir una persona.",
+        *(["  Lo ha leído un modelo. Si es verdad, añade a la orden: " + " ".join(
+            f"--{e.value}s {' '.join(c)}" for e, c in por_estado if c)] if leido else []),
+        *([f"  No está claro si falta: {', '.join(dudosas)}."] if dudosas else []),
+        "  Lo que haya se dice con --ausentes, --presentes, --implantes o --sin-examinar."])
 
 
 def por_saber(lista: Denticion, arcada: str) -> list[int]:
@@ -111,9 +117,9 @@ def main() -> int:
                          "(Ollama). Lo que lee se propone, no se apunta.")
     ap.add_argument("--modelo-informes", default=MODELO, metavar="MODELO",
                     help="El modelo de `--informes-en-prosa`. Por defecto: %(default)s.")
-    for estado in ("ausentes", "presentes", "implantes"):
-        ap.add_argument(f"--{estado}", type=_fdi, nargs="+", default=[], metavar="FDI",
-                        help="Lo dice una persona, y manda sobre los informes.")
+    for estado in ("ausentes", "presentes", "implantes", "sin-examinar"):
+        ap.add_argument(f"--{estado}", type=_fdi, nargs="+", action="extend", default=[],
+                        metavar="FDI", help="Lo dice una persona, y manda sobre los informes.")
     ap.add_argument("--resto-presentes", choices=ARCADAS, nargs="+", default=[],
                     help="Da por presentes, de la 1 a la 7, las piezas de esa arcada de las que "
                          "nadie ha dicho nada.")
@@ -131,6 +137,7 @@ def main() -> int:
             ap.error(str(exc))
 
     observaciones: list[RegionalObservation] = []
+    por_revisar: list[str] = []
     for ruta in args.informes:
         r = (ReportAgent(backend="local", model=args.modelo_informes) if args.informes_en_prosa
              else ReportAgent()).ingest(ruta)
@@ -139,24 +146,36 @@ def main() -> int:
               + (f". ⚠ {r.ingestion.detail}" if r.ingestion.detail else ""))
         for texto in r.para_revisar:
             print(f"  ✎ {texto}")
+        por_revisar += r.para_revisar
+    a_mano = {c: e for e, codigos in ((EstadoPieza.AUSENTE, args.ausentes),
+                                      (EstadoPieza.PRESENTE, args.presentes),
+                                      (EstadoPieza.IMPLANTE, args.implantes),
+                                      (EstadoPieza.NO_EXAMINADA, args.sin_examinar))
+              for c in codigos}
     piezas, contradichas = de_observaciones(
         o for o in observaciones if o.provenance.derivation is not Derivation.INFERRED)
     if contradichas:
         print(f"⚠ los informes se contradicen en {', '.join(contradichas)}: sin examinar.")
-    leidas, _ = de_observaciones(
-        o for o in observaciones if o.provenance.derivation is Derivation.INFERRED)
-    a_mano = {c: e for e, codigos in ((EstadoPieza.AUSENTE, args.ausentes),
-                                      (EstadoPieza.PRESENTE, args.presentes),
-                                      (EstadoPieza.IMPLANTE, args.implantes)) for c in codigos}
-    piezas |= a_mano
-    if por_confirmar := {c: e for c, e in leidas.items() if c not in piezas}:
-        print(propuesta(por_confirmar))
+    piezas |= dict.fromkeys(contradichas, EstadoPieza.NO_EXAMINADA) | a_mano
     lista = Denticion(origen="persona" if a_mano or args.resto_presentes else "informe",
                       fuentes=sorted({o.provenance.source_file for o in observaciones}),
                       revisada=args.revisada, piezas=piezas)
     resto = {str(c): EstadoPieza.PRESENTE for a in args.resto_presentes
              for c in por_saber(lista, a)}
-    lista = lista.model_copy(update={"piezas": dict(sorted((resto | piezas).items()))})
+    lista = lista.model_copy(update={"piezas": {
+        c: e for c, e in sorted((resto | piezas).items()) if e is not EstadoPieza.NO_EXAMINADA}})
+
+    # Lo que ha leído un modelo y la lista no dice, y las piezas que quizá faltan. Si no, con
+    # `--resto-presentes` saldrían como presentes, y firmadas por una persona.
+    leidas, contradichas = de_observaciones(
+        o for o in observaciones if o.provenance.derivation is Derivation.INFERRED)
+    por_decidir = {c: e for c, e in leidas.items() if c not in a_mano and lista.estado(c) is not e}
+    quiza_faltan = {m[1] for x in por_revisar if (m := re.match(r"(\d\d): ausente\b", x))}
+    dudosas = sorted(c for c in {*contradichas, *quiza_faltan} - {*a_mano, *por_decidir}
+                     if lista.estado(c) is not EstadoPieza.AUSENTE)
+    if por_decidir or dudosas:
+        print(propuesta(por_decidir, dudosas))
+        return 1
     if not lista.piezas:
         ap.error("no hay nada confirmado de ninguna pieza: no se escribe ninguna lista.")
 

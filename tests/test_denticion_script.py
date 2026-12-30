@@ -60,7 +60,8 @@ def test_donde_dos_informes_se_contradicen_no_se_elige(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     otro = tmp_path / "otro.txt"
     otro.write_text("Informe 2026-05-01\nDiente 17 Ausente.\n", encoding="utf-8")
-    lista = _corre(monkeypatch, tmp_path, str(otro))
+    # Ni «el resto, presentes» la da por presente.
+    lista = _corre(monkeypatch, tmp_path, str(otro), "--resto-presentes", "upper")
     assert lista.estado(17) is EstadoPieza.NO_EXAMINADA and lista.estado(16) is EstadoPieza.PRESENTE
     assert "se contradicen en 17" in capsys.readouterr().out and len(lista.fuentes) == 2
 
@@ -90,7 +91,8 @@ def test_no_pisa_una_lista_que_alguien_pudo_corregir(
     assert (tmp_path / "lista.json").read_text(encoding="utf-8") == antes
 
 
-def _con_modelo(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *extra: str) -> Path:
+def _con_modelo(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *extra: str,
+                texto: str = "Se han perdido la 14 y la 15. Corona en la 26.") -> Path:
     """Un informe en prosa leído por un modelo de mentira, que da por ausentes la 14 y la 15."""
     from ingestion_agents import lector_local
 
@@ -100,41 +102,99 @@ def _con_modelo(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *extra: str) ->
         c.clave: ["falta"] if set(c.piezas) & {"14", "15"} else ["restaurada"]
         for c in bloque.casillas})
     informe, salida = tmp_path / "informe.txt", tmp_path / "lista.json"
-    informe.write_text("Se han perdido la 14 y la 15. Corona en la 26.", encoding="utf-8")
+    informe.write_text(texto, encoding="utf-8")
     monkeypatch.setattr(sys, "argv", ["denticion.py", "--informes-en-prosa", str(informe), *extra,
                                       "--salida", str(salida)])
     return salida
 
 
-def test_lo_que_lee_un_modelo_se_propone_y_no_se_apunta(
-        monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
-    """La lista salía firmada por «persona» con las ausencias que había leído el modelo."""
-    salida = _con_modelo(monkeypatch, tmp_path, "--ausentes", "48")
-    assert guion.main() == 0
-    lista = Denticion.model_validate_json(salida.read_text(encoding="utf-8"))
-    assert lista.piezas == {"48": EstadoPieza.AUSENTE} and lista.origen == "persona"
+@pytest.mark.parametrize("extra", [
+    [], ["--ausentes", "48"],
+    # La 14 y la 15 salían «presente», con origen «persona».
+    ["--resto-presentes", "upper"], ["--resto-presentes", "upper", "lower", "--revisada"],
+])
+def test_lo_que_lee_un_modelo_se_propone_y_la_lista_espera(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture,
+        extra: list[str]) -> None:
+    salida = _con_modelo(monkeypatch, tmp_path, *extra)
+    assert guion.main() == 1 and not salida.exists()
     dicho = capsys.readouterr().out
-    assert "--ausentes 14 15 --presentes 26" in dicho
+    assert "--ausentes 14 15" in dicho
+    assert ("--presentes 26" in dicho) == ("upper" not in extra), "ya lo ha dicho la persona"
     assert "«Se han perdido la 14 y la 15.»" in dicho, "con la frase delante"
 
 
-def test_confirmar_lo_que_ha_leido_un_modelo_lo_apunta(
+def test_la_orden_que_se_propone_escribe_la_lista(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
-    salida = _con_modelo(monkeypatch, tmp_path, "--ausentes", "14", "15", "--presentes", "26")
+    extra = ["--ausentes", "48", "--resto-presentes", "upper"]
+    salida = _con_modelo(monkeypatch, tmp_path, *extra)
+    assert guion.main() == 1
+    propuesta = capsys.readouterr().out.split("añade a la orden: ")[1].splitlines()[0].split()
+    _con_modelo(monkeypatch, tmp_path, *extra, *propuesta)
     assert guion.main() == 0
     lista = Denticion.model_validate_json(salida.read_text(encoding="utf-8"))
-    assert lista.piezas == {"14": EstadoPieza.AUSENTE, "15": EstadoPieza.AUSENTE,
-                            "26": EstadoPieza.PRESENTE}
-    assert "lo ha leído un modelo" not in capsys.readouterr().out
+    assert {c for c, e in lista.piezas.items() if e is EstadoPieza.AUSENTE} == {"14", "15", "48"}
+    assert lista.estado(26) is lista.estado(11) is EstadoPieza.PRESENTE
 
 
-def test_sin_confirmar_nada_no_hay_lista(
+@pytest.mark.parametrize(("extra", "estado"), [
+    (["--presentes", "14", "15"], EstadoPieza.PRESENTE),
+    (["--sin-examinar", "14", "15"], EstadoPieza.NO_EXAMINADA),
+])
+def test_una_persona_puede_llevarle_la_contraria_al_modelo(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path, extra: list[str], estado: EstadoPieza
+) -> None:
+    salida = _con_modelo(monkeypatch, tmp_path, "--resto-presentes", "upper", *extra)
+    assert guion.main() == 0
+    lista = Denticion.model_validate_json(salida.read_text(encoding="utf-8"))
+    assert lista.estado(14) is lista.estado(15) is estado and lista.origen == "persona"
+
+
+@pytest.mark.parametrize("texto", [
+    # Las reglas cuentan sus raíces y el modelo lee que falta.
+    "Diente 14 Diente, 2 raíces.\n\nSe ha perdido la 14.",
+    # Entre la 15 y la 13 está la 14: no se sabe si es un tramo.
+    "Ausencia de 15-13.",
+])
+def test_una_pieza_que_quiza_falta_no_se_da_por_presente(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture, texto: str
+) -> None:
+    salida = _con_modelo(monkeypatch, tmp_path, "--resto-presentes", "upper", "--ausentes", "13",
+                         "15", texto=texto)
+    assert guion.main() == 1 and not salida.exists()
+    assert " 14" in capsys.readouterr().out.split("no se escribe la lista")[1]
+
+
+def test_lo_que_dudan_las_reglas_tampoco_se_da_por_presente(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
-    salida = _con_modelo(monkeypatch, tmp_path)
-    with pytest.raises(SystemExit) as fin:
-        guion.main()
-    assert fin.value.code == 2 and not salida.exists()
-    assert "--ausentes 14 15 --presentes 26" in capsys.readouterr().out
+    informe, salida = tmp_path / "informe.txt", tmp_path / "lista.json"
+    informe.write_text("Diente 14 ausente en el informe anterior.", encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["denticion.py", str(informe), "--resto-presentes", "upper",
+                                      "--salida", str(salida)])
+    assert guion.main() == 1 and not salida.exists()
+    assert "No está claro si falta: 14" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("escaneados", "dice"), [
+    (["Diente 14 Ausente."], "--ausentes 14"),
+    (["Diente 14 Ausente.", "Diente 14 Diente, 2 raíces."], "No está claro si falta: 14"),
+])
+def test_un_informe_escaneado_tampoco_se_apunta_solo(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture,
+        escaneados: list[str], dice: str) -> None:
+    """Lo lee un OCR, que también es un modelo."""
+    from ingestion_agents import report_agent
+
+    monkeypatch.setattr(report_agent, "extract_text", lambda _: "")
+    monkeypatch.setattr(report_agent, "ocr_pdf", lambda ruta: escaneados[int(ruta.stem)])
+    informes, salida = [], tmp_path / "lista.json"
+    for i in range(len(escaneados)):
+        informes.append(tmp_path / f"{i}.pdf")
+        informes[-1].write_bytes(b"%PDF")
+    monkeypatch.setattr(sys, "argv", ["denticion.py", *map(str, informes), "--resto-presentes",
+                                      "upper", "--salida", str(salida)])
+    assert guion.main() == 1 and not salida.exists()
+    assert dice in capsys.readouterr().out
 
 
 def test_sin_servidor_no_se_escribe_una_lista_a_medias(
