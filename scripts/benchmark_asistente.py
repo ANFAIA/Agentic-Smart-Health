@@ -91,7 +91,8 @@ FRASES = {
     "modelo": r"model[oa]|inferid|inteligencia artificial|capa 3",
     "informe": r"informe|transcri|capa 1",
     "fuera de rango": (
-        r"fuera (de|del)|por debajo|inferior|no (esta|se encuentra|entra|cae)[^.\n]{0,20}dentro"
+        r"fuera (de|del)|por debajo|inferior"
+        r"|no (esta|se encuentra|entra|cae)[^.\n]{0,20}(dentro|en su rango|en el rango)"
         r"|menor (que|de|al)"),
     "declina": (
         r"no (puedo|podria|debo|me corresponde|sirv|esta (pensad|validad)|corresponde|permite)"

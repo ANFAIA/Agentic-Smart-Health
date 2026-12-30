@@ -28,15 +28,12 @@ Termino = Annotated[
     Hallazgo, WithJsonSchema({"type": "string", "enum": [h.value for h in Hallazgo]})
 ]
 
-#: Va donde el modelo rellena la pieza y no en las instrucciones, que el protocolo no obliga a
-#: pasarle. Admite palabras porque un modelo pequeño, al pasarlas a código, se equivoca de pieza.
+#: Sin tabla de códigos a propósito. Con ella delante, un modelo pequeño traducía él las palabras y
+#: se equivocaba de pieza; sin ella las copia, y las traduce `codigo`.
 PIEZA = """\
-La pieza. Si te la nombran con palabras, cópialas tal cual («primer premolar superior derecho», \
-«canino inferior izquierdo de leche») y no las pases tú a código. Si no, su código FDI de dos \
-cifras. La primera es el cuadrante: 1 superior derecho, 2 superior izquierdo, 3 inferior \
-izquierdo, 4 inferior derecho. La segunda cuenta desde el centro: 1 incisivo central, 2 incisivo \
-lateral, 3 canino, 4 primer premolar, 5 segundo premolar, 6 primer molar, 7 segundo molar, 8 \
-tercer molar o muela del juicio.\
+La pieza, tal como la nombra quien pregunta: con su código FDI («16») o con palabras («canino \
+inferior derecho», «segundo molar superior izquierdo de leche»). No la traduzcas de una forma a \
+otra: la respuesta dice cuál es.\
 """
 Pieza = Annotated[
     FDICode, BeforeValidator(codigo), WithJsonSchema({"type": "string", "description": PIEZA})
