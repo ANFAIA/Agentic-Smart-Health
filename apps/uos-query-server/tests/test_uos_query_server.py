@@ -163,6 +163,11 @@ def con_otro_manifiesto(origen: Path, destino: Path, cambia: Callable[[dict[str,
 
 
 # --- El lector aparte ---------------------------------------------------------------------- #
+#: Los estados de la lista de piezas, como los cuenta el resumen.
+EN_ESPANOL = {"present": "presente", "implant": "implante", "absent": "ausente",
+              "not_examined": "no examinado"}
+
+
 class Contenedor:
     """Vuelve de un identificador al valor abriendo el ZIP, sin usar `uos.consulta`."""
 
@@ -239,7 +244,8 @@ def cifras_sin_origen(uos_: Contenedor, salida: Any, donde: str = "") -> Iterato
         for que, por_pieza in salida.items():
             for pieza, ids in por_pieza.items():
                 yield from (f"{que} en la {pieza}: {i} no es eso" for i in ids
-                            if (uos_.pieza(i), uos_.resuelve(i)) != (pieza, que))
+                            if (uos_.pieza(i), EN_ESPANOL.get(uos_.resuelve(i), uos_.resuelve(i)))
+                            != (pieza, que))
     elif isinstance(salida, dict) and donde == "con_cifras":
         for campo, piezas in salida.items():
             yield from (f"la {p} no trae {campo}" for p in piezas
@@ -257,6 +263,9 @@ def cifras_sin_origen(uos_: Contenedor, salida: Any, donde: str = "") -> Iterato
     elif isinstance(salida, list):
         for x in salida:
             yield from cifras_sin_origen(uos_, x, donde)
+    elif donde == "pieza":  # no es un dato: es la pieza por la que se preguntó
+        if salida and salida[:2] not in PIEZAS:
+            yield f"{salida!r} no empieza por un código"
     elif isinstance(salida, int | float) or re.search(r"\d", str(salida)):
         yield f"{donde}: {salida!r} no está en un `Dato`"
 
@@ -398,6 +407,39 @@ def test_preguntas_con_respuesta_conocida(uos_sintetico: Path) -> None:
     assert any("provisional" in a for a in registro["avisos"])
 
 
+@pytest.mark.parametrize(("fdi", "palabras", "dicho"), [
+    ("11", "incisivo central superior derecho", "el incisivo central superior derecho"),
+    ("14", "primer premolar superior derecho", "Primer premolar, superior derecho"),
+    ("16", "primer molar superior derecho", "primer molar superior derecho"),
+    ("23", "canino superior izquierdo", "canino superior izquierdo"),
+    ("38", "tercer molar inferior izquierdo", "muela del juicio inferior izquierda"),
+    ("42", "incisivo lateral inferior derecho", "42"),
+    ("53", "canino superior derecho de leche", "canino superior derecho de leche"),
+    ("64", "primer molar superior izquierdo de leche", "primer molar de leche superior izquierdo"),
+    ("85", "segundo molar inferior derecho de leche", "85"),
+])
+def test_la_pieza_se_puede_pedir_con_palabras_y_la_respuesta_dice_cual_es(
+    uos_sintetico: Path, fdi: str, palabras: str, dicho: str,
+) -> None:
+    """Un modelo pequeño, al pasar las palabras a código, consulta otra pieza, y no se nota. Se
+    midió: `docs/research/asistente-local.md`."""
+    con_palabras, con_codigo, busqueda, sin_pieza = pregunta(
+        uos_sintetico, ("leer_pieza", {"pieza": dicho}), ("leer_pieza", {"pieza": fdi}),
+        ("buscar", {"hallazgo": "caries", "pieza": dicho}), ("buscar", {"hallazgo": "caries"}))
+    assert con_palabras == con_codigo
+    assert con_palabras["pieza"] == busqueda["pieza"] == f"{fdi}, {palabras}"
+    assert sin_pieza["pieza"] is None
+
+
+@pytest.mark.parametrize("dicho", ["99", "primer molar superior", "la de arriba", ""])
+def test_si_no_se_sabe_que_pieza_es_no_se_adivina(uos_sintetico: Path, dicho: str) -> None:
+    async def habla() -> Any:
+        async with Client(crea_servidor(Caso(uos_sintetico))) as cliente:
+            return await cliente.call_tool("leer_pieza", {"pieza": dicho})
+    r = asyncio.run(habla())
+    assert r.is_error and "no sé qué pieza es" in r.content[0].text
+
+
 def test_el_resumen_dice_lo_mismo_que_las_piezas(uos_sintetico: Path) -> None:
     """Con solo los identificadores, un modelo resume que «hay datos de la 16» y se calla la
     caries. Se midió: `docs/research/asistente-local.md`."""
@@ -413,11 +455,12 @@ def test_el_resumen_dice_lo_mismo_que_las_piezas(uos_sintetico: Path) -> None:
         for fuente, bloque in salida["bloques"].items():
             for d in bloque["datos"]:
                 que = d["valor"] if d["campo"] in ("hallazgo", "estado") else d["campo"]
+                que = EN_ESPANOL.get(que, que)
                 en_piezas.add((fuente, que, d["pieza"]))
                 capas.setdefault(fuente, set()).add(d["capa"])
     assert en_resumen == en_piezas
     assert {("informe", "caries", "16"), ("informe", "ausente", "24"),
-            ("informe_inferido", "caries", "21"), ("lista_de_piezas", "absent", "15"),
+            ("informe_inferido", "caries", "21"), ("lista_de_piezas", "ausente", "15"),
             ("color", "color", "26")} <= en_resumen
     assert {f: set(resumen["bloques"][f]["capas"]) for f in capas} == capas
 

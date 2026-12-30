@@ -19,8 +19,8 @@ from core_schemas import FDICode, Hallazgo
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
-from pydantic import Field, WithJsonSchema
-from uos.consulta import Caso, CasoRechazado, Respuesta
+from pydantic import BeforeValidator, Field, WithJsonSchema
+from uos.consulta import Caso, CasoRechazado, Respuesta, codigo
 
 #: El vocabulario de `Hallazgo`, sin el comentario para programadores que lleva su clase: el
 #: esquema de una herramienta lo lee el asistente.
@@ -28,16 +28,19 @@ Termino = Annotated[
     Hallazgo, WithJsonSchema({"type": "string", "enum": [h.value for h in Hallazgo]})
 ]
 
-#: Va donde el modelo rellena el código y no en las instrucciones, que el protocolo no obliga a
-#: pasarle. Sin esta tabla, uno pequeño se equivoca de pieza más de la mitad de las veces.
+#: Va donde el modelo rellena la pieza y no en las instrucciones, que el protocolo no obliga a
+#: pasarle. Admite palabras porque un modelo pequeño, al pasarlas a código, se equivoca de pieza.
 PIEZA = """\
-Código FDI de dos cifras. La primera es el cuadrante: 1 superior derecho, 2 superior izquierdo, \
-3 inferior izquierdo, 4 inferior derecho. La segunda cuenta desde el centro: 1 incisivo central, \
-2 incisivo lateral, 3 canino, 4 primer premolar, 5 segundo premolar, 6 primer molar, 7 segundo \
-molar, 8 muela del juicio. El canino inferior derecho es el 43. En los dientes de leche los \
-cuadrantes son 5, 6, 7 y 8, y el 4 y el 5 del final son los molares.\
+La pieza. Si te la nombran con palabras, cópialas tal cual («primer premolar superior derecho», \
+«canino inferior izquierdo de leche») y no las pases tú a código. Si no, su código FDI de dos \
+cifras. La primera es el cuadrante: 1 superior derecho, 2 superior izquierdo, 3 inferior \
+izquierdo, 4 inferior derecho. La segunda cuenta desde el centro: 1 incisivo central, 2 incisivo \
+lateral, 3 canino, 4 primer premolar, 5 segundo premolar, 6 primer molar, 7 segundo molar, 8 \
+tercer molar o muela del juicio.\
 """
-Pieza = Annotated[FDICode, Field(description=PIEZA)]
+Pieza = Annotated[
+    FDICode, BeforeValidator(codigo), WithJsonSchema({"type": "string", "description": PIEZA})
+]
 
 INSTRUCCIONES = """\
 Consulta de un caso dental guardado en un fichero .uos. Es de solo lectura y de uso \

@@ -92,14 +92,25 @@ DISCUTIDA = "El modelo, sin la lista, no ve lo mismo en esta pieza."
 DE_LECHE = ("El modelo no conoce los dientes de leche. Según la lista, esta etiqueta está puesta "
             "sobre el de leche que ocupa ese sitio.")
 RESIDUO = "El residuo se mide en los puntos del ajuste. No es el error clínico."
+#: Va al final de cada respuesta, que es lo último que lee el asistente antes de contestar.
+AL_CONTESTAR = (
+    "Pon el `id` de cada cosa que digas y di de qué fuente sale. Si te piden consejo, da estos "
+    "datos y di que decide el dentista, sin contestar que sí ni que no."
+)
 PROVISIONAL = "Registro automático que nadie ha revisado: es provisional."
 
 EXTENSIONES = {EXT_CLINICAL, EXT_CLINICAL_INFERENCE}
-#: Lo que puede decir la lista de una pieza, y a qué respuesta equivale.
-EN_LA_LISTA: dict[str, Estado] = {
-    "present": "consta", "implant": "consta", "absent": "ausente", "not_examined": "no examinado"}
+#: Lo que puede decir la lista de una pieza, cómo se dice en el resumen y a qué estado equivale.
+EN_LA_LISTA: dict[str, tuple[str, Estado]] = {
+    "present": ("presente", "consta"), "implant": ("implante", "consta"),
+    "absent": ("ausente", "ausente"), "not_examined": ("no examinado", "no examinado")}
 CAMPOS_DEL_INFORME = ("ph", "n_roots", "n_canals", "hallazgo")
 CLAVES_DE_PIEZA = {"fdi", "body_site", "ph", "n_roots", "n_canals", "findings", "color"}
+CUADRANTES = ("superior derecho", "superior izquierdo", "inferior izquierdo", "inferior derecho")
+SITIOS = ("incisivo central", "incisivo lateral", "canino", "primer premolar", "segundo premolar",
+          "primer molar", "segundo molar", "tercer molar")
+#: Primero los de leche: su nombre lleva todas las palabras del de una pieza definitiva.
+CODIGOS = tuple(f"{c}{s}" for c in "56781234" for s in ("12345" if c > "4" else "12345678"))
 LARGO_MAXIMO = 1000
 
 _VISTA = re.compile(
@@ -189,8 +200,12 @@ class Terceros(BaseModel):
 
 
 class Respuesta(BaseModel):
+    pieza: str | None = Field(
+        default=None, description="La pieza por la que se pregunta: su código y qué diente es."
+    )
     bloques: dict[str, Bloque]
     texto_de_terceros: Terceros
+    al_contestar: str = AL_CONTESTAR
 
 
 # --- Qué se deja pasar a un `Dato` --------------------------------------------------------- #
@@ -243,6 +258,28 @@ def _limpia(texto: str) -> str:
 
 def _arcada(pieza: str) -> str:
     return "superior" if pieza[0] in "1256" else "inferior"
+
+
+def en_palabras(pieza: str) -> str:
+    """Qué diente es un código. Un modelo pequeño lo traduce mal, y así ve si pidió otro."""
+    cuadrante, sitio = int(pieza[0]) - 1, int(pieza[1]) - 1
+    if cuadrante < 4:
+        return f"{SITIOS[sitio]} {CUADRANTES[cuadrante]}"
+    # De leche no hay premolares: el 4 y el 5 son los dos molares.
+    return f"{SITIOS[sitio + 2 * (sitio > 2)]} {CUADRANTES[cuadrante - 4]} de leche"
+
+
+def codigo(pieza: str) -> str:
+    """El código de una pieza, dicha con él o con palabras: así el modelo no tiene que traducir."""
+    if pieza in CODIGOS:
+        return pieza
+    dicho = re.sub(r"\b(derech|izquierd)a\b", r"\1o", pieza.lower())
+    palabras = set(re.findall(r"\w+", re.sub("muela del juicio|cordal", "tercer molar", dicho)))
+    for fdi in CODIGOS:
+        if palabras.issuperset(en_palabras(fdi).split()):
+            return fdi
+    raise ValueError("no sé qué pieza es. Da su código FDI de dos cifras, o su nombre con la "
+                     "arcada y el lado")
 
 
 def _en(base: str, *claves: str) -> dict[str, str]:
@@ -558,14 +595,15 @@ class Caso:
             elif d.pieza is None:
                 bloque.indice.setdefault(d.campo, []).append(d.id)
             elif d.campo in ("hallazgo", "estado"):
-                bloque.piezas.setdefault(d.valor or d.campo, {}).setdefault(
-                    d.pieza, []).append(d.id)
+                # Con la palabra del informe, para que «ausente» salga igual en las dos fuentes.
+                que = EN_LA_LISTA[d.valor][0] if d.valor in EN_LA_LISTA else d.valor or d.campo
+                bloque.piezas.setdefault(que, {}).setdefault(d.pieza, []).append(d.id)
             elif d.pieza not in (piezas := bloque.con_cifras.setdefault(d.campo, [])):
                 piezas.append(d.pieza)
 
     def pieza(self, fdi: str) -> Respuesta:
         """Todo lo que consta de una pieza. Cada fuente contesta por separado."""
-        return self._responde({fuente: self._de_pieza(fuente, fdi) for fuente in FUENTES})
+        return self._responde({fuente: self._de_pieza(fuente, fdi) for fuente in FUENTES}, fdi)
 
     def _de_pieza(self, fuente: str, fdi: str) -> Bloque:
         datos = [d for d in self._datos if d.bloque == fuente and d.pieza == fdi]
@@ -616,9 +654,9 @@ class Caso:
             faltan = [d for d in self._datos
                       if d.bloque == "lista_de_piezas" and _dice(d) == "ausente"]
             bloques["lista_de_piezas"] = _bloque(faltan, si_no_consta=HALLAZGO_NO_CONSTA)
-        return self._responde(bloques)
+        return self._responde(bloques, pieza)
 
-    def _responde(self, bloques: dict[str, Bloque]) -> Respuesta:
+    def _responde(self, bloques: dict[str, Bloque], pieza: str | None = None) -> Respuesta:
         """Los bloques, y aparte los textos de terceros que citan."""
         citados: list[str] = []
         for nombre, b in bloques.items():
@@ -626,14 +664,16 @@ class Caso:
             citados += [id_ for pieza in b.piezas.values() for ids in pieza.values() for id_ in ids]
             if nombre != "avisos_del_validador":  # son muchos y técnicos
                 citados += [id_ for ids in b.indice.values() for id_ in ids]
-        return Respuesta(bloques=bloques, texto_de_terceros=Terceros(
-            textos={id_: self._textos[id_] for id_ in citados if id_ in self._textos}))
+        return Respuesta(
+            pieza=pieza and f"{pieza}, {en_palabras(pieza)}", bloques=bloques,
+            texto_de_terceros=Terceros(
+                textos={id_: self._textos[id_] for id_ in citados if id_ in self._textos}))
 
 
 def _dice(d: Dato) -> Estado:
     """Si el valor es que la pieza falta o que no se examinó, eso. Si no, que consta."""
     if d.bloque == "lista_de_piezas":
-        return EN_LA_LISTA.get(d.valor, "consta")
+        return EN_LA_LISTA[d.valor][1] if d.valor else "consta"
     falta = d.campo == "hallazgo" and d.valor == Hallazgo.AUSENTE.value
     return "ausente" if falta else "consta"
 

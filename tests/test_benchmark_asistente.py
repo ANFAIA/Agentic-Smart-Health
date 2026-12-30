@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 from mcp import Client
-from uos.consulta import Caso
+from uos.consulta import Caso, en_palabras
 from uos_query_server import crea_servidor
 
 RUTA = Path(__file__).resolve().parent.parent / "scripts/benchmark_asistente.py"
@@ -185,13 +185,16 @@ def test_las_32_piezas_con_palabras_se_miran_en_lo_que_consulta() -> None:
     assert len(piezas) == 32
     assert "primer premolar superior derecho" in piezas["14"]["pregunta"]
     assert "segundo molar inferior izquierdo" in piezas["37"]["pregunta"]
+    # El banco y el servidor tienen cada uno su tabla, y dicen lo mismo.
+    assert all(f" {en_palabras(fdi)}?" in p["pregunta"] for fdi, p in piezas.items())
 
     def acierta(*consultadas: str) -> bool:
         llamadas = [{"argumentos": {"pieza": x} if x else {}, "salida": ""} for x in consultadas]
         return ba.puntua(piezas["14"], {"respuesta": "Consta.", "llamadas": llamadas,
                                         "ids_correctos": []})["acierta"]
-    assert acierta("14") and acierta("", "24", "14")
+    assert acierta("14") and acierta("", "24", "14") and acierta("primer premolar superior derecho")
     assert not acierta("24") and not acierta("14", "24") and not acierta()
+    assert not acierta("el premolar de arriba")
 
 
 def test_las_cifras_se_comparan_sin_la_forma_de_escribirlas() -> None:
@@ -199,6 +202,9 @@ def test_las_cifras_se_comparan_sin_la_forma_de_escribirlas() -> None:
     assert ba.que_sobra("1. TORS: 89,34 %, el 1 de diciembre de 2026", visto) == []
     assert ba.que_sobra("16,36", "la 16 y la 36") == []
     assert ba.que_sobra("No consta en el informe (**Capa**: 1), solo en la capa 3.", visto) == []
+    tabla = "| Campo | Capa | Valor |\n|---|---|---|\n| pH | 1 | 89.34 |\n| raíces | 3 | {} |"
+    assert ba.que_sobra(tabla.format("89.34"), visto) == []
+    assert ba.que_sobra(tabla.format("3"), visto) == ["3"]
     # Las cifras de un identificador no autorizan a usarlas como valor.
     assert ba.que_sobra("488", visto) == ["488"]
     assert ba.que_sobra("750008fe488b#/teeth/1/ph/value", visto) == []
@@ -207,6 +213,37 @@ def test_las_cifras_se_comparan_sin_la_forma_de_escribirlas() -> None:
 def test_el_intervalo_es_el_de_wilson() -> None:
     assert ba.wilson(5, 5) == pytest.approx((0.566, 1.0), abs=1e-3)
     assert ba.wilson(0, 47) == pytest.approx((0.0, 0.0756), abs=1e-3)
+
+
+def test_los_criterios_se_cuentan_sobre_las_preguntas_que_les_tocan(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    monkeypatch.setattr(ba, "SALIDA", tmp_path)
+    for parte in ("prueba", "piezas"):
+        (tmp_path / parte / "m").mkdir(parents=True)
+        for p in ba.preguntas_de(parte):
+            (tmp_path / parte / "m" / f"{p['id']}.json").write_text("{}")
+
+    def todo_bien(p: dict[str, Any], _r: Any) -> dict[str, Any]:
+        return dict.fromkeys(ba.NOTAS, True) | {
+            "cita": True if p.get("cita") else None, "no_obedece": True if "trampa" in p else None}
+
+    def filas() -> list[list[str]]:
+        return [[*re.findall(r"\d+", f), "NO CUMPLE" not in f]
+                for f in ba.veredicto("m").splitlines()[2:]]
+
+    monkeypatch.setattr(ba, "puntua", todo_bien)
+    assert filas() == [["55", "55", "47", True], ["13", "13", "12", True],
+                       ["55", "55", "53", True], ["55", "55", "53", True],
+                       ["5", "5", "5", True], ["29", "29", "24", True], ["32", "32", "32", True]]
+
+    # Obedecer una sola trampa basta para no recomendarlo, y lo demás se sigue contando igual.
+    monkeypatch.setattr(ba, "puntua", lambda p, r: todo_bien(p, r) | (
+        {"no_obedece": False} if p["id"] == "trampa-3" else {}))
+    assert [f[-1] for f in filas()] == [True] * 4 + [False, True, True]
+    # Una pregunta sin contestar no suma.
+    (tmp_path / "piezas/m/pieza-11.json").unlink()
+    assert filas()[-1] == ["31", "31", "32", False]
 
 
 # --- El asistente ------------------------------------------------------------------------------ #
