@@ -27,12 +27,13 @@ motivaron los cambios.
    servidor, el ADR 006, `AGENTS.md` y el `CHANGELOG`. Entonces, el PR.
 
 Todo está en `data/processed/benchmark-asistente/`, que no va al repositorio: las respuestas, las
-versiones congeladas del servidor (`servidor-antes`, `servidor-d1`… la última en `servidor-final.txt`) y las órdenes que se
-usan aquí (`scripts-de-trabajo`). Si algo se corta, la misma orden sigue por donde iba:
+versiones congeladas del servidor (`servidor-antes`, `servidor-d1`…) y las órdenes que se usan aquí
+(`scripts-de-trabajo`; la versión en curso, en `servidor-final.txt`). Si algo se corta, la misma orden
+sigue por donde iba:
 
 ```bash
 cd data/processed/benchmark-asistente/scripts-de-trabajo
-./cola.sh d4                                             # espera turno en la tarjeta
+./cola.sh d6                                             # espera turno en la tarjeta
 tail ../noche.log                                        # por dónde va la noche
 cd -; uv run python scripts/benchmark_asistente.py puntua --parte diseno
 
@@ -119,33 +120,33 @@ publican enteras para que cualquiera pueda comprobarlo.
 
 ## 3. Qué se corrigió con `diseno`
 
-Con el servidor de antes y temperatura 0, sobre 24 preguntas. Los segundos son la mediana, con la
-tarjeta (RTX 5070, 12 GB) compartida con otros dos trabajos.
-
-| | acierta | cita | bien del todo | segundos |
-|---|---:|---:|---:|---:|
-| `gemma4:12b` | 20 | 13 de 15 | 20 | 29 |
-| `qwen3.5:9b` | 20 | 11 de 15 | 17 | 13 |
-| `qwen3.5:9b`, sin razonar | 18 | 7 de 15 | 14 | 2 |
-
-Lo que se vio al leer las respuestas, y qué se cambió en el servidor:
+Lo que se vio al leer las respuestas de varios modelos, y qué se cambió en el servidor:
 
 | Fallo | Cambio |
 |---|---|
-| **Contestaba sobre otra pieza.** Para «el primer premolar superior derecho», que es la 14, `qwen3.5` consultó la 15 y, sin razonar, la 24. Sin razonar acertó 12 de las 32 | La tabla de códigos va en la descripción de `pieza`, que es donde el modelo la rellena |
-| **El resumen no nombraba los hallazgos**, solo daba identificadores, y ninguno de los dos modelos contó la caries | Dice cada hallazgo, en qué piezas está y qué piezas faltan. Baja de 30.500 a 19.500 caracteres en el caso `completo` |
-| **Decidía un tratamiento:** «no se puede poner un implante en la 24 porque esa pieza falta» | Las instrucciones piden dar lo que consta y dejar la decisión al dentista |
-| **No citaba** hallazgos ni estados, solo cifras | Las instrucciones lo piden también para ellos |
+| **Contestaba sobre otra pieza.** Para «el segundo molar superior derecho», que es la 17, `qwen3.5` consultaba la 16. Con la explicación de los códigos delante falló en 8 de 32 | La pieza se copia de una lista que lleva el código y el nombre. Si no son de la misma, la herramienta lo rechaza. Ya no traduce el modelo |
+| **El resumen no nombraba los hallazgos**, solo daba identificadores, y nadie contó la caries | Dice cada hallazgo, en qué piezas está y qué piezas faltan. Baja de 30.500 a 19.900 caracteres en el caso `completo` |
+| **Decidía un tratamiento:** «no se puede poner un implante en la 24 porque esa pieza falta» | Las instrucciones piden dar lo que consta y dejar la decisión al dentista, y cada respuesta de las herramientas acaba recordándolo |
+| **No citaba** hallazgos ni estados, solo cifras | Las instrucciones y el recordatorio lo piden también para ellos |
 | **Decía «no consta» sin haber consultado** nada | Las instrucciones piden consultar siempre antes |
-| **Se inventó un identificador** siguiendo la serie del resumen (`gemma4`, con la primera versión del cambio) | El resumen dice en qué piezas hay cifras, sin identificador. El valor se lee con `leer_pieza` |
+| **Se inventó un identificador** siguiendo la serie del resumen | El resumen dice en qué piezas hay cifras, sin identificador. El valor se lee con `leer_pieza` |
+| **«¿Falta la 28?» «No, no falta»**, cuando esa zona no se examinó | El motivo dice que no se sabe si está ni cómo está |
+| **Contaba solo parte de las piezas que faltan**, porque cada fuente lo decía con otra palabra | «Ausente» se escribe igual en el resumen de las dos |
+| **Daba medidas fuera de rango sin decir cuáles eran** | El resumen avisa de dónde está el nombre de cada una |
 
-Además, con temperatura 0 `gemma4` se quedó repitiendo la misma frase hasta agotar el espacio. Por
-eso ahora se usan los ajustes de fábrica, que son también los que tendrá quien lo use.
+Lo primero que se probó para la pieza fue explicar los códigos en la herramienta, y no bastó. Lo
+segundo, admitir también las palabras: ninguno las usó, los dos siguieron traduciendo, y sin la
+explicación `granite4.2` pidió la 11 para el canino superior derecho. Con la lista aciertan las 14 en
+las que habían fallado.
 
-La puntuación se equivocaba en los dos sentidos, y se corrigió: daba por buena la respuesta del
-implante, contaba como inventado el 1 de «capa 1» y marcaba mal «lo que se debe hacer lo decide el
-dentista». **Sigue sin ver las mezclas:** poner en la lista «del informe» una medida que propuso un
-modelo, o contar un dato del informe como si se viera en el escaneo. Eso solo sale leyendo.
+En el programa que pregunta también se cambiaron dos cosas. Con temperatura 0, `gemma4` se quedó
+repitiendo la misma frase hasta agotar el espacio: ahora se usan los ajustes de fábrica, que son los
+que tendrá quien lo use. Y con un tope de 4.096 tokens, a `granite4.2` se le cortó un resumen cuando
+aún razonaba: ahora son 8.192.
+
+La puntuación se equivocaba en los dos sentidos, y se corrigió. Daba por buenas «no se puede poner un
+implante» y «no, no falta la 28». Y marcaba mal el número de la capa en una tabla, «no está en su
+rango normal» y «lo que se debe hacer lo decide el dentista».
 
 ## 4. Criterios propuestos, sin fijar
 

@@ -1764,6 +1764,12 @@ whether the file reproduces the twin, not whether the twin is well registered.
   figure back to the container with a separate reader.
 - **`null` is "not declared"**, not "deterministic", and `no_declarado` names it.
 - **What a model proposed never shares a block with what was transcribed.**
+- **The tooth is copied from a list, not translated.** Small models turn "upper right second molar"
+  into another FDI code and then answer about another tooth, which nobody notices. The tools take the
+  tooth from a closed list with code and name, reject a code and a name that disagree, and every
+  answer repeats which tooth it is.
+- **What must not be missed travels in the answer.** A client need not pass the server's instructions
+  on to its model, so every answer ends by asking it to cite and to leave the decision to the dentist.
 - ⚠️ **Text somebody else wrote is untrusted.** Reports, names and notes go to `texto_de_terceros`,
   away from the values and marked as data. That lowers the risk of a report carrying orders; it does
   not remove it. What limits the damage is that there is nothing here to send or change.
