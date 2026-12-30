@@ -661,6 +661,10 @@ def escanea(V: np.ndarray, F: np.ndarray, fdi: np.ndarray, rng: np.random.Genera
 # paciente, y hacia arriba, z hacia delante.
 EJES_ESCANER = np.array([[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]])
 
+# El cero de z de la serie: en los dos casos reales está 37 y 75 mm por debajo del centro del campo.
+# Importa porque el registro clásico arranca sin centrar las dos nubes.
+CERO_Z_MM = 56.0
+
 
 # --------------------------------------------------------------------------- #
 # Un caso
@@ -717,18 +721,20 @@ def main() -> int:
     # El escáner pone el origen cerca del centro de la boca y las dos arcadas en el mismo marco.
     giro = EJES_ESCANER @ rotacion_de_vector(np.radians(rng.normal(0.0, 3.0, 3)))
     origen = rng.normal(0.0, 5.0, 3)
-    verdad = {"boca_a_cbct": np.c_[R, t]}
+    en_serie = t + np.array([0.0, 0.0, CERO_Z_MM])
+    verdad = {"boca_a_cbct": np.c_[R, en_serie]}
     for nombre, (V, F, fdi) in zip(("superior", "inferior"), c["arcadas"], strict=True):
         leido = escanea(V, F, fdi, rng) @ giro.T + origen
         for clave, valor in guarda_escaneo(args.salida / f"escaneo-{nombre}.stl", leido, F,
-                                           V @ R.T + t, fdi).items():
+                                           V @ R.T + en_serie, fdi).items():
             verdad[f"{nombre}_{clave}"] = valor
     np.savez_compressed(args.salida / "verdad.npz", **verdad)
     (args.salida / "caso.json").write_text(json.dumps({
         "group": args.grupo, "case": args.caso, "upper": c["origen"][0], "lower": c["origen"][1],
         "metal": c["metal"], "teeth_with_metal": vol["piezas_con_metal"].tolist(),
         "occlusal_tilt_deg": float(np.degrees(np.arccos(R[2, 2]))),
-        "mouth_centre_mm": t.tolist()}, indent=2) + "\n", encoding="utf-8")
+        "mouth_centre_mm": t.tolist(), "focus_height_in_series_mm": CERO_Z_MM}, indent=2) + "\n",
+        encoding="utf-8")
     print(f"→ {args.salida}")
     return 0
 

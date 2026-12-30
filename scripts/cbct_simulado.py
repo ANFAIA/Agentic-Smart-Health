@@ -282,7 +282,8 @@ def main() -> int:
     agua = reconstruye(radios, giros, origen, z0, round(ALTO_MM / VOXEL))  # 1 en el agua
     del radios
     grises = APARATO["ganancia"] * 1000.0 * (agua - 1.0) + APARATO["base"]
-    escribe_serie(args.carpeta / "serie", grises, z0, f"{caso['group']}-{caso['case']}")
+    escribe_serie(args.carpeta / "serie", grises, z0 + caso["focus_height_in_series_mm"],
+                  f"{caso['group']}-{caso['case']}")
     (args.carpeta / "cbct.json").write_text(json.dumps(
         {"device": {k: list(x) if isinstance(x, tuple) else x for k, x in APARATO.items()},
          "views": GIROS, "voxel_mm": VOXEL, "field_mm": CAMPO_MM, "detector": [filas, columnas],

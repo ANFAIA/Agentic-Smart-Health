@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# resumen-en: Builds the simulated patients of one group: anatomy, CBCT and FDI labels, resumable.
+#
 # fabrica_simulados.sh GRUPO [HASTA] — fabrica los pacientes simulados de un grupo, listos para medir.
 #
 #     scripts/fabrica_simulados.sh diseno
@@ -18,23 +20,24 @@ total=$(uv run --no-sync python -c \
   "import sys; sys.path.insert(0, 'scripts'); from paciente_simulado import GRUPOS; print(GRUPOS['$grupo'])")
 hasta=${2:-$total}
 export OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 PYTHONWARNINGS=ignore
-sin_tope=(env)
-command -v systemd-run >/dev/null && sin_tope=(systemd-run --user --scope -q -p MemoryMax=4500M
-                                               -p MemorySwapMax=0 -p CPUQuota=400%)
+con_tope=(env)
+command -v systemd-run >/dev/null && con_tope=(
+  systemd-run --user --scope -q --slice-inherit
+  -p MemoryMax=4500M -p MemorySwapMax=0 -p CPUQuota=400%)
 for k in $(seq 0 $((hasta - 1))); do
   d=$salida/$k
   if [ ! -f "$d/verdad.npz" ]; then
-    "${sin_tope[@]}" uv run --no-sync python scripts/paciente_simulado.py \
+    "${con_tope[@]}" uv run --no-sync python scripts/paciente_simulado.py \
       --grupo "$grupo" --caso "$k" --salida "$d"
   fi
   if [ ! -f "$d/cbct.json" ]; then
-    "${sin_tope[@]}" uv run -q --script scripts/cbct_simulado.py "$d"
+    "${con_tope[@]}" uv run -q --script scripts/cbct_simulado.py "$d"
     rm -f "$d/paciente.npz"  # 190 MB que se vuelven a fabricar iguales
   fi
   for arcada in superior:upper inferior:lower; do
     f=$d/fdi-${arcada%:*}
     if [ ! -f "$f/etiquetas_${arcada#*:}.npy" ]; then
-      CUDA_VISIBLE_DEVICES="" "${sin_tope[@]}" ~/.venvs/dental-gpu/bin/python \
+      CUDA_VISIBLE_DEVICES="" "${con_tope[@]}" ~/.venvs/dental-gpu/bin/python \
         scripts/segmentar_fdi.py --escaneo "$d/escaneo-${arcada%:*}.stl" \
         --arcada "${arcada#*:}" --referencias-entrenamiento 18 --salida "$f" > "$f.log" 2>&1
     fi

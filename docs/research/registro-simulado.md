@@ -1,6 +1,7 @@
 # ¿A qué distancia de su sitio deja nuestro registro las coronas? Medido en un simulador
 
-> **Estado (2026-12-30): tolerancias del parecido fijadas (§3); el resto, en construcción.**
+> **Estado (2026-12-31): simulador congelado y criterios fijados (§5) antes de abrir ningún paciente
+> apartado. Resultados, en §7, cuando los haya.**
 >
 > **Qué es esto y qué no.** Es un simulador. Se fabrica un paciente con dientes y encía de
 > escaneos reales, se le hace un CBCT y un escaneo intraoral en el ordenador, y se le pasan al
@@ -29,8 +30,30 @@ declara como incertidumbre cubre ese error.
   la encía que confundiera con diente sería diente también en el CBCT simulado.
 - Es CC BY 4.0: lo derivado se puede publicar.
 - Lo que le falta es la arcada de enfrente, porque cada caso es de una sola. Se empareja una
-  superior con una inferior de otro paciente y se cierran hasta que se tocan. Bite2Text, que sí trae
-  las dos arcadas mordiendo, sirve para comprobar que la mordida que sale se parece a una real.
+  superior con una inferior de otro paciente, por la forma del arco, y se cierran buscando el máximo
+  contacto. Bite2Text, que sí trae las dos arcadas mordiendo, solo se usa para comprobar que la mordida
+  que sale se parece a una real:
+
+  | | Seis de diseño | 18 bocas de Bite2Text (percentiles 10, 50 y 90) |
+  |---|---|---|
+  | Zona a menos de 0,3 mm | 55–105 mm² | 47 · 90 · 186 |
+  | Zona a menos de 1 mm | 99–228 mm² | 151 · 235 · 357 |
+  | Sobremordida | 2,2–3,9 mm | 2,2 · 3,1 · 5,8 |
+
+  Es una mordida posible, algo más abierta que la típica. Las dos más abiertas son las que tienen
+  huecos.
+
+**Debajo de cada corona** se pone lo que el escáner no ve
+([`scripts/paciente_simulado.py`](../../scripts/paciente_simulado.py)): una, dos o tres raíces según
+la pieza, con la longitud y la anchura del cuello de los libros de anatomía dental; esmalte que se
+adelgaza hasta desaparecer en el cuello, dentina, pulpa y ligamento; hueso con cortical y trabécula; y
+la rama de la mandíbula, las vértebras, los senos y la faringe. Uno de cada tres pacientes lleva
+empastes de amalgama o coronas de metal o de circonio.
+
+**La cabeza va como en los dos casos reales**: el plano oclusal cae hacia delante entre 4 y 20 grados
+(en ellos, 9 y 20), la boca está unos 37 mm por delante del eje de giro y entre 8 y 34 por debajo del
+centro del campo. En el maniquí de elipsoides iba recta. El cero de z de la serie también está donde en
+ellos: el registro clásico arranca sin centrar las dos nubes, y dónde esté ese cero cambia lo que sale.
 
 ## 3 · Cuánto se tiene que parecer el CBCT simulado a los de verdad
 
@@ -87,3 +110,75 @@ Lo que dan los dos casos reales, y lo que se admite:
 El signo menos dice que el contorno cae hacia dentro del diente: a 1400, el umbral con el que
 registra el producto, el diente se dibuja unos 0,3 mm más estrecho de lo que es por cada lado. Es
 el primer sesgo que el simulador tiene que reproducir.
+
+## 4 · El aparato y el escáner
+
+**CBCT** ([`scripts/cbct_simulado.py`](../../scripts/cbct_simulado.py)). No se desenfoca un volumen: se
+hacen las radiografías y se reconstruyen, para que el borde del diente se mueva por lo mismo que en
+un equipo. Haz cónico de 120 kV con todas sus energías, 480 radiografías en una vuelta, desenfoque del
+foco y del detector, dispersión que queda tras corregirla, ruido, un vaivén lento del paciente (hasta
+0,3 mm de desviación típica) y campo de 16 cm de diámetro, más pequeño que la cabeza. Reconstrucción
+FDK a 0,3 mm. Los valores que no se saben del aparato están juntos en `APARATO`.
+
+Proyecta y reconstruye RTK (Apache 2.0), que hace las dos cosas sin tarjeta gráfica, en un entorno que
+`uv` crea aparte del proyecto. ASTRA (GPLv3) y TIGRE (BSD) solo hacen el haz cónico con CUDA, y
+gVirtualXRay (BSD) necesita OpenGL.
+
+*Comprobación de la geometría.* Con bolas de esmalte de centro conocido en un cilindro de agua, el
+centro sale a menos de 0,01 mm de su sitio, y si el paciente se mueve 0,5 mm la imagen se mueve
+0,5 mm. El simulador no añade un desplazamiento propio que se pueda confundir con error del registro.
+
+**Escáner.** La superficie de las dos arcadas con ruido de 12 µm y una deformación suave a lo largo
+del arco. Su tamaño se escala para dar el error publicado en bocas de verdad: 76,6 µm de media en las
+distancias entre caninos y molares, con cinco escáneres en nueve personas
+([Kwon et al. 2021](https://doi.org/10.4041/kjod.2021.51.2.95)). Con eso, el mejor movimiento rígido
+posible deja una mediana de 0,08 mm y un máximo de 0,26: es lo mínimo que se le puede pedir a
+cualquier registro. El STL sale en el marco del escáner de los dos casos reales, girado unos 100
+grados respecto al CBCT.
+
+## 5 · Qué se mide y qué lo decide
+
+**Lo que se mide.** Cada escaneo pasa por la ingesta y la fusión de `caso_completo.py` sin tocarlas,
+con las etiquetas que `segmentar_fdi.py` pone sobre el escaneo simulado, como en un caso real
+([`scripts/registro_simulado.py`](../../scripts/registro_simulado.py)). El error de un vértice de corona
+es la distancia entre dónde lo deja el registro y dónde está de verdad en el paciente. Qué vértices
+son corona lo dice el clínico que etiquetó la arcada, no nuestro modelo. Cuatro condiciones: el
+registro por defecto (`auto`) y el anatómico, con la serie completa y con huecos (se deja 1 mm y se
+quitan 2, una y otra vez, que en las coronas es lo que le falta a la serie del caso clínico).
+
+**Los pacientes.** Seis de diseño, para construir el simulador y buscar causas, y dos grupos apartados
+de doce. El reparto lo hace una semilla (`reparto` en `paciente_simulado.py`), cada arcada se usa una
+vez y ningún grupo ve a otro. Doce pacientes son 24 escaneos: 12 superiores y 12 inferiores.
+
+**Los criterios**, fijados antes de abrir el primer grupo y para cada condición por separado:
+
+| | Criterio | Se cumple si |
+|---|---|---|
+| **S1** | El registro es aceptable | el peor punto de corona queda a 1,5 mm o menos en **los 24** escaneos |
+| **S2** | Lo que declara es honesto | lo declarado cubre el error mediano en 20 de 24 o más |
+| **S3** | Avisa cuando falla | de los que fallan S1, al menos 9 de cada 10 salen con confianza por debajo de 0,7, que es lo que los manda a revisión |
+
+- **1,5 mm** es el criterio A1 del [uso previsto](../spec/uos-uso-previsto-v0.1.md), en el peor punto y
+  no en la mediana. Es el mismo que se fijó para el modelo con bolas.
+- Un escaneo sin pose cuenta como fallo de S1.
+- Con 24 de 24, la tasa de fallo real todavía podría llegar al 12 % (intervalo del 95 %).
+- **S4, sobre una predicción.** [`registro-sesgo-vertical.md`](registro-sesgo-vertical.md) dice que el
+  registro por cortes deja las coronas superiores +0,64 mm hacia la raíz, entre +0,22 y +0,75. Se
+  sostiene con anatomía real si la media de los 12 superiores en `auto` con huecos cae en ese
+  intervalo.
+- **Validez.** Nada de esto vale si las cifras de §3 se salen en los pacientes apartados.
+
+**Una sola ejecución por grupo**, desde un commit limpio, y el resultado se escribe salga como salga.
+El segundo grupo solo se abre si hay que confirmar un arreglo, con estos mismos criterios.
+
+## 6 · Lo que no se podrá afirmar
+
+- **Que ese sea el error en una persona.** Aquí no hay dientes que se muevan entre el CBCT y el
+  escaneo, artefactos que no se hayan simulado ni la variedad de equipos que hay.
+- **Nada sobre pacientes sin dientes, con ortodoncia o con implantes**: no los hay en la muestra. Las
+  arcadas tienen 12 piezas o más de la 1 a la 7.
+- **Validación clínica.** No lo es.
+
+## 7 · Resultados
+
+*(pendientes)*
