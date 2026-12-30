@@ -194,6 +194,19 @@ def test_el_apice_solo_se_dice_cuando_ninguna_posicion_posible_lo_contradice():
     assert apice(5) == {"outside"} and apice(20) == {"unknown"} and apice(40) == {"inside"}
 
 
+def test_la_mandibula_da_lo_mismo_que_el_maxilar_en_el_espejo():
+    """Muerde hacia el otro lado: si se confundiera, el ápice se buscaría fuera de la encía."""
+    def dicho(z: int, fdi: np.ndarray) -> list[tuple]:
+        alturas = sorted((z * (ABAJO - 5), z * (ABAJO + 26)))
+        campo = Campo("box", (-28, 60), (-40, 40), (alturas[0], alturas[1]))
+        return sorted((p.fdi % 10, p.fdi // 10 in (1, 4), p.corona, p.apice, round(p.borde_mm, 6))
+                      for p in cobertura(campo, (), V * [1, 1, z], fdi))
+    maxilar = dicho(1, FDI)
+    assert dicho(-1, np.where(FDI > 20, FDI + 10, np.where(FDI > 0, FDI + 30, 0))) == maxilar
+    assert {(corona, apice) for _, _, corona, apice, _ in maxilar} >= {
+        ("inside", "inside"), ("inside", "unknown"), ("partly", "unknown")}
+
+
 def test_un_diente_de_leche_o_media_arcada_no_dan_apice():
     """Sin tabla de largos o sin saber hacia dónde muerde, no se estima: no se sabe."""
     campo = Campo("box", (-80, 80), (-80, 80), (ABAJO - 5, ABAJO + 40))
@@ -426,6 +439,9 @@ def test_un_cbct_distinto_no_se_mezcla_con_el_caso(serie, caso, tmp_path, capsys
     assert orden.main([str(otra), "--caso", str(caso)]) == 1
     assert "son series distintas" in capsys.readouterr().err
     assert control.lectura_previa(caso, revisa(otra).clave) == {}
+    # Lo que marcó una persona no se pierde sin decirlo.
+    with pytest.raises(ValueError, match="invalid container"):
+        control.lectura_previa(RAIZ / "fixtures/uos-0.4/hash-mismatch.uos", None)
 
     guardado = tmp_path / "control.json"
     assert orden.main([str(serie), "--json", str(guardado)]) == 0

@@ -226,12 +226,10 @@ def lectura_previa(caso: Path, serie: str | None) -> Lectura:
     """Las marcas que ya había en `caso`, si es de este mismo CBCT.
 
     El exportador escribe cada versión desde cero. Sin esto, volver a exportar un caso borraría lo
-    que un dentista ya había marcado.
+    que un dentista ya había marcado. Por lo mismo, un caso que no se puede leer es un error.
     """
-    if not caso.is_file():
-        return {}
+    manifiesto, contenido = open_for_rewrite(caso)
     try:
-        manifiesto, contenido = open_for_rewrite(caso)
         volumen_de(manifiesto, contenido, serie)
     except ValueError:
         return {}

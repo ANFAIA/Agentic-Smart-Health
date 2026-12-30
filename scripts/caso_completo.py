@@ -720,7 +720,11 @@ def main() -> int:
             print("✗ Con este CBCT el recorrido no puede seguir.")
             return 1
         for anterior in sorted(args.salida.glob("export/*.uos")):
-            lectura = control.lectura_previa(anterior, revision.clave)
+            try:
+                lectura = control.lectura_previa(anterior, revision.clave)
+            except ValueError as exc:
+                print("  ⚠ las regiones ya marcadas no se pueden leer del `.uos` anterior y se "
+                      f"pierden: {exc}")
     # ⚠️ Las etiquetas se cargan y se rellenan UNA VEZ, y las usan los dos: el segmentador
     # y el canal del visor. Estaban duplicadas —el segmentador con los huecos cerrados y
     # el visor con las crudas— y las dos mitades discrepaban sobre qué vértice es corona.
