@@ -20,7 +20,7 @@ from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BeforeValidator, Field, WithJsonSchema
-from uos.consulta import Caso, CasoRechazado, Respuesta, codigo
+from uos.consulta import CODIGOS, Caso, CasoRechazado, Respuesta, codigo, en_palabras
 
 #: El vocabulario de `Hallazgo`, sin el comentario para programadores que lleva su clase: el
 #: esquema de una herramienta lo lee el asistente.
@@ -28,15 +28,13 @@ Termino = Annotated[
     Hallazgo, WithJsonSchema({"type": "string", "enum": [h.value for h in Hallazgo]})
 ]
 
-#: Sin tabla de códigos a propósito. Con ella delante, un modelo pequeño traducía él las palabras y
-#: se equivocaba de pieza; sin ella las copia, y las traduce `codigo`.
-PIEZA = """\
-La pieza, tal como la nombra quien pregunta: con su código FDI («16») o con palabras («canino \
-inferior derecho», «segundo molar superior izquierdo de leche»). No la traduzcas de una forma a \
-otra: la respuesta dice cuál es.\
-"""
+#: La lista entera, con código y nombre, para que el modelo copie en vez de traducir: los pequeños
+#: pasan mal de las palabras al código y consultan otra pieza. Se admite también solo una de las
+#: dos cosas, y si no son de la misma pieza `codigo` lo dice.
 Pieza = Annotated[
-    FDICode, BeforeValidator(codigo), WithJsonSchema({"type": "string", "description": PIEZA})
+    FDICode, BeforeValidator(codigo),
+    Field(description="Copia de la lista la pieza que te nombran, con su código y su nombre."),
+    WithJsonSchema({"type": "string", "enum": [en_palabras(fdi) for fdi in sorted(CODIGOS)]}),
 ]
 
 INSTRUCCIONES = """\

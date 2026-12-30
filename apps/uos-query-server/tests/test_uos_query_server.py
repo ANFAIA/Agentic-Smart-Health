@@ -414,6 +414,7 @@ def test_preguntas_con_respuesta_conocida(uos_sintetico: Path) -> None:
     ("23", "canino superior izquierdo", "canino superior izquierdo"),
     ("38", "tercer molar inferior izquierdo", "muela del juicio inferior izquierda"),
     ("42", "incisivo lateral inferior derecho", "42"),
+    ("47", "segundo molar inferior derecho", "47 segundo molar inferior derecho"),
     ("53", "canino superior derecho de leche", "canino superior derecho de leche"),
     ("64", "primer molar superior izquierdo de leche", "primer molar de leche superior izquierdo"),
     ("85", "segundo molar inferior derecho de leche", "85"),
@@ -427,17 +428,34 @@ def test_la_pieza_se_puede_pedir_con_palabras_y_la_respuesta_dice_cual_es(
         uos_sintetico, ("leer_pieza", {"pieza": dicho}), ("leer_pieza", {"pieza": fdi}),
         ("buscar", {"hallazgo": "caries", "pieza": dicho}), ("buscar", {"hallazgo": "caries"}))
     assert con_palabras == con_codigo
-    assert con_palabras["pieza"] == busqueda["pieza"] == f"{fdi}, {palabras}"
+    assert con_palabras["pieza"] == busqueda["pieza"] == f"{fdi} {palabras}"
     assert sin_pieza["pieza"] is None
 
 
-@pytest.mark.parametrize("dicho", ["99", "primer molar superior", "la de arriba", ""])
-def test_si_no_se_sabe_que_pieza_es_no_se_adivina(uos_sintetico: Path, dicho: str) -> None:
+@pytest.mark.parametrize(("dicho", "motivo"), [
+    ("99", "no sé qué pieza es"), ("primer molar superior", "no sé qué pieza es"),
+    ("la de arriba", "no sé qué pieza es"), ("", "no sé qué pieza es"),
+    ("41 primer premolar superior derecho", "Elige una: 14 primer premolar superior derecho o "
+                                            "41 incisivo central inferior derecho"),
+])
+def test_si_no_se_sabe_que_pieza_es_no_se_adivina(uos_sintetico: Path, dicho: str,
+                                                  motivo: str) -> None:
     async def habla() -> Any:
         async with Client(crea_servidor(Caso(uos_sintetico))) as cliente:
             return await cliente.call_tool("leer_pieza", {"pieza": dicho})
     r = asyncio.run(habla())
-    assert r.is_error and "no sé qué pieza es" in r.content[0].text
+    assert r.is_error and motivo in r.content[0].text
+
+
+def test_la_herramienta_da_la_lista_de_piezas_para_copiarla(uos_sintetico: Path) -> None:
+    async def habla() -> Any:
+        async with Client(crea_servidor(Caso(uos_sintetico))) as cliente:
+            return {h.name: h.input_schema for h in (await cliente.list_tools()).tools}
+    esquemas = asyncio.run(habla())
+    lista = esquemas["leer_pieza"]["properties"]["pieza"]["enum"]
+    assert len(lista) == len(set(lista)) == 52
+    assert {"43 canino inferior derecho", "55 segundo molar superior derecho de leche"} < set(lista)
+    assert esquemas["buscar"]["properties"]["pieza"]["anyOf"][0]["enum"] == lista
 
 
 def test_el_resumen_dice_lo_mismo_que_las_piezas(uos_sintetico: Path) -> None:

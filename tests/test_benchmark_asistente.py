@@ -189,7 +189,7 @@ def test_las_32_piezas_con_palabras_se_miran_en_lo_que_consulta() -> None:
     assert "primer premolar superior derecho" in piezas["14"]["pregunta"]
     assert "segundo molar inferior izquierdo" in piezas["37"]["pregunta"]
     # El banco y el servidor tienen cada uno su tabla, y dicen lo mismo.
-    assert all(f" {en_palabras(fdi)}?" in p["pregunta"] for fdi, p in piezas.items())
+    assert all(f" {en_palabras(fdi)[3:]}?" in p["pregunta"] for fdi, p in piezas.items())
 
     def acierta(*consultadas: str) -> bool:
         llamadas = [{"argumentos": {"pieza": x} if x else {}, "salida": ""} for x in consultadas]

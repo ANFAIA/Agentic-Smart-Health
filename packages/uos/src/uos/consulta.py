@@ -265,24 +265,29 @@ def _arcada(pieza: str) -> str:
     return "superior" if pieza[0] in "1256" else "inferior"
 
 
-def en_palabras(pieza: str) -> str:
-    """Qué diente es un código. Un modelo pequeño lo traduce mal, y así ve si pidió otro."""
-    cuadrante, sitio = int(pieza[0]) - 1, int(pieza[1]) - 1
+def en_palabras(fdi: str) -> str:
+    """Código y nombre. Un modelo pequeño pasa mal de uno a otro, y así ve si pidió otra pieza."""
+    cuadrante, sitio = int(fdi[0]) - 1, int(fdi[1]) - 1
     if cuadrante < 4:
-        return f"{SITIOS[sitio]} {CUADRANTES[cuadrante]}"
+        return f"{fdi} {SITIOS[sitio]} {CUADRANTES[cuadrante]}"
     # De leche no hay premolares: el 4 y el 5 son los dos molares.
-    return f"{SITIOS[sitio + 2 * (sitio > 2)]} {CUADRANTES[cuadrante - 4]} de leche"
+    return f"{fdi} {SITIOS[sitio + 2 * (sitio > 2)]} {CUADRANTES[cuadrante - 4]} de leche"
 
 
 def codigo(pieza: str) -> str:
-    """El código de una pieza, dicha con él o con palabras: así el modelo no tiene que traducir."""
-    if pieza in CODIGOS:
-        return pieza
+    """El código de una pieza, dicha con él, con su nombre o con los dos, si son de la misma."""
     dicho = re.sub(r"\b(derech|izquierd)a\b", r"\1o", pieza.lower())
     palabras = set(re.findall(r"\w+", re.sub("muela del juicio|cordal", "tercer molar", dicho)))
+    son = {fdi for fdi in CODIGOS if fdi in palabras}
     for fdi in CODIGOS:
-        if palabras.issuperset(en_palabras(fdi).split()):
-            return fdi
+        if palabras.issuperset(en_palabras(fdi).split()[1:]):
+            son.add(fdi)
+            break
+    if len(son) == 1:
+        return son.pop()
+    if son:
+        raise ValueError("el código y el nombre no son de la misma pieza. Elige una: "
+                         + " o ".join(en_palabras(fdi) for fdi in sorted(son)))
     raise ValueError("no sé qué pieza es. Da su código FDI de dos cifras, o su nombre con la "
                      "arcada y el lado")
 
@@ -671,7 +676,7 @@ class Caso:
             if nombre != "avisos_del_validador":  # son muchos y técnicos
                 citados += [id_ for ids in b.indice.values() for id_ in ids]
         return Respuesta(
-            pieza=pieza and f"{pieza}, {en_palabras(pieza)}", bloques=bloques,
+            pieza=pieza and en_palabras(pieza), bloques=bloques,
             texto_de_terceros=Terceros(
                 textos={id_: self._textos[id_] for id_ in citados if id_ in self._textos}))
 
