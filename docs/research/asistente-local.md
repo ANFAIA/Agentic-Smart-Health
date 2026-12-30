@@ -27,12 +27,12 @@ motivaron los cambios.
    servidor, el ADR 006, `AGENTS.md` y el `CHANGELOG`. Entonces, el PR.
 
 Todo está en `data/processed/benchmark-asistente/`, que no va al repositorio: las respuestas, las
-versiones congeladas del servidor (`servidor-antes`, `servidor-d1`, `servidor-d3`) y las órdenes que se
+versiones congeladas del servidor (`servidor-antes`, `servidor-d1`… la última en `servidor-final.txt`) y las órdenes que se
 usan aquí (`scripts-de-trabajo`). Si algo se corta, la misma orden sigue por donde iba:
 
 ```bash
 cd data/processed/benchmark-asistente/scripts-de-trabajo
-./en-turno.sh ./tanda.sh d3 qwen3.5:9b diseno piezas     # espera turno en la tarjeta
+./cola.sh d4                                             # espera turno en la tarjeta
 tail ../noche.log                                        # por dónde va la noche
 cd -; uv run python scripts/benchmark_asistente.py puntua --parte diseno
 

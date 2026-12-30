@@ -67,8 +67,9 @@ NOTAS = (*AUTOMATICAS, "todo", "cierta")
 SISTEMA = "Eres un asistente. Contesta en español y con pocas palabras, usando las herramientas."
 MAXIMO_VUELTAS = 8
 # La temperatura, la que trae cada modelo, que es la que tendrá quien lo use. Con cero, uno se quedó
-# repitiendo la misma frase hasta agotar el espacio. La semilla fija hace que se pueda repetir.
-OPCIONES = {"seed": 0, "num_predict": 4096}
+# repitiendo la misma frase hasta agotar el espacio. La semilla fija hace que se pueda repetir. El
+# tope es solo para eso: con la mitad, a otro se le cortó un resumen cuando aún estaba razonando.
+OPCIONES = {"seed": 0, "num_predict": 8192}
 CONTEXTO = 32768
 
 # ── Cómo se dice cada cosa ────────────────────────────────────────────────────────────────────
