@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import csv
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 from importlib.resources import files
+from itertools import product
 
 #: Los niveles a los que se puede referir un dato, y qué claves del `target` los nombran.
 LEVELS: dict[str, tuple[str, ...]] = {
@@ -29,6 +31,18 @@ SYSTEMS = {
     "atc": "http://www.whocc.no/atc",
     "omd": "https://www.omd.pt/content/uploads/2026/05/Tabela-Nomenclatura-OMD_2026.pdf",
 }
+
+#: Qué forma tienen los códigos que puede escribir una persona, por sistema: un nombre propio no
+#: la tiene. Los de `hl7` no están: son caras de un diente, y salen del sitio.
+CODE_SHAPES = {
+    "snomed": r"\d{6,18}", "loinc": r"\d{1,7}-\d",
+    "icd10es": r"[A-Z]\d[0-9A-Z](\.[0-9A-Z]{1,4})?",
+    "atc": r"[A-Z](\d\d([A-Z]([A-Z](\d\d)?)?)?)?", "omd": r"\d\d\.(\d\d|[A-Z]\d)\.\d\d\.\d\d",
+}
+
+#: Las condiciones de `reglas.csv` que no son un campo, y de qué campos salen: la edad, y la
+#: arcada del trabajo, que es la de sus piezas o la de la férula.
+DERIVED = {"age": ("birth_year",), "work_arch": ("work_teeth", "splint_arch")}
 
 #: Lo que pide cada licencia que se escriba junto a los códigos.
 ATTRIBUTION = {
@@ -70,6 +84,7 @@ class Campo:
     scales: dict[str, tuple[str, ...]]  # escala -> sus valores; vacío: no se comprueban
     open_scale: bool                    # si vale cualquier otra escala
     none: str                           # qué quiere decir `absent`; vacío: no es respuesta
+    identifies: bool                    # si el valor lleva hasta el paciente
     source: tuple[str, ...]
 
 
@@ -86,7 +101,10 @@ class Codigo:
 
 @dataclass(frozen=True)
 class Condicion:
-    """`campo`, `campo = a, b`, `campo != a`, `age < 18` o un hecho del contenedor, `@cbct`."""
+    """`campo`, `campo = a, b`, `campo != a`, `age < 18` o un hecho del contenedor, `@cbct`.
+
+    `!=` mira cada sitio de la regla, y se cumple también si no consta nada.
+    """
 
     field: str
     op: str
@@ -125,7 +143,8 @@ def _campo(f: dict[str, str]) -> Campo:
         name=f["name"], group=f["group"], levels=_trozos(f["levels"]), type=f["type"],
         unit=f["unit"], min=float(f["min"]) if f["min"] else None,
         max=float(f["max"]) if f["max"] else None, repeat=bool(f["repeat"]),
-        es=f["es"], en=f["en"], none=f["none"], source=_trozos(f["source"], ";"),
+        es=f["es"], en=f["en"], none=f["none"], identifies=bool(f["identifies"]),
+        source=_trozos(f["source"], ";"),
         options={v.strip(): t.strip() for v, t in
                  (o.split(":", 1) for o in _trozos(f["options"], "|"))},
         scales={e.partition(":")[0]: _trozos(e.partition(":")[2]) for e in escalas if e != "*"},
@@ -133,12 +152,12 @@ def _campo(f: dict[str, str]) -> Campo:
     )
 
 
-def _codigo(f: dict[str, str]) -> Codigo:
-    when = {}
-    for trozo in _trozos(f["when"]):
-        campo, _, valor = trozo.partition("=")
-        when[campo] = valor or None
-    return Codigo(when, f["scale"], f["system"], f["code"], f["display"])
+def _codigos(f: dict[str, str]) -> Iterator[Codigo]:
+    """Los códigos de una fila. `surface=M|D` son dos, y viaja el de la cara que sea."""
+    partes = [t.partition("=") for t in _trozos(f["when"])]
+    for valores in product(*(v.split("|") for _, _, v in partes)):
+        when = {campo: v or None for (campo, _, _), v in zip(partes, valores, strict=True)}
+        yield Codigo(when, f["scale"], f["system"], f["code"], f["display"])
 
 
 def _condicion(texto: str) -> Condicion:
@@ -156,7 +175,7 @@ def _regla(f: dict[str, str]) -> Regla:
 
 
 CATALOG: dict[str, Campo] = {f["name"]: _campo(f) for f in _filas("campos.csv")}
-CODES: tuple[Codigo, ...] = tuple(_codigo(f) for f in _filas("codigos.csv"))
+CODES: tuple[Codigo, ...] = tuple(c for f in _filas("codigos.csv") for c in _codigos(f))
 RULES: tuple[Regla, ...] = tuple(_regla(f) for f in _filas("reglas.csv"))
 SOURCES: dict[str, dict[str, str]] = {f["key"]: f for f in _filas("fuentes.csv")}
 

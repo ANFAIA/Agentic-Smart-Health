@@ -89,8 +89,9 @@ ausente y el modelo la encuentra, o al revés.
 **La ficha.** `clinical/record.json` guarda lo que pone una persona: por qué viene el paciente, qué
 salud tiene, cómo está cada diente y qué se le pide al laboratorio. Cada respuesta tiene un estado,
 porque «no tiene alergias» y «nadie se lo preguntó» no son lo mismo. Antes de enviar el caso se
-comprueba qué falta para quien lo va a recibir, y lo que falta viaja escrito dentro. Es opcional: sin
-ella el caso sale igual. El porqué, en el [ADR 007](007-ficha-completa.md).
+comprueba qué falta para quien lo va a recibir, y lo que falta viaja escrito dentro; si es algo que
+bloquea, el caso deja de ser `UOS-Distributable`. Es opcional: sin ella el caso sale igual. El porqué,
+en el [ADR 007](007-ficha-completa.md).
 
 **Contradicciones.** El informe, la ficha, la lista de piezas, el escaneo y el CBCT hablan de los
 mismos dientes y pueden no coincidir. Como todo va en el mismo fichero, se compara ahí, y lo puede

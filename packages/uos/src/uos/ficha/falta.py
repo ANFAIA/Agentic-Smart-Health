@@ -7,6 +7,7 @@ quien lo va a recibir. Encuentra huecos, no errores: lo que está escrito puede 
   salir el caso con un aviso.
 - En el laboratorio no: sin el dato no se puede fabricar, así que ahí también bloquean.
 - Un caso urgente no se bloquea ni en tratamiento ni en segunda opinión.
+- Lo que depende de una pregunta que nadie ha contestado queda «sin comprobar», y también se dice.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from datetime import date
 
 from core_schemas import AuthorRole, EntryStatus, RecordEntry, RecordTarget
 
-from uos.ficha import Notice, Record, dice
+from uos.ficha import Notice, Record, dice, free_text
 from uos.ficha.catalogo import CATALOG, LEVELS, RULES, Campo, Condicion, Regla, cita
 from uos.manifiesto import Asset, AssetKind, PurposeOfUse
 
@@ -50,7 +51,7 @@ class Falta:
 
     action: str
     fields: str                         # el campo; `a|b` si basta con uno
-    state: str                          # blank, unknown, not_asked, outdated, unusual
+    state: str                          # blank, unknown, not_asked, outdated, unusual, unchecked
     rule: Regla
     targets: tuple[RecordTarget, ...] = ()
     # Los valores que faltan. De un atributo, los campos que no lo llevan. De algo sin
@@ -90,7 +91,8 @@ def _valor(campos: str, valores: str) -> str:
     campo = _primero(campos)
     if campo.type == "attribute":
         return CATALOG[valores].es
-    return " / ".join(campo.options[v] for v in valores.split("|"))
+    opciones = [campo.options[v] for v in valores.split("|")]
+    return " / ".join(opciones[:3] + ["…"] * (len(opciones) > 3))
 
 
 def _sitio(t: RecordTarget) -> str:
@@ -119,8 +121,11 @@ _SEXTANTES = tuple(dict.fromkeys(_sextante(p) for p in ARCO["upper"] + ARCO["low
 
 
 def _claves(t: RecordTarget) -> dict[str, object]:
-    """El sitio con todo lo que implica: la 16 es de arriba y de su sextante."""
-    d = t.model_dump(exclude_defaults=True)
+    """El sitio con todo lo que implica: la 16 es de arriba y de su sextante.
+
+    Sin el número de `item`: ese no dice dónde, dice cuál (`_numero`).
+    """
+    d = t.model_dump(exclude_defaults=True, exclude={"item"})
     if t.tooth:
         d["sextant"] = _sextante(t.tooth)
         if d.pop("supernumerary", False):
@@ -134,6 +139,11 @@ def _casan(a: Mapping[str, object], b: Mapping[str, object]) -> bool:
     """Si lo dicho de `a` habla de `b`: uno contiene al otro y no se contradicen."""
     comunes = a.keys() & b.keys()
     return all(a[k] == b[k] for k in comunes) and len(comunes) == min(len(a), len(b))
+
+
+def _numero(e: RecordEntry) -> int | None:
+    """Cuál es, de un campo que se repite: la que no lleva número es la primera."""
+    return (e.target.item or 1) if CATALOG[e.field].repeat else None
 
 
 def _une(a: RecordTarget, b: RecordTarget) -> RecordTarget:
@@ -159,9 +169,11 @@ class _Caso:
         self.hechos, self.hoy = hechos, hoy
 
     def de(self, campos: str, sitio: RecordTarget = CASO) -> list[RecordEntry]:
-        """Las entradas de `campos` que dicen algo de `sitio`."""
+        """Las entradas de `campos` que dicen algo de `sitio`. El resultado del primer
+        tratamiento no lo es del segundo."""
         nombres, claves = campos.split("|"), _claves(sitio)
-        return [e for e, suyas in self.entradas if e.field in nombres and _casan(suyas, claves)]
+        return [e for e, suyas in self.entradas if e.field in nombres and _casan(suyas, claves)
+                and (sitio.item is None or _numero(e) in (None, sitio.item))]
 
     def valores(self, campos: str, sitio: RecordTarget = CASO) -> list[str]:
         return [str(v) for e in self.de(campos, sitio) if e.status is EntryStatus.KNOWN
@@ -174,7 +186,7 @@ class _Caso:
         encargos = sorted({e.target.order for e, _ in self.entradas if e.target.order})
         sitios = [RecordTarget(order=n) for n in encargos] if de_encargo and encargos else [CASO]
         pendientes: list[str] = []
-        for c in r.when:
+        for c in (c for c in r.when if c.op != "!="):
             siguientes = []
             for s in sitios:
                 cumple = self.cumple(c, s)
@@ -182,7 +194,11 @@ class _Caso:
                     pendientes.append("birth_year" if c.field == "age" else c.field)
                 siguientes += cumple or []
             sitios = siguientes
-        return [t for s in sitios for t in self.cada(r.each, s)], pendientes
+        sitios = [t for s in sitios for t in self.cada(r.each, s)]
+        # Lo que excluye se mira en cada sitio: el póntico se quita de un puente pieza a pieza.
+        for c in (c for c in r.when if c.op == "!="):
+            sitios = [s for s in sitios if self.cumple(c, s)]
+        return sitios, pendientes
 
     def cumple(self, c: Condicion, sitio: RecordTarget) -> list[RecordTarget] | None:
         """Los sitios donde se da la condición; `None` si no se puede saber."""
@@ -196,12 +212,17 @@ class _Caso:
             # Con solo el año, la edad baila uno: en la duda, la condición se da.
             edad, limite = self.hoy.year - int(nacido[0]), int(c.values[0])
             return [sitio] if (edad <= limite if c.op == "<" else edad >= limite) else []
+        if c.field == "work_arch":  # si no constan las piezas, ya se piden por su lado
+            suyas = {_sextante(p).split("_")[0] for p in self.valores("work_teeth", sitio)}
+            for v in self.valores("splint_arch", sitio):
+                suyas |= {"upper", "lower"} if v == "both" else {v}
+            return [sitio] if suyas & set(c.values) else []
         entradas = self.de(c.field, sitio)
         casan = [e for e in entradas if any(dice(e, v) for v in c.values or (None,))]
         if c.op == "!=":
             return [] if casan else [sitio]
         if casan:
-            return [_une(sitio, e.target) for e in casan]
+            return [_une(sitio, e.target.model_copy(update={"item": _numero(e)})) for e in casan]
         sin_saber = (EntryStatus.UNKNOWN, EntryStatus.NOT_ASKED)
         return None if all(e.status in sin_saber for e in entradas) else []
 
@@ -214,9 +235,10 @@ class _Caso:
             case ("tooth",):
                 return en(self.valores("work_teeth", s)) or [s]
             case ("position",):
-                dichas = {e.target.tooth for e in self.de("tooth_status")}
-                return en(p for p in ARCO["upper"] + ARCO["lower"]
-                          if p in dichas or de_leche(p) not in dichas)
+                dichas = {str(suyas.get("tooth")): e for e, suyas in self.entradas
+                          if e.field == "tooth_status"}
+                return en(q for p in ARCO["upper"] + ARCO["lower"]
+                          if (q := _por_cual(p, dichas)))
             case ("sextant",):
                 return [RecordTarget.model_validate({"sextant": x}) for x in _SEXTANTES]
             case ("site",):
@@ -231,12 +253,21 @@ class _Caso:
             case ("lesion",):
                 numeros = {e.target.lesion for e, _ in self.entradas if e.target.lesion}
                 return [RecordTarget(lesion=n) for n in sorted(numeros)] or [s]
+            case ("concern_site",):
+                return [_une(s, RecordTarget.model_validate({"tooth": p, "site": x}))
+                        for p in self.valores("concern_teeth") for x in _PUNTOS] or [s]
             case ("neighbor",):
-                return en(dict.fromkeys(v for p in self.valores("concern_teeth")
-                                        for v in _con_vecinas(p))) or [s]
+                return en(dict.fromkeys(
+                    v for p in self.valores("concern_teeth") for v in _con_vecinas(p)
+                    if v == p or not self.sin_diente(v))) or [s]
             case ():
                 return [s]
         return en(each)
+
+    def sin_diente(self, fdi: str) -> bool:
+        """Si consta que ahí no hay un diente al que hacerle las pruebas."""
+        return any(dice(e, v) for e in self.de("tooth_status", RecordTarget(tooth=fdi))
+                   for v in ("missing", "implant", "unerupted", "impacted"))
 
     # ── Qué hay en un sitio ────────────────────────────────────────────────────────────
     def estado(self, campos: str, sitio: RecordTarget,
@@ -248,7 +279,11 @@ class _Caso:
         entradas = self.de(campos, sitio)
         estados = {e.status for e in entradas}
         tiene = set(self.valores(campos, sitio))
-        faltan = tuple(n for n in needs if not tiene & set(n.split("|")))
+        # De `a|b`, los valores que hacen falta son de `a`. Con `b` también vale: el motivo por
+        # el que no hay imágenes contesta por la radiografía que se pide.
+        otros = campos.partition("|")[2]
+        faltan = () if otros and self.valores(otros, sitio) else tuple(
+            n for n in needs if not tiene & set(n.split("|")))
         if not faltan and estados & {EntryStatus.KNOWN, EntryStatus.ABSENT}:
             return "", ()
         for s in (EntryStatus.UNKNOWN, EntryStatus.NOT_ASKED):
@@ -257,13 +292,15 @@ class _Caso:
         return "blank", faltan
 
     def caducada(self, r: Regla, e: RecordEntry) -> bool:
-        """Lo que consta y es demasiado viejo: por meses, o por un tratamiento posterior."""
-        if r.stale.endswith("months"):
-            meses = int(r.stale.split()[0])
-            return e.observed is not None and (self.hoy - e.observed).days > meses * 30.44
+        """Lo que consta y es demasiado viejo: por el tiempo, o por un tratamiento posterior."""
+        if " " in r.stale:
+            cuantos, unidad = r.stale.split()
+            dias = int(cuantos) * {"days": 1, "months": 30.44}[unidad]
+            return e.observed is not None and (self.hoy - e.observed).days > dias
         dia = str(e.value)
-        hechos = [f for p in self.valores("image_teeth", e.target)
-                  for f in self.valores(r.stale, RecordTarget.model_validate({"tooth": p}))]
+        # Una imagen que no dice qué piezas enseña se compara con todos los tratamientos.
+        sitios = [RecordTarget(tooth=p) for p in self.valores("image_teeth", e.target)] or [CASO]
+        hechos = [f for s in sitios for f in self.valores(r.stale, s)]
         return e.status is EntryStatus.KNOWN and any(
             dia[:n] < f[:n] for f in hechos for n in [min(len(dia), len(f))])
 
@@ -271,8 +308,7 @@ class _Caso:
         """Las entradas a las que les falta un atributo: la fecha, el autor o la revisión."""
         def falta(e: RecordEntry) -> bool:
             if atributo == "reviewed":
-                return (CATALOG[e.field].type == "text" and e.status is EntryStatus.KNOWN
-                        and not e.reviewed)
+                return free_text(e) and not e.reviewed
             if atributo == "observed" and (
                     e.author is AuthorRole.SOFTWARE or e.target.image
                     or e.status is EntryStatus.NOT_ASKED):
@@ -285,6 +321,18 @@ class _Caso:
 def de_leche(fdi: str) -> str:
     """La pieza de leche que ocupa el sitio de una definitiva; `-` si no hay."""
     return f"{int(fdi[0]) + 4}{fdi[1]}" if fdi[1] <= "5" else "-"
+
+
+def _por_cual(fdi: str, dichas: Mapping[str, RecordEntry]) -> str | None:
+    """Por qué pieza preguntar en el sitio de `fdi`; `None` si ya consta la que lo ocupa.
+
+    ⚠️ La de leche solo contesta por la definitiva si consta que está. Decir de ella que nadie la
+    miró no dice qué hay en el sitio, y si se cayó falta saber si salió la otra.
+    """
+    leche = dichas.get(de_leche(fdi))
+    if fdi in dichas or leche is None or dice(leche, "missing"):
+        return fdi
+    return None if leche.status is EntryStatus.KNOWN else leche.target.tooth
 
 
 def _con_vecinas(fdi: str) -> list[str]:
@@ -315,10 +363,12 @@ def missing(
     sin_comprobar: dict[str, Falta] = {}
 
     def pendiente(r: Regla, de: str) -> None:
-        previos = sin_comprobar[de].values if de in sin_comprobar else ()
         nuevos = tuple(n for f in r.fields for n in f.split("|"))
-        sin_comprobar[de] = Falta("unchecked", de, "", r,
-                                  values=tuple(dict.fromkeys(previos + nuevos)))
+        if previa := sin_comprobar.get(de):
+            nuevos = previa.values + nuevos
+            r = replace(r, source=tuple(dict.fromkeys(previa.rule.source + r.source)))
+        sin_comprobar[de] = Falta("unchecked", de, "unchecked", r,
+                                  values=tuple(dict.fromkeys(nuevos)))
 
     def apunta(r: Regla, campos: str, sitio: RecordTarget, estado: str,
                valores: tuple[str, ...] = ()) -> None:
@@ -363,20 +413,33 @@ def missing(
         previa = juntas.get(clave)
         juntas[clave] = f if previa is None else replace(
             previa, targets=previa.targets + f.targets)
-    return sorted([*juntas.values(), *sin_comprobar.values()],
-                  key=lambda f: _GRAVEDAD.index(f.action))
+    dichas = [f for f in juntas.values() if not any(_incluye(g, f) for g in juntas.values())]
+    return sorted([*dichas, *sin_comprobar.values()], key=lambda f: _GRAVEDAD.index(f.action))
+
+
+def _incluye(g: Falta, f: Falta) -> bool:
+    """Si `g` ya pide lo de `f` y algo más: quien adjunta las dos arcadas adjunta la de arriba."""
+    suyos = set(g.values)
+    return ((f.fields, f.action) == (g.fields, g.action) and set(f.targets) <= set(g.targets)
+            and bool(f.values) and not suyos <= set(f.values)
+            and all({v, *v.split("|")} & suyos for v in f.values))
 
 
 def notices(faltas: Iterable[Falta]) -> list[Notice]:
-    """Los avisos, en la forma en que viajan. Un bloqueo no viaja: el caso no se envía."""
+    """Lo que falta y lo que no se ha podido comprobar, en la forma en que viaja.
+
+    ⚠️ Lo que bloquea también viaja, y marcado: el `.uos` se escribe igual, porque es el registro
+    de la clínica, y quien lo reciba tiene que leer que no estaba para enviar.
+    """
     return [
         Notice.model_validate({
+            "action": "block" if f.action == "block" else "warn",
             "fields": f.fields.split("|") if f.fields else [], "state": f.state,
             "targets": [t for t in f.targets if t != CASO], "values": f.values,
             "note": f.rule.en or None,
-            "source": [cita(s)[1] for s in f.rule.source],
+            "source": list(dict.fromkeys(cita(s)[1] for s in f.rule.source)),
         })
-        for f in faltas if f.action == "warn"
+        for f in faltas if f.action != "remind"
     ]
 
 

@@ -27,7 +27,7 @@ visit_reason_code=abscess,,snomed,128477000,Abscess
 visit_reason_code=trauma,,snomed,397869004,Dental trauma
 visit_reason_code=oral_lesion,,snomed,1071000119107,Oral lesion
 visit_reason_code=malocclusion,,snomed,47944004,Malocclusion of teeth
-pain,,snomed,27355003,Toothache
+pain,,snomed,22253000,Pain
 symptoms,,loinc,10164-2,History of Present illness Narrative
 condition,,loinc,11450-4,Problem list - Reported
 allergy,,loinc,48765-2,Allergies and adverse reactions Document
@@ -37,12 +37,12 @@ allergy_kind=latex,,icd10es,Z91.040,Estado de alergia al látex
 allergy_kind=local_anesthetic,,snomed,293718005,Allergy to local anesthetic
 allergy_kind=local_anesthetic,,icd10es,Z88.4,Estado de alergia a anestésico
 bleeding_drug=vitamin_k_antagonist,,snomed,182764009,Anticoagulant therapy
-bleeding_drug=vitamin_k_antagonist,,icd10es,Z79.01,Uso prolongado (actual) de anticoagulantes
+bleeding_drug=vitamin_k_antagonist bleeding_drug_lifelong=true,,icd10es,Z79.01,Uso prolongado (actual) de anticoagulantes
 bleeding_drug=other_anticoagulant,,snomed,182764009,Anticoagulant therapy
-bleeding_drug=other_anticoagulant,,icd10es,Z79.01,Uso prolongado (actual) de anticoagulantes
-bleeding_drug=antiplatelet,,icd10es,Z79.02,Uso prolongado (actual) de antitrombóticos / antiplaquetarios
-bone_drug_class=bisphosphonate,,snomed,723950005,Bisphosphonate therapy
-bone_drug_class=bisphosphonate,,icd10es,Z79.83,Uso prolongado (actual) de bifosfonatos
+bleeding_drug=other_anticoagulant bleeding_drug_lifelong=true,,icd10es,Z79.01,Uso prolongado (actual) de anticoagulantes
+bleeding_drug=antiplatelet bleeding_drug_lifelong=true,,icd10es,Z79.02,Uso prolongado (actual) de antitrombóticos / antiplaquetarios
+bone_drug_class=bisphosphonate bone_drug_end=absent,,snomed,723950005,Bisphosphonate therapy
+bone_drug_class=bisphosphonate bone_drug_end=absent,,icd10es,Z79.83,Uso prolongado (actual) de bifosfonatos
 endocarditis_risk_reason=prosthetic_valve,,icd10es,Z95.2,Presencia de válvula cardiaca protésica
 diabetes,,snomed,73211009,Diabetes mellitus
 hba1c,,loinc,4548-4,Hemoglobin A1c/Hemoglobin.total in Blood
@@ -86,23 +86,22 @@ caries_extent=dentin_outer_third caries_activity=inactive caries_relation=second
 caries_extent=dentin_middle_third caries_activity=inactive caries_relation=secondary,,snomed,733958009,Secondary non-active dental caries extending into middle third of dentin
 caries_extent=dentin_inner_third caries_activity=inactive caries_relation=secondary,,snomed,733962003,Secondary non-active dental caries extending into inner third of dentin
 caries_extent=pulp caries_activity=inactive caries_relation=secondary,,snomed,767855004,Secondary non-active dental caries extending into pulp
-caries_extent=initial caries_activity=active,,snomed,768641007,Initial stage active coronal caries
-caries_extent=initial caries_activity=inactive,,snomed,768642000,Initial stage non-active coronal caries
-caries_extent=moderate caries_activity=active,,snomed,768646002,Moderate stage active coronal caries
-caries_extent=moderate caries_activity=inactive,,snomed,768648001,Moderate stage non-active coronal caries
-caries_extent=extensive caries_activity=active,,snomed,768653006,Extensive stage active coronal caries
-caries_extent=extensive caries_activity=inactive,,snomed,768654000,Extensive stage non-active coronal caries
+surface=M|D|O|I|B|L caries_extent=initial caries_activity=active,,snomed,768641007,Initial stage active coronal caries
+surface=M|D|O|I|B|L caries_extent=initial caries_activity=inactive,,snomed,768642000,Initial stage non-active coronal caries
+surface=M|D|O|I|B|L caries_extent=moderate caries_activity=active,,snomed,768646002,Moderate stage active coronal caries
+surface=M|D|O|I|B|L caries_extent=moderate caries_activity=inactive,,snomed,768648001,Moderate stage non-active coronal caries
+surface=M|D|O|I|B|L caries_extent=extensive caries_activity=active,,snomed,768653006,Extensive stage active coronal caries
+surface=M|D|O|I|B|L caries_extent=extensive caries_activity=inactive,,snomed,768654000,Extensive stage non-active coronal caries
 caries_extent=cementum,,snomed,234975001,Root caries
-caries_extent=cementum,,icd10es,K02.7,Caries de raíz dental
-surface=O caries_extent=enamel,,icd10es,K02.51,Caries dental en superficie de fosas y fisuras limitada al esmalte
-surface=O caries_extent=dentin,,icd10es,K02.52,Caries dental en superficie de fosas y fisuras que penetra en la dentina
-surface=O caries_extent=pulp,,icd10es,K02.53,Caries dental en superficie de fosas y fisuras que penetra en pulpa
-surface=M caries_extent=enamel,,icd10es,K02.61,Caries dental en superficie lisa limitada al esmalte
-surface=M caries_extent=dentin,,icd10es,K02.62,Caries dental en superficie lisa que penetra en dentina
-surface=M caries_extent=pulp,,icd10es,K02.63,Caries dental en superficie lisa que penetra en pulpa
-surface=D caries_extent=enamel,,icd10es,K02.61,Caries dental en superficie lisa limitada al esmalte
-surface=D caries_extent=dentin,,icd10es,K02.62,Caries dental en superficie lisa que penetra en dentina
-surface=D caries_extent=pulp,,icd10es,K02.63,Caries dental en superficie lisa que penetra en pulpa
+surface=root caries,,snomed,234975001,Root caries
+caries_extent=cementum caries_activity=active,,icd10es,K02.7,Caries de raíz dental
+caries_activity=inactive,,icd10es,K02.3,Caries dentaria detenida
+surface=O caries_extent=enamel caries_activity=active,,icd10es,K02.51,Caries dental en superficie de fosas y fisuras limitada al esmalte
+surface=O caries_extent=dentin caries_activity=active,,icd10es,K02.52,Caries dental en superficie de fosas y fisuras que penetra en la dentina
+surface=O caries_extent=pulp caries_activity=active,,icd10es,K02.53,Caries dental en superficie de fosas y fisuras que penetra en pulpa
+surface=M|D caries_extent=enamel caries_activity=active,,icd10es,K02.61,Caries dental en superficie lisa limitada al esmalte
+surface=M|D caries_extent=dentin caries_activity=active,,icd10es,K02.62,Caries dental en superficie lisa que penetra en dentina
+surface=M|D caries_extent=pulp caries_activity=active,,icd10es,K02.63,Caries dental en superficie lisa que penetra en pulpa
 restoration_type=filling,,snomed,708595004,Direct dental restoration present
 restoration_type=inlay,,snomed,272287005,Inlay dental restoration
 restoration_type=onlay,,snomed,277487004,Onlay dental restoration
@@ -113,12 +112,12 @@ restoration_type=partial_denture,,snomed,272256008,Partial denture
 restoration_type=complete_denture,,snomed,272252005,Complete denture
 restoration_material=gold,,snomed,256496006,Gold alloy
 restoration_material=amalgam,,snomed,256447001,Amalgam (silver) dental filling material
-restoration_material=composite,,snomed,256452006,Composite dental filling material
+restoration_type=filling restoration_material=composite,,snomed,256452006,Composite dental filling material
 restoration_material=glass_ionomer,,snomed,256454007,Glass-ionomer dental material
 restoration_material=porcelain,,snomed,256480008,Dental porcelain material
 restoration_material=zirconia,,snomed,712723002,Zirconium dioxide
 restoration_material=acrylic,,snomed,256511000,Acrylic dental material
-restoration_material=temporary,,snomed,466867002,Temporary dental filling material
+restoration_type=filling restoration_material=temporary,,snomed,466867002,Temporary dental filling material
 restoration_condition=open_margin,,snomed,109735001,Dental restoration failure of marginal integrity
 restoration_condition=open_margin,,icd10es,K08.51,Márgenes de restauración dental abiertos
 restoration_condition=broken,,snomed,109741008,Fractured dental restoration
@@ -128,7 +127,6 @@ peri_implant_condition=mucositis,,snomed,699684005,Peri-implant mucositis
 peri_implant_condition=peri_implantitis,,snomed,699422003,Dental peri-implantitis
 probing_depth,,loinc,32910-2,Probing depth {Tooth}.{probe site} Measured
 probing_depth,,snomed,286546002,Depth of periodontal pocket
-gingival_margin,,loinc,64043-3,"Distance from the free gingival margin, FGM, to the cement-enamel junction, CEJ Tooth [PhenX]"
 bleeding_on_probing,,snomed,249420004,Bleeding on probing of gingivae
 plaque,,loinc,34016-6,Dental plaque {Probe site}
 plaque=true,,snomed,300240004,Dental plaque present
@@ -147,8 +145,8 @@ gum_screening=3*,PSR,loinc,34014-1,Periodontal screening and recording special f
 gum_screening=4*,PSR,loinc,34014-1,Periodontal screening and recording special finding Gingiva PSR scale
 pulp_status=normal,,snomed,711636007,Normal pulp of tooth
 pulp_status=reversible_pulpitis,,snomed,109599007,Reversible pulpitis
-pulp_status=symptomatic_irreversible_pulpitis,,snomed,109600005,Irreversible pulpitis
-pulp_status=asymptomatic_irreversible_pulpitis,,snomed,109600005,Irreversible pulpitis
+pulp_status=symptomatic_irreversible_pulpitis,,snomed,711638008,Symptomatic irreversible pulpitis
+pulp_status=asymptomatic_irreversible_pulpitis,,snomed,711639000,Asymptomatic irreversible pulpitis
 pulp_status=necrosis,,snomed,42711005,Necrosis of the pulp
 apical_status=normal,,snomed,711635006,Normal periapical tissue
 apical_status=symptomatic_apical_periodontitis,,snomed,718053009,Symptomatic periapical periodontitis
@@ -183,7 +181,6 @@ overjet,,loinc,32916-9,Horizontal overlap [Length] Maxilla and Mandible Measured
 overjet,,snomed,251292006,Overjet
 overbite,,loinc,32917-7,Vertical overlap [Length] Maxilla and Mandible Measured
 overbite,,snomed,251293001,Overbite
-lesion_type,,snomed,1071000119107,Oral lesion
 work_type=crown work_material=gold,,snomed,468240009,"Dental crown, metal"
 work_type=crown work_material=metal,,snomed,468240009,"Dental crown, metal"
 work_type=crown work_material=zirconia,,snomed,468254001,"Dental crown, ceramic"
@@ -199,7 +196,6 @@ work_type=partial_denture,,snomed,272256008,Partial denture
 work_type=complete_denture,,snomed,272252005,Complete denture
 work_type=splint,,snomed,468345002,"Dental occlusal splint, custom-made"
 work_material=gold,,snomed,256496006,Gold alloy
-work_material=composite,,snomed,256452006,Composite dental filling material
 work_material=porcelain,,snomed,256480008,Dental porcelain material
 work_material=zirconia,,snomed,712723002,Zirconium dioxide
 work_material=acrylic,,snomed,256511000,Acrylic dental material

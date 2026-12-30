@@ -973,9 +973,12 @@ TABLAS_SPEC: tuple[tuple[str, str], ...] = (
     ("Provenance", "L{4.5cm} L{2.5cm} C{1.4cm} L{5.9cm}"),
     ("Extension", "L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}"),
     ("FHIRResource", "L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}"),
-    # Los dos de la ficha viven en `core_schemas`, no en el manifiesto.
+    # Los de la ficha viven en `core_schemas` y en `uos.ficha`, no en el manifiesto.
     ("RecordEntry", "L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}"),
     ("RecordTarget", "L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}"),
+    ("Notice", "L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}"),
+    ("Vocabulary", "L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}"),
+    ("VocabularyCode", "L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}"),
 )
 
 
@@ -1073,9 +1076,10 @@ def _tabla_tex(columnas: str, cabecera: tuple[str, ...], filas: list[str]) -> st
 def tabla_campos(nombre: str, columnas: str) -> str:
     """La tabla de campos de un modelo, generada del propio modelo."""
     import core_schemas
-    from uos import manifiesto as M
+    from uos import ficha, manifiesto
 
-    modelo = getattr(M if hasattr(M, nombre) else core_schemas, nombre)
+    [modelo] = [getattr(m, nombre) for m in (manifiesto, core_schemas, ficha)
+                if hasattr(m, nombre)][:1]
     filas = []
     for campo, info in modelo.model_fields.items():
         filas.append(
@@ -1098,12 +1102,12 @@ def _fila_tex(*celdas: str) -> str:
 def _valor_de_ficha(c: Campo) -> str:
     """Qué valor admite un campo de la ficha, en el inglés de la spec."""
     rango = f", {c.min:g} to {c.max:g}" if c.min is not None and c.max is not None else ""
-    escalas = [f"{e} ({' '.join(v)})" if v else e for e, v in c.scales.items()]
-    escalas += ["any named scale"] if c.open_scale else []
+    escalas = [*c.scales, *(["any other named scale"] if c.open_scale else [])]
     texto = {
         "code": f"one of {_codigos(c.options)}", "codes": f"any of {_codigos(c.options)}",
-        "coding": "`system|code`", "date": "date, year or month", "flag": "`true`",
-        "file": "a file of the case", "grade": f"grade on {' or '.join(escalas)}",
+        "coding": "typed code", "date": "date, year or month", "day": "full date",
+        "flag": "`true`", "file": "a file of the case",
+        "grade": f"grade on {' or '.join(escalas)}", "integer": f"whole number{rango}",
         "manifest": "---", "number": f"number{', ' + c.unit if c.unit else ''}{rango}",
         "teeth": "list of teeth", "text": "text",
     }[c.type]
@@ -1123,10 +1127,46 @@ def tabla_ficha() -> str:
             grupo = c.group
             filas.append("\\multicolumn{4}{l}{\\textbf{" + _tex(grupo) + "}}\\\\*")
         sitios = " or ".join("+".join(LEVELS[n]) or "case" for n in c.levels)
-        filas.append(_fila_tex(f"`{c.name}`", sitios + ("; repeats" if c.repeat else ""),
-                               _valor_de_ficha(c), c.en))
+        filas.append(_fila_tex(
+            f"`{c.name}`", sitios + ("; repeats" if c.repeat else ""), _valor_de_ficha(c),
+            c.en + (". Identifies the patient" if c.identifies else "")))
     return _tabla_tex("L{3.6cm} L{2.5cm} L{5.2cm} L{3.9cm}",
                       ("Field", "Target", "Value", "Meaning"), filas)
+
+
+def tabla_escalas() -> str:
+    """Cada escala con sus valores, una sola vez: varios campos usan la misma.
+
+    Una clasificación puede dar dos, como el estadio y el grado: entonces se dice de qué campo.
+    """
+    from uos.ficha.catalogo import CATALOG
+
+    escalas = dict.fromkeys((e, v) for c in CATALOG.values() for e, v in c.scales.items())
+    filas = []
+    for escala, valores in escalas:
+        if sum(e == escala for e, _ in escalas) > 1:
+            campos = [c.name for c in CATALOG.values() if c.scales.get(escala) == valores]
+            filas.append(_fila_tex(f"{escala}, {_codigos(campos)}", _codigos(valores)))
+        else:
+            filas.append(_fila_tex(escala, _codigos(valores)))
+    return _tabla_tex("L{4.2cm} L{11.2cm}", ("Scale", "Values"), filas)
+
+
+def tabla_convenios() -> str:
+    """Los convenios que viajan en cada ficha, letra por letra."""
+    from uos.ficha import CONVENTIONS
+
+    return _tabla_tex("L{3.4cm} L{12.0cm}", ("Key", "Exact text"),
+                      [_fila_tex(f"`{k}`", v) for k, v in CONVENTIONS.items()])
+
+
+def tabla_sistemas() -> str:
+    """De qué sistemas puede ser un código escrito a mano, y cuáles solo salen del programa."""
+    from uos.ficha.catalogo import CODE_SHAPES, SYSTEMS
+
+    return _tabla_tex("L{2.4cm} L{10.4cm} L{2.4cm}", ("Name", "System", "Typed by hand"), [
+        f"\\code{{{k}}} & \\url{{{v}}} & {'yes' if k in CODE_SHAPES else 'no'}\\\\"
+        for k, v in SYSTEMS.items()])
 
 
 def tabla_reglas() -> str:
@@ -1134,7 +1174,8 @@ def tabla_reglas() -> str:
     from uos.ficha.catalogo import RULES
 
     hechos = {"@scan": "a scan or a CBCT travels", "@cbct": "a CBCT travels"}
-    cada = {"position": "each tooth position", "neighbor": "the tooth and its neighbours"}
+    cada = {"position": "each tooth position", "neighbor": "the tooth and its neighbours",
+            "concern_site": "the six sites of the tooth the case is about"}
     filas: list[str] = []
     destinos: tuple[str, ...] = ()
     for r in RULES:
@@ -1197,6 +1238,8 @@ def sincronizar_spec(_ficheros: set[str], escribir: bool) -> list[str]:
         (SPEC, f"tabla-{n}", tabla_campos(n, cols)) for n, cols in TABLAS_SPEC
     ) + ((SPEC, "manifiesto-completo", manifiesto_completo()),
          (SPEC, "ficha-campos", tabla_ficha()), (SPEC, "ficha-reglas", tabla_reglas()),
+         (SPEC, "ficha-escalas", tabla_escalas()), (SPEC, "ficha-convenios", tabla_convenios()),
+         (SPEC, "ficha-sistemas", tabla_sistemas()),
          (SPEC, "ficha-licencias", avisos_de_licencia()))
     return [p for p in (_sincronizar(*b, escribir) for b in bloques) if p]
 

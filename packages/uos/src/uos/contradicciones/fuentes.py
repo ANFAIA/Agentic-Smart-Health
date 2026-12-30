@@ -32,7 +32,7 @@ from core_schemas import AuthorRole, EntryStatus, RecordEntry
 
 from uos.clinico import OBSERVATIONS
 from uos.contenedor import MANIFIESTO, read_manifest_from
-from uos.ficha import FDI, RECORD, Record
+from uos.ficha import FDI, RECORD, Record, mismo_sitio
 from uos.ficha.catalogo import CATALOG
 from uos.ficha.falta import ARCO, de_leche
 from uos.identificadores import ESQUEMA_CLINICAL, ESQUEMA_CLINICAL_INFERENCE, canonico
@@ -238,7 +238,7 @@ class Fuentes:
     def _ficha(self) -> None:
         asset = next(a for a in self.m.assets if a.uri == RECORD)
         self.hay.add("record")
-        valor = {(e.field, e.target): e.value for _, e in self.entradas}
+        valor = {(e.field, mismo_sitio(e.target)): e.value for _, e in self.entradas}
         encargos = {e.target.order: (i, e.value) for i, e in self.entradas
                     if e.field == "work_teeth" and isinstance(e.value, list)}
         for i, e in self.entradas:
@@ -246,7 +246,7 @@ class Fuentes:
             claro, hecho = e.field == "tooth_status", e.field == "procedure"
             dicho = replace(
                 self.apunte(i, ""), tooth=t.tooth or "", noted=not claro, past=hecho,
-                date=str(valor.get(("procedure_date", t), "")) if hecho else fecha,
+                date=str(valor.get(("procedure_date", mismo_sitio(t)), "")) if hecho else fecha,
                 visit=self._visita(asset, fecha))
             if e.author is AuthorRole.SOFTWARE:
                 # Una copia de la lista de piezas o de un informe, que ya hablan por sí mismos.

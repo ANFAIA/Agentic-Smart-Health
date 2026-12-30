@@ -122,7 +122,9 @@ DESCRIPCIONES_EN: dict[str, str] = {
     "RecordTarget": "What an entry refers to. Empty is the whole case.",
     "EntryStatus": "What is known of the datum.",
     "AuthorRole": "Who entered the datum, by role.",
-    "Notice": "Something that is missing and did not stop the case from being sent.",
+    "Notice": "Something that is missing, or that could not be checked.",
+    "Vocabulary": "The codes of the values in this file, proposed and not reviewed.",
+    "VocabularyCode": "The code of one value.",
 }
 
 

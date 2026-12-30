@@ -1981,7 +1981,7 @@ Appendix~\ref{app:record}.
   "conventions": { "gingival_margin": "... positive when the gum has receded ...", ... },
   "vocabulary": { "mapping": "proposed: no terminologist has reviewed these equivalences",
                   "systems": {...}, "codes": [...], "attribution": [...] },
-  "notices": [ { "fields": ["delivery_date"], "state": "blank",
+  "notices": [ { "action": "warn", "fields": ["delivery_date"], "state": "blank",
                  "targets": [{"order": 1}], "source": ["https://..."] } ],
   "entries": [
     { "id": "42acb648-...", "field": "shade", "target": {"tooth": "16", "order": 1},
@@ -2010,41 +2010,65 @@ Appendix~\ref{app:record}.
 \begin{itemize}
   \item \code{id} \MUST{} be kept in every later version of the case, also when the value
   changes.
+  \item An entry answers one \code{field} for one \code{target}, and two entries that answer
+  the same are an error. When a field repeats, \code{item} tells its entries apart, and an
+  entry without it is number 1. A detail carries the number of what it details: the outcome of
+  the first treatment says nothing about the second.
+  \item A value holds something to read. Text, a \code{scale} or a file name made only of
+  spaces or invisible characters is an error, and text stops at 2,000 characters.
   \item A grade \MUST{} name its \code{scale}: mobility ``2'' is not the same movement on
-  every scale. Where the table gives a unit, it \MUST{} be written.
-  \item \code{conventions} \MUST{} travel in every file. It fixes the sign of
-  \code{gingival\_margin}, \code{overjet} and \code{overbite}; receded gum is positive.
+  every scale. On a scale of the table, the value is one of those the table lists. Where the
+  table gives a unit, it \MUST{} be written.
+  \item A typed code is \code{system|code}, or \code{system|version|code} with a version that
+  starts with a digit. The systems are those of Appendix~\ref{app:record}, and the code has the
+  shape its system gives it.
+  \item \code{conventions} \MUST{} travel in every file with exactly the keys and the text of
+  Appendix~\ref{app:record}. It fixes the sign of \code{gingival\_margin}, \code{overjet} and
+  \code{overbite}; receded gum is positive. A reader \MUST{} reject any other text: a sign
+  that has to be guessed can be guessed backwards.
   \item The record stores what the clinician wrote. A writer \MUSTNOT{} compute a stage, a
   grade or a risk.
   \item A file of the case is named by its content, \code{sha256:<hex>}, never by its file
   name. An image that is described but is not in the case is a number.
   \item Nothing in it identifies: no names, no professional number, no date of birth. Those
-  go in the signed document that travels apart. Free text declares in \code{reviewed}
-  whether someone checked that it names nobody, and an entry marked \code{personal}
-  \MUSTNOT{} travel.
+  go in the signed document that travels apart. The exception is a field the table marks as
+  identifying the patient, such as the serial number of an implant: with one of them the
+  container \MUST{} declare \code{phi\_state: identified}.
+  \item Free text, and a grade on a scale that is not in the table, declare in
+  \code{reviewed} whether someone checked that they name nobody. An entry marked
+  \code{personal} \MUSTNOT{} travel.
 \end{itemize}
 
 \paragraph{Codes are proposed.} \code{vocabulary} gives the codes of the values that are in
-the file, so that it can be read without the table. Identifiers and names come unchanged from
-SNOMED CT's Global Patient Set, LOINC, HL7 and CIE-10-ES, with the attribution each licence
-asks for. Nobody trained in terminology has reviewed the mapping, and the file says so.
+the file, so that it can be read without the table: \code{when} says which value each one
+codes. A code is there only where it means the same: a bone drug the patient stopped taking
+carries no code for taking it. Identifiers and names come unchanged from SNOMED CT's Global
+Patient Set, LOINC, HL7 and CIE-10-ES, with the attribution each licence asks for. Nobody
+trained in terminology has reviewed the mapping, and the file says so.
 
 \paragraph{What is missing is not a matter of validity.} A case with gaps is a valid
-\code{.uos}, and a validator \MUSTNOT{} report a gap. Whether the case is complete for its
-\code{purpose\_of\_use} is a different question, asked before sending it, and its rules are
-the other table of Appendix~\ref{app:record}:
+\code{.uos}, and a validator \MUSTNOT{} report a gap as a finding. Whether the case is
+complete for its \code{purpose\_of\_use} is a different question, asked before sending it, and
+its rules are the other table of Appendix~\ref{app:record}. What they find travels in
+\code{notices}, so that whoever receives the case knows what is not there. \code{purpose} is
+the purpose they were computed for, and \MUST{} match the manifest's when both are declared.
 
 \begin{itemize}
-  \item \textbf{block}: it should not be sent while the field is blank. A block does not
-  travel: it is said to whoever sends.
-  \item \textbf{warn}: it can be sent, and the warning travels in \code{notices}, so that
-  whoever receives the case knows what is not there. \code{purpose} is the purpose they were
-  computed for, and \MUST{} match the manifest's when both are declared.
-  \item \textbf{remind}: a message for the sender about something the file does not hold.
+  \item \textbf{block}: the case should not be sent while the field is blank. The container is
+  still written, because it is also the clinic's own record. The gap is said to whoever sends
+  and travels with \code{action: "block"}, and while one is there the container is not
+  \code{UOS-Distributable}.
+  \item \textbf{warn}: it can be sent, and the gap travels with \code{action: "warn"}.
+  \item \textbf{remind}: a message for the sender about something the file does not hold. It
+  does not travel.
   \item \code{unknown} and \code{not\_asked} turn a block into a warning, except for
   \code{lab\_manufacturing}: without the datum there is nothing to make.
   \item A case whose \code{priority} is \code{urgent}, \code{asap} or \code{stat} is not
   blocked for \code{treatment} or \code{second\_opinion}.
+  \item When a rule depends on a question nobody answered, it is not known whether something
+  is missing, and that travels too: a warning with \code{state: "unchecked"}, the question in
+  \code{fields} and what depends on it in \code{values}. A list of medicines that says
+  ``Sintrom'' while \code{bleeding\_drug} is blank is not a complete case.
 \end{itemize}
 
 The rules are a proposal. Each row cites the law, form, guideline or study behind it, but no
@@ -2377,10 +2401,12 @@ all of the following hold:
   \item \code{purpose\_of\_use} is declared and contained in \code{consent.scope}
   (\S\ref{sec:consent});
   \item no asset declares layer 3 outside \code{derived/} (\S\ref{sec:derived});
+  \item the dental record, if there is one, could be checked, holds no notice with
+  \code{action: "block"} and no entry with \code{reviewed: false} (\S\ref{sec:record});
   \item the container validates against its own manifest.
 \end{itemize}
 
-They are one profile and not five flags because separately they decide nothing: a container
+They are one profile and not six flags because separately they decide nothing: a container
 with its purpose declared and a reconstructible face inside is no more sendable than one
 with neither.
 
@@ -2530,9 +2556,11 @@ error; an \code{identifying} one in a container declaring \code{pseudonymized} o
 container and nobody has checked that it answers.\\
 17p & E/W & The dental record (\S\ref{sec:record}): the file and its extension come together;
 every entry fits the table of Appendix~\ref{app:record}, carries its \code{id} and names files
-by content; the files it names are declared assets; \code{purpose} does not contradict the
-manifest (E). Free text nobody reviewed in a container that is not \code{identified}, or a
-\code{source\_ref} that no asset declares (W). A gap is not a finding.\\
+by content; no two answer the same; \code{conventions} is the exact text; the files it names
+are declared assets; \code{purpose} does not contradict the manifest; and a container that is
+not \code{identified} carries no field that identifies the patient (E). Free text nobody
+reviewed in a container that is not \code{identified}, or a \code{source\_ref} that no asset
+declares (W). A gap is not a finding.\\
 19 & E/W & Extensions declared but unused; and one warning per required extension, since a
 reader that does not implement it must not open the container.\\
 20 & E & \code{canonical\_frame.units == "mm"}.\\
@@ -3008,9 +3036,11 @@ stored PixelData does not establish that the rewritten header preserves geometry
 intensity scaling. The producer must regenerate the manifest after rewriting the file;
 check 7 rejects the stale declaration without claiming that it is a different patient.\\
 \code{record-complete.uos} & \code{valid} & A dental record with everything its rules ask of
-an order for one crown: \code{notices} is empty (\S\ref{sec:record}).\\
+an order for one crown: \code{notices} is empty and it is \code{UOS-Distributable}
+(\S\ref{sec:record}).\\
 \code{record-with-gaps.uos} & \code{valid} & The same order with gaps. They do not invalidate
-it, and the warnings travel in \code{notices}.\\
+it: they travel in \code{notices}, and since two of them say \code{block} it is not
+\code{UOS-Distributable}.\\
 \code{record-grade-without-scale.uos} & \code{error} & A shade that does not name its guide.\\
 \bottomrule
 \end{longtable}
@@ -3156,7 +3186,8 @@ What does the report say about tooth 24? & \code{clinical/observations.json},
 \code{teeth[].fdi == "24"}.\\
 Why is the patient here, what are they allergic to, what is asked for? &
 \code{clinical/record.json}, \code{entries[]} by \code{field}. A field with no entry is blank,
-not ``no''; what the sender left out is in \code{notices[]}.\\
+not ``no''; what the sender left out, and whether it should have stopped the case, is in
+\code{notices[]}.\\
 Has this case changed? & \code{provenance.prev\_manifest\_sha256} and
 \code{provenance/chain.json}.\\
 Can I add data? & Yes: new asset + hash + frame + visit, then a \textbf{new version}. Never
@@ -3553,7 +3584,7 @@ row also names its source, which is not repeated here.
 \code{observed} & date & --- & Date it was asked, examined or measured.\\
 \code{author} & enum & --- & Who entered it, by role. Never a name.\\
 \code{source\_ref} & string & --- & \code{uri} of the asset it was taken from; \code{null} when the author states it.\\
-\code{reviewed} & bool & --- & On free text only: whether someone checked that it names nobody.\\
+\code{reviewed} & bool & --- & On free text, and on a grade whose scale is not in the table: whether someone checked that it names nobody.\\
 \code{personal} & bool & default \code{False} & Private note of the clinician. It never travels.\\
 \bottomrule
 \end{longtable}
@@ -3578,10 +3609,127 @@ row also names its source, which is not repeated here.
 \code{order} & integer & --- & Laboratory order.\\
 \code{lesion} & integer & --- & Lesion.\\
 \code{image} & string & --- & Image: the \code{uri} of an asset, or a number when it is not in the case.\\
-\code{item} & integer & --- & Which one, when a field repeats: medicine 1, medicine 2.\\
+\code{item} & integer & --- & Which one, when a field repeats: medicine 1, medicine 2. Without it, the first.\\
 \bottomrule
 \end{longtable}
 % /generado: tabla-RecordTarget
+
+\subsection{Conventions}\label{app:conventions}
+
+\code{conventions} holds these four keys with this text, and nothing else.
+
+% generado: ficha-convenios — no editar a mano
+\begin{longtable}{L{3.4cm} L{12.0cm}}
+\toprule
+\textbf{Key} & \textbf{Exact text}\\
+\midrule
+\endhead
+\code{gingival\_\allowbreak{}margin} & millimetres from the cement-enamel junction to the gum margin: positive when the gum has receded and the root shows, negative when the gum covers the junction\\
+\code{overjet} & positive when the upper teeth are ahead of the lower ones, negative when behind\\
+\code{overbite} & positive when the upper teeth cover the lower ones, negative for an open bite\\
+\code{tooth} & ISO 3950 (FDI)\\
+\bottomrule
+\end{longtable}
+% /generado: ficha-convenios
+
+\subsection{A notice}
+
+% generado: tabla-Notice — no editar a mano
+\begin{longtable}{L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}}
+\toprule
+\textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
+\midrule
+\endhead
+\code{action} & \code{block} $|$ \code{warn} & \MUST{} & \code{block}: the case should not have left without it. While one is here, the container is not \code{UOS-Distributable}.\\
+\code{fields} & string[] & \MUST{} & Fields any of which would have answered. Empty: only \code{note} says it.\\
+\code{state} & \code{blank} $|$ \code{unknown} $|$ \code{not\_asked} $|$ \code{outdated} $|$ \code{unusual} $|$ \code{unchecked} & \MUST{} & Why it is not enough. \code{unchecked}: nobody has filled in \code{fields}, and whether \code{values} are needed depends on it.\\
+\code{targets} & \code{RecordTarget}[] & --- & Where it is missing. Empty: the whole case.\\
+\code{values} & string[] & --- & Options of the field that are missing; for an attribute, the fields without it; for \code{unchecked}, the fields that depend on it.\\
+\code{note} & string & --- & What to look at, when no field says it.\\
+\code{source} & string[] & \MUST{} & URLs of the sources that ask for it.\\
+\bottomrule
+\end{longtable}
+% /generado: tabla-Notice
+
+\subsection{The vocabulary}
+
+% generado: tabla-Vocabulary — no editar a mano
+\begin{longtable}{L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}}
+\toprule
+\textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
+\midrule
+\endhead
+\code{mapping} & string & \MUST{} & Who has reviewed the equivalences.\\
+\code{systems} & map str$\to$string & \MUST{} & Code systems in use, by the name used here.\\
+\code{codes} & \code{VocabularyCode}[] & \MUST{} & One for each value that has a code.\\
+\code{attribution} & string[] & \MUST{} & What each licence asks to be written.\\
+\bottomrule
+\end{longtable}
+% /generado: tabla-Vocabulary
+
+Each of its \code{codes}:
+
+% generado: tabla-VocabularyCode — no editar a mano
+\begin{longtable}{L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}}
+\toprule
+\textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
+\midrule
+\endhead
+\code{when} & map str$\to$bool $|$ string & \MUST{} & Fields and parts of \code{target} with the value that is coded; \code{null} is any.\\
+\code{scale} & string & --- & Scale of the grade, when the code is for that one only.\\
+\code{system} & string & \MUST{} & One of the keys of \code{systems}.\\
+\code{code} & string & \MUST{} & Identifier in that system.\\
+\code{display} & string & \MUST{} & Its official name, unchanged.\\
+\bottomrule
+\end{longtable}
+% /generado: tabla-VocabularyCode
+
+\subsection{Code systems}
+
+A code somebody types comes from one of the systems marked \emph{yes}. The others only appear
+in \code{vocabulary}.
+
+% generado: ficha-sistemas — no editar a mano
+\begin{longtable}{L{2.4cm} L{10.4cm} L{2.4cm}}
+\toprule
+\textbf{Name} & \textbf{System} & \textbf{Typed by hand}\\
+\midrule
+\endhead
+\code{snomed} & \url{http://snomed.info/sct} & yes\\
+\code{loinc} & \url{http://loinc.org} & yes\\
+\code{icd10es} & \url{https://www.sanidad.gob.es/estadEstudios/estadisticas/normalizacion/CIE10/2026/} & yes\\
+\code{hl7} & \url{http://terminology.hl7.org/CodeSystem/FDI-surface} & no\\
+\code{atc} & \url{http://www.whocc.no/atc} & yes\\
+\code{omd} & \url{https://www.omd.pt/content/uploads/2026/05/Tabela-Nomenclatura-OMD_2026.pdf} & yes\\
+\bottomrule
+\end{longtable}
+% /generado: ficha-sistemas
+
+\subsection{Scales}
+
+Where a field admits \emph{any other named scale}, the grade is up to ten characters with no
+spaces: a number, a roman numeral or up to three capital letters.
+
+% generado: ficha-escalas — no editar a mano
+\begin{longtable}{L{4.2cm} L{11.2cm}}
+\toprule
+\textbf{Scale} & \textbf{Values}\\
+\midrule
+\endhead
+NRS 0-10 & \code{0}, \code{1}, \code{2}, \code{3}, \code{4}, \code{5}, \code{6}, \code{7}, \code{8}, \code{9}, \code{10}\\
+ICDAS & \code{0}, \code{1}, \code{2}, \code{3}, \code{4}, \code{5}, \code{6}\\
+Miller & \code{1}, \code{2}, \code{3}\\
+Glickman & \code{I}, \code{II}, \code{III}, \code{IV}\\
+BPE & \code{0}, \code{1}, \code{2}, \code{3}, \code{4}, \code{0*}, \code{1*}, \code{2*}, \code{3*}, \code{4*}, \code{X}\\
+PSR & \code{0}, \code{1}, \code{2}, \code{3}, \code{4}, \code{0*}, \code{1*}, \code{2*}, \code{3*}, \code{4*}, \code{X}\\
+AAP/EFP 2017, \code{periodontitis\_\allowbreak{}stage} & \code{I}, \code{II}, \code{III}, \code{IV}\\
+AAP/EFP 2017, \code{periodontitis\_\allowbreak{}grade} & \code{A}, \code{B}, \code{C}\\
+VITA classical & \code{A1}, \code{A2}, \code{A3}, \code{A3.5}, \code{A4}, \code{B1}, \code{B2}, \code{B3}, \code{B4}, \code{C1}, \code{C2}, \code{C3}, \code{C4}, \code{D2}, \code{D3}, \code{D4}\\
+VITA 3D-Master & \code{0M1}, \code{0M2}, \code{0M3}, \code{1M1}, \code{1M2}, \code{2L1.5}, \code{2L2.5}, \code{2M1}, \code{2M2}, \code{2M3}, \code{2R1.5}, \code{2R2.5}, \code{3L1.5}, \code{3L2.5}, \code{3M1}, \code{3M2}, \code{3M3}, \code{3R1.5}, \code{3R2.5}, \code{4L1.5}, \code{4L2.5}, \code{4M1}, \code{4M2}, \code{4M3}, \code{4R1.5}, \code{4R2.5}, \code{5M1}, \code{5M2}, \code{5M3}\\
+IPS Natural Die Material & \code{ND1}, \code{ND2}, \code{ND3}, \code{ND4}, \code{ND5}, \code{ND6}, \code{ND7}, \code{ND8}, \code{ND9}\\
+\bottomrule
+\end{longtable}
+% /generado: ficha-escalas
 
 \subsection{Fields}
 
@@ -3589,7 +3737,8 @@ row also names its source, which is not repeated here.
 one. An entry with no value may refer to something wider: one \code{not\_asked} for the whole
 case says that nobody probed. A field that \emph{repeats} tells its entries apart with
 \code{item}, and related fields share it: the dose of medicine 2 is \code{medication\_dose}
-with \code{item: 2}. \code{absent} is an answer only where the table says so.
+with \code{item: 2}. \code{absent} is an answer only where the table says so. Years go from
+1900 to 2100, here and in \code{observed}.
 
 % generado: ficha-campos — no editar a mano
 \begin{longtable}{L{3.6cm} L{2.5cm} L{5.2cm} L{3.9cm}}
@@ -3598,26 +3747,26 @@ with \code{item: 2}. \code{absent} is an answer only where the table says so.
 \midrule
 \endhead
 \multicolumn{4}{l}{\textbf{The visit}}\\*
-\code{birth\_\allowbreak{}year} & case & number, 1900 to 2100 & Year of birth, never the full date\\
+\code{birth\_\allowbreak{}year} & case & whole number, 1900 to 2100 & Year of birth, never the full date\\
 \code{sex} & case & one of \code{female}, \code{male}, \code{other} & Sex\\
 \code{visit\_\allowbreak{}reason} & case & text & Why the patient comes, in their own words\\
 \code{visit\_\allowbreak{}reason\_\allowbreak{}code} & case & any of \code{toothache}, \code{caries}, \code{abscess}, \code{trauma}, \code{oral\_\allowbreak{}lesion}, \code{malocclusion} & Why the patient comes, from a list\\
 \code{concern\_\allowbreak{}teeth} & case & list of teeth & Teeth the case is about\\
 \code{concern\_\allowbreak{}area} & case & text & Area the case is about, when it is not a tooth\\
 \code{pain} & case or tooth & \code{true}; or \code{absent} & Pain\\
-\code{pain\_\allowbreak{}intensity} & case or tooth & grade on any named scale & How much it hurts\\
+\code{pain\_\allowbreak{}intensity} & case or tooth & grade on NRS 0-10 or any other named scale & How much it hurts\\
 \code{pain\_\allowbreak{}onset} & case or tooth & date, year or month & Since when it hurts\\
 \code{symptoms} & case or tooth & text; or \code{absent} & Symptoms\\
 \code{problem\_\allowbreak{}onset} & case or tooth & date, year or month & When the problem began\\
 \multicolumn{4}{l}{\textbf{Health}}\\*
 \code{condition} & case; repeats & text; or \code{absent} & Known disease, one entry each\\
-\code{condition\_\allowbreak{}code} & case; repeats & \code{system|code} & Code of the disease\\
+\code{condition\_\allowbreak{}code} & case; repeats & typed code & Code of the disease\\
 \code{allergy} & case; repeats & text; or \code{absent} & Allergy: to what, one entry each\\
 \code{allergy\_\allowbreak{}kind} & case; repeats & one of \code{latex}, \code{local\_\allowbreak{}anesthetic}, \code{dental\_\allowbreak{}material}, \code{medicine}, \code{other} & Kind of allergy\\
 \code{allergy\_\allowbreak{}reaction} & case; repeats & text & Reaction to it\\
 \code{allergy\_\allowbreak{}severity} & case; repeats & one of \code{mild}, \code{moderate}, \code{severe} & How severe the reaction was\\
 \code{medication} & case; repeats & text; or \code{absent} & Medicine taken, one entry each\\
-\code{medication\_\allowbreak{}code} & case; repeats & \code{system|code} & Code of the medicine, as a reference only\\
+\code{medication\_\allowbreak{}code} & case; repeats & typed code & Code of the medicine, as a reference only\\
 \code{medication\_\allowbreak{}dose} & case; repeats & text & Dose\\
 \code{medication\_\allowbreak{}schedule} & case; repeats & text & Schedule\\
 \code{medication\_\allowbreak{}start} & case; repeats & date, year or month & Taken since\\
@@ -3654,16 +3803,16 @@ with \code{item: 2}. \code{absent} is an answer only where the table says so.
 \code{caries\_\allowbreak{}extent} & tooth+surface or tooth & one of \code{enamel}, \code{enamel\_\allowbreak{}outer\_\allowbreak{}half}, \code{enamel\_\allowbreak{}inner\_\allowbreak{}half}, \code{dentin}, \code{dentin\_\allowbreak{}outer\_\allowbreak{}third}, \code{dentin\_\allowbreak{}middle\_\allowbreak{}third}, \code{dentin\_\allowbreak{}inner\_\allowbreak{}third}, \code{cementum}, \code{pulp}, \code{initial}, \code{moderate}, \code{extensive} & Deepest tissue reached; the last three, when only the severity by sight is known\\
 \code{caries\_\allowbreak{}activity} & tooth+surface or tooth & one of \code{active}, \code{inactive} & Whether the caries is active\\
 \code{caries\_\allowbreak{}relation} & tooth+surface or tooth & one of \code{primary}, \code{secondary} & New caries, or next to a restoration\\
-\code{icdas} & tooth+surface & grade on ICDAS (0 1 2 3 4 5 6) & ICDAS score, the number only\\
+\code{icdas} & tooth+surface & grade on ICDAS & ICDAS score, the number only\\
 \code{restoration\_\allowbreak{}type} & tooth+surface or tooth; repeats & one of \code{filling}, \code{inlay}, \code{onlay}, \code{veneer}, \code{crown}, \code{bridge\_\allowbreak{}unit}, \code{telescopic\_\allowbreak{}crown}, \code{partial\_\allowbreak{}denture}, \code{complete\_\allowbreak{}denture}; or \code{absent} & Restoration in the mouth: type\\
 \code{restoration\_\allowbreak{}material} & tooth+surface or tooth; repeats & one of \code{gold}, \code{amalgam}, \code{steel}, \code{composite}, \code{glass\_\allowbreak{}ionomer}, \code{compomer}, \code{fiber\_\allowbreak{}composite}, \code{metal\_\allowbreak{}ceramic}, \code{porcelain}, \code{zirconia}, \code{ceramic}, \code{acrylic}, \code{temporary}, \code{other} & Restoration in the mouth: material\\
 \code{restoration\_\allowbreak{}condition} & tooth+surface or tooth; repeats & one of \code{sound}, \code{open\_\allowbreak{}margin}, \code{broken}, \code{worn}, \code{leaking} & Restoration in the mouth: condition\\
 \multicolumn{4}{l}{\textbf{Implants}}\\*
 \code{implant\_\allowbreak{}manufacturer} & tooth or arch & text & Implant manufacturer\\
 \code{implant\_\allowbreak{}product} & tooth or arch & text & Implant trade name and type\\
-\code{implant\_\allowbreak{}udi} & tooth or arch & text & Implant UDI, as printed on its label or card\\
+\code{implant\_\allowbreak{}udi} & tooth or arch & text & Implant UDI, as printed on its label or card. Identifies the patient\\
 \code{implant\_\allowbreak{}lot} & tooth or arch & text & Implant lot\\
-\code{implant\_\allowbreak{}serial} & tooth or arch & text & Implant serial number\\
+\code{implant\_\allowbreak{}serial} & tooth or arch & text & Implant serial number. Identifies the patient\\
 \code{implant\_\allowbreak{}length} & tooth or arch & number, mm, 2 to 70 & Implant length\\
 \code{implant\_\allowbreak{}diameter} & tooth or arch & number, mm, 1 to 10 & Implant diameter\\
 \code{implant\_\allowbreak{}platform} & tooth or arch & text & Implant platform and connection, as the maker names them\\
@@ -3680,11 +3829,11 @@ with \code{item: 2}. \code{absent} is an answer only where the table says so.
 \code{bleeding\_\allowbreak{}on\_\allowbreak{}probing} & tooth+site & \code{true}; or \code{absent} & Bleeds on probing\\
 \code{suppuration\_\allowbreak{}on\_\allowbreak{}probing} & tooth+site & \code{true}; or \code{absent} & Pus on probing\\
 \code{plaque} & tooth+site or tooth+surface & \code{true}; or \code{absent} & Plaque\\
-\code{mobility} & tooth & grade on Miller (1 2 3) or any named scale; or \code{absent} & Tooth mobility\\
-\code{furcation} & tooth+entrance & grade on Glickman (I II III IV) or any named scale; or \code{absent} & Furcation involvement\\
+\code{mobility} & tooth & grade on Miller or any other named scale; or \code{absent} & Tooth mobility\\
+\code{furcation} & tooth+entrance & grade on Glickman or any other named scale; or \code{absent} & Furcation involvement\\
 \code{bone\_\allowbreak{}loss\_\allowbreak{}percent} & tooth & number, \%, 0 to 100; or \code{absent} & Bone loss on the radiograph\\
 \code{bone\_\allowbreak{}loss\_\allowbreak{}pattern} & tooth & one of \code{horizontal}, \code{vertical} & Shape of the bone loss\\
-\code{gum\_\allowbreak{}screening} & sextant & grade on BPE (0 1 2 3 4 0* 1* 2* 3* 4* X) or PSR (0 1 2 3 4 0* 1* 2* 3* 4* X) & Gum screening; \code{*} is furcation, \code{X} cannot be scored\\
+\code{gum\_\allowbreak{}screening} & sextant & grade on BPE or PSR & Gum screening; \code{*} is furcation, \code{X} cannot be scored\\
 \multicolumn{4}{l}{\textbf{Pulp and root tip}}\\*
 \code{pulp\_\allowbreak{}status} & tooth & one of \code{normal}, \code{reversible\_\allowbreak{}pulpitis}, \code{symptomatic\_\allowbreak{}irreversible\_\allowbreak{}pulpitis}, \code{asymptomatic\_\allowbreak{}irreversible\_\allowbreak{}pulpitis}, \code{necrosis}, \code{previously\_\allowbreak{}treated}, \code{treatment\_\allowbreak{}started} & Pulp diagnosis\\
 \code{apical\_\allowbreak{}status} & tooth or tooth+root & one of \code{normal}, \code{symptomatic\_\allowbreak{}apical\_\allowbreak{}periodontitis}, \code{asymptomatic\_\allowbreak{}apical\_\allowbreak{}periodontitis}, \code{acute\_\allowbreak{}apical\_\allowbreak{}abscess}, \code{chronic\_\allowbreak{}apical\_\allowbreak{}abscess}, \code{condensing\_\allowbreak{}osteitis} & Apical diagnosis\\
@@ -3692,19 +3841,19 @@ with \code{item: 2}. \code{absent} is an answer only where the table says so.
 \code{percussion\_\allowbreak{}pain} & tooth & \code{true}; or \code{absent} & Hurts on percussion\\
 \multicolumn{4}{l}{\textbf{Diagnosis}}\\*
 \code{diagnosis} & case or tooth; repeats & text & Diagnosis, one entry each\\
-\code{diagnosis\_\allowbreak{}code} & case or tooth; repeats & \code{system|code} & Code of the diagnosis\\
+\code{diagnosis\_\allowbreak{}code} & case or tooth; repeats & typed code & Code of the diagnosis\\
 \code{diagnosis\_\allowbreak{}certainty} & case or tooth; repeats & one of \code{unconfirmed}, \code{provisional}, \code{differential}, \code{confirmed}, \code{refuted} & How sure the diagnosis is\\
-\code{periodontitis\_\allowbreak{}stage} & case & grade on AAP/EFP 2017 (I II III IV) & Periodontitis stage, as the clinician wrote it\\
-\code{periodontitis\_\allowbreak{}grade} & case & grade on AAP/EFP 2017 (A B C) & Periodontitis grade, as the clinician wrote it\\
+\code{periodontitis\_\allowbreak{}stage} & case & grade on AAP/EFP 2017 & Periodontitis stage, as the clinician wrote it\\
+\code{periodontitis\_\allowbreak{}grade} & case & grade on AAP/EFP 2017 & Periodontitis grade, as the clinician wrote it\\
 \code{periodontitis\_\allowbreak{}extent} & case & one of \code{localized}, \code{generalized}, \code{molar\_\allowbreak{}incisor} & Periodontitis extent, as the clinician wrote it\\
 \multicolumn{4}{l}{\textbf{Treatment}}\\*
 \code{procedure} & case or tooth or tooth+surface; repeats & text; or \code{absent} & Treatment already done, one entry each\\
-\code{procedure\_\allowbreak{}code} & case or tooth or tooth+surface; repeats & \code{system|code} & Code of the treatment done, with its system and version\\
+\code{procedure\_\allowbreak{}code} & case or tooth or tooth+surface; repeats & typed code & Code of the treatment done, with its system and version\\
 \code{procedure\_\allowbreak{}date} & case or tooth or tooth+surface; repeats & date, year or month & When the treatment was done\\
 \code{procedure\_\allowbreak{}elsewhere} & case or tooth or tooth+surface; repeats & \code{true}; or \code{absent} & Treatment done elsewhere\\
 \code{procedure\_\allowbreak{}outcome} & case or tooth or tooth+surface; repeats & text & Result of the treatment\\
 \code{planned\_\allowbreak{}procedure} & case or tooth or tooth+surface; repeats & text; or \code{absent} & Treatment still to do, one entry each\\
-\code{planned\_\allowbreak{}procedure\_\allowbreak{}code} & case or tooth or tooth+surface; repeats & \code{system|code} & Code of the planned treatment, with its system and version\\
+\code{planned\_\allowbreak{}procedure\_\allowbreak{}code} & case or tooth or tooth+surface; repeats & typed code & Code of the planned treatment, with its system and version\\
 \code{planned\_\allowbreak{}procedure\_\allowbreak{}status} & case or tooth or tooth+surface; repeats & one of \code{planned}, \code{cancelled} & Whether the planned treatment stands\\
 \multicolumn{4}{l}{\textbf{Bite}}\\*
 \code{overjet} & case & number, mm, -20 to 30 & Overjet; negative when the lower teeth are ahead\\
@@ -3728,10 +3877,10 @@ with \code{item: 2}. \code{absent} is an answer only where the table says so.
 \code{work\_\allowbreak{}design\_\allowbreak{}standard} & order & \code{true} & Standard design, chosen on purpose\\
 \code{work\_\allowbreak{}material} & order & one of \code{gold}, \code{metal}, \code{metal\_\allowbreak{}ceramic}, \code{zirconia}, \code{glass\_\allowbreak{}ceramic}, \code{porcelain}, \code{ceramic}, \code{composite}, \code{acrylic}, \code{other} & Material to use\\
 \code{work\_\allowbreak{}material\_\allowbreak{}brand} & order & text & Brand of the material\\
-\code{shade} & order+tooth or order & grade on VITA classical (A1 A2 A3 A3.5 A4 B1 B2 B3 B4 C1 C2 C3 C4 D2 D3 D4) or VITA 3D-Master or any named scale & Body shade: the tab is the value and the guide its scale\\
-\code{shade\_\allowbreak{}stump} & order+tooth or order & grade on any named scale & Shade of the prepared tooth\\
-\code{shade\_\allowbreak{}incisal} & order+tooth or order & grade on any named scale & Shade of the incisal edge\\
-\code{shade\_\allowbreak{}gingival} & order+tooth or order & grade on any named scale & Shade next to the gum\\
+\code{shade} & order+tooth or order & grade on VITA classical or VITA 3D-Master or any other named scale; or \code{absent} & Body shade: the tab is the value and the guide its scale\\
+\code{shade\_\allowbreak{}stump} & order+tooth or order & grade on IPS Natural Die Material or VITA classical or VITA 3D-Master or any other named scale; or \code{absent} & Shade of the prepared tooth\\
+\code{shade\_\allowbreak{}incisal} & order+tooth or order & grade on VITA classical or VITA 3D-Master or any other named scale; or \code{absent} & Shade of the incisal edge\\
+\code{shade\_\allowbreak{}gingival} & order+tooth or order & grade on VITA classical or VITA 3D-Master or any other named scale; or \code{absent} & Shade next to the gum\\
 \code{work\_\allowbreak{}shape} & order+tooth or order & text & Shape, size and details\\
 \code{finish\_\allowbreak{}line} & order+tooth or order & one of \code{shoulder}, \code{chamfer}, \code{other} & Finish line of the preparation\\
 \code{metal\_\allowbreak{}ceramic\_\allowbreak{}margin} & order+tooth or order & any of \code{no\_\allowbreak{}metal}, \code{porcelain\_\allowbreak{}shoulder\_\allowbreak{}360}, \code{metal\_\allowbreak{}collar\_\allowbreak{}360}, \code{porcelain\_\allowbreak{}shoulder\_\allowbreak{}buccal}, \code{metal\_\allowbreak{}collar\_\allowbreak{}lingual}, \code{metal\_\allowbreak{}occlusal}, \code{metal\_\allowbreak{}lingual} & Margin of the metal-ceramic work, outside and inside\\
@@ -3751,9 +3900,9 @@ with \code{item: 2}. \code{absent} is an answer only where the table says so.
 \code{contact\_\allowbreak{}instructions} & case or order & text & How the teeth should meet\\
 \code{enclosure} & case or order & any of \code{upper\_\allowbreak{}arch}, \code{lower\_\allowbreak{}arch}, \code{bite}, \code{facebow}, \code{wax\_\allowbreak{}up}, \code{parts}, \code{photos} & What goes with the order\\
 \code{signed\_\allowbreak{}prescription} & order & \code{true} & The signed prescription travels separately\\
-\code{prescription\_\allowbreak{}date} & order & date, year or month & Date of the prescription\\
-\code{delivery\_\allowbreak{}date} & order & date, year or month & Delivery date\\
-\code{splint\_\allowbreak{}arch} & order & one of \code{upper}, \code{lower} & Arch of the splint\\
+\code{prescription\_\allowbreak{}date} & order & full date & Date of the prescription\\
+\code{delivery\_\allowbreak{}date} & order & full date & Delivery date\\
+\code{splint\_\allowbreak{}arch} & order & one of \code{upper}, \code{lower}, \code{both} & Arch of the splint\\
 \code{splint\_\allowbreak{}hardness} & order & one of \code{soft}, \code{dual}, \code{hard} & Hardness of the splint\\
 \code{splint\_\allowbreak{}thickness} & order & number, mm, 0.5 to 10 & Thickness of the splint\\
 \code{splint\_\allowbreak{}position} & order & text & Bite position with the splint\\
@@ -3791,9 +3940,12 @@ with \code{item: 2}. \code{absent} is an answer only where the table says so.
 \subsection{What blocks and what warns}
 
 Fields separated by a semicolon are all needed; of those joined by \emph{or}, one is enough.
-\emph{With} names the values a list has to include. Every condition of \emph{When} has to
-hold. \emph{Each tooth} is each of \code{work\_teeth}, and a tooth position is asked once,
-whether it holds the primary or the permanent tooth.
+\emph{With} names the values the first field has to include. Every condition of \emph{When}
+has to hold, and one with \code{!=} also holds while nothing is known. \emph{Each tooth} is
+each of \code{work\_teeth}. A tooth position is asked once, whether it holds the primary or the
+permanent tooth: a primary tooth answers for the position only when it is known to be there.
+Two conditions are not fields: \code{age} is the current year minus \code{birth\_year}, and
+\code{work\_arch} is the arch of \code{work\_teeth} or, for a splint, \code{splint\_arch}.
 
 % generado: ficha-reglas — no editar a mano
 \begin{longtable}{L{1.4cm} L{7.4cm} L{6.6cm}}
@@ -3813,61 +3965,80 @@ block & \code{diagnosis\_\allowbreak{}certainty} & \code{diagnosis} or \code{dia
 block & \code{symptoms}; \code{problem\_\allowbreak{}onset} or \code{pain\_\allowbreak{}onset} & always\\
 block & \code{procedure} or \code{procedure\_\allowbreak{}code} & always\\
 block & \code{procedure\_\allowbreak{}outcome} & \code{procedure} or \code{procedure\_\allowbreak{}code}\\
+warn & \code{procedure\_\allowbreak{}date} & \code{procedure} or \code{procedure\_\allowbreak{}code}\\
 block & \code{observed} & always\\
 block & \code{image\_\allowbreak{}kind} or \code{image\_\allowbreak{}date} or \code{no\_\allowbreak{}images\_\allowbreak{}reason} & always\\
 block & \code{image\_\allowbreak{}date} & each image\\
+warn & \code{image\_\allowbreak{}kind} & each image\\
 block & \code{implant\_\allowbreak{}product} or \code{implant\_\allowbreak{}udi}; \code{implant\_\allowbreak{}lot} or \code{implant\_\allowbreak{}serial} or \code{implant\_\allowbreak{}udi} & \code{tooth\_\allowbreak{}status = implant}; \code{implant\_\allowbreak{}placed\_\allowbreak{}elsewhere != true}\\
 warn & \code{implant\_\allowbreak{}product} or \code{implant\_\allowbreak{}udi}; \code{implant\_\allowbreak{}lot} or \code{implant\_\allowbreak{}serial} or \code{implant\_\allowbreak{}udi} & \code{tooth\_\allowbreak{}status = implant}\\
 block & \code{question}; \code{requested\_\allowbreak{}imaging}; \code{concern\_\allowbreak{}teeth} or \code{concern\_\allowbreak{}area} & \code{request\_\allowbreak{}type = imaging}\\
 warn & \code{cbct\_\allowbreak{}justification} & \code{request\_\allowbreak{}type = imaging}; \code{requested\_\allowbreak{}imaging = cbct}\\
 remind & Pregnancy or breastfeeding is asked right before the exposure. & \code{request\_\allowbreak{}type = imaging}\\
+warn & \code{bleeding\_\allowbreak{}drug} & always\\
 warn & \code{inr} & \code{bleeding\_\allowbreak{}drug = vitamin\_\allowbreak{}k\_\allowbreak{}antagonist}\\
+warn & \code{inr} & \code{bleeding\_\allowbreak{}drug = vitamin\_\allowbreak{}k\_\allowbreak{}antagonist}; older than 3 days\\
+warn & \code{bone\_\allowbreak{}drug} & always\\
 warn & \code{bone\_\allowbreak{}drug\_\allowbreak{}route}; \code{bone\_\allowbreak{}drug\_\allowbreak{}start} & \code{bone\_\allowbreak{}drug}\\
 warn & \code{endocarditis\_\allowbreak{}risk} & always\\
+warn & \code{diabetes} & always\\
 warn & \code{hba1c} & \code{diabetes}; \code{gum\_\allowbreak{}screening = 3, 4, 3*, 4*}\\
 warn & \code{hba1c} & \code{diabetes}; \code{specialty = periodontics}\\
 warn & \code{tobacco}; \code{alcohol} & always\\
 warn & \code{caries}; \code{restoration\_\allowbreak{}type}; \code{soft\_\allowbreak{}tissue\_\allowbreak{}lesion} & always\\
 warn & \code{gum\_\allowbreak{}screening} & each sextant\\
 warn & \code{probing\_\allowbreak{}depth} & \code{gum\_\allowbreak{}screening = 3, 4, 3*, 4*}; each site\\
-warn & \code{lesion\_\allowbreak{}site}; \code{lesion\_\allowbreak{}size}; \code{lesion\_\allowbreak{}duration}; \code{lesion\_\allowbreak{}photo} & \code{soft\_\allowbreak{}tissue\_\allowbreak{}lesion}; each lesion\\
+\multicolumn{3}{l}{\code{treatment}}\\*
+warn & \code{lesion\_\allowbreak{}site}; \code{lesion\_\allowbreak{}size}; \code{lesion\_\allowbreak{}duration} & \code{soft\_\allowbreak{}tissue\_\allowbreak{}lesion}; each lesion\\
+warn & \code{lesion\_\allowbreak{}photo} & \code{soft\_\allowbreak{}tissue\_\allowbreak{}lesion}; each lesion\\
+\multicolumn{3}{l}{\code{treatment} and \code{second\_opinion}}\\*
 warn & \code{image\_\allowbreak{}report} & \code{image\_\allowbreak{}kind = cbct}\\
 warn & \code{image\_\allowbreak{}date} & older than \code{procedure\_\allowbreak{}date}\\
 warn & \code{priority}; \code{support\_\allowbreak{}need} & always\\
+warn & \code{birth\_\allowbreak{}year} & always\\
 warn & \code{support\_\allowbreak{}need} with \code{responsible\_\allowbreak{}adult} & \code{age < 18}\\
+\multicolumn{3}{l}{\code{treatment}}\\*
+warn & \code{request\_\allowbreak{}type}; \code{specialty} & always\\
 \multicolumn{3}{l}{\code{second\_opinion}}\\*
 block & \code{question}; \code{pending\_\allowbreak{}decision} & always\\
-block & \code{diagnosis} or \code{diagnosis\_\allowbreak{}code} or \code{planned\_\allowbreak{}procedure} or \code{planned\_\allowbreak{}procedure\_\allowbreak{}code} & \code{pending\_\allowbreak{}decision = confirm\_\allowbreak{}diagnosis, confirm\_\allowbreak{}plan}\\
+block & \code{planned\_\allowbreak{}procedure} or \code{planned\_\allowbreak{}procedure\_\allowbreak{}code} & \code{pending\_\allowbreak{}decision = confirm\_\allowbreak{}plan}\\
+block & \code{specialty} & always\\
 block & \code{probing\_\allowbreak{}depth} & \code{specialty = periodontics}; \code{gum\_\allowbreak{}screening = 3, 4, 3*, 4*}; each site\\
 warn & \code{probing\_\allowbreak{}depth} & \code{specialty = periodontics}; older than 9 months\\
 warn & \code{periodontitis\_\allowbreak{}stage}; \code{periodontitis\_\allowbreak{}grade} & \code{specialty = periodontics}\\
-block & \code{image\_\allowbreak{}kind} with \code{periapical} or \code{cbct} & \code{specialty = endodontics, apical\_\allowbreak{}surgery}\\
-warn & \code{pulp\_\allowbreak{}vitality}; \code{percussion\_\allowbreak{}pain}; \code{mobility}; \code{probing\_\allowbreak{}depth} & \code{specialty = apical\_\allowbreak{}surgery}; the tooth and its neighbours\\
+block & \code{image\_\allowbreak{}kind} or \code{no\_\allowbreak{}images\_\allowbreak{}reason} with \code{periapical} or \code{cbct} & \code{specialty = endodontics}\\
+warn & \code{pulp\_\allowbreak{}vitality}; \code{percussion\_\allowbreak{}pain}; \code{mobility} & \code{specialty = apical\_\allowbreak{}surgery}; the tooth and its neighbours\\
+warn & \code{probing\_\allowbreak{}depth} & \code{specialty = apical\_\allowbreak{}surgery}; the six sites of the tooth the case is about\\
 warn & \code{image\_\allowbreak{}kind} with \code{panoramic} & \code{specialty = third\_\allowbreak{}molar}\\
-block & \code{lesion\_\allowbreak{}site}; \code{lesion\_\allowbreak{}size}; \code{lesion\_\allowbreak{}duration}; \code{lesion\_\allowbreak{}photo} & \code{soft\_\allowbreak{}tissue\_\allowbreak{}lesion}; each lesion\\
+block & \code{lesion\_\allowbreak{}site}; \code{lesion\_\allowbreak{}size}; \code{lesion\_\allowbreak{}duration} & \code{soft\_\allowbreak{}tissue\_\allowbreak{}lesion}; each lesion\\
+block & \code{lesion\_\allowbreak{}photo} & \code{soft\_\allowbreak{}tissue\_\allowbreak{}lesion}; each lesion\\
 warn & \code{tooth\_\allowbreak{}status} & \code{specialty = orthodontics}; \code{age >= 10}; each of 13, 23\\
 warn & \code{unerupted\_\allowbreak{}palpable} & \code{specialty = orthodontics}; \code{age >= 10}; \code{tooth\_\allowbreak{}status = unerupted}; each of 13, 23\\
 warn & \code{request\_\allowbreak{}type}; \code{deadline} & always\\
 warn & \code{consent\_\allowbreak{}scope} & always\\
 \multicolumn{3}{l}{\code{lab\_manufacturing}}\\*
-block & \code{work\_\allowbreak{}type} or \code{repair\_\allowbreak{}request} & always\\
+block & \code{work\_\allowbreak{}type} & always\\
 block & \code{repair\_\allowbreak{}request} & \code{work\_\allowbreak{}type = repair}\\
 block & \code{prescription\_\allowbreak{}date}; \code{signed\_\allowbreak{}prescription} & always\\
 block & \code{patient\_\allowbreak{}code} & always\\
-block & \code{work\_\allowbreak{}design} or \code{work\_\allowbreak{}design\_\allowbreak{}drawing} or \code{work\_\allowbreak{}design\_\allowbreak{}standard} & always\\
-block & \code{work\_\allowbreak{}purpose}; \code{work\_\allowbreak{}material} & always\\
-block & \code{work\_\allowbreak{}teeth} & \code{work\_\allowbreak{}type != complete\_\allowbreak{}denture}\\
-block & \code{shade} & \code{work\_\allowbreak{}type = crown, bridge, veneer, inlay, implant\_\allowbreak{}crown}; each tooth\\
-block & \code{enclosure} with \code{upper\_\allowbreak{}arch}, \code{lower\_\allowbreak{}arch}, \code{bite} & \code{opposing\_\allowbreak{}teeth != absent}\\
+block & \code{work\_\allowbreak{}design} or \code{work\_\allowbreak{}design\_\allowbreak{}drawing} or \code{work\_\allowbreak{}design\_\allowbreak{}standard} & \code{work\_\allowbreak{}type != repair}\\
+block & \code{work\_\allowbreak{}purpose}; \code{work\_\allowbreak{}material} & \code{work\_\allowbreak{}type != repair}\\
+block & \code{work\_\allowbreak{}teeth} & \code{work\_\allowbreak{}type != complete\_\allowbreak{}denture, splint, orthodontic\_\allowbreak{}appliance, aligners, repair}\\
+block & \code{shade} & \code{work\_\allowbreak{}type = crown, bridge, veneer, inlay, implant\_\allowbreak{}crown}; \code{work\_\allowbreak{}material != gold, metal}; each tooth\\
+block & \code{enclosure} with \code{upper\_\allowbreak{}arch} or \code{lower\_\allowbreak{}arch} & \code{work\_\allowbreak{}type != repair}\\
+block & \code{enclosure} with \code{upper\_\allowbreak{}arch} & \code{work\_\allowbreak{}arch = upper}\\
+block & \code{enclosure} with \code{lower\_\allowbreak{}arch} & \code{work\_\allowbreak{}arch = lower}\\
+block & \code{enclosure} with \code{upper\_\allowbreak{}arch}, \code{lower\_\allowbreak{}arch}, \code{bite} & \code{opposing\_\allowbreak{}teeth != absent}; \code{work\_\allowbreak{}type != repair}\\
 warn & \code{delivery\_\allowbreak{}date}; \code{contact\_\allowbreak{}instructions} & always\\
 warn & \code{allergy} & always\\
 warn & \code{birth\_\allowbreak{}year}; \code{sex} & always\\
 warn & \code{enclosure} with \code{photos} & \code{work\_\allowbreak{}type = crown, bridge, veneer, inlay, implant\_\allowbreak{}crown}\\
-block & \code{metal\_\allowbreak{}ceramic\_\allowbreak{}margin} & \code{work\_\allowbreak{}type = crown, bridge}; \code{work\_\allowbreak{}material = metal\_\allowbreak{}ceramic}; each tooth\\
-block & \code{shade\_\allowbreak{}stump} & \code{work\_\allowbreak{}type = crown, bridge}; \code{work\_\allowbreak{}material = glass\_\allowbreak{}ceramic}; each tooth\\
-warn & \code{finish\_\allowbreak{}line}; \code{shade\_\allowbreak{}incisal}; \code{shade\_\allowbreak{}gingival} & \code{work\_\allowbreak{}type = crown, bridge}; each tooth\\
+block & \code{metal\_\allowbreak{}ceramic\_\allowbreak{}margin} with \code{no\_\allowbreak{}metal} or \code{porcelain\_\allowbreak{}shoulder\_\allowbreak{}360} or \code{metal\_\allowbreak{}collar\_\allowbreak{}360} or \code{porcelain\_\allowbreak{}shoulder\_\allowbreak{}buccal}, \code{metal\_\allowbreak{}collar\_\allowbreak{}lingual} or \code{metal\_\allowbreak{}lingual} or \code{no\_\allowbreak{}metal} or \code{porcelain\_\allowbreak{}shoulder\_\allowbreak{}360} or \code{metal\_\allowbreak{}collar\_\allowbreak{}360} & \code{work\_\allowbreak{}type = crown, bridge}; \code{work\_\allowbreak{}material = metal\_\allowbreak{}ceramic}; \code{bridge\_\allowbreak{}role != pontic}; each tooth\\
+block & \code{shade\_\allowbreak{}stump} & \code{work\_\allowbreak{}type = crown, bridge}; \code{work\_\allowbreak{}material = glass\_\allowbreak{}ceramic}; \code{bridge\_\allowbreak{}role != pontic}; each tooth\\
+warn & \code{finish\_\allowbreak{}line} & \code{work\_\allowbreak{}type = crown, bridge}; \code{bridge\_\allowbreak{}role != pontic}; each tooth\\
+warn & \code{shade\_\allowbreak{}incisal}; \code{shade\_\allowbreak{}gingival} & \code{work\_\allowbreak{}type = crown, bridge}; \code{work\_\allowbreak{}material != gold, metal}; each tooth\\
 block & \code{bridge\_\allowbreak{}role} & \code{work\_\allowbreak{}type = bridge}; each tooth\\
-block & \code{pontic\_\allowbreak{}form} & \code{work\_\allowbreak{}type = bridge}\\
+block & \code{pontic\_\allowbreak{}form} & \code{work\_\allowbreak{}type = bridge}; \code{bridge\_\allowbreak{}role = pontic}\\
 warn & \code{bridge\_\allowbreak{}joined} & \code{work\_\allowbreak{}type = bridge}\\
 warn & \code{enclosure} with \code{wax\_\allowbreak{}up} & \code{work\_\allowbreak{}type = veneer, inlay}\\
 warn & \code{shade\_\allowbreak{}stump} & \code{work\_\allowbreak{}type = veneer, inlay}; each tooth\\
@@ -3883,10 +4054,7 @@ remind & What is specific to this work is not checked yet, only what every order
 block & \code{consent\_\allowbreak{}scope} & always\\
 block & \code{recognizable\_\allowbreak{}person} & a CBCT travels\\
 block & \code{reviewed} & always\\
-\multicolumn{3}{l}{\code{research}}\\*
 warn & \code{tooth\_\allowbreak{}status} & each tooth position\\
-\multicolumn{3}{l}{\code{model\_training}}\\*
-block & \code{tooth\_\allowbreak{}status} & each tooth position\\
 \multicolumn{3}{l}{\code{research}}\\*
 warn & \code{author} & always\\
 \multicolumn{3}{l}{\code{model\_training}}\\*

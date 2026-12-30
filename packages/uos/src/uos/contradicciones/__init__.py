@@ -291,9 +291,12 @@ def _zonas(f: Fuentes) -> Iterator[Contradiction]:
                                  and pieza not in sin_diente)
 
     for i, e in f.entradas:
-        if e.field == "splint_arch" and falta(str(e.value)):
-            yield _hallada(["area-order"], [], [
-                (f.apunte(i, f"la férula es de {zona(_ARCADAS[str(e.value)])}"), escaneo)])
+        if e.field == "splint_arch":
+            suyas = [a for a in _ARCADAS if e.value in (a, "both")]
+            if any(map(falta, suyas)):
+                sitio = zona(set().union(*(_ARCADAS[a] for a in suyas)))
+                yield _hallada(["area-order"], [], [
+                    (f.apunte(i, f"la férula es de {sitio}"), escaneo)])
         elif e.field == "work_teeth" or (e.field == "concern_teeth" and not con_imagen):
             suyas = [p for p in e.value if fuera(p)] if isinstance(e.value, list) else []
             regla, que = (("area-order", "el encargo es") if e.field == "work_teeth"

@@ -297,6 +297,7 @@ def test_un_lado_cambiado_es_un_solo_aviso(tmp_path: Path) -> None:
     ("area-order", ("16",), {"ficha": [
         dato("work_type", "crown", order=1), dato("work_teeth", ["16"], order=1)]}),
     ("area-order", (), {"ficha": [dato("splint_arch", "upper", order=1)]}),
+    ("area-order", (), {"ficha": [dato("splint_arch", "both", order=1)]}),
     ("area-order", ("36",), {"ficha": [dato("work_teeth", ["36", "45"], order=1)],
                              "escaneos": [{c: 20 for c in ("47", "46", "45", "44", "43")}]}),
     ("area-file", (), {"ficha": [dato("upper_arch_file", ESCANEO),
@@ -342,6 +343,9 @@ AUSENTE = {"informe": [dice("36", "ausente")]}
     pytest.param({"informe": [dice("36", "caries")], "ficha": [
         dato("tooth_status", "missing", tooth="36"), dato("procedure", "Exodoncia", tooth="36"),
         dato("procedure_date", "2026-12-10", tooth="36")]}, id="extraída después del informe"),
+    pytest.param({"informe": [dice("36", "caries")], "ficha": [
+        dato("tooth_status", "missing", tooth="36"), dato("procedure", "Exodoncia", tooth="36"),
+        dato("procedure_date", "2026-12-10", tooth="36", item=1)]}, id="la primera, con su número"),
     pytest.param({"informe": [dice("36", "caries")], "escaneos": [ABAJO],
                   "visitas": ("2026-06-01", "2026-12-19"), "ficha_en": "v2",
                   "ficha": [dato("tooth_status", "missing", tooth="36")]},

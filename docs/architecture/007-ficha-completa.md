@@ -40,8 +40,19 @@ quien trata al paciente son lo contrario.
   En el laboratorio, `unknown` y `not_asked` también bloquean: sin el dato no se puede fabricar.
 - **Que falte algo no invalida el caso.** El validador dice si la ficha está bien escrita. La
   comprobación dice si está completa para quien la recibe, según el `purpose_of_use` del
-  manifiesto. Los avisos viajan en el fichero; lo que bloquea sale por la compuerta, y enviar o no
-  lo decide una persona. Un caso urgente no se bloquea ni en tratamiento ni en segunda opinión.
+  manifiesto. Un caso urgente no se bloquea ni en tratamiento ni en segunda opinión.
+- **Lo que falta viaja con el caso, también lo que bloquea.** El `.uos` se escribe siempre, porque es
+  además el registro de la clínica. En `notices` va cada hueco con su `action`, `block` o `warn`, y
+  mientras haya uno que bloquee el caso no es `UOS-Distributable`. Sale también por la compuerta, y
+  enviar o no lo decide una persona.
+- **Lo que nadie preguntó también se dice.** Si una regla depende de una pregunta en blanco, no se
+  sabe si falta algo: va como `unchecked`, con lo que depende de ella. Y toda pregunta de la que
+  depende una regla la pide otra; si no, una regla no saltaría nunca y nadie se enteraría.
+- **Una regla que solo se apoya en este documento avisa, y no bloquea.** Son dos: una imagen anterior
+  al último tratamiento, y el estado de cada pieza en investigación y entrenamiento, porque un diente
+  que falta sin decirlo se aprende como si estuviera.
+- **De lo que se repite, la que no lleva número es la primera.** El resultado del primer tratamiento
+  no contesta por el segundo.
 - **Va en un fichero nuevo,** `clinical/record.json`, con su extensión `uos_record`, que nadie está
   obligado a leer. `clinical/observations.json` no cambia: es la transcripción de los informes, y un
   lector de hoy tiene que seguir abriendo el caso.
@@ -49,23 +60,27 @@ quien trata al paciente son lo contrario.
   pedía el [ADR 006](006-preguntar-al-caso.md), §4.
 - **El programa guarda y no calcula:** ni estadio, ni grado, ni riesgos. Una nota sin su escala se
   rechaza, porque un «grado 2» de movilidad es hasta 1 mm en una escala y más de 1 mm en otra.
-- **El signo se escribe en cada fichero.** El margen de la encía es positivo cuando está retirada. Con
-  el mismo código LOINC, la
+- **El signo se escribe en cada fichero, letra por letra.** El margen de la encía es positivo cuando
+  está retirada. Con el mismo código LOINC, la
   [encuesta de salud de EE. UU.](https://wwwn.cdc.gov/Nchs/Data/Nhanes/Public/2013/DataFiles/OHXPER_H.htm)
   lo escribe en negativo y la
   [guía dental alemana](https://fhir.cognovis.de/dental/0.68.0/periodontal-measurements.html), en
-  positivo.
+  positivo. Por eso va sin código, y un fichero con otro texto se rechaza.
 - **Nada que identifique.** Ni nombres, ni número de colegiado, ni fecha de nacimiento. Los ficheros
   se nombran por su contenido, porque el nombre que les puso la clínica lleva a menudo el del
-  paciente. El texto libre dice si alguien lo ha revisado.
+  paciente, y ningún error repite un valor ni un nombre: los errores se guardan. Con el número de
+  serie o el UDI de un implante, el caso se declara `identified`. Lo escrito a mano dice si alguien lo
+  ha revisado, y sin revisar el caso no es `UOS-Distributable`.
 - **Los códigos SNOMED CT y LOINC van como propuestos,** con su nombre en inglés y la atribución que
-  pide cada licencia. Nadie de terminología ha revisado la equivalencia.
+  pide cada licencia. Nadie de terminología ha revisado la equivalencia. Ante la duda no va ninguno:
+  un código equivocado no se distingue de uno bueno.
 
 ## 3. Lo que el caso ya sabía
 
 Al escribir el `.uos`, la ficha se completa con lo que ya consta: qué piezas hay, cuáles faltan y
 cuáles son implantes, de la lista de piezas; las caries y las piezas ausentes que un patrón leyó en
-los informes, y qué imágenes viajan. Lo que propuso un modelo se queda en `derived/`.
+los informes, y qué imágenes viajan. De un JPG no se dice si es una foto o una radiografía: nadie lo ha
+mirado. Lo que propuso un modelo se queda en `derived/`.
 
 Esas entradas llevan `author: software` y no llevan fecha, porque nadie ha leído la del documento. Si
 no coinciden con lo que puso la persona, viaja lo de la persona y la diferencia sale por la compuerta.
@@ -94,3 +109,19 @@ De si una pieza está se ocupa el [ADR 008](008-contradicciones.md), que sabe cu
   encargar, pero sus campos propios no están: solo sale un recordatorio.
 - **Movilidad y furca no tienen escala por defecto.** La tiene que elegir un clínico.
 - **`uos.consulta` todavía no lee la ficha.** Dice que el caso la trae y que no la lee.
+
+Y esto está visto y sin hacer:
+
+- **El validador se fía de `notices`.** No vuelve a calcular lo que falta, así que un programa que lo
+  escriba vacío pasa por completo. Tampoco comprueba que estén los avisos de las licencias.
+- **Un número vale como fichero.** El dibujo «7» contesta por el diseño aunque no viaje, y nadie
+  compara lo que dice `enclosure` con las mallas que van en el caso.
+- **Sin saber qué piezas hay, un solo punto de sondaje contesta por todo el sextante.** Los seis puntos
+  se piden por pieza presente.
+- **Un resultado dicho para todo el caso contesta por los tratamientos de varias piezas.**
+- **Un guion o una interrogación valen como texto,** y una fecha futura vale como fecha.
+- **La hemoglobina glicosilada no caduca.** El INR sí, a los tres días: su guía da un plazo.
+- **De una prótesis completa, un aparato de ortodoncia o unos alineadores no se pregunta de qué arcada
+  son.** Solo se comprueba que se adjunte una.
+- **A quien pide elegir entre opciones no se le piden las opciones.**
+- **Las fechas van exactas.** Lo dice la nota de `deidentification`, pero no se desplazan.

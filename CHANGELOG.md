@@ -38,8 +38,10 @@ human-readable and linked to the relevant pull request or issue where applicable
   Fields and rules are CSV tables with their sources: adding a field is adding a row.
   `scripts/ficha.py` writes a template for one destination and says what blocks and what only warns;
   `caso_completo.py --ficha` puts the record in the container. Optional, declared by the extension
-  `uos_record`: a case without it comes out as before, and a gap never makes a container invalid.
-  The program stores and computes nothing. The lists are a proposal that no dentist, technician or
+  `uos_record`: a case without it comes out as before. A gap never makes a container invalid: it
+  travels in `notices`, and while one of them blocks, or free text is unreviewed, the container is
+  not `UOS-Distributable`. An implant's serial number or UDI makes it `identified`. The program
+  stores and computes nothing. The lists are a proposal that no dentist, technician or
   data-protection reviewer has checked. See
   [ADR 007](docs/architecture/007-ficha-completa.md).
 - **Contradictions between the sources of a case**

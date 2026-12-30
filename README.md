@@ -364,8 +364,9 @@ questions about a container and says where each value comes from; `uos-query-ser
 gum, diagnoses, treatments and the laboratory order. Every answer has the same shape and one of four
 states, so "has no allergies" and "nobody asked" do not look the same. The fields, and what a case
 needs before it is sent, are CSV tables with their sources.
-[`scripts/ficha.py`](scripts/ficha.py) writes a template and says what is missing. ⚠️ The lists are a
-proposal: no dentist, technician or data-protection reviewer has checked them. See
+[`scripts/ficha.py`](scripts/ficha.py) writes a template and says what is missing; the gaps travel
+with the case. ⚠️ The lists are a proposal: no dentist, technician or data-protection reviewer has
+checked them. See
 [ADR 007](docs/architecture/007-ficha-completa.md).
 
 **Contradictions between sources** (`uos.contradicciones`). The reports, what a model read in them,

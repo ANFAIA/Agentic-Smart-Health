@@ -84,7 +84,8 @@ class RecordTarget(BaseModel):
         description="Image: the `uri` of an asset, or a number when it is not in the case.")
     item: int | None = Field(
         default=None, ge=1,
-        description="Which one, when a field repeats: medicine 1, medicine 2.")
+        description="Which one, when a field repeats: medicine 1, medicine 2. Without it, "
+        "the first.")
 
     @model_validator(mode="after")
     def _las_partes_son_de_una_pieza(self) -> RecordTarget:
@@ -123,15 +124,19 @@ class RecordEntry(BaseModel):
         description="`uri` of the asset it was taken from; `null` when the author states it.")
     reviewed: bool | None = Field(
         default=None,
-        description="On free text only: whether someone checked that it names nobody.")
+        description="On free text, and on a grade whose scale is not in the table: whether "
+        "someone checked that it names nobody.")
     personal: bool = Field(
         default=False, description="Private note of the clinician. It never travels.")
 
     @model_validator(mode="after")
     def _valor_solo_si_se_conoce(self) -> RecordEntry:
-        """Un `absent` con valor, o un `known` sin él, se contradicen."""
+        """Un `absent` con valor, o un `known` sin él, se contradicen.
+
+        El error dice el campo y no el valor: puede acabar guardado, y es dato clínico.
+        """
         if (self.status is EntryStatus.KNOWN) != (self.value is not None):
             raise ValueError(
-                f"`{self.field}`: estado `{self.status}` y valor {self.value!r} no cuadran; "
-                "el valor va con `known` y solo con `known`")
+                f"`{self.field}`: el valor va con `known` y solo con `known`, y su estado es "
+                f"`{self.status}`")
         return self

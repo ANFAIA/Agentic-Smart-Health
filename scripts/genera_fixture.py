@@ -366,7 +366,8 @@ def genera(destino: Path) -> list[dict]:
         if not salida.ok:
             raise SystemExit(f"no se pudo generar {nombre}: {salida.detail}")
         (destino / nombre).write_bytes(salida.path.read_bytes())
-        indice.append({"file": nombre, "expects": "valid", "why": porque})
+        indice.append({"file": nombre, "expects": "valid", "distributable": not con_huecos,
+                       "why": porque})
         return destino / nombre
 
     completa = con_ficha(
@@ -378,8 +379,8 @@ def genera(destino: Path) -> list[dict]:
     con_ficha(
         "record-with-gaps.uos",
         "the same order with the signature, the delivery date and the lower arch left blank and "
-        "the allergies unknown. Gaps never make a container invalid: what warns travels in "
-        "`notices` and what blocks was said to the sender",
+        "the allergies unknown. Gaps never make a container invalid: they travel in `notices`, "
+        "and while one of them says `block` the container is not `UOS-Distributable`",
         con_huecos=True,
     )
     with zipfile.ZipFile(completa) as z:
@@ -412,8 +413,9 @@ def genera(destino: Path) -> list[dict]:
                 "`expects`. `error` means the container is NOT valid; `warning` that it is "
                 "valid and there is something to say; `valid-with-warning` that it is "
                 "accepted while ignoring what it does not understand. `code` is the finding "
-                "your validator must report among its own. Every byte is synthetic: there is "
-                "no patient behind it."
+                "your validator must report among its own, and `distributable`, where given, "
+                "whether the container reaches `UOS-Distributable`. Every byte is synthetic: "
+                "there is no patient behind it."
             ),
             "cases": indice,
         }, indent=2, ensure_ascii=False) + "\n",
