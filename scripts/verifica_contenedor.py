@@ -86,6 +86,20 @@ def _cabecera_ply(crudo: bytes) -> tuple[dict[str, str], int, list[str], list[st
     return comentarios, n, malos, propiedades
 
 
+def _terminos(hallazgos: object) -> set[str]:
+    """Los hallazgos de una pieza como palabras, en cualquiera de las formas en que viajan.
+
+    ⚠️ Empezaron siendo una lista de palabras y hoy son un bloque con `value`, donde cada una
+    va codificada (`{system, code, display}`). Este fichero siguió buscando la palabra suelta:
+    la comparación daba siempre que no, y la contradicción que existe para cazar pasaba.
+    """
+    if isinstance(hallazgos, dict):
+        hallazgos = hallazgos.get("value")
+    if not isinstance(hallazgos, list):
+        return set()
+    return {str(h.get("display") if isinstance(h, dict) else h) for h in hallazgos}
+
+
 def verifica(ruta: Path) -> list[str]:
     """Las incoherencias encontradas. Vacia si el contenedor no se contradice."""
     fallos: list[str] = []
@@ -191,7 +205,7 @@ def verifica(ruta: Path) -> list[str]:
             clinico = json.loads(z.read(obs["uri"]))
             ausentes = {
                 int(t["fdi"]) for t in clinico.get("teeth", [])
-                if "ausente" in t.get("findings", []) and str(t.get("fdi", "")).isdigit()
+                if "ausente" in _terminos(t.get("findings")) and str(t.get("fdi", "")).isdigit()
             }
             codigos = np.frombuffer(z.read(seg["uri"]), dtype="<i2")
             emitidos = {int(c) for c in np.unique(codigos) if c > 0}

@@ -14,6 +14,8 @@ import struct
 import zipfile
 from pathlib import Path
 
+import pytest
+
 _RUTA = Path(__file__).resolve().parents[1] / "scripts" / "verifica_contenedor.py"
 _spec = importlib.util.spec_from_file_location("verifica_contenedor", _RUTA)
 assert _spec and _spec.loader
@@ -213,3 +215,45 @@ def test_caza_una_pieza_que_el_informe_da_por_AUSENTE_y_la_segmentacion_emite(tm
         z.writestr("derived/seg_teeth.bin", sin_28)
         z.writestr("clinical/observations.json", json.dumps(clinico))
     assert not [x for x in vc.verifica(limpio) if "AUSENTE" in x]
+
+
+def _con_informe(tmp: Path, hallazgos: object, codigos: tuple[int, ...]) -> Path:
+    """Un caso con capa clínica —la 28— y una segmentación con `codigos`."""
+    seg = struct.pack(f"<{len(codigos)}h", *codigos)
+    clinico = json.dumps({"teeth": [{"fdi": "28", "findings": hallazgos}]}).encode()
+    destino = tmp / "informe.uos"
+    m = {"uos_version": "0.4", "assets": [
+        {"id": i, "uri": uri, "media_type": tipo,
+         "sha256": hashlib.sha256(b).hexdigest(), "bytes": len(b)}
+        for i, uri, tipo, b in (
+            ("asset.clinical", "clinical/observations.json", "application/json", clinico),
+            ("asset.seg_teeth", "derived/seg_teeth.bin", "application/octet-stream", seg))]}
+    with zipfile.ZipFile(destino, "w") as z:
+        z.writestr("manifest.json", json.dumps(m))
+        z.writestr("clinical/observations.json", clinico)
+        z.writestr("derived/seg_teeth.bin", seg)
+    return destino
+
+
+def _codificado(palabra: str) -> dict:
+    """Como lo escribe `uos.clinico`: un bloque con `value` y cada hallazgo con su código."""
+    return {"value": [{"system": "http://snomed.info/sct", "code": None, "display": palabra}]}
+
+
+@pytest.mark.parametrize("hallazgos", [["ausente"], _codificado("ausente")],
+                         ids=["palabras", "codificado"])
+def test_caza_una_pieza_AUSENTE_que_la_segmentacion_emite(tmp_path, hallazgos):
+    """⚠️ Estuvo muerta: desde que los hallazgos viajan codificados, buscaba la palabra en un
+    diccionario y nunca la encontraba. El contenedor se contradecía y salía «coherente»."""
+    f = vc.verifica(_con_informe(tmp_path, hallazgos, (0, 27, 28, 28, 28)))
+    assert any("FDI 28" in x and "3 vertice(s)" in x for x in f), f
+
+
+@pytest.mark.parametrize(("hallazgos", "codigos"), [
+    (_codificado("ausente"), (0, 27, 27)),
+    (_codificado("caries"), (0, 27, 28)),
+    (None, (0, 28)),
+])
+def test_un_informe_que_cuadra_con_la_segmentacion_no_avisa(tmp_path, hallazgos, codigos):
+    f = vc.verifica(_con_informe(tmp_path, hallazgos, codigos))
+    assert not any("AUSENTE" in x for x in f), f
