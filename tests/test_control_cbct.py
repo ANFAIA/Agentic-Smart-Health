@@ -109,6 +109,16 @@ def test_los_huecos_son_la_zona_sin_imagen_y_no_los_cortes_que_la_rodean(serie, 
         (c.z[40] - 0.125, c.z[42] + 0.125), (c.z[60] - 0.125, c.z[61] + 0.125)])
 
 
+def test_los_cortes_vacios_del_borde_se_dicen_pero_no_estropean_la_serie(serie, tmp_path):
+    """Hay equipos que escriben vacíos los últimos cortes. El campo mide eso menos."""
+    c = banco.Copia(serie, tmp_path / "s")
+    c.grises(lambda g: np.full_like(g, -1000), range(banco.CORTES - 3, banco.CORTES))
+    r = revisa(c.carpeta)
+    assert [(p.code, p.count, p.level) for p in r.problemas] == [("blank_ends", 3, "note")]
+    assert (r.sirve, r.huecos) == ("yes", ()) and r.campo is not None
+    assert r.campo.alto_mm == pytest.approx((banco.CORTES - 3) * 0.25)
+
+
 def test_sirve_segun_lo_peor_que_tenga():
     def r(**kw) -> str:
         return Revision((Problema("x", "", "", **kw), Problema("y", "", ""))).sirve

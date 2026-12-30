@@ -1,8 +1,9 @@
 # Revisar un CBCT antes de trabajar con él
 
-> **Estado (2026-12-31): criterios fijados, sin medir.** `scripts/control_cbct.py` dice si la serie
-> sirve, qué cubre y qué regiones hay que mirar. Los límites de la §5 se escribieron antes de
-> ejecutar la prueba que decide, y el resultado irá en la §7 salga como salga.
+> **Estado (2026-12-31): medido, cumple cuatro de cinco criterios.** `scripts/control_cbct.py` dice
+> si la serie sirve, qué cubre y qué regiones hay que mirar. Encuentra los 735 fallos sembrados y no
+> anuncia ninguna consecuencia falsa. **No cumple C2:** en 2 de las 10 series públicas buenas da un
+> aviso. Es cierto y no cambia el veredicto, pero la regla fijada antes lo cuenta como de más (§7).
 
 ## 1. El problema
 
@@ -176,7 +177,36 @@ salen limpias; eso no es prueba, porque con ellas se ajustó.
 
 ## 7. Resultado
 
-*Pendiente.*
+Ejecutado una vez, el 31 de diciembre de 2026, desde `65924cc` y con el árbol limpio.
+
+| | Límite | Sintéticas | Públicas de medida | |
+|---|---:|---:|---:|---|
+| C1 · Fallos sin encontrar | 0 | 0 de 385 | 0 de 350 | cumple |
+| C2 · Series buenas con algún aviso | 0 | 0 de 11 | **2 de 10** | **no cumple** |
+| C2 · Fallos con otro aviso de más al lado | 0 | 0 de 385 | **40 de 350** | **no cumple** |
+| C3 · Consecuencias falsas | 0 | 0 de 396 | — | cumple |
+| C4 · Error del tamaño del campo | 0,5 mm | 0,01 mm | — | cumple |
+| C4 · Error de la distancia al borde | 0,5 mm | 0,1 mm | — | cumple |
+| C4 · Coronas mal clasificadas | 0 | 0 de 4.800 | — | cumple |
+| C4 · Ápices de los que afirma algo falso | 0 | 0 de 3.079 | — | cumple |
+| C5 · Segundos por serie | 60 | 0,3 | 3,6 | cumple |
+
+**Por qué no se cumple C2.** Es siempre el mismo aviso: «3 cortes del borde están en blanco. El campo
+de verdad es más corto de lo que parece». Sale en K02 y K18, y por eso acompaña también a los fallos
+sembrados en ellas. Mirados aparte, sin el control, esos tres cortes están vacíos de verdad: un solo
+valor en toda la imagen. Los dos son del mismo grupo (Kavo, 448 cortes, 160 mm declarados), que no
+tenía ninguna serie en el diseño.
+
+El aviso es cierto y la serie sigue saliendo como «Sí, sirve». Pero la regla de la §5 lo cuenta como
+falso, y así queda. **El programa no se ha tocado después.** Callarlo sería ajustarlo con los datos
+de la medida. Si se decide hacerlo, quedan 51 series de esas dos marcas sin bajar para comprobarlo.
+
+**Lo que se calla.** De 4.800 dientes, en 1.721 (36 %) no dice si el ápice cabe: hay posiciones
+posibles dentro y fuera del campo. Es el precio de no afirmar nada falso.
+
+**Fuera de la prueba**, en las series reales locales, encuentra lo que antes no se vio a tiempo: en
+una faltan 89 cortes en 2 sitios; en otra, 347 en 128 sitios; y una carpeta tiene dos series
+mezcladas. En las dos primeras tarda 5 y 13 segundos.
 
 ## 8. Lo que no puede ver
 
@@ -190,6 +220,7 @@ salen limpias; eso no es prueba, porque con ellas se ajustó.
 - **Si los dientes están bien puestos.** Lo que dice de ellos es tan bueno como sus números, que
   pone un modelo, y como el encaje, cuyo error en un caso real no está medido.
 
-Lo que esta prueba no dice: las series son sintéticas o de dos fabricantes. Con diez series buenas,
-aunque ninguna dé un aviso falso, la tasa real podría llegar al 26 % (con un 95 % de confianza).
-Ningún dentista ni radiólogo ha revisado los textos ni la lista. No es una validación clínica.
+Lo que esta prueba no dice: las series son sintéticas o de dos fabricantes, y diez son pocas para
+saber cada cuánto dará un aviso de más. Con 2 de 10, la proporción real puede estar entre el 3 y el
+56 % (IC 95 %). Ningún dentista ni radiólogo ha revisado los textos ni la lista. No es una validación
+clínica.

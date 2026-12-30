@@ -1,8 +1,8 @@
 # Dataset — CBCT de adultos con dientes ausentes (ScienceDB)
 
 > **Estado (2026-12-31):** trece series de las 158, bajadas por partes. Tres se usaron para diseñar
-> el control de la serie y diez son para medirlo una vez
-> ([`control-cbct.md`](control-cbct.md)). Nada de él está versionado.
+> el control de la serie y diez para medirlo una vez ([`control-cbct.md`](control-cbct.md)): las
+> trece están gastadas para eso. Nada de él está versionado.
 
 ## 1. Identidad
 
@@ -35,7 +35,7 @@ cada corte. La huella del índice está fijada en el script: si el fichero publi
 | Parte | Series | Descarga | Para qué |
 |---|---|---:|---|
 | `diseno` | K27, K16, N29 | 0,48 GB | Ajustar los umbrales. Lo que salga ahí **no es prueba** |
-| `medida` | K23, K05, K20, K34, K02, K18, K26, N03, N13, N09 | 1,85 GB | Una sola ejecución |
+| `medida` | K23, K05, K20, K34, K02, K18, K26, N03, N13, N09 | 1,85 GB | Una sola ejecución, ya hecha |
 
 El sorteo se hizo con semilla fija, por equipo, número de cortes y diámetro del campo, antes de abrir
 ningún píxel.
@@ -58,9 +58,12 @@ no tiene que ver con la imagen ni con esta prueba.
 - Los grises no están limitados a 12 bits: llegan a 12.000-31.000 en las series de diseño, así que
   el metal no se queda en un tope.
 - Los tejidos blandos no están donde estarían en un TAC calibrado: su pico cae entre −200 y +25.
+- En K02 y K18, los tres cortes de arriba están vacíos: un solo valor en toda la imagen. Los dos son
+  Kavo de 448 cortes con 160 mm declarados. En las otras once no pasa.
 
 ## 5. Reglas de uso
 
 - Los ficheros son de terceros: cada serie en su carpeta y Python con `-I` para leerla.
-- Las diez de `medida` quedan gastadas para este control en cuanto se ejecute su prueba.
+- Las trece bajadas ya no sirven para volver a probar este control. Quedan 51 de esas dos marcas sin
+  bajar.
 - No se redistribuye ninguna copia, tampoco un recorte.

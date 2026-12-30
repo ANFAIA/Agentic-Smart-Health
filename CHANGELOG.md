@@ -37,7 +37,9 @@ human-readable and linked to the relevant pull request or issue where applicable
   registered case it also says which crowns fall inside the field. The reading list comes from a
   published guideline, starts "not reviewed" and is marked only by a person; it has no field for a
   finding. `caso_completo.py` runs the check first. In the `.uos` it leaves two optional extensions,
-  `uos_volume_check` and `uos_volume_reading`; the manifest contract does not change. See
+  `uos_volume_check` and `uos_volume_reading`; the manifest contract does not change. In its
+  pre-registered test it found all 735 seeded faults and met four of five criteria. It fails the one
+  on extra warnings: 2 of 10 good public series get a true note about three blank edge slices. See
   [the research note](docs/research/control-cbct.md).
 
 ### Security — whose case it is, without saying who
