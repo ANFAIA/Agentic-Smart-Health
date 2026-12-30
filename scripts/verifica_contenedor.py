@@ -268,7 +268,7 @@ def _una_capa(z: zipfile.ZipFile, a: dict, dentro: set[str], version: str) -> li
     if (u := d.get("units")) not in (None, "mm"):
         fallos.append(f"{a['id']}: el sidecar dice que las posiciones estan en {u!r} y el "
                       "formato las coloca en mm: un visor la pinta a otro tamaño")
-    if crudo and not _sin_mirar(a["uri"], crudo):
+    if a["uri"] in dentro and not _sin_mirar(a["uri"], crudo):
         fallos += _capa(a["id"], d, perfil, crudo)
     return fallos
 

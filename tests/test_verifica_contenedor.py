@@ -78,6 +78,11 @@ def test_caza_que_n_primitives_no_es_el_del_fichero(tmp_path):
     assert any("1,341" in x and "1,454" in x for x in f), f
 
 
+def test_una_capa_VACIA_no_pasa_por_buena(tmp_path):
+    f = vc.verifica(_altera(_caso(tmp_path), tmp_path / "vacia.uos", **{"scene/field.ply": b""}))
+    assert any("asset.field" in x for x in f), f
+
+
 def test_caza_que_las_unidades_declaradas_no_son_las_del_fichero(tmp_path):
     """⚠️ El fallo caro: `units: "mm"` sobre un PLY en el espacio normalizado de Blender.
     La nube salía 32 veces más pequeña y el visor pintaba una mota en el origen."""
@@ -305,6 +310,13 @@ def test_una_AUSENTE_que_el_contenedor_ya_explica_no_es_un_fallo(tmp_path, lista
     f = vc.verifica(_con_informe(tmp_path, _codificado("ausente"), (0, 28, 28),
                                  lista=lista, motivos=motivos))
     assert not any("AUSENTE" in x for x in f), f
+
+
+def test_una_lista_que_nadie_ha_revisado_no_explica_nada(tmp_path):
+    """Salió del mismo informe que la da por ausente: no es otra opinión."""
+    f = vc.verifica(_con_informe(tmp_path, _codificado("ausente"), (0, 28, 28), lista={
+        "states": {"28": "present"}, "source": "informe", "reviewed": False}))
+    assert any("AUSENTE la pieza FDI 28" in x for x in f), f
 
 
 @pytest.mark.parametrize("motivo", [

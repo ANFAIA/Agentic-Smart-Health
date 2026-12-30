@@ -47,8 +47,13 @@ human-readable and linked to the relevant pull request or issue where applicable
 - **A review reason no longer carries a path into the container.** Reasons cite the file that failed,
   and they travel in `clinical/observations.json`: one photograph that could not be opened put the
   case folder's name inside a `.uos` that declared itself pseudonymised. Paths and file names are
-  stripped from everything that travels, in the viewer package too. Whoever exports still sees them
-  on the console.
+  stripped from every reason that travels, in the viewer package too. Whoever exports still sees
+  them on the console.
+- **Three more places carried that name.** The viewer package lists its own files, which were named
+  after the folder: they are now named after the case's code. Exporting over a container with a
+  broken provenance chain quoted its file name inside the new one. And the improved mesh quoted the
+  container it came from: it now quotes its `case_id`. **The names of the DICOM slices still travel**,
+  as the format says: look at them before sharing a case that carries the series.
 - **A public salt is declared.** With `ASH_PSEUDONYM_SALT` undefined or empty the salt is the
   development one, which is in this repository. The container said the pseudonym could not be undone
   anyway. Now its `deidentification.note` says the salt is public and the review gate asks to set
@@ -71,7 +76,8 @@ human-readable and linked to the relevant pull request or issue where applicable
   from each file too. A layer whose file says it is not in millimetres now stays out, and the
   container says so.
 - **When no container is written, the reason is shown**, and the improved mesh is no longer built from
-  the container of an earlier run.
+  the container of an earlier run. With an ñ or an accent in the folder's name that mesh was not
+  written at all, and nothing said so.
 - **`verifica_contenedor.py` checks what containers carry today.** Four of its checks could no longer
   fire, because the writer had changed a word or a file name: a tooth the report calls absent and a
   model labels, the units, the subsampling and the whole appearance layer. The absent tooth is

@@ -81,6 +81,8 @@ def sin_rutas(texto: str, conocidas: Iterable[Path | None] = ()) -> str:
     for ruta in map(Path, filter(None, conocidas)):
         formas |= {f for f in (str(ruta), str(ruta.parent)) if "/" in f}
         formas |= {ruta.name} if ruta.suffix else set()
+    # Un error cita la ruta con `repr`, que escapa comillas y espacios raros.
+    formas |= {repr(f)[1:-1] for f in formas}
     for forma in sorted(formas - {"/"}, key=len, reverse=True):
         texto = re.sub(rf"{re.escape(forma)}(?:/{_TROZO})*", "(ruta omitida)", texto)
     return _RUTA.sub("(ruta omitida)", texto)

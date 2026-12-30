@@ -1229,7 +1229,8 @@ def main() -> int:
     for e in fin.exports:
         print(f"  {e.agent.split('@')[0]:<24} {e.status.value:<8} "
               f"{'' if e.max_deviation_mm is None else f'{e.max_deviation_mm:.6f} mm'}"
-              f"{'' if e.psnr_db is None else f'PSNR {e.psnr_db:.1f} dB'}")
+              f"{'' if e.psnr_db is None else f'PSNR {e.psnr_db:.1f} dB'}"
+              f"{e.detail if e.status.value == 'missing' and e.detail else ''}")
     print(f"  → reversible: {'sí' if fin.reversible else 'NO'}")
 
     # ── La malla mejorada: la arcada que entró, con el color que el campo mide ──
@@ -1249,7 +1250,10 @@ def main() -> int:
             capture_output=True, text=True,
         )
         print("\n--- 4b · MALLA MEJORADA (desde el `.uos`) ---")
-        print(hecho.stdout.rstrip() or f"  ⚠ {hecho.stderr.strip().splitlines()[-1:]}")
+        print(hecho.stdout.rstrip())
+        if hecho.returncode and hecho.stderr.strip():
+            print("  ✗ la malla mejorada no se ha escrito: "
+                  + hecho.stderr.strip().splitlines()[-1])
         registro["mesh_regeneration_exit_code"] = hecho.returncode
 
     print("\n--- 5 · GATE DE REVISIÓN HUMANA ---")

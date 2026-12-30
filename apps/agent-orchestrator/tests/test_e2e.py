@@ -443,38 +443,45 @@ def test_solo_gaussianas_y_SIN_REGISTRAR_no_escribe_un_uos_vacio(
 
 
 @pytest.mark.parametrize("relativa", [False, True], ids=["ruta_absoluta", "ruta_relativa"])
-def test_el_nombre_del_paciente_no_viaja_en_un_MOTIVO(
-    pipeline, case_dir: Path, tmp_path: Path, monkeypatch, relativa: bool
+@pytest.mark.parametrize("nombre", ["Ana Ejemplo Prueba", "Núñez, Ana O'Ejemplo: \"2\"\xa0b"])
+def test_el_nombre_del_paciente_no_esta_DENTRO_de_nada_de_lo_que_se_exporta(
+    pipeline, case_dir: Path, tmp_path: Path, monkeypatch, nombre: str, relativa: bool
 ) -> None:
     """⚠️ Un motivo de revisión cita el fichero que falló, y la carpeta de una clínica se llama
     como el paciente. Una foto que no se podía abrir metía su nombre dentro de un `.uos` que se
-    declaraba seudonimizado. Quien exporta sí ve la ruta: es quien tiene que arreglarlo."""
+    declaraba seudonimizado. Quien exporta sí ve la ruta: es quien tiene que arreglarlo.
+
+    Como lo llama `caso_completo.py`: los ficheros de fuera se llaman como la carpeta.
+    """
     import shutil
 
-    shutil.copytree(case_dir, tmp_path / "Ana Ejemplo Prueba")
+    shutil.copytree(case_dir, tmp_path / nombre)
     monkeypatch.chdir(tmp_path)
-    carpeta = Path("Ana Ejemplo Prueba") if relativa else tmp_path / "Ana Ejemplo Prueba"
-    foto = carpeta / "Ana Ejemplo frontal.jpg"
+    carpeta = Path(nombre) if relativa else tmp_path / nombre
+    foto = carpeta / f"{nombre} frontal.jpg"
     foto.write_bytes(b"no soy una foto")
     resultado = pipeline.run(CaseInput(
         acquisition_id="acq-nombre", reports=[carpeta / "informe.txt"],
         mesh=carpeta / "scan_upper.obj", cbct=carpeta / "cbct", images=[foto],
     ))
+    # Sin pasar la foto: que el nombre no salga no puede depender de quien llama.
     fuera = pipeline.exportar(
-        resultado, tmp_path / "export", render=False, malla=carpeta / "scan_upper.obj",
-        cbct=carpeta / "cbct", informes=[carpeta / "informe.txt"], imagenes=[foto],
+        resultado, tmp_path / "export", nombre=nombre, render=False,
+        malla=carpeta / "scan_upper.obj", cbct=carpeta / "cbct",
+        informes=[carpeta / "informe.txt"],
     )
 
     uos = fuera.export("uos-export-agent")
     assert uos.ok, uos.detail
-    assert any("Ana Ejemplo frontal.jpg" in x for x in fuera.hitl_reasons)
+    assert any("frontal.jpg" in x for x in fuera.hitl_reasons), "quien exporta sí la ve"
     with zipfile.ZipFile(uos.path) as z:
         motivos = json.loads(z.read("clinical/observations.json"))["review"]["reasons"]
-        assert not [n for n in z.namelist() if b"Ana Ejemplo" in z.read(n)]
-    assert any("cannot identify image file '(ruta omitida)'" in x for x in motivos), motivos
-    # Y tampoco en el paquete del visor, que se comparte igual.
-    for f in (tmp_path / "export").rglob("*.json"):
-        assert "Ana Ejemplo" not in f.read_text(encoding="utf-8"), f.name
+        dentro = {n: z.read(n) for n in z.namelist()}
+    assert any("image file" in x and "(ruta omitida)" in x for x in motivos), motivos
+    # Y lo demás que se escribe: el paquete del visor, los STL y los PLY se comparten igual.
+    dentro |= {str(f): f.read_bytes() for f in (tmp_path / "export").rglob("*") if f.is_file()}
+    trozos = {"Núñez", "N\\u00fa\\u00f1ez", "Ejemplo", "Ana "}
+    assert not [(n, t) for n, crudo in dentro.items() for t in trozos if t.encode() in crudo]
 
 
 def test_un_twin_parcial_llega_marcado_hasta_los_ficheros(

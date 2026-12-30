@@ -1995,24 +1995,29 @@ def _nota_de_la_cadena(ruta) -> str:
         return json.loads(z.read("provenance/chain.json"))["links"][-1]["note"]
 
 
-def test_si_la_apariencia_entrenada_no_entra_entra_la_otra(tmp_path, malla):
+@pytest.mark.parametrize("entra", [True, False], ids=["la_entrenada_entra", "no_entra"])
+def test_la_otra_apariencia_solo_entra_si_la_entrenada_no(tmp_path, malla, entra):
     """La entrenada sustituye a la de `--gs-apariencia`. Si se quedaba fuera, se perdían las
     dos, y la segunda estaba bien."""
     import numpy as np
     from gaussian_engine.apariencia import escribe_inria
     from uos import UOSExportAgent
 
+    en_mm = _apariencia(scan_scale=np.array(1.0), scan_offset=np.zeros(3))
+
     class Almacen:
         def load(self, _ref):
-            return _apariencia()
+            return en_mm if entra else _apariencia()
 
     ply = tmp_path / "gs.ply"
-    escribe_inria(ply, _apariencia(scan_scale=np.array(1.0), scan_offset=np.zeros(3)))
+    escribe_inria(ply, en_mm)
     salida = UOSExportAgent(Almacen()).export(
         _snapshot(apariencia_ref="sha256:test"), tmp_path / "caso", malla=malla,
         pseudonimo="P-1", escena_gs=ply)
     assert salida.ok, salida.detail
-    assert "asset.gs" in {a.id for a in read_manifest(salida.path).assets}
+    dentro = {a.id for a in read_manifest(salida.path).assets}
+    assert dentro & {"asset.appearance", "asset.gs"} == {
+        "asset.appearance" if entra else "asset.gs"}
 
 
 def test_una_capa_que_no_esta_en_mm_se_queda_fuera_Y_EL_CONTENEDOR_LO_DICE(tmp_path, malla):
@@ -2053,6 +2058,56 @@ def test_si_no_se_escribe_el_uos_se_dice_POR_QUE(tmp_path):
     assert "no se escribe el .uos" in todo and "así se pidió" not in salida.detail
     assert "la malla del escaner no se ha podido convertir" in todo and "trunc" in todo.lower()
     assert "el CBCT NO viaja" in todo and "asi se pidio" not in todo
+
+
+def test_la_apariencia_que_se_pierde_con_la_malla_tambien_se_dice(tmp_path):
+    """Si el escaneo no se puede leer, la apariencia no tiene dónde ir. Desaparecía callada."""
+    import numpy as np
+    from uos import UOSExportAgent
+
+    class Almacen:
+        def load(self, _ref):
+            return _apariencia(scan_scale=np.array(1.0), scan_offset=np.zeros(3))
+
+    roto = tmp_path / "scan.stl"
+    roto.write_bytes(_stl_binario()[:-20])
+    salida = UOSExportAgent(Almacen()).export(
+        _snapshot(apariencia_ref="sha256:test"), tmp_path / "caso", malla=roto, pseudonimo="P-1")
+    assert any("la apariencia entrenada NO viaja" in x for x in salida.hitl_reasons)
+
+
+def test_una_cadena_ROTA_no_dice_como_se_llama_el_fichero(tmp_path, malla):
+    """⚠️ El `.uos` se llama como la carpeta, que en una clínica es el paciente. Encadenar sobre
+    uno estropeado metía su nombre dentro del siguiente."""
+    from core_schemas import ClinicalAttributes, Modality, Provenance, RegionalObservation
+    from uos import UOSExportAgent
+
+    del_informe = RegionalObservation(
+        region_id="16", attributes=ClinicalAttributes(ph=5.2), timestamp=datetime.now(UTC),
+        provenance=Provenance(source_file="sha256:0", modality=Modality.REPORT, agent="r@0"))
+
+    def exporta():
+        return UOSExportAgent(None).export(
+            _snapshot(regional=[del_informe]), tmp_path / "Ana Ejemplo", malla=malla,
+            pseudonimo="P-1")
+
+    primera = exporta()
+    assert primera.ok, primera.detail
+    with zipfile.ZipFile(primera.path) as z:
+        dentro = {n: z.read(n) for n in z.namelist()}
+    cadena = json.loads(dentro["provenance/chain.json"])
+    cadena["links"][-1]["manifest_sha256"] = "0" * 64
+    dentro["provenance/chain.json"] = json.dumps(cadena).encode()
+    with zipfile.ZipFile(primera.path, "w") as z:
+        for nombre, crudo in dentro.items():
+            z.writestr(nombre, crudo)
+
+    segunda = exporta()
+    assert segunda.ok, segunda.detail
+    with zipfile.ZipFile(segunda.path) as z:
+        motivos = json.loads(z.read("clinical/observations.json"))["review"]["reasons"]
+        assert not [n for n in z.namelist() if b"Ana Ejemplo" in z.read(n)]
+    assert any("cadena de procedencia ROTA" in x for x in motivos), motivos
 
 
 def test_lo_procesado_del_CBCT_no_tumba_un_caso_sin_registrar(tmp_path, malla):

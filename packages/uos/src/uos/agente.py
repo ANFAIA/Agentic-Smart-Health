@@ -19,6 +19,7 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
+from collections.abc import Sequence
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -290,6 +291,8 @@ class UOSExportAgent(BaseExportAgent):
         # EXISTAN en el manifiesto.
         informes: list[Path] | None = None,
         motivos: list[str] | None = None,
+        # Los ficheros del caso, para reconocer su ruta en los motivos y quitarla.
+        entradas: Sequence[Path] = (),
         etiquetas_ios: Any | None = None,
         modelo_segmentacion: Path | None = None,
         # El sha256 de esos pesos, si el llamante lo tiene y no el fichero. Gana sobre
@@ -381,7 +384,8 @@ class UOSExportAgent(BaseExportAgent):
         ficheros: dict[str, Path] = {}
         extras_escena: dict[str, bytes | str] = {}
         aviso_derivados: list[str] = []
-        rutas = [malla, cbct, destination, escena_gs, *(imagenes or []), *(informes or [])]
+        rutas = [*entradas, malla, cbct, destination, destination.with_suffix(".uos"), previo,
+                 escena_gs, *(imagenes or []), *(informes or [])]
         assets = []
 
         # ⚠️ El nombre del fichero NO viaja, tampoco el de la malla. Los de un proveedor
@@ -894,7 +898,11 @@ class UOSExportAgent(BaseExportAgent):
                         f"etiquetas y la escena {len(malla_ingerida['positions'])} "
                         "vertices, asi que no se pueden cruzar por indice"
                     )
-        if splats_khr is not None and malla_ingerida is not None:
+        if splats_khr is not None and malla_ingerida is None:
+            aviso_derivados.append(
+                "la apariencia entrenada NO viaja: sin la malla del escaner no tiene donde ir")
+            fuera.append("la apariencia entrenada")
+        elif splats_khr is not None and malla_ingerida is not None:
             uri_ap = "derived/appearance.glb"
             meta_ap = "derived/appearance.meta.json"
             fuentes_ap = [a.id for a in assets if a.id == "asset.ios"
