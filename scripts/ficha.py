@@ -27,6 +27,7 @@ import json
 import sys
 import zipfile
 from collections.abc import Iterable
+from datetime import date
 from itertools import groupby
 from pathlib import Path
 from typing import Any
@@ -39,7 +40,15 @@ for _src in sorted(RAIZ.glob("packages/*/src")):
 from core_schemas import AuthorRole  # noqa: E402
 from uos.contenedor import read_manifest_from  # noqa: E402
 from uos.ficha import RECORD, Record, expects, places, read_record  # noqa: E402
-from uos.ficha.catalogo import CATALOG, LEVELS, RULES, Condicion, Regla, cita  # noqa: E402
+from uos.ficha.catalogo import (  # noqa: E402
+    CATALOG,
+    DERIVED,
+    LEVELS,
+    RULES,
+    Condicion,
+    Regla,
+    cita,
+)
 from uos.ficha.falta import Falta, facts, missing  # noqa: E402
 from uos.identificadores import ESQUEMA_RECORD  # noqa: E402
 from uos.manifiesto import Deidentification, PHIState, PurposeOfUse  # noqa: E402
@@ -72,6 +81,7 @@ REPITE = {
     "image": "una entrada por imagen: el nombre del fichero, o `cbct`",
     "lesion": "una entrada por lesión, numeradas",
     "neighbor": "una entrada para la pieza y otra para cada una de al lado",
+    "concern_site": "una entrada por punto de la pieza: MB, B, DB, ML, L, DL",
 }
 
 
@@ -89,6 +99,8 @@ def _condicion(c: Condicion) -> str:
         return {"@scan": "el caso lleva escaneo o CBCT", "@cbct": "el caso lleva CBCT"}[c.field]
     if c.field == "age":
         return f"edad {c.op} {c.values[0]}"
+    if c.field == "work_arch":
+        return f"el trabajo es de la arcada de {CATALOG['splint_arch'].options[c.values[0]]}"
     nombres = " / ".join(CATALOG[n].es for n in c.field.split("|"))
     campo = CATALOG[c.field.split("|")[0]]
     dichos = {**campo.options, "true": "sí", "absent": campo.none}
@@ -98,41 +110,50 @@ def _condicion(c: Condicion) -> str:
 
 def _motivo(r: Regla, grupo: str, n: str, dudas: list[Condicion]) -> str:
     """Por qué se pregunta: qué pasa si falta, cuándo y quién lo pide."""
-    otros = [x for x in grupo.split("|") if x != n]
-    texto = "bloquea" if r.action == "block" else "avisa"
-    if r.needs:
+    primero, *_ = nombres = grupo.split("|")
+    otros = [x for x in nombres if x != n]
+    si = []
+    if r.needs and n == primero:
         opciones = CATALOG[n].options
-        texto += " si falta " + ", ".join(
-            " o ".join(opciones[v] for v in x.split("|")) for x in r.needs)
-    elif r.stale:
-        texto += " si es antiguo"
-    elif otros:
-        texto += " si tampoco está " + " ni ".join(otros)
+        si.append("si falta " + ", ".join(
+            " o ".join(opciones[v] for v in x.split("|")) for x in r.needs))
+    if r.stale:
+        si.append("si es antiguo")
+    if otros:
+        si.append("si tampoco está " + " ni ".join(otros))
+    texto = " ".join(["bloquea" if r.action == "block" else "avisa", " y ".join(si)]).rstrip()
     if dudas:
         texto += ", solo cuando " + "; ".join(map(_condicion, dudas))
     return f"{texto}. Lo pide: " + "; ".join(cita(s)[0] for s in r.source)
 
 
-def plantilla(destino: PurposeOfUse, trabajo: str | None = None, fecha: str | None = None,
+def plantilla(destino: PurposeOfUse, trabajo: str | None = None, fecha: date | None = None,
               autor: str | None = None) -> dict[str, Any]:
     """La ficha en blanco, solo con lo que piden ese destino y ese trabajo."""
+    def de(reglas: Iterable[Regla]) -> set[str]:
+        return {n for r in reglas for f in r.fields for n in f.split("|")}
+
+    def mira(c: Condicion) -> tuple[str, ...]:
+        """Los campos de los que sale una condición."""
+        return () if c.field[0] == "@" else DERIVED.get(c.field) or tuple(c.field.split("|"))
+
+    suyas = [r for r in RULES if destino in r.purposes]
+    valen = [r for r in suyas if all(_vale(c, trabajo) is not False for c in r.when)]
+    # Lo que solo se pide para otro trabajo: una corona no pregunta qué pieza es el póntico.
+    ajenos = de(suyas) - de(valen)
     piden: dict[str, list[str]] = {}
     deciden: dict[str, list[str]] = {}
     repite: dict[str, str] = {}
-    for r in RULES:
-        if destino not in r.purposes or any(_vale(c, trabajo) is False for c in r.when):
-            continue
-        dudas = [c for c in r.when if _vale(c, trabajo) is None]
-        suyos = [(f, n) for f in r.fields for n in f.split("|")
-                 # Con el trabajo dicho, la otra respuesta a esa pregunta sobra.
-                 if n == "work_type" or not trabajo or "work_type" not in f]
+    for r in valen:
+        dudas = [c for c in r.when if _vale(c, trabajo) is None
+                 and not (mira(c) and ajenos.issuperset(mira(c)))]
+        suyos = [(f, n) for f in r.fields for n in f.split("|")]
         for grupo, n in suyos:
             piden.setdefault(n, []).append(_motivo(r, grupo, n, dudas))
             if r.each:
                 repite.setdefault(n, REPITE.get(r.each[0], f"una entrada en {', '.join(r.each)}"))
-        for c in dudas:
-            for n in [] if c.field[0] == "@" else c.field.replace("age", "birth_year").split("|"):
-                deciden.setdefault(n, []).extend(CATALOG[x].es for _, x in suyos)
+        for n in {n for c in dudas for n in mira(c)} - ajenos:
+            deciden.setdefault(n, []).extend(CATALOG[x].es for _, x in suyos)
 
     entradas = []
     for n, campo in CATALOG.items():
@@ -153,7 +174,8 @@ def plantilla(destino: PurposeOfUse, trabajo: str | None = None, fecha: str | No
             "de esto depende si hace falta: " + "; ".join(dict.fromkeys(deciden[n]))]
         if n in repite or campo.repeat:
             ayuda["_repetir"] = repite.get(
-                n, "una entrada por cada uno; en la segunda, `target` lleva `item`: 2")
+                n, "una entrada por cada uno, y sus detalles con el mismo número: el primero va "
+                "sin él y el segundo lleva `item`: 2 en `target`")
         dado = trabajo if n == "work_type" else None
         entradas.append({
             "field": n, **ayuda,
@@ -161,8 +183,8 @@ def plantilla(destino: PurposeOfUse, trabajo: str | None = None, fecha: str | No
             "status": "known" if dado else None, "value": dado,
             **({"unit": campo.unit} if campo.unit else {}),
             **({"scale": None} if campo.type == "grade" else {}),
-            **({"reviewed": False} if campo.type == "text" else {}),
-            "observed": fecha, "author": autor,
+            **({"reviewed": False} if campo.type == "text" or campo.open_scale else {}),
+            "observed": fecha and fecha.isoformat(), "author": autor,
         })
     return {
         "_ayuda": {
@@ -170,8 +192,9 @@ def plantilla(destino: PurposeOfUse, trabajo: str | None = None, fecha: str | No
             "status": AYUDA,
             "target": "a qué se refiere. Sin valor se puede dejar en null, y vale para todo: "
                       "un solo `not_asked` dice que no se exploró ninguna pieza",
-            "reviewed": "en el texto libre, `true` cuando alguien ha comprobado que no lleva "
-                        "nombres ni nada que identifique",
+            "reviewed": "en el texto libre, y en una nota con una escala que no esté en "
+                        "`_escalas`: `true` cuando alguien ha comprobado que no lleva nombres ni "
+                        "nada que identifique",
             "observed": "fecha en que se preguntó o se exploró",
             "author": [a.value for a in AuthorRole if a is not AuthorRole.MODEL],
             "consent": "para qué ha dado permiso el paciente: " + ", ".join(DESTINOS),
@@ -222,7 +245,8 @@ def main() -> int:
     p.add_argument("--destino", type=PurposeOfUse, choices=list(PurposeOfUse), required=True)
     p.add_argument("--trabajo", choices=list(CATALOG["work_type"].options),
                    help="Qué se encarga al laboratorio.")
-    p.add_argument("--fecha", help="Se pone en todas las entradas: cuándo se preguntó.")
+    p.add_argument("--fecha", type=date.fromisoformat,
+                   help="Se pone en todas las entradas: cuándo se preguntó, como 2026-12-31.")
     p.add_argument("--autor", choices=[a.value for a in AuthorRole if a is not AuthorRole.MODEL],
                    help="Se pone en todas las entradas: quién las rellena, por su función.")
     p.add_argument("--salida", type=Path, required=True)

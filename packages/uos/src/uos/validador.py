@@ -16,9 +16,11 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 
+from pydantic import ValidationError
+
 from uos.clinico import OBSERVATIONS
 from uos.contenedor import MANIFIESTO, identidad_dicom_de, read_manifest_from
-from uos.ficha import RECORD, Record, named_files, problems
+from uos.ficha import RECORD, Record, identifying, named_files, problems
 from uos.identificadores import (
     ESQUEMA_CLINICAL_INFERENCE,
     ESQUEMA_RECORD,
@@ -220,7 +222,7 @@ def validate(ruta: Path) -> Report:
         _valida_assets(z, m, inf)
         _valida_capas_en_la_escena(z, m, inf)
         _valida_capas_clinicas(z, inf)
-        _valida_ficha(z, m, inf)
+        ficha = _valida_ficha(z, m, inf)
         _valida_derivados(z, m, inf)
         from uos.auditoria import validate_audit
 
@@ -244,11 +246,11 @@ def validate(ruta: Path) -> Report:
         )
     inf.levels = [n for n, exige in _EXIGE.items()
                    if exige <= {a.kind for a in m.assets}]
-    _perfil_distribuible(m, inf)
+    _perfil_distribuible(m, inf, ficha)
     return inf
 
 
-def _perfil_distribuible(m: Manifest, inf: Report) -> None:
+def _perfil_distribuible(m: Manifest, inf: Report, ficha: Record | None = None) -> None:
     """UOS-Distributable: si el contenedor puede salir de quien lo emitio (B-6).
 
     ⚠️ **«Abrible» y «distribuible» son preguntas distintas y solo se contestaba la
@@ -292,6 +294,16 @@ def _perfil_distribuible(m: Manifest, inf: Report) -> None:
             f"lleva locators marcados `identifying` en {sorted(set(con_ruta))}: la ruta "
             "hacia el original identifica aunque el payload no lo haga"
         )
+    # La ficha: lo que bloquea para su destino, y lo que nadie ha leído por si nombra a alguien.
+    if ficha is not None:
+        if bloquea := [" o ".join(n.fields) for n in ficha.notices if n.action == "block"]:
+            faltan.append(f"a la ficha le falta lo que bloquea para `{ficha.purpose}`: "
+                          + ", ".join(dict.fromkeys(bloquea)))
+        if sin_leer := sum(e.reviewed is False for e in ficha.entries):
+            faltan.append(f"la ficha lleva {sin_leer} texto(s) sin revisar (`reviewed`), que "
+                          "pueden nombrar a alguien")
+    elif EXT_RECORD in m.extensions:
+        faltan.append("lleva una ficha que no se ha podido comprobar")
     inf.not_distributable_because = faltan
     inf.distributable = not faltan
 
@@ -1120,38 +1132,49 @@ def _valida_capas_clinicas(z: zipfile.ZipFile, inf: Report) -> None:
             inf.error("17d", "inferred global measurement outside derived/")
 
 
-def _valida_ficha(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
-    """Que `clinical/record.json` encaje con el catálogo de campos (17p).
+def _valida_ficha(z: zipfile.ZipFile, m: Manifest, inf: Report) -> Record | None:
+    """Que `clinical/record.json` encaje con el catálogo de campos (17p). Devuelve la ficha.
 
-    ⚠️ Que falte un dato NO se dice aquí: un caso con huecos es válido. Eso lo contesta
-    `uos.ficha.falta`, y los avisos que ya se conocían viajan dentro del propio fichero.
+    ⚠️ Que falte un dato NO es un fallo: un caso con huecos es válido. Lo que falta lo calculó
+    quien lo escribió y viaja en `notices`; lo que bloquea quita el perfil distribuible.
     """
     ext = m.extensions.get(EXT_RECORD)
     esta = any(a.uri == RECORD and not a.external for a in m.assets)
     if ext is None and not esta:
-        return
+        return None
     if ext is None or ext.uri != RECORD or not esta:
         inf.error("17p", f"{RECORD} y la extensión `{EXT_RECORD}` van juntos: el fichero viaja "
             "como asset y la extensión lo nombra en su `uri`"
         )
-        return
+        return None
     if ext.version != "1.0":
         inf.warn("17p", f"{RECORD} es de la versión {ext.version} de `{EXT_RECORD}` y este "
             "validador implementa la 1.0: no se comprueba"
         )
-        return
+        return None
     try:
         ficha = Record.model_validate_json(z.read(RECORD))
-    except (KeyError, ValueError) as e:
-        inf.error("17p", f"{RECORD} no tiene la forma de `{ESQUEMA_RECORD}`: {e}")
-        return
+    except ValidationError as e:
+        # Sin el valor: el informe se guarda y se manda, y dentro hay dato clínico.
+        inf.error("17p", f"{RECORD} no tiene la forma de `{ESQUEMA_RECORD}`: " + "; ".join(
+            f"{'.'.join(map(str, x['loc']))}: {x['msg']}"
+            for x in e.errors(include_url=False, include_input=False)[:5]))
+        return None
+    except KeyError:
+        inf.error("17p", f"el manifiesto declara {RECORD} y no está en el contenedor")
+        return None
     for fallo in problems(ficha, container=True):
         inf.error("17p", f"{RECORD}: {fallo}")
     if ficha.purpose and m.purpose_of_use and ficha.purpose != m.purpose_of_use:
         inf.error("17p", f"{RECORD} se comprobó para `{ficha.purpose}` y el contenedor se "
             f"emite para `{m.purpose_of_use}`: sus avisos son de otro envío"
         )
-    if m.phi_state is not PHIState.IDENTIFIED and (
+    identificado = m.phi_state is PHIState.IDENTIFIED
+    if not identificado and (campos := identifying(ficha)):
+        inf.error("17p", f"{RECORD} lleva {', '.join(f'`{c}`' for c in campos)}, que llevan hasta "
+            f"el paciente, y el contenedor declara `phi_state: {m.phi_state}`"
+        )
+    if not identificado and (
             sin_revisar := sum(dato.reviewed is False for dato in ficha.entries)):
         inf.warn("17p", f"{RECORD} lleva {sin_revisar} texto(s) libre(s) sin revisar, que pueden "
             f"nombrar a alguien, y el contenedor declara `phi_state: {m.phi_state}`"
@@ -1167,6 +1190,7 @@ def _valida_ficha(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
             inf.warn("17p", f"{RECORD}: `{dato.field}` sale de {dato.source_ref}, y ningún "
                 "asset lo declara: no se puede seguir hasta su documento"
             )
+    return ficha
 
 
 def _valida_procedencia(

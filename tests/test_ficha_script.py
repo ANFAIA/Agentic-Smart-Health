@@ -47,7 +47,7 @@ def test_la_plantilla_en_blanco_se_lee_y_no_dice_nada(
     piden = {n for r in RULES if destino in r.purposes for f in r.fields for n in f.split("|")
              if CATALOG[n].type not in ("attribute", "manifest")
              and all(ficha._vale(c, trabajo) is not False for c in r.when)}
-    assert piden - {"repair_request"} <= campos(doc)
+    assert piden <= campos(doc)
     assert all(e["_pregunta"] and e["_por_que"] for e in doc["entries"])
 
 
@@ -69,6 +69,19 @@ def test_la_plantilla_no_pisa_una_ficha_rellena(
     with pytest.raises(SystemExit):
         corre(monkeypatch, "plantilla", "--destino", "treatment", "--salida", str(ruta))
     assert ruta.read_text(encoding="utf-8") == "rellena"
+
+
+def test_la_fecha_de_la_plantilla_es_una_fecha(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Escrita como en España llenaba la plantilla de fechas que luego nadie podía leer."""
+    ruta = tmp_path / "ficha.json"
+    orden = ("plantilla", "--destino", "treatment", "--salida", str(ruta), "--fecha")
+    with pytest.raises(SystemExit) as salida:
+        corre(monkeypatch, *orden, "31/12/2026")
+    assert salida.value.code == 2 and not ruta.exists()
+    assert corre(monkeypatch, *orden, "2026-12-31") == 0
+    doc = json.loads(ruta.read_text(encoding="utf-8"))
+    assert {e["observed"] for e in doc["entries"]} == {"2026-12-31"}
 
 
 def test_falta_dice_que_bloquea_con_su_fuente_y_sale_con_uno(
@@ -109,6 +122,20 @@ def test_falta_en_una_ficha_que_no_encaja_sale_con_dos(
         {"field": "mobility", "value": "2", "target": {"tooth": "16"}}]}), encoding="utf-8")
     assert corre(monkeypatch, "falta", str(ruta)) == 2
     assert "sin su escala" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("doc", [
+    [], {"schema": "uos-record/1.0", "entries": None},
+    {"schema": "uos-record/1.0", "entries": ["16"]},
+    # ⚠️ Salía con 1, que es lo mismo que «algo bloquea».
+    {"schema": "uos-record/1.0", "purpose": "treatment", "entries": [
+        {"field": "birth_year", "value": 1980.0}]},
+])
+def test_lo_que_no_se_puede_leer_no_se_confunde_con_que_falte_algo(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, doc: Any) -> None:
+    ruta = tmp_path / "ficha.json"
+    ruta.write_text(json.dumps(doc), encoding="utf-8")
+    assert corre(monkeypatch, "falta", str(ruta)) == 2
 
 
 def test_falta_en_un_uos(monkeypatch: pytest.MonkeyPatch,

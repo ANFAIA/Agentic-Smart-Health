@@ -55,7 +55,16 @@ from uos.derivados import (
     sha256_de_fichero,
 )
 from uos.escena import MEDIA_GLB, GSNode, build_glb, columnas_de, lee_stl_binario
-from uos.ficha import RECORD, Record, name_files, prefill, problems, ready, to_json
+from uos.ficha import (
+    RECORD,
+    Record,
+    identifying,
+    name_files,
+    prefill,
+    problems,
+    ready,
+    to_json,
+)
 from uos.ficha.falta import facts, missing, notices
 from uos.fidelidad import Process
 from uos.identificadores import ESQUEMA_RECORD, EXT_RECORD, normaliza_perfil
@@ -1102,6 +1111,9 @@ class UOSExportAgent(BaseExportAgent):
         # afirmar un acto juridico que nadie ha consentido.
         proposito: PurposeOfUse | None = None
         consentimiento: Consent | None = None
+        # El número de serie de un implante lleva hasta el paciente, así que con él dentro el
+        # caso no se puede declarar seudonimizado.
+        identifican = identifying(ficha) if ficha is not None else []
         if ficha is not None:
             originales = [
                 ("cbct", "asset.ct_001"), (malla.name, "asset.ios"),
@@ -1110,7 +1122,8 @@ class UOSExportAgent(BaseExportAgent):
             ]
             crudo_ficha, proposito, consentimiento, _motivos_ficha = self._ficha(
                 ficha, snapshot, assets, {**extras_escena, **extras}, originales=originales,
-                denticion=denticion, case_id=case_id, identificado=bool(_medidas_de_volumen),
+                denticion=denticion, case_id=case_id,
+                identificado=bool(_medidas_de_volumen or identifican),
             )
             extras_escena[RECORD] = crudo_ficha
             assets.append(asset_de_bytes(
@@ -1166,7 +1179,8 @@ class UOSExportAgent(BaseExportAgent):
                      "pacientes puede comprobar cual es" if sal_publica else
                      "con sal por emisor (`ASH_PSEUDONYM_SALT`), estable entre adquisiciones "
                      "y no invertible sin la sal")
-                  + ". NO se limpian descriptores ni rasgos visuales reconocibles"),
+                  + ". NO se limpian descriptores ni rasgos visuales reconocibles"
+                  + (", y las fechas de la ficha van exactas, sin desplazar" if ficha else "")),
         )
         if sal_publica:
             motivos = list(motivos or []) + [
@@ -1184,6 +1198,14 @@ class UOSExportAgent(BaseExportAgent):
                 "identificador del paciente si esta seudonimizado; el contenido no. Para "
                 "poder declarar `pseudonymized` hace falta limpiar rasgos reconocibles "
                 "(defacing, PS3.15 E) ANTES de generar la capa, y no esta implementado"
+            ]
+        if identifican:
+            phi = PHIState.IDENTIFIED
+            motivos = list(motivos or []) + [
+                "phi_state: identified — la ficha lleva "
+                f"{', '.join(f'`{c}`' for c in identifican)}, y por ese numero se llega al "
+                "paciente. Para que el caso pueda salir, identificar el implante por su nombre "
+                "comercial y su lote"
             ]
 
         previo_sha, cadena_previa = _prev_sha, _prev_cadena
@@ -1300,14 +1322,16 @@ class UOSExportAgent(BaseExportAgent):
     ) -> tuple[str, PurposeOfUse | None, Consent | None, list[str]]:
         """El `record.json`, para qué se envía el caso, con qué permiso y qué hay que mirar.
 
-        ⚠️ Los avisos viajan dentro del fichero, para que los vea quien lo recibe. Lo que
-        bloquea no viaja: sale por la compuerta, y enviar o no el caso lo decide una persona.
+        ⚠️ Lo que falta viaja dentro del fichero, para que lo lea quien lo recibe, y sale además
+        por la compuerta. Un bloqueo no impide escribir el `.uos`, que es también el registro de
+        la clínica: lo que hace es que no sea `UOS-Distributable`.
         """
         uris = {a.id: a.uri for a in assets}
         nombres = [(nombre, uris[id_]) for nombre, id_ in originales if id_ in uris]
         # Un nombre que llevan dos ficheros distintos no dice cuál es: se pide otro.
         unicos = {n: u for n, u in nombres if {v for m, v in nombres if m == n} == {u}}
-        tipos = {a.uri: "cbct" if a.kind is AssetKind.VOLUME else "photo" for a in assets
+        # Un JPG puede ser una foto o una radiografía: qué es lo dice quien rellena la ficha.
+        tipos = {a.uri: "cbct" if a.kind is AssetKind.VOLUME else None for a in assets
                  if a.kind in (AssetKind.VOLUME, AssetKind.IMAGE2D)}
         if fallos := problems(ficha):
             raise ValueError("la ficha no encaja con el catálogo: " + "; ".join(fallos))
@@ -1323,8 +1347,10 @@ class UOSExportAgent(BaseExportAgent):
         elif destino not in permiso:
             motivos.append(f"el contenedor no declara `purpose_of_use`: la ficha es para "
                            f"`{destino}` y su `consent` no dice que el paciente lo permita")
-        if bloquea := [str(f) for f in faltas if f.action == "block"]:
-            motivos.append(f"a la ficha le falta, para `{destino}`: " + "; ".join(bloquea))
+        for accion, que in (("block", "a la ficha le falta"),
+                            ("unchecked", "en la ficha queda sin comprobar")):
+            if suyas := [str(f) for f in faltas if f.action == accion]:
+                motivos.append(f"{que}, para `{destino}`: " + "; ".join(suyas))
         if avisos:
             motivos.append(f"la ficha viaja con {len(avisos)} aviso(s) de lo que falta para "
                            f"`{destino}` (`notices` en {RECORD})")
