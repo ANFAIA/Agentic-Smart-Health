@@ -198,8 +198,8 @@ valor en toda la imagen. Los dos son del mismo grupo (Kavo, 448 cortes, 160 mm d
 tenía ninguna serie en el diseño.
 
 El aviso es cierto y la serie sigue saliendo como «Sí, sirve». Pero la regla de la §5 lo cuenta como
-falso, y así queda. **El programa no se ha tocado después.** Callarlo sería ajustarlo con los datos
-de la medida. Si se decide hacerlo, quedan 51 series de esas dos marcas sin bajar para comprobarlo.
+falso, y así queda. **Lo que se midió (`uos.serie` y `uos.cobertura`) no se ha tocado después.**
+Callar el aviso sería ajustarlo con los datos de la medida. Si se decide hacerlo, quedan 51 series de esas dos marcas sin bajar para comprobarlo.
 
 **Lo que se calla.** De 4.800 dientes, en 1.721 (36 %) no dice si el ápice cabe: hay posiciones
 posibles dentro y fuera del campo. Es el precio de no afirmar nada falso.
@@ -216,6 +216,11 @@ mezcladas. En las dos primeras tarda 5 y 13 segundos.
   eso ya lo hace el metal en series buenas.
 - **Una serie mal medida entera.** Si todos los cortes declaran una separación falsa, o la imagen
   está en el espejo con cabeceras coherentes, no hay nada con qué compararlo.
+- **Grises que no empiezan en el aire.** Espera el aire cerca de −1000. Con una serie que empiece en 0
+  y no lo diga, avisa, pero se equivoca de motivo: dice que los tejidos blandos están recortados.
+- **Fallos que no están en la lista de la §4.** Se probaron a mano doce casos raros más, el anterior
+  entre ellos. En otro, con el campo de la escala de grises vacío en la cabecera, dice que la serie
+  sirve y el proyecto no puede cargarla.
 - **La calidad de la imagen**: movimiento, artefactos de metal o ruido.
 - **Si los dientes están bien puestos.** Lo que dice de ellos es tan bueno como sus números, que
   pone un modelo, y como el encaje, cuyo error en un caso real no está medido.
