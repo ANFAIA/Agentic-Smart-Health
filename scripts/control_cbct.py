@@ -147,7 +147,8 @@ def main(argv: list[str] | None = None) -> int:
             lectura = {**control.lectura_del_caso(caso[1]), **lectura}
             if r.campo:
                 vertices, etiquetas, pose = dientes_del_caso(*caso, r.clave)
-                piezas = cobertura(r.campo, r.huecos, vertices, etiquetas)
+                if control.encaje_sirve(pose):
+                    piezas = cobertura(r.campo, r.huecos, vertices, etiquetas)
         for par in args.marca:
             region, _, estado = par.partition("=")
             if estado not in ESTADOS:

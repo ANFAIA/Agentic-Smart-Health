@@ -61,7 +61,9 @@ Sobre una serie sintética a la que se le han quitado tres cortes, con su escane
    el ápice puede caber. El ápice **no se ha medido**: se prueban las posiciones posibles de un
    diente de ese tipo y, si unas caben y otras no, dice «no se sabe». Los largos son los extremos de
    las tablas de G. V. Black (*Descriptive Anatomy of the Human Teeth*, 2.ª ed., pp. 10-11, dominio
-   público) y la inclinación, hasta 30°, es una holgura nuestra.
+   público) y la inclinación, hasta 30°, es una holgura nuestra. Si el escaneo está encajado con más
+   error del que el proyecto da por útil (1,5 mm <!--const:EPSILON_IOS_CBCT_MM-->), de los dientes no
+   dice nada.
 3. **¿Qué hay que mirar?** (`uos.lectura`). La lista de la §3. Cada región empieza «sin mirar» y
    solo una persona la marca (`--marcar --soy dentista`). Queda su función y la fecha, no su nombre.
 
@@ -199,14 +201,16 @@ tenía ninguna serie en el diseño.
 
 El aviso es cierto y la serie sigue saliendo como «Sí, sirve». Pero la regla de la §5 lo cuenta como
 falso, y así queda. **Lo que se midió (`uos.serie` y `uos.cobertura`) no se ha tocado después.**
-Callar el aviso sería ajustarlo con los datos de la medida. Si se decide hacerlo, quedan 51 series de esas dos marcas sin bajar para comprobarlo.
+Callar el aviso sería ajustarlo con los datos de la medida. Si se decide hacerlo, quedan 51 series
+de esas dos marcas sin bajar para comprobarlo.
 
 **Lo que se calla.** De 4.800 dientes, en 1.721 (36 %) no dice si el ápice cabe: hay posiciones
 posibles dentro y fuera del campo. Es el precio de no afirmar nada falso.
 
 **Fuera de la prueba**, en las series reales locales, encuentra lo que antes no se vio a tiempo: en
 una faltan 89 cortes en 2 sitios; en otra, 347 en 128 sitios; y una carpeta tiene dos series
-mezcladas. En las dos primeras tarda 5 y 13 segundos.
+mezcladas. En las dos primeras tarda 5 y 13 segundos. Probarlo con sus casos destapó un fallo: en uno
+el escaneo estaba encajado a 16,8 mm y la tabla de dientes salía igual. Ahora no sale (§2).
 
 ## 8. Lo que no puede ver
 
@@ -223,7 +227,8 @@ mezcladas. En las dos primeras tarda 5 y 13 segundos.
   sirve y el proyecto no puede cargarla.
 - **La calidad de la imagen**: movimiento, artefactos de metal o ruido.
 - **Si los dientes están bien puestos.** Lo que dice de ellos es tan bueno como sus números, que
-  pone un modelo, y como el encaje, cuyo error en un caso real no está medido.
+  pone un modelo, y como el encaje, cuyo error en un caso real no está medido. Ese error no se
+  descuenta: un diente a uno o dos milímetros del borde puede estar al otro lado.
 
 Lo que esta prueba no dice: las series son sintéticas o de dos fabricantes, y diez son pocas para
 saber cada cuánto dará un aviso de más. Con 2 de 10, la proporción real puede estar entre el 3 y el

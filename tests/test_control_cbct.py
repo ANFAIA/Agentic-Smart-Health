@@ -299,19 +299,19 @@ AL_CBCT = (E.origen[0] + MEDIO, E.origen[1] + MEDIO - 11,
            E.corte_mas_bajo + 5 + banco.CORTES * E.paso / 2)
 
 
-def _snapshot() -> TwinSnapshot:
+def _snapshot(rms: float = 0.6) -> TwinSnapshot:
     return TwinSnapshot(
         acquisition_id="acq-1", timestamp=datetime.now(UTC), gaussian_field_ref="sha256:0",
         surface_ref="sha256:malla", provenance=Provenance(
             source_file="x", modality=Modality.CBCT, agent="a@0", transform=RigidTransform(
-                rotation=(1.0, 0.0, 0.0, 0.0), translation=AL_CBCT, rms_mm=0.6)))
+                rotation=(1.0, 0.0, 0.0, 0.0), translation=AL_CBCT, rms_mm=rms)))
 
 
-def _exporta(destino: Path, serie: Path):
+def _exporta(destino: Path, serie: Path, rms: float = 0.6):
     malla = destino.with_suffix(".stl")
     malla.write_bytes(b"\0" * 80 + (0).to_bytes(4, "little"))
     return UOSExportAgent(_Almacen()).export(
-        _snapshot(), destino, pseudonimo="P-1", malla=malla, cbct=serie, etiquetas_ios=FDI)
+        _snapshot(rms), destino, pseudonimo="P-1", malla=malla, cbct=serie, etiquetas_ios=FDI)
 
 
 @pytest.fixture(scope="module")
@@ -353,7 +353,30 @@ def test_con_el_caso_dice_que_dientes_caben(serie, caso, tmp_path, capsys):
     esperado = cobertura(revisa(serie).campo, (), V + AL_CBCT, FDI)
     assert [(d["fdi"], d["crown"], d["apex_estimate"]) for d in doc["coverage"]["teeth"]] == [
         (p.fdi, p.corona, p.apice) for p in esperado]
-    assert doc["coverage"]["pose"] == {"rms_error_mm": 0.6, "reviewed": False}
+    assert doc["coverage"]["pose"] == {"rms_error_mm": 0.6, "reviewed": False, "usable": True}
+
+
+def test_con_un_encaje_que_no_sirve_no_dice_nada_de_los_dientes(serie, tmp_path, capsys):
+    """Pasó con un caso real: el escaneo estaba a 16,8 mm y la tabla salía igual."""
+    mal = _exporta(tmp_path / "mal", serie, rms=16.8).path
+    salida = tmp_path / "control.json"
+    assert orden.main([str(serie), "--caso", str(mal), "--json", str(salida)]) == 0
+    dicho = " ".join(capsys.readouterr().out.split())
+    assert "mal encajado en este CBCT, con 16,8 mm de error" in dicho and "Corona" not in dicho
+    cobertura_ = json.loads(salida.read_text())["coverage"]
+    assert cobertura_["teeth"] is None and cobertura_["pose"]["usable"] is False
+
+
+@pytest.mark.parametrize("rms, revisado, sirve", [
+    (1.5, False, True), (1.51, False, False), (16.8, True, False),
+    (None, True, True), (None, False, False)])
+def test_un_encaje_sirve_hasta_el_limite_del_registro(rms, revisado, sirve):
+    """Sin error anotado, solo vale si lo ha comprobado una persona."""
+    pose = {"rms_error_mm": rms, "reviewed": revisado}
+    assert control.encaje_sirve(pose) is sirve
+    r = Revision((), campo=Campo("box", (0, 90), (0, 90), (0, 90)))
+    dicho = " ".join(control.texto(r, {}, None, pose).split())
+    assert ("no consta con cuánto error" in dicho) is (rms is None)
 
 
 def _sin_tres_cortes(serie: Path, destino: Path, altura: float) -> Path:
@@ -379,7 +402,8 @@ def test_una_corona_que_se_sale_se_dice_sin_numeros_negativos(serie):
     r = revisa(serie)
     assert r.campo is not None
     piezas = cobertura(r.campo, (), V + AL_CBCT + [15.0, 0.0, 0.0], FDI)
-    texto = control.texto(r, {}, piezas)
+    texto = control.texto(r, {}, piezas, {"rms_error_mm": 0.6, "reviewed": True})
+    assert "lo ha comprobado una persona" in texto
     assert "no tienen la corona entera dentro: 27, 28" in texto
     assert re.search(r"28 +a medias .* mm fuera", texto) and "-" not in texto.split("3. ¿")[0]
 
@@ -502,10 +526,11 @@ def test_el_recorrido_completo_pasa_a_la_compuerta_lo_que_hay_que_revisar(serie,
     assert [m.split(":")[0] for m in motivos] == ["CBCT"] * 2
     assert "Faltan 3 cortes" in motivos[0] and motivos[1].endswith("la corona en 13, 23")
     doc = json.loads((tmp_path / "control-cbct.json").read_text())["coverage"]
-    assert len(doc["teeth"]) == 16 and doc["pose"] == {"rms_error_mm": 0.6, "reviewed": False}
+    assert len(doc["teeth"]) == 16 and doc["pose"]["rms_error_mm"] == 0.6
 
-    # Sin pose, solo lo que se sabe de la serie.
-    assert cc.control_del_cbct(r, {}, None, malla, etiquetas, tmp_path) == motivos[:1]
+    # Sin pose, o con una que no sirve, solo lo que se sabe de la serie.
+    for snapshot in (_snapshot(16.8), None):
+        assert cc.control_del_cbct(r, {}, snapshot, malla, etiquetas, tmp_path) == motivos[:1]
     assert json.loads((tmp_path / "control-cbct.json").read_text())["coverage"] is None
 
 

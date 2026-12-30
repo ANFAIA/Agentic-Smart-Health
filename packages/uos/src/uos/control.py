@@ -19,6 +19,8 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Literal
 
+from fusion_agents.registration import EPSILON_IOS_CBCT_MM
+
 from uos.auditoria import (
     EXTENSION,
     open_for_rewrite,
@@ -60,6 +62,16 @@ _DONDE = {"inside": "dentro", "partly": "a medias", "outside": "fuera", "unknown
 _CAJA = {SIN_MIRAR: "[ ]", "reviewed": "[x]", "not_in_field": "[–]", "not_assessable": "[!]"}
 
 
+def encaje_sirve(pose: dict[str, Any]) -> bool:
+    """Si el escaneo está lo bastante bien puesto en el CBCT como para hablar de sus dientes.
+
+    En un caso real estaba a 16,8 mm: la tabla salía igual, y no quería decir nada. El límite es el
+    del registro, el error a partir del cual el proyecto da el encaje por inservible.
+    """
+    rms = pose["rms_error_mm"]
+    return bool(pose["reviewed"]) if rms is None else rms <= EPSILON_IOS_CBCT_MM
+
+
 # ── Para los demás programas ──────────────────────────────────────────────────────────────
 
 def revisado(r: Revision) -> dict[str, Any]:
@@ -99,13 +111,14 @@ def informe(r: Revision, lectura: Lectura, piezas: Sequence[Pieza] | None = None
         "schema": ESQUEMA_INFORME,
         "check": revisado(r),
         "identifying_tags": list(r.identificables),
-        "coverage": None if piezas is None else {
-            "pose": pose,
+        "coverage": None if pose is None else {
+            "pose": {**pose, "usable": encaje_sirve(pose)},
             "note": "Tooth numbers come from a model and the pose from an automatic registration. "
                     "The apex was not measured: it is where a tooth of that kind can reach.",
-            "teeth": [{"fdi": p.fdi, "crown": p.corona, "edge_mm": round(p.borde_mm, 1),
-                       "apex_estimate": p.apice,
-                       "crown_without_slices_mm": round(p.sin_cortes_mm, 1)} for p in piezas],
+            "teeth": None if piezas is None else [
+                {"fdi": p.fdi, "crown": p.corona, "edge_mm": round(p.borde_mm, 1),
+                 "apex_estimate": p.apice,
+                 "crown_without_slices_mm": round(p.sin_cortes_mm, 1)} for p in piezas],
         },
         "reading": documento(lectura),
     }
@@ -149,9 +162,16 @@ def _cubre(r: Revision, piezas: Sequence[Pieza] | None, pose: dict[str, Any] | N
         else f"Una caja de {ancho} × {fondo} cm y {alto} cm de alto."
     ) + " Si el que pediste era más alto, puede que falten cortes arriba o abajo: eso, desde aquí, "
         "no se ve."))
-    if piezas is None:
+    if pose is None:
         return [*lineas, _parrafo("Qué dientes entran no se sabe todavía: hace falta el caso con "
                                   "el escaneo de la boca ya encajado en este CBCT."), ""]
+    if piezas is None:
+        error = pose["rms_error_mm"]
+        return [*lineas, _parrafo("Qué dientes entran no se puede decir: " + (
+            "no consta con cuánto error está encajado el escaneo, y nadie lo ha comprobado."
+            if error is None else
+            f"el escaneo está mal encajado en este CBCT, con {coma(error)} mm de error. Hay que "
+            "volver a encajarlo antes.")), ""]
     fuera = [str(p.fdi) for p in piezas if p.corona != "inside"]
     lineas.append(_parrafo(f"De los {len(piezas)} dientes del escaneo, " + (
         "todos tienen la corona dentro." if not fuera
@@ -166,8 +186,8 @@ def _cubre(r: Revision, piezas: Sequence[Pieza] | None, pose: dict[str, Any] | N
         sin = f"{coma(p.sin_cortes_mm)} mm" if p.sin_cortes_mm > 0 else "—"
         lineas.append(f"   {p.fdi:<8} {_DONDE[p.corona]:<10} {_DONDE[p.apice]:<18} {borde:<16} "
                       f"{sin}")
-    comprobado = "y lo ha comprobado una persona" if pose and pose["reviewed"] else (
-        "y nadie lo ha comprobado")
+    comprobado = ("y lo ha comprobado una persona" if pose["reviewed"]
+                  else "y nadie lo ha comprobado")
     return [*lineas, "", _parrafo(
         "El número de cada diente lo puso un modelo. El encaje del escaneo lo calculó un "
         f"programa, {comprobado}. El ápice no se ha medido: se mira hasta dónde puede llegar un "

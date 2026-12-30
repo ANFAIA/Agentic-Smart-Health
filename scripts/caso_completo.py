@@ -440,10 +440,11 @@ def control_del_cbct(revision, lectura, snapshot, malla, etiquetas, salida: Path
     piezas = pose = None
     t = snapshot.provenance.transform if snapshot is not None else None
     if revision.campo is not None and etiquetas is not None and t is not None:
-        v = np.asarray(parse_stl(malla)["positions"], dtype=np.float64)
-        v = apply(quaternion_to_matrix(t.rotation), np.asarray(t.translation), v)
-        piezas = cobertura(revision.campo, revision.huecos, v, etiquetas)
         pose = {"rms_error_mm": t.rms_mm, "reviewed": False}
+        if control.encaje_sirve(pose):
+            v = np.asarray(parse_stl(malla)["positions"], dtype=np.float64)
+            v = apply(quaternion_to_matrix(t.rotation), np.asarray(t.translation), v)
+            piezas = cobertura(revision.campo, revision.huecos, v, etiquetas)
     (salida / "control-cbct.json").write_text(
         json.dumps(control.informe(revision, lectura, piezas, pose), indent=2,
                    ensure_ascii=False) + "\n", encoding="utf-8")
