@@ -557,6 +557,14 @@ def test_una_exportacion_que_no_valida_no_PISA_la_buena(tmp_path, malla, monkeyp
     assert buena.path.read_bytes() == antes
     assert [x.name for x in buena.path.parent.glob("*.uos*")] == [buena.path.name]
 
+    # Y si lo que falla es el propio validador, tampoco queda el provisional por medio.
+    def revienta(_ruta):
+        raise OSError("disco lleno")
+
+    monkeypatch.setattr("uos.validador.validate", revienta)
+    assert "disco lleno" in exporta().detail
+    assert [x.name for x in buena.path.parent.glob("*.uos*")] == [buena.path.name]
+
 
 def test_una_vista_que_apunta_a_una_visita_inexistente_invalida(tmp_path, malla):
     """Un deep-link a una visita que el manifiesto no declara abre en ninguna parte."""
@@ -1979,6 +1987,83 @@ def test_una_apariencia_que_no_esta_en_mm_NO_viaja(tmp_path, malla):
     assert salida.ok, salida.detail
     assert not [a.id for a in read_manifest(salida.path).assets if "appearance" in a.id]
     assert any("'normalizado'" in x and "NO viaja" in x for x in salida.hitl_reasons)
+    assert "la apariencia entrenada" in _nota_de_la_cadena(salida.path)
+
+
+def _nota_de_la_cadena(ruta) -> str:
+    with zipfile.ZipFile(ruta) as z:
+        return json.loads(z.read("provenance/chain.json"))["links"][-1]["note"]
+
+
+def test_si_la_apariencia_entrenada_no_entra_entra_la_otra(tmp_path, malla):
+    """La entrenada sustituye a la de `--gs-apariencia`. Si se quedaba fuera, se perdían las
+    dos, y la segunda estaba bien."""
+    import numpy as np
+    from gaussian_engine.apariencia import escribe_inria
+    from uos import UOSExportAgent
+
+    class Almacen:
+        def load(self, _ref):
+            return _apariencia()
+
+    ply = tmp_path / "gs.ply"
+    escribe_inria(ply, _apariencia(scan_scale=np.array(1.0), scan_offset=np.zeros(3)))
+    salida = UOSExportAgent(Almacen()).export(
+        _snapshot(apariencia_ref="sha256:test"), tmp_path / "caso", malla=malla,
+        pseudonimo="P-1", escena_gs=ply)
+    assert salida.ok, salida.detail
+    assert "asset.gs" in {a.id for a in read_manifest(salida.path).assets}
+
+
+def test_una_capa_que_no_esta_en_mm_se_queda_fuera_Y_EL_CONTENEDOR_LO_DICE(tmp_path, malla):
+    """Quien recibe el caso no ve la consola de quien lo hizo: los motivos de la capa clínica y
+    la nota de la cadena son lo único que tiene."""
+    from core_schemas import ClinicalAttributes, Modality, Provenance, RegionalObservation
+    from uos import UOSExportAgent
+
+    ply = tmp_path / "gs.ply"
+    _ply_apariencia(ply, unidades="normalizado")
+    del_informe = RegionalObservation(
+        region_id="16", attributes=ClinicalAttributes(ph=5.2), timestamp=datetime.now(UTC),
+        provenance=Provenance(source_file="sha256:0", modality=Modality.REPORT, agent="r@0"))
+    salida = UOSExportAgent(None).export(
+        _snapshot(regional=[del_informe]), tmp_path / "caso", malla=malla, pseudonimo="P-1",
+        escena_gs=ply)
+    assert salida.ok, salida.detail
+    assert "asset.gs" not in {a.id for a in read_manifest(salida.path).assets}
+    with zipfile.ZipFile(salida.path) as z:
+        motivos = json.loads(z.read("clinical/observations.json"))["review"]["reasons"]
+    assert any("«scanner appearance» NO viaja" in x and "'normalizado'" in x for x in motivos)
+    assert "«scanner appearance»" in _nota_de_la_cadena(salida.path)
+
+
+def test_si_no_se_escribe_el_uos_se_dice_POR_QUE(tmp_path):
+    """Con el STL cortado y el CBCT sin registrar salía un `missing` a secas. El motivo de verdad
+    se perdía, y el detalle decía que se había pedido sin malla."""
+    from core_schemas import ModalityStatus
+    from uos import UOSExportAgent
+
+    roto = tmp_path / "scan.stl"
+    roto.write_bytes(_stl_binario()[:-20])
+    (tmp_path / "cbct").mkdir()
+    salida = UOSExportAgent(None).export(
+        _snapshot(), tmp_path / "caso", malla=roto, cbct=tmp_path / "cbct", pseudonimo="P-1")
+    assert salida.status is ModalityStatus.MISSING
+    todo = "\n".join(salida.hitl_reasons)
+    assert "no se escribe el .uos" in todo and "así se pidió" not in salida.detail
+    assert "la malla del escaner no se ha podido convertir" in todo and "trunc" in todo.lower()
+    assert "el CBCT NO viaja" in todo and "asi se pidio" not in todo
+
+
+def test_lo_procesado_del_CBCT_no_tumba_un_caso_sin_registrar(tmp_path, malla):
+    """`process_records` habla de `asset.field`, que sin registro no viaja."""
+    from uos import UOSExportAgent
+    from uos.fidelidad import Process
+
+    salida = UOSExportAgent(None).export(
+        _snapshot(), tmp_path / "caso", malla=malla, cbct=tmp_path, pseudonimo="P-1",
+        process_records={"asset.field": Process(operation="test", agent="t@0")})
+    assert salida.ok, salida.detail
 
 
 def test_un_PLY_de_apariencia_se_describe_como_apariencia(tmp_path, malla):
@@ -1995,7 +2080,54 @@ def test_un_PLY_de_apariencia_se_describe_como_apariencia(tmp_path, malla):
     assert salida.ok, salida.detail
     with zipfile.ZipFile(salida.path) as z:
         d = json.loads(z.read("derived/appearance.gs.json"))
-    unidad = {c["name"]: c["unit"] for c in d["columns"]}
+    columnas = {c["name"]: c for c in d["columns"]}
     assert d["profile"] == "uos-gs-appearance/1.0" and d["measured"] is False
-    assert unidad["scale_0"] == "log(mm)" and unidad["opacity"] == "logit"
-    assert "f_dc_0" in unidad
+    assert columnas["scale_0"]["unit"] == "log(mm)" and columnas["scale_0"]["scale"] == "log"
+    assert columnas["opacity"]["unit"] == "logit"
+    # El color lo cuenta el fichero. Aquí se decía siempre que era el de la fotografía.
+    assert "photograph" not in columnas["f_dc_0"]["meaning"]
+
+
+def test_el_falso_color_se_declara_como_falso_color(tmp_path, malla):
+    """⚠️ El PLY de `entrena_gs_escaner.py` pinta cada diente de un color inventado y lo dice en
+    su cabecera. El descriptor decía que ese color salía de la fotografía del paciente."""
+    from uos import UOSExportAgent
+
+    columnas = ["x", "y", "z", "nx", "ny", "nz", "opacity", "f_dc_0", "f_dc_1", "f_dc_2",
+                "scale_0", "scale_1", "scale_2", "rot_0", "rot_1", "rot_2", "rot_3"]
+    cabecera = ["ply", "format binary_little_endian 1.0",
+                "comment f_dc_* = falso color por FDI - un escaner intraoral no da este color",
+                "comment coordenadas en mm del escaner; scan_scale/offset en transforms.json",
+                "element vertex 1", *(f"property float {c}" for c in columnas), "end_header"]
+    ply = tmp_path / "gs.ply"
+    ply.write_bytes(("\n".join(cabecera) + "\n").encode("ascii") + bytes(4 * len(columnas)))
+    salida = UOSExportAgent(None).export(
+        _snapshot(), tmp_path / "caso", malla=malla, pseudonimo="P-1", escena_gs=ply)
+    assert salida.ok, salida.detail
+    with zipfile.ZipFile(salida.path) as z:
+        assert "falso color por FDI" in json.loads(z.read("derived/appearance.gs.json"))["note"]
+
+
+def test_la_apariencia_se_describe_como_va_en_el_glTF(tmp_path, malla):
+    """⚠️ El descriptor venía del PLY —logaritmo, logit, cuaternión (w, x, y, z)— y los números
+    que viajan son los del glTF: lineales y en otro orden. Quien le hiciera caso deshacía dos
+    veces una conversión que ya estaba deshecha."""
+    import numpy as np
+    from uos import UOSExportAgent
+
+    class Almacen:
+        def load(self, _ref):
+            return _apariencia(scan_scale=np.array(1.0), scan_offset=np.zeros(3))
+
+    salida = UOSExportAgent(Almacen()).export(
+        _snapshot(apariencia_ref="sha256:test"), tmp_path / "caso", malla=malla,
+        pseudonimo="P-1")
+    assert salida.ok, salida.detail
+    with zipfile.ZipFile(salida.path) as z:
+        d = json.loads(z.read("derived/appearance.meta.json"))
+    columnas = {c["name"]: c for c in d["columns"]}
+    assert columnas["scale_0"]["unit"] == "mm" and columnas["scale_0"]["scale"] == "linear"
+    assert columnas["opacity"]["unit"] == "" and "[0, 1]" in columnas["opacity"]["meaning"]
+    assert "(x, y, z, w)" in columnas["rot_0"]["meaning"]
+    # Y sigue diciendo de dónde sale el color, que se leyó de la cabecera del PLY.
+    assert "f_dc_*" in d["note"] and "Per-case appearance model" in d["note"]

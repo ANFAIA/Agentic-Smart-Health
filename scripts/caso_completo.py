@@ -41,6 +41,7 @@ sys.path.insert(0, str(RAIZ / "apps/agent-orchestrator/src"))
 from agent_orchestrator import (  # noqa: E402
     CaseInput,
     IngestionPipeline,
+    PipelineResult,
     codigo_de_carpeta,
 )
 from core_schemas import ContratoEtapa, revisa_conservacion  # noqa: E402
@@ -168,6 +169,16 @@ def pesos_de_etiquetas(fdi: Path) -> str | None:
 
     sha = (_registro_de_etiquetas(fdi).get("checkpoint") or {}).get("sha256")
     return sha if isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{64}", sha) else None
+
+
+def contenedor_escrito(resultado: PipelineResult) -> Path | None:
+    """El `.uos` de esta vuelta, o nada si no ha salido.
+
+    Se cogía el primero de la carpeta: si la exportación no escribía ninguno, la malla mejorada
+    salía del contenedor de la vuelta anterior y se daba por nueva.
+    """
+    salida = resultado.export("uos-export-agent")
+    return salida.path if salida is not None and salida.ok else None
 
 
 def registro_ejecucion(argv: list[str], semilla: int, paciente: str | None = None) -> dict:
@@ -1228,7 +1239,7 @@ def main() -> int:
     # repositorio: si el color no se puede leer del fichero entregado, el campo gaussiano
     # no está aportando nada y la reversibilidad no cierra. Leerlo de `vcol`, que está a
     # dos variables de distancia, sería más rápido y no demostraría eso.
-    contenedor = next(iter(sorted(args.salida.glob("export/*.uos"))), None)
+    contenedor = contenedor_escrito(fin)
     if contenedor is not None:
         import subprocess
 

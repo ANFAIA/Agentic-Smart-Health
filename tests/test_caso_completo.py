@@ -182,3 +182,23 @@ def test_avisa_si_el_informe_da_ausentes_y_se_numero_sin_lista() -> None:
     # De otra arcada, o un tercer molar, no dice nada de esta numeración.
     assert cc.aviso_sin_lista(["36", "18"], puestas) is None
     assert cc.aviso_sin_lista([], puestas) is None
+
+
+def test_la_malla_mejorada_no_sale_del_contenedor_de_OTRA_vuelta(tmp_path: Path) -> None:
+    """⚠️ Se cogía el primer `.uos` de la carpeta. Si esta vuelta no escribía ninguno, la malla
+    salía del de la anterior y se daba por nueva, con código 0."""
+    from agent_orchestrator import PipelineResult
+    from core_schemas import ModalityStatus
+    from export_agents import ExportOutput
+
+    (tmp_path / "export").mkdir()
+    (viejo := tmp_path / "export" / "caso.uos").write_bytes(b"el de ayer")
+
+    def vuelta(estado: ModalityStatus, ruta: Path | None) -> PipelineResult:
+        return PipelineResult(snapshot=None, exports=[
+            ExportOutput(agent="uos-export-agent@0", status=estado, path=ruta)])
+
+    assert cc.contenedor_escrito(vuelta(ModalityStatus.MISSING, None)) is None
+    assert cc.contenedor_escrito(vuelta(ModalityStatus.FAILED, None)) is None
+    assert cc.contenedor_escrito(PipelineResult(snapshot=None)) is None
+    assert cc.contenedor_escrito(vuelta(ModalityStatus.OK, viejo)) == viejo

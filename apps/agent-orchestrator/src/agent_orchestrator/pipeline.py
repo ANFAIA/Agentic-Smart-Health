@@ -55,6 +55,7 @@ from export_agents import (
     RenderExportAgent,
     ViewerExportAgent,
     esquema_del_campo,
+    sin_rutas,
 )
 from fusion_agents import (
     EPSILON_IOS_CBCT_MM,
@@ -975,7 +976,10 @@ class IngestionPipeline:
             ViewerExportAgent(self.store).export(
                 snapshot,
                 destino / f"{nombre}-visor",
-                motivos=list(result.hitl_reasons),
+                # Sin rutas: el paquete se comparte, y la carpeta de un caso lleva el nombre
+                # del paciente. El de UOS las quita él.
+                motivos=[sin_rutas(m, [malla, cbct, *(imagenes or []), *(informes or [])])
+                         for m in result.hitl_reasons],
                 # Las etiquetas del escáner, si el llamante las tiene: son lo que permite
                 # enseñar las coronas COMPLETAS y separadas en vez del compuesto parcial
                 # del CBCT. Ver `viewer-export-agent`.

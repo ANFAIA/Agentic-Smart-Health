@@ -439,6 +439,42 @@ def test_solo_gaussianas_y_SIN_REGISTRAR_no_escribe_un_uos_vacio(
     assert "ni malla ni gaussianas" in uos.detail
     assert not list(tmp_path.rglob("*.uos*"))
     assert any("el CBCT NO viaja" in x for x in fuera.hitl_reasons)
+    assert any("no se escribe el .uos" in x for x in fuera.hitl_reasons), "y se dice"
+
+
+@pytest.mark.parametrize("relativa", [False, True], ids=["ruta_absoluta", "ruta_relativa"])
+def test_el_nombre_del_paciente_no_viaja_en_un_MOTIVO(
+    pipeline, case_dir: Path, tmp_path: Path, monkeypatch, relativa: bool
+) -> None:
+    """⚠️ Un motivo de revisión cita el fichero que falló, y la carpeta de una clínica se llama
+    como el paciente. Una foto que no se podía abrir metía su nombre dentro de un `.uos` que se
+    declaraba seudonimizado. Quien exporta sí ve la ruta: es quien tiene que arreglarlo."""
+    import shutil
+
+    shutil.copytree(case_dir, tmp_path / "Ana Ejemplo Prueba")
+    monkeypatch.chdir(tmp_path)
+    carpeta = Path("Ana Ejemplo Prueba") if relativa else tmp_path / "Ana Ejemplo Prueba"
+    foto = carpeta / "Ana Ejemplo frontal.jpg"
+    foto.write_bytes(b"no soy una foto")
+    resultado = pipeline.run(CaseInput(
+        acquisition_id="acq-nombre", reports=[carpeta / "informe.txt"],
+        mesh=carpeta / "scan_upper.obj", cbct=carpeta / "cbct", images=[foto],
+    ))
+    fuera = pipeline.exportar(
+        resultado, tmp_path / "export", render=False, malla=carpeta / "scan_upper.obj",
+        cbct=carpeta / "cbct", informes=[carpeta / "informe.txt"], imagenes=[foto],
+    )
+
+    uos = fuera.export("uos-export-agent")
+    assert uos.ok, uos.detail
+    assert any("Ana Ejemplo frontal.jpg" in x for x in fuera.hitl_reasons)
+    with zipfile.ZipFile(uos.path) as z:
+        motivos = json.loads(z.read("clinical/observations.json"))["review"]["reasons"]
+        assert not [n for n in z.namelist() if b"Ana Ejemplo" in z.read(n)]
+    assert any("cannot identify image file '(ruta omitida)'" in x for x in motivos), motivos
+    # Y tampoco en el paquete del visor, que se comparte igual.
+    for f in (tmp_path / "export").rglob("*.json"):
+        assert "Ana Ejemplo" not in f.read_text(encoding="utf-8"), f.name
 
 
 def test_un_twin_parcial_llega_marcado_hasta_los_ficheros(
@@ -617,7 +653,7 @@ def test_el_campo_ajustado_declara_TODAS_las_columnas_que_trae(
         campo_ajustado=fusionado.snapshot.gaussian_field_ref,
         campo_ajustado_descriptor={
             "profile": "uos-twin-fitted/1.0", "units": "mm",
-            "n_primitives": fusionado.snapshot.n_primitives,
+            "n_primitives": 7,  # el de quien llama no vale: se cuentan las del fichero
             "columns": [{"name": c, "meaning": "FITTED"} for c in conocidas],
         },
     )
@@ -626,7 +662,12 @@ def test_el_campo_ajustado_declara_TODAS_las_columnas_que_trae(
     assert uos.ok, uos.detail
     assert _verificador().verifica(uos.path) == []
     with zipfile.ZipFile(uos.path) as z:
-        columnas = json.loads(z.read("derived/field_fit.gs.json"))["columns"]
+        descriptor = json.loads(z.read("derived/field_fit.gs.json"))
+        compuesto = json.loads(z.read("scene/composite.gs.json"))
+    assert descriptor["n_primitives"] == fusionado.snapshot.n_primitives
+    # En el compuesto, el paso y el umbral son solo de las del CBCT, y lo dice.
+    assert "source_modality = 0" in compuesto["subsampling"]["applies_to"]
+    columnas = descriptor["columns"]
     assert [c["name"] for c in columnas] == [*conocidas, "region_id"]
     assert all(c["meaning"] == "FITTED" for c in columnas[:-1]), "lo que dijo quien llama"
     assert columnas[-1]["measured"] is False and columnas[-1]["vocabulary"] == "ISO-3950"
