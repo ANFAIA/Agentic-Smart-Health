@@ -377,6 +377,42 @@ def test_un_caso_sin_malla_exporta_el_campo_igualmente(
     )
 
 
+def test_un_caso_SIN_REGISTRAR_escribe_su_uos_sin_nada_del_CBCT(
+    pipeline, case_dir: Path, tmp_path: Path
+) -> None:
+    """Escáner y CBCT, y nadie los ha alineado: sale el caso, y el CBCT se queda fuera.
+
+    ⚠️ La serie ya se quedaba fuera y el campo de densidad no. Su marco no conecta con el
+    canónico, el manifiesto no validaba y se perdía el contenedor entero, con la malla, las
+    fotos y la capa clínica dentro, que estaban bien.
+    """
+    from uos import read_manifest, validate
+
+    resultado = pipeline.run(CaseInput(
+        acquisition_id="acq-sin-registrar",
+        mesh=case_dir / "scan_upper.obj", cbct=case_dir / "cbct",
+    ))
+    fuera = pipeline.exportar(
+        resultado, tmp_path / "export", render=False,
+        malla=case_dir / "scan_upper.obj", cbct=case_dir / "cbct",
+        # El campo ajustado vive en el mismo marco que la semilla: tampoco cabe.
+        campo_ajustado=resultado.snapshot.gaussian_field_ref,
+        campo_ajustado_descriptor={"profile": "uos-twin-fitted/1.0"},
+    )
+
+    uos = fuera.export("uos-export-agent")
+    assert uos.ok, uos.detail
+    assert validate(uos.path).valid
+    m = read_manifest(uos.path)
+    assert {a.id for a in m.assets} >= {"asset.scene", "asset.ios"}
+    assert all(a.frame == m.canonical_frame.id for a in m.assets), "nada del CBCT"
+    assert m.registrations == []
+    assert any(
+        "el CBCT NO viaja" in x and "la serie DICOM" in x and "el campo de densidad" in x
+        for x in fuera.hitl_reasons
+    ), fuera.hitl_reasons
+
+
 def test_un_twin_parcial_llega_marcado_hasta_los_ficheros(
     pipeline, case_dir: Path, tmp_path: Path
 ) -> None:
@@ -531,6 +567,41 @@ def test_el_uos_del_caso_sintetico_no_se_CONTRADICE(recorrido) -> None:
         pytest.skip("el recorrido no produjo un .uos")
     fallos = _verificador().verifica(uos)
     assert fallos == [], "el contenedor se contradice:\n  · " + "\n  · ".join(fallos)
+
+
+def test_el_campo_ajustado_declara_TODAS_las_columnas_que_trae(
+    con_modelo, pipeline_del_recorrido, case_dir: Path, tmp_path: Path
+) -> None:
+    """⚠️ Pasaba en un contenedor real: el campo ajustado de un caso segmentado lleva
+    `region_id` en sus bytes y su `.gs.json` no lo decía, porque las columnas las describía
+    quien llama —que solo conoce las del ajuste— y no el fichero."""
+    import json
+    import zipfile
+
+    completo, ingerido, _ = con_modelo
+    fusionado = completo.fuse(
+        ingerido, registration=_nubes_del_twin(pipeline_del_recorrido, ingerido)
+    )
+    conocidas = ("x", "y", "z", "scale_0", "scale_1", "scale_2",
+                 "rot_0", "rot_1", "rot_2", "rot_3", "density")
+    fuera = completo.exportar(
+        fusionado, tmp_path / "export", render=False, malla=case_dir / "scan_upper.obj",
+        campo_ajustado=fusionado.snapshot.gaussian_field_ref,
+        campo_ajustado_descriptor={
+            "profile": "uos-twin-fitted/1.0", "units": "mm",
+            "n_primitives": fusionado.snapshot.n_primitives,
+            "columns": [{"name": c, "meaning": "FITTED"} for c in conocidas],
+        },
+    )
+
+    uos = fuera.export("uos-export-agent")
+    assert uos.ok, uos.detail
+    assert _verificador().verifica(uos.path) == []
+    with zipfile.ZipFile(uos.path) as z:
+        columnas = json.loads(z.read("derived/field_fit.gs.json"))["columns"]
+    assert [c["name"] for c in columnas] == [*conocidas, "region_id"]
+    assert all(c["meaning"] == "FITTED" for c in columnas[:-1]), "lo que dijo quien llama"
+    assert columnas[-1]["measured"] is False and columnas[-1]["vocabulary"] == "ISO-3950"
 
 
 def test_el_uos_del_recorrido_no_lleva_el_FDI_dentro_de_ninguna_capa(recorrido) -> None:

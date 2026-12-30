@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from core_schemas import Derivation, ModalityStatus, TwinSnapshot
+from core_schemas import ColumnaCampo, Derivation, ModalityStatus, TwinSnapshot
 from export_agents.base import BaseExportAgent, ExportOutput
 from export_agents.field import esquema_de_propiedades
 
@@ -231,6 +231,13 @@ def _splats_khr(ruta_ply: Path, columnas: Any) -> Any:
     )
 
 
+def _columna(c: ColumnaCampo) -> dict[str, Any]:
+    """Una columna de una capa de gaussianas, como la declara su `.gs.json`."""
+    return {"name": c.nombre, "unit": c.unidad, "scale": c.escala,
+            "measured": c.medido, "derived_from": c.derivado_de,
+            "meaning": c.significado, "vocabulary": c.vocabulario}
+
+
 class UOSExportAgent(BaseExportAgent):
     """Empaqueta el twin como Unified Oral Scene.
 
@@ -394,6 +401,18 @@ class UOSExportAgent(BaseExportAgent):
         # construir la escena, solo un `.glb` con la malla suelta.
         registros = self._registros(snapshot, registrador)
         al_canonico = registros[0].transform_4x4_row_major if registros else None
+        # ⚠️ **Sin registracion, del CBCT no entra NADA: ni la serie ni el campo.** Un asset
+        # cuyo frame no conecta con el canonico invalida el manifiesto, y con razon: un visor
+        # no sabria donde ponerlo. La serie ya se quedaba fuera (mas abajo) y el campo no, asi
+        # que un caso con escaner y CBCT sin registrar no escribia ningun `.uos` y se perdian
+        # la malla, las fotos y la capa clinica, que estaban bien.
+        sin_sitio: list[str] = []
+        if not registros:
+            if cbct is not None and cbct.is_dir():
+                sin_sitio.append("la serie DICOM")
+            if campo is not None or compuesto is not None or campo_ajustado is not None:
+                sin_sitio.append("el campo de densidad")
+            campo = compuesto = campo_ajustado = None
         marco_campo = FRAME_CBCT
         if len(registros) > 1 and registros[1].id == "reg.ct_centered_to_ios":
             marco_campo = registros[1].source_frame
@@ -561,6 +580,16 @@ class UOSExportAgent(BaseExportAgent):
                 descriptor_fit = f"{prefijo_fit}/field_fit.gs.json"
                 descriptor_fit_data = dict(campo_ajustado_descriptor)
                 descriptor_fit_data["frame"] = marco_campo
+                # ⚠️ **Las columnas salen del FICHERO, como en las demas capas.** Quien llama
+                # describe las que conoce —y sus textos se respetan: avisan de que la escala
+                # es un ajuste—, pero un campo segmentado trae ademas `region_id`, que viajaba
+                # en los bytes sin que el descriptor lo dijera.
+                descritas = {c["name"]: c for c in descriptor_fit_data.get("columns", [])}
+                _u, _n, props_fit = self._cabecera_ply(destination / uri_fit)
+                descriptor_fit_data["columns"] = [
+                    descritas.get(c.nombre) or _columna(c)
+                    for c in esquema_de_propiedades(props_fit)
+                ]
                 fuentes_fit = ["asset.field"]
                 if condicionado:
                     fuentes_fit += [a.id for a in assets if a.id == "asset.seg_field"]
@@ -1020,16 +1049,17 @@ class UOSExportAgent(BaseExportAgent):
         directorios: dict[str, Path] = {}
         extras: dict[str, str] = {}
         aviso_volumen: list[str] = []
-        if cbct is not None and cbct.is_dir() and not registros:
+        if sin_sitio:
             # ⚠️ **El volumen se queda fuera, y el resto del caso sale igual.** Sin la
             # registracion CBCT→escaner su frame no conecta con el canonico, asi que un
             # visor no sabria donde ponerlo: lo colocaria en el sitio equivocado sin poder
             # detectarlo, que es peor que no llevarlo. Y tirar la exportacion entera por
             # esto seria desproporcionado — la malla, las fotos y las vistas estan bien.
             aviso_volumen.append(
-                "el CBCT NO viaja en el .uos: el snapshot no trae la transformada de la "
-                "fusion, asi que su frame no conecta con el canonico y el contenedor se "
-                "queda en UOS-Core. Registrar el escaner contra el CBCT lo desbloquea."
+                f"el CBCT NO viaja en el .uos (se queda fuera: {' y '.join(sin_sitio)}): el "
+                "snapshot no trae la transformada de la fusion, asi que su frame no conecta "
+                "con el canonico y el contenedor se queda en UOS-Core. Registrar el escaner "
+                "contra el CBCT lo desbloquea."
             )
         elif cbct is not None and cbct.is_dir() and (
             identificables := identificables_en(cbct)
@@ -1647,12 +1677,7 @@ class UOSExportAgent(BaseExportAgent):
             # DECLARA, y si no declara nada eso se ve en el sidecar. Ver `_cabecera_ply`.
             "units": unidades_override or "mm",
             "n_primitives": n_prim,
-            "columns": [
-                {"name": c.nombre, "unit": c.unidad, "scale": c.escala,
-                 "measured": c.medido, "derived_from": c.derivado_de,
-                 "meaning": c.significado, "vocabulary": c.vocabulario}
-                for c in esquema
-            ],
+            "columns": [_columna(c) for c in esquema],
         }
         if submuestreo is not None:
             # `subsampling` y no `submuestreo`: es formato de cable, lo lee un tercero.
