@@ -52,7 +52,7 @@ declara siempre que viaja la densidad medida del CBCT, porque de ella se puede r
 | Herramienta | Para qué |
 |---|---|
 | `resumen_caso` | qué trae el caso: los hallazgos, las piezas que faltan y las medidas generales |
-| `leer_pieza` | todo lo que consta de una pieza |
+| `leer_pieza` | todo lo que consta de una pieza, por su código o con palabras: «primer premolar superior derecho» |
 | `leer_valor` | un valor por su identificador, para comprobar una cita |
 | `buscar` | en qué piezas consta un hallazgo, o si consta en una |
 
@@ -63,6 +63,9 @@ y las vistas) contesta por separado, con uno de cuatro estados:
 - `ausente`: dice que la pieza falta.
 - `no examinado`: la pieza no se miró.
 - `no consta`: no dice nada. **No quiere decir que la pieza esté sana.**
+
+La respuesta empieza por la pieza, con su código y su nombre, para que se note si el asistente ha
+pedido otra. Y acaba recordándole que cite y que la decisión es del dentista.
 
 ## Un ejemplo
 

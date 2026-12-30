@@ -33,6 +33,12 @@ un informe no nombre una caries no quiere decir que no la haya.
 
 - **Cada fuente contesta en su bloque.** Lo que propuso un modelo no se junta con lo transcrito. La
   lista de piezas tiene el suyo: la dio una persona o un informe, aunque viaje con la segmentación.
+- **La pieza también la pone el código.** Las herramientas admiten «primer premolar superior
+  derecho» y la respuesta dice qué pieza es. Un modelo pequeño, al pasarlo a código FDI, consultaba
+  otra pieza en 8 de 32 casos, y quien lee no lo nota.
+- **Lo que no puede faltar va en la respuesta.** El protocolo no obliga a que el programa le pase al
+  modelo las instrucciones del servidor. Por eso cada respuesta acaba pidiéndole que cite y que no
+  decida.
 - **El texto que escribió otro va aparte.** Junto a un valor solo salen cifras, fechas, huellas y
   palabras de una lista cerrada. Lo demás va a `texto_de_terceros`, marcado como dato no fiable.
 - **Si no se entiende, no se abre.** Se rechaza el contenedor inválido, el que exige una extensión
