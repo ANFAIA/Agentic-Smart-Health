@@ -38,13 +38,17 @@ pulpar, hueso perdido, ortodoncia fija, o nada; y cada una puede llevar «posibl
 **Qué entra y qué no:**
 
 - **Los números los leen las reglas** (pH, raíces, conductos), y solo si el informe los da como un
-  dato suelto: «pH 5,2», «3 raíces». Dentro de una frase pueden decir otra cosa («lesión en dos
-  raíces»), así que no entran y se avisa. Raíces y conductos se buscan solo en los informes que
-  marcan cada pieza con «Diente NN».
+  dato suelto: «pH 5,2», «3 raíces», «Raíces: 3». Dentro de una frase pueden decir otra cosa («lesión
+  en dos raíces»), así que no entran y se avisa. Raíces y conductos se buscan solo en los informes
+  que marcan cada pieza con «Diente NN».
+- **Suelto quiere decir que se entiende todo lo que lleva delante.** Lo que cambia un dato no se
+  acaba nunca, así que las reglas miran al revés: conocen una lista corta de palabras que no cambian
+  nada («diente», «presenta», «oclusal», otros datos), y con una sola que no esté entre la pieza y el
+  dato, decide una persona.
 - **Un hallazgo es una transcripción (capa 1)** si el informe lo da suelto («Diente 16, caries») y lo
   leen el modelo y las reglas. Lo que el modelo entiende de una frase es una inferencia (capa 3) y va
   a revisión humana.
-- **Lo que solo leen las reglas no entra** y se avisa: en «sin caries» leen una caries.
+- **Lo que solo leen las reglas no entra** y se avisa.
 - **Lo que el informe solo sospecha no entra** y se avisa. El contrato no tiene dónde guardar la
   duda, y quien leyera «caries» la tomaría por un hecho. Si el modelo contesta dos cosas que se
   contradicen, tampoco.
@@ -241,25 +245,39 @@ ver los fallos haría falta otra prueba con textos nuevos.
 
 ## 9. Qué ha cambiado después de la prueba
 
-El 30 de diciembre, antes de juntar esto con el programa, otro agente revisó el código con frases
-inventadas para hacerlo fallar. Encontró esto, que está corregido:
+El 30 y el 31 de diciembre, antes de juntar esto con el programa, otros agentes revisaron el código
+dos veces con frases inventadas para hacerlo fallar. Encontraron esto, que está corregido:
 
 - **Un número dentro de una frase entraba sin revisión**, también con las reglas solas: «el diente 14
-  no tiene dos raíces» daba dos raíces.
+  no tiene dos raíces» daba dos raíces. El primer arreglo miraba solo hasta la coma o el punto más
+  cercano, y seguía entrando «Mancha blanca en la 36. Saliva: pH 6,8». Ahora se mira todo.
+- **Un hallazgo entraba con las reglas solas si aparecía su palabra**, aunque fuera en «sin caries» o
+  en la casilla vacía de un formulario.
+- **Lo que va bajo «Plan de tratamiento», «Antecedentes» o «Visita anterior»** entraba como lo que
+  hay hoy.
+- **Si una pieza salía dos veces, el segundo sitio borraba el primero** sin avisar.
 - **Que coincidieran el modelo y las reglas bastaba para transcribir**, y dentro de una frase se
   equivocan en lo mismo: en «ausente en el informe anterior» los dos pueden ver un diente que falta.
 - **Una respuesta contradictoria del modelo entraba** como si fuera segura.
 - **El informe podía salir de la máquina** por el proxy del sistema o con un modelo en la nube.
 - **La frase, con el nombre del paciente, podía quedar guardada** con el caso.
-- **`denticion.py` apuntaba lo leído por el modelo** como dicho por una persona. Ahora lo propone.
+- **`denticion.py` apuntaba lo leído por el modelo** como dicho por una persona, y al proponerlo sin
+  apuntarlo daba por presentes, con `--resto-presentes`, las piezas que el informe da por perdidas.
+  Ahora no escribe la lista hasta que una persona decide.
 
 **La prueba del §7 sigue valiendo**, porque lo que se le pregunta al modelo es lo mismo: las
 instrucciones tienen la misma huella (`e443816105fb`), los 672 textos dan las mismas preguntas y, con
 las respuestas guardadas, salen las mismas cifras. L5 no tenía respuestas guardadas y se ha vuelto a
 leer con el modelo: ningún valor falso, y el 100 % de lo que viene en tabla.
 
-Las reglas solas, sobre el corpus sintético, leen ahora el 100 % de lo que viene en tabla y meten dos
-valores falsos, uno menos que antes.
+Las reglas solas, sobre el corpus sintético, leen ahora el 100 % de lo que viene en tabla y no meten
+ningún valor falso; antes metían tres. De las 84 frases con que se hizo la segunda revisión no entra
+ninguna mal sin que alguien la mire. El único informe real en tabla que hay aquí se lee igual que
+antes, valor por valor.
+
+**Lo que sigue pudiendo colarse** es lo que cambia un dato *después* de la coma con palabras que no
+están en la lista de dudas: de «2 conductos, y un tercero sin localizar» se leen dos. Exigir que se
+entienda también lo de detrás mandaría a revisión cualquier tabla con un comentario.
 
 **Queda sin corregir**, porque cambiaría las preguntas y haría falta otra prueba con textos nuevos:
 

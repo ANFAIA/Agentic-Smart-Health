@@ -167,9 +167,10 @@ Details the diagram compresses and that are worth not losing:
   volume **silently**.
 - **CBCT subsampling** uses a uniform stride, not randomness: ingestion has to be
   reproducible for reliability to be measurable.
-- The `report-agent` never looks for a tooth on **another line**, because a dental report
-  lists one finding per line. It pairs a pH with the tooth of its own sentence, and only
-  if that sentence names a single one: that avoids hanging the value off the wrong tooth.
+- The `report-agent` never looks for a pH's tooth on **another line**, because a dental report
+  lists one finding per line. It pairs a pH with the tooth of its own sentence, or of the
+  one before on the same line, and only if they name a single one: that avoids hanging the
+  value off the wrong tooth. Lines a PDF broke in mid-sentence are joined first.
 - The **CBCT Gaussian field is a seed**, not an RGS reconstruction: it is the
   initialisation an optimiser would refine afterwards.
 
@@ -319,16 +320,25 @@ one it does. How it was chosen and measured:
 
 | What the report says | With `rules` | With `local` |
 |---|---|---|
-| A number for one tooth, stated on its own: "pH 5.2", "3 raíces" | enters, 0.9 | the same: the patterns read it |
+| A number for one tooth, stated on its own: "pH 5,2", "3 raíces", "Raíces: 3" | enters, 0.9 | the same: the patterns read it |
 | A number inside a sentence that could mean something else: "lesión en dos raíces" | discarded | discarded |
 | A finding stated on its own: "Diente 16, caries" | enters, 0.9 | enters, 0.9, if the model reads it too |
-| A finding inside a sentence | enters, 0.9, if its word appears, even in "no caries" | enters as inferred, 0.6, if the model reads it |
-| A finding the patterns read and the model does not | — | discarded |
+| A finding inside a sentence: "antecedente de caries" | discarded | enters as inferred, 0.6, if the model reads it |
+| A finding the report denies: "sin caries" | nothing to enter | nothing to enter |
+
+**On its own means that everything before it is understood.** The list of words that change
+what a number means never ends, so the patterns look at it the other way round: they know a
+short list of words that change nothing ("diente", "presenta", "oclusal", other values), and
+one word outside it, anywhere between the tooth and the value, sends it to a person. The
+same goes for whatever follows it up to the comma, for a form's empty box ("Caries: "), and
+for a tooth listed under "Plan de tratamiento" or "Visita anterior". A report that uses a
+word the patterns do not know costs a review, never a wrong value.
 
 Below 0.7 a value goes to a person, and so does everything discarded. They see each one
 next to its sentence, on the terminal. The sentence is never stored, because it can carry
-the patient's name. `denticion.py` goes one step further: it does not write what a model
-read to the tooth list, it prints it with the command that would record it.
+the patient's name. `denticion.py` goes one step further: while a person has not decided
+about what a model read, it does not write the tooth list. It prints what is missing from
+the command.
 
 ### 8. No agent framework (yet), and on purpose
 
@@ -384,9 +394,9 @@ Measured over the corpus (22 reports · 19 pH values · 47 clinical · 5 indices
 | family | `rules` coverage | false values | `local` coverage | false values |
 |---|---|---|---|---|
 | tabular (8 reports) | **100%** | 0 | 100% | 0 |
-| prose (7 reports) | **60.9%** | 2 | **95.7%** | 0 |
+| prose (7 reports) | **60.9%** | 0 | **95.7%** | 0 |
 | abstention (7 reports) | 100% | 0 | 100% | 0 |
-| **total** | **87.3%** | **2** | **98.6%** | **0** |
+| **total** | **87.3%** | **0** | **98.6%** | **0** |
 
 `local` was tuned with this corpus in sight, so its column is a regression check, not a
 proof. The proof is on reports nobody here wrote:
@@ -398,11 +408,11 @@ Two readings of the `rules` columns, and the second matters more than the first:
    (tabular) and drops to 61% on prose. The global 87.3% figure is not a verdict on the
    extractor: it is the proportion of each format in the corpus. That is why it is
    reported per family.
-2. There are **2 false values** inside the contract, and they are a different failure
-   from the gap. Both are findings: in "sin signos de caries ni de restauración" the
-   patterns read both, and in "antecedente de caries tratada" they read caries. They are
-   pinned in `test_corpus_informes.py::FALSOS_POSITIVOS_RULES`, a number that can only go
-   down.
+2. There is **no false value** inside the contract, and that is a different thing from the
+   gap. There used to be three: the patterns read both findings in "sin signos de caries ni
+   de restauración", caries in "antecedente de caries tratada", and hung the pH of "Tooth
+   #14" off tooth 14, which in that numbering is the 26. The count is pinned in
+   `test_corpus_informes.py::FALSOS_POSITIVOS_RULES`, a number that can only go down.
 
 The corpus was not written to give the current extractor a pass, but to give the `llm`
 backend something to measure itself against. And it already served for that: measuring

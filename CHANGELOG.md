@@ -27,10 +27,10 @@ human-readable and linked to the relevant pull request or issue where applicable
   `caso_completo.py` and `denticion.py`; `--modelo-informes` picks another model). The code finds
   which teeth each sentence names and a local model answers about each one from a closed list, so it
   cannot invent a tooth or a quote. What the model understands from a sentence is inferred and goes
-  to review; `denticion.py` only proposes it. On translated real reports it reads 95–100 % of what
-  they say and is right 98 % of the time; it fails two of its seven pre-registered criteria, so it
-  stays an option and the rules remain the default. `run-record.json` says which model read the
-  reports. See [the research note](docs/research/informes-en-prosa-local.md).
+  to review; `denticion.py` waits for a person to decide. On translated real reports it reads
+  95–100 % of what they say and is right 98 % of the time; it fails two of its seven pre-registered
+  criteria, so it stays an option and the rules remain the default. `run-record.json` says which
+  model read the reports. See [the research note](docs/research/informes-en-prosa-local.md).
 - **Ask a case** ([`apps/uos-query-server`](apps/uos-query-server/README.md)). A local, read-only
   MCP server that opens one `.uos` so an assistant can answer questions about it. The model chooses
   what to look up; the code (`uos.consulta`) copies the values and gives each one its layer,
@@ -59,12 +59,15 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
-- **The default report reader took numbers out of context.** From "Diente 14 no tiene 2 raíces" it
-  read two roots, and from "paciente de 45 años, pH 6,8 en saliva", the pH of tooth 45, both with
-  confidence 0.9. A pH or a number of roots or canals now enters only if the report states it on its
-  own for one tooth; the rest is discarded with its reason, and a person sees the sentence. It also
-  reads them written in words ("tres raíces"), and refuses a report that says it uses American
-  numbering. Reports in table form are read as before.
+- **The default report reader took values out of context.** From "Diente 14 no tiene 2 raíces" it
+  read two roots; from "paciente de 45 años, pH 6,8 en saliva", the pH of tooth 45; from "sin
+  caries", caries. All with confidence 0.9. A value now enters only if the report states it on its
+  own: every word between the tooth and the value has to be one that changes nothing. The rest is
+  discarded with its reason, and a person sees the sentence. So are the teeth listed under a
+  treatment plan or an earlier visit, a form's empty boxes, and a tooth the report contradicts itself
+  about, which kept the last value and dropped the first. It also reads numbers written in words
+  ("tres raíces") and forms ("Raíces: 3"), and refuses a report that says it uses American
+  numbering. The one real report in table form we have reads exactly as before.
 - **A discarded value no longer stores the report's sentence.** It can carry the patient's name. The
   case keeps the tooth, the value and the reason; the sentence is only printed.
 - **A segmentation's sidecar says what each regulator says.** It still wrote `status` and
