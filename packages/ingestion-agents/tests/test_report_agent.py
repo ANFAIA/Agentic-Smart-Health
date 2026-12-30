@@ -120,6 +120,38 @@ def test_codigo_fdi_inexistente_se_descarta() -> None:
     "Pieza 16: pH 5 – 6.",
     "Pieza 16 por debajo de un pH de 5,5.",
     "Tooth #14: pH 6.1",
+    # Lo que cambia el dato está al otro lado de una coma, un punto, un paréntesis o una «y».
+    "Se aplica en la 16 flúor acidulado (pH 3,5).",
+    "Mancha blanca en la 36. Saliva: pH 6,8.",
+    "Todas las piezas salvo la 16: pH 6,8.",
+    "Todas las piezas salvo\nla 16: pH 6,8.",
+    "Diente 46: no medido; valor normal, pH 7.",
+    "Diente 26 Diente, lesión periapical (dos raíces).",
+    "Diente 26 Diente, lesión en la furca y dos raíces.",
+    "Diente 26 Diente, caries en dos raíces.",
+    "Diente 26 Diente, caries, en dos raíces.",
+    "Diente 26 Diente, reabsorción, de 2 raíces.",
+    "Diente 46 Diente, faltan por obturar el distal y 2 conductos.",
+    "Diente 36 Diente, dos conductos y uno sin tratar.",
+    "Diente 36 Diente, dos conductos\nobturados y uno sin tratar.",
+    "Diente 17 Diente, sano.\nCordal: 2 raíces.",
+    "Bolsa de 14 mm y pH de 5,1 en la pieza 36.",
+    # Detrás, hasta la coma, tampoco.
+    "Diente 16: pH 5,4 (medición anulada).",
+    "Diente 16: pH 5,2 → 6,8",
+    "Diente 16 | pH 5,2 | 6,8",
+    "Diente 16: pH 5,2, 5,6 y 5,4 en tres medidas.",
+    "Diente 16: pH 5'4",
+    "Diente 16 Diente, >3 conductos.",
+    # Un número que no es una pieza.
+    "Revisión del 12/03/24: pH de 6,8.",
+    "Control 21.09.25, pH 6,4",
+    "Muestra 12: pH 6,8",
+    "Conserva 28 dientes, pH 6,8.",
+    "Edad: 45. pH 6,8",
+    "Toma a las 11:30, pH 5,2",
+    # El pH de otra cosa, dicho después.
+    "Diente 16 sano, pH 6,8, en saliva.",
 ])
 def test_un_numero_dentro_de_una_frase_no_se_transcribe_y_lo_ve_alguien(
     frase: str, tmp_path: Path
@@ -142,13 +174,133 @@ def test_un_numero_dentro_de_una_frase_no_se_transcribe_y_lo_ve_alguien(
     ("Diente 16 Diente, 2 raíces, contacto con el 17.", {"16": {"n_raices": 2}}),
     ("Diente 16: sin caries, pH 6,8.", {"16": {"ph": 6.8}}),
     ("El diente 16 muestra un pH de 5,2, compatible con desmineralización.", {"16": {"ph": 5.2}}),
-    ("Bolsa de 14 mm y pH de 5,1 en la pieza 36.", {"36": {"ph": 5.1}}),
     ("pH 5.8 en el diente 3.6.", {"36": {"ph": 5.8}}),
+    ("Diente 16 (primer molar superior derecho): pH5,4", {"16": {"ph": 5.4}}),
+    # Las tablas, con lo que cada una pone entre columna y columna.
+    *((f"Diente 16{s}pH 5,4{s}3 raíces{s}4 conductos{s}lesión periapical",
+       {"16": {"ph": 5.4, "n_raices": 3, "n_conductos": 4}})
+      for s in (", ", "\t", "   ", " | ", " / ", " - ", " · ", "; ")),
+    ("Diente 16: pH 5,4, 3 raíces, 4 conductos, caries.",
+     {"16": {"ph": 5.4, "n_raices": 3, "n_conductos": 4}}),
+    ("DIENTE 16 DIENTE, 3 RAÍCES, 4 CANALES.", {"16": {"n_raices": 3, "n_conductos": 4}}),
+    # Los formularios: «3⏎Conductos» se leía como tres conductos.
+    ("Diente 16\nRaíces: 3\nConductos: 4\nDiente 14\nConductos: 2\nRaíces: 1",
+     {"16": {"n_raices": 3, "n_conductos": 4}, "14": {"n_raices": 1, "n_conductos": 2}}),
 ])
 def test_un_numero_dado_como_un_dato_se_transcribe(
     frase: str, numeros: dict[str, dict[str, object]]
 ) -> None:
     assert _lee(frase) == numeros
+
+
+@pytest.mark.parametrize(("frase", "campo"), [
+    ("El diente 16 presenta un pH de 5,4", "ph"),
+    ("Se midió un pH de 5,4 en la pieza 16", "ph"),
+    ("Diente 16 Diente, sano, con 3 raíces", "n_raices"),
+    ("Diente 16 Diente, 4 conductos, signos de caries (dentina), 3 raíces", "n_raices"),
+])
+def test_una_palabra_que_no_se_reconoce_lo_manda_a_revision(frase: str, campo: str) -> None:
+    """La lista de lo que cambia un dato no se acaba nunca: vale con que haya algo sin entender."""
+    assert campo in _lee(frase)["16"]
+    palabras = frase.split()
+    desde = 2 if frase.startswith("Diente") else 0  # en una tabla, lo de antes es de otra pieza
+    for i in range(desde, len(palabras) + 1):
+        rara = " ".join([*palabras[:i], "zanahoria", *palabras[i:]])
+        assert campo not in _lee(rara).get("16", {}), rara
+
+
+@pytest.mark.parametrize("titulo", [
+    "PLAN DE TRATAMIENTO", "Tratamiento propuesto:", "Antecedentes", "Visita anterior (2023):",
+    "Valores de referencia", "pH de la saliva:",
+])
+def test_lo_que_va_bajo_un_titulo_de_otra_cosa_no_entra(titulo: str, tmp_path: Path) -> None:
+    """En un plan, «Diente 16, restauración» todavía no ha pasado."""
+    texto = (f"{titulo}\n\nDiente 16, restauración, 3 raíces.\nDiente 26: pH 5,4\n\n"
+             "Exploración\nDiente 36, restauración.\nDiente 46: pH 6,8")
+    ruta = tmp_path / "informe.txt"
+    ruta.write_text(texto, encoding="utf-8")
+    salida = ReportAgent().ingest(ruta)
+    assert {o.region_id for o in salida.regional} == {"36", "46"}
+    assert salida.provenance.confidence < 0.7 and "habla de otra cosa" in salida.detail
+
+
+def test_un_plan_en_la_misma_linea_que_su_primera_pieza_tambien_es_un_titulo() -> None:
+    texto = "Plan de tratamiento: Diente 16, restauración.\nDiente 26, restauración."
+    assert lee_tabla(texto).piezas == {} and len(lee_tabla(texto).dudosos) == 2
+
+
+@pytest.mark.parametrize("linea", [
+    "Paciente sin antecedentes de interés.", "Antecedentes: ninguno",
+    "Diente 26\nHallazgos: ninguno\nPlan de tratamiento: corona",
+])
+def test_una_linea_que_ya_dice_lo_suyo_no_es_un_titulo(linea: str) -> None:
+    assert _lee(f"{linea}\nDiente 16: pH 5,4, 3 raíces") == {"16": {"ph": 5.4, "n_raices": 3}}
+
+
+@pytest.mark.parametrize("frase", [
+    "Diente 36 Diente, antecedentes: caries. Hoy sano.",
+    "Diente 36 Diente, caries, tratada en 2020.",
+    "Diente 36 Diente, no caries.",
+    "Diente 36 Diente, sin lesiones, caries ni fracturas.",
+    "Diente 36 Diente, sin cálculo pulpar, caries.",
+    "Diente 36 Diente, caries distal del 35.",
+    "Diente 36 Diente, sano.\n\nConclusión: caries.",
+    # Un formulario nombra lo que pregunta, lo haya o no.
+    "Diente 36\nCaries:\nRaíces: 2", "Diente 36\nCaries: -", "Diente 36\nCaries\nNo",
+    "Diente 36 | Caries | No", "Diente 36 | Caries | | Movilidad | X", "Diente 36\tCaries\tNo",
+    "Diente 36 - Caries - No", "Diente 36: caries [ ]", "Diente 36: caries ( ), movilidad (x)",
+])
+def test_nombrar_un_hallazgo_no_es_decir_que_lo_haya(frase: str) -> None:
+    tabla = lee_tabla(frase)
+    assert Hallazgo.CARIES not in tabla.piezas.get("36", {}).get("hallazgos", [])
+    assert ("36", Hallazgo.CARIES) in tabla.dudosos
+
+
+@pytest.mark.parametrize("frase", [
+    "Diente 36 Diente, sin caries.", "Diente 36 Diente, 2 raíces, sin signos de\ncaries.",
+])
+def test_lo_que_el_informe_niega_no_entra_ni_hay_que_revisarlo(frase: str) -> None:
+    tabla = lee_tabla(frase)
+    assert not tabla.dudosos and not tabla.discards
+    assert not tabla.piezas.get("36", {}).get("hallazgos")
+
+
+def test_lo_que_ya_ha_entrado_no_se_revisa_porque_el_informe_lo_repita() -> None:
+    tabla = lee_tabla("Diente 36 Diente, caries.\n\nConclusión: caries.")
+    assert tabla.piezas["36"]["hallazgos"] == [Hallazgo.CARIES] and not tabla.dudosos
+
+
+@pytest.mark.parametrize(("texto", "entra", "motivo"), [
+    ("Diente 16 Diente, 3 raíces.\nDiente 17 Diente, 3 raíces.\nDiente 16 Diente, 2 raíces.",
+     {"17": {"n_raices": 3}}, "16: 2 y 3 raíces → el informe da dos números distintos"),
+    ("Diente 46 Ausente.\nDiente 46 Diente, 2 raíces.", {}, "46: ausente → el informe la da por"),
+    ("Diente 46 Ausente, caries.\nDiente 46 Diente, caries.", {}, "46: ausente → el informe la da"),
+])
+def test_si_el_informe_se_contradice_no_se_elige(
+    texto: str, entra: dict[str, dict[str, object]], motivo: str
+) -> None:
+    """El segundo bloque de una pieza borraba el primero, y nadie lo sabía."""
+    tabla = lee_tabla(texto)
+    assert _lee(texto) == entra and not any(f["hallazgos"] for f in tabla.piezas.values())
+    assert any(str(d).startswith(motivo) for d in tabla.discards)
+
+
+def test_lo_que_dicen_dos_sitios_de_una_pieza_se_junta() -> None:
+    texto = "Diente 16: pH 5,4, 3 raíces.\n\nAnálisis\nDiente 16 Diente, 3 raíces, 4 canales."
+    assert _lee(texto) == {"16": {"ph": 5.4, "n_raices": 3, "n_conductos": 4}}
+
+
+def test_un_informe_que_corrige_algo_lo_mira_alguien(tmp_path: Path) -> None:
+    ruta = tmp_path / "informe.txt"
+    ruta.write_text("Diente 14: pH 5,4\n\nFe de erratas: la pieza 14 es la 15.", encoding="utf-8")
+    salida = ReportAgent().ingest(ruta)
+    assert salida.provenance.confidence < 0.7 and "corrige algo" in salida.detail
+
+
+def test_un_informe_larguisimo_no_se_atasca() -> None:
+    """Un patrón que pueda leer lo mismo de dos maneras tardaría años en decir que no."""
+    conocido = "sin hallazgos en la furca, " * 400
+    assert _lee(f"Diente 16 Diente, {conocido} zanahoria, 3 raíces") == {}
 
 
 def test_un_informe_que_dice_numerar_a_la_americana_no_se_lee(tmp_path: Path) -> None:

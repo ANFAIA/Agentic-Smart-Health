@@ -36,8 +36,9 @@ CASOS = [pytest.param(caso, id=caso.name) for caso in CASES]
 # que llegan al contrato sin que el informe los diga, o diciéndolos de otra forma.
 # El número está aquí y no calculado sobre la marcha a propósito — es una cifra que
 # solo debe moverse hacia abajo, y moverla exige tocar esta línea y explicar por qué.
-# Eran tres: el pH de «Tooth #14» ya no se cuelga de la 14, que en esa numeración es la 26.
-FALSOS_POSITIVOS_RULES = 2
+# Eran tres. El pH de «Tooth #14» ya no se cuelga de la 14, que en esa numeración es la 26. Y un
+# hallazgo ya no entra con que aparezca su palabra, que también está en «sin caries».
+FALSOS_POSITIVOS_RULES = 0
 
 
 # --- el suelo, caso a caso -------------------------------------------------- #

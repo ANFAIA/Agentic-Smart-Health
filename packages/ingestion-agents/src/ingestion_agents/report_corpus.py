@@ -347,14 +347,6 @@ CASES: tuple[ReportCase, ...] = (
             "restauración previa.\n"
         ),
         clinicos={"26": {"n_raices": 3, "n_conductos": 3, "hallazgos": []}},
-        rules_clinicos={
-            "26": {
-                "n_raices": 3,
-                "n_conductos": 3,
-                "hallazgos": [Hallazgo.CARIES, Hallazgo.RESTAURACION],
-            }
-        },
-        limite="Un regex de presencia no sabe leer «sin»: cuenta la palabra, no la frase.",
     ),
     ReportCase(
         name="prosa-antecedente",
@@ -368,14 +360,10 @@ CASES: tuple[ReportCase, ...] = (
             "2024; actualmente restaurado, sin lesión activa.\n"
         ),
         clinicos={"36": {"n_raices": 2, "n_conductos": 3, "hallazgos": [Hallazgo.RESTAURACION]}},
-        rules_clinicos={
-            "36": {"n_raices": 2, "n_conductos": 3, "hallazgos": [Hallazgo.CARIES]}
-        },
+        rules_clinicos={"36": {"n_raices": 2, "n_conductos": 3, "hallazgos": []}},
         limite=(
-            "Se equivoca dos veces en la misma línea: registra la caries histórica (el "
-            "patrón no tiene noción de tiempo verbal) y pierde la restauración actual "
-            "(«restaurado» no encaja con `\\brestauraci[óo]n\\b`). El twin acaba diciendo "
-            "lo contrario de lo que dice el informe."
+            "La caries histórica se descarta y va a revisión, pero la restauración actual se "
+            "pierde: «restaurado» no encaja con `\\brestauraci[óo]n\\b`."
         ),
     ),
     ReportCase(

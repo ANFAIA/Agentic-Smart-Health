@@ -156,6 +156,10 @@ def test_una_ficha_a_medio_rellenar_es_un_error(respuesta: Any) -> None:
         _lee("Caries en el 16.", respuesta)
 
 
+def test_un_ph_pegado_a_su_numero_no_se_lee_como_una_pieza() -> None:
+    assert _piezas("Diente 16: pH5,4") == ["16"]
+
+
 def test_la_numeracion_americana_no_se_lee(monkeypatch: pytest.MonkeyPatch) -> None:
     """«#14» es allí la 26 de FDI, y la 14 de FDI también existe: el error no se vería."""
     monkeypatch.setattr(lector_local, "pregunta", lambda *_: pytest.fail("no se pregunta"))
@@ -163,6 +167,8 @@ def test_la_numeracion_americana_no_se_lee(monkeypatch: pytest.MonkeyPatch) -> N
     assert hallazgos == {} and "a la americana" in rechazo.motivo
     assert not lector_local.otra_numeracion("Caries en #14 y #36.")
     assert lector_local.otra_numeracion("Numeración universal. Diente 14 con caries.")
+    assert lector_local.otra_numeracion("Sistema universal. Diente 14 con caries.")
+    assert not lector_local.otra_numeracion("Sistema universal de adhesión en la 14.")
 
 
 def test_una_pieza_que_no_existe_se_avisa() -> None:
@@ -301,12 +307,11 @@ def test_un_error_del_servidor_no_repite_el_informe(monkeypatch: pytest.MonkeyPa
             raise HTTPError("", codigo, "", None, BytesIO(b"A Ana Ejemplo le falta el 26"))
         return abre
 
-    monkeypatch.setattr(lector_local, "_abre", falla(400))
-    with pytest.raises(RuntimeError, match=r"error 400\.$"):
-        lee("Falta el 26.", "m")
-    monkeypatch.setattr(lector_local, "_abre", falla(500))
-    with pytest.raises(RuntimeError, match="error 500. A Ana"):
-        lee("Falta el 26.", "m")
+    for codigo in (400, 500):
+        monkeypatch.setattr(lector_local, "_abre", falla(codigo))
+        with pytest.raises(RuntimeError, match=f"error {codigo}") as fallo:
+            lee("Falta el 26.", "m")
+        assert "Ana" not in str(fallo.value)
 
 
 @pytest.mark.parametrize("contenido", ["", "Claro, aquí tienes", '["caries"]', "null"])
@@ -341,11 +346,13 @@ def _ingiere(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, texto: str,
     return ReportAgent(backend="local", model="m").ingest(ruta)
 
 
+@pytest.mark.parametrize("texto", [
+    "Diente 16 Diente, Signos de caries (Dentina).", "Diente 16, caries",
+])
 def test_lo_que_leen_los_dos_sigue_siendo_una_transcripcion(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, texto: str
 ) -> None:
-    salida = _ingiere(tmp_path, monkeypatch, "Diente 16 Diente, Signos de caries (Dentina).",
-                      _16=["caries"])
+    salida = _ingiere(tmp_path, monkeypatch, texto, _16=["caries"])
     (obs,) = salida.regional
     assert obs.attributes.hallazgos == [Hallazgo.CARIES]
     assert obs.provenance.derivation is Derivation.DETERMINISTIC
@@ -358,6 +365,7 @@ def test_lo_que_leen_los_dos_sigue_siendo_una_transcripcion(
     ("Diente 35 con caries distal. Perdón, corrijo: la caries está en el 36, el 35 está sano.",
      {"_35": ["caries"]}),
     ("Diente 45 sin caries ni restauración.", {"_45": ["caries"]}),
+    ("Diente 36 Diente, antecedentes: caries. Hoy sano.", {"_36": ["caries"]}),
 ])
 def test_que_coincidan_dentro_de_una_frase_no_confirma_nada(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, texto: str, respuestas: dict[str, list[str]]
@@ -402,13 +410,41 @@ def test_la_frase_se_ensena_y_no_se_guarda(
     assert "Ana" not in salida.model_dump_json() + repr(salida)
 
 
+@pytest.mark.parametrize("texto", [
+    "Diente 26 Diente, caries.", "Diente 26 Diente, antecedente de caries.",
+])
 def test_lo_que_solo_leen_las_reglas_no_entra_y_lo_decide_alguien(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, texto: str
 ) -> None:
-    """«Sin signos de caries» contiene «caries», y las reglas la dan por buena."""
-    salida = _ingiere(tmp_path, monkeypatch, "Diente 26 Diente, sin signos de caries.")
+    salida = _ingiere(tmp_path, monkeypatch, texto)
     assert salida.regional == []
     assert "26: caries" in salida.detail and "el modelo no" in salida.detail
+
+
+def test_lo_que_el_informe_niega_no_hace_falta_revisarlo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    salida = _ingiere(tmp_path, monkeypatch, "Diente 26 Diente, 3 raíces, sin signos de caries.")
+    assert salida.provenance.confidence == 0.9 and salida.para_revisar == []
+
+
+def test_un_numero_dentro_de_una_frase_tampoco_entra_con_el_modelo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    salida = _ingiere(tmp_path, monkeypatch, "Diente 26 Diente, lesión en dos raíces.")
+    assert salida.regional == [] and "26: dos raíces" in salida.detail
+
+
+def test_lo_que_lee_en_un_plan_se_ensena_con_ese_aviso(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Al modelo le llega la frase sin su título: «Diente 26, restauración» suena a ya hecha."""
+    salida = _ingiere(tmp_path, monkeypatch, "Plan de tratamiento\nDiente 26, restauración.",
+                      _26=["restaurada"])
+    (obs,) = salida.regional
+    assert obs.provenance.derivation is Derivation.INFERRED
+    assert salida.para_revisar == [
+        "26: restauracion — «Diente 26, restauración.» (va bajo un título que habla de otra cosa)"]
 
 
 def test_un_informe_a_medias_entre_los_dos_da_dos_procedencias(

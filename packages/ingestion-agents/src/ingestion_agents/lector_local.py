@@ -78,7 +78,7 @@ _CODIGO = re.compile(
 """Un código FDI, con o sin punto, o dos pegados («1322»), que es como sale una errata."""
 _FECHA_O_PH = re.compile(
     r"\b(?:19|20)\d\d[-/.]\d{1,2}[-/.]\d{1,2}\b|\b\d{1,2}[-/.]\d{1,2}[-/.](?:19|20)\d\d\b"
-    r"|\bph\b(?:\s|[:=]|\b(?:de|di|cercano|a)\b)*\d{1,2}(?:[.,]\d+)?", re.IGNORECASE)
+    r"|\bph(?:\b|(?=\d))(?:\s|[:=]|\b(?:de|di|cercano|a)\b)*\d{1,2}(?:[.,]\d+)?", re.IGNORECASE)
 NO_EXISTE = re.compile(
     r"\b(?:diente|pieza|elemento|dente|tooth|e\.d\.)\s+(?!(?:[1-4][1-8]|[5-8][1-5])\b)"
     r"(\d{1,2})\b(?![.,]\d)", re.IGNORECASE)
@@ -186,7 +186,7 @@ def casillas(numero: int, trozo: str) -> list[Casilla]:
 def dice_otra_numeracion(texto: str) -> bool:
     """Si el informe dice con palabras que numera a la americana."""
     return bool(re.search(
-        r"\b(?:numeraci[óo]n|notaci[óo]n|sistema|numerazione)\s+(?:universal|american)"
+        r"\b(?:numeraci[óo]n|notaci[óo]n|sistema|numerazione)\s+(?:universal|american)(?!\s+de\s+adh)"
         r"|\buniversal\s+(?:numbering|notation|system)", texto, re.IGNORECASE))
 
 
@@ -406,9 +406,9 @@ def _pide(ruta: str, cuerpo: Mapping[str, Any] | None = None, espera_s: float = 
         with _abre(peticion, timeout=espera_s) as r:
             return json.load(r)
     except urllib.error.HTTPError as exc:
-        # Lo que cuenta un error de la petición puede repetir la petición, que lleva el informe.
-        detalle = exc.read().decode(errors="replace")[:200] if exc.code >= 500 else ""
-        raise RuntimeError(f"Ollama responde con un error {exc.code}. {detalle}".strip()) from exc
+        # Lo que cuenta el error no se repite: puede llevar dentro la petición, que es el informe.
+        raise RuntimeError(f"Ollama responde con un error {exc.code}. El motivo está en su "
+                           "registro.") from exc
     except (OSError, http.client.HTTPException, ValueError) as exc:
         causa = getattr(exc, "reason", exc)
         if isinstance(causa, ConnectionRefusedError):
