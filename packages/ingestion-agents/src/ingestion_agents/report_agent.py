@@ -19,9 +19,13 @@ misma forma. Lo único que cambia es quién lee el texto.
 
 **Por qué `rules` es el defecto.** No sobre-agentificar: el LLM entra donde la
 entrada es ambigua, no por costumbre. Además el backend determinista da el
-suelo medible contra el que comparar al LLM, y ya está medido: **97,8% en informes
-tabulados, 60,9% en prosa** sobre el corpus de `report_corpus.py`. Ese reparto es el
+suelo medible contra el que comparar al LLM, y ya está medido: **100 % en informes
+tabulados, 60,9 % en prosa** sobre el corpus de `report_corpus.py`. Ese reparto es el
 que decide dónde vale la pena gastar una llamada al modelo.
+
+**Un número solo entra si el informe lo da como un dato suelto**: «pH 5,2», «3 raíces».
+Dentro de una frase puede querer decir otra cosa («lesión en dos raíces», «no tiene dos
+raíces»), así que se descarta y lo decide una persona.
 
 **Human-in-the-loop.** El agente **no** decide qué se persiste: emite cada
 observación con su `Provenance.confidence` y es el orquestador quien aplica el
@@ -63,12 +67,6 @@ from core_schemas import (
 from ingestion_agents import lector_local, ontology
 from ingestion_agents.base import BaseIngestionAgent, IngestionOutput
 
-# Token con pinta de código dental: dos dígitos juntos ("16") o separados por
-# punto ("1.6"), sin formar parte de un número más largo. Acepta CUALQUIER par de
-# dígitos y delega la validez en la ontología, en vez de filtrarla en el patrón.
-# Es lo que permite distinguir «aquí no había ningún diente» de «había un 19, que
-# no existe» — y por tanto reportar el descarte con el motivo correcto.
-_TOOTH_TOKEN_RE = re.compile(r"(?<![\d.,])(\d)\.?(\d)(?![\d.,])")
 # Valor de pH: "pH 5.4", "pH: 5,4", "pH = 5.4", "pH de 5,4", "pH cercano a 5,4".
 _PH_RE = re.compile(
     r"\bpH\b\s*(?:[:=]|de\b|cercano\s+a\b)?\s*(\d{1,2}(?:[.,]\d+)?)", re.IGNORECASE)
@@ -83,9 +81,9 @@ _RULES_CONFIDENCE = 0.9
 # human-in-the-loop del orquestador (0.7) a propósito: un descarte significa que
 # el informe decía algo que el twin no recoge, y eso lo decide una persona.
 _DISCARD_CONFIDENCE = 0.6
-# Lo que lee un modelo local y las reglas no confirman. También por debajo del umbral: el
-# modelo acierta casi siempre (`scripts/benchmark_informes.py`), y una persona lo compara con
-# el informe antes de darlo por bueno.
+# Lo que un modelo local entiende de una frase. También por debajo del umbral: acierta casi
+# siempre (`scripts/benchmark_informes.py`), y una persona lo compara con el informe antes de
+# darlo por bueno.
 _LOCAL_CONFIDENCE = 0.6
 
 # ⚠️ **Un informe leido por OCR NO vale lo que uno con capa de texto, y el numero lo dice.**
@@ -118,12 +116,17 @@ class Discard:
     que el ADR 003 nombra como riesgo.
     """
 
-    line: str
+    que: str
+    """La pieza y el valor, sin el texto del informe: es lo que se guarda con el caso."""
     reason: str
+    line: str = ""
+    """La frase del informe. Solo para enseñarla: puede llevar el nombre del paciente."""
 
     def __str__(self) -> str:
-        recorte = self.line if len(self.line) <= 70 else self.line[:67] + "…"
-        return f"«{recorte}» → {self.reason}"
+        return f"{self.que} → {self.reason}"
+
+    def con_frase(self) -> str:
+        return f"{self} — «{self.line}»" if self.line else str(self)
 
 
 class RuleExtraction(NamedTuple):
@@ -214,59 +217,89 @@ def report_date(text: str) -> datetime | None:
 # --------------------------------------------------------------------------- #
 # Backend determinista
 # --------------------------------------------------------------------------- #
-def extract_ph_by_rules(text: str) -> RuleExtraction:
-    """Extrae `{código FDI: pH}` línea a línea, **y registra lo que descarta**.
+# Un informe en tabla da cada dato suelto: «pH 5,2», «3 raíces». En una frase, el mismo patrón
+# encuentra «lesión en dos raíces», «no tiene dos raíces» o el pH de la saliva. La lista de lo
+# que cambia el sentido no se acaba nunca, así que se mira al revés: el dato se transcribe si en
+# su parte de la frase solo hay palabras que no lo cambian. Lo demás lo decide una persona.
+_CORTE = re.compile(
+    r"(?<!\d),|,(?!\d)|[;:()\[\]•·—–\n]|\s-\s|[.!?](?!\d)|(?<=[a-zñáéíóú])\s+[ye]\s+")
+_INOCUAS = frozenset(
+    "el la un una su en con de del se ha diente pieza elemento presenta muestra tiene da marca "
+    "registra mide midió medido registró obtuvo".split())
+_EN_DUDA = re.compile(
+    r"\?|\bcorrecci[óo]n|\bcorri[jg]|\brectific|\bperd[óo]n\b|\berrata|\ben realidad\b"
+    r"|\bdudos|\bsin confirmar|\bno se (?:aprecia|ve|distingue)\b|\bno valorable", re.IGNORECASE)
+_NO_SUELTO = "la frase no lo da como un dato suelto"
+_NIEGA = re.compile(
+    r"\b(?:no|ni|nunca|sin|tampoco|posibl\w*|probabl\w*|quiz[áa]s?|parec\w*|podr[íi]a\w*|puede\w*"
+    r"|sospech\w*|descart\w*)\b", re.IGNORECASE)
 
-    Se procesa por líneas porque un informe dental enumera un hallazgo por línea:
-    emparejar un pH con el diente de *su* línea evita el fallo silencioso de
-    colgar un valor del diente equivocado.
+
+def _parte(frase: str, ini: int, fin: int) -> tuple[str, str]:
+    """Lo que hay a cada lado de `frase[ini:fin]` hasta la coma, el punto o la «y» más cercanos."""
+    cortes = [m.span() for m in _CORTE.finditer(frase)]
+    return (frase[max((b for _, b in cortes if b <= ini), default=0):ini],
+            frase[fin:min((a for a, _ in cortes if a >= fin), default=len(frase))])
+
+
+def _es_dato_suelto(frase: str, ini: int, fin: int, *tambien: str) -> bool:
+    """Si a `frase[ini:fin]` no lo acompaña, en su parte de la frase, nada que lo cambie.
+
+    `tambien` son las palabras que en ese dato tampoco cambian nada: «signos de caries».
+    """
+    alrededor = " ".join(_parte(frase, ini, fin)).lower()
+    return not _EN_DUDA.search(frase) and all(
+        p in _INOCUAS or p in tambien for p in re.findall(r"[^\W_]+", alrededor))
+
+
+def extract_ph_by_rules(text: str) -> RuleExtraction:
+    """Extrae `{código FDI: pH}` frase a frase, **y registra lo que descarta**.
+
+    Un pH entra si su frase nombra una sola pieza y lo da como un dato suelto. No se mira más
+    allá de la línea: un informe enumera un hallazgo por línea, y buscar el diente en la de al
+    lado colgaría valores del diente equivocado.
 
     Descartar es correcto —mejor no ingerir que ingerir mal—, pero **descartar en
-    silencio no lo es**: cada línea que menciona un pH y no acaba en el contrato
-    se devuelve como `Discard` con su motivo, para que el orquestador pueda
-    pararlo en el gate humano en vez de perder el dato sin dejar rastro.
+    silencio no lo es**: cada pH que no acaba en el contrato se devuelve como `Discard`
+    con su motivo, para que el orquestador pueda pararlo en el gate humano en vez de
+    perder el dato sin dejar rastro.
     """
     found: dict[str, float] = {}
     discards: list[Discard] = []
+    americana = lector_local.otra_numeracion(text)
 
-    for raw_line in text.splitlines():
-        line = raw_line.strip()
-        ph_match = _PH_RE.search(line)
-        if not ph_match:
-            continue  # línea sin pH: no es un hallazgo candidato, no es un descarte
-
-        value = float(ph_match.group(1).replace(",", "."))
-        if not ontology.PH.accepts(value):
-            discards.append(
-                Discard(
-                    line,
-                    f"pH {value:g} fuera del rango plausible "
-                    f"({ontology.PH.minimum:g}–{ontology.PH.maximum:g})",
-                )
-            )
-            continue
-
-        # Se ignoran los dígitos del propio valor de pH al buscar el diente.
-        rest = line[: ph_match.start()] + " " + line[ph_match.end() :]
-        candidates = _TOOTH_TOKEN_RE.findall(rest)
-        code = next(
-            (f"{q}{p}" for q, p in candidates if ontology.is_valid_fdi(f"{q}{p}")), None
-        )
-        if code is None:
-            discards.append(
-                Discard(
-                    line,
-                    "código FDI inexistente en la línea"
-                    if candidates
-                    else "pH sin diente asociado en la línea",
-                )
-            )
-            continue
-
-        if code in found:
-            discards.append(Discard(line, f"el diente {code} ya tenía un pH en el informe"))
-            continue
-        found[code] = value
+    for frase in (f for linea in text.splitlines() for f in lector_local.trozos(linea)):
+        codigos = lector_local.codigos_de(frase)
+        # Sin la pieza, para mirar qué palabras hay alrededor del valor.
+        tapada = frase
+        for ini, fin, _ in codigos:
+            tapada = tapada[:ini] + " " * (fin - ini) + tapada[fin:]
+        piezas = sorted({c for *_, c in codigos})
+        for m in _PH_RE.finditer(frase):
+            value = float(m.group(1).replace(",", "."))
+            de_quien = f"{piezas[0]}: " if len(piezas) == 1 else ""
+            motivo = ""
+            if not ontology.PH.accepts(value):
+                motivo = (f"fuera del rango plausible "
+                          f"({ontology.PH.minimum:g}–{ontology.PH.maximum:g})")
+            elif not piezas:
+                no_existe = lector_local.NO_EXISTE.search(frase)
+                motivo = (f"código FDI inexistente ({no_existe[1]})" if no_existe
+                          else "pH sin diente asociado en la línea")
+            elif len(piezas) > 1:
+                motivo = "la frase nombra varias piezas"
+            elif americana and frase[: codigos[0][0]].endswith("#"):
+                motivo = "la pieza puede ir en numeración americana"
+            elif (not _es_dato_suelto(tapada, *m.span())
+                  or re.match(r"\s*[-–—]\s*\d", frase[m.end():])  # «pH 5-6»
+                  or _NIEGA.search(" ".join(_parte(frase, *codigos[0][:2])))):
+                motivo = _NO_SUELTO
+            elif piezas[0] in found:
+                motivo = "el diente ya tenía un pH en el informe"
+            if motivo:
+                discards.append(Discard(f"{de_quien}pH {value:g}", motivo, frase))
+            else:
+                found[piezas[0]] = value
 
     return RuleExtraction(found, discards)
 
@@ -352,8 +385,18 @@ def _entero(texto: str) -> int:
     return _CARDINALES.get(texto.lower()) or int(texto)
 
 
-def extract_hallazgos_by_rules(text: str) -> dict[str, dict]:
-    r"""`FDI → {n_raices, n_conductos, hallazgos}` de un informe tabulado por diente.
+class Tabla(NamedTuple):
+    """Lo que las reglas leen de cada pieza de un informe tabulado."""
+
+    piezas: dict[str, dict[str, Any]]
+    """`FDI → {n_raices, n_conductos, hallazgos}`."""
+    sueltos: set[tuple[str, Hallazgo]]
+    """Los hallazgos que el informe da como un dato suelto, y no dentro de una frase."""
+    discards: list[Discard]
+
+
+def lee_tabla(text: str) -> Tabla:
+    r"""Raíces, conductos y hallazgos de un informe tabulado por diente.
 
     El texto se parte en bloques por el marcador `Diente NN`, no línea a línea: el PDF
     corta descripciones largas a mitad («…Signos de caries (Dentina,» + salto), y un
@@ -361,22 +404,55 @@ def extract_hallazgos_by_rules(text: str) -> dict[str, dict]:
 
     Solo se acepta un código FDI válido: el patrón `\d{2}` casaría con cualquier par de
     dígitos, y `ontology.is_valid_fdi` es la misma puerta que usa el extractor de pH.
+
+    Un número entra si es de esa pieza y el informe lo da como un dato suelto. Un hallazgo entra
+    con que aparezca la palabra, y por eso en prosa se equivoca: «sin caries» la contiene.
     """
-    fuera: dict[str, dict] = {}
+    piezas: dict[str, dict[str, Any]] = {}
+    sueltos: set[tuple[str, Hallazgo]] = set()
+    discards: list[Discard] = []
     for codigo, cuerpo in _DIENTE_RE.findall(text):
         if not ontology.is_valid_fdi(codigo):
             continue
-        raices = _RAICES_RE.search(cuerpo)
-        conductos = _CONDUCTOS_RE.search(cuerpo)
+        # Lo que dice de esta pieza: hasta un párrafo nuevo o hasta que nombra otra.
+        suyo = re.split(r"\n[ \t]*\n", cuerpo, maxsplit=1)[0]
+        if otras := lector_local.codigos_de(suyo):
+            suyo = suyo[: otras[0][0]]
+
+        campos: dict[str, Any] = {}
+        for campo, patron in (("n_raices", _RAICES_RE), ("n_conductos", _CONDUCTOS_RE)):
+            dichos = list(patron.finditer(cuerpo))
+            if not dichos:
+                continue
+            m, valor = dichos[0], _entero(dichos[0][1])
+            minimo, maximo = _limite(campo)
+            if not minimo <= valor <= maximo:
+                motivo = f"fuera del rango del contrato ({minimo}–{maximo})"
+            elif m.start() >= len(suyo):
+                motivo = "lo dice de otra pieza"
+            elif not _es_dato_suelto(suyo, *m.span()):
+                motivo = _NO_SUELTO
+            elif len({_entero(x[1]) for x in dichos if x.start() < len(suyo)}) > 1:
+                motivo = "el informe da dos números distintos"
+            else:
+                campos[campo] = valor
+                continue
+            discards.append(Discard(f"{codigo}: {m[0]}", motivo,
+                                    " ".join(f"Diente {codigo} {cuerpo}".split())[:200]))
+
         hallazgos = [h for patron, h in _HALLAZGOS_RE if patron.search(cuerpo)]
-        if not (raices or conductos or hallazgos):
-            continue
-        fuera[codigo] = {
-            "n_raices": _entero(raices.group(1)) if raices else None,
-            "n_conductos": _entero(conductos.group(1)) if conductos else None,
-            "hallazgos": hallazgos,
-        }
-    return fuera
+        sueltos |= {(codigo, h) for patron, h in _HALLAZGOS_RE if h in hallazgos and any(
+            _es_dato_suelto(suyo, *m.span(), "signos", "presente", "leve")
+            for m in patron.finditer(suyo))}
+        if campos or hallazgos:
+            piezas[codigo] = {"n_raices": None, "n_conductos": None, **campos,
+                              "hallazgos": hallazgos}
+    return Tabla(piezas, sueltos, discards)
+
+
+def extract_hallazgos_by_rules(text: str) -> dict[str, dict]:
+    """`FDI → {n_raices, n_conductos, hallazgos}` de un informe tabulado por diente."""
+    return lee_tabla(text).piezas
 
 
 def _describe_discards(discards: list[Discard]) -> str:
@@ -661,38 +737,37 @@ class Leido(NamedTuple):
 def lee_en_local(text: str, *, model: str) -> tuple[list[Leido], list[Discard], list[str]]:
     """Las reglas leen los números y el modelo los hallazgos. Los de las reglas se cotejan.
 
-    El hallazgo que leen los dos es una transcripción, como con `rules`. El que solo lee el modelo
-    entra declarado como inferido y con una confianza que lo manda a revisión. El que solo leen las
-    reglas no entra: en prosa es donde se equivocan, porque «sin caries» contiene «caries». Sale
-    como descarte y lo decide una persona.
+    Un hallazgo es una transcripción si lo leen los dos y además el informe lo da como un dato
+    suelto: «Diente 16, caries». Que coincidan no basta, porque dentro de una frase se equivocan
+    en lo mismo: en «ausente en el informe anterior» los dos ven un diente que falta. Lo demás que
+    lee el modelo entra declarado como inferido y con una confianza que lo manda a revisión. Lo que
+    solo leen las reglas no entra: «sin caries» contiene «caries». Lo decide una persona.
 
-    Lo tercero que devuelve es para esa persona: cada valor con la frase de la que sale.
+    Lo tercero que devuelve es para esa persona: cada valor inferido con la frase de la que sale.
     """
     version = lector_local.version(model)
     hallazgos, rechazos = lector_local.lee(text, model)
     if lector_local.otra_numeracion(text):
-        return [], [Discard(r.que, r.motivo) for r in rechazos], []
+        return [], [Discard(*r) for r in rechazos], []
 
     ph, descartes = extract_ph_by_rules(text)
-    tabla = extract_hallazgos_by_rules(text)
-    de_reglas = {(pieza, h) for pieza, campos in tabla.items() for h in campos["hallazgos"]}
+    tabla = lee_tabla(text)
+    de_reglas = {(pieza, h) for pieza, campos in tabla.piezas.items() for h in campos["hallazgos"]}
     orden = list(Hallazgo).index
 
     def ficha(leidos: set[tuple[str, Hallazgo]]) -> dict[str, dict[str, Any]]:
         return {pieza: {"hallazgos": sorted((h for p, h in leidos if p == pieza), key=orden)}
                 for pieza in {p for p, _ in leidos}}
 
-    transcrito = ficha(de_reglas & set(hallazgos))
-    for pieza, campos in tabla.items():
+    transcrito = ficha(tabla.sueltos & set(hallazgos))
+    for pieza, campos in tabla.piezas.items():
         for campo in _CAMPOS_ENTEROS:
             if campos[campo] is not None:
                 transcrito.setdefault(pieza, {})[campo] = campos[campo]
     for pieza, valor in ph.items():
         transcrito.setdefault(pieza, {})["ph"] = valor
 
-    solo_modelo = sorted(set(hallazgos) - de_reglas)
-    solo_reglas = [Discard(f"{pieza}: {h.value}", "lo leen las reglas y el modelo no")
-                   for pieza, h in sorted(de_reglas - set(hallazgos))]
+    solo_modelo = sorted(set(hallazgos) - tabla.sueltos)
     inferido = ficha(set(solo_modelo))
     return [
         Leido(transcrito, dict.fromkeys(transcrito, _RULES_CONFIDENCE),
@@ -700,15 +775,11 @@ def lee_en_local(text: str, *, model: str) -> tuple[list[Leido], list[Discard], 
         Leido(inferido, dict.fromkeys(inferido, _LOCAL_CONFIDENCE), Derivation.INFERRED,
               f"local:{version}"),
     ], [
-        *descartes,
-        # Sin la frase: puede llevar el nombre del paciente y esto se guarda con el caso.
-        *(Discard(r.que, r.motivo) for r in rechazos),
-        *solo_reglas,
-    ], [
-        *(f"{pieza}: {h.value} — «{hallazgos[pieza, h]}»" for pieza, h in solo_modelo),
-        *(f"{r.que} → {r.motivo} — «{r.cita}»" for r in rechazos),
-        *(f"{r.line} → {r.reason}" for r in solo_reglas),
-    ]
+        *descartes, *tabla.discards,
+        *(Discard(*r) for r in rechazos),
+        *(Discard(f"{pieza}: {h.value}", "lo leen las reglas y el modelo no")
+          for pieza, h in sorted(de_reglas - set(hallazgos))),
+    ], [f"{pieza}: {h.value} — «{hallazgos[pieza, h]}»" for pieza, h in solo_modelo]
 
 
 # --------------------------------------------------------------------------- #
@@ -784,9 +855,13 @@ class ReportAgent(BaseIngestionAgent):
         if self.backend == "llm":
             con_confianza, clinicos, discards, confianza = extract_by_llm(text, model=self.model)
             ph = {code: valor for code, (valor, _) in con_confianza.items()}
+        elif lector_local.dice_otra_numeracion(text):
+            return [], [Discard("todas las piezas", "el informe dice que numera a la americana, "
+                                "que no es FDI: no se ha leído")], []
         else:
             ph, discards = extract_ph_by_rules(text)
-            clinicos = extract_hallazgos_by_rules(text)
+            clinicos, _, mas = lee_tabla(text)
+            discards += mas
             confianza = dict.fromkeys(set(ph) | set(clinicos), _RULES_CONFIDENCE)
         piezas = {code: {"ph": ph.get(code), **clinicos.get(code, {})} for code in confianza}
         return [Leido(piezas, confianza, *self._derivation())], discards, []
@@ -845,8 +920,8 @@ class ReportAgent(BaseIngestionAgent):
         # No compiten con el pH —son otro campo del mismo `ClinicalAttributes`— y un
         # informe puede traer los dos, uno o ninguno. Lo que cambia con el backend es
         # **quién los lee**. Antes salían siempre del regex, también con `backend="llm"`:
-        # el modelo quedaba enchufado al campo tabulado (el pH, que el patrón ya cubre al
-        # 98%) y ausente del que viene en prosa, que es donde el regex baja al 61%.
+        # el modelo quedaba enchufado al campo tabulado (el pH, que el patrón ya cubre) y
+        # ausente del que viene en prosa, que es donde el regex baja al 61%.
         # Medido en `scripts/eval_informes.py` sobre `report_corpus.py`.
         lecturas, discards, para_revisar = self._lee(text)
 
@@ -947,7 +1022,7 @@ class ReportAgent(BaseIngestionAgent):
             regional=observations,
             medidas=medidas,
             detail=" ".join(motivos) if motivos else None,
-            para_revisar=para_revisar,
+            para_revisar=[*para_revisar, *(d.con_frase() for d in discards)],
         )
         if leido_por_ocr and outcome.provenance is not None:
             model = outcome.provenance.model

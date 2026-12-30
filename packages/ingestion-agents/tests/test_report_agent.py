@@ -21,12 +21,24 @@ from ingestion_agents.report_agent import (
     _limite,
     extract_ph_by_rules,
     extract_text,
+    lee_tabla,
     report_date,
     valida_propuestas,
 )
 
 
 # --- extracción por reglas ------------------------------------------------- #
+def _lee(frase: str) -> dict[str, dict[str, object]]:
+    """Los números que las reglas dan por transcritos de una frase, por pieza."""
+    fuera: dict[str, dict[str, object]] = {
+        c: {"ph": v} for c, v in extract_ph_by_rules(frase).findings.items()}
+    for pieza, campos in lee_tabla(frase).piezas.items():
+        numeros = {k: v for k, v in campos.items() if k != "hallazgos" and v is not None}
+        if numeros:
+            fuera.setdefault(pieza, {}).update(numeros)
+    return fuera
+
+
 def test_formato_tabulado() -> None:
     assert extract_ph_by_rules("Diente 16: pH 5.4").findings == {"16": 5.4}
 
@@ -80,6 +92,96 @@ def test_codigo_fdi_inexistente_se_descarta() -> None:
     assert extract_ph_by_rules("Diente 19: pH 6.0").findings == {}
 
 
+# --- un número suelto se transcribe; dentro de una frase, lo decide una persona ------------- #
+@pytest.mark.parametrize("frase", [
+    "Diente 16 con caries oclusal. La pieza 26 presenta tres raíces y cuatro conductos.",
+    "Diente 26 con lesión periapical en dos raíces.",
+    "Diente 36 endodonciado, con dos conductos obturados y uno sin tratar.",
+    "Diente 46 con posiblemente tres raíces.",
+    "Diente 46 Diente, 3 raíces, no se aprecia bien.",
+    "Diente 46 con posible cuarto conducto; se ven 3 conductos, quizá 4 conductos.",
+    "Diente 14 no tiene dos raíces.",
+    "Diente 14 con dos raíces. Corrección: tiene una sola raíz.",
+    "Diente 47 pendiente de localizar tres conductos en la próxima cita.",
+    "Diente 46 ausente, quedan dos raíces retenidas.",
+    "Diente 46 con 3 o 4 conductos.",
+    "Diente 46 con 12 conductos.",
+    "Diente 36 endodonciado en 2021 conductos bien obturados.",
+    "Diente 46 sano.\n\nResumen: 3 conductos.",
+    "En la pieza 16 no se midió; se considera normal un pH de 7.",
+    "En la pieza 16 no se midió, pH de 7.",
+    "Caries en el 26 y mancha en el 16, este con un pH de 5,4.",
+    "Paciente de 45 años con un pH de 6,8 en saliva.",
+    "Revisión del 12/11/24: pH de 6,8 en la 36.",
+    "En la 16 ya no hay un pH de 5,2 como en la visita anterior.",
+    "En la 16 podría haber un pH cercano a 5, sin confirmar.",
+    "Pieza 16: pH de 5 a 6.",
+    "Pieza 16: pH 5-6.",
+    "Pieza 16: pH 5 – 6.",
+    "Pieza 16 por debajo de un pH de 5,5.",
+    "Tooth #14: pH 6.1",
+])
+def test_un_numero_dentro_de_una_frase_no_se_transcribe_y_lo_ve_alguien(
+    frase: str, tmp_path: Path
+) -> None:
+    """Escrito igual que un dato, dice otra cosa: otra pieza, una duda, un plan, un cálculo."""
+    assert _lee(frase) == {}
+    ruta = tmp_path / "informe.txt"
+    ruta.write_text(frase, encoding="utf-8")
+    salida = ReportAgent().ingest(ruta)
+    assert salida.ok and salida.provenance.confidence < 0.7
+    assert any(frase.split()[0] in x for x in salida.para_revisar), "con su frase delante"
+
+
+@pytest.mark.parametrize(("frase", "numeros"), [
+    ("Diente 16 Diente, 3 raíces, 4 canales, Signos de caries (Dentina).",
+     {"16": {"n_raices": 3, "n_conductos": 4}}),
+    ("Diente 16 Diente, con tres raíces y cuatro conductos, sin hallazgos.",
+     {"16": {"n_raices": 3, "n_conductos": 4}}),
+    ("Diente 16 Diente. 3 raíces. 4 conductos.", {"16": {"n_raices": 3, "n_conductos": 4}}),
+    ("Diente 16 Diente, 2 raíces, contacto con el 17.", {"16": {"n_raices": 2}}),
+    ("Diente 16: sin caries, pH 6,8.", {"16": {"ph": 6.8}}),
+    ("El diente 16 muestra un pH de 5,2, compatible con desmineralización.", {"16": {"ph": 5.2}}),
+    ("Bolsa de 14 mm y pH de 5,1 en la pieza 36.", {"36": {"ph": 5.1}}),
+    ("pH 5.8 en el diente 3.6.", {"36": {"ph": 5.8}}),
+])
+def test_un_numero_dado_como_un_dato_se_transcribe(
+    frase: str, numeros: dict[str, dict[str, object]]
+) -> None:
+    assert _lee(frase) == numeros
+
+
+def test_un_informe_que_dice_numerar_a_la_americana_no_se_lee(tmp_path: Path) -> None:
+    """Allí la 14 es la 26 de FDI, y la 14 de FDI también existe: el error no se vería."""
+    ruta = tmp_path / "informe.txt"
+    ruta.write_text("Numeración universal.\nDiente 14 Diente, 2 raíces, caries.\nDiente 14: pH 6.1",
+                    encoding="utf-8")
+    salida = ReportAgent().ingest(ruta)
+    assert salida.regional == [] and salida.provenance.confidence < 0.7
+    assert "americana" in salida.detail
+
+
+def test_un_numero_imposible_cuesta_ese_numero_y_no_el_informe(tmp_path: Path) -> None:
+    ruta = tmp_path / "informe.txt"
+    ruta.write_text("Diente 46 Diente, 2 raíces, 12 conductos.", encoding="utf-8")
+    salida = ReportAgent().ingest(ruta)
+    assert salida.regional[0].attributes.n_raices == 2
+    assert "46: 12 conductos → fuera del rango del contrato (1–8)" in salida.detail
+
+
+@pytest.mark.parametrize("texto", [
+    "Ana Ejemplo Prueba, saliva con un pH de 6,8.",
+    "Ana Ejemplo Prueba: pieza 16 con pH 74.",
+    "Ana Ejemplo Prueba. Diente 16 con dos conductos obturados.",
+])
+def test_la_frase_de_un_descarte_se_ensena_y_no_se_guarda(texto: str, tmp_path: Path) -> None:
+    """La línea entera acababa en el `TwinSnapshot`, y en un informe puede llevar el nombre."""
+    ruta = tmp_path / "informe.txt"
+    ruta.write_text(texto, encoding="utf-8")
+    salida = ReportAgent().ingest(ruta)
+    assert salida.para_revisar and "Ana" not in salida.model_dump_json() + repr(salida)
+
+
 def test_los_digitos_del_ph_no_se_leen_como_diente() -> None:
     """`pH 5.4` no debe interpretarse como el diente 54."""
     assert extract_ph_by_rules("pH 5.4").findings == {}
@@ -92,7 +194,7 @@ def test_un_ph_fuera_de_rango_se_registra_como_descarte() -> None:
     discards = extract_ph_by_rules("Diente 47: pH 74").discards
     assert len(discards) == 1
     assert "fuera del rango plausible" in discards[0].reason
-    assert "Diente 47" in discards[0].line
+    assert discards[0].que == "47: pH 74" and "Diente 47" in discards[0].line
 
 
 def test_un_fdi_inexistente_se_registra_como_descarte() -> None:
@@ -269,8 +371,8 @@ def test_un_descarte_parcial_baja_la_confianza_y_lo_declara(tmp_path: Path) -> N
     # Por debajo del umbral del gate humano del orquestador (0.7).
     assert outcome.provenance.confidence == 0.6
     assert "2 hallazgos descartados" in (outcome.detail or "")
-    assert "Diente 19" in (outcome.detail or "")
-    assert "Diente 47" in (outcome.detail or "")
+    assert "pH 6 → código FDI inexistente (19)" in (outcome.detail or "")
+    assert "47: pH 74 → fuera del rango" in (outcome.detail or "")
 
 
 def test_un_informe_limpio_conserva_la_confianza_alta(tmp_path: Path) -> None:

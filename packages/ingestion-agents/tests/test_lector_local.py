@@ -3,8 +3,13 @@
 from __future__ import annotations
 
 import json
+from http.client import IncompleteRead, RemoteDisconnected
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from io import BytesIO
 from pathlib import Path
+from threading import Thread
 from typing import Any
+from urllib.error import HTTPError, URLError
 
 import pytest
 from core_schemas import Derivation, Hallazgo, ModalityStatus
@@ -122,6 +127,15 @@ def test_una_sospecha_que_el_informe_confirma_despues_no_se_repite() -> None:
     assert set(hallazgos) == {("37", Hallazgo.CARIES)} and rechazos == []
 
 
+@pytest.mark.parametrize("respuesta", [
+    ["nada", "caries"], ["posible caries", "caries"], ["caries", "posible caries"],
+])
+def test_una_casilla_que_se_contradice_no_afirma_nada(respuesta: list[str]) -> None:
+    hallazgos, (rechazo,) = _lee("Diente 16 con posible caries distal.", respuesta)
+    assert hallazgos == {}
+    assert rechazo[:2] == ("16: caries", "el modelo se contradice")
+
+
 def test_una_pieza_que_falta_no_tiene_nada_mas() -> None:
     hallazgos, (rechazo,) = _lee("El 74 se perdió por caries.", ["falta", "caries"])
     assert set(hallazgos) == {("74", Hallazgo.AUSENTE)}
@@ -148,6 +162,7 @@ def test_la_numeracion_americana_no_se_lee(monkeypatch: pytest.MonkeyPatch) -> N
     hallazgos, (rechazo,) = lee("Caries on #14 and #3.", "m")
     assert hallazgos == {} and "a la americana" in rechazo.motivo
     assert not lector_local.otra_numeracion("Caries en #14 y #36.")
+    assert lector_local.otra_numeracion("Numeración universal. Diente 14 con caries.")
 
 
 def test_una_pieza_que_no_existe_se_avisa() -> None:
@@ -175,6 +190,7 @@ def test_un_informe_no_sale_de_la_maquina(url: str, monkeypatch: pytest.MonkeyPa
 @pytest.mark.parametrize(("valor", "url"), [
     ("", lector_local.SERVIDOR),
     ("localhost:9999", "http://localhost:9999"),
+    ("127.0.0.1", "http://127.0.0.1:11434"),
     ("http://127.0.0.1:1/", "http://127.0.0.1:1"),
 ])
 def test_el_servidor_de_esta_maquina_vale(
@@ -201,10 +217,106 @@ def test_el_modelo_se_nombra_con_la_huella_de_sus_pesos(monkeypatch: pytest.Monk
     monkeypatch.delenv("OLLAMA_HOST", raising=False)
     modelos = {"models": [{"name": "m:9b", "digest": "abcdef0123456789"}]}
     monkeypatch.setattr(
-        lector_local.urllib.request, "urlopen", lambda *a, **k: _Respuesta(modelos))
+        lector_local, "_abre", lambda *a, **k: _Respuesta(modelos))
     assert lector_local.version("m:9b") == "m:9b@abcdef012345"
     with pytest.raises(RuntimeError, match="ollama pull otro"):
         lector_local.version("otro")
+
+
+@pytest.mark.parametrize(("nombre", "mas"), [
+    ("gpt-oss:120b-cloud", {}), ("kimi:cloud", {}),
+    ("cualquiera:9b", {"remote_host": "https://ollama.com:443", "remote_model": "x"}),
+])
+def test_un_modelo_en_la_nube_no_lee_informes(
+    nombre: str, mas: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Sale en la lista del servidor local como los demás, y Ollama le reenvía cada pregunta."""
+    monkeypatch.delenv("OLLAMA_HOST", raising=False)
+    modelos = {"models": [{"name": nombre, "digest": "abcdef0123456789", **mas}]}
+    monkeypatch.setattr(lector_local, "_abre", lambda *a, **k: _Respuesta(modelos))
+    with pytest.raises(RuntimeError, match="no corre en esta máquina"):
+        lector_local.version(nombre)
+
+
+def test_el_informe_no_pasa_por_un_proxy(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Con `HTTP_PROXY` en el entorno, `urllib` le manda al proxy hasta lo que va a 127.0.0.1."""
+    visto = []
+
+    class Proxy(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            visto.append(self.path)
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"models": [{"name": "m", "digest": "0123456789ab"}]}')
+
+        def log_message(self, *_: object) -> None: ...
+
+    with HTTPServer(("127.0.0.1", 0), Proxy) as proxy:
+        Thread(target=proxy.serve_forever, daemon=True).start()
+        for variable in ("http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY"):
+            monkeypatch.setenv(variable, f"http://127.0.0.1:{proxy.server_port}")
+        for variable in ("no_proxy", "NO_PROXY"):
+            monkeypatch.delenv(variable, raising=False)
+        monkeypatch.setenv("OLLAMA_HOST", "127.0.0.1:1")
+        with pytest.raises(RuntimeError, match="No hay un servidor"):
+            lector_local.version("m")
+        proxy.shutdown()
+    assert visto == []
+
+
+@pytest.mark.parametrize(("fallo", "dice"), [
+    (ConnectionRefusedError(), "No hay un servidor"),
+    (URLError(ConnectionRefusedError()), "No hay un servidor"),
+    (TimeoutError(), "no ha contestado en"),
+    (URLError(TimeoutError()), "no ha contestado en"),
+    (RemoteDisconnected(), "Se ha cortado la conexión"),
+    (IncompleteRead(b""), "Se ha cortado la conexión"),
+])
+def test_cada_fallo_del_servidor_dice_lo_que_ha_pasado(
+    fallo: Exception, dice: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Con la tarjeta ocupada tardaba, y se decía que no había servidor."""
+    monkeypatch.delenv("OLLAMA_HOST", raising=False)
+
+    def falla(*_: object, **__: object) -> None:
+        raise fallo
+
+    monkeypatch.setattr(lector_local, "_abre", falla)
+    with pytest.raises(RuntimeError, match=dice):
+        lector_local.version("m")
+
+
+def test_una_frase_que_no_cabe_no_se_lee_recortada(monkeypatch: pytest.MonkeyPatch) -> None:
+    """El servidor recorta sin avisar, y lo que falta parecería que el informe no lo dice."""
+    monkeypatch.setattr(lector_local, "_pide", lambda *_: pytest.fail("no se pregunta"))
+    with pytest.raises(RuntimeError, match="demasiado larga"):
+        lee("Caries en el 16 " + "y más cosas del caso sin ningún punto " * 200, "m")
+
+
+def test_un_error_del_servidor_no_repite_el_informe(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("OLLAMA_HOST", raising=False)
+
+    def falla(codigo: int) -> Any:
+        def abre(*_: object, **__: object) -> None:
+            raise HTTPError("", codigo, "", None, BytesIO(b"A Ana Ejemplo le falta el 26"))
+        return abre
+
+    monkeypatch.setattr(lector_local, "_abre", falla(400))
+    with pytest.raises(RuntimeError, match=r"error 400\.$"):
+        lee("Falta el 26.", "m")
+    monkeypatch.setattr(lector_local, "_abre", falla(500))
+    with pytest.raises(RuntimeError, match="error 500. A Ana"):
+        lee("Falta el 26.", "m")
+
+
+@pytest.mark.parametrize("contenido", ["", "Claro, aquí tienes", '["caries"]', "null"])
+def test_una_respuesta_que_no_es_una_ficha_es_un_error(
+    contenido: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        lector_local, "_pide", lambda *_: {"message": {"content": contenido}})
+    with pytest.raises(RuntimeError, match="ficha"):
+        lee("Falta el 26.", "m")
 
 
 def test_una_lectura_a_medias_es_un_error(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -212,7 +324,7 @@ def test_una_lectura_a_medias_es_un_error(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.delenv("OLLAMA_HOST", raising=False)
     cortada = {"done_reason": "length", "message": {"content": "{}"}}
     monkeypatch.setattr(
-        lector_local.urllib.request, "urlopen", lambda *a, **k: _Respuesta(cortada))
+        lector_local, "_abre", lambda *a, **k: _Respuesta(cortada))
     with pytest.raises(RuntimeError, match="no terminó"):
         lee("Caries en el 16.", "modelo")
 
@@ -238,6 +350,22 @@ def test_lo_que_leen_los_dos_sigue_siendo_una_transcripcion(
     assert obs.attributes.hallazgos == [Hallazgo.CARIES]
     assert obs.provenance.derivation is Derivation.DETERMINISTIC
     assert salida.provenance.confidence == 0.9
+
+
+@pytest.mark.parametrize(("texto", "respuestas"), [
+    ("Diente 14 ausente en el informe anterior. La que falta es la 1.5; la 1.4 está sana.",
+     {"_14": ["falta"]}),
+    ("Diente 35 con caries distal. Perdón, corrijo: la caries está en el 36, el 35 está sano.",
+     {"_35": ["caries"]}),
+    ("Diente 45 sin caries ni restauración.", {"_45": ["caries"]}),
+])
+def test_que_coincidan_dentro_de_una_frase_no_confirma_nada(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, texto: str, respuestas: dict[str, list[str]]
+) -> None:
+    """Las reglas no ven negaciones ni correcciones: si el modelo falla ahí, le daban la razón."""
+    salida = _ingiere(tmp_path, monkeypatch, texto, **respuestas)
+    assert {o.provenance.derivation for o in salida.regional} == {Derivation.INFERRED}
+    assert salida.provenance.confidence < 0.7 and salida.para_revisar
 
 
 def test_los_numeros_los_leen_las_reglas(

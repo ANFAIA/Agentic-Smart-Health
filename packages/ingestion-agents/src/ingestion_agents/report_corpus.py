@@ -219,12 +219,6 @@ CASES: tuple[ReportCase, ...] = (
             "  - Diente 2.4 pH= 6.4\n"
         ),
         ph={"16": 6.2, "36": 5.8, "24": 6.4},
-        rules_ph={"16": 6.2, "24": 6.4},
-        limite=(
-            "«3.6.» al final de la frase no se ve: el lookahead `(?![\\d.,])` de "
-            "`_TOOTH_TOKEN_RE` rechaza el punto de cierre. Con «1.6 presenta» sí encaja, "
-            "así que el mismo diente se lee o no según dónde caiga en la oración."
-        ),
     ),
     ReportCase(
         name="cbct-ia-por-pieza",
@@ -496,13 +490,6 @@ CASES: tuple[ReportCase, ...] = (
             "declare el sistema es adivinar: el prompt del extractor lo prohíbe."
         ),
         text=_informe("Tooth #3: pH 5.4\nTooth #14: pH 6.1\n"),
-        rules_ph={"14": 6.1},
-        limite=(
-            "El peor caso medido del corpus. `#14` en Universal es el 26 en FDI, pero «14» "
-            "**también** es un FDI válido, así que el valor entra en el twin colgado del "
-            "diente equivocado, con confianza 0,9 y sin descarte que lo delate: plausible, "
-            "silencioso e irreversible. `#3` se salva solo porque tiene un dígito."
-        ),
     ),
     ReportCase(
         name="sin-hallazgos-regionales",

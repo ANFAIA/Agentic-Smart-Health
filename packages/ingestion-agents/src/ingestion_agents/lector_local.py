@@ -25,6 +25,7 @@ Nada de esto protege de que el modelo entienda mal una frase. Eso lo mide
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import re
@@ -78,7 +79,7 @@ _CODIGO = re.compile(
 _FECHA_O_PH = re.compile(
     r"\b(?:19|20)\d\d[-/.]\d{1,2}[-/.]\d{1,2}\b|\b\d{1,2}[-/.]\d{1,2}[-/.](?:19|20)\d\d\b"
     r"|\bph\b(?:\s|[:=]|\b(?:de|di|cercano|a)\b)*\d{1,2}(?:[.,]\d+)?", re.IGNORECASE)
-_NO_EXISTE = re.compile(
+NO_EXISTE = re.compile(
     r"\b(?:diente|pieza|elemento|dente|tooth|e\.d\.)\s+(?!(?:[1-4][1-8]|[5-8][1-5])\b)"
     r"(\d{1,2})\b(?![.,]\d)", re.IGNORECASE)
 
@@ -124,7 +125,7 @@ def trozos(texto: str) -> list[str]:
     for linea in lineas(texto):
         for frase in filter(None, map(str.strip, _FIN.split(linea))):
             if seguido and (fuera[-1].endswith(":") or (
-                    not _codigos(frase) and _codigos(fuera[-1])
+                    not codigos_de(frase) and codigos_de(fuera[-1])
                     and len(fuera[-1]) + len(frase) < LETRAS_POR_TROZO)):
                 fuera[-1] += f" {frase}"
             else:
@@ -143,7 +144,7 @@ def _tramo(a: str, b: str) -> tuple[str, ...]:
     return ()
 
 
-def _codigos(trozo: str) -> list[tuple[int, int, str]]:
+def codigos_de(trozo: str) -> list[tuple[int, int, str]]:
     """Dónde está cada código FDI. Las fechas y los pH se apartan antes."""
     t = _FECHA_O_PH.sub(lambda m: " " * len(m[0]), trozo)
     t = re.sub(r"(?<!\d)([1-8][1-8])[.,/](?=[1-8][1-8](?!\d))", r"\1 ", t)
@@ -154,7 +155,7 @@ def _codigos(trozo: str) -> list[tuple[int, int, str]]:
 
 def casillas(numero: int, trozo: str) -> list[Casilla]:
     """Las casillas de un trozo. Una lista («16-15-24») o un tramo («33 al 43») son una sola."""
-    codigos = _codigos(trozo)
+    codigos = codigos_de(trozo)
     entre = [trozo[a[1]:b[0]] for a, b in zip(codigos, codigos[1:], strict=False)]
     es_tramo = [bool(_TRAMO.fullmatch(e) and _tramo(codigos[i][2], codigos[i + 1][2]))
                 for i, e in enumerate(entre)]
@@ -182,13 +183,20 @@ def casillas(numero: int, trozo: str) -> list[Casilla]:
     return list(fuera.values())
 
 
+def dice_otra_numeracion(texto: str) -> bool:
+    """Si el informe dice con palabras que numera a la americana."""
+    return bool(re.search(
+        r"\b(?:numeraci[óo]n|notaci[óo]n|sistema|numerazione)\s+(?:universal|american)"
+        r"|\buniversal\s+(?:numbering|notation|system)", texto, re.IGNORECASE))
+
+
 def otra_numeracion(texto: str) -> bool:
     """Si el informe numera a la americana: «#14» allí es la 26 de FDI, y la 14 también existe.
 
     Esa numeración acaba en el 32. Con un «#36» se sabe que es FDI.
     """
     numeros = [int(n) for n in re.findall(r"#\s?(\d{1,2})\b", texto)]
-    return bool(numeros) and max(numeros) <= 32
+    return dice_otra_numeracion(texto) or bool(numeros) and max(numeros) <= 32
 
 
 # --------------------------------------------------------------------------- #
@@ -334,7 +342,7 @@ def valida(leido: list[tuple[Bloque, Mapping[str, Any]]]) -> Lectura:
 
     for bloque, respuestas in leido:
         for casilla in bloque.casillas:
-            respuesta = respuestas.get(casilla.clave)
+            respuesta = respuestas.get(casilla.clave) if isinstance(respuestas, Mapping) else None
             if not (isinstance(respuesta, list) and respuesta
                     and set(map(str, respuesta)) <= {*RESPUESTAS}):
                 raise RuntimeError("El modelo no ha rellenado la ficha: ¿es una versión de Ollama "
@@ -342,13 +350,19 @@ def valida(leido: list[tuple[Bloque, Mapping[str, Any]]]) -> Lectura:
             for palabra in respuesta:
                 if palabra == NADA:
                     continue
-                h = PALABRAS[palabra.removeprefix(POSIBLE)]
+                cosa = palabra.removeprefix(POSIBLE)
+                h = PALABRAS[cosa]
+                # «Nada» y «caries» a la vez, o «caries» y «posible caries»: no ha entendido la
+                # frase, y quedarse con lo que afirma sería elegir por ella.
+                se_contradice = NADA in respuesta or {cosa, POSIBLE + cosa} <= {*respuesta}
+                afirma = palabra == cosa and not se_contradice
                 for pieza in casilla.piezas:
-                    if palabra.startswith(POSIBLE):
-                        rechaza(pieza, h, "el informe no lo afirma", casilla.trozo)
-                    else:
+                    if afirma:
                         hallazgos.setdefault((pieza, h), casilla.trozo)
-                if not palabra.startswith(POSIBLE):
+                    else:
+                        rechaza(pieza, h, "el modelo se contradice" if se_contradice
+                                else "el informe no lo afirma", casilla.trozo)
+                if afirma:
                     for pieza in casilla.quiza:
                         rechaza(pieza, h, f"«{casilla.piezas[0]}-{casilla.piezas[-1]}» puede ser "
                                 "un tramo o dos piezas", casilla.trozo)
@@ -369,8 +383,10 @@ def valida(leido: list[tuple[Bloque, Mapping[str, Any]]]) -> Lectura:
 def servidor() -> str:
     """La dirección del servidor de modelos. Falla si no es de esta máquina."""
     url = os.environ.get("OLLAMA_HOST") or SERVIDOR
-    if "://" not in url:
+    if "://" not in url:  # como la lee Ollama: sin puerto, el suyo
         url = f"http://{url}"
+        if urlsplit(url).port is None:
+            url = f"{url.rstrip('/')}:11434"
     if urlsplit(url).hostname not in ("127.0.0.1", "localhost", "::1"):
         raise RuntimeError(
             "`OLLAMA_HOST` apunta fuera de esta máquina, y un informe clínico no sale de ella."
@@ -378,26 +394,42 @@ def servidor() -> str:
     return url.rstrip("/")
 
 
+_abre = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
+"""Sin proxy: con `HTTP_PROXY` en el entorno, el informe pasaría por la máquina del proxy."""
+
+
 def _pide(ruta: str, cuerpo: Mapping[str, Any] | None = None, espera_s: float = 600.0) -> Any:
     datos = None if cuerpo is None else json.dumps(cuerpo).encode()
     peticion = urllib.request.Request(  # noqa: S310 - `servidor` solo admite esta máquina
         f"{servidor()}{ruta}", datos, {"Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(peticion, timeout=espera_s) as r:  # noqa: S310
+        with _abre(peticion, timeout=espera_s) as r:
             return json.load(r)
     except urllib.error.HTTPError as exc:
-        raise RuntimeError(f"Ollama responde con un error: {exc.read().decode()[:200]}") from exc
-    except OSError as exc:
-        raise RuntimeError(f"No hay un servidor de modelos en {servidor()}. Se arranca con "
-                           "`ollama serve`.") from exc
+        # Lo que cuenta un error de la petición puede repetir la petición, que lleva el informe.
+        detalle = exc.read().decode(errors="replace")[:200] if exc.code >= 500 else ""
+        raise RuntimeError(f"Ollama responde con un error {exc.code}. {detalle}".strip()) from exc
+    except (OSError, http.client.HTTPException, ValueError) as exc:
+        causa = getattr(exc, "reason", exc)
+        if isinstance(causa, ConnectionRefusedError):
+            que = f"No hay un servidor de modelos en {servidor()}. Se arranca con `ollama serve`."
+        elif isinstance(causa, TimeoutError):
+            que = f"El servidor de modelos no ha contestado en {espera_s:g} s."
+        else:
+            que = f"Se ha cortado la conexión con el servidor de modelos ({type(causa).__name__})."
+        raise RuntimeError(que) from exc
 
 
 def version(modelo: str) -> str:
     """El nombre del modelo con la huella de lo descargado: la etiqueta puede cambiar de pesos."""
-    huellas = {m["name"]: m["digest"][:12] for m in _pide("/api/tags")["models"]}
-    if modelo not in huellas:
+    modelos = {m["name"]: m for m in _pide("/api/tags")["models"]}
+    if modelo not in modelos:
         raise RuntimeError(f"Falta el modelo {modelo}: se descarga con `ollama pull {modelo}`.")
-    return f"{modelo}@{huellas[modelo]}"
+    if modelos[modelo].get("remote_host") or modelo.endswith(("-cloud", ":cloud")):
+        # Está en la lista como los demás, pero Ollama le reenvía cada pregunta a su nube.
+        raise RuntimeError(f"{modelo} no corre en esta máquina, y un informe clínico no sale de "
+                           "ella.")
+    return f"{modelo}@{modelos[modelo]['digest'][:12]}"
 
 
 def pregunta(bloque: Bloque, modelo: str) -> dict[str, Any]:
@@ -406,6 +438,9 @@ def pregunta(bloque: Bloque, modelo: str) -> dict[str, Any]:
     Con `temperature=0` y semilla fija casi siempre se repite, pero no siempre: el servidor
     aprovecha lo calculado en la pregunta anterior, y eso cambia los últimos decimales.
     """
+    if sum(map(len, bloque.trozos)) > LETRAS_POR_VEZ:
+        # Un texto sin puntos. El servidor recorta sin decirlo lo que no le cabe.
+        raise RuntimeError("El informe trae una frase demasiado larga para leerla entera.")
     respuesta = _pide("/api/chat", {
         "model": modelo,
         "messages": _mensajes(bloque),
@@ -416,7 +451,10 @@ def pregunta(bloque: Bloque, modelo: str) -> dict[str, Any]:
     })
     if respuesta.get("done_reason") == "length":
         raise RuntimeError("El modelo no terminó la lectura: el informe no cabe en el contexto.")
-    return json.loads(respuesta["message"]["content"])
+    try:
+        return json.loads(respuesta["message"]["content"])
+    except ValueError as exc:
+        raise RuntimeError("El modelo no ha contestado con una ficha.") from exc
 
 
 def lee(texto: str, modelo: str) -> Lectura:
@@ -428,4 +466,4 @@ def lee(texto: str, modelo: str) -> Lectura:
         [(b, pregunta(b, modelo)) for b in bloques(texto) if b.casillas])
     return Lectura(hallazgos, rechazos + [
         Rechazo(f"pieza {m[1]}", "no existe en la numeración FDI", f)
-        for f in trozos(texto) for m in _NO_EXISTE.finditer(f)])
+        for f in trozos(texto) for m in NO_EXISTE.finditer(f)])
