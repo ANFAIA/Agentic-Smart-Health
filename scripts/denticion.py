@@ -10,8 +10,12 @@ Con ella numera `segmentar_fdi.py --denticion` un escaneo en el que faltan dient
 
 **De un informe se saca lo que dice y nada más.** Una pieza que da por ausente, ausente. Una de la
 que cuenta raíces, conductos, pH o hallazgos, presente. Donde dos informes se contradicen no se
-elige: la pieza se queda sin examinar y se avisa. Los informes en tabla los leen unas reglas; los
-escritos en prosa, con `--informes-en-prosa`, un modelo de lenguaje de esta máquina.
+elige: la pieza se queda sin examinar y se avisa.
+
+**Lo que lee un modelo no entra: se propone.** Un informe en prosa lo puede leer un modelo de
+lenguaje de esta máquina (`--informes-en-prosa`), y uno escaneado, un OCR. Los dos se equivocan, y
+con esta lista se numera el escaneo. El script enseña lo que han leído, con su frase, y quien lo da
+por bueno lo dice con `--ausentes` y `--presentes`.
 
 ⚠️ **Para recolocar los números hay que saber qué pasa con todas las piezas de la 1 a la 7 de cada
 lado.** Muchos informes solo nombran las que faltan, y que las demás estén lo tiene que decir una
@@ -36,8 +40,14 @@ for _src in sorted(RAIZ.glob("packages/*/src")):
     sys.path.insert(0, str(_src))
 
 from analysis_agents.denticion import codigos_de_arcada, de_leche_en  # noqa: E402
-from core_schemas import Denticion, EstadoPieza, Hallazgo, RegionalObservation  # noqa: E402
-from ingestion_agents.lector_local import MODELO  # noqa: E402
+from core_schemas import (  # noqa: E402
+    Denticion,
+    Derivation,
+    EstadoPieza,
+    Hallazgo,
+    RegionalObservation,
+)
+from ingestion_agents.lector_local import MODELO, version  # noqa: E402
 from ingestion_agents.ontology import is_valid_fdi  # noqa: E402
 from ingestion_agents.report_agent import ReportAgent  # noqa: E402
 
@@ -55,6 +65,14 @@ def de_observaciones(
                                else EstadoPieza.PRESENTE)
     return ({c: next(iter(e)) for c, e in dicho.items() if len(e) == 1},
             sorted(c for c, e in dicho.items() if len(e) > 1))
+
+
+def propuesta(leido: dict[str, EstadoPieza]) -> str:
+    """Lo que ha leído un modelo, y la orden que lo apunta si una persona lo da por bueno."""
+    por_estado = [(e, sorted(c for c, x in leido.items() if x is e))
+                  for e in (EstadoPieza.AUSENTE, EstadoPieza.PRESENTE)]
+    return "⚠ esto lo ha leído un modelo y no se apunta. Si es verdad, vuelve a lanzarlo con " + (
+        " ".join(f"--{e.value}s {' '.join(c)}" for e, c in por_estado if c))
 
 
 def por_saber(lista: Denticion, arcada: str) -> list[int]:
@@ -88,9 +106,11 @@ def main() -> int:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("informes", type=Path, nargs="*", help="Informes del caso: PDF, TXT o MD.")
     ap.add_argument("--salida", type=Path, required=True)
-    ap.add_argument("--informes-en-prosa", nargs="?", const=MODELO, metavar="MODELO",
+    ap.add_argument("--informes-en-prosa", action="store_true",
                     help="Leer los informes también con un modelo de lenguaje de esta máquina "
-                         f"(Ollama; por defecto `{MODELO}`).")
+                         "(Ollama). Lo que lee se propone, no se apunta.")
+    ap.add_argument("--modelo-informes", default=MODELO, metavar="MODELO",
+                    help="El modelo de `--informes-en-prosa`. Por defecto: %(default)s.")
     for estado in ("ausentes", "presentes", "implantes"):
         ap.add_argument(f"--{estado}", type=_fdi, nargs="+", default=[], metavar="FDI",
                         help="Lo dice una persona, y manda sobre los informes.")
@@ -104,23 +124,33 @@ def main() -> int:
     if args.salida.exists():
         ap.error(f"{args.salida} ya existe y puede llevar correcciones de una persona. "
                  "Elige otro nombre.")
+    if args.informes_en_prosa:
+        try:
+            version(args.modelo_informes)
+        except (RuntimeError, ValueError) as exc:
+            ap.error(str(exc))
 
     observaciones: list[RegionalObservation] = []
     for ruta in args.informes:
-        r = ReportAgent(backend="local" if args.informes_en_prosa else "rules",
-                        model=args.informes_en_prosa).ingest(ruta)
+        r = (ReportAgent(backend="local", model=args.modelo_informes) if args.informes_en_prosa
+             else ReportAgent()).ingest(ruta)
         observaciones += r.regional
         print(f"{ruta.name}: {len(r.regional)} piezas"
               + (f". ⚠ {r.ingestion.detail}" if r.ingestion.detail else ""))
         for texto in r.para_revisar:
             print(f"  ✎ {texto}")
-    piezas, contradichas = de_observaciones(observaciones)
+    piezas, contradichas = de_observaciones(
+        o for o in observaciones if o.provenance.derivation is not Derivation.INFERRED)
     if contradichas:
         print(f"⚠ los informes se contradicen en {', '.join(contradichas)}: sin examinar.")
+    leidas, _ = de_observaciones(
+        o for o in observaciones if o.provenance.derivation is Derivation.INFERRED)
     a_mano = {c: e for e, codigos in ((EstadoPieza.AUSENTE, args.ausentes),
                                       (EstadoPieza.PRESENTE, args.presentes),
                                       (EstadoPieza.IMPLANTE, args.implantes)) for c in codigos}
     piezas |= a_mano
+    if por_confirmar := {c: e for c, e in leidas.items() if c not in piezas}:
+        print(propuesta(por_confirmar))
     lista = Denticion(origen="persona" if a_mano or args.resto_presentes else "informe",
                       fuentes=sorted({o.provenance.source_file for o in observaciones}),
                       revisada=args.revisada, piezas=piezas)
@@ -128,7 +158,7 @@ def main() -> int:
              for c in por_saber(lista, a)}
     lista = lista.model_copy(update={"piezas": dict(sorted((resto | piezas).items()))})
     if not lista.piezas:
-        ap.error("ni los informes ni nadie dicen nada de ninguna pieza: no hay lista.")
+        ap.error("no hay nada confirmado de ninguna pieza: no se escribe ninguna lista.")
 
     print("\n" + dibuja(lista) + "\n")
     for arcada in ARCADAS:

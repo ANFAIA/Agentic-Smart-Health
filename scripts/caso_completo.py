@@ -45,8 +45,7 @@ from agent_orchestrator import (  # noqa: E402
 )
 from core_schemas import ContratoEtapa, revisa_conservacion  # noqa: E402
 from fusion_agents import arcada_del_nombre  # noqa: E402
-from ingestion_agents import ArtifactStore  # noqa: E402
-from ingestion_agents.lector_local import MODELO as MODELO_INFORMES  # noqa: E402
+from ingestion_agents import ArtifactStore, lector_local  # noqa: E402
 
 FOTOS = ("*.jpg", "*.jpeg", "*.png")
 
@@ -180,6 +179,7 @@ def registro_ejecucion(argv: list[str], semilla: int, paciente: str | None = Non
 
     from fusion_agents.geometric import GeometricFusionAgent
     from ingestion_agents.cbct_agent import CBCTAgent
+    from ingestion_agents.report_agent import ReportAgent
     from uos import UOSExportAgent
     from uos.manifiesto import UOS_VERSION
 
@@ -190,6 +190,7 @@ def registro_ejecucion(argv: list[str], semilla: int, paciente: str | None = Non
         "code": revision_de_codigo(),
         "environment": entorno_de_software(),
         "agents": {CBCTAgent.name: CBCTAgent.version,
+                   ReportAgent.name: ReportAgent.version,
                    GeometricFusionAgent.name: GeometricFusionAgent.version,
                    UOSExportAgent.name: UOSExportAgent.version},
         "uos_format": UOS_VERSION,
@@ -586,9 +587,13 @@ def main() -> int:
              "cada diente: el modelo del CBCT es binario y no puede darla.",
     )
     ap.add_argument(
-        "--informes-en-prosa", nargs="?", const=MODELO_INFORMES, default=None, metavar="MODELO",
-        help="Leer los informes también con un modelo de lenguaje de esta máquina (Ollama; por "
-             f"defecto `{MODELO_INFORMES}`). Lo que solo lee el modelo va a revisión.",
+        "--informes-en-prosa", action="store_true",
+        help="Leer los informes también con un modelo de lenguaje de esta máquina (Ollama). Lo "
+             "que el modelo entiende de una frase va a revisión.",
+    )
+    ap.add_argument(
+        "--modelo-informes", default=lector_local.MODELO, metavar="MODELO",
+        help="El modelo de `--informes-en-prosa`. Por defecto: %(default)s.",
     )
     ap.add_argument(
         "--lado-foto", action="append", default=[], metavar="FOTO=FDI",
@@ -645,6 +650,11 @@ def main() -> int:
     if args.reusa_apariencia_uos and args.entrena_apariencia:
         ap.error("Reutilizar y entrenar apariencia son operaciones distintas")
     registro = registro_ejecucion(sys.argv, args.semilla, args.paciente)
+    if args.informes_en_prosa:
+        try:
+            registro["report_model"] = lector_local.version(args.modelo_informes)
+        except (RuntimeError, ValueError) as exc:
+            ap.error(str(exc))
     escribe_registro(registro, args.salida)
 
     caso = replace(descubre(args.caso), patient_id=args.paciente)
@@ -834,7 +844,7 @@ def main() -> int:
                             cbct_recorte_dental=not args.sin_recorte_dental,
                             cbct_max_primitivas=args.max_primitivas,
                             report_backend="local" if args.informes_en_prosa else "rules",
-                            report_model=args.informes_en_prosa,
+                            report_model=args.modelo_informes if args.informes_en_prosa else None,
                             segmenter_factory=fabrica)
 
     print("\n--- 1 · INGESTA ---")

@@ -65,6 +65,8 @@ def main(argv: list[str] | None = None) -> int:
             f"{outcome.modality.value:<10} {outcome.status.value:<8} {confidence:>10} "
             f"{outcome.latency_s:>9.2f}s  {outcome.detail or ''}"
         )
+        for texto in outcome.para_revisar:
+            print(f"    ✎ {texto}")
 
     budget = "dentro" if result.within_budget else "FUERA"
     print(f"\nLatencia total: {result.latency_s:.2f} s ({budget} del presupuesto de 60 s)")

@@ -88,3 +88,63 @@ def test_no_pisa_una_lista_que_alguien_pudo_corregir(
     with pytest.raises(SystemExit):
         _corre(monkeypatch, tmp_path, "--resto-presentes", "upper")
     assert (tmp_path / "lista.json").read_text(encoding="utf-8") == antes
+
+
+def _con_modelo(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *extra: str) -> Path:
+    """Un informe en prosa leído por un modelo de mentira, que da por ausentes la 14 y la 15."""
+    from ingestion_agents import lector_local
+
+    monkeypatch.setattr(guion, "version", lambda m: f"{m}@0123")
+    monkeypatch.setattr(lector_local, "version", lambda m: f"{m}@0123")
+    monkeypatch.setattr(lector_local, "pregunta", lambda bloque, _: {
+        c.clave: ["falta"] if set(c.piezas) & {"14", "15"} else ["restaurada"]
+        for c in bloque.casillas})
+    informe, salida = tmp_path / "informe.txt", tmp_path / "lista.json"
+    informe.write_text("Se han perdido la 14 y la 15. Corona en la 26.", encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["denticion.py", "--informes-en-prosa", str(informe), *extra,
+                                      "--salida", str(salida)])
+    return salida
+
+
+def test_lo_que_lee_un_modelo_se_propone_y_no_se_apunta(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
+    """La lista salía firmada por «persona» con las ausencias que había leído el modelo."""
+    salida = _con_modelo(monkeypatch, tmp_path, "--ausentes", "48")
+    assert guion.main() == 0
+    lista = Denticion.model_validate_json(salida.read_text(encoding="utf-8"))
+    assert lista.piezas == {"48": EstadoPieza.AUSENTE} and lista.origen == "persona"
+    dicho = capsys.readouterr().out
+    assert "--ausentes 14 15 --presentes 26" in dicho
+    assert "«Se han perdido la 14 y la 15.»" in dicho, "con la frase delante"
+
+
+def test_confirmar_lo_que_ha_leido_un_modelo_lo_apunta(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
+    salida = _con_modelo(monkeypatch, tmp_path, "--ausentes", "14", "15", "--presentes", "26")
+    assert guion.main() == 0
+    lista = Denticion.model_validate_json(salida.read_text(encoding="utf-8"))
+    assert lista.piezas == {"14": EstadoPieza.AUSENTE, "15": EstadoPieza.AUSENTE,
+                            "26": EstadoPieza.PRESENTE}
+    assert "lo ha leído un modelo" not in capsys.readouterr().out
+
+
+def test_sin_confirmar_nada_no_hay_lista(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
+    salida = _con_modelo(monkeypatch, tmp_path)
+    with pytest.raises(SystemExit) as fin:
+        guion.main()
+    assert fin.value.code == 2 and not salida.exists()
+    assert "--ausentes 14 15 --presentes 26" in capsys.readouterr().out
+
+
+def test_sin_servidor_no_se_escribe_una_lista_a_medias(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
+    monkeypatch.setenv("OLLAMA_HOST", "127.0.0.1:1")
+    informe, salida = tmp_path / "informe.txt", tmp_path / "lista.json"
+    informe.write_text("Falta la 14.", encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["denticion.py", str(informe), "--informes-en-prosa",
+                                      "--ausentes", "48", "--salida", str(salida)])
+    with pytest.raises(SystemExit) as fin:
+        guion.main()
+    assert fin.value.code == 2 and not salida.exists()
+    assert "No hay un servidor" in capsys.readouterr().err
