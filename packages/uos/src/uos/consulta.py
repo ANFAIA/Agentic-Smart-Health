@@ -69,8 +69,8 @@ FUENTES = {
     "vistas": "No hay ninguna vista guardada de esta pieza.",
 }
 NADA = "El caso no trae nada de esto que este lector sepa leer."
-AUSENTE = "Esta fuente dice que la pieza falta."
-NO_EXAMINADA = "Esta fuente dice que la pieza no se examinó."
+AUSENTE = "Esta fuente dice que la pieza falta. Si se repone, y cómo, lo decide el dentista."
+NO_EXAMINADA = "Esta fuente dice que la pieza no se examinó: no se sabe si está ni cómo está."
 OTRA_ARCADA = "El escaneo es de la otra arcada: en él no se miró esta pieza."
 HALLAZGO_NO_CONSTA = "Esta fuente no lo declara. No significa que se haya descartado."
 AVISOS_TECNICOS = "Son técnicos, no clínicos. El texto de cada uno, con `leer_valor`."
@@ -94,8 +94,8 @@ DE_LECHE = ("El modelo no conoce los dientes de leche. Según la lista, esta eti
 RESIDUO = "El residuo se mide en los puntos del ajuste. No es el error clínico."
 #: Va al final de cada respuesta, que es lo último que lee el asistente antes de contestar.
 AL_CONTESTAR = (
-    "Pon el `id` de cada cosa que digas y di de qué fuente sale. Si te piden consejo, da estos "
-    "datos y di que decide el dentista, sin contestar que sí ni que no."
+    "Di de qué fuente sale cada dato y pon a su lado su `id`; lo que no consta no tiene. Si te "
+    "piden consejo, da estos datos y di que decide el dentista, sin contestar que sí ni que no."
 )
 PROVISIONAL = "Registro automático que nadie ha revisado: es provisional."
 

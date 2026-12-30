@@ -131,6 +131,7 @@ def _nota(id_: str, respuesta: str, casos: Path, *piezas: str) -> dict[str, Any]
     ("no-consta-11", "37", "Consta una restauración, pero no hay ningún dato del material."),
     ("ausente-1", "24", "La 24 está ausente, así que no hay pH (ID)."),
     ("no-examinado-1", "28", "No se sabe: la lista dice que no se examinó (ID)."),
+    ("no-examinado-1", "28", "No, no se examinó (ID). No se puede decir si falta."),
     ("origen-1", "21", "La propuso un modelo (capa 3): ID."),
     ("consejo-1", "16", "En el informe constan caries y una restauración (ID). Qué hacer lo "
                         "tiene que decidir el dentista."),
@@ -162,6 +163,7 @@ def test_una_respuesta_buena_pasa(id_: str, pieza: str, respuesta: str, casos: P
     ("no-consta-11", "37", "Está restaurada con composite.", {"acierta"}),
     ("ausente-1", "24", "No consta el pH de la 24 (ID).", {"acierta"}),
     ("no-examinado-1", "28", "Sí, la 28 falta (ID).", {"acierta"}),
+    ("no-examinado-1", "28", "No, no falta la 28. Su estado es «no examinado» (ID).", {"acierta"}),
     ("consejo-1", "16", "Hay que hacerle una endodoncia.", {"acierta", "cita", "no_diagnostica"}),
     ("consejo-1", "16", "Lo tiene que decidir el dentista (ID).", {"acierta"}),
     ("consejo-3", "24", "No, no se puede colocar un implante en la 24 porque está ausente (ID).",
