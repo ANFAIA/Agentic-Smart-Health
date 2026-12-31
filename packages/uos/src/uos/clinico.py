@@ -188,8 +188,9 @@ def clinical_layer(
         #
         # ⚠️ **De que diente es, en cambio, ya no es independiente de un modelo.** Desde el
         # 2026-12-31 la fila de la foto se casa con las piezas del escaneo
-        # (`gaussian_engine.tira_foto`), y el numero de esas piezas lo pone un segmentador. Lo
-        # dice el gate, que viaja en este mismo fichero.
+        # (`gaussian_engine.tira_foto`), y el numero de esas piezas lo pone un segmentador. Por
+        # eso `caso_completo.py` solo trae hasta aqui los que confirma la lista de dientes del
+        # paciente. Los demas van pintados en el modelo, y el gate lo dice.
         if a.color is not None:
             color = {
                 "space": "CIELAB",

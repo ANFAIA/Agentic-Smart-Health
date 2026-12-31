@@ -19,14 +19,13 @@ gemelo vale —el fondo de la boca se ve mas oscuro de verdad—; para afirmar u
 
 from __future__ import annotations
 
-from collections.abc import Collection
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
 
-from gaussian_engine.mascara_foto import _arco, es_radiografia, mascara_diente, particiones
-from gaussian_engine.tira_foto import Vistas, lee_tira
+from gaussian_engine.mascara_foto import _arco, es_radiografia, mascara_diente
+from gaussian_engine.tira_foto import Tira, Vistas, lee_tira
 
 # Cuantos pixeles se retiran desde la costura oclusal antes de partir la banda superior.
 #
@@ -251,7 +250,7 @@ def _srgb(lineal: np.ndarray) -> np.ndarray:
     return np.clip(g, 0.0, 1.0) * 255.0
 
 
-def encia_contigua(mascara: np.ndarray, etiquetas: np.ndarray,
+def encia_contigua(mascara: np.ndarray, dientes: np.ndarray,
                    lineal: np.ndarray) -> np.ndarray | None:
     """La mucosa pegada al cuello de UNA corona, en luz lineal. `(3,)` o `None`.
 
@@ -262,7 +261,7 @@ def encia_contigua(mascara: np.ndarray, etiquetas: np.ndarray,
     diente que toca y recibe la misma luz: sirve de sonda de iluminacion local.
 
     Se muestrea hacia el cuello —`y` menor, ver `HACIA_CERVICAL_SUPERIOR`— y solo donde no
-    hay corona de nadie (`etiquetas == 0`), para no medir el diente de al lado.
+    hay corona de nadie (`dientes`), para no medir el diente de al lado.
     """
     ys, xs = np.nonzero(mascara)
     if len(ys) == 0:
@@ -270,7 +269,7 @@ def encia_contigua(mascara: np.ndarray, etiquetas: np.ndarray,
     techo = int(ys.min())
     banda = np.zeros_like(mascara)
     banda[max(0, techo - BANDA_ENCIA_PX):techo, int(xs.min()):int(xs.max()) + 1] = True
-    banda &= etiquetas == 0
+    banda &= ~dientes
     if int(banda.sum()) < MINIMO_PIXELES_ENCIA:
         return None
     pix = lineal[banda]
@@ -400,7 +399,6 @@ def tonos_de_fotos(
     vistas: Vistas | None,
     *,
     lado_conocido: dict[Path, int] | None = None,
-    en_duda: Collection[int] = (),
 ) -> tuple[list[TonoPieza], list[str]]:
     """El color de cada pieza tomado de la foto que **mejor la ve**, y los motivos de gate.
 
@@ -411,15 +409,12 @@ def tonos_de_fotos(
     ⚠️ **Una foto en la que no se sabe que diente es cada corona NO aporta color.** Hacen
     falta dos cosas que digan lo mismo: una persona y el escaneo.
 
-    `lado_conocido` es lo que dice la persona: para cada foto, el codigo FDI de su PRIMERA
-    corona por la izquierda, o `NO_ES_TIRA`. Sin eso no hay color: los dos lados de la boca
-    son un espejo, y una foto intraoral puede estar tomada con uno.
+    `lado_conocido` es lo que dice la persona: para cada foto, el codigo FDI de la primera
+    corona que se ve ENTERA por la izquierda, o `NO_ES_TIRA`. Sin eso no hay color: los dos
+    lados de la boca son un espejo, y una foto intraoral puede estar tomada con uno.
 
     `vistas` es lo que dice el escaneo (`tira_foto.mira_el_escaneo`), o `None` si no trae
     numero de diente. Que piezas hay sale de ahi, no de una lista de catorce.
-
-    `en_duda` son las piezas cuyo numero no es seguro, porque el escaneo y la lista de
-    dientes del paciente no dicen lo mismo. Se ven en la foto igual, pero no llevan color.
     """
     lado_conocido = lado_conocido or {}
     mejor: dict[int, TonoPieza] = {}
@@ -457,26 +452,36 @@ def tonos_de_fotos(
             continue
         if primera is None:
             motivos.append(
-                f"{nombre}: nadie ha dicho que diente es la primera corona por la izquierda, y "
-                "la foto sola no lo dice: los dos lados de la boca son un espejo, y una foto "
-                "puede estar tomada con uno. Hace falta que lo diga una persona "
-                "(`--lado-foto`), o que esta foto no es una vista de lado de la arcada de "
-                "arriba. No aporta color"
+                f"{nombre}: nadie ha dicho que diente es la primera corona que se ve entera por la "
+                "izquierda. La foto sola no lo dice: los dos lados de la boca son un espejo, y "
+                "puede estar tomada con uno. Hace falta que lo diga una persona (`--lado-foto`), o "
+                "que diga que no es una vista de lado de la arcada de arriba. No aporta color"
             )
             continue
-        rgb, formas = tira_de_coronas(foto)
-        tira = lee_tira(formas, vistas, primera)
-        if isinstance(tira, str):
-            motivos.append(f"{nombre}: {tira}. No aporta color")
+        if primera not in piezas:
+            motivos.append(
+                f"{nombre}: se dijo que empieza en la {primera}, y el escaneo no tiene esa pieza. "
+                "No aporta color"
+            )
+            continue
+        rgb, dientes, costura = dientes_de_la_foto(foto)
+        tira = coronas_de_la_fila(dientes, costura, vistas)
+        if tira is None or primera not in tira.primeras:
+            # ⚠️ No se dice con que diente cuadraria. Lo que da garantia es que la persona y el
+            # escaneo digan lo mismo cada uno por su lado; soplarselo a la persona lo estropea.
+            motivos.append(
+                f"{nombre}: la fila de dientes no cuadra con la del escaneo empezando por la "
+                f"{primera}. Puede que empiece en otro diente, que la foto este en espejo o que el "
+                "contorno de los dientes no se vea bien. No aporta color"
+            )
             continue
         digest = _sha256(foto)
         lineal = _lineal(rgb)
         for fdi, mascara in tira.coronas:
-            if fdi not in en_duda:
-                lecturas.append(_Lectura(
-                    digest=digest, rgb=rgb, mascara=mascara, fdi=fdi,
-                    encia=encia_contigua(mascara, tira.dientes, lineal),
-                ))
+            lecturas.append(_Lectura(
+                digest=digest, rgb=rgb, mascara=mascara, fdi=fdi,
+                encia=encia_contigua(mascara, dientes, lineal),
+            ))
 
     # ── La caida del flash, estimada sobre TODAS las fotos a la vez ─────────
     #
@@ -553,7 +558,7 @@ def tonos_de_fotos(
     # trece coronas con su color y una sin campo `color`, y no puede distinguir «no se
     # midio» de «se midio y salio gris»: lo unico que hay en el PLY para esa pieza es el
     # tono de respaldo, que no es color de nadie. El motivo la nombra.
-    sin_color = [f for f in piezas if f not in mejor and f not in en_duda]
+    sin_color = [f for f in piezas if f not in mejor]
     if fotos and not mejor:
         # ⚠️ **Ninguna foto aporta color, y eso hay que decirlo una vez y entero.** El aviso
         # de abajo se callaba cuando `mejor` estaba vacio —para no listar catorce piezas
@@ -564,11 +569,6 @@ def tonos_de_fotos(
             "declara el color de ninguna corona y el campo gaussiano las pinta con el tono de "
             "respaldo, que NO es color del paciente. Los motivos de cada foto van arriba"
         )
-    if mejor:
-        motivos.append(
-            "color de las fotos: cada color lleva el numero que tiene su diente en el escaneo. Si "
-            "ese numero esta mal, el del color tambien"
-        )
     if sin_color and mejor:
         motivos.append(
             "sin color medido: FDI "
@@ -576,12 +576,6 @@ def tonos_de_fotos(
             + ". Ninguna foto las ve de frente en una fila que cuadre con el escaneo, asi que "
             "el contenedor no declara su color y el campo gaussiano las pinta con el tono de "
             "respaldo, que NO es color del paciente"
-        )
-    if dudosas := [f for f in piezas if f in en_duda]:
-        motivos.append(
-            "color de las fotos: FDI " + ", ".join(str(f) for f in dudosas)
-            + " se quedan sin color aposta. El escaneo y la lista de dientes o el informe no "
-            "dicen lo mismo en ese lado, y no se sabe de que diente seria"
         )
     return [mejor[f] for f in sorted(mejor)], motivos
 
@@ -656,12 +650,10 @@ def tono_por_tercios(rgb: np.ndarray, mascara: np.ndarray,
     return np.stack([np.median(lab[f], axis=0) for f in franjas])
 
 
-def tira_de_coronas(
-    foto: Path, margen: int = MARGEN_COSTURA_PX,
-) -> tuple[np.ndarray, dict[int, tuple[np.ndarray, list[int]]]]:
-    """`(rgb, formas de partir en coronas la arcada superior)`. Ver `mascara_foto.particiones`.
+def dientes_de_la_foto(foto: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """`(rgb, qué píxeles son diente, fila de la línea de mordida en cada columna)`.
 
-    Si la foto **no tiene eje cervical-incisal** —una oclusal— no hay ninguna forma: ver
+    Si la foto **no tiene eje cervical-incisal** —una oclusal— no hay dientes que medir: ver
     `COSTURA_MAXIMA`.
     """
     rgb, mascara, _ = mascara_diente(foto)
@@ -669,8 +661,20 @@ def tira_de_coronas(
     lum = np.asarray(rgb, dtype=np.float64).mean(axis=-1)
     costura = costura_oclusal(arco, lum)
     if not costura_es_real(arco, lum, costura):
-        return rgb, {}
-    return rgb, particiones(banda_superior(arco, costura, margen))
+        arco = np.zeros_like(arco)
+    return rgb, arco, costura
+
+
+def coronas_de_la_fila(dientes: np.ndarray, costura: np.ndarray, vistas: Vistas) -> Tira | None:
+    """Que diente es cada corona de la fila de arriba (`tira_foto.lee_tira`), o `None`.
+
+    Para saberlo se usa la fila entera; para el color se retira la sombra de la mordida.
+    """
+    tira = lee_tira(banda_superior(dientes, costura, margen=0), vistas)
+    if tira is None:
+        return None
+    sin_sombra = banda_superior(dientes, costura)
+    return replace(tira, coronas=[(fdi, m & sin_sombra) for fdi, m in tira.coronas])
 
 
 def color_de_encia(fotos: list[Path]) -> np.ndarray | None:

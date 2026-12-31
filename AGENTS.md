@@ -1751,10 +1751,11 @@ wrote.
   that do not fit on a single tooth and the gate's reasons. **Layer 1 is the file's
   default, not a claim about its content**: it is the transcription of a report a person
   signed, and putting it in `derived/` would make it detachable — but the `color` block is
-  Layer 2, computed by the pipeline from the photographs, and says so in its own entry. Which
-  tooth a colour belongs to is said by a person and checked against the scan's FDI labels, so it is
-  only as good as that numbering, and the gate says so
-  ([note](docs/research/color-de-las-fotos.md)).
+  Layer 2, computed by the pipeline from the photographs, and says so in its own entry. A person
+  says which tooth each photo starts with and the shape of the scan has to confirm it. The number of
+  that tooth comes from a model, so a colour is stored here only when the scan was numbered with the
+  patient's tooth list and the two agree on that side; otherwise the model is painted with it and the
+  gate says why ([note](docs/research/color-de-las-fotos.md)).
   Every value carries its own `regulatory`, `derivation` and `confidence`; nothing floats
   over the tooth any more. How each value was extracted is stated by its `derivation` —
   `deterministic`, `inferred`, or `null`, which means **not declared** and is not the same

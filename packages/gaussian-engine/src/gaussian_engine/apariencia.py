@@ -37,7 +37,6 @@ import math
 import platform
 import subprocess
 import time
-from collections.abc import Collection
 from dataclasses import dataclass, field
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -1358,10 +1357,10 @@ def _eje_oclusal(posiciones: np.ndarray, etiquetas: np.ndarray) -> np.ndarray:
 
 def _color_de_las_fotos(
     posiciones: np.ndarray,
+    caras: np.ndarray,
     fotos: list[Path],
     etiquetas: np.ndarray | None,
     lado_fotos: dict[Path, int],
-    en_duda: Collection[int] = (),
 ) -> tuple[np.ndarray, list, list[str], int]:
     """`(color por vertice, tonos por pieza, motivos de revision, vertices con color medido)`.
 
@@ -1388,9 +1387,8 @@ def _color_de_las_fotos(
 
         eje = None if etiquetas is None else _eje_oclusal(posiciones, etiquetas)
         vistas = (None if etiquetas is None or eje is None
-                  else mira_el_escaneo(posiciones, etiquetas, eje))
-        tonos, motivos = tonos_de_fotos(fotos, vistas, lado_conocido=lado_fotos,
-                                        en_duda=en_duda)
+                  else mira_el_escaneo(posiciones, caras, etiquetas, eje))
+        tonos, motivos = tonos_de_fotos(fotos, vistas, lado_conocido=lado_fotos)
         if tonos and etiquetas is not None and eje is not None:
             pintado, medidos = pinta_malla(posiciones, etiquetas, tonos, color_de_encia(fotos),
                                            eje)
@@ -1435,11 +1433,10 @@ def entrena_apariencia(
     # FDI por vertice del escaneo. Si viene, cada gaussiana sale con el codigo de la corona
     # mas cercana, y entonces se puede seleccionar una pieza SIN tener la malla delante.
     etiquetas: np.ndarray | None = None,
-    # Lo que dice una persona de cada foto: el codigo FDI de su PRIMERA corona. Sin esto no
-    # hay color por pieza y la malla se pinta con dos tonos. Ver `tono_foto.tonos_de_fotos`.
+    # Lo que dice una persona de cada foto: el codigo FDI de la primera corona que se ve ENTERA.
+    # Sin esto no hay color por pieza y la malla se pinta con dos tonos. Ver
+    # `tono_foto.tonos_de_fotos`.
     lado_fotos: dict[Path, int] | None = None,
-    # Piezas cuyo numero no es seguro: no reciben color de ninguna foto.
-    en_duda: Collection[int] = (),
     # Vistas de CERCA que se añaden a la orbita. Ver `--cerca` en el script de Blender:
     # con 1.024 px sobre 65 mm de arcada un detalle de 0,2 mm son 3 pixeles, y a tres
     # pixeles la densificacion no tiene de que agarrarse.
@@ -1516,7 +1513,7 @@ def entrena_apariencia(
         # Paso 1: Color desde fotos
         print("Paso 1/4: color desde las fotos...")
         vcol, por_pieza, motivos_tono, n_por_pieza = _color_de_las_fotos(
-            posiciones, list(rutas_fotos), etiquetas, lado_fotos or {}, en_duda
+            posiciones, caras, list(rutas_fotos), etiquetas, lado_fotos or {}
         )
 
         # Paso 2: Render Blender

@@ -136,9 +136,17 @@ def test_un_color_no_se_queda_con_el_numero_que_ha_pasado_a_otro_diente() -> Non
     antes = np.array([25] * 9 + [26] * 9 + [0] * 5)
     ahora = np.array([25] * 9 + [27] * 9 + [0] * 5)
     ahora[8] = 27  # en el contacto, alguna gaussiana cambia siempre
-    params = {"region_id": ahora, "tonos_contra_escaneo": np.array(1)}
+    params = {"region_id": ahora, "tonos_contra_escaneo": np.array(1),
+              "n_piezas_con_tono": np.array(2)}
     valen, motivos = ra.tonos_que_valen(params, _tonos(25, 26), antes)
     assert [t.fdi for t in valen] == [25]
     assert len(motivos) == 1 and "26" in motivos[0] and "25" not in motivos[0]
-    # Y si el número de ahora no es seguro, tampoco.
-    assert ra.tonos_que_valen(params, _tonos(25), antes, en_duda={25})[0] == []
+
+
+def test_si_la_apariencia_lleva_colores_que_no_se_guardaron_se_dice() -> None:
+    """Se entrenó sin lista de dientes. Al reutilizarla con ella, esos colores ya no se saben."""
+    region = np.array([24] * 9 + [25] * 9)
+    params = {"region_id": region, "tonos_contra_escaneo": np.array(1),
+              "n_piezas_con_tono": np.array(2)}
+    valen, motivos = ra.tonos_que_valen(params, [], region)
+    assert valen == [] and len(motivos) == 1 and "2 dientes" in motivos[0]

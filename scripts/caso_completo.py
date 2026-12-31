@@ -159,30 +159,57 @@ def aviso_sin_lista(ausentes: list[str], etiquetas: list[int]) -> str | None:
             "`segmentar_fdi.py --denticion` la usa)")
 
 
-def piezas_en_duda(etiquetas: list[int], denticion: dict | None, ausentes: list[str]) -> set[int]:
-    """Las piezas del escáner cuyo número no es seguro. Ninguna foto les da color.
+def piezas_en_duda(etiquetas: list[int], denticion: dict | None) -> set[int]:
+    """Las piezas del escáner cuyo número no está comprobado.
 
-    Se duda de un lado entero cuando el escáner no trae ahí las piezas que dice la lista: donde
-    falta un diente los números se corren, y no se sabe cuáles. Sin lista manda el informe, que
-    solo dice las que faltan. De dos se duda sin arrastrar a las demás: un diente de leche, que
-    lleva el código del que le sucede, y una muela del juicio que no está, porque el modelo pone a
-    menudo un 8 en la encía de detrás.
+    ⚠️ **Sin lista de dientes son todas.** El modelo que numera cuenta posiciones, y cuando se
+    equivoca corre un lado entero sin que nada lo note (`docs/research/color-de-las-fotos.md`).
+
+    Con lista se duda de un lado entero si el escáner no trae ahí las piezas que ella dice, o si
+    ella no las dice todas. De dos se duda sin arrastrar a las demás: un diente de leche, que lleva
+    el código del que le sucede, y una muela del juicio que no está, porque el modelo pone a menudo
+    un 8 en la encía de detrás.
     """
     puestas = {int(c) for c in etiquetas if c > 0}
-    de_leche: set[int] = set()
-    presentes: set[int] = set()
-    faltan = {int(a) for a in ausentes}
-    if denticion is not None:
-        de_leche = {int(c) for c in (denticion.get("primary_teeth") or {}).values()}
-        estados = {int(c): e for c, e in (denticion.get("states") or {}).items()}
-        presentes = {c for c, e in estados.items() if e == "present"}
-        faltan = {c for c, e in estados.items() if e == "absent"} - de_leche
+    if denticion is None:
+        return puestas
+    de_leche = {int(c) for c in (denticion.get("primary_teeth") or {}).values()}
+    estados = {int(c): e for c, e in (denticion.get("states") or {}).items()}
+    presentes = {c for c, e in estados.items() if e == "present"}
+    faltan = {c for c, e in estados.items() if e == "absent"} - de_leche
     # Una pieza que tenía que estar y no está solo corre números si hay otra detrás.
     chocan = {c for c in puestas & faltan if c % 10 < 8} | {
         c for c in presentes - puestas
         if any(p // 10 == c // 10 and p % 10 > c % 10 for p in puestas)}
-    lados = {c // 10 for c in chocan}
+    a_medias = {c for q in {p // 10 for p in puestas} for c in range(10 * q + 1, 10 * q + 8)
+                if estados.get(c, "not_examined") == "not_examined"}
+    lados = {c // 10 for c in chocan | a_medias}
     return {c for c in puestas if c // 10 in lados} | (puestas & (de_leche | faltan))
+
+
+def colores_con_numero(tonos: list, etiquetas: list[int],
+                       denticion: dict | None) -> tuple[list, list[str]]:
+    """Los colores que se pueden guardar con el número de su diente, y por qué no los demás.
+
+    En el modelo cada color está en su diente aunque el número esté mal, porque la foto se casa con
+    la forma del escaneo. En `clinical/observations.json` solo queda el número: si el 15 del escaneo
+    es en realidad el 16, ahí el color acaba en otro diente.
+    """
+    duda = piezas_en_duda(etiquetas, denticion)
+    valen = [t for t in tonos if denticion is not None and t.fdi not in duda]
+    fuera = ", ".join(str(t.fdi) for t in tonos if t not in valen)
+    if not fuera:
+        return valen, []
+    motivo = (f"color de las fotos: el modelo va pintado con el de las piezas {fuera}, pero no se "
+              "guarda con su número. ")
+    if denticion is None:
+        motivo += ("El escaneo no se numeró con la lista de dientes del paciente, y sin ella puede "
+                   "haber un lado entero con los números corridos. La lista se hace con "
+                   "`scripts/denticion.py` y la usa `segmentar_fdi.py --denticion`")
+    else:
+        motivo += ("En ese lado la lista de dientes no dice lo mismo que el escaneo, o no los dice "
+                   "todos, y no se sabe si los números son esos")
+    return valen, [motivo]
 
 
 def lee_mordida(fichero: Path, malla: Path | None) -> tuple[list[Medida], list[str]]:
@@ -1258,16 +1285,9 @@ def main() -> int:
             "submuestreo": _submuestreo_desde(pipe.store, snap_ajustado, len(aj.centers)),
         }
 
-    # Qué dicen del escáner la lista de piezas o el informe. Hace falta antes de repartir colores.
+    # La lista de dientes con la que se numeró el escáner, si la hubo.
     denticion = denticion_de_etiquetas(args.fdi) if args.fdi else None
-    ausentes: list[str] = []
-    if fus.snapshot is not None:
-        from core_schemas import Hallazgo
-
-        ausentes = [o.region_id for o in fus.snapshot.regional
-                    if Hallazgo.AUSENTE in o.attributes.hallazgos]
     puestas = [] if etq_ios is None else sorted({int(c) for c in etq_ios if c > 0})
-    en_duda = piezas_en_duda(puestas, denticion, ausentes)
 
     # ── Entrenamiento de apariencia (gsplat contra fotos) ───────────────────
     # El `--entrena-apariencia` necesita GPU y bloquea el pipeline. Entrena un campo
@@ -1283,8 +1303,10 @@ def main() -> int:
         params_ap, tonos_previos, motivos_previos = restaura(
             args.reusa_apariencia_uos, args.reusa_apariencia_artefacto,
             caso.mesh, list(caso.images),
-            etiquetas=None if etq_ios is None else (_V, etq_ios), en_duda=en_duda,
+            etiquetas=None if etq_ios is None else (_V, etq_ios),
         )
+        tonos_previos, sin_numero = colores_con_numero(tonos_previos, puestas, denticion)
+        motivos_previos += sin_numero
         if etq_ios is not None:
             import json as _json
 
@@ -1296,7 +1318,8 @@ def main() -> int:
             update={"apariencia_ref": ref_ap}
         ), hitl_reasons=[*fus.hitl_reasons, *motivos_previos])
         print("\n--- 3b · APARIENCIA ARCHIVADA REUTILIZADA ---")
-        print(f"  {len(tonos_previos)} tonos por pieza; mismo escaneo y fuentes verificadas")
+        print(f"  {len(tonos_previos)} colores guardados con su número; mismo escaneo y fuentes "
+              "verificadas")
         for m in motivos_previos:
             print(f"  ⚠ {m}")
         print("  No se ejecutó entrenamiento; se conserva la procedencia de la reutilización")
@@ -1361,7 +1384,6 @@ def main() -> int:
                         # Qué diente se ve en cada foto lo dice una persona, y se comprueba
                         # con el escaneo. Ver `--lado-foto` y `gaussian_engine.tira_foto`.
                         lado_fotos=lado_fotos,
-                        en_duda=en_duda,
                         dispositivo="cuda" if torch.cuda.is_available() else "cpu",
                         traza=True,
                     )
@@ -1407,10 +1429,11 @@ def main() -> int:
             # —con el entrenamiento ya terminado y su PSNR impreso— y el contenedor se
             # exportaba entero y mudo. Lo que el `except` puede tragarse es que el
             # entrenamiento falle; que el color no llegue al snapshot, no.
+            tonos, sin_numero = colores_con_numero(tonos, puestas, denticion)
             fus = replace(fus, snapshot=_con_color(fus.snapshot, tonos))
             # Y los motivos del color al gate: una foto que no se pudo lateralizar y una
             # pieza que ninguna foto ve son exactamente lo que una persona tiene que mirar.
-            fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_color])
+            fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_color, *sin_numero])
 
     if propios := [*motivos_escaneo, *motivos_fecha, *motivos_margen]:
         fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *propios])
@@ -1421,8 +1444,13 @@ def main() -> int:
         from analysis_agents.denticion import motivos as _motivos_denticion
 
         motivos_numeracion = _motivos_denticion(denticion)
-    elif _aviso_lista := aviso_sin_lista(ausentes, puestas):
-        motivos_numeracion = [_aviso_lista]
+    elif etq_ios is not None and fus.snapshot is not None:
+        from core_schemas import Hallazgo
+
+        _aviso_lista = aviso_sin_lista(
+            [o.region_id for o in fus.snapshot.regional
+             if Hallazgo.AUSENTE in o.attributes.hallazgos], puestas)
+        motivos_numeracion = [_aviso_lista] if _aviso_lista else []
     if motivos_numeracion:
         fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_numeracion])
     if motivos_cbct:

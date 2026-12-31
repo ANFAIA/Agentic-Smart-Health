@@ -8,7 +8,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
-import pytest
 from gaussian_engine.tono_foto import (
     MINIMO_CORONAS_SONDA,
     _lab,
@@ -39,8 +38,8 @@ def _dos_arcadas(alto: int = 60, ancho: int = 120, fila: int = 30) -> tuple:
 def test_la_costura_encuentra_la_linea_de_mordida() -> None:
     """Las dos arcadas de una lateral llegan pegadas en UNA sola componente.
 
-    Sin partirlas no se puede hablar de piezas del maxilar: el watershed daria blobs que
-    cruzan la mordida.
+    Sin partirlas no se puede hablar de dientes de arriba: el contorno de la fila seria el de
+    las dos juntas.
     """
     mascara, lum = _dos_arcadas()
     assert (costura_oclusal(mascara, lum) == 30).all()
@@ -86,7 +85,7 @@ def test_la_banda_superior_se_retira_de_la_costura() -> None:
     assert banda_superior(mascara, costura, margen=6)[20].all()
 
 
-# --- que es diente, y cuantos -------------------------------------------------- #
+# --- que es una foto ---------------------------------------------------------- #
 def test_una_radiografia_se_reconoce_por_no_traer_color(tmp_path) -> None:
     """⚠️ De nueve «fotos intraorales» de un caso real, TRES eran periapicales. Se
     triplicaban a RGB y entraban en la mediana del esmalte."""
@@ -97,22 +96,6 @@ def test_una_radiografia_se_reconoce_por_no_traer_color(tmp_path) -> None:
     Image.fromarray(np.tile(np.arange(256, dtype=np.uint8), (64, 1))).save(gris)
     Image.fromarray(np.full((64, 64, 3), (200, 90, 0), np.uint8)).save(color)
     assert es_radiografia(gris) and not es_radiografia(color)
-
-
-def test_la_fila_se_parte_de_varias_formas_y_una_es_la_buena() -> None:
-    """Ninguna foto dice cuantas coronas se ven. Se pedian ocho siempre, y con siete partia una
-    en dos."""
-    pytest.importorskip("skimage")
-    from gaussian_engine.mascara_foto import particiones
-
-    y, x = np.mgrid[:120, :620]
-    centros = 60 + 80 * np.arange(7)
-    banda = np.any([(x - c) ** 2 / 44 ** 2 + (y - 60) ** 2 / 50 ** 2 < 1 for c in centros], axis=0)
-    formas = particiones(banda)
-    etiquetas, orden = formas[7]
-    assert [int(np.flatnonzero((etiquetas == k).any(axis=0)).mean().round()) // 80
-            for k in orden] == list(range(7))
-    assert not particiones(np.zeros((50, 50), bool))
 
 
 # --- el color por tercios ---------------------------------------------------- #
@@ -199,9 +182,8 @@ def test_una_costura_que_no_es_una_mordida_se_rechaza() -> None:
 def _lateral_sintetica(destino: Path, anchos: list[int], corona: int = 66) -> Path:
     """Una lateral de mentira: encia roja, dos filas de dientes palidos y su mordida.
 
-    Los dientes van separados por franjas de encia para que el watershed tenga cuellos por
-    donde partir, y el cuello de cada corona es mas rojo que el borde para que los tercios
-    tengan un gradiente que comprobar.
+    Los dientes van separados por franjas de encia, y el cuello de cada corona es mas rojo que
+    el borde.
     """
     from PIL import Image
 
@@ -211,8 +193,7 @@ def _lateral_sintetica(destino: Path, anchos: list[int], corona: int = 66) -> Pa
     img[:, :] = (200, 90, 90)          # encia
     # ⚠️ Las coronas SE TOCAN en el punto de contacto y por eso la arcada es una sola
     # componente. Separandolas del todo con encia, `_arco` —que se queda con la mayor— se
-    # quedaba con UN diente y no habia nada que partir. El hueco va solo por arriba: abajo
-    # queda el puente del contacto, que es el cuello por donde el watershed corta.
+    # quedaba con UN diente. El hueco va solo por arriba.
     for y in range(96 - corona, 96):
         t = (y - (96 - corona)) / max(corona - 1, 1)
         img[y, margen:ancho - margen] = (225, int(180 + 30 * t), int(150 + 45 * t))

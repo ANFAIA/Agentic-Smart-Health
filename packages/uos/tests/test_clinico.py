@@ -152,9 +152,10 @@ def test_la_capa_va_POR_VALOR_y_el_color_no_es_capa_1() -> None:
     lector que borrase `derived/` conservara mediciones computadas creyendo conservar la
     transcripcion de un informe.
 
-    Tampoco es capa 3: la segmentacion de la foto en coronas es un watershed y el codigo
-    FDI sale de emparejar anchuras contra una tabla, sin modelo entrenado. Es capa 2, y la
-    capa 2 tiene que decir de que es reproducible.
+    Tampoco es capa 3: el color es la mediana de los pixeles de una corona, sin modelo
+    entrenado. Es capa 2, y la capa 2 tiene que decir de que es reproducible. ⚠️ De QUE diente
+    es si depende de como se numero el escaneo: `caso_completo.py` solo guarda el que confirma la
+    lista de dientes.
     """
     ficha = clinical_layer(
         _snapshot(_obs("26", hallazgos=[Hallazgo.RESTAURACION], color=_COLOR)), []

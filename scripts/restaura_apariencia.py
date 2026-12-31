@@ -4,7 +4,6 @@ from __future__ import annotations
 import hashlib
 import json
 import zipfile
-from collections.abc import Collection
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -45,18 +44,21 @@ def reetiqueta(params: dict, vertices: np.ndarray, etiquetas: np.ndarray) -> tup
     return int((reg != antes).sum()), int(cruzan.sum())
 
 
-def tonos_que_valen(params: dict, tonos: list, antes: np.ndarray,
-                    en_duda: Collection[int] = ()) -> tuple[list, list[str]]:
+def tonos_que_valen(params: dict, tonos: list, antes: np.ndarray) -> tuple[list, list[str]]:
     """Los colores por pieza archivados que se pueden seguir dando, y por qué no los demás.
 
     `antes` es el `region_id` con que se archivó. Un color va con el número de su diente, así que
     si el escaneo se ha vuelto a numerar, el de un número puede ser hoy el de otro diente.
     """
-    if not np.asarray(params.get("tonos_contra_escaneo", 0)).any():
+    def cuenta(clave: str) -> int:
+        return int(np.asarray(params.get(clave, 0)).reshape(-1)[0])
+
+    otra_vez = "Para tenerlo hay que volver a entrenarla (`--entrena-apariencia`)"
+    if not cuenta("tonos_contra_escaneo"):
         return [], ([] if not tonos else [
             "color de las fotos: la apariencia reutilizada es de antes de que se comprobara contra "
             "el escaneo de qué diente es cada color, así que no se declara el color de ninguna "
-            "pieza. Para tenerlo hay que volver a entrenarla (`--entrena-apariencia`)"])
+            f"pieza. {otra_vez}"])
     ahora = np.asarray(params["region_id"]).astype(np.int64)
     antes = np.asarray(antes).astype(np.int64)
 
@@ -65,22 +67,26 @@ def tonos_que_valen(params: dict, tonos: list, antes: np.ndarray,
         return bool(len(aqui) and len(alli) and (aqui == fdi).mean() > 0.5
                     and (alli == fdi).mean() > 0.5)
 
-    valen = [t for t in tonos if t.fdi not in en_duda and el_mismo(t.fdi)]
-    fuera = sorted({t.fdi for t in tonos} - {t.fdi for t in valen})
-    return valen, ([] if not fuera else [
-        "color de las fotos: no se declara el de las piezas "
-        + ", ".join(str(f) for f in fuera)
-        + " de la apariencia reutilizada. O han cambiado de número desde que se entrenó, o el "
-        "número que llevan ahora no es seguro"])
+    motivos = []
+    if (sin_guardar := cuenta("n_piezas_con_tono") - len(tonos)) > 0:
+        motivos.append(
+            f"color de las fotos: la apariencia reutilizada va pintada con el de {sin_guardar} "
+            "dientes que el `.uos` anterior no guardó, porque su número no estaba comprobado. "
+            + otra_vez)
+    valen = [t for t in tonos if el_mismo(t.fdi)]
+    if fuera := sorted({t.fdi for t in tonos} - {t.fdi for t in valen}):
+        motivos.append(
+            "color de las fotos: no se declara el de las piezas " + ", ".join(str(f) for f in fuera)
+            + " de la apariencia reutilizada, porque han cambiado de número desde que se entrenó. "
+            + otra_vez)
+    return valen, motivos
 
 
 def restaura(uos: Path, artefacto: Path, malla: Path, fotos: list[Path],
-             etiquetas: tuple[np.ndarray, np.ndarray] | None = None,
-             en_duda: Collection[int] = ()):
+             etiquetas: tuple[np.ndarray, np.ndarray] | None = None):
     """`(arrays, colores por pieza, motivos de revisión)` de una apariencia ya exportada.
 
-    `etiquetas` = `(vértices, códigos)` de esta ejecución; con ellas se renumera. `en_duda` son
-    las piezas cuyo número no es seguro.
+    `etiquetas` = `(vértices, códigos)` de esta ejecución; con ellas se renumera.
     """
     from malla_mejorada import lee_apariencia_glb
     from uos import validate
@@ -174,4 +180,4 @@ def restaura(uos: Path, artefacto: Path, malla: Path, fotos: list[Path],
     )
     params["processing_json"] = np.frombuffer(process.model_dump_json().encode(), dtype=np.uint8)
     params["uses_inferred_labels"] = np.asarray(True)
-    return params, *tonos_que_valen(params, tones, antes, en_duda)
+    return params, *tonos_que_valen(params, tones, antes)

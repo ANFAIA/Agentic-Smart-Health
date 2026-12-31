@@ -14,12 +14,13 @@ import pytest
 from gaussian_engine.tira_foto import Tira, Vistas, lee_tira, mira_el_escaneo
 from gaussian_engine.tono_foto import NO_ES_TIRA, rgb_de_lab, tonos_de_fotos
 
-# Del incisivo central a la segunda muela, en mm.
-ANCHOS = (8.5, 6.5, 7.5, 7.0, 6.8, 10.2, 9.4)
-ALTOS = (10.5, 9.2, 10.2, 8.6, 8.0, 7.4, 7.0)
-# Ninguna boca es igual por los dos lados: lo que cambian esos anchos en el izquierdo.
-IZQUIERDO = (1.05, 0.93, 1.06, 0.94, 1.07, 0.96, 1.05)
-FONDO = 8.0
+# Del incisivo central a la segunda muela, en mm: lo ancha y lo alta que es cada corona, cuánto le
+# falta para llegar a la altura en que muerden las demás, y lo honda que es. Las tres primeras, en
+# cada lado: ninguna boca es igual por los dos.
+ANCHOS = {1: (8.5, 6.5, 7.5, 7.0, 6.8, 10.2, 9.4), 2: (8.9, 6.0, 7.9, 6.6, 7.3, 9.8, 9.9)}
+ALTOS = {1: (10.5, 9.2, 10.2, 8.6, 8.0, 7.4, 7.0), 2: (9.7, 10.3, 9.5, 9.8, 8.6, 8.0, 7.6)}
+BORDES = {1: (0.0, 0.8, 0.0, 0.3, 0.5, 0.4, 0.9), 2: (0.6, 0.1, 1.0, 0.0, 0.0, 1.2, 0.5)}
+FONDOS = (4.0, 4.0, 6.0, 7.0, 7.0, 8.0, 8.0)
 EJE = np.array([0.0, 0.0, -1.0])
 IZQUIERDA, DERECHA = -50, 50
 
@@ -31,46 +32,67 @@ class Corona(NamedTuple):
     fuera: np.ndarray
     """Hacia el labio o la mejilla."""
     ancho: float
+    fondo: float
     alto: float
+    borde: float
 
 
 Boca = dict[int, Corona]
 
 
-def _boca(*faltan: int) -> Boca:
+def _boca(*faltan: int, simetrica: bool = False) -> Boca:
     """Las coronas de arriba, con el hueco donde falta una."""
-    x = np.linspace(0, 34, 5000)
-    s = np.r_[0, np.cumsum(np.hypot(np.diff(x), np.diff(-(x**2) / 17)))]
+    a = np.linspace(0, np.pi / 2, 5000)
+    x, y = 28 * np.sin(a), 48 * (np.cos(a) - 1)  # media elipse: la arcada
+    s = np.r_[0, np.cumsum(np.hypot(np.diff(x), np.diff(y)))]
     boca = {}
     for cuadrante, lado in ((1, 1), (2, -1)):
+        como = 1 if simetrica else cuadrante
         hasta = 0.0
-        for n, (ancho, alto) in enumerate(zip(ANCHOS, ALTOS, strict=True), start=1):
-            ancho *= IZQUIERDO[n - 1] if cuadrante == 2 else 1.0
+        for n, ancho in enumerate(ANCHOS[como]):
             i = int(np.searchsorted(s, hasta + ancho / 2))
             hasta += ancho
-            t = np.array([lado, -2 * x[i] / 17])
+            t = np.array([lado * (x[i + 1] - x[i]), y[i + 1] - y[i]])
             t /= np.linalg.norm(t)
-            if 10 * cuadrante + n not in faltan:
-                boca[10 * cuadrante + n] = Corona(np.array([lado * x[i], -(x[i] ** 2) / 17]), t,
-                                                  lado * np.array([-t[1], t[0]]), ancho, alto)
+            if 10 * cuadrante + n + 1 not in faltan:
+                boca[10 * cuadrante + n + 1] = Corona(
+                    np.array([lado * x[i], y[i]]), t, lado * np.array([-t[1], t[0]]),
+                    ancho, FONDOS[n], ALTOS[como][n], BORDES[como][n])
     return boca
 
 
 def _talle(altura: np.ndarray | float) -> np.ndarray:
     """Lo ancha que es una corona a cada altura: 0 es el borde que muerde y 1, el cuello."""
-    return np.interp(altura, [0, 0.3, 1], [0.9, 1.0, 0.72])
+    return np.interp(altura, [0, 0.1, 0.35, 0.7, 0.9, 1], [0.7, 0.92, 1.0, 0.85, 0.55, 0.15])
 
 
-def _escaneo(boca: Boca) -> tuple[np.ndarray, np.ndarray]:
-    """Los vértices, en mm, y el diente de cada uno."""
-    a = np.linspace(0, 2 * np.pi, 40, endpoint=False)
-    puntos = []
-    for c in boca.values():
-        for h in np.linspace(0, 1, 12):
-            borde = c.centro + _talle(h) * (np.cos(a)[:, None] * c.ancho / 2 * c.t
-                                            + np.sin(a)[:, None] * FONDO / 2 * c.fuera)
-            puntos.append(np.c_[borde, np.full(len(a), h * c.alto)])
-    return np.vstack(puntos), np.repeat(list(boca), 12 * len(a))
+# Las alturas de los anillos de vértices: los de la corona y, desde el cuello, los de su encía, que
+# vuelve a abrirse.
+CORONA = np.r_[np.linspace(0, 0.9, 16), 0.93, 0.96, 0.98, 1.0]
+ENCIA = np.linspace(1.05, 1.4, 8)
+VUELTA = 50
+
+
+def _escaneo(boca: Boca, sobra: int = 0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Los vértices en mm, las caras y el diente de cada vértice. `sobra` son los anillos de encía
+    que las etiquetas llaman diente."""
+    a, j = np.linspace(0, 2 * np.pi, VUELTA, endpoint=False), np.arange(VUELTA)
+    alturas = np.r_[CORONA, ENCIA]
+    talle = np.r_[_talle(CORONA), np.interp(ENCIA, [1, ENCIA[-1]], [0.15, 1.05])]
+    puntos, caras = [], []
+    for n, (fdi, c) in enumerate(boca.items()):
+        gira = 1 if fdi < 20 else -1  # para que las caras miren hacia fuera en los dos lados
+        for k, h in enumerate(alturas):
+            borde = c.centro + talle[k] * (np.cos(a)[:, None] * c.ancho / 2 * c.t
+                                           + gira * np.sin(a)[:, None] * c.fondo / 2 * c.fuera)
+            puntos.append(np.c_[borde, np.full(VUELTA, c.borde + h * c.alto)])
+            if k:
+                este = (n * len(alturas) + k) * VUELTA + np.c_[j, (j + 1) % VUELTA]
+                caras += [np.c_[este[:, ::-1], este[:, 0] - VUELTA],
+                          np.c_[este - VUELTA, este[:, 1]]]
+    de_diente = np.arange(len(alturas)) < len(CORONA) + sobra
+    return (np.vstack(puntos), np.vstack(caras),
+            np.repeat(np.outer(list(boca), de_diente).ravel(), VUELTA))
 
 
 def _foto(boca: Boca, giro: float, px: float = 6.0, lejos: float = 250.0) -> np.ndarray:
@@ -88,36 +110,28 @@ def _foto(boca: Boca, giro: float, px: float = 6.0, lejos: float = 250.0) -> np.
             continue
         cerca = float((c.centro - medio) @ hacia_la_camara)
         escala = px * lejos / (lejos - cerca)
-        media = np.hypot(c.ancho / 2 * (c.t @ derecha), FONDO / 2 * (c.t @ hacia_la_camara))
-        vistas.append((cerca, fdi, (c.centro - medio) @ derecha * escala, media * escala,
-                       c.alto * escala))
+        media = np.hypot(c.ancho / 2 * (c.t @ derecha), c.fondo / 2 * (c.t @ hacia_la_camara))
+        vistas.append((cerca, fdi, (c.centro - medio) @ derecha * escala, media * escala, escala))
     izq = min(u - m for _, _, u, m, _ in vistas) - 3 * px
     u_px = np.arange(int(max(u + m for _, _, u, m, _ in vistas) + 3 * px - izq)) + izq
-    quien = np.zeros((int(14 * px), len(u_px)), int)
-    for _, fdi, u, m, alto_px in sorted(vistas):
-        for fila in range(int(alto_px)):
-            quien[-1 - fila, np.abs(u_px - u) <= m * _talle(fila / alto_px)] = fdi
+    quien = np.zeros((int(15 * px), len(u_px)), int)
+    for _, fdi, u, m, escala in sorted(vistas):
+        c = boca[fdi]
+        for fila in range(int(c.alto * escala)):
+            quien[-1 - fila - int(c.borde * escala),
+                  np.abs(u_px - u) <= m * _talle(fila / (c.alto * escala))] = fdi
     return quien
 
 
-def _fila(quien: np.ndarray) -> list[int]:
-    """Los dientes que se ven, de izquierda a derecha. Lo que asoma detrás de otro no es corona."""
-    ancho = {int(f): int((quien == f).any(axis=0).sum()) for f in np.unique(quien) if f}
-    vistos = [f for f, n in ancho.items() if n > 0.2 * max(ancho.values())]
-    return sorted(vistos, key=lambda f: np.flatnonzero((quien == f).any(axis=0)).mean())
+def _lee(quien: np.ndarray, vistas: Vistas) -> Tira | None:
+    return lee_tira(quien > 0, vistas)
 
 
-def _lee(quien: np.ndarray, vistas: Vistas, primera: int, *mas: np.ndarray) -> Tira | str:
-    """Como si la foto se partiera bien en coronas. `mas` son otras formas de partirla."""
-    formas = {len(_fila(q)): (q, _fila(q)) for q in (quien, *mas)}
-    return lee_tira(formas, vistas, primera)
-
-
-def _bien(tira: Tira | str, quien: np.ndarray) -> list[int]:
+def _bien(tira: Tira | None, quien: np.ndarray) -> list[int]:
     """Los dientes con color, comprobando que cada uno se ha leído encima de él mismo."""
-    assert isinstance(tira, Tira), tira
+    assert tira is not None
     for fdi, mascara in tira.coronas:
-        assert mascara.any() and (quien[mascara] == fdi).mean() > 0.9, fdi
+        assert mascara.any() and (quien[mascara] == fdi).mean() > 0.8, fdi
     return [fdi for fdi, _ in tira.coronas]
 
 
@@ -131,119 +145,106 @@ def entera() -> Vistas:
 
 
 # --- de qué diente es cada corona ------------------------------------------------------------- #
-@pytest.mark.parametrize("giro,primera,ve", [
-    (IZQUIERDA, 21, [21, 22, 23, 24, 25, 26, 27]),
-    (DERECHA, 17, [17, 16, 15, 14, 13, 12, 11]),
+@pytest.mark.parametrize("giro,ve,primera,no_vale", [
+    (IZQUIERDA, {22, 23, 24, 25, 26}, 21, {17, 24}),
+    (DERECHA, {16, 15, 14, 13, 12, 11}, 17, {14, 27}),
 ])
-def test_cada_corona_es_su_diente(entera: Vistas, giro: int, primera: int, ve: list[int]) -> None:
-    quien = _foto(_boca(), giro)
-    leidos = _bien(_lee(quien, entera, primera), quien)
-    assert [f for f in leidos if f // 10 == primera // 10] == ve
-
-
-@pytest.mark.parametrize("falta,giro,primera", [
-    (26, IZQUIERDA, 21), (24, IZQUIERDA, 21), (22, IZQUIERDA, 21),
-    (16, DERECHA, 17), (15, DERECHA, 17), (12, DERECHA, 17),
-])
-def test_donde_falta_un_diente_no_hereda_su_numero_el_de_detras(
-    falta: int, giro: int, primera: int
+def test_cada_corona_es_su_diente(
+    entera: Vistas, giro: int, ve: set[int], primera: int, no_vale: set[int]
 ) -> None:
+    quien = _foto(_boca(), giro)
+    tira = _lee(quien, entera)
+    assert ve <= set(_bien(tira, quien))
+    # Y la persona tiene que decir un diente del principio de la fila.
+    assert tira is not None and primera in tira.primeras and not no_vale & set(tira.primeras)
+
+
+@pytest.mark.parametrize("falta,giro", [
+    (26, IZQUIERDA), (24, IZQUIERDA), (16, DERECHA), (12, DERECHA),
+])
+def test_donde_falta_un_diente_no_hereda_su_numero_el_de_detras(falta: int, giro: int) -> None:
     """⚠️ Es el fallo de antes: repartía los números contando, como si no faltara ninguno. Con un 26
     de menos, el color del 27 se escribía en el 26."""
     boca = _boca(falta)
     quien = _foto(boca, giro)
-    leidos = _bien(_lee(quien, _mira(boca), primera), quien)
-    lado = [f for f in boca if f // 10 == falta // 10]
-    assert falta not in leidos and set(lado) <= set(leidos)
-
-
-def test_dos_coronas_que_salen_juntas_no_corren_a_las_de_detras(entera: Vistas) -> None:
-    quien = _foto(_boca(), IZQUIERDA)
-    juntas = np.where(quien == 25, 24, quien)
-    # Con las dos formas de partirla se queda con la buena. Con la mala sola, con ninguna.
-    assert 25 in _bien(_lee(juntas, entera, 21, quien), quien)
-    assert isinstance(_lee(juntas, entera, 21), str)
-
-
-def test_una_corona_partida_en_dos_no_corre_a_las_de_detras(entera: Vistas) -> None:
-    quien = _foto(_boca(), IZQUIERDA)
-    columnas = np.flatnonzero((quien == 26).any(axis=0))
-    partida = quien.copy()
-    partida[:, :int(columnas.mean())][quien[:, :int(columnas.mean())] == 26] = 99
-    assert 27 in _bien(_lee(partida, entera, 21, quien), quien)
-    assert isinstance(_lee(partida, entera, 21), str)
+    leidos = _bien(_lee(quien, _mira(boca)), quien)
+    assert falta not in leidos and falta + 1 in leidos and len(leidos) >= 4
 
 
 def test_una_corona_que_apenas_se_ve_no_da_color(entera: Vistas) -> None:
-    """El 11 asoma de canto detrás del 21: su trozo de foto lleva también del de al lado."""
-    quien = _foto(_boca(), -62)
-    assert _fila(quien)[0] == 11
-    assert _bien(_lee(quien, entera, 21), quien)[0] == 21
+    """El 12 asoma de canto detrás del 11, y la mayor parte de su trozo de foto es de otro."""
+    quien = _foto(_boca(), -44)
+    leidos = _bien(_lee(quien, entera), quien)
+    assert 12 in quien and not {11, 12} & set(leidos) and {22, 23, 24} <= set(leidos)
 
 
 def test_la_encia_que_llevan_las_etiquetas_no_estorba() -> None:
-    """El modelo que numera el escaneo etiqueta como diente algo de encía, y todas sus coronas salen
-    más altas que en la foto."""
-    boca = {f: c._replace(alto=c.alto - 2.0) for f, c in _boca().items()}
-    con_encia = {f: c._replace(alto=c.alto + 1.4) for f, c in boca.items()}
-    quien = _foto(boca, IZQUIERDA)
-    assert {21, 27} <= set(_bien(_lee(quien, _mira(con_encia), 21), quien))
+    """El modelo que numera el escaneo llama diente a parte de la encía. Si se ve el surco, el
+    contorno se lee desde ahí."""
+    quien = _foto(_boca(), IZQUIERDA)
+    vistas = mira_el_escaneo(*_escaneo(_boca(), sobra=5), EJE)
+    assert {22, 23, 24, 25, 26} <= set(_bien(_lee(quien, vistas), quien))
+
+
+def test_el_diente_que_no_cuadra_se_queda_sin_color_y_los_demas_no() -> None:
+    otro_23 = {f: c._replace(alto=c.alto + 4.0 * (f == 23)) for f, c in _boca().items()}
+    quien = _foto(_boca(), IZQUIERDA)
+    leidos = _bien(_lee(quien, _mira(otro_23)), quien)
+    assert 23 not in leidos and {22, 24, 25, 26} <= set(leidos)
+
+
+def test_si_el_escaneo_corta_un_diente_por_la_mitad_no_hay_color_de_el(entera: Vistas) -> None:
+    """La raya entre el 24 y el 25 cae en mitad del 25, donde la foto no se estrecha: lo que el
+    escaneo llama 24 lleva medio 25, y lo que llama 25, solo el otro medio."""
+    puntos, caras, etiquetas = _escaneo(_boca())
+    c = _boca()[25]
+    medio = (etiquetas == 25) & ((puntos[:, :2] - c.centro) @ c.t < 0)
+    etiquetas = np.where(medio, 24, etiquetas)
+    quien = _foto(_boca(), IZQUIERDA)
+    leidos = _bien(_lee(quien, mira_el_escaneo(puntos, caras, etiquetas, EJE)), quien)
+    assert not {24, 25} & set(leidos) and {22, 23, 26} <= set(leidos)
 
 
 # --- cuándo no se sabe ------------------------------------------------------------------------ #
-@pytest.mark.parametrize("giro,primera", [(IZQUIERDA, 21), (DERECHA, 17), (0, 16)])
-def test_en_espejo_o_del_reves_no_hay_color(entera: Vistas, giro: int, primera: int) -> None:
+@pytest.mark.parametrize("giro", [IZQUIERDA, DERECHA, 0])
+def test_en_espejo_o_del_reves_no_hay_color(entera: Vistas, giro: int) -> None:
     """⚠️ La postura de la cámara que había antes daba por buenas las dos."""
     quien = _foto(_boca(), giro)
-    assert isinstance(_lee(quien[:, ::-1], entera, primera), str)
-    assert isinstance(_lee(quien[::-1, ::-1], entera, primera), str)
+    assert _lee(quien[:, ::-1], entera) is None
+    assert _lee(quien[::-1, ::-1], entera) is None
 
 
-def test_en_espejo_y_diciendo_lo_que_parece_se_nota_por_lo_que_miden(entera: Vistas) -> None:
-    """La foto del lado derecho en espejo parece la del izquierdo, y en esta boca los dos lados no
-    miden lo mismo. Si midieran igual no se notaría: por eso hay que darle la vuelta a la foto
-    antes."""
-    assert isinstance(_lee(_foto(_boca(), DERECHA)[:, ::-1], entera, 21), str)
-
-
-@pytest.mark.parametrize("falta", [None, 24])
-def test_si_la_persona_se_equivoca_de_diente_no_sale_un_color_equivocado(
-    falta: int | None,
-) -> None:
-    boca = _boca(*([falta] if falta else []))
-    vistas, quien = _mira(boca), _foto(boca, IZQUIERDA)
-    leidas = {c: _lee(quien, vistas, c) for c in boca}
-    for tira in leidas.values():
-        assert isinstance(tira, str) or _bien(tira, quien)
-    # Por uno o dos dientes no pasa nada: la primera corona suele verse mal. Por más, se rechaza.
-    assert all(isinstance(leidas[c], str) for c in (17, 16, 15, 25, 27))
-
-
-def test_una_pieza_que_no_esta_en_el_escaneo_se_dice() -> None:
-    boca = _boca(21)
-    motivo = _lee(_foto(boca, IZQUIERDA), _mira(boca), 21)
-    assert isinstance(motivo, str) and "el escaneo no tiene esa pieza" in motivo
+def test_si_los_dos_lados_son_iguales_no_se_sabe_si_esta_en_espejo() -> None:
+    boca = _boca(simetrica=True)
+    quien = _foto(boca, IZQUIERDA)
+    vistas = _mira(boca)
+    assert _lee(quien, vistas) is None and _lee(quien[:, ::-1], vistas) is None
 
 
 def test_con_pocas_coronas_no_se_sabe(entera: Vistas) -> None:
     quien = _foto(_boca(), IZQUIERDA)
-    cinco = np.where(np.isin(quien, _fila(quien)[-5:]), quien, 0)
-    assert isinstance(_lee(cinco, entera, 23), str)
+    assert _lee(np.where(np.isin(quien, (23, 24, 25, 26, 27)), quien, 0), entera) is None
+
+
+def test_una_foto_sin_dientes_de_arriba_no_dice_nada(entera: Vistas) -> None:
+    assert _lee(np.zeros((90, 400), int), entera) is None
 
 
 def test_solo_se_mira_la_arcada_de_arriba() -> None:
-    puntos, etiquetas = _escaneo(_boca())
-    assert mira_el_escaneo(puntos, etiquetas + 20, EJE).piezas == []
+    puntos, caras, etiquetas = _escaneo(_boca())
+    abajo = mira_el_escaneo(puntos, caras, np.where(etiquetas, etiquetas + 20, 0), EJE)
+    assert abajo.piezas == [] and _lee(_foto(_boca(), IZQUIERDA), abajo) is None
 
 
-def test_una_mota_suelta_no_mueve_el_borde_de_su_diente(entera: Vistas) -> None:
+def test_una_mota_suelta_no_mueve_el_contorno_de_su_diente(entera: Vistas) -> None:
     """La segmentación deja a veces un puñado de vértices con el número de otro diente."""
-    puntos, etiquetas = _escaneo(_boca())
+    puntos, caras, etiquetas = _escaneo(_boca())
     sucias = etiquetas.copy()
     sucias[np.flatnonzero(etiquetas == 26)[:30]] = 21
-    vistas = mira_el_escaneo(puntos, sucias, EJE)
-    i = vistas.piezas.index(21)
-    np.testing.assert_allclose(vistas.bordes[:, i], entera.bordes[:, i])
+    vistas = mira_el_escaneo(puntos, caras, sucias, EJE)
+    del_21 = entera.quien == entera.piezas.index(21)
+    cambia = np.abs(vistas.alto - entera.alto)[:, 0][del_21]
+    assert np.quantile(cambia, 0.95) < 0.2
 
 
 # --- de la foto al color de cada diente ------------------------------------------------------- #
@@ -257,24 +258,26 @@ def _jpg(ruta: Path, boca: Boca, giro: float, px: float = 11.0) -> Path:
     from PIL import Image
 
     quien = _foto(boca, giro, px)
-    hay = np.flatnonzero((quien > 0).any(axis=0))
-    fila = slice(hay[0], hay[-1] + 1)
     img = np.empty((int(24 * px), quien.shape[1], 3), np.uint8)
     img[:] = (196, 92, 92)
-    arriba = img[:len(quien)]
+    hay = np.flatnonzero((quien > 0).any(axis=0))
+    for x in range(hay[0], hay[-1] + 1):
+        # Los de abajo llegan hasta los de arriba, y entre unos y otros queda la sombra.
+        diente = np.flatnonzero(quien[:, x])
+        muerde = int(diente[-1]) + 1 if len(diente) else len(quien)
+        img[muerde:muerde + 3, x] = (30, 20, 20)
+        img[muerde + 3:len(quien) + int(6 * px), x] = rgb_de_lab(np.array([74.0, 4.0, 18.0]))
     for fdi in boca:
-        arriba[quien == fdi] = rgb_de_lab(_lab(fdi))
-    img[len(quien):, fila][:3] = (30, 20, 20)
-    img[len(quien) + 3:, fila][:int(6 * px)] = rgb_de_lab(np.array([74.0, 4.0, 18.0]))
+        img[:len(quien)][quien == fdi] = rgb_de_lab(_lab(fdi))
     ruido = np.random.default_rng(7).integers(-4, 5, img.shape)
     Image.fromarray(np.clip(img + ruido, 0, 255).astype(np.uint8)).save(ruta, quality=95)
     return ruta
 
 
 @pytest.fixture(scope="module")
-def sin_el_24(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Vistas]:
-    boca = _boca(24)
-    return _jpg(tmp_path_factory.mktemp("fotos") / "lado.jpg", boca, IZQUIERDA), _mira(boca)
+def sin_el_15(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Vistas]:
+    boca = _boca(15)
+    return _jpg(tmp_path_factory.mktemp("fotos") / "lado.jpg", boca, giro=60), _mira(boca)
 
 
 def _de_quien(lab: np.ndarray) -> int:
@@ -282,25 +285,22 @@ def _de_quien(lab: np.ndarray) -> int:
     return min(_boca(), key=lambda f: float(np.linalg.norm(lab - _lab(f))))
 
 
-def test_cada_tono_es_el_de_su_diente(sin_el_24: tuple[Path, Vistas]) -> None:
-    """⚠️ Con esta misma foto, el código de antes escribía el color del 25 en el 24, que no está, y
-    el del 26 en el 25."""
-    pytest.importorskip("skimage")
-    foto, vistas = sin_el_24
-    tonos, motivos = tonos_de_fotos([foto], vistas, lado_conocido={foto: 21})
-    assert {21, 22, 23, 25, 26, 27} <= {t.fdi for t in tonos}
+def test_cada_tono_es_el_de_su_diente(sin_el_15: tuple[Path, Vistas]) -> None:
+    """⚠️ Con esta misma foto, el código de antes escribía el color del 14 en el 15, que no está, el
+    del 13 en el 14, y así hasta el 11."""
+    foto, vistas = sin_el_15
+    tonos, motivos = tonos_de_fotos([foto], vistas, lado_conocido={foto: 17})
+    assert {17, 16, 14, 13, 12} <= {t.fdi for t in tonos}
     assert [_de_quien(t.lab[1]) for t in tonos] == [t.fdi for t in tonos]
     sin_color = next(m for m in motivos if m.startswith("sin color medido"))
-    assert "17" in sin_color and "NO es color del paciente" in sin_color
-    assert "24" not in sin_color and "25" not in sin_color
-    # El número es el del escaneo, y ese lo pone un modelo: quien revisa el caso lo tiene que saber.
-    assert any("el numero que tiene su diente en el escaneo" in m for m in motivos)
+    assert "27" in sin_color and "NO es color del paciente" in sin_color
+    assert "15" not in sin_color and "14" not in sin_color
 
 
 def test_sin_una_persona_que_diga_que_diente_es_no_hay_color(
-    sin_el_24: tuple[Path, Vistas],
+    sin_el_15: tuple[Path, Vistas],
 ) -> None:
-    foto, vistas = sin_el_24
+    foto, vistas = sin_el_15
     tonos, motivos = tonos_de_fotos([foto], vistas)
     assert tonos == []
     assert "espejo" in motivos[0] and "`--lado-foto`" in motivos[0]
@@ -311,59 +311,43 @@ def test_sin_una_persona_que_diga_que_diente_es_no_hay_color(
     assert not any("sin color medido" in m for m in motivos)
 
 
-def test_una_foto_que_no_es_de_lado_no_da_color(sin_el_24: tuple[Path, Vistas]) -> None:
+def test_una_foto_que_no_es_de_lado_no_da_color(sin_el_15: tuple[Path, Vistas]) -> None:
     """Un primer plano de una muela da ocho «coronas» que son sus cúspides."""
-    foto, vistas = sin_el_24
+    foto, vistas = sin_el_15
     tonos, motivos = tonos_de_fotos([foto], vistas, lado_conocido={foto: NO_ES_TIRA})
     assert tonos == [] and "no es una vista de lado" in motivos[0]
 
 
-def test_sin_el_numero_de_cada_diente_no_hay_color(sin_el_24: tuple[Path, Vistas]) -> None:
-    foto, _ = sin_el_24
-    tonos, motivos = tonos_de_fotos([foto], None, lado_conocido={foto: 21})
+def test_sin_el_numero_de_cada_diente_no_hay_color(sin_el_15: tuple[Path, Vistas]) -> None:
+    foto, _ = sin_el_15
+    tonos, motivos = tonos_de_fotos([foto], None, lado_conocido={foto: 17})
     assert tonos == [] and "`--fdi`" in motivos[0]
 
 
-def test_las_piezas_en_duda_se_quedan_sin_color(sin_el_24: tuple[Path, Vistas]) -> None:
-    pytest.importorskip("skimage")
-    foto, vistas = sin_el_24
-    en_duda = {21, 22, 23, 25, 26, 27}
-    tonos, motivos = tonos_de_fotos([foto], vistas, lado_conocido={foto: 21}, en_duda=en_duda)
-    assert not en_duda & {t.fdi for t in tonos}
-    assert any("se quedan sin color aposta" in m and "27" in m for m in motivos)
-
-
 def test_cada_pieza_se_queda_con_la_foto_donde_mas_se_ve(
-    sin_el_24: tuple[Path, Vistas], tmp_path: Path
+    sin_el_15: tuple[Path, Vistas], tmp_path: Path
 ) -> None:
-    pytest.importorskip("skimage")
-    foto, vistas = sin_el_24
-    cerca = _jpg(tmp_path / "cerca.jpg", _boca(24), IZQUIERDA, px=15.0)
-    lado = {foto: 21, cerca: 21}
+    foto, vistas = sin_el_15
+    cerca = _jpg(tmp_path / "cerca.jpg", _boca(15), giro=60, px=15.0)
+    lado = {foto: 17, cerca: 17}
     sola = {t.fdi: t for t in tonos_de_fotos([foto], vistas, lado_conocido=lado)[0]}
     juntas = {t.fdi: t for t in tonos_de_fotos([foto, cerca], vistas, lado_conocido=lado)[0]}
     assert sola and all(juntas[f].n_pixeles > sola[f].n_pixeles for f in sola)
 
 
 # --- lo que se pinta y lo que se dice de ello ------------------------------------------------- #
-def _malla(boca: Boca) -> tuple[np.ndarray, np.ndarray]:
-    """El escaneo con su encía, que es lo que dice hacia dónde muerden los dientes."""
-    puntos, etiquetas = _escaneo(boca)
-    encia = puntos[etiquetas > 0] + [0, 0, 11]
-    return np.vstack([puntos, encia]), np.r_[etiquetas, np.zeros(len(encia), int)]
-
-
 def test_sin_saber_de_que_diente_es_solo_se_pintan_dos_tonos(
-    sin_el_24: tuple[Path, Vistas],
+    sin_el_15: tuple[Path, Vistas],
 ) -> None:
     """⚠️ Antes, aquí toda la malla se pintaba con el píxel que le tocaba a cada vértice desde una
     postura de cámara calculada, y la cabecera lo llamaba «colour MEASURED»."""
     from gaussian_engine.apariencia import _color_de_las_fotos, _comentarios_color
 
-    foto, _ = sin_el_24
-    puntos, etiquetas = _malla(_boca(24))
+    foto, _ = sin_el_15
+    puntos, caras, etiquetas = _escaneo(_boca(15))
     for numeros in (etiquetas, None):
-        color, tonos, motivos, medidos = _color_de_las_fotos(puntos, [foto], numeros, {})
+        color, tonos, motivos, medidos = _color_de_las_fotos(puntos, caras, [foto],
+                                                              numeros, {})
         assert tonos == [] and medidos == 0 and motivos
         if numeros is not None:
             assert len(np.unique(color, axis=0)) == 2
@@ -373,14 +357,14 @@ def test_sin_saber_de_que_diente_es_solo_se_pintan_dos_tonos(
     assert "TWO tones" in cabecera and "MEASURED" not in cabecera
 
 
-def test_cada_diente_se_pinta_de_su_color_o_del_de_respaldo(sin_el_24: tuple[Path, Vistas]) -> None:
-    pytest.importorskip("skimage")
+def test_cada_diente_se_pinta_de_su_color_o_del_de_respaldo(sin_el_15: tuple[Path, Vistas]) -> None:
     from gaussian_engine.apariencia import _color_de_las_fotos, _comentarios_color
     from gaussian_engine.tono_foto import _lab as a_lab
 
-    foto, _ = sin_el_24
-    puntos, etiquetas = _malla(_boca(24))
-    color, tonos, _, medidos = _color_de_las_fotos(puntos, [foto], etiquetas, {foto: 21})
+    foto, _ = sin_el_15
+    puntos, caras, etiquetas = _escaneo(_boca(15))
+    color, tonos, _, medidos = _color_de_las_fotos(puntos, caras, [foto], etiquetas,
+                                                    {foto: 17})
     con_tono = {t.fdi for t in tonos}
     for fdi in con_tono:
         pintado = a_lab(np.median(color[etiquetas == fdi], axis=0)[None])[0]

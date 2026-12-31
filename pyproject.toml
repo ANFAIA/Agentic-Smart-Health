@@ -18,15 +18,6 @@ dependencies = [
     "uos-query-server",
 ]
 
-# ⚠️ **Solo la VISION, no el entrenamiento.** Los tests del color de las fotos necesitan
-# scikit-image; `gaussian-engine[appearance]` lo trae, pero arrastra ademas torch y gsplat
-# —del orden de dos gigas de CUDA— que la suite no ejecuta. Un CI que instala CUDA para no
-# usarlo paga el coste en cada run. Aqui va lo ligero y nada mas.
-[project.optional-dependencies]
-vision = [
-    "scikit-image>=0.24",
-]
-
 [tool.uv.workspace]
 members = ["apps/*", "packages/*"]
 

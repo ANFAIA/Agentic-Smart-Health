@@ -1,8 +1,8 @@
-"""Qué píxeles de una foto intraoral son diente, y dónde se separan las coronas.
+"""Qué píxeles de una foto intraoral son diente.
 
 Es la mitad de `tono_foto` que no sabe de números de diente: umbral de Otsu sobre `a*` de
-CIELAB —la frontera diente/encía sí está en el color; ver
-`docs/research/frontera-encia-desde-foto.md`— y watershed para partir la fila en coronas.
+CIELAB. La frontera diente/encía sí está en el color; ver
+`docs/research/frontera-encia-desde-foto.md`.
 
 Aquí vivía también la postura de la cámara (`pose_foto`, hasta el 2026-12-31), con la que se
 pintaba cada vértice con el píxel que le tocaba. Se quitó porque daba por buenas posturas
@@ -92,49 +92,3 @@ def _arco(m: np.ndarray) -> np.ndarray:
         return n
     tam = ndimage.sum(n, lab, range(1, k + 1))
     return lab == (int(np.argmax(tam)) + 1)
-
-
-def particiones(banda: np.ndarray) -> dict[int, tuple[np.ndarray, list[int]]]:
-    """`{cuántas coronas: (etiquetas, cuáles, de izquierda a derecha)}`: las formas de partirla.
-
-    ⚠️ **Se devuelven todas porque ninguna foto dice cuántas coronas se ven.** Pedir siempre
-    ocho partía una corona en dos cuando se veían siete y juntaba dos cuando se veían nueve,
-    y las dos cosas corren un puesto el color de todas las de detrás. Cuál es la buena lo
-    dice el escaneo (`tira_foto.lee_tira`).
-
-    ⚠️ **Es un watershed porque erosionar no vale, y está medido.** Los contactos de los
-    molares son anchos y los incisivos desaparecen antes de que aquellos se separen: salieron
-    10 piezas con áreas de 34.496 y de 782. El watershed sobre la transformada de distancia
-    parte por los cuellos estrechos sin encoger las piezas.
-    """
-    from scipy import ndimage
-    from skimage.feature import peak_local_max
-    from skimage.segmentation import watershed
-
-    salida: dict[int, tuple[np.ndarray, list[int]]] = {}
-    ys, xs = np.nonzero(banda)
-    if not len(ys):
-        return salida
-    # Solo el trozo que ocupa la fila: son decenas de watershed y el resto de la foto sobra.
-    donde = np.s_[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
-    dentro = banda[donde]
-    dist = ndimage.distance_transform_edt(np.pad(dentro, 1))[1:-1, 1:-1]
-    antes = 0
-    for sep in range(60, 6, -2):
-        picos = peak_local_max(dist, min_distance=sep, labels=dentro, exclude_border=False)
-        marcas = np.zeros(dentro.shape, int)
-        marcas[tuple(picos.T)] = 1
-        marcas, cuantas = ndimage.label(marcas)
-        if cuantas < 2 or cuantas == antes:
-            continue
-        antes = cuantas
-        lab = watershed(-dist, marcas, mask=dentro)
-        ids, tam = np.unique(lab[lab > 0], return_counts=True)
-        vivos = [int(k) for k in ids[tam > max(tam.max() * 0.03, 200)]]
-        if len(vivos) < 2 or len(vivos) in salida:
-            continue
-        centro = {k: float(np.flatnonzero((lab == k).any(axis=0)).mean()) for k in vivos}
-        entera = np.zeros(banda.shape, int)
-        entera[donde] = lab
-        salida[len(vivos)] = (entera, sorted(vivos, key=centro.__getitem__))
-    return salida

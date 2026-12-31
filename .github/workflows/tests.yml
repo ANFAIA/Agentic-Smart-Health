@@ -80,13 +80,10 @@ jobs:
         with:
           python-version-file: .python-version
 
-      # ⚠️ Con `--extra vision`, que trae scikit-image. Sin el, los tests del color de las
-      # fotos —de que diente es cada corona, y la foto en espejo— se SALTAN aqui y el badge
-      # sale verde sin haberlos ejecutado. Un test que solo corre en el portatil de
-      # quien lo escribio no es una puerta. NO se usa `appearance`: ese extra arrastra torch
-      # y gsplat, que la suite no ejecuta y son dos gigas de CUDA por run.
+      # Sin el extra `appearance`: arrastra torch y gsplat, que la suite no ejecuta y son dos
+      # gigas de CUDA por run.
       - name: Install dependencies
-        run: uv sync --group dev --extra vision
+        run: uv sync --group dev
 
       # Cada trozo mide cobertura pero NO aplica el umbral (`--cov-fail-under=0`): un
       # trozo solo cubre parte del código y su porcentaje no significa nada. El umbral se

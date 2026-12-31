@@ -1,23 +1,22 @@
 """Qué diente es cada corona de una foto de lado, comprobado contra el escaneo.
 
-Una foto de lado da una fila de coronas, y el escaneo dice qué dientes hay, dónde están y
-cuánto miden. Aquí se mira el escaneo desde todas partes y se busca un sitio desde el que se
-vea esa misma fila: los mismos bordes y los mismos altos.
+De la foto se saca el contorno de la fila de arriba: por dónde va la encía y por dónde acaban los
+dientes. El escaneo tiene ese mismo contorno, visto desde cualquier sitio y con el número de cada
+corona. Aquí se busca el sitio desde el que los dos coinciden, y de ahí sale qué diente es cada
+trozo de la foto.
 
-**Por qué no basta con contar.** Hasta el 2026-12-31 la fila se casaba con una tabla de anchos
-de catorce dientes, los tuviera el paciente o no. Donde falta uno, el color del de detrás se
-quedaba con el número del que falta; y dos coronas que salen juntas en la foto corren un puesto
-a todas las demás. Ver `docs/research/color-de-las-fotos.md`.
+**Por qué el contorno y no las coronas sueltas.** Hasta el 2026-12-31 la fila se partía en
+coronas y se contaban sobre una tabla de catorce dientes, los tuviera el paciente o no: donde
+falta uno, el color del de detrás se quedaba con el número del que falta. Casarla con las coronas
+del escaneo tampoco bastó, porque la foto se parte mal a menudo. El contorno se lee casi sin error
+y dice mucho más. Las dos medidas están en `docs/research/color-de-las-fotos.md`.
 
-**Una fila vale si** (`lee_tira`):
+**Una fila vale si**, leída de cualquier otra forma o con la foto en espejo, se aparta del escaneo
+claramente más (`lee_tira`). Además tiene que empezar en el diente que ha dicho una persona
+(`tono_foto.tonos_de_fotos`).
 
-- empieza en el diente que ha dicho una persona;
-- sus coronas están donde las pone el escaneo, con menos de `ERROR_MAXIMO_MM` de media;
-- empezando en cualquier otro diente, o con la foto dada la vuelta, cuadra claramente peor.
-
-⚠️ **Lo que no puede saber.** Si la foto está en espejo y la persona dice lo que parece, solo se
-nota cuando los dos lados de la boca son distintos: los de una boca simétrica se confunden. Por
-eso el lado lo sigue diciendo una persona, y no la geometría.
+⚠️ **Lo que no puede saber.** Si los dos lados de la boca son iguales, una foto en espejo cuadra
+tan bien como la buena. Entonces ninguna de las dos da color.
 
 Solo la arcada de arriba: es la única que `tono_foto` lee en una foto.
 """
@@ -34,174 +33,300 @@ import numpy as np
 ARCO = (18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28)
 
 #: Desde dónde se mira el escaneo: todo alrededor de la arcada, y de cerca a lejos.
-GIROS = np.radians(np.arange(0, 360, 2))
-DISTANCIAS_MM = (150.0, 200.0, 280.0, 450.0)
-
-#: Una corona que asoma menos que esto detrás de otra es como si no se viera.
-ASOMA_MM = 0.75
+GIROS = np.radians(np.arange(0, 360, 1))
+DISTANCIAS_MM = (160.0, 220.0, 350.0)
+#: Ancho de cada columna del contorno del escaneo.
+PASO_MM = 0.5
+#: De cada corona cuenta la cara que mira a la cámara. Lo que queda más atrás que esto son las
+#: cúspides de dentro, y en la foto las tapan los dientes de abajo.
+FONDO_MM = 4.0
 #: Menos vértices que estos no son una corona: es una mota de la segmentación.
 MINIMO_VERTICES = 50
+#: Con más vértices que estos el contorno no mejora.
+BASTANTES_VERTICES = 25_000
+
+#: En cuántos sitios se compara el contorno, repartidos por el ancho de la fila.
+MUESTRAS = 96
+#: Lo que no cuenta a cada punta de la fila: son dientes vistos de canto, y ahí un grado de giro
+#: mueve el contorno un milímetro.
+PUNTA = 0.125
+#: Cuánto pesa el cuello frente al borde. Menos, porque el borde lo da la forma del diente y el
+#: cuello lo dan las etiquetas del escaneo, que se comen algo de encía donde el surco no se ve.
+PESO_CUELLO = 0.3
+#: Lo más arriba o abajo que puede estar la cámara, en radianes.
+PICADO_MAXIMO = 0.4
+#: Un punto que se aparta más que esto cuenta como si se apartara esto.
+TOPE_MM = 2.0
 
 #: Con menos coronas que estas, casi cualquier fila encaja en algún sitio.
 MINIMO_CORONAS = 6
-#: Cuánto se puede apartar una corona de donde la pone el escaneo: lo que se le van los bordes
-#: más lo que se le va el alto, de media y sin contar la peor. La peor no cuenta porque una
-#: punta de la fila sale a menudo cortada por el encuadre.
-ERROR_MAXIMO_MM = 1.2
-#: Lo más que se descuenta a todas las coronas del escaneo por la encía que llevan etiquetada.
-SOBRA_MM = 1.5
-#: Cuántas veces peor tiene que cuadrar cualquier otra forma de leer la fila.
-VENTAJA = 2.0
-#: Cuántos dientes antes o después del que dijo la persona puede empezar la fila. La primera
-#: corona de la foto suele verse de canto, y el programa no siempre la separa de la siguiente.
-ANTES, DESPUES = 1, 2
+#: Cuántas veces peor tiene que cuadrar leída de otra forma, y con la foto en espejo. No hace falta
+#: además un tope: una foto que no es de esta boca se aparta casi lo mismo se lea como se lea.
+VENTAJA = 1.5
 
-#: De una corona vista de canto no se toma el color: se ve poco más de media, y el trozo de la foto
-#: suele llevar también la de detrás.
+#: De una corona vista de canto no se toma el color: se ve poco, y con ella la de detrás.
 VISTO_MINIMO = 0.6
-#: Un trozo con menos de la mitad del alto de su corona no es la corona: es un resto.
-ALTO_MINIMO = 0.5
+#: Cuánto se puede apartar una corona suelta.
+FUERA_MAXIMO_MM = 1.0
+#: Lo más alta que puede ser la fila en la raya entre dos coronas, frente a la más baja de las dos.
+MUESCA = 0.8
 #: Lo que se deja sin leer a cada lado de una corona: ahí empieza la de al lado.
 ORILLA = 0.1
+
+#: Dónde cae cada muestra, de 0 a 1 a lo ancho de la fila, y cuánto pesa en el cuello y el borde.
+_DONDE = (np.arange(MUESTRAS) + 0.5) / MUESTRAS
+_PESO = np.where(np.abs(_DONDE - 0.5) < 0.5 - PUNTA, 1.0, 0.0) * np.array(
+    [[PESO_CUELLO], [1 - PESO_CUELLO]])
 
 
 @dataclass(frozen=True)
 class Vistas:
-    """El escaneo visto desde cada sitio: dónde caen los bordes de cada corona y qué alto da."""
+    """El contorno de las coronas del escaneo desde cada sitio, en columnas de `PASO_MM`."""
 
     piezas: list[int]
     """Las que hay en el escaneo, en el orden de `ARCO`."""
-    bordes: np.ndarray
-    """`(sitios, piezas, 2)` en mm, de izquierda a derecha. `nan` si desde ahí no se ve."""
-    altos: np.ndarray
-    """`(sitios, piezas)` en mm, con la perspectiva puesta."""
+    quien: np.ndarray
+    """`(sitios, columnas)`: qué pieza se ve en cada columna, o -1."""
+    alto: np.ndarray
+    """`(sitios, 2, columnas)`: el cuello y el borde, en mm hacia abajo. `nan` si no hay."""
+    fondo: np.ndarray
+    """`(sitios, 2, columnas)`: cuánto se acercan a la cámara el cuello y el borde."""
+    lados: np.ndarray
+    """`(sitios, 2)`: la primera columna con diente y la siguiente a la última."""
+    orden: np.ndarray
+    """`(sitios,)`: si desde ahí los dientes se ven en el orden de `ARCO`. Desde detrás, no."""
     anchos: np.ndarray
-    """`(piezas,)`: lo más ancha que se llega a ver cada una."""
+    """`(piezas,)`: lo más ancha que se llega a ver cada una, en mm."""
 
 
-def _contorno(p: np.ndarray, paso: float = 0.1) -> np.ndarray:
-    """El contorno de una corona vista desde arriba, con un punto cada `paso` mm."""
-    from scipy.spatial import ConvexHull
-
-    c = p[ConvexHull(p).vertices]
-    largo = np.linalg.norm(np.roll(c, -1, 0) - c, axis=1)
-    return np.vstack([
-        a + (b - a) * np.arange(0.0, 1.0, paso / max(float(d), paso))[:, None]
-        for a, b, d in zip(c, np.roll(c, -1, 0), largo, strict=True)
-    ])
-
-
-def mira_el_escaneo(posiciones: np.ndarray, etiquetas: np.ndarray, eje: np.ndarray,
-                    paso: float = 0.25) -> Vistas:
-    """Las coronas del escaneo vistas desde todas partes, a la altura de los dientes.
+def mira_el_escaneo(posiciones: np.ndarray, caras: np.ndarray, etiquetas: np.ndarray,
+                    eje: np.ndarray) -> Vistas:
+    """El contorno de las coronas del escaneo visto desde todas partes, a la altura de los dientes.
 
     `eje` es la dirección en que muerden los dientes, medida (`_eje_oclusal`).
 
-    De cada diente se usa su trozo mayor: una mota suelta con su número movería el borde. Y el
-    alto se queda en el de la tabla si pasa de ahí, porque las etiquetas se desbordan sobre la
-    encía.
+    ⚠️ **Antes se limpian las etiquetas, solo para esto.** El modelo que las pone llama diente a
+    parte de la encía, y el cuello saldría movido: donde hay surco se lleva a él. Y de cada diente
+    se usa el trozo mayor, porque una mota suelta con su número también movería el contorno.
     """
-    from analysis_agents.dental import altura_admitida
+    from analysis_agents.frontera import (
+        COBERTURA_PLIEGUE_EXPERTO,
+        FUERZA_PLIEGUE_EXPERTO,
+        ancla_al_pliegue,
+    )
     from analysis_agents.identidad import componente_principal
 
     pos = np.asarray(posiciones, dtype=np.float64)
-    etq = np.asarray(etiquetas).reshape(-1)
+    etq = np.asarray(etiquetas, dtype=np.int64).reshape(-1)
+    etq, _ = ancla_al_pliegue(pos, np.asarray(caras, dtype=np.int64),
+                              np.where(np.isin(etq, ARCO), etq, 0),
+                              fuerza_minima=FUERZA_PLIEGUE_EXPERTO,
+                              cobertura_minima=COBERTURA_PLIEGUE_EXPERTO)
     eje = np.asarray(eje, dtype=np.float64) / np.linalg.norm(eje)
+    piezas = [f for f in ARCO if int((etq == f).sum()) >= MINIMO_VERTICES]
+    sitios = len(GIROS) * len(DISTANCIAS_MM)
+    if not piezas:
+        nada = np.zeros((sitios, 0))
+        return Vistas([], nada, nada[:, None], nada[:, None], np.zeros((sitios, 2), int),
+                      np.zeros(sitios, bool), np.zeros(0))
+    trozos = [componente_principal(pos, np.flatnonzero(etq == f)) for f in piezas]
+    quien = np.repeat(np.arange(len(piezas)), [len(t) for t in trozos])
+    salto = max(len(quien) // BASTANTES_VERTICES, 1)
+    puntos, quien = pos[np.concatenate(trozos)][::salto], quien[::salto]
     a = np.linalg.svd(eje[None])[2][1]
     plano = np.stack([a, np.cross(eje, a)], axis=1)
-    piezas = [f for f in ARCO if int((etq == f).sum()) >= MINIMO_VERTICES]
-    if not piezas:
-        vacia = np.zeros((0, 0))
-        return Vistas([], vacia[..., None], vacia, np.zeros(0))
-    coronas = [pos[componente_principal(pos, np.flatnonzero(etq == f))] for f in piezas]
-    contornos = [_contorno(c @ plano) for c in coronas]
-    centros = np.array([c.mean(0) for c in contornos])
-    altos = np.array([
-        min(float(np.subtract(*np.quantile(c @ eje, (0.99, 0.01)))), altura_admitida(f) or np.inf)
-        for c, f in zip(coronas, piezas, strict=True)
-    ])
+    centros = np.array([(puntos[quien == i] @ plano).mean(0) for i in range(len(piezas))])
     medio = centros.mean(0)
-    puntos, centros = np.vstack(contornos) - medio, centros - medio
-    quien = np.repeat(np.arange(len(piezas)), [len(c) for c in contornos])
+    suelo, abajo, centros = puntos @ plano - medio, puntos @ eje, centros - medio
+    abajo = abajo - np.median(abajo)
 
-    bordes = np.full((len(GIROS) * len(DISTANCIAS_MM), len(piezas), 2), np.nan)
-    altos_vistos = np.zeros(bordes.shape[:2])
-    sitio = 0
+    mitad = int(np.linalg.norm(suelo, axis=1).max() * 1.4 / PASO_MM) + 2
+    columnas = 2 * mitad + 1
+    que = np.full((sitios, columnas), -1, dtype=np.int64)
+    alto = np.full((sitios, 2, columnas), np.nan)
+    fondo = np.full((sitios, 2, columnas), np.nan)
+    lados = np.zeros((sitios, 2), dtype=np.int64)
+    orden = np.zeros(sitios, dtype=bool)
+    sitio = -1
     for giro in GIROS:
         n = np.array([np.cos(giro), np.sin(giro)])  # hacia la cámara
-        derecha = np.array([n[1], -n[0]])           # la derecha de la foto
-        u, cerca = puntos @ derecha, puntos @ n
-        for lejos in DISTANCIAS_MM:
-            col = np.round(u * lejos / (lejos - cerca) / paso).astype(int)
-            primera = int(col.min())
-            # En cada columna de la foto se ve la corona que está más cerca.
-            fondo = np.full((len(piezas), int(col.max()) - primera + 1), -np.inf)
-            np.maximum.at(fondo, (quien, col - primera), cerca)
-            visto = np.where(np.isfinite(fondo.max(0)), fondo.argmax(0), -1)
-            for i in range(len(piezas)):
-                suyas = np.flatnonzero(visto == i)
-                if len(suyas) * paso >= ASOMA_MM:
-                    bordes[sitio, i] = (np.array([suyas[0], suyas[-1] + 1]) + primera - 0.5) * paso
-            altos_vistos[sitio] = altos * lejos / (lejos - centros @ n)
+        u, cerca = suelo @ np.array([n[1], -n[0]]), suelo @ n
+        # Las del otro lado de la boca dan la espalda: las tapan las de delante, y por un hueco
+        # lo que se ve es encía.
+        cara = (centros @ n >= -0.35 * np.linalg.norm(centros, axis=1))[quien]
+        for distancia in DISTANCIAS_MM:
             sitio += 1
-    with np.errstate(invalid="ignore"):
-        anchos = np.nanmax(np.nan_to_num(bordes[..., 1] - bordes[..., 0], nan=0.0), axis=0)
-    return Vistas(piezas, bordes, altos_vistos, anchos)
+            aumento = distancia / (distancia - cerca)
+            col = np.round(u * aumento / PASO_MM).astype(np.int64) + mitad
+            # En cada columna se ve la corona que está más cerca, y de ella la cara de delante.
+            delante = np.full((len(piezas), columnas), -np.inf)
+            np.maximum.at(delante, (quien[cara], col[cara]), cerca[cara])
+            visto = np.where(np.isfinite(delante.max(0)), delante.argmax(0), -1)
+            suyo = np.flatnonzero(cara & (visto[col] == quien)
+                                  & (cerca >= delante[quien, col] - FONDO_MM))
+            y, z = abajo[suyo] * aumento[suyo], cerca[suyo] * aumento[suyo]
+            por = np.lexsort((y, col[suyo]))
+            c = col[suyo][por]
+            corte = np.flatnonzero(np.diff(c)) + 1
+            for k, puesto in enumerate((np.r_[0, corte], np.r_[corte - 1, len(c) - 1])):
+                alto[sitio, k, c[puesto]] = y[por][puesto]
+                fondo[sitio, k, c[puesto]] = z[por][puesto]
+            # Una columna sin vértices entre dos que sí tienen es falta de puntos, no un hueco.
+            for x in np.flatnonzero((visto[1:-1] < 0) & (visto[:-2] >= 0) & (visto[2:] >= 0)) + 1:
+                visto[x] = visto[x - 1]
+                alto[sitio, :, x] = alto[sitio, :, x - 1]
+                fondo[sitio, :, x] = fondo[sitio, :, x - 1]
+            que[sitio] = visto
+            hay = np.flatnonzero(visto >= 0)
+            lados[sitio] = hay[0], hay[-1] + 1
+            pasos = np.diff(visto[hay])
+            orden[sitio] = (pasos < 0).sum() <= 2 and pasos.sum() > 0
+    anchos = PASO_MM * np.array([(que == i).sum(1).max() for i in range(len(piezas))])
+    return Vistas(piezas, que, alto, fondo, lados, orden, anchos)
 
 
 @dataclass(frozen=True)
-class _Encaje:
-    """La fila puesta sobre unas piezas seguidas, desde el sitio en que mejor cuadra."""
+class Contorno:
+    """El contorno de la fila de dientes de una foto, en píxeles."""
+
+    izquierda: int
+    ancho: int
+    alto: np.ndarray
+    """`(2, MUESTRAS)`: la fila del cuello y la del borde en cada sitio, o `nan`."""
+
+    def en_espejo(self) -> Contorno:
+        return Contorno(self.izquierda, self.ancho, self.alto[:, ::-1])
+
+
+def contorno(banda: np.ndarray) -> Contorno | None:
+    """El contorno de `banda`, los píxeles que son diente de arriba."""
+    hay = banda.sum(axis=0) >= 8
+    x = np.flatnonzero(hay)
+    if not len(x) or x[-1] - x[0] < MUESTRAS:
+        return None
+    izquierda, ancho = int(x[0]), int(x[-1] - x[0] + 1)
+    trozo, hay = banda[:, izquierda:izquierda + ancho], hay[izquierda:izquierda + ancho]
+    bordes = np.stack([trozo.argmax(axis=0), len(trozo) - trozo[::-1].argmax(axis=0)]).astype(float)
+    bordes[:, ~hay] = np.nan
+    medio = max(ancho // (2 * MUESTRAS), 1)
+    alto = np.full((2, MUESTRAS), np.nan)
+    for k, j in enumerate((_DONDE * ancho).astype(int)):
+        cerca = bordes[:, max(j - medio, 0):j + medio + 1]
+        if np.isfinite(cerca).any():
+            alto[:, k] = np.nanmedian(cerca, axis=1)
+    return Contorno(izquierda, ancho, alto)
+
+
+@dataclass(frozen=True)
+class Encaje:
+    """La fila de la foto puesta encima del escaneo, desde el sitio en que mejor cuadra."""
 
     error_mm: float
-    bordes_px: np.ndarray
-    """`(n, 2)`: dónde pone el escaneo cada corona en la foto."""
-    visto: np.ndarray
-    """`(n,)`: qué parte de su ancho se ve desde ahí."""
-    alto: np.ndarray
-    """`(n,)`: el alto del trozo entre el que le toca."""
+    sitio: int
+    ancho_mm: float
+    columna: float
+    """En qué columna del escaneo empieza la fila."""
+    quien: np.ndarray
+    """`(MUESTRAS,)`: qué pieza hay en cada sitio de la fila, o -1."""
+    fuera_mm: np.ndarray
+    """`(2, MUESTRAS)`: cuánto se aparta cada punto."""
 
 
-def _encaja(vistas: Vistas, desde: int, bordes: np.ndarray, altos: np.ndarray) -> _Encaje | None:
-    """La fila `bordes`, `altos` (en píxeles) leída como las piezas `desde`, `desde + 1`..."""
-    n = len(altos)
-    j = vistas.bordes[:, desde:desde + n].reshape(len(vistas.bordes), -1)
-    # Desde detrás los dientes salen en el orden contrario, y desde muchos sitios no se ven todos.
-    valen = np.flatnonzero(np.isfinite(j).all(1) & (np.diff(j, axis=1) > -1e-6).all(1))
-    if not len(valen):
-        return None
-    j, y = j[valen], np.asarray(bordes, dtype=np.float64).ravel()
-    # Queda saber la escala y dónde empieza: una recta. Con más peso a lo que ya cuadra, para que
-    # una corona mal cortada no se lleve la recta detrás.
-    peso = np.ones_like(j)
-    for _ in range(6):
-        total = peso.sum(1)
-        mj, my = (peso * j).sum(1) / total, (peso * y).sum(1) / total
-        dj = j - mj[:, None]
-        escala = (peso * dj * (y - my[:, None])).sum(1) / (peso * dj ** 2).sum(1)
-        escala = np.maximum(escala, 1e-6)
-        puestos = escala[:, None] * dj + my[:, None]
-        fuera = np.abs(y - puestos) / escala[:, None]
-        peso = 1.0 / np.maximum(fuera, 0.15)
-    tocan = vistas.altos[valen, desde:desde + n]
-    miden = np.asarray(altos, dtype=np.float64) / escala[:, None]
-    # Las etiquetas del escaneo se comen algo de encía, y entonces todas sus coronas salen más
-    # altas que en la foto. Lo que les sobra a todas por igual no dice nada de qué diente es cada
-    # una.
-    de_mas = np.clip(np.median(tocan - miden, axis=1), 0.0, SOBRA_MM)
-    # Topes: una corona imposible cuenta como mala, no como todas las demás juntas.
-    error = (np.minimum(fuera.reshape(len(j), n, 2).mean(2), 3.0)
-             + np.minimum(np.abs(miden - tocan + de_mas[:, None]), 4.0))
-    media = np.sort(error, axis=1)[:, :-1].mean(1)
-    m = int(media.argmin())
-    lados = j[m].reshape(n, 2)
-    return _Encaje(float(media[m]), puestos[m].reshape(n, 2),
-                   (lados[:, 1] - lados[:, 0]) / vistas.anchos[desde:desde + n],
-                   miden[m] / tocan[m])
+def _compara(vistas: Vistas, foto: Contorno, sitio: np.ndarray, ancho: np.ndarray,
+             columna: np.ndarray, vueltas: int, salto: int = 1,
+             ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """`(error, piezas, cuánto se aparta cada punto)` de cada forma de poner la fila."""
+    donde, cuenta = _DONDE[::salto], _PESO[:, ::salto]
+    cual = np.round(columna[:, None] + donde * (ancho[:, None] / PASO_MM)).astype(np.int64)
+    cual = np.clip(cual, 0, vistas.quien.shape[1] - 1)
+    y = foto.alto[:, ::salto] * (ancho / foto.ancho)[:, None, None]
+    caras = np.arange(2)[:, None]
+    suyo = vistas.alto[sitio[:, None, None], caras, cual[:, None]]
+    z = vistas.fondo[sitio[:, None, None], caras, cual[:, None]]
+    sobra = y - suyo
+    vale = np.isfinite(sobra)
+    # Donde ni la foto ni el escaneo tienen diente, cuadran.
+    falta = np.where(np.isnan(y) & np.isnan(suyo), 0.0, TOPE_MM)
+    sobra, z = np.where(vale, sobra, 0.0), np.where(vale, z, 0.0)
+    d = donde - 0.5
+    peso = vale * cuenta
+    m, b = np.empty((len(sitio), 3, 3)), np.empty((len(sitio), 3))
+    for _ in range(vueltas):
+        # Queda saber cuánto sube o baja la cámara, la altura y el ladeo: una recta en tres cosas.
+        pz, pd = peso * z, peso * d
+        for i, j, v in ((0, 0, pz * z), (0, 1, pz), (0, 2, pz * d), (1, 1, peso), (1, 2, pd),
+                        (2, 2, pd * d)):
+            m[:, i, j] = m[:, j, i] = v.sum((1, 2))
+        m[:, range(3), range(3)] += 1e-6
+        for i, v in enumerate((pz, peso, pd)):
+            b[:, i] = (v * sobra).sum((1, 2))
+        picado = np.clip(np.linalg.solve(m, b[..., None])[:, 0, 0], -PICADO_MAXIMO, PICADO_MAXIMO)
+        resto = b[:, 1:] - m[:, 1:, 0] * picado[:, None]
+        alto, ladeo = np.linalg.solve(m[:, 1:, 1:], resto[..., None])[..., 0].T
+        fuera = np.abs(sobra - picado[:, None, None] * z - alto[:, None, None]
+                       - ladeo[:, None, None] * d)
+        # Con más peso a lo que ya cuadra: un trozo mal leído no se lleva la recta detrás.
+        peso = vale * cuenta / np.maximum(fuera, 0.15)
+    fuera = np.where(vale, np.minimum(fuera, TOPE_MM), falta)
+    error = (fuera * cuenta).sum((1, 2)) / cuenta.sum()
+    return error, vistas.quien[sitio[:, None], cual], fuera
 
 
-def _errores(encajes: list[_Encaje | None]) -> np.ndarray:
-    return np.array([np.inf if e is None else e.error_mm for e in encajes])
+def _en_medio(quien: np.ndarray) -> np.ndarray:
+    """La pieza que queda en medio de cada fila, o la siguiente si ahí hay un hueco."""
+    mitad = quien[:, quien.shape[1] // 2:]
+    return mitad[np.arange(len(mitad)), (mitad >= 0).argmax(1)]
+
+
+def encajes(vistas: Vistas, foto: Contorno) -> list[Encaje]:
+    """Las mejores formas de leer la fila, de menos a más error. Una por cada pieza de en medio."""
+    k = len(DISTANCIAS_MM)
+    trozos = []
+    for s in range(k // 2, len(vistas.quien), 2 * k):
+        if not vistas.orden[s]:
+            continue
+        izq, der = vistas.lados[s]
+        for mm in np.geomspace(28.0, 85.0, 56):
+            if mm > (der - izq) * PASO_MM + 2:
+                break
+            x = np.arange(izq - 2, der - mm / PASO_MM + 2.1)
+            trozos.append(np.stack([np.full(len(x), s), np.full(len(x), mm), x]))
+    if not trozos:
+        return []
+    s_, a_, x_ = np.concatenate(trozos, axis=1)
+    s_ = s_.astype(np.int64)
+    error, medio = np.empty(len(s_)), np.empty(len(s_), dtype=np.int64)
+    for i in range(0, len(s_), 2000):
+        t = slice(i, i + 2000)
+        error[t], quien, _ = _compara(vistas, foto, s_[t], a_[t], x_[t], 1, salto=2)
+        medio[t] = _en_medio(quien)
+    por_pieza = [np.flatnonzero(medio == p) for p in np.unique(medio[medio >= 0])]
+    por_pieza = [i[np.argsort(error[i])[:3]] for i in por_pieza]
+    salida = [min((_afina(vistas, foto, int(s_[j]), float(a_[j]), float(x_[j])) for j in i),
+                  key=lambda e: e.error_mm) for i in por_pieza]
+    return sorted(salida, key=lambda e: e.error_mm)
+
+
+def _afina(vistas: Vistas, foto: Contorno, s: int, ancho: float, columna: float) -> Encaje:
+    """El mejor encaje de los alrededores: otro giro, otra distancia, algo más ancha o corrida."""
+    k = len(DISTANCIAS_MM)
+    tres = np.array([-1.0, 0.0, 1.0])
+    mejor: Encaje | None = None
+    giro, mm, corre = 3, 0.03, 1.5
+    while corre > 0.2:
+        g = (s // k + (giro * tres).astype(np.int64)) % len(GIROS)
+        ss, aa, xx = (v.ravel() for v in np.meshgrid(
+            (g[:, None] * k + np.arange(k)).ravel(), ancho * (1 + mm * tres),
+            columna + corre * tres, indexing="ij"))
+        error, quien, fuera = _compara(vistas, foto, ss, aa, xx, 3)
+        i = int(error.argmin())
+        if mejor is None or error[i] < mejor.error_mm - 1e-3:
+            s, ancho, columna = int(ss[i]), float(aa[i]), float(xx[i])
+            mejor = Encaje(float(error[i]), s, ancho, columna, quien[i], fuera[i])
+        else:
+            giro, mm, corre = max(giro - 1, 1), mm / 2, corre / 2
+    assert mejor is not None
+    return mejor
 
 
 @dataclass(frozen=True)
@@ -209,68 +334,72 @@ class Tira:
     """Una fila de coronas con el diente de cada una."""
 
     coronas: list[tuple[int, np.ndarray]]
-    """`(FDI, máscara)` de las que se ven bien. Las de canto y los restos no están."""
-    dientes: np.ndarray
-    """La foto con cada trozo de diente numerado, y 0 donde no hay ninguno."""
+    """`(FDI, máscara)` de las que se ven bien. Las de canto y las dudosas no están."""
+    primeras: list[int]
+    """Con cuál puede haber dicho una persona que empieza la fila. Si dijo otra, no vale."""
     error_mm: float
 
 
-def _miden(etiquetas: np.ndarray, orden: list[int]) -> tuple[np.ndarray, np.ndarray]:
-    """Los bordes `(n, 2)` y los altos `(n,)` de cada trozo, sin los píxeles sueltos."""
-    lados = [np.quantile(np.flatnonzero((etiquetas == k).any(axis=0)), (0.02, 0.98))
-             for k in orden]
-    altos = [np.subtract(*np.quantile(np.flatnonzero((etiquetas == k).any(axis=1)), (0.98, 0.02)))
-             for k in orden]
-    return np.asarray(lados), np.asarray(altos)
+def lee_tira(banda: np.ndarray, vistas: Vistas) -> Tira | None:
+    """La fila con el diente de cada corona, o `None` si no se puede saber.
 
-
-def lee_tira(formas: dict[int, tuple[np.ndarray, list[int]]], vistas: Vistas,
-             primera: int) -> Tira | str:
-    """La fila con el diente de cada corona, o por qué no se puede saber.
-
-    `formas` son las maneras de partir la fila (`mascara_foto.particiones`) y `primera`, el
-    diente que una persona ha dicho que es la corona de más a la izquierda.
+    `banda` son los píxeles de la foto que son diente de arriba.
     """
-    if primera not in vistas.piezas:
-        return f"se dijo que empieza en la {primera}, y el escaneo no tiene esa pieza"
-    dicha = vistas.piezas.index(primera)
-    cerca = range(max(dicha - ANTES, 0), dicha + DESPUES + 1)
-    leidas = []
-    for n, (etiquetas, orden) in formas.items():
-        sitios = range(len(vistas.piezas) - n + 1)
-        if n < MINIMO_CORONAS or not sitios:
-            continue
-        lados, altos = _miden(etiquetas, orden)
-        ancho = etiquetas.shape[1]
-        rectas = [_encaja(vistas, i, lados, altos) for i in sitios]
-        vueltas = [_encaja(vistas, i, (ancho - lados)[::-1, ::-1], altos[::-1]) for i in sitios]
-        leidas.append((etiquetas, orden, rectas, _errores(rectas), _errores(vueltas)))
-    en_espejo = min((float(v.min()) for *_, v in leidas), default=np.inf)
-    valen = []
-    for etiquetas, orden, rectas, error, espejo in leidas:
-        k = int(error.argmin())
-        otras = np.concatenate([np.delete(error, k), espejo[cerca.start:cerca.stop]])
-        if (k in cerca and error[k] <= min(ERROR_MAXIMO_MM, en_espejo)
-                and otras.min(initial=np.inf) >= VENTAJA * error[k]):
-            valen.append((float(error[k]), k, rectas[k], etiquetas, orden))
-    if not valen:
-        # ⚠️ No se dice con qué diente cuadraría. Lo que da garantía es que la persona y el
-        # escaneo digan lo mismo cada uno por su lado; soplárselo a la persona lo estropea.
-        return ("la fila de coronas no cuadra con la del escaneo empezando por la "
-                f"{primera}. Puede que empiece en otro diente, que la foto esté en espejo o que "
-                "las coronas no se distingan bien unas de otras")
-    error_mm, k, encaje, etiquetas, orden = min(valen, key=lambda x: x[0])
-    assert encaje is not None
-    coronas = []
-    for i, trozo in enumerate(orden):
-        if encaje.visto[i] < VISTO_MINIMO or encaje.alto[i] < ALTO_MINIMO:
-            continue
-        izq, der = encaje.bordes_px[i]
-        orilla = ORILLA * (der - izq)
-        # ⚠️ Solo lo que cae donde el escaneo pone esa corona. Si el trozo de la foto lleva
-        # además un pedazo de la de al lado, ese pedazo se queda fuera.
-        mascara = etiquetas == trozo
-        mascara[:, :max(int(np.ceil(izq + orilla)), 0)] = False
-        mascara[:, max(int(der - orilla), 0):] = False
-        coronas.append((vistas.piezas[k + i], mascara))
-    return Tira(coronas, etiquetas, error_mm)
+    foto = contorno(banda)
+    directas = [] if foto is None else encajes(vistas, foto)
+    if foto is None or not directas:
+        return None
+    mejor = directas[0]
+    otras = [e.error_mm for e in directas[1:] if (e.quien != mejor.quien).mean() > 0.5]
+    vueltas = [e.error_mm for e in encajes(vistas, foto.en_espejo())]
+    fila = list(dict.fromkeys(mejor.quien[mejor.quien >= 0].tolist()))
+    if (len(fila) < MINIMO_CORONAS
+            or min(otras + vueltas, default=np.inf) < VENTAJA * mejor.error_mm):
+        return None
+    # La persona dice la primera que se ve entera, y a su izquierda pueden asomar otras. Vale
+    # cualquiera del principio de la fila, con un diente de margen a cada lado.
+    entera = next((k for k, i in enumerate(fila) if _visto(vistas, mejor, i) >= VISTO_MINIMO), 0)
+    hasta = fila[min(entera + 1, len(fila) - 1)]
+    return Tira([(vistas.piezas[i], _mascara(banda, foto, mejor, i)) for i in fila
+                 if _se_ve_bien(vistas, foto, mejor, i)],
+                vistas.piezas[max(fila[0] - 1, 0):hasta + 1], mejor.error_mm)
+
+
+def _visto(vistas: Vistas, encaje: Encaje, pieza: int) -> float:
+    """Cuánto se ve de una pieza, de lo más ancha que se llega a ver."""
+    mm = (encaje.quien == pieza).sum() / MUESTRAS * encaje.ancho_mm
+    return float(mm / vistas.anchos[pieza])
+
+
+def _se_ve_bien(vistas: Vistas, foto: Contorno, encaje: Encaje, pieza: int) -> bool:
+    """Si de esa corona se puede tomar el color: se ve casi entera, cuadra y es una sola.
+
+    ⚠️ **Lo último se mira en la foto.** Entre dos dientes la fila se estrecha: baja la encía por
+    arriba y se abre un hueco por abajo. Si donde el escaneo pone el final de la corona la foto no
+    se estrecha, esa raya cae en mitad de un diente: o la fila se ha corrido, o las etiquetas del
+    escaneo cortan por donde no es.
+    """
+    j = np.flatnonzero(encaje.quien == pieza)
+    alto = np.nan_to_num(foto.alto[1] - foto.alto[0], nan=0.0)
+    cerca = max(round(MUESTRAS / encaje.ancho_mm), 1)  # 1 mm
+    for k, vecina in ((j[0], j[0] - 1), (j[-1], j[-1] + 1)):
+        if not 0 <= vecina < MUESTRAS:
+            continue  # ahí acaba la fila
+        entera = alto[j].max()
+        if encaje.quien[vecina] >= 0:
+            entera = min(entera, alto[encaje.quien == encaje.quien[vecina]].max())
+        if alto[max(k - cerca, 0):k + cerca + 1].min() > MUESCA * entera:
+            return False
+    return bool(_visto(vistas, encaje, pieza) >= VISTO_MINIMO
+                and encaje.fuera_mm[:, j].mean() <= FUERA_MAXIMO_MM)
+
+
+def _mascara(banda: np.ndarray, foto: Contorno, encaje: Encaje, pieza: int) -> np.ndarray:
+    """Los píxeles de una corona, sin los lados, que es donde empieza la siguiente."""
+    j = np.flatnonzero(encaje.quien == pieza)
+    izq, der = foto.izquierda + np.array([j[0], j[-1] + 1]) / MUESTRAS * foto.ancho
+    orilla = ORILLA * (der - izq)
+    mascara = banda.copy()
+    mascara[:, :max(int(np.ceil(izq + orilla)), 0)] = False
+    mascara[:, max(int(der - orilla), 0):] = False
+    return mascara
