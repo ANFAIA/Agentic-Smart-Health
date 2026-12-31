@@ -422,6 +422,7 @@ def test_preguntas_con_respuesta_conocida(uos_sintetico: Path) -> None:
     assert color["valor"]["cervical"] == [55.4, 9.6, 22.0]
     assert "No es del informe" in color["avisos"][0]
     assert color["fuente"]["originales"] == ["sha256:" + "a" * 64]
+    assert color["fuente"]["fecha"] is None  # las fotos no dicen de qué día son
 
     # Dos observaciones del mismo valor: salen las dos y se dice que nadie ha elegido.
     assert _valores(p11["bloques"]["informe"]) == [("pH", 7.1), ("pH", 6.2)]

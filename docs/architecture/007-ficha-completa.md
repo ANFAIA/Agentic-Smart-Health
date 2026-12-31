@@ -86,9 +86,10 @@ los informes, y que el CBCT es un CBCT. De un JPG no dice nada, porque puede ser
 radiografía: lo tiene que decir una persona, y mientras no lo diga falta. Lo que propuso un modelo se
 queda en `derived/`.
 
-Esas entradas llevan `author: software` y no llevan fecha, porque nadie ha leído la del documento. Si
-no coinciden con lo que puso la persona, viaja lo de la persona y la diferencia sale por la compuerta.
-También si lo dijo de toda la boca: «sin caries» choca con la caries que un informe da en la 16.
+Esas entradas llevan `author: software` y no llevan fecha: la del informe viaja con su dato, en
+`observations.json`. Si no coinciden con lo que puso la persona, viaja lo de la persona y la
+diferencia sale por la compuerta. También si lo dijo de toda la boca: «sin caries» choca con la caries
+que un informe da en la 16.
 De si una pieza está se ocupa el [ADR 008](008-contradicciones.md), que sabe cuándo no chocan.
 
 ## 4. Lo que se descartó

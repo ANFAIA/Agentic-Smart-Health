@@ -1929,7 +1929,8 @@ midnight UTC (\code{2024-03-11T00:00:00+00:00}). When the report gives none, or 
 clear which is its own, \code{observed} is \code{null}, which means not declared, and the reasons for
 review say which report it is. The date of the report's file does not take its place, because it is often
 the day somebody copied it. Containers written before \code{report-agent} 0.3.1 do carry that date, and
-its time of day gives it away. A \code{color} is measured on the photographs, so its date is the visit's.
+its time of day gives it away. A \code{color} is measured on a photograph: it is \code{null} while the
+photograph's \code{acquisition.time} is.
 
 \paragraph{Regulatory layer per value, not per file.}
 This file used to declare \code{layer: 1} once, for everything in it, on the grounds that

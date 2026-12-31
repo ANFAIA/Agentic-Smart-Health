@@ -106,15 +106,13 @@ def test_la_nota_del_color_dice_si_se_corrigio_la_iluminacion() -> None:
 
 
 def test_cada_dato_lleva_su_fecha_o_dice_que_no_la_tiene() -> None:
-    """`null` es «no declarado». Y el color es de las fotos de la visita, no del informe."""
+    """`null` es «no declarado». Y el color es de las fotos, que no traen la suya."""
     con = _obs("16", ph=5.2, color=_COLOR).model_copy(
         update={"timestamp": datetime(2024, 3, 11, tzinfo=UTC)})
     sin = _obs("26", ph=6.1, color=_COLOR).model_copy(update={"timestamp": None})
-    snapshot = _snapshot(con, sin)
-    [a, b] = clinical_layer(snapshot, [])["teeth"]
+    [a, b] = clinical_layer(_snapshot(con, sin), [])["teeth"]
     assert a["ph"]["observed"] == "2024-03-11T00:00:00+00:00" and b["ph"]["observed"] is None
-    visita = snapshot.timestamp.isoformat()
-    assert a["color"]["observed"] == b["color"]["observed"] == visita
+    assert a["color"]["observed"] is b["color"]["observed"] is None
 
 
 def test_una_pieza_sin_color_no_declara_el_campo() -> None:

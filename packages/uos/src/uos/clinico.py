@@ -214,9 +214,9 @@ def clinical_layer(
                 # nombrada por su contenido porque el nombre del fichero lleva datos del
                 # paciente.
                 "derived_from": [f"sha256:{a.color.foto_sha256}"],
-                # La de las fotos, que son de la visita. La de `obs` es la del informe que habla
-                # de esta pieza.
-                "observed": snapshot.timestamp.isoformat(),
+                # Las fotos no dicen de qué día son. La de la visita puede ser la del CBCT, y la de
+                # `obs` es la del informe que habla de esta pieza.
+                "observed": None,
                 # ⚠️ **Sin `confidence`, y es deliberado.** El del informe mide otra cosa
                 # —el eslabon mas debil hasta la pieza— y ponerlo aqui diria que el color
                 # vale 0,745. Lo que califica a esta medida es su propio soporte:
