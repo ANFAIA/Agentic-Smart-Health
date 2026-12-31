@@ -2186,3 +2186,30 @@ def test_la_apariencia_se_describe_como_va_en_el_glTF(tmp_path, malla):
     assert "(x, y, z, w)" in columnas["rot_0"]["meaning"]
     # Y sigue diciendo de dónde sale el color, que se leyó de la cabecera del PLY.
     assert "f_dc_*" in d["note"] and "Per-case appearance model" in d["note"]
+
+
+@pytest.mark.parametrize("relativa", [False, True], ids=["ruta_absoluta", "ruta_relativa"])
+def test_el_almacen_dentro_de_la_carpeta_del_paciente_no_lo_nombra(
+    tmp_path, malla, monkeypatch, relativa
+):
+    """Una referencia que no está en el almacén se cita con la ruta del almacén, y con la salida
+    dentro de la carpeta del caso esa ruta lleva el nombre."""
+    from datetime import datetime
+
+    from core_schemas import ClinicalAttributes, Modality, Provenance, RegionalObservation
+    from ingestion_agents import ArtifactStore
+    from uos import UOSExportAgent
+
+    monkeypatch.chdir(tmp_path)
+    raiz = Path("Ana Ejemplo/sal/artifacts")
+    del_informe = RegionalObservation(  # sin capa clínica los motivos no viajan
+        region_id="16", attributes=ClinicalAttributes(ph=5.2), timestamp=datetime.now(UTC),
+        provenance=Provenance(source_file="sha256:0", modality=Modality.REPORT, agent="r@0"))
+    salida = UOSExportAgent(ArtifactStore(raiz if relativa else tmp_path / raiz)).export(
+        _snapshot(apariencia_ref="sha256:" + "0" * 64, regional=[del_informe]),
+        tmp_path / "caso", malla=malla, pseudonimo="P-1")
+    assert salida.ok, salida.detail
+    with zipfile.ZipFile(salida.path) as z:
+        motivos = json.loads(z.read("clinical/observations.json"))["review"]["reasons"]
+        assert not [n for n in z.namelist() if b"Ejemplo" in z.read(n)]
+    assert any("Referencia colgante" in m and "(ruta omitida)" in m for m in motivos), motivos

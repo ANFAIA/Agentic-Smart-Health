@@ -83,10 +83,10 @@ from uos.procedencia import CHAIN, encadena, lee_version_previa
 from uos.vistas import VIEWS, View, build_views
 from uos.volumen import (
     SIDECAR,
-    cortes_con_palabras,
     describe_series,
     identificables_en,
     marco_de_referencia,
+    nombres_con_palabras,
 )
 
 # A que recurso FHIR R4 corresponde cada clase de asset (§9). El conector con el PMS
@@ -391,7 +391,8 @@ class UOSExportAgent(BaseExportAgent):
         extras_escena: dict[str, bytes | str] = {}
         aviso_derivados: list[str] = []
         rutas = [*entradas, malla, cbct, destination, destination.with_suffix(".uos"), previo,
-                 escena_gs, *(imagenes or []), *(informes or [])]
+                 escena_gs, *(imagenes or []), *(informes or []),
+                 getattr(self.store, "root", None)]
         assets = []
 
         # ⚠️ El nombre del fichero NO viaja, tampoco el de la malla. Los de un proveedor
@@ -1137,11 +1138,11 @@ class UOSExportAgent(BaseExportAgent):
             sidecar, aviso_volumen = describe_series(
                 cbct, frame=FRAME_CBCT, rango_pixeles=rango_cbct,
             )
-            if n := cortes_con_palabras(cbct):
+            if n := nombres_con_palabras(cbct):
                 aviso_volumen.append(
-                    f"{n} de los {len(partes_cbct)} cortes del CBCT llevan palabras en el nombre "
-                    "del fichero, y esos nombres viajan en el manifiesto: comprobar que no sean "
-                    "los del paciente antes de compartir el caso"
+                    f"{n} de los {len(partes_cbct)} ficheros de la carpeta del CBCT llevan "
+                    "palabras en el nombre, y esos nombres viajan en el manifiesto: comprobar que "
+                    "no sean los del paciente antes de compartir el caso"
                 )
             # D-1/D-2 · el frame del volumen se ancla al UID que DICOM ya define y declara
             # su convencion anatomica. Se LEE del sidecar, que a su vez lo leyo de la

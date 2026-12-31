@@ -259,7 +259,7 @@ def asset_de_directorio(
     del contenedor no lo sea: el orden de una serie DICOM es dato clinico, y renombrarlos a
     `IM0001.dcm…` seria reescribir el fichero que decimos entregar intacto. Los nombres que
     trae un export de CBCT son del equipo (`3DSlice100.dcm`), no del paciente. Si llevan otras
-    palabras, el agente avisa en la compuerta (`volumen.cortes_con_palabras`).
+    palabras, el agente avisa en la compuerta (`volumen.nombres_con_palabras`).
     """
     from uos.manifiesto import PRIORIDAD, direccion_de_contenido
 

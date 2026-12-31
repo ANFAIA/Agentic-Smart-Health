@@ -454,13 +454,15 @@ def test_el_marco_de_referencia_vale_aunque_le_falte_al_primer_corte(serie, tmp_
     assert describe_series(copia, frame="x")[0]["dicom_frame_of_reference_uid"] == de_la_serie
 
 
-@pytest.mark.parametrize(("nombre", "avisa"), [
-    ("3DSlice{}.dcm", False), ("I{}", False), ("IM-0001-{}.dcm", False), ("CBCT_axial_{}", False),
-    ("anonymized-image{}.dcm", False), ("1.3.12.2.1107.{}.dcm", False),
-    ("QUINTILIANA_{}.dcm", True), ("Ana {}.dcm", True), ("Núñez/IM{}.dcm", True),
+@pytest.mark.parametrize(("nombre", "suelto", "avisa"), [
+    ("3DSlice{}.dcm", None, False), ("I{}", None, False), ("IM-0001-{}.dcm", None, False),
+    ("CBCT_axial_{}", None, False), ("anonymized-image{}.dcm", None, False),
+    ("1.3.12.2.1107.{}.dcm", None, False), ("QUINTILIANA_{}.dcm", None, True),
+    ("Ana {}.dcm", None, True), ("Núñez/IM{}.dcm", None, True),
+    ("I{}", "LEEME Quintiliana.txt", True), ("I{}", "Quintiliana/visor.ini", True),
 ])
-def test_los_nombres_de_los_cortes_que_llevan_palabras_se_avisan(
-    serie, malla, tmp_path, nombre, avisa
+def test_los_nombres_de_la_serie_que_llevan_palabras_se_avisan(
+    serie, malla, tmp_path, nombre, suelto, avisa
 ):
     """Viajan en el manifiesto, y borrar el nombre del paciente de las cabeceras no lo quita."""
     import shutil
@@ -468,12 +470,15 @@ def test_los_nombres_de_los_cortes_que_llevan_palabras_se_avisan(
     for i, f in enumerate(sorted(serie.glob("*.dcm"))):
         (d := tmp_path / "s" / nombre.format(i)).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(f, d)
+    if suelto:
+        (d := tmp_path / "s" / suelto).parent.mkdir(parents=True, exist_ok=True)
+        d.write_text("no es un corte")
     salida = UOSExportAgent(None).export(
         _snapshot(), tmp_path / "caso", pseudonimo="P-1", malla=malla, cbct=tmp_path / "s")
     assert salida.ok, salida.detail
     dichos = [m for m in salida.hitl_reasons if "palabras en el nombre" in m]
     assert bool(dichos) is avisa
-    assert not any(x in m for m in dichos for x in ("QUINTILIANA", "Ana ", "Núñez")), "ni ahí"
+    assert not any(x in m for m in dichos for x in ("QUINTILIANA", "Quintiliana", "Ana ", "Núñez"))
 
 
 def test_un_identificador_OPACO_no_cuenta_como_dato_identificable(serie, malla, tmp_path):

@@ -851,7 +851,8 @@ class IngestionPipeline:
         result: PipelineResult,
         destino: str | Path,
         *,
-        # Cómo se llaman los ficheros en `destino`. Solo eso: dentro va el `acquisition_id`.
+        # Cómo se llaman los ficheros en `destino`, menos los del visor. Solo eso: dentro, y en el
+        # paquete del visor, va el `acquisition_id`.
         nombre: str | None = None,
         marco_malla: str = "source",
         etiquetas_ios: Any | None = None,
@@ -983,7 +984,8 @@ class IngestionPipeline:
                 # Sin rutas: el paquete se comparte, y la carpeta de un caso lleva el nombre
                 # del paciente. El de UOS las quita él.
                 motivos=[sin_rutas(m, [*result.entradas, malla, cbct, *(imagenes or []),
-                                       *(informes or [])]) for m in result.hitl_reasons],
+                                       *(informes or []), getattr(self.store, "root", None)])
+                         for m in result.hitl_reasons],
                 # Las etiquetas del escáner, si el llamante las tiene: son lo que permite
                 # enseñar las coronas COMPLETAS y separadas en vez del compuesto parcial
                 # del CBCT. Ver `viewer-export-agent`.

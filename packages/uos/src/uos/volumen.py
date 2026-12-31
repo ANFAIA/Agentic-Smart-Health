@@ -315,11 +315,11 @@ def marco_de_referencia(carpeta: Path) -> str | None:
     return None
 
 
-def cortes_con_palabras(carpeta: Path) -> int:
-    """Cuantos cortes llevan en el nombre del fichero una palabra que puede ser de una persona.
+def nombres_con_palabras(carpeta: Path) -> int:
+    """Cuantos ficheros de la serie se llaman con una palabra que puede ser de una persona.
 
-    Ese nombre viaja en `parts[]`, y no es una etiqueta DICOM: borrar el del paciente de las
-    cabeceras no lo quita de ahi.
+    Viajan todos los de la carpeta, no solo los cortes, y su nombre va en `parts[]`. No es una
+    etiqueta DICOM: borrar el nombre del paciente de las cabeceras no lo quita de ahi.
     """
     nombres = (str(f.relative_to(carpeta).with_suffix("")) for f in carpeta.rglob("*")
                if f.is_file())
