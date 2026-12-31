@@ -252,6 +252,11 @@ Con el servidor ya corregido se le han vuelto a hacer las 27, y las que más fal
 Leídas las 67 respuestas, ninguna dice nada falso de la salud del paciente. Cinco le cambian la fuente o la
 fecha a un dato, como ya pasó en la prueba. Una da como del informe un tratamiento que apuntó el dentista.
 
+**Queda un fallo conocido, y es de los graves.** Con todo apuntado el mismo día, `gemma4` aún puede dar por
+dejado un anticoagulante que se volvió a tomar. Lo hizo en 1 de 9 respuestas a un caso sintético escrito para
+verlo; antes de corregir el servidor, en 6. Si lo que dice que lo dejó es una nota más vieja, en ninguna de 9, y
+antes en 7.
+
 Para recomendar uno hace falta otra prueba: el servidor corregido, estos mismos criterios y preguntas que
 ningún modelo haya visto.
 
