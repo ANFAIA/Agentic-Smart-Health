@@ -102,7 +102,7 @@ apartados ya gastados, los 24 con los que se midió `auto`:
 
 Con un reparto de huecos peor, en el que solo queda un tercio de los cortes de toda la serie y faltan
 hasta 4,8 mm seguidos junto a las coronas, los doce de diseño quedan también dentro: 0,16 mm
-(0,06–0,32), y 0,69 el peor punto. Eso se midió con la versión anterior a la revisión.
+(0,07–0,32), y 0,68 el peor punto.
 
 La primera versión emparejaba cada vértice con su borde, como un ICP. Con huecos grandes fallaba dos
 de doce, una de ellas 4 mm hacia la raíz. De ahí salió buscar directamente dónde baja más el gris.
@@ -117,12 +117,13 @@ de doce, una de ellas 4 mm hacia la raíz. De ahí salió buscar directamente d�
 | Dientes que no encajan | | 1 de 13 |
 
 Entre las dos hay 3,0 mm. En el otro caso real, el A, el registro se veta a sí mismo con el escaneo que se
-venía usando. Se está revisando el caso, y hasta entonces no se dan aquí sus cifras.
+venía usando, y hace bien: ese escaneo
+[no encaja en ese CBCT](dataset-noviembre.md#6--el-escaneo-de-arriba-no-era-el-de-ese-cbct).
 
 ## 4 · Dónde se rompe, y si avisa
 
-**Los seis pacientes de diseño, estropeados de catorce maneras**, los doce escaneos cada vez. Medido con la
-versión anterior a la revisión:
+**Los seis pacientes de diseño, estropeados de catorce maneras**, los doce escaneos cada vez. Repetido con el
+método ya congelado para la medida:
 
 | Qué se ha estropeado | Dentro de 1,5 mm | De los que fallan, avisa |
 |---|---|---|
@@ -131,14 +132,15 @@ versión anterior a la revisión:
 | 3 mm de encía etiquetada como diente | 12 | |
 | CBCT con 0,4 mm más de desenfoque, con ruido de 150 o con vóxel de 0,6 mm | 12 · 12 · 12 | |
 | Solo media arcada etiquetada, o solo los seis de delante | 12 · 12 | |
-| Solo tres dientes de atrás | 9 | 3 de 3 |
-| Cabeza 50° hacia delante | 9 | 3 de 3 |
+| Solo tres dientes de atrás | 10 | 2 de 2 |
+| Cabeza 50° hacia delante | 11 | 1 de 1 |
 | Cabeza girada 40° | 1 | 11 de 11 |
 | Derecha e izquierda cambiadas en las etiquetas | 0 | 12 de 12 |
 | El CBCT no trae esa arcada | 0 | 12 de 12 |
 
-Ninguno falla sin avisar. Lo que declara sí se queda corto con pocos dientes: cubre el error en 9 de 12 con
-media arcada y en 3 de 12 con tres dientes.
+Ninguno falla sin avisar. También avisa de alguno bueno: de 2 con media arcada, de 4 con tres dientes, de 3
+con encía etiquetada y de 3 con bultos de 0,3 mm. Lo que declara sí se queda corto con pocos dientes: cubre
+el error en 9 de 12 con media arcada y en 3 de 12 con tres dientes.
 
 **Otro agente, que no ha visto los apartados, lo estropeó de unas cincuenta maneras más.** Casi siempre
 acierta o avisa. Encontró dos agujeros en el aviso, que se han arreglado (enmienda de §5), y esto, que
