@@ -97,8 +97,10 @@ REVISION = (
     "Por qué hay que revisar estos datos antes de darlos por buenos. Lo dice quien preparó el "
     "fichero, un programa o una persona: no es del informe ni es el motivo de la visita."
 )
-#: En el resumen, qué es lo que trae un bloque. Sin decirlo, los modelos se lo ponían al informe.
-QUE_ES = {"lista_de_piezas": LISTA, "revision": REVISION, "avisos_del_validador": AVISOS_TECNICOS}
+VISTAS = "Son encuadres guardados para ver el caso en tres dimensiones. No son del informe."
+#: Qué es lo que trae un bloque. Sin decirlo, los modelos se lo ponían al informe.
+QUE_ES = {"lista_de_piezas": LISTA, "vistas": VISTAS, "revision": REVISION,
+          "avisos_del_validador": AVISOS_TECNICOS}
 #: Va al final de cada respuesta, que es lo último que lee el asistente antes de contestar.
 AL_CONTESTAR = (
     "Junto a cada dato, de qué fuente sale y su `id`: «caries, del informe (`id`)». También si es "
@@ -651,6 +653,8 @@ class Caso:
             bloque.motivo = FUENTES[fuente]
         elif fuente == "lista_de_piezas" and datos and datos[0].valor:
             bloque.motivo = f"La lista dice: {EN_LA_LISTA[datos[0].valor][0]}."
+        elif datos:
+            bloque.motivo = QUE_ES.get(fuente, "")
         if fuente == "informe":
             bloque.sin_dato = [c for c in CAMPOS_DEL_INFORME if c not in {d.campo for d in datos}]
             if fdi in self._con_campos_de_mas:

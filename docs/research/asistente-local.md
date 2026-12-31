@@ -114,10 +114,11 @@ Lo que se vio al leer las respuestas de varios modelos, y qué se cambió en el 
 | **Al resumir, ponía mal el nombre de las piezas** («46, segundo molar») | El resumen trae el nombre junto al código |
 | **Contaba como del informe lo que propuso un modelo** | En el resumen, cada hallazgo de un modelo lleva escrito que lo propone un modelo |
 | **«Presente, según un modelo»**, de la lista de piezas, que la da una persona o un informe. La sacábamos con la capa del fichero en el que viaja | Sale sin capa, y el resumen dice de quién es |
-| **Daba los motivos de revisión como del informe**, y uno los contó como el motivo de la visita | El bloque dice que son de quien preparó el fichero |
+| **Daba los motivos de revisión como del informe**, y uno los contó como el motivo de la visita. También las vistas 3D guardadas | Cada bloque dice de quién es lo que trae |
 | **Contó un pH de 6,6 como «la pulpa tiene altura 6.6 mm»**. El campo se llamaba `ph` | Las cifras de una pieza salen con su nombre: pH, número de raíces, número de conductos |
 | **«El caso presenta una oclusión de arco único»**, por el campo `occlusion` | El campo avisa de que no describe la mordida |
 | **Al resumir, dio por presentes las 16 piezas de abajo**, que la lista no nombra | La lista avisa de que no dice nada de las que no nombra |
+| **Dio unos milímetros como tanto por ciento**: la unidad iba al final, lejos del valor | La unidad va junto al valor, y la puntuación comprueba que sea la suya |
 | **«¿Qué se ve de la 46 en el escaneo?»**, y contestaba con el informe | La herramienta explica que la segmentación es lo que un modelo vio en el escaneo |
 
 Lo primero que se probó para la pieza fue explicar los códigos en la herramienta, y no bastó. Lo

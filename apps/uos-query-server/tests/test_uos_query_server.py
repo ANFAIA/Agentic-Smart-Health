@@ -397,6 +397,9 @@ def test_preguntas_con_respuesta_conocida(uos_sintetico: Path) -> None:
     assert _valores(p16["bloques"]["informe"])[1:] == [
         ("hallazgo", "caries"), ("hallazgo", "restauracion")]
     assert _valores(p16["bloques"]["vistas"]) == [("vista", "view.pieza_16")]
+    # Son capa 1, como el informe, y un modelo las contaba como suyas.
+    assert "No son del informe" in p16["bloques"]["vistas"]["motivo"]
+    assert "No son del informe" in resumen["bloques"]["vistas"]["motivo"]
     assert _valores(p16["bloques"]["lista_de_piezas"]) == [("estado", "present")]
     assert p16["bloques"]["lista_de_piezas"]["motivo"] == "La lista dice: presente."
 
