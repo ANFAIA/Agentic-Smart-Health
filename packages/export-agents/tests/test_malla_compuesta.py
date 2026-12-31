@@ -601,9 +601,9 @@ def test_la_base_cae_al_lado_CONTRARIO_de_las_coronas(export_en_arcada):
     estanca, con volumen positivo y todas las aristas compartidas — y del revés.
 
     Se le estaba pasando el eje SUPERIOR, que en un maxilar es el opuesto del oclusal.
-    El plano caía por delante de los dientes y la falda los envolvía en una caja: 21,7
-    cm³ contra los 11,9 correctos. Un modelo se apoya por donde estaba el hueso y muerde
-    por el otro lado, y eso no lo dice la topología.
+    El plano caía por delante de los dientes y la falda los envolvía en una caja. Un modelo
+    se apoya por donde estaba el hueso y muerde por el otro lado, y eso no lo dice la
+    topología.
     """
     from export_agents.anatomia import anatomical_frame
     from export_agents.stl import read_stl_triangles
@@ -622,6 +622,61 @@ def test_la_base_cae_al_lado_CONTRARIO_de_las_coronas(export_en_arcada):
     assert float((v @ oclusal).max()) <= float(coronas.max()) + 1e-6, (
         "hay geometría nueva POR ENCIMA de las coronas: la base salió del lado equivocado"
     )
+
+
+def _arcada_con(cambia, carpeta):
+    """La arcada de `export_en_arcada`, con las caras del escáner cambiadas por `cambia`."""
+    almacen = _almacen(piezas=(11, 16, 21, 26), en_arcada=True)
+    malla = almacen.load(REF_MALLA)
+    malla["faces"] = cambia(malla["faces"].copy())
+    return malla, CompositeMeshExportAgent(almacen).export(
+        _snapshot(), carpeta / "c.stl", etiquetas_ios=almacen.etiquetas_ios
+    )
+
+
+def test_la_procedencia_cuadra_cara_a_cara_aunque_el_escaneo_traiga_caras_sin_superficie(tmp_path):
+    """Las caras sin superficie no llegan al STL. Contando las que ENTRARON, tantas caras de la
+    base como se hubieran quitado saldrían como medidas por el escáner."""
+    import json
+
+    def mezcla(caras):
+        repite = caras[::200].copy()
+        repite[:, 2] = repite[:, 0]
+        return np.concatenate([repite, caras])
+
+    malla, salida = _arcada_con(mezcla, tmp_path)
+    puntos = malla["positions"][malla["faces"]].astype(np.float32)
+    escaneadas = {tuple(sorted(map(tuple, t))) for t in puntos.tolist()}
+    del_stl = read_stl_triangles(salida.path).astype(np.float32).tolist()
+    son = [tuple(sorted(map(tuple, t))) in escaneadas for t in del_stl]
+
+    escaner, cierre = json.loads(salida.sidecars[0].read_text())["face_ranges"]
+    assert (escaner["origin"], cierre["origin"]) == ("scanner", "synthetic_closure")
+    assert all(son[escaner["start"]:escaner["stop"]])
+    assert not any(son[cierre["start"]:cierre["stop"]])
+
+
+def test_un_escaneo_con_caras_del_reves_va_a_revision(tmp_path):
+    """Cerrada y con una cara del revés, el programa de impresión puede tomar por fuera lo que
+    es dentro. No se arregla aquí: se avisa."""
+    def una_del_reves(caras):
+        caras[400] = caras[400][::-1]
+        return caras
+
+    _, salida = _arcada_con(una_del_reves, tmp_path)
+    assert any("caras del revés" in m for m in salida.hitl_reasons), salida.hitl_reasons
+
+
+def test_un_hueco_grande_tapado_va_a_revision(tmp_path):
+    def con_un_hueco(caras):
+        encia = 2 * 29 * 29  # las de `_encia`, que van primero
+        fila = np.arange(encia) % (29 * 29)
+        dentro = (np.abs(fila // 29 - 4) < 3) & (np.abs(fila % 29 - 14) < 7)
+        return np.concatenate([caras[:encia][~dentro], caras[encia:]])
+
+    _, salida = _arcada_con(con_un_hueco, tmp_path)
+    assert any("hueco(s) o trozo(s)" in m for m in salida.hitl_reasons), salida.hitl_reasons
+    assert not any("NO ha quedado estanca" in m for m in salida.hitl_reasons)
 
 
 def test_sidecars_cubren_todas_las_caras_y_estan_ligados_al_stl(export_con_etiquetas):

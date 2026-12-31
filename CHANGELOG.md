@@ -31,7 +31,9 @@ human-readable and linked to the relevant pull request or issue where applicable
   registration failed, and has been replaced** (see Fixed). On 24 held-out scans, with the criteria
   fixed before opening them, its median error was 23 mm with the full series and 3.7 mm with missing
   slices, and the uncertainty it declared did not cover it. The confidence did fall below the review
-  gate every time. It is a simulator: it says nothing certain about a living patient.
+  gate every time. The anatomical registration (`--registro anatomico`), measured for comparison, has
+  a median error of 1 mm, but half the scans miss the limit and it does not always say so. It is a
+  simulator: it says nothing certain about a living patient.
 - **Reports in prose, read without leaving the machine** (`--informes-en-prosa` in
   `caso_completo.py` and `denticion.py`; `--modelo-informes` picks another model). The code finds
   which teeth each sentence names and a local model answers about each one from a closed list, so it
@@ -152,6 +154,13 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **The arch to print comes out closed, and with its base facing outwards.** In 99 arches from three
+  sources, 44 stayed open: a hole that touches another one, or a face without surface, was enough. The
+  export said so, but the file was not ready to print. In the ones it did close, the walls and the base
+  faced inwards, so a slicer could take the outside for the inside, and the volume it declared was wrong.
+  The 99 now come out closed and facing outwards. An independent review ran it on the 1,992 scans of
+  Bite2Text: they all close, and the four that already bring flipped faces go to review. A hole or a loose
+  piece of more than 20 mm around is covered and goes to review too, because nobody measured that surface.
 - **The registration figures of the second clinical case (case A) are withdrawn.** Its upper scan does not
   fit its CBCT, so no registration could be right with it and nothing measured on that pair says anything
   about a method, good or bad. The research notes that use it now say so at the top. What was measured on
