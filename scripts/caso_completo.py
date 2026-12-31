@@ -782,6 +782,11 @@ def main() -> int:
 
         revision = revisa(caso.cbct)
         print("\n--- 0 · CONTROL DEL CBCT ---\n" + control.texto_serie(revision))
+        if args.cbct is None and (otras := [
+                d.name for d in sorted(args.caso.glob("*_files"))
+                if d != caso.cbct and any(d.glob("*.dcm"))]):
+            print(f"⚠ Se usa {caso.cbct.name}, y también hay cortes en {', '.join(otras)}. Si son "
+                  "de la misma serie, júntalos. Si querías otra, repite con `--cbct`.\n")
         # Media serie copiada, si sus cortes van seguidos, parece entera. Solo se nota en la altura.
         print(control.texto_campo(revision) + "\n")
         if revision.sirve == "no":

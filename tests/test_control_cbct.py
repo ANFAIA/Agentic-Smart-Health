@@ -1004,6 +1004,21 @@ def test_repetir_la_orden_otro_dia_sigue_donde_se_quedo(serie, caso, tmp_path, c
     assert orden.main([str(serie), "--caso", str(nuevo), "--escribe-caso", str(caso)]) == 1
 
 
+@pytest.mark.parametrize("dice", ["si", "no"])
+def test_no_se_firma_un_encaje_que_no_es_el_que_se_ha_mirado(serie, tmp_path, capsys, dice):
+    """La versión posterior puede llevar el escaneo en otro sitio, si el caso se volvió a pasar."""
+    caso = _exporta(tmp_path / "A", serie).path
+    mio = tmp_path / "mio.uos"
+    mio.write_bytes(caso.read_bytes())
+    _exporta(tmp_path / "A", serie, mueve=33.0)
+    antes = caso.read_bytes()
+    orden_ = [str(serie), "--escribe-caso", str(caso), "--encaja", dice, "--soy", "dentista"]
+    assert orden.main([*orden_, "--caso", str(mio)]) == 1
+    assert "el escaneo está en otro sitio" in capsys.readouterr().err
+    assert caso.read_bytes() == antes
+    assert orden.main([*orden_, "--caso", str(caso)]) == 0
+
+
 def test_un_caso_que_no_vale_da_una_frase_y_no_un_volcado(serie, caso, tmp_path, capsys):
     cortado = tmp_path / "cortado.uos"
     cortado.write_bytes(caso.read_bytes()[:5000])
@@ -1170,6 +1185,16 @@ def test_media_serie_copiada_se_nota_en_la_altura_del_campo(serie, recorre, tmp_
     _, dicho, _ = recorre("caso", c.carpeta)
     assert "¿SIRVE LA SERIE? Sí" in _dicho(dicho)
     assert "Un cilindro de 9,0 cm de ancho y 0,2 cm de alto. Si el que pediste" in _dicho(dicho)
+
+
+def test_si_hay_cortes_en_otra_carpeta_del_caso_se_dice(serie, recorre, tmp_path):
+    """El recorrido coge la primera, y con la serie repartida en dos decía «Sí» sin más."""
+    otra = tmp_path / "caso" / "z_files"
+    otra.parent.mkdir()
+    otra.symlink_to(serie)
+    termina, dicho, _ = recorre("caso", serie)
+    assert termina == 0 and "Se usa serie_files, y también hay cortes en z_files" in dicho
+    assert "también hay cortes" not in recorre("caso", serie, "--cbct", str(serie))[1]
 
 
 @pytest.mark.parametrize("campo, valor", [("PixelSpacing", ...), ("Modality", "OT")])

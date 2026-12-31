@@ -46,7 +46,7 @@ sys.path.insert(0, str(RAIZ / "scripts"))
 
 from ingestion_agents.cbct_agent import cortes_de  # noqa: E402
 from malla_mejorada import lee_glb  # noqa: E402
-from uos import control  # noqa: E402
+from uos import control, read_manifest  # noqa: E402
 from uos.auditoria import open_for_rewrite  # noqa: E402
 from uos.cobertura import Pieza, cobertura  # noqa: E402
 from uos.derivados import SEGMENTACION  # noqa: E402
@@ -178,6 +178,7 @@ def main(argv: list[str] | None = None) -> int:
             lectura, no_valen = control.retoma(previo["reading"], r)
         encajes: control.Encajes = {}
         if args.caso:
+            mirado = args.caso
             if args.escribe_caso:
                 ultima = control.ultima_version(args.caso, args.escribe_caso)
                 if ultima != args.caso:
@@ -190,6 +191,13 @@ def main(argv: list[str] | None = None) -> int:
             if args.encaja:
                 encajes = control.comprueba_encaje(
                     manifiesto, marco, quien if args.encaja == "si" else None)
+                # Se firma lo que se ha mirado, y se ha mirado `--caso`. Si después se volvió a
+                # registrar, en la versión posterior el escaneo está en otro sitio.
+                if not encajes.keys() <= {
+                        control.union_de(g) for g in read_manifest(mirado).registrations}:
+                    raise ValueError(
+                        f"en {args.caso}, que es posterior, el escaneo está en otro sitio que en "
+                        f"{mirado}. Míralo ahí y, si encaja, repite con «--caso {args.caso}».")
             piezas = dientes_del_caso(manifiesto, contenido, marco, r)
             pose = control.pose_de(manifiesto, marco)
         for par in args.marca:

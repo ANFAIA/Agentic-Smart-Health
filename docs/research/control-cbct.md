@@ -72,7 +72,8 @@ de que una persona compruebe que encaja:
 1. **¿Sirve la serie?** (`uos.serie`). Lee los cortes de uno en uno y no escribe en la carpeta. Cada
    problema dice a qué altura está, qué supone y qué parte del proyecto deja de funcionar. Los
    umbrales están en el código, con su motivo. Si la serie está repartida en varias carpetas pide
-   juntarla, y si hay más cortes en una carpeta de dentro avisa de que no los ha mirado.
+   juntarla, y si hay más cortes en una carpeta de dentro avisa de que no los ha mirado. El
+   recorrido completo no se para: usa la primera carpeta `*_files` del caso y dice cuáles son las otras.
 2. **¿Qué cubre?** (`uos.cobertura`). El tamaño del campo, medido en la imagen. Con el caso ya
    registrado (`--caso`), además, por cada diente: si la corona cabe, a cuánto queda del borde y si
    el ápice puede caber. El ápice **no se ha medido**: se prueban las posiciones posibles de un
@@ -100,7 +101,8 @@ En el caso (`.uos`, con `--escribe-caso`) quedan dos ficheros que ningún lector
 entender: `volume/<id>.check.json`, calculado del DICOM sin ningún modelo (capa 2), y
 `clinical/volume_reading.json`, lo que marcó una persona (capa 1). Qué dientes caben **no** entra:
 sale de los números que puso un modelo. Si ahí ya hay una versión posterior del caso, se sigue desde
-ella, para no perder lo que se marcó otro día. Si hay cualquier otra cosa, no se pisa.
+ella, para no perder lo que se marcó otro día. Si en esa versión el escaneo está en otro sitio que en
+la que has mirado, `--encaja` no se apunta: hay que mirarlo ahí. Si hay cualquier otra cosa, no se pisa.
 
 `scripts/caso_completo.py` pasa el control antes de empezar, y enseña también el tamaño del campo. Si
 la serie no se puede cargar, si daría medidas falsas o si hay un fichero que no se deja abrir, se
