@@ -1,7 +1,7 @@
 # ¿De qué diente es cada punto del CBCT? Medido en pacientes simulados
 
-> **Estado (2026-12-31):** la primera versión de la regla cumplió tres de los cuatro criterios (§5). La de ahora
-> está sin medir: criterios en §3.
+> **Estado (2026-12-31):** medido una vez, en 24 escaneos simulados. **Se cumplen los cuatro criterios** (§5).
+> Antes hubo otra versión de la regla, que cumplió tres (§6).
 >
 > **Qué es esto y qué no.** Es el mismo simulador con el que se midió el registro
 > ([`registro-simulado.md`](registro-simulado.md)): las coronas son de escaneos reales, y las raíces, el
@@ -59,7 +59,7 @@ Tres aclaraciones:
 
 **Los criterios, fijados antes de medir.** Se mide una vez, en los doce pacientes de `apartados-1`, que son
 24 escaneos. Ese grupo ya se usó para medir el registro, y nunca para esto. `apartados-2` se gastó con la
-primera versión de la regla (§5).
+primera versión de la regla (§6).
 
 | | Qué | Se cumple si |
 |---|---|---|
@@ -78,7 +78,7 @@ hace saltar el aviso, y qué puntas cortaba el recorte de antes.
 ## 4 · Con qué se ha construido
 
 Los seis pacientes de diseño, doce escaneos. Con ellos se eligió todo lo de arriba, así que esta tabla no
-prueba nada: dice de dónde se partía.
+prueba nada: dice de dónde se partía. En esa pasada el recorte dejaba 8 mm por delante y por detrás, no 12.
 
 | | Antes | Ahora |
 |---|---:|---:|
@@ -91,7 +91,7 @@ prueba nada: dice de dónde se partía.
 **Lo que se probó y se dejó:**
 
 - **Mirar la normal del vértice más cercano**, en vez de mirar desde la boca. Fue la primera versión, la que
-  se midió en `apartados-2` (§5). Junto al borde del escaneo decide un vértice que puede estar a varios
+  se midió en `apartados-2` (§6). Junto al borde del escaneo decide un vértice que puede estar a varios
   milímetros, y un diente llega a perder la cuarta parte de sus puntos. Si el STL trae parte de los
   triángulos al revés, se pierden dientes enteros y nada avisa. Y si trae pocos triángulos, o la encía
   recortada a 3 mm de las coronas, en algún escaneo se cuela más de un 5 %.
@@ -99,45 +99,59 @@ prueba nada: dice de dónde se partía.
 - **Pedir más de media corona donde el escáner no midió.** Con el 90 %, si al escaneo le faltan los últimos
   4 mm, la última muela puede perder la mitad de sus puntos.
 
-## 5 · Resultado de la primera versión
+## 5 · Resultado
 
-Medido una vez, el 2026-12-31, desde el commit `dbc560b`, en los 24 escaneos de `apartados-2`. Esa versión
-miraba la normal del vértice más cercano, y su N2 descontaba lo que el simulador deja por fuera del escaneo
-con esa misma regla. La de ahora (§2) está por medir en `apartados-1`.
+Medido una vez, el 2026-12-31, desde el commit `c90e367`, en los 24 escaneos de `apartados-1`.
 
 | | Qué | Resultado | ¿Se cumple? |
 |---|---|---|---|
-| **N1** | El diente de enfrente no se cuela | 3,7 % en el peor escaneo; en los otros 23, 2,4 % o menos | **No** |
-| **N2** | No se pierde nada del diente propio | baja 0,4 puntos en el peor (0,6 sin descontar nada) | Sí |
+| **N1** | El diente de enfrente no se cuela | 0,9 % en el peor escaneo; 0,8 % sin los puntos que están a la vez en un diente de cada arcada | Sí |
+| **N2** | Al diente propio no se le quita casi nada | 0,08 % en el peor escaneo; 0,6 % en el peor diente | Sí |
 | **N3** | Las raíces entran enteras | ninguna cortada | Sí |
-| **N4** | El registro sigue en su sitio | peor punto de corona, 0,68 mm; mediana, 0,14 mm | Sí |
+| **N4** | El registro sigue en su sitio | peor punto de corona, 0,65 mm; mediana, 0,12 mm | Sí |
 
 | | Antes | Ahora |
 |---|---:|---:|
-| Puntos con número que son de la otra arcada, mediana | 21,6 % | 0,8 % |
-| Lo mismo, del mejor escaneo al peor | 11,2–35,0 % | 0,3–3,7 % |
-| Puntos con número que son del diente que dicen, mediana | 64,8 % | 85,0 % |
-| Dientes que salen demasiado largos | 257 | 42 |
-| Raíces con la punta cortada | 105, en los doce pacientes; hasta 7,1 mm | ninguna |
+| Puntos con número que son de la otra arcada, mediana | 21,2 % | 0,6 % |
+| Lo mismo, del mejor escaneo al peor | 12,2–46,7 % | 0,4–0,9 % |
+| Puntos con número que son del diente que dicen, mediana | 62,3 % | 84,1 % |
+| Dientes que salen demasiado largos, de 320 | 266 | 51 |
+| Raíces con la punta cortada | 99, en los doce pacientes; hasta 7,0 mm | ninguna |
 
-**Por qué falla N1.** Es el escaneo de abajo del paciente 2, y no hay ningún trozo suelto: el 93 % de los
-puntos que se cuelan está a menos de medio milímetro de un diente de la arcada que les pone el número. Es la
-película de los contactos, más gruesa que en los demás porque en ese paciente las dos arcadas se clavan una
-en otra. Son de dos personas distintas, y el 28 % de esos puntos está a la vez dentro de un diente de arriba
-y de uno de abajo, cosa que en una boca no pasa.
+Con el recorte y el tope nuevos entran todos los vóxeles de la zona de los dientes, sin saltarse ninguno: entre
+1,4 y 1,8 millones de puntos por caso.
 
-**No se ha cambiado nada por ello.** Con menos holgura la película sería más fina, y se perdería diente
-propio en cuanto el registro fallara un poco. Lo que se cuela apenas se nota: es una película pegada a la
-corona del escáner, que es la que se enseña y la que va en cada fichero de diente.
+## 6 · La primera versión
 
-## 6 · Lo que esto no arregla
+Se midió una vez, desde el commit `dbc560b`, en los 24 escaneos de `apartados-2`, con los mismos cuatro
+criterios. Miraba la normal del vértice más cercano (§4), y su N2 descontaba lo que el simulador deja por
+fuera del escaneo con esa misma regla.
 
-- **El diente de al lado.** De cada cien puntos con número, 7 llevan el del vecino (entre 3 y 28, según el
-  escaneo). Lo que pasa de ahí viene del escaneo: donde el modelo reparte una corona entre dos números, el
-  CBCT lo hereda. En los nueve escaneos sin ninguna corona repartida, el peor se queda en 7. Esos son sobre
-  todo raíces que se inclinan hacia la de al lado.
+- **N1 no se cumplió:** 3,7 % en el peor escaneo, contra un límite de 3. En los otros 23, 2,4 % o menos.
+- **Los otros tres, sí:** se perdían 0,4 puntos de diente propio en el peor escaneo, no se cortaba ninguna
+  raíz y el peor punto de corona quedaba a 0,68 mm.
+
+Ese escaneo es el de abajo del paciente 2, y no había ningún trozo suelto: era la película de los contactos,
+más gruesa que en los demás porque sus dos arcadas se clavan una en otra. Son de dos personas distintas, y el
+28 % de los puntos que se colaban estaba a la vez dentro de un diente de arriba y de uno de abajo, cosa que en
+una boca no pasa.
+
+**La regla no se cambió por ese escaneo, y la de ahora tampoco lo arregla:** da un 3,5 %, y 1,9 puntos son de
+los que están en un diente de cada arcada. Se miró después de medir, por saberlo, y no cuenta para §5. Lo que
+dice es que la película depende de lo que se claven las dos arcadas. Se cambió porque quien la revisó
+encontró escaneos que rompían la primera: triángulos al revés, pocos triángulos o la encía recortada.
+
+## 7 · Lo que esto no arregla
+
+- **El diente de al lado.** De cada cien puntos con número, 8 llevan el del vecino (entre 3 y 20, según el
+  escaneo). Cuanta más corona numera mal el modelo del escaneo, más hay: el CBCT lo hereda. Los seis
+  escaneos sin ninguna corona repartida entre dos números se quedan en 6 de cada cien, y el peor de ellos
+  en 11. Ahí quedan los bordes entre dientes que se tocan y las raíces que se inclinan hacia la de al lado.
 - **Lo que no es diente.** Otros 7 de cada cien no son de ninguno: es hueso pegado a la raíz. Eso lo decide
   el modelo que separa diente de hueso, y aquí no se ha tocado.
+- **El aviso de raíz demasiado larga sigue saltando de más.** Lo hace en 51 de 320 dientes, y en el simulador
+  solo 22 pasan de verdad de ese largo. Mide de punta a punta, así que le bastan unos pocos puntos del
+  vecino o de hueso.
 - **Un registro malo.** La regla se fía de que el escaneo está en su sitio.
 - **Una persona.** En un paciente de verdad no se sabe de qué diente es cada punto, así que esto no dice
   cuánto falla ahí.

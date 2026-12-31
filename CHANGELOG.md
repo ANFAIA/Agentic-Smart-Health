@@ -155,11 +155,10 @@ human-readable and linked to the relevant pull request or issue where applicable
 - **A CBCT point no longer takes the number of the tooth it bites on.** Each point took the number of the
   nearest scanned crown, and with the mouth closed the opposite cusps sit inside its grooves. The roots
   layer showed crowns of the other arch, each tooth file dragged a piece of it, and the warning about roots
-  that are too long fired for no reason. What lies outside the scanned surface, gum included, now gets no
-  number. On 24 held-out simulated scans the points of the other arch go from 21.6 % to 0.8 % of the
-  numbered ones (median). Three of the four criteria fixed beforehand are met: in one scan 3.7 % remain, a
-  film where the teeth touch, against a limit of 3 %. See
-  [the note](docs/research/numero-de-cada-punto.md).
+  that are too long fired for no reason. What lies in front of the scanned surface, gum included, now gets
+  no number. On 24 held-out simulated scans the points of the other arch go from 21.2 % to 0.6 % of the
+  numbered ones (median), and to 0.9 % in the worst scan. No tooth loses more than 0.6 % of its points to
+  this. The four criteria fixed beforehand are met. See [the note](docs/research/numero-de-cada-punto.md).
 - **The dental crop cut the tip of the longest roots,** by up to 7 mm. It now leaves 20 mm above and below
   the enamel instead of 12, and 8 at the sides, and `--max-primitivas` goes from 1.5 to 2.5 million by
   default so that both arches of a 0.3 mm CBCT fit whole. The files are larger for it.
