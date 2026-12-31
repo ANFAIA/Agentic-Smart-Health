@@ -484,6 +484,23 @@ def test_el_nombre_del_paciente_no_esta_DENTRO_de_nada_de_lo_que_se_exporta(
     assert not [(n, t) for n, crudo in dentro.items() for t in trozos if t.encode() in crudo]
 
 
+def test_el_paquete_del_visor_no_dice_donde_estaba_el_almacen(
+    case_dir: Path, tmp_path: Path, monkeypatch
+) -> None:
+    """Con la salida dentro de la carpeta del paciente, esa ruta lleva su nombre."""
+    from dataclasses import replace
+
+    monkeypatch.chdir(tmp_path)
+    almacen = ArtifactStore(Path("Ana Ejemplo/sal/artifacts"))
+    pipeline = IngestionPipeline(almacen, quarantine_dir=tmp_path / "quarantine")
+    resultado = pipeline.run(CaseInput.from_case_dir(case_dir))
+    aviso = f"Referencia colgante: sha256:0 no está en {almacen.root}"
+    pipeline.exportar(replace(resultado, hitl_reasons=[aviso]), tmp_path / "export", render=False)
+    escritos = [f.read_bytes() for f in (tmp_path / "export").rglob("*") if f.is_file()]
+    assert any(b"Referencia colgante" in x for x in escritos)
+    assert not any(b"Ejemplo" in x for x in escritos)
+
+
 def test_un_twin_parcial_llega_marcado_hasta_los_ficheros(
     pipeline, case_dir: Path, tmp_path: Path
 ) -> None:

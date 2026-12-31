@@ -38,7 +38,7 @@ from uos import UOSExportAgent, read_manifest, validate
 from uos.contenedor import asset_de_directorio
 from uos.manifiesto import AssetKind, Deidentification, digesto_de_partes
 from uos.validador import Conformance
-from uos.volumen import SIDECAR, describe_series
+from uos.volumen import SIDECAR, describe_series, marco_de_referencia
 
 
 @pytest.fixture(scope="module")
@@ -439,19 +439,37 @@ def test_una_serie_SIN_marco_de_referencia_no_tumba_el_caso(serie, malla, tmp_pa
         assert "FrameOfReferenceUID" in z.read("provenance/chain.json").decode()
 
 
-def test_el_marco_de_referencia_vale_aunque_le_falte_al_primer_corte(serie, tmp_path):
+def test_el_marco_de_referencia_vale_aunque_solo_lo_traiga_un_corte(serie, tmp_path):
     import pydicom
 
     (copia := tmp_path / "coja").mkdir()
-    primero = min(serie.glob("*.dcm"),
-                  key=lambda f: float(pydicom.dcmread(f).ImagePositionPatient[2]))
-    for f in serie.glob("*.dcm"):
+    *otros, ultimo = sorted(serie.glob("*.dcm"))
+    for f in otros:
         ds = pydicom.dcmread(f)
-        if f == primero:
-            del ds.FrameOfReferenceUID
+        del ds.FrameOfReferenceUID
         ds.save_as(copia / f.name)
-    de_la_serie = str(pydicom.dcmread(primero).FrameOfReferenceUID)
+    (copia / ultimo.name).write_bytes(ultimo.read_bytes())
+    de_la_serie = str(pydicom.dcmread(ultimo).FrameOfReferenceUID)
+    assert marco_de_referencia(copia) == de_la_serie
     assert describe_series(copia, frame="x")[0]["dicom_frame_of_reference_uid"] == de_la_serie
+
+
+def test_un_DICOMDIR_en_la_carpeta_no_es_un_corte(serie, malla, tmp_path):
+    """Es DICOM y no trae imagen: el caso se quedaba sin contenedor."""
+    import shutil
+
+    import pydicom
+
+    copia = shutil.copytree(serie, tmp_path / "con-indice")
+    ds = pydicom.dcmread(next(serie.glob("*.dcm")))
+    for etiqueta in ("Rows", "Columns", "PixelData", "ImagePositionPatient"):
+        delattr(ds, etiqueta)
+    ds.save_as(copia / "DICOMDIR")
+    salida = UOSExportAgent(None).export(
+        _snapshot(), tmp_path / "caso", pseudonimo="P-1", malla=malla, cbct=copia)
+    assert salida.ok and validate(salida.path).valid, salida.detail
+    n = len(list(serie.glob("*.dcm")))
+    assert describe_series(copia, frame="x")[0]["dimensions"][2] == n
 
 
 @pytest.mark.parametrize(("nombre", "suelto", "avisa"), [
@@ -460,6 +478,10 @@ def test_el_marco_de_referencia_vale_aunque_le_falte_al_primer_corte(serie, tmp_
     ("1.3.12.2.1107.{}.dcm", None, False), ("QUINTILIANA_{}.dcm", None, True),
     ("Ana {}.dcm", None, True), ("Núñez/IM{}.dcm", None, True),
     ("I{}", "LEEME Quintiliana.txt", True), ("I{}", "Quintiliana/visor.ini", True),
+    ("CORTES_{}.dcm", None, True), ("LI_XU_{}.dcm", None, True), ("ZANONI_{}", None, True),
+    ("Nu\u0301n\u0303ez_{}.dcm", None, True), ("I{}.QUINTILIANA", None, True),
+    ("SER01IMG{}.dcm", None, False), ("I{}", "DICOMDIR", False),
+    ("12345678Z_{}.dcm", None, True), ("20240510T10101{}.dcm", None, False),
 ])
 def test_los_nombres_de_la_serie_que_llevan_palabras_se_avisan(
     serie, malla, tmp_path, nombre, suelto, avisa

@@ -56,10 +56,14 @@ TAGS_IDENTIFICABLES = (
 # minusculas y sin espacios: `Anonymized3`, `ANONYMOUS`, `Patient^^^^`.
 _MARCADORES = ("anonymous", "anonymized", "anonimo", "removed", "none", "unknown", "test")
 
-# Lo que un equipo o un programa pone en el nombre de un corte (`3DSlice100.dcm`).
+# Lo que un equipo o un programa pone en el nombre de un corte (`3DSlice100.dcm`). La palabra
+# ENTERA: quitarla de dentro de otra se come apellidos (`CORTES` se quedaba en «S»).
 _DE_LA_MAQUINA = re.compile(
-    "anonymized|anonymous|anon|axial|cbct|corte|dicom|export|frame|imagen|image|scan|series|serie"
-    "|slice|study|volume", re.IGNORECASE)
+    "(?:ct|d)?(?:anon|anonymized|anonymous|axial|cbct|dicom|export(?:ed)?|frame|imagen?|image|scan"
+    "|series?|slice|study|volume)+|ct|dcm|dicomdir|im|img|mr|pa|se|ser|st", re.IGNORECASE)
+
+# Un DNI o un NIE. `20240510T101010` es una hora.
+_DNI = re.compile(r"(?<![^\W_])(?:\d{8}|[XYZ]\d{7})-?[A-Z](?![^\W_])", re.IGNORECASE)
 
 # Presets de funcion de transferencia que el spec nombra (§5.2). Se declaran porque el
 # visor los ofrece, no porque este fichero los traiga: son nombres, no datos.
@@ -82,9 +86,11 @@ def describe_series(
     cabeceras = []
     for f in ficheros:
         try:
-            cabeceras.append(pydicom.dcmread(str(f), stop_before_pixels=True))
+            ds = pydicom.dcmread(str(f), stop_before_pixels=True)
         except Exception:  # noqa: BLE001 — un fichero que no es DICOM no es un corte
             continue
+        if "Rows" in ds:  # un `DICOMDIR` es DICOM y no es un corte
+            cabeceras.append(ds)
     if not cabeceras:
         raise ValueError(f"{carpeta} no contiene ninguna cabecera DICOM legible.")
 
@@ -321,9 +327,13 @@ def nombres_con_palabras(carpeta: Path) -> int:
     Viajan todos los de la carpeta, no solo los cortes, y su nombre va en `parts[]`. No es una
     etiqueta DICOM: borrar el nombre del paciente de las cabeceras no lo quita de ahi.
     """
-    nombres = (str(f.relative_to(carpeta).with_suffix("")) for f in carpeta.rglob("*")
-               if f.is_file())
-    return sum(bool(re.search(r"[^\W\d_]{3}", _DE_LA_MAQUINA.sub("", n))) for n in nombres)
+    def raro(f: Path) -> bool:
+        nombre = re.sub(r"\.(?:dcm|dicom|ima)$", "", f.relative_to(carpeta).as_posix(),
+                        flags=re.IGNORECASE)
+        return bool(_DNI.search(nombre)) or any(
+            not _DE_LA_MAQUINA.fullmatch(p) for p in re.findall(r"[^\W\d_]{2,}", nombre))
+
+    return sum(raro(f) for f in carpeta.rglob("*") if f.is_file())
 
 
 def es_identificable(valor: object) -> bool:

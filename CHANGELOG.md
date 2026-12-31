@@ -66,7 +66,8 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 - **A scan without `FrameOfReferenceUID` no longer costs the whole case.** The manifest did not
   validate without it, so the mesh, the photographs, the report and the density field were lost with
-  the series. Now only the series stays out, and the gate and the container say why.
+  the series. Now only the series stays out, and the gate and the container say why. A `DICOMDIR`
+  next to the slices did the same: it is no longer taken for one of them.
 - **A case with a scan and a CBCT nobody has registered writes its container.** The DICOM series
   stayed out, as documented, but the density field went in with a frame that connects to nothing:
   the manifest did not validate and the whole case was lost. Now nothing from the CBCT travels, the

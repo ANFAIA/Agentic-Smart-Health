@@ -1123,7 +1123,7 @@ class UOSExportAgent(BaseExportAgent):
                 "el CBCT NO viaja en el .uos: su serie DICOM no trae `FrameOfReferenceUID` "
                 "(0020,0052), y sin el nadie puede saber que otra copia de la serie esta en el "
                 "mismo sitio. El campo de densidad si viaja. Volver a exportarla desde el equipo "
-                "suele arreglarlo."
+                "puede arreglarlo."
             )
             fuera.append("la serie DICOM (sin `FrameOfReferenceUID`)")
         elif cbct is not None and cbct.is_dir():
