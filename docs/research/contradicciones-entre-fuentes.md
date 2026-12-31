@@ -228,13 +228,19 @@ Cada cosa tiene su prueba, que falla con el programa de antes.
 
 **Qué prueba ahora el banco, y antes no:**
 
-- **Nadie ha escrito ninguna fecha,** en cuatro de cada diez casos limpios: ni la del escaneo, ni la del
-  informe, ni en la ficha. Es lo corriente. Algunos son niños a los que les acaba de salir una pieza.
+- **No consta de cuándo es nada,** en cuatro de cada diez casos limpios: ni el escaneo, ni el informe, ni
+  lo que apunta la ficha. Es lo corriente. Los tratamientos de hace años sí llevan la suya. Algunos son
+  niños a los que les acaba de salir una pieza.
 - **La ficha dice que la otra arcada va adjunta y no hay fichero.** Si hay un encargo para ella, tiene
   que avisar y no bloquear.
 - **La gravedad se compara con la de la regla que se sembró,** y no con la de las reglas que salen.
 - También hay niños entre los sembrados, tratamientos cancelados, e informes que van en el fichero de la
   segunda visita. Y las tres reglas nuevas: `side-half`, `area-enclosed` y `presence-late`.
+
+⚠️ **Lo que sigue sin probar:** en los casos sin fechas no hay ninguna pieza recién quitada ni ningún
+implante recién puesto. Con un informe sin fecha, el programa avisa de ellos aunque estén apuntados,
+porque no sabe qué fue antes ([ADR 008](../architecture/008-contradicciones.md), §5). No bloquea, pero
+puede ser frecuente: una fecha escrita como `12/03/2019` tampoco se entiende.
 
 **Los criterios son los de §5, con los mismos límites:** todas las sembradas, y ningún fallo en lo demás.
 Cambia cuántos casos hay.
@@ -270,7 +276,7 @@ son de la misma mano.
 | C6 | Contenedores de `fixtures/` mal tratados | **0 de 16** | 0 |
 | C7 | Casos limpios que avisarían sin cada excepción | Implantes, prótesis y demás: **934**. Fechas y visitas: **1.061**. Lo que pasa al crecer: **191**. Dientes de leche: **266**. Motas: **432** | 100 con cada una |
 
-De los 2.000 casos limpios, en 790 nadie había escrito ninguna fecha, y 204 de esos eran niños. En 346 la
+De los 2.000 casos limpios, en 790 no constaba de cuándo era nada, y 204 de esos eran niños. En 346 la
 ficha decía que las arcadas iban adjuntas, a 279 niños les había salido una pieza después del informe y
 en 149 había un tratamiento cancelado.
 

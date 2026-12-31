@@ -469,6 +469,12 @@ def test_el_lado_puede_estar_cambiado_aunque_la_ficha_calle_de_la_otra(
     # Una prótesis va donde no hay dientes, pero la arcada tiene que estar.
     ("area-order", ("16", "17"), {"ficha": [dato("work_type", "partial_denture", order=1),
                                             dato("work_teeth", ["16", "17"], order=1)]}),
+    # Y solo vale para su encargo: en ese lado también se pide una corona, y no se ve.
+    ("area-order", ("34",), {"ficha": [dato("work_type", "partial_denture", order=1),
+                                       dato("work_teeth", ["36", "37"], order=1),
+                                       dato("work_type", "crown", order=2),
+                                       dato("work_teeth", ["34"], order=2)],
+                             "escaneos": [{c: 20 for c in ("47", "46", "45", "44", "43")}]}),
     ("area-file", (), {"ficha": [dato("upper_arch_file", ESCANEO),
                                  dato("work_teeth", ["16"], order=1)]}),
     ("area-concern", ("16", "26"), {"ficha": [dato("concern_teeth", ["16", "26", "36"])]}),

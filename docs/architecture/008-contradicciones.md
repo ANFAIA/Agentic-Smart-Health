@@ -109,6 +109,8 @@ informe solo diga que falta la 36 y la ficha solo que falta la 46: a mucha gente
   se entiende que ha salido después, aunque solo hayan pasado unos días.
 - **Un reimplante o un trasplante no se pueden apuntar.** Si un informe anterior daba la pieza por
   ausente, bloquea aunque todo sea verdad.
+- **Una guía quirúrgica para un lado entero sin dientes bloquea,** como si faltara escanearlo, si nadie
+  dice que esas piezas faltan. Se quita apuntándolo en la ficha.
 - **De una visita con fecha futura no se dice nada,** aunque sí de un informe o de algo de la ficha.
 - **Un informe que no dice de qué fichero sale (`source_ref`) no se distingue de otro,** y no se
   comparan entre sí. Nuestro escritor lo pone siempre que tiene el fichero.
