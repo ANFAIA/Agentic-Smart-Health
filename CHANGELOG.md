@@ -55,10 +55,22 @@ human-readable and linked to the relevant pull request or issue where applicable
 - **Ask a case** ([`apps/uos-query-server`](apps/uos-query-server/README.md)). A local, read-only
   MCP server that opens one `.uos` so an assistant can answer questions about it. The model chooses
   what to look up; the code (`uos.consulta`) copies the values and gives each one its layer,
-  `derivation`, `confidence`, source and an identifier derived from the file's hash and the path
-  inside it. "Absent", "not examined" and "not on record" are different answers. No network, no
-  writes, no format change. Whatever it returns is read by the assistant, which may be a cloud
-  service. See [ADR 006](docs/architecture/006-preguntar-al-caso.md).
+  `derivation`, `firmeza_de_la_atribucion` (the format's `confidence`), source and an identifier
+  derived from the file's hash and the path inside it. "Absent", "not examined" and "not on record"
+  are different answers. No network, no writes, no format change. Whatever it returns is read by the
+  assistant, which may be a cloud service. See [ADR 006](docs/architecture/006-preguntar-al-caso.md).
+- **Whether a local model can ask a case: not yet** ([the note](docs/research/asistente-local.md),
+  [`scripts/benchmark_asistente.py`](scripts/benchmark_asistente.py)). Two models that run on a 12 GB
+  card were measured once on 55 questions about synthetic cases, against eight criteria fixed
+  beforehand. `gemma4:12b` meets seven: 51 right, no made-up figure and no treatment decided, but three
+  answers say something false about the case and two were allowed. `granite4.2:8b` gets 53 right and says
+  something false in ten. So the server's README recommends neither and says what to do to try one.
+  Reading the answers also found faults in the server, which are fixed: teeth are asked for and answered
+  with code and name, fields are named after what they measure (in `uos.consulta`, `Dato.confidence` is
+  now `Dato.firmeza_de_la_atribucion`, `Dato.pieza` carries code and name, and `Dato.campo` says `pH`,
+  `número de raíces` and `número de conductos`), each block says whose words it carries,
+  milk teeth on the tooth list are no longer denied, and a case with a dental record warns that this
+  server does not read it, so "not on record" is not the answer to an allergy.
 - **Check a CBCT before working with it** ([`scripts/control_cbct.py`](scripts/control_cbct.py)). One
   command says whether the series is usable, what it covers and which regions a person still has to
   read. It finds missing, repeated, blank or misplaced slices, mixed series, unsupported
@@ -66,10 +78,12 @@ human-readable and linked to the relevant pull request or issue where applicable
   which crowns fall inside the field, but only once a person has checked that the scan fits the CBCT
   (`--encaja si`, kept in `verified_by`) or a landmark error backs it. The reading list comes from a
   published guideline, starts "not reviewed" and is marked only by a person; it has no field for a
-  finding, and its marks hold only for the images they were made on. `caso_completo.py` runs the
-  check first and stops if the series cannot be used, unless it gets `--seguir-igual`. In the `.uos`
-  it leaves two optional extensions, `uos_volume_check` and `uos_volume_reading`; the manifest
-  contract does not change. In its pre-registered test it found all 735 seeded faults and met four
+  finding, and its marks hold only for the images they were made on. It asks to join a series that is
+  split across folders. Writing into a case goes on from a later version of it, so nothing a person
+  said is lost, and refuses to overwrite anything else. `caso_completo.py` runs the check first and
+  stops if the series cannot be used, unless it gets `--seguir-igual`. In the `.uos` it leaves two
+  optional extensions, `uos_volume_check` and `uos_volume_reading`; the manifest contract does not
+  change. In its pre-registered test it found all 735 seeded faults and met four
   of five criteria. It fails the one on extra warnings: 2 of 10 good public series get a true note
   about three blank edge slices. After a review found faults that test could not see, the synthetic
   half was measured again and met every criterion. See

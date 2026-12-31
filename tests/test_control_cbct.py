@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
@@ -43,7 +44,7 @@ from uos.lectura import (
     junta,
     marca,
 )
-from uos.manifiesto import AssetKind
+from uos.manifiesto import AssetKind, Frame
 from uos.serie import PARTES, Campo, Problema, Revision, revisa
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -177,13 +178,17 @@ def test_sin_cortes_lo_dice_y_no_revienta(tmp_path):
     assert "No se puede saber" in control.texto(r, {})
 
 
+# Un campo que dice medir más de lo que hay. Con esto `pydicom` lanza una excepción suya.
+CAMPO_CORTADO = b"\2\0\0\0UL\4\0\0"
+
+
 def test_un_dicom_sin_imagen_da_un_aviso_y_no_cinco(serie, tmp_path):
     """Una cabecera cortada se lee como vacía, y salía «no dice el píxel», «no dice la altura»…"""
     c = banco.Copia(serie, tmp_path / "s")
-    for n, resto in enumerate((b"\xff" * 400, b"")):
+    for n, resto in enumerate((b"\xff" * 400, b"", CAMPO_CORTADO)):
         (c.carpeta / f"roto-{n}").write_bytes(b"\0" * 128 + b"DICM" + resto)
     r = revisa(c.carpeta)
-    assert [(p.code, p.count) for p in r.problemas] == [("unreadable_files", 2)]
+    assert [(p.code, p.count) for p in r.problemas] == [("unreadable_files", 3)]
 
 
 def test_el_fichero_que_sobra_se_nombra_en_la_pantalla_y_en_ningun_otro_sitio(serie, tmp_path):
@@ -197,6 +202,74 @@ def test_el_fichero_que_sobra_se_nombra_en_la_pantalla_y_en_ningun_otro_sitio(se
         (c.carpeta / f"suelto-{n}").write_bytes(b"x")
     dicho = _dicho(control.texto(revisa(c.carpeta), {}))
     assert "Se llaman: Thumbs.db, " in dicho and "suelto-3, 2 más." in dicho
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="a root no se le niega ningún fichero")
+@pytest.mark.parametrize("cual, impide", [
+    ("corte", "load"), ("notas.txt", "case"), ("dentro/imagen.dcm", "case")])
+def test_un_fichero_sin_permiso_de_lectura_se_dice_y_no_revienta(
+        serie, recorre, cual, impide, tmp_path):
+    """El caso apunta el hash de todos los ficheros, así que también lo para uno que no es un corte.
+
+    Lo que deja de funcionar lo contestan la ingesta y el exportador de verdad.
+    """
+    c = banco.Copia(serie, tmp_path / "s")
+    ruta = c.rutas[40] if cual == "corte" else c.carpeta / cual
+    ruta.parent.mkdir(exist_ok=True)
+    ruta.unlink(missing_ok=True)
+    ruta.write_bytes(serie.joinpath(c.rutas[40].name).read_bytes())
+    ruta.chmod(0)
+    r = revisa(c.carpeta)
+    assert (r.problemas[0].code, r.problemas[0].stops, r.sirve) == (
+        "unreadable_files", (impide,), "no")
+    assert f"Se llama: {ruta.relative_to(c.carpeta)}." in _dicho(control.texto(r, {}))
+    no_carga = CBCTAgent(ArtifactStore(tmp_path / "a")).ingest(
+        c.carpeta).ingestion.status is ModalityStatus.FAILED
+    assert no_carga is (impide == "load") and not _exporta(tmp_path / "x", c.carpeta).ok
+    # El recorrido se para, como con cualquier otro fichero que no se lee, o sigue si se le pide.
+    assert recorre("caso", c.carpeta)[0] == 1
+    termina, _, compuerta = recorre("caso", c.carpeta, "--seguir-igual")
+    assert termina == 0 and "1 fichero no se puede leer como corte." in compuerta
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="a root no se le niega ningún fichero")
+def test_si_no_se_puede_abrir_nada_se_dice_que_puede_ser_el_permiso(serie, tmp_path, request):
+    c = banco.Copia(serie, tmp_path / "s")
+    c.cambia(lambda ds: None)      # copias de verdad, y no enlaces a la serie de las demás pruebas
+    for ruta in c.rutas:
+        ruta.chmod(0)
+    cerrada = tmp_path / "cerrada"
+    cerrada.mkdir(0)
+    request.addfinalizer(lambda: cerrada.chmod(0o700))      # si no, pytest no la puede borrar
+    for carpeta in (c.carpeta, cerrada):
+        r = revisa(carpeta)
+        assert [p.code for p in r.problemas] == ["no_dicom"]
+        assert "puede que no tengas permiso para abrirlos" in _dicho(control.texto(r, {}))
+
+
+def _solo_las_primeras(serie: Path, destino: Path, n: int) -> tuple[banco.Copia, list[int]]:
+    """Una copia de la que se pueden quitar las últimas imágenes sin que los números lo delaten.
+
+    Casi ningún equipo escribe cuántas tenía la serie. Este las numera de arriba abajo.
+    """
+    c = banco.Copia(serie, destino)
+    c.cambia(_pon("ImagesInAcquisition", ...))
+    return c, list(range(len(c) - n))
+
+
+def test_los_cortes_que_estan_en_una_carpeta_de_dentro_se_dicen(serie, tmp_path):
+    """Miraba 60 de 90 y decía «Sí», y la huella era la de las 90 imágenes."""
+    c, resto = _solo_las_primeras(serie, tmp_path / "s", 60)
+    dentro = c.carpeta / "dentro"
+    dentro.mkdir()
+    for k in resto:
+        c.rutas[k].rename(dentro / c.rutas[k].name)
+    r = revisa(c.carpeta)
+    assert [(p.code, p.count, p.level) for p in r.problemas] == [
+        ("slices_in_subfolder", 30, "limits")]
+    assert (r.cortes, r.sirve, r.huella) == (60, "with_limits", revisa(serie).huella)
+    assert "En las carpetas de dentro hay 30 cortes más, y no se han mirado." in _dicho(
+        control.texto(r, {}))
 
 
 @pytest.mark.parametrize("mueve", [0.2, 0.9])
@@ -601,7 +674,7 @@ def _exporta(destino: Path, serie: Path, etiquetas=FDI, mueve: float = 0.0):
     malla.write_bytes(b"\0" * 80 + (0).to_bytes(4, "little"))
     return UOSExportAgent(_Almacen()).export(
         _snapshot(mueve), destino, pseudonimo="P-1", malla=malla, cbct=serie,
-        etiquetas_ios=etiquetas)
+        etiquetas_ios=etiquetas, registrador="auto:registro@1.0")
 
 
 @pytest.fixture(scope="module")
@@ -725,6 +798,26 @@ def test_un_encaje_son_dos_uniones_y_las_de_otro_cbct_no_se_tocan(caso):
     assert [g.verified_by for g in manifiesto.registrations] == ["dentist", "dentist", None]
     with pytest.raises(ValueError, match="no hay qué comprobar"):
         control.comprueba_encaje(manifiesto, "frame.ct_009", "dentist")
+
+
+def test_mirar_la_boca_no_firma_el_escaneo_de_la_cara(serie, caso, tmp_path):
+    """Aunque los dos encajen en el mismo CBCT y con la misma matriz: puede ser la identidad."""
+    manifiesto, contenido = open_for_rewrite(caso)
+    boca, = manifiesto.registrations
+    manifiesto.frames.append(Frame(id="frame.face"))
+    manifiesto.registrations.append(boca.model_copy(update={
+        "id": "reg.cara", "source_frame": "frame.face", "target_frame": boca.source_frame}))
+    con_cara = write_successor(caso, tmp_path / "cara.uos", manifiesto, contenido, note="prueba")
+
+    def firmas() -> dict[str, str | None]:
+        return {g.id: g.verified_by for g in read_manifest(con_cara).registrations}
+    en_el_sitio = [str(serie), "--caso", str(con_cara), "--escribe-caso", str(con_cara)]
+    assert orden.main([*en_el_sitio, "--encaja", "si", "--soy", "dentista"]) == 0
+    assert firmas() == {boca.id: "dentist", "reg.cara": None}
+    # Ni al revés: quitar la de la boca deja la de la cara como estaba.
+    _con_registro(con_cara, con_cara, verified_by="user:pedro")
+    assert orden.main([*en_el_sitio, "--encaja", "no", "--soy", "dentista"]) == 0
+    assert firmas() == {boca.id: None, "reg.cara": "user:pedro"}
 
 
 def test_sin_dientes_numerados_se_dice_y_se_puede_marcar_igual(serie, tmp_path, capsys):
@@ -874,6 +967,58 @@ def test_un_cbct_distinto_no_se_mezcla_con_el_caso(serie, caso, tmp_path, capsys
         assert "no lo piso" in capsys.readouterr().err and guardado.read_text() == ajeno
 
 
+def test_escribir_el_caso_no_pisa_el_de_otro_ni_otro_fichero(
+        serie, caso, tmp_path, capsys, monkeypatch):
+    """Pisaba lo que hubiera en `--escribe-caso`, con las marcas que alguien había puesto en él."""
+    monkeypatch.setattr("builtins.input", lambda _: pytest.fail("ha preguntado antes de mirar"))
+    otro_caso = _exporta(tmp_path / "otro", serie).path
+    manifiesto, contenido = open_for_rewrite(caso)
+    manifiesto.subject.pseudonym = "P-2"
+    otro_paciente = write_successor(caso, tmp_path / "otro-paciente.uos", manifiesto, contenido,
+                                    note="prueba")
+    informe = tmp_path / "informe.pdf"
+    informe.write_bytes(b"%PDF")
+    for destino in (otro_caso, otro_paciente, informe, tmp_path):
+        antes = destino.read_bytes() if destino.is_file() else None
+        assert orden.main([str(serie), "--caso", str(caso), "--escribe-caso", str(destino),
+                           "--marcar", "--soy", "dentista"]) == 1
+        assert f"{destino.name} ya existe" in capsys.readouterr().err
+        assert antes == (destino.read_bytes() if destino.is_file() else None)
+
+
+def test_repetir_la_orden_otro_dia_sigue_donde_se_quedo(serie, caso, tmp_path, capsys):
+    """El segundo día se escribía otra vez desde `--caso`, y lo del primero se perdía."""
+    nuevo = tmp_path / "nuevo.uos"
+    base = [str(serie), "--caso", str(caso), "--escribe-caso", str(nuevo), "--soy", "dentista"]
+    assert orden.main([*base, "--encaja", "si", "--marca", "teeth=reviewed"]) == 0
+    assert "Se sigue desde" not in capsys.readouterr().out
+    assert orden.main([*base, "--marca", "neck=not_in_field"]) == 0
+    assert "Se sigue desde nuevo.uos, que ya es una versión posterior." in capsys.readouterr().out
+    lectura, _, encajes = control.lo_anterior(nuevo, revisa(serie))
+    assert set(lectura) == {"teeth", "neck"} and set(encajes.values()) == {"dentist"}
+    # Una copia igual no es una versión posterior. Y la de antes no se pisa: se perdería.
+    copia = tmp_path / "copia.uos"
+    copia.write_bytes(nuevo.read_bytes())
+    assert orden.main([str(serie), "--caso", str(nuevo), "--escribe-caso", str(copia)]) == 0
+    assert "Se sigue desde" not in capsys.readouterr().out
+    assert orden.main([str(serie), "--caso", str(nuevo), "--escribe-caso", str(caso)]) == 1
+
+
+@pytest.mark.parametrize("dice", ["si", "no"])
+def test_no_se_firma_un_encaje_que_no_es_el_que_se_ha_mirado(serie, tmp_path, capsys, dice):
+    """La versión posterior puede llevar el escaneo en otro sitio, si el caso se volvió a pasar."""
+    caso = _exporta(tmp_path / "A", serie).path
+    mio = tmp_path / "mio.uos"
+    mio.write_bytes(caso.read_bytes())
+    _exporta(tmp_path / "A", serie, mueve=33.0)
+    antes = caso.read_bytes()
+    orden_ = [str(serie), "--escribe-caso", str(caso), "--encaja", dice, "--soy", "dentista"]
+    assert orden.main([*orden_, "--caso", str(mio)]) == 1
+    assert "el escaneo está en otro sitio" in capsys.readouterr().err
+    assert caso.read_bytes() == antes
+    assert orden.main([*orden_, "--caso", str(caso)]) == 0
+
+
 def test_un_caso_que_no_vale_da_una_frase_y_no_un_volcado(serie, caso, tmp_path, capsys):
     cortado = tmp_path / "cortado.uos"
     cortado.write_bytes(caso.read_bytes()[:5000])
@@ -894,6 +1039,24 @@ def test_no_elige_carpeta_por_nadie_y_una_serie_rota_no_da_cero(serie, tmp_path,
     assert orden.main([str(tmp_path / "no-existe.zip")]) == 1
     (tmp_path / "vacia").mkdir()
     assert orden.main([str(tmp_path / "vacia")]) == 1
+
+
+@pytest.mark.parametrize("series, dice, cuantas", [
+    (("1.2.1", "1.2.1", "1.2.3"),
+     "Junta todos sus cortes en una sola, sin duplicar ninguno, y repite con ella", 2),
+    (("1.2.1", "1.2.2", "1.2.3"), "Repite con una de ellas", 3),
+    ((..., ..., ...), "Repite con una de ellas", 3)], ids=["la misma", "otra", "no consta"])
+def test_si_la_serie_esta_repartida_en_carpetas_pide_juntarla(
+        serie, series, dice, cuantas, tmp_path, capsys):
+    """Aconsejaba repetir con una de ellas, y la media serie que hay en cada una daba «Sí»."""
+    for carpeta, cuales, uid in zip("abc", (range(45), range(45, 90), [0]), series, strict=True):
+        c = banco.Copia(serie, tmp_path / carpeta)
+        c.quita([k for k in range(90) if k not in cuales])
+        c.cambia(_pon("SeriesInstanceUID", uid), cuales)
+    (tmp_path / "a" / "roto").write_bytes(b"\0" * 128 + b"DICM" + CAMPO_CORTADO)
+    assert orden.main([str(tmp_path)]) == 1
+    error = capsys.readouterr().err
+    assert dice in error and error.count(" cortes)") == cuantas
 
 
 @pytest.mark.parametrize("args", [
@@ -974,7 +1137,8 @@ class _Recorrido:
             def exportar(self, r, destino, *, nombre, cbct, **_: object) -> PipelineResult:
                 destino.mkdir(parents=True, exist_ok=True)
                 salida = _exporta(destino / nombre, cbct, mueve=recorrido.mueve)
-                return replace(r, exports=[salida])
+                return replace(r, exports=[salida],
+                               hitl_reasons=[*r.hitl_reasons, *salida.hitl_reasons])
 
         corre = subprocess.run
         monkeypatch.setattr(cc, "IngestionPipeline", Tuberia)
@@ -1012,6 +1176,25 @@ def test_con_una_serie_que_no_sirve_se_para_salvo_que_se_pida_seguir(serie, reco
     assert termina == 0 and len(compuerta) == 2
     assert "se ha seguido a sabiendas con `--seguir-igual`" in compuerta[0]
     assert "a la misma altura" in compuerta[1]
+
+
+def test_media_serie_copiada_se_nota_en_la_altura_del_campo(serie, recorre, tmp_path):
+    """Con las imágenes 1 a 10 de 90 nada más lo delata, y el recorrido no enseñaba la altura."""
+    c, resto = _solo_las_primeras(serie, tmp_path / "s", 10)
+    c.quita(resto)
+    _, dicho, _ = recorre("caso", c.carpeta)
+    assert "¿SIRVE LA SERIE? Sí" in _dicho(dicho)
+    assert "Un cilindro de 9,0 cm de ancho y 0,2 cm de alto. Si el que pediste" in _dicho(dicho)
+
+
+def test_si_hay_cortes_en_otra_carpeta_del_caso_se_dice(serie, recorre, tmp_path):
+    """El recorrido coge la primera, y con la serie repartida en dos decía «Sí» sin más."""
+    otra = tmp_path / "caso" / "z_files"
+    otra.parent.mkdir()
+    otra.symlink_to(serie)
+    termina, dicho, _ = recorre("caso", serie)
+    assert termina == 0 and "Se usa serie_files, y también hay cortes en z_files" in dicho
+    assert "también hay cortes" not in recorre("caso", serie, "--cbct", str(serie))[1]
 
 
 @pytest.mark.parametrize("campo, valor", [("PixelSpacing", ...), ("Modality", "OT")])
@@ -1056,6 +1239,35 @@ def test_si_ese_nombre_ya_es_de_otro_paciente_se_para_antes_de_trabajar(serie, r
     termina, dicho, _ = recorre("A", serie)
     assert termina == 1 and "es de otro paciente" in dicho and "FUSIÓN" not in dicho
     assert recorre.uos("A").read_bytes() == antes
+
+
+@pytest.mark.parametrize("desde, caso", [(".", "."), ("fotos", "..")])
+def test_un_caso_dado_por_un_punto_tampoco_pierde_lo_suyo(
+        serie, recorre, monkeypatch, desde, caso):
+    """`--caso .` no tiene nombre: se buscaba lo anterior en otro sitio y no se decía nada."""
+    assert recorre("A", serie)[0] == 0
+    uos = recorre.uos("A")
+    assert orden.main([str(serie), "--caso", str(uos), "--escribe-caso", str(uos), "--soy",
+                       "dentista", "--encaja", "si", "--marca", "teeth=reviewed"]) == 0
+    (recorre.raiz / "A" / desde).mkdir(exist_ok=True)
+    monkeypatch.chdir(recorre.raiz / "A" / desde)
+    termina, dicho, _ = recorre("A", serie, "--caso", caso)
+    assert termina == 0 and "CASO: A\n" in dicho and "una persona: no ha cambiado" in dicho
+    assert set(control.lo_anterior(uos, revisa(serie))[0]) == {"teeth"}
+
+
+def test_la_compuerta_no_dice_que_falta_la_firma_que_acaba_de_conservar(serie, recorre):
+    def sin_firmar(dicho: str) -> int:
+        return dicho.partition("GATE DE REVISIÓN HUMANA")[2].count("sin `verified_by`")
+    assert sin_firmar(recorre("A", serie)[1]) == 1
+    uos = recorre.uos("A")
+    assert orden.main([str(serie), "--caso", str(uos), "--escribe-caso", str(uos), "--soy",
+                       "dentista", "--encaja", "si"]) == 0
+    recorre.capsys.readouterr()
+    assert sin_firmar(recorre("A", serie)[1]) == 0
+    # Con el escaneo en otro sitio hay que volver a mirarlo, y entonces sí lo dice.
+    recorre.mueve = 0.5
+    assert sin_firmar(recorre("A", serie)[1]) == 1
 
 
 def test_lo_que_se_pierde_llega_a_la_compuerta_y_no_para_el_caso(serie, recorre, tmp_path):

@@ -694,6 +694,9 @@ def main() -> int:
     ap.add_argument("--reusa-apariencia-artefacto", type=Path,
                     help="NPZ archivado que debe coincidir con la apariencia de ese UOS.")
     args = ap.parse_args()
+    # «.» y «..» no tienen nombre propio, y con él se busca lo que ya había de este caso.
+    if args.caso.name in ("", ".."):
+        args.caso = args.caso.resolve()
     import numpy as np
 
     np.random.seed(args.semilla)
@@ -779,6 +782,13 @@ def main() -> int:
 
         revision = revisa(caso.cbct)
         print("\n--- 0 · CONTROL DEL CBCT ---\n" + control.texto_serie(revision))
+        if args.cbct is None and (otras := [
+                d.name for d in sorted(args.caso.glob("*_files"))
+                if d != caso.cbct and any(d.glob("*.dcm"))]):
+            print(f"⚠ Se usa {caso.cbct.name}, y también hay cortes en {', '.join(otras)}. Si son "
+                  "de la misma serie, júntalos. Si querías otra, repite con `--cbct`.\n")
+        # Media serie copiada, si sus cortes van seguidos, parece entera. Solo se nota en la altura.
+        print(control.texto_campo(revision) + "\n")
         if revision.sirve == "no":
             if not args.seguir_igual:
                 print("✗ Con este CBCT el recorrido no sigue. Para seguir a sabiendas, repite con "
@@ -1362,17 +1372,21 @@ def main() -> int:
     # dos variables de distancia, sería más rápido y no demostraría eso.
     contenedor = contenedor_escrito(fin)
     if contenedor is not None and revision is not None:
+        from uos import read_manifest, validate
+
+        avisos = set(validate(contenedor).warnings) if encajes else set()
         try:
             control.adjunta(contenedor, contenedor, revision, lectura, encajes)
             print("  control del CBCT y lista de lectura: dentro del `.uos`")
             if encajes:
-                from uos import read_manifest
-
-                ahora = {tuple(g.transform_4x4_row_major)
-                         for g in read_manifest(contenedor).registrations}
+                ahora = {control.union_de(g) for g in read_manifest(contenedor).registrations}
                 print("  encaje del escaneo, que ya había comprobado una persona: "
                       + ("no ha cambiado" if ahora & encajes.keys()
                          else "ha cambiado, y hay que volver a comprobarlo"))
+                # El exportador avisó antes de recuperarlo. Lo que ya no es verdad no llega a la
+                # compuerta.
+                avisos -= set(validate(contenedor).warnings)
+                fin = replace(fin, hitl_reasons=[m for m in fin.hitl_reasons if m not in avisos])
         except ValueError as exc:
             print(f"  ⚠ el control del CBCT no entra en el `.uos`: {exc}")
             if lectura:   # lo que marcó una persona no se tira
