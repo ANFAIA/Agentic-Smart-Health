@@ -24,6 +24,7 @@ from core_schemas import (
     Modality,
     ModalityIngestion,
     ModalityStatus,
+    PatientDigitalTwin,
     Provenance,
     RecordEntry,
     RecordTarget,
@@ -111,6 +112,24 @@ def test_fdi_invalido_se_rechaza(code):
             timestamp=datetime.now(UTC),
             provenance=_prov(modality=Modality.REPORT, agent="report-agent"),
         )
+
+
+def test_una_observacion_puede_no_tener_fecha_pero_hay_que_decirlo():
+    """Quien no la sabe pone `None`. Ni se inventa otra, ni se calla."""
+    def obs(**cuando):
+        return RegionalObservation(
+            region_id="16", attributes=ClinicalAttributes(ph=5.2),
+            provenance=_prov(modality=Modality.REPORT, agent="report-agent"), **cuando)
+
+    with pytest.raises(ValidationError):
+        obs()
+    marzo, abril = datetime(2024, 3, 11, tzinfo=UTC), datetime(2024, 4, 9, tzinfo=UTC)
+    snap = _snap().model_copy(update={
+        "regional": [obs(timestamp=abril), obs(timestamp=None), obs(timestamp=marzo)]})
+    assert TwinSnapshot.model_validate_json(snap.model_dump_json()) == snap
+    # En la serie no entra la que no tiene: no se sabe dónde va.
+    gemelo = PatientDigitalTwin(patient_id="PAC-001", snapshots=[snap])
+    assert gemelo.series("16") == [(marzo, 5.2), (abril, 5.2)]
 
 
 # --- ADR 004 · transformación rígida en Provenance -------------------------- #

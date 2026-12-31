@@ -221,6 +221,17 @@ human-readable and linked to the relevant pull request or issue where applicable
   longer in the mouth, so it must not be cited as the precision of that case. With the right scan the old
   registration moved 0.3–2.1 mm with the seed ([the note](docs/research/consistencia-registro-caso-b.md),
   §6).
+- **A report that says "Fecha: 11/03/2024" was dated the day somebody copied its file.** `report-agent`
+  only understood `2024-03-11`, so the patient's history could come out in the wrong order, and nobody
+  was told. It now reads the usual Spanish ways of writing a date and picks the report's own among the
+  others: not the birth date, an expiry, a treatment or another visit. When it does not know (two dates
+  that differ, one that does not exist, `03/04/2025` in an English report, teeth from two days) the
+  values go without a date, `observed` is `null` in the container, and the review gate says which report
+  it is. What it costs: a report that says "Volver el 15/05/2024", or with the day of a reprint at its
+  foot, may be left without a date. The file's date is no longer used. Contract 1.9.0:
+  `RegionalObservation.timestamp` may be `None`, and has to be written.
+  Nothing else it reads changes. The colour measured on the photographs no longer carries the report's
+  date: like them, it has none.
 - **A registration nobody should trust no longer looks like a good one in the container.** With zero
   confidence `fit_for` is empty and the chain note says so, also when there is no report.
 - **The container said `icp_surface` whatever had registered the scan.** `registrations[].method` now
