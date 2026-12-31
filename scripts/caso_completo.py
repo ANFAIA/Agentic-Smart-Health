@@ -41,6 +41,7 @@ sys.path.insert(0, str(RAIZ / "apps/agent-orchestrator/src"))
 from agent_orchestrator import (  # noqa: E402
     CaseInput,
     IngestionPipeline,
+    PipelineResult,
     codigo_de_carpeta,
 )
 from core_schemas import ContratoEtapa, revisa_conservacion  # noqa: E402
@@ -168,6 +169,16 @@ def pesos_de_etiquetas(fdi: Path) -> str | None:
 
     sha = (_registro_de_etiquetas(fdi).get("checkpoint") or {}).get("sha256")
     return sha if isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{64}", sha) else None
+
+
+def contenedor_escrito(resultado: PipelineResult) -> Path | None:
+    """El `.uos` de esta vuelta, o nada si no ha salido.
+
+    Se cogía el primero de la carpeta: si la exportación no escribía ninguno, la malla mejorada
+    salía del contenedor de la vuelta anterior y se daba por nueva.
+    """
+    salida = resultado.export("uos-export-agent")
+    return salida.path if salida is not None and salida.ok else None
 
 
 def registro_ejecucion(argv: list[str], semilla: int, paciente: str | None = None) -> dict:
@@ -1218,7 +1229,8 @@ def main() -> int:
     for e in fin.exports:
         print(f"  {e.agent.split('@')[0]:<24} {e.status.value:<8} "
               f"{'' if e.max_deviation_mm is None else f'{e.max_deviation_mm:.6f} mm'}"
-              f"{'' if e.psnr_db is None else f'PSNR {e.psnr_db:.1f} dB'}")
+              f"{'' if e.psnr_db is None else f'PSNR {e.psnr_db:.1f} dB'}"
+              f"{e.detail if e.status.value == 'missing' and e.detail else ''}")
     print(f"  → reversible: {'sí' if fin.reversible else 'NO'}")
 
     # ── La malla mejorada: la arcada que entró, con el color que el campo mide ──
@@ -1228,7 +1240,7 @@ def main() -> int:
     # repositorio: si el color no se puede leer del fichero entregado, el campo gaussiano
     # no está aportando nada y la reversibilidad no cierra. Leerlo de `vcol`, que está a
     # dos variables de distancia, sería más rápido y no demostraría eso.
-    contenedor = next(iter(sorted(args.salida.glob("export/*.uos"))), None)
+    contenedor = contenedor_escrito(fin)
     if contenedor is not None:
         import subprocess
 
@@ -1238,7 +1250,10 @@ def main() -> int:
             capture_output=True, text=True,
         )
         print("\n--- 4b · MALLA MEJORADA (desde el `.uos`) ---")
-        print(hecho.stdout.rstrip() or f"  ⚠ {hecho.stderr.strip().splitlines()[-1:]}")
+        print(hecho.stdout.rstrip())
+        if hecho.returncode and hecho.stderr.strip():
+            print("  ✗ la malla mejorada no se ha escrito: "
+                  + hecho.stderr.strip().splitlines()[-1])
         registro["mesh_regeneration_exit_code"] = hecho.returncode
 
     print("\n--- 5 · GATE DE REVISIÓN HUMANA ---")

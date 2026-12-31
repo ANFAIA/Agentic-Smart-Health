@@ -49,7 +49,7 @@ from export_agents.anatomia import (
     distancia_para_encuadrar,
     normaliza,
 )
-from export_agents.base import BaseExportAgent, ExportOutput, SurfaceStore
+from export_agents.base import BaseExportAgent, ExportOutput, SurfaceStore, sin_rutas
 from export_agents.compuesto import ORIGEN_IOS
 
 # Ganancia de la transferencia sigma → alfa: `alfa = 1 - exp(-g·sigma)`.
@@ -831,7 +831,7 @@ def _sin_rutas(texto: str) -> str:
     No se borra el motivo: se le quita la ruta. Cual fichero fue sigue siendo
     identificable por el hash, que es lo mismo que usan los hallazgos.
     """
-    return _RUTA.sub(lambda m: _fuente(m.group(0)), texto)
+    return sin_rutas(_RUTA.sub(lambda m: _fuente(m.group(0)), texto))
 
 
 def _sidecar(

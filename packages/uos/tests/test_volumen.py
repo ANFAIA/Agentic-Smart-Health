@@ -19,12 +19,20 @@ que no lo lleva, porque el hueco no se ve.
 
 from __future__ import annotations
 
+import json
 import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-from core_schemas import Modality, Provenance, RigidTransform, TwinSnapshot
+from core_schemas import (
+    ClinicalAttributes,
+    Modality,
+    Provenance,
+    RegionalObservation,
+    RigidTransform,
+    TwinSnapshot,
+)
 from ingestion_agents import synthetic
 from uos import UOSExportAgent, read_manifest, validate
 from uos.contenedor import asset_de_directorio
@@ -381,8 +389,12 @@ def test_una_serie_CON_nombre_de_paciente_no_viaja_y_se_dice_que_tag(serie, mall
         ds.InstitutionName = "Clinica Ejemplo"
         ds.save_as(con_phi / f.name)
 
+    del_informe = RegionalObservation(
+        region_id="16", attributes=ClinicalAttributes(ph=5.2), timestamp=datetime.now(UTC),
+        provenance=Provenance(source_file="sha256:0", modality=Modality.REPORT, agent="r@0"))
     salida = UOSExportAgent(None).export(
-        _snapshot(), tmp_path / "caso", pseudonimo="P-1", malla=malla, cbct=con_phi
+        _snapshot().model_copy(update={"regional": [del_informe]}), tmp_path / "caso",
+        pseudonimo="P-1", malla=malla, cbct=con_phi,
     )
 
     assert salida.ok, salida.detail
@@ -390,6 +402,10 @@ def test_una_serie_CON_nombre_de_paciente_no_viaja_y_se_dice_que_tag(serie, mall
     assert not any(a.kind is AssetKind.VOLUME for a in read_manifest(salida.path).assets)
     motivo = next(m for m in salida.hitl_reasons if "el CBCT NO viaja" in m)
     assert "PatientName" in motivo and "InstitutionName" in motivo
+    # Quien reciba el caso no ve la consola de quien lo hizo.
+    with zipfile.ZipFile(salida.path) as z:
+        assert motivo in json.loads(z.read("clinical/observations.json"))["review"]["reasons"]
+        assert "datos identificables" in z.read("provenance/chain.json").decode()
     # Y el motivo dice QUÉ tag, no el valor: repetir el nombre lo sacaría igualmente.
     assert "APELLIDO" not in motivo and "Ejemplo" not in motivo
 

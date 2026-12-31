@@ -96,16 +96,16 @@ ESQUEMA_INRIA: dict[str, dict] = {
     } for i in range(9)},
     **{f"f_dc_{i}": {
         "unidad": "",
+        # ⚠️ De donde sale el color lo dice cada fichero en su cabecera, no esta lista: hay
+        # PLY de apariencia con falso color por diente, y aqui decia que era el de la foto.
         "significado": (
-            "SH DC coefficient — colour from the intraoral photograph projected onto "
-            "the mesh with the pose solved by PnP, then learned by the optimiser from the "
-            "renders. `measured: false` because the optimiser moved, split and pruned the "
-            "Gaussians: there is no 1:1 correspondence with the vertex that received the "
-            "pixel. The PLY header says how many vertices carried a measured pixel and "
-            "how many the fallback gradient"
+            "SH DC coefficient — the colour of the renders the optimiser was trained on. "
+            "`note` says where that colour comes from. `measured: false` because the "
+            "optimiser moved, split and pruned the Gaussians: there is no 1:1 "
+            "correspondence with the vertex that received the colour"
         ),
         "medido": False,
-        "derivado_de": "intraoral photograph projection (PnP pose) + 3DGS optimisation",
+        "derivado_de": "3DGS optimisation",
     } for i in range(3)},
     "opacity": {
         "unidad": "logit",
@@ -114,6 +114,7 @@ ESQUEMA_INRIA: dict[str, dict] = {
     },
     **{f"scale_{i}": {
         "unidad": "log(mm)",
+        "escala": "log",
         "significado": "ellipsoid scale (logarithm, INRIA convention), optimised",
         "medido": False,
     } for i in range(3)},
@@ -137,13 +138,33 @@ ESQUEMA_INRIA: dict[str, dict] = {
     },
 }
 
+#: Lo que cambia cuando estas gaussianas viajan como primitiva `KHR_gaussian_splatting`: la
+#: extension guarda la opacidad y la escala en lineal, y el cuaternion en el orden de glTF.
+_EN_GLTF: dict[str, dict] = {
+    "opacity": {
+        "unidad": "",
+        "significado": "display opacity in [0, 1], NOT radiological attenuation",
+    },
+    **{f"scale_{i}": {
+        "unidad": "mm",
+        "escala": "linear",
+        "significado": "ellipsoid scale in linear millimetres, optimised",
+    } for i in range(3)},
+    **{f"rot_{i}": {
+        "significado": "normalised quaternion (x, y, z, w) — ellipsoid orientation",
+    } for i in range(4)},
+}
 
-def esquema_apariencia(propiedades: Iterable[str] | None = None) -> list[ColumnaCampo]:
+
+def esquema_apariencia(
+    propiedades: Iterable[str] | None = None, *, en_gltf: bool = False,
+) -> list[ColumnaCampo]:
     """Esquema de columnas de la capa de apariencia, **derivado de lo que trae el fichero**.
 
     Las columnas son **distintas** a las del campo de densidad: no hay `density`, hay
-    `f_dc_*` (degradado de dos tonos, NO medido) y `opacity` (visualización, no física),
-    y la escala está en logaritmo (convención INRIA), no en mm lineales.
+    `f_dc_*` (color aprendido, NO medido) y `opacity` (visualización, no física),
+    y la escala está en logaritmo (convención INRIA), no en mm lineales. Con `en_gltf` se
+    describen como van en un glTF, que las guarda de otra manera.
 
     ⚠️ **Se pasa la lista de propiedades del PLY, no se supone.** Esta función enumeraba
     catorce columnas a mano y el escritor pasó a emitir dieciocho: `region_id` viajaba en
@@ -157,7 +178,7 @@ def esquema_apariencia(propiedades: Iterable[str] | None = None) -> list[Columna
     """
     props = PROPIEDADES_INRIA if propiedades is None else propiedades
     return [
-        ColumnaCampo(nombre=p, **ESQUEMA_INRIA[p])
+        ColumnaCampo(nombre=p, **{**ESQUEMA_INRIA[p], **(_EN_GLTF.get(p, {}) if en_gltf else {})})
         for p in props
         if p in ESQUEMA_INRIA
     ]

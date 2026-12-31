@@ -55,6 +55,7 @@ from export_agents import (
     RenderExportAgent,
     ViewerExportAgent,
     esquema_del_campo,
+    sin_rutas,
 )
 from fusion_agents import (
     EPSILON_IOS_CBCT_MM,
@@ -248,6 +249,9 @@ class PipelineResult:
     latency_s: float = 0.0
     # Vacío si no se sabe de qué paciente es el caso. Nunca uno por defecto.
     patient_pseudonym: str = ""
+    # Los ficheros del caso. Los motivos los citan, y para quitarlos de lo que viaja hay que
+    # saber cuáles son.
+    entradas: tuple[Path, ...] = ()
     # Lo que la preparación del registro escáner↔CBCT midió y tuvo que dar por bueno, tal
     # cual (sin el registrador). Sirve para guardarlo junto a la ejecución: el registro
     # anatómico deja aquí sus cuencas, márgenes de vuelta e incertidumbre por diente.
@@ -489,6 +493,7 @@ class IngestionPipeline:
             hitl_reasons=self._hitl_reasons(ordered, snapshot),
             latency_s=time.perf_counter() - started,
             patient_pseudonym=pseudonym,
+            entradas=tuple(p for _, p in tasks),
         )
 
     # --- preparación del registro ---------------------------------------- #
@@ -974,8 +979,11 @@ class IngestionPipeline:
             # entregar un twin que parece más firme de lo que es.
             ViewerExportAgent(self.store).export(
                 snapshot,
-                destino / f"{nombre}-visor",
-                motivos=list(result.hitl_reasons),
+                destino / f"{snapshot.acquisition_id}-visor",
+                # Sin rutas: el paquete se comparte, y la carpeta de un caso lleva el nombre
+                # del paciente. El de UOS las quita él.
+                motivos=[sin_rutas(m, [*result.entradas, malla, cbct, *(imagenes or []),
+                                       *(informes or [])]) for m in result.hitl_reasons],
                 # Las etiquetas del escáner, si el llamante las tiene: son lo que permite
                 # enseñar las coronas COMPLETAS y separadas en vez del compuesto parcial
                 # del CBCT. Ver `viewer-export-agent`.
@@ -1007,6 +1015,7 @@ class IngestionPipeline:
                 escena_gs=escena_gs,
                 imagenes=list(imagenes or []),
                 informes=list(informes or []),
+                entradas=result.entradas,
                 # La serie DICOM entera, si el llamante la pide: sube el contenedor a
                 # UOS-Vol. Sin ella el `.uos` es UOS-Core y lo declara.
                 cbct=cbct,

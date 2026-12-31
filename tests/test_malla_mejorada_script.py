@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import importlib.util
 import struct
+import zipfile
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 _RUTA = Path(__file__).resolve().parents[1] / "scripts" / "malla_mejorada.py"
 _spec = importlib.util.spec_from_file_location("malla_mejorada_script", _RUTA)
@@ -162,6 +164,46 @@ def test_una_malla_que_no_es_la_del_caso_se_rechaza(tmp_path, capsys) -> None:
     finally:
         sys.argv = argv
     assert "no es la malla de este caso" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("nombre", ["Ana Ejemplo", "Núñez Ejemplo, Ana"])
+def test_los_ficheros_salen_y_no_llevan_el_nombre_del_contenedor(
+    tmp_path, monkeypatch, nombre
+) -> None:
+    """⚠️ El `.uos` se llama como la carpeta del caso, que en una clínica es el paciente. Su
+    nombre entraba en la malla, y con una ñ no salía ninguna: la cabecera del PLY es ASCII."""
+    from datetime import UTC, datetime
+
+    from core_schemas import Modality, Provenance, TwinSnapshot
+    from uos import UOSExportAgent
+
+    vertices = np.array([[[0, 0, 0], [9, 0, 0], [0, 9, 0]], [[9, 0, 0], [9, 9, 0], [0, 9, 0]]],
+                        dtype=np.float32)
+    (escaner := tmp_path / "scan.stl").write_bytes(_stl(vertices))
+    centros = vertices.reshape(-1, 3)
+    n = len(centros)
+
+    class Almacen:
+        def load(self, _ref):
+            return {"means": centros, "quats": np.tile([1, 0, 0, 0], (n, 1)).astype(np.float32),
+                    "scales": np.zeros((n, 3), np.float32), "opacities": np.ones(n, np.float32),
+                    "colors": np.full((n, 3), 0.5, np.float32),
+                    "scan_scale": np.array(1.0), "scan_offset": np.zeros(3)}
+
+    uos = UOSExportAgent(Almacen()).export(
+        TwinSnapshot(acquisition_id="acq-1", timestamp=datetime.now(UTC),
+                     gaussian_field_ref="sha256:0", apariencia_ref="sha256:1",
+                     provenance=Provenance(source_file="x", modality=Modality.MESH, agent="a@0")),
+        tmp_path / nombre, malla=escaner, pseudonimo="P-1")
+    assert uos.ok, uos.detail
+    monkeypatch.setattr("sys.argv", ["malla_mejorada.py", "--uos", str(uos.path),
+                                     "--salida", str(tmp_path / "mejorado")])
+    assert mm.main() == 0
+    ficheros = {f.name: f.read_bytes() for f in (tmp_path / "mejorado").iterdir()}
+    assert {"arcada-color.ply", "arcada-color.3mf", "arcada-color.stl"} <= set(ficheros)
+    with zipfile.ZipFile(tmp_path / "mejorado" / "arcada-color.3mf") as z:
+        ficheros |= {n: z.read(n) for n in z.namelist()}
+    assert not [f for f, crudo in ficheros.items() if b"Ejemplo" in crudo]
 
 
 def _malla_de_dos_dientes(n: int = 16) -> tuple[np.ndarray, np.ndarray]:
