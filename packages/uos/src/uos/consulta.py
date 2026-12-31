@@ -20,7 +20,7 @@ pero cambia en cuanto cambia un byte del fichero. Qué debería añadir el forma
 
 **La ficha contesta aparte** (`_Ficha`, al final), porque de cada cosa puede decir que consta, que
 se preguntó y no tiene, que se preguntó y no se sabe o que no se preguntó. Un caso que no la lleva
-contesta lo mismo que antes de que este módulo la leyera.
+contesta lo mismo que si este módulo no la leyera.
 """
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ from pydantic import (
 
 from uos.clinico import OBSERVATIONS
 from uos.contenedor import MANIFIESTO, read_manifest_from
-from uos.ficha import RECORD, Notice, Record, mismo_sitio, problems, sitio_entero
+from uos.ficha import RECORD, Notice, Record, free_text, mismo_sitio, problems, sitio_entero
 from uos.ficha.catalogo import CATALOG, LEVELS, RULES, Campo
 from uos.ficha.falta import _sitio
 from uos.identificadores import (
@@ -98,6 +98,7 @@ AUSENTE = "Esta fuente dice que la pieza falta. Si se repone, y cómo, lo decide
 NO_EXAMINADA = "Esta fuente dice que la pieza no se examinó: no se sabe si está ni cómo está."
 OTRA_ARCADA = "El escaneo es de la otra arcada: en él no se miró esta pieza."
 HALLAZGO_NO_CONSTA = "Esta fuente no lo declara. No significa que se haya descartado."
+NO_FALTA_NINGUNA = "No da ninguna pieza por ausente. Estas son las que nombra."
 AVISOS_TECNICOS = "Son técnicos, no clínicos. El texto de cada uno, con `leer_valor`."
 ID_DESCONOCIDO = "Ningún valor de este caso tiene ese identificador."
 CAMPOS_DE_MAS = "Trae además campos que este lector no conoce y no enseña."
@@ -842,10 +843,14 @@ class Caso:
         if pieza:
             bloques["lista_de_piezas"] = self._de_pieza("lista_de_piezas", pieza)
         elif hallazgo is Hallazgo.AUSENTE:
+            suyas = [d for d in self._datos if d.bloque == "lista_de_piezas"]
             # También donde hay un implante: ahí falta el diente, y un informe lo da por ausente.
-            sin_pieza = [d for d in self._datos if d.bloque == "lista_de_piezas"
-                         and _en_la_lista(d)[0] in ("ausente", "implante")]
-            bloques["lista_de_piezas"] = _bloque(sin_pieza, si_no_consta=HALLAZGO_NO_CONSTA)
+            sin_pieza = [d for d in suyas if _en_la_lista(d)[0] in ("ausente", "implante")]
+            lista = bloques["lista_de_piezas"] = _bloque(
+                sin_pieza or suyas, si_no_consta=HALLAZGO_NO_CONSTA)
+            if suyas and not sin_pieza:  # las que están son la respuesta, y son muchas
+                self._resume(lista)
+                lista.motivo = NO_FALTA_NINGUNA
         return self._responde(
             bloques | (self._ficha.busca(hallazgo, pieza) if self._ficha else {}), pieza)
 
@@ -979,6 +984,7 @@ EMBARAZO = "Embarazo o lactancia (la ficha no lo pregunta)"
 AQUI_NO_SALE = (
     "De algunas piezas hay más apuntado y aquí no sale: lo que no tiene, lo que no se sabe o lo "
     "que no se miró. Está en `leer_pieza` y en `leer_ficha`.")
+TEXTO_SIN_REVISAR = "Trae texto escrito a mano que nadie ha revisado, y puede nombrar al paciente."
 SEIS_PUNTOS = ("; ".join(f"{k} es {v}" for k, v in PARTES["site"].items())
                + ". Para citar un punto, `leer_pieza`.")
 AVISOS = {
@@ -1084,8 +1090,10 @@ class _Ficha:
             apartados.append("lo que falta")
         calla = any(e.target.tooth and e.status is not EntryStatus.KNOWN and not va(e)
                     for e, _ in self._entradas)
+        sin_revisar = any(free_text(e) and not e.reviewed for e, _ in self._entradas)
         return {"ficha": BloqueFicha(
-            estado="consta", motivo=AQUI_NO_SALE * calla, apartados=apartados)
+            estado="consta", apartados=apartados, motivo=" ".join(
+                [AQUI_NO_SALE] * calla + [TEXTO_SIN_REVISAR] * sin_revisar))
         } | self._bloques([s for s in self._entradas if va(s[0])], _en_corto,
                           [*self._en_blanco(DE_SIEMPRE), EMBARAZO]) | self._los_avisos("block")
 

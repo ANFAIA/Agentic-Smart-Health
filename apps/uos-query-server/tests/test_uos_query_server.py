@@ -838,6 +838,24 @@ def test_una_pieza_que_falta_y_lleva_un_implante(uos_sintetico: Path, tmp_path: 
         "lista_de_piezas": [("15", "absent"), ("24", "implant")]}
 
 
+def test_si_la_lista_no_da_ninguna_por_ausente_lo_dice(uos_sintetico: Path,
+                                                       tmp_path: Path) -> None:
+    """A «¿qué piezas faltan?», con todas presentes, contestaba que la lista no lo declara."""
+    meta = "derived/seg_teeth.meta.json"
+    with zipfile.ZipFile(uos_sintetico) as z:
+        doc = json.loads(z.read(meta))
+    estados = doc["dentition"]["states"]
+    estados.update({p: "present" for p, e in estados.items() if e == "absent"})
+    ruta = con_otro_json(uos_sintetico, tmp_path / "caso.uos", meta, doc)
+    [faltan] = pregunta(ruta, ("buscar", {"hallazgo": "ausente"}))
+    lista = faltan["bloques"]["lista_de_piezas"]
+    assert lista["estado"] == "consta" and "No da ninguna pieza por ausente" in lista["motivo"]
+    assert {que: {p[:2] for p in piezas} for que, piezas in lista["piezas"].items()} == {
+        "presente": {*(p for p, e in estados.items() if e == "present"), "55"},
+        "no examinado": {"18", "28"}}
+    assert not list(cifras_sin_origen(Contenedor(ruta), faltan))
+
+
 def test_una_caries_de_una_pieza_que_otro_informe_da_por_ausente(uos_sintetico: Path,
                                                                  tmp_path: Path) -> None:
     """A «¿tiene caries la 24?» se contestaba que sí, y callaba que la pieza ya no está."""
@@ -1299,10 +1317,14 @@ def test_una_nota_a_mano_que_nadie_reviso_no_sale_como_dato(
         [nota] = [e for e in d["entries"] if e["field"] == "mobility"]
         nota.update(value="PEREZ1960", reviewed=False)
 
-    [p16] = pregunta(_con_otra_ficha(uos_con_ficha, tmp_path, sin_revisar),
-                     ("leer_pieza", {"pieza": "16"}))
+    [revisada] = pregunta(uos_con_ficha, ("resumen_caso", {}))
+    p16, resumen = pregunta(_con_otra_ficha(uos_con_ficha, tmp_path, sin_revisar),
+                            ("leer_pieza", {"pieza": "16"}), ("resumen_caso", {}))
     assert "PEREZ" not in json.dumps(p16["bloques"])
     assert "PEREZ1960" in p16["texto_de_terceros"]["textos"].values()
+    # Y el resumen lo dice. Entre los avisos del validador, que son técnicos, no se veía.
+    assert "puede nombrar al paciente" in resumen["bloques"]["ficha"]["motivo"]
+    assert "nombrar" not in revisada["bloques"]["ficha"].get("motivo", "")
 
 
 def test_lo_personal_no_sale(uos_con_ficha: Path, tmp_path: Path,
