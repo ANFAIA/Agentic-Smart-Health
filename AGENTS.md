@@ -1464,6 +1464,10 @@ canine, a teaching model — and rests on the crown.
   file convention and not anatomy. It comes from the tooth's own radial direction.
 - **The bodies are not welded.** Stitching crown and root would require deciding where one
   ends and the other begins, which is exactly what this agent cannot answer.
+- ⚠️ **It deletes files, and only its own.** A tooth that an earlier run left in the folder and this
+  scan lacks goes, with its companion, if nobody has changed it since (its hash still matches) and it
+  is from the same arch: a case's two arches are run one at a time into the same folder. The gate says
+  what was deleted and what was left.
 - **On synthetic data it returns `MISSING`, and that is correct:** `synthetic.write_case`
   generates a mesh and a field describing the same surface, i.e. a mouth with nothing under
   the gum.

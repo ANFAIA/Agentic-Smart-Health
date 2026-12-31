@@ -1023,12 +1023,11 @@ def _comentarios_color(params: dict) -> list[str]:
             "comment of its pixels per third (cervical, middle, incisal) taken from the",
             "comment photograph that sees it best, plus the gingiva measured apart. No pose",
             "comment needed: the photograph is split by crown and aligned to the arch.",
-            f"comment {pieza} of {n} vertices take colour from THEIR own tooth. Of the "
-            f"{n - pieza} restantes,",
-            f"comment {med} carry a projected pixel, {interp} inherit it from the nearest "
-            f"cercano y {n - pieza - med - interp}",
-            "comment measured one, and the rest use the fallback gradient, which is NOT the "
-            "patient's colour.",
+            f"comment {pieza} of {n} vertices take the tone of THEIR own tooth or that of the",
+            f"comment gingiva. Of the other {n - pieza}, {med} carry a projected pixel,",
+            f"comment {interp} inherit it from the nearest measured one and",
+            f"comment {n - pieza - med - interp} use the flat fallback tone, which is NOT",
+            "comment the patient's colour.",
             "comment NOT measured=true: the optimiser moved, split and pruned the",
             "comment Gaussians, so there is no 1:1 correspondence with what was projected",
         ]
@@ -1037,7 +1036,7 @@ def _comentarios_color(params: dict) -> list[str]:
             "comment f_dc_* = colour MEASURED: the pixel an intraoral photograph sees at each",
             "comment vertex, with the pose solved by PnP over per-tooth",
             f"comment correspondences. {med} of {n} vertices measured, {interp} interpolated",
-            "comment from the nearest measured one, the rest with the fallback gradient.",
+            "comment from the nearest measured one, the rest with the flat fallback tone.",
             "comment NOT measured=true: the optimiser moved, split and pruned the",
             "comment Gaussians, so there is no 1:1 correspondence with what was projected",
         ]
