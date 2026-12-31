@@ -79,6 +79,8 @@ choca con nada. Eso solo se ve comparando el dato con el informe original.
   ADR 007.
 - **De los hallazgos solo cuenta si piden un diente.** Que un informe vea una caries y la ficha diga
   que no la hay lo avisa el escritor al completar la ficha. Quien recibe el caso no lo ve aquí.
+- **Lo que no es de una pieza no se compara.** El resalte que apunta la ficha y el que mide el programa
+  pueden viajar los dos, y nadie los cruza.
 - **Los terceros molares no se comparan con lo que un modelo ve en el escaneo ni en el CBCT:** pone a
   menudo uno sobre la encía. Tampoco se avisa de una pieza que no se ve en un extremo de lo
   escaneado, porque puede que el escaneo no llegue.

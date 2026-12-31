@@ -177,3 +177,6 @@ quitó entre dos visitas en 100.
 **Lo que se puede decir con esto** es que el programa hace lo que se pensó en las bocas que inventa este
 banco, y que no dependía de las semillas con las que se trabajó. Lo de §7 sigue igual: falta que un
 dentista mire las tablas y probarlo con casos de verdad.
+
+Después de medir se trajo `develop` con la medida de la mordida. No toca este código, y una tanda de
+diseño repetida da lo mismo, cifra por cifra.
