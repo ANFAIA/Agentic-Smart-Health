@@ -672,7 +672,9 @@ FusionOutput
   rotation comes from the scanner's FDI axes and the DICOM patient axes, and an inverse ICP
   (CBCT tooth contour → scanner surface) uses only the slices 1.5–6 mm above the bite. On
   the second clinical case the old path left the arch visibly rotated (median
-  crown→enamel 4.92 mm, 3.6 % overlap); the new one 1.59 mm. With the whole series it
+  crown→enamel 4.92 mm, 3.6 % overlap); the new one 1.59 mm. ⚠️ Since 2026-12-31 we know that
+  [that scan does not fit that CBCT](docs/research/dataset-noviembre.md#6--el-escaneo-de-arriba-no-era-el-de-ese-cbct):
+  no case A figure in this card measures a registration, good or bad. With the whole series it
   registers worse (`histora` upper 1.41 → 2.24 mm), so dense series keep the old path. Height
   is the worst-measured direction, and the gate gets how much the pose moves across contour
   thresholds rather than the residual. See
@@ -1464,6 +1466,10 @@ canine, a teaching model — and rests on the crown.
   file convention and not anatomy. It comes from the tooth's own radial direction.
 - **The bodies are not welded.** Stitching crown and root would require deciding where one
   ends and the other begins, which is exactly what this agent cannot answer.
+- ⚠️ **It deletes files, and only its own.** A tooth that an earlier run left in the folder and this
+  scan lacks goes, with its companion, if nobody has changed it since (its hash still matches) and it
+  is from the same arch: a case's two arches are run one at a time into the same folder. The gate says
+  what was deleted and what was left.
 - **On synthetic data it returns `MISSING`, and that is correct:** `synthetic.write_case`
   generates a mesh and a field describing the same surface, i.e. a mouth with nothing under
   the gum.
@@ -1609,6 +1615,12 @@ wrote.
   goes in the manifest: what comes out is byte-identical to what went in. The zero
   deviation it reports is **measured** — the container is re-read and each asset's hash
   recomputed — not asserted. On the real case: an 11,004,334-byte mesh inside and out.
+- **The visit date is the patient's, not the export's.** It comes from whoever runs the case
+  (`--fecha-visita`) or from the CBCT's `StudyDate`, unless the header says that its dates were modified
+  or it is 1 January, which is what tools that remove patient data leave. Without either, the day of the
+  export goes in and the gate says so. The scan's own capture time stays `null`: an STL does not record
+  it, and it can be from another day than the CBCT. The dates go in exact, and
+  `deidentification.options` says so.
 - ⚠️ **With no pseudonym it declares `FAILED`, and does NOT fall back to
   `acquisition_id`.** That identifier comes from the case directory's name, which in a real
   system carries the patient's name or their record number. A default pseudonym that turns
@@ -1812,6 +1824,7 @@ wrote.
 
 | Date | Version | Change |
 |---|---|---|
+| 2026-12-31 | 0.21.0 | **The visit is dated when it happened.** `visits[].date` and every `acquisition.time` carried the day of the export. They now come from `--fecha-visita` or the CBCT's `StudyDate`; the scan's time is `null`. No contract change. |
 | 2026-12-31 | 0.21.0 | **The frontal view looks from the front even when a wisdom tooth is on one side only.** The right side was measured between the centres of the two whole sides, so a 28 without an 18 turned every named view: 6.2° in a real case and 6.5° in a simulated one. The cameras now measure it between pairs of teeth, 11 and 21, 12 and 22 (`export_agents.anatomia.de_frente`). The registration keeps the frame it was measured with. No contract change. |
 | 2026-12-31 | 0.21.0 | **The colour layer says which model numbered it.** `derived/seg_gaussians.appearance` copies the scanner's FDI codes and always left `weights_sha256` null, so the viewer said "weights not declared" when a tooth was selected. The runner now stores the hash with the appearance, and the sidecar names the segmenter. A reused appearance keeps the hash of the labels it carries, or none. No contract change. |
 | 2026-12-31 | 0.21.0 | **Contradictions between the sources of a case** (`uos.contradicciones`), compared inside the written container and sent to the review gate; `scripts/contradicciones.py` prints them. Twenty-two rules in a CSV table, seven of which block. It replaces the line that completing the record wrote whenever a tooth's status differed from the report or the list, even when an implant or a bridge explained it. Closes architecture decision D4. No contract or format change. Measured on invented mouths with criteria fixed beforehand, twice: an independent review found clean cases that it blocked, so the program was fixed, the benchmark made harder and the run repeated with new seeds. All seven criteria are met: the 2,225 seeded contradictions come out as they should and none of the 2,000 consistent cases warns ([the note](docs/research/contradicciones-entre-fuentes.md)). No real case used and no dentist has reviewed the tables. |

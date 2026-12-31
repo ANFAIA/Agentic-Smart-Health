@@ -1,5 +1,9 @@
 # Protocolo: precisión del registro anatómico escáner↔CBCT en el caso B
 
+> ⚠️ **2026-12-31: el caso A no vale para esto.** El escaneo con el que se hizo
+> [no encaja en ese CBCT](dataset-noviembre.md#6--el-escaneo-de-arriba-no-era-el-de-ese-cbct).
+> Lo que esta nota dice del caso A no mide el registro, ni a favor ni en contra.
+>
 > **Estado (2026-11-20): BORRADOR, SUSPENDIDO SIN CONGELAR.** El método falla en el caso A
 > ([`registro-anatomico.md`](registro-anatomico.md) §7), así que este protocolo no se ejecuta
 > hasta corregirlo. Las huellas de §7 son las del código que falla y **no valen para
