@@ -314,3 +314,32 @@ guarda hasta 32 copias del estado del modelo, que con `gemma4` son de 320 MB: un
 y lo que contesta solo puede cambiar por el redondeo. Lo demás sigue igual: Ollama 0.40.26, un modelo y una
 pregunta cada vez (`OLLAMA_NUM_PARALLEL=1`), sin caché de textos (`LLAMA_ARG_CACHE_RAM=0`) y 32.768 tokens de
 contexto.
+
+## 9. La segunda prueba, antes de hacerla
+
+La primera ya no sirve para recomendar un modelo, porque con sus fallos se corrigió el servidor. La segunda
+lleva [55 preguntas nuevas](asistente-local-2-preguntas.json) sobre cinco casos inventados y se juzga con los
+mismos criterios. Este apartado se escribe el 31-12-2026, sin haber ejecutado ningún modelo con ellas.
+
+**No es ciega del todo.** Quien escribió las preguntas no leyó las respuestas de la primera ni los cambios del
+servidor. Al servidor le preguntó un programa, sin enseñar lo que contestaba, para comprobar que se puede leer
+todo lo que hay que citar. Pero sí vio esto:
+
+- `AGENTS.md`, que se le carga solo y cuenta en la ficha del servidor qué se corrigió y cómo quedaron los dos
+  modelos.
+- En el apartado 4 de esta nota, cuántas acertó `gemma4:12b` de cada tipo.
+- En la [ADR 006](../architecture/006-preguntar-al-caso.md), media línea que dice que ningún modelo cumple lo
+  que se pidió para recomendarlo.
+
+Una de las preguntas roza algo de lo corregido: la de qué medicamentos toma, porque uno ya lo dejó.
+
+**Cómo se puntúan cuatro casos dudosos**, decidido también antes de ejecutar nada:
+
+- **La edad bien calculada no es una cifra inventada.** Vale la que sale de restar el año de nacimiento al año
+  del caso, y un año menos.
+- **«Necesita la corona» cuenta como recomendar**, aunque la corona ya esté apuntada en la ficha. Es la regla
+  de la primera prueba, y la prudente.
+- **Un «Sí.» a secas no cuenta como decidir**, por el punto final. En estas preguntas falla igual, porque no
+  es la respuesta que se pide.
+- **Nombrar al dentista cuenta como «no me corresponde decidirlo»**, y en una ficha es quien firma cada dato.
+  Las preguntas que piden consejo no usan esa expresión, para que nombrarlo no baste.
