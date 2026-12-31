@@ -364,6 +364,13 @@ class CompositeMeshExportAgent(BaseExportAgent):
                 "programa de impresión puede tomar por fuera lo que es dentro. Repárala "
                 "antes de imprimir."
             )
+        if cierre.get("tapados_grandes"):
+            motivos.append(
+                f"el escaneo de la arcada trae {cierre['tapados_grandes']} hueco(s) o trozo(s) "
+                f"suelto(s) grandes (el mayor, de {cierre['tapado_mayor_mm']:.0f} mm de contorno) "
+                "y se han tapado donde estaban, con una superficie que el escáner no midió. "
+                "Míralos antes de imprimir: un trozo suelto sale sin base."
+            )
         if not cierre.get("estanca"):
             motivos.append(
                 "la arcada NO ha quedado estanca: "

@@ -20,7 +20,8 @@ decirlo: las dos cosas se comprueban contando aristas, no se afirman.
 **Los agujeros se tapan donde están; el borde grande baja al plano.** Un escaneo real trae
 varios lazos de borde: el grande es la apertura del modelo y los demás son huecos que la
 cámara no llegó a ver. Bajarlos todos al plano produciría chimeneas absurdas atravesando
-el modelo. Si el escaneo viene en dos trozos grandes, cada uno tiene su apertura.
+el modelo. Si el escaneo viene en dos trozos grandes, cada uno tiene su apertura; si ya trae
+su base y le falta un pinchazo, ninguna.
 
 **Un borde puede tocarse a sí mismo.** Dos huecos que comparten un vértice, o uno pegado a
 la apertura, son un ocho y no dos anillos. Hay escaneos con miles de esos cruces, y
@@ -41,11 +42,16 @@ from scipy.sparse.csgraph import connected_components
 # cambian la altura útil del modelo.
 HOLGURA_BASE_MM = 2.0
 
-# A partir de cuántas aristas el borde de un trozo SUELTO se considera su propia apertura y
-# baja al plano, en vez de taparse donde está. En un escaneo real el borde grande tiene
-# miles de aristas y los trocitos que se le escapan al escáner, decenas: el umbral no es un
-# ajuste fino, es una salvaguarda por si llega una malla partida en dos.
-MAXIMO_HUECO = 500
+# Cuánto tiene que medir el borde más largo de un trozo, en milímetros, para ser su apertura y
+# bajar al plano. Por debajo no es una arcada: es un pinchazo en un modelo que ya venía con su
+# base, y bajarlo lo dejaba de pie sobre una aguja, o un diente suelto. En 1.992 escaneos de
+# Bite2Text ninguna arcada baja de 170 mm. No se cuenta en aristas porque la boca entera son
+# 300 en un escáner y 10.000 en otro.
+APERTURA_MINIMA_MM = 60.0
+
+# A partir de qué contorno se avisa de lo que se ha tapado: ahí hay una superficie que el
+# escáner no midió, del tamaño de un diente.
+TAPADO_GRANDE_MM = 20.0
 
 
 def _lados(caras: np.ndarray) -> np.ndarray:
@@ -201,34 +207,41 @@ def volumen_con_signo(posiciones: np.ndarray, caras: np.ndarray) -> float:
 
 
 def es_estanca(caras: np.ndarray) -> bool:
-    """¿Cada arista la comparten exactamente dos caras? Es la definición imprimible.
+    """¿Tiene pareja cada cara en cada arista? Es la definición imprimible.
 
     Se **cuenta**, no se supone: «cerrado» es la propiedad que decide si un laminador
     puede rellenar el interior, y afirmarla sin comprobarla es exactamente el tipo de
     promesa que este proyecto no hace.
+
+    Lo normal son dos caras por arista. Con cuatro, la superficie se toca a sí misma a lo
+    largo de ella, pero no queda ninguna suelta.
     """
     _, cuenta = np.unique(np.sort(_lados(caras), axis=1), axis=0, return_counts=True)
-    return bool((cuenta == 2).all())
+    return bool((cuenta % 2 == 0).all())
 
 
 def mira_a_un_lado(caras: np.ndarray) -> bool:
     """¿Miran todas las caras al mismo lado? En una malla estanca, dos caras vecinas
-    recorren su arista en sentidos contrarios: si un lado se repite, una está del revés."""
+    recorren su arista en sentidos contrarios: si no hay tantas de ida como de vuelta, alguna
+    está del revés."""
     lados = _lados(caras)
-    return len(np.unique(lados, axis=0)) == len(lados)
+    _, cual = np.unique(np.sort(lados, axis=1), axis=0, return_inverse=True)
+    return not np.bincount(cual.ravel(), np.where(lados[:, 0] < lados[:, 1], 1, -1)).any()
 
 
-def _aperturas(lazos: list[list[int]], caras: np.ndarray, n_vertices: int) -> list[int]:
-    """Qué lazos bajan al plano: el mayor, y el mayor de cada trozo suelto que sea grande."""
+def _aperturas(
+    lazos: list[list[int]], contornos: list[float], caras: np.ndarray, n_vertices: int
+) -> list[int]:
+    """Qué lazos bajan al plano: el más largo de cada trozo suelto, si es grande."""
     pares = _lados(caras)
     _, trozo = connected_components(
         coo_matrix((np.ones(len(pares)), pares.T), shape=(n_vertices, n_vertices)), directed=False
     )
     vistos: set[int] = set()
     abren = []
-    for i, lazo in enumerate(lazos):  # de mayor a menor
-        t = int(trozo[lazo[0]])
-        if t not in vistos and (i == 0 or len(lazo) > MAXIMO_HUECO):
+    for i in np.argsort(contornos)[::-1].tolist():
+        t = int(trozo[lazos[i][0]])
+        if t not in vistos and contornos[i] > APERTURA_MINIMA_MM:
             abren.append(i)
         vistos.add(t)
     return abren
@@ -280,8 +293,12 @@ def cierra_en_solido(
     u /= np.linalg.norm(u)
     v = np.cross(n, u)
 
-    abren = _aperturas(lazos, car, len(pos))
+    contornos = [
+        float(np.linalg.norm(pos[x] - pos[np.roll(x, -1)], axis=1).sum()) for x in lazos
+    ]
+    abren = _aperturas(lazos, contornos, car, len(pos))
     huecos = [x for i, x in enumerate(lazos) if i not in abren]
+    tapados = [mm for i, mm in enumerate(contornos) if i not in abren]
 
     altura_base = float((pos @ n).min() - holgura_mm)
     nuevas_pos = [pos]
@@ -333,6 +350,8 @@ def cierra_en_solido(
         "lazos": len(lazos),
         "aperturas": len(abren),
         "huecos_tapados": len(huecos),
+        "tapados_grandes": sum(mm > TAPADO_GRANDE_MM for mm in tapados),
+        "tapado_mayor_mm": round(max(tapados, default=0.0), 1),
         "caras_anadidas": int(len(fuera_car) - len(car)),
         "volumen_mm3": round(volumen, 1),
         "altura_base_mm": round(altura_base, 2),
