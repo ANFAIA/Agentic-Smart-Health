@@ -263,7 +263,8 @@ Una sola ejecución con los doce pacientes de `apartados-1`, desde el commit con
 excepciones ni escaneos sin pose. Se lanzó en dos tandas con el mismo código: primero `auto`, que es la
 respuesta, y después el anatómico, que es de comparación y tarda mucho más. La segunda se paró varias veces
 porque la máquina se quedaba sin memoria. Cada registro que quedó a medias se volvió a hacer entero, y los
-ya acabados se conservaron.
+ya acabados se conservaron. Al final se repitieron cuatro de esos, dos escaneos con las dos series, y dan
+exactamente la misma pose, la misma confianza y lo mismo declarado.
 
 **El simulador vale.** Se comprobó antes de medir: las ocho cifras del §3 caen dentro también en estos
 doce.
