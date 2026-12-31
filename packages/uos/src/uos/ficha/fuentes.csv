@@ -1,0 +1,73 @@
+key,law,name,url
+ley41,España,Ley 41/2002,https://www.boe.es/buscar/act.php?id=BOE-A-2002-22188
+rd1594,España,Real Decreto 1594/1994,https://www.boe.es/buscar/act.php?id=BOE-A-1994-20039
+rd192,España,Real Decreto 192/2023,https://www.boe.es/buscar/act.php?id=BOE-A-2023-7416
+rd601,España,Real Decreto 601/2019,https://www.boe.es/buscar/act.php?id=BOE-A-2019-15604
+rd1093,España,"Real Decreto 1093/2010, solo centros públicos",https://www.boe.es/buscar/act.php?id=BOE-A-2010-14199
+cyl,Castilla y León,Decreto 101/2005 de Castilla y León,https://sirdoc.ccyl.es/Biblioteca/Dosieres/DL192DerechosFinVida/pdfs/CyL-Decreto-101-2005-HistoriaClinica.pdf
+pv,País Vasco,Decreto 38/2012 del País Vasco,https://www.euskadi.eus/y22-bopv/es/bopv2/datos/2012/03/1201512a.shtml
+clm,Castilla-La Mancha,Orden 162/2025 de Castilla-La Mancha,https://laadministracionaldia.inap.es/noticia.asp?id=1260308
+mdr,Unión Europea,Reglamento (UE) 2017/745,http://publications.europa.eu/resource/celex/02017R0745-20260101
+rgpd,Unión Europea,Reglamento (UE) 2016/679,http://data.europa.eu/eli/reg/2016/679/oj
+par,Alemania,"G-BA, PAR-Richtlinie",https://www.g-ba.de/downloads/62-492-3848/PAR-RL_2024-12-19_iK-2025-01-01_2025-07-01.pdf
+bema,Alemania,"KZBV, BEMA 2026",https://www.kzbv.de/wp-content/uploads/KZBV_BEMA_2026-01-01.pdf
+fi-pieza,Finlandia,"Kanta, tooth status code system",https://koodistopalvelu.kanta.fi/codeserver/csapi/v6/classifications/1.2.246.537.6.12.2002.901/versions/1.2.246.537.6.12.2002.901.202301/conceptcodes
+fi-mordida,Finlandia,"Kanta, occlusion code system",https://koodistopalvelu.kanta.fi/codeserver/csapi/v6/classifications/1.2.246.537.6.12.2002.903/versions/1.2.246.537.6.12.2002.903.202301/conceptcodes
+mad,,"Convenio de salud bucodental 6-16, Madrid",https://coem.org.es/wp-content/uploads/2026/07/ConvenioCOEMsalud-bucodental6-16-jul2627.pdf
+and,,"Proceso asistencial bucodental 2025, Andalucía",https://cdn.juntadeandalucia.es/sites/default/files/2026-04/PA_BUCODENTAL_2025.pdf
+gal,,"Decreto 54/2015 de Galicia, segunda opinión médica",https://www.sergas.gal/Asistencia-sanitaria/Documents/581/decreto54_2015_es.pdf
+etica,,"Código ético y deontológico, Consejo General de Dentistas",https://transparencia.consejodentistas.es/wp-content/uploads/2023/12/CODETICA_version_consolidada_final-2.pdf
+aepd,,"AEPD, tratamientos que exigen evaluación de impacto",https://www.aepd.es/documento/listas-dpia-es-35-4.pdf
+rp172,,"European Commission, Radiation Protection 172, 2012",https://web.archive.org/web/2022id_/https://energy.ec.europa.eu/system/files/2014-11/172_1.pdf
+dicom-cara,,"DICOM PS3.15, E.3.2",https://dicom.nema.org/medical/dicom/current/output/chtml/part15/sect_E.3.2.html
+eng,,"NHS England, dental record keeping standards, 2019",https://www.england.nhs.uk/wp-content/uploads/2019/10/dental-record-keeping-standards-a-consensus-approach.pdf
+os,,"NHS South West, oral surgery referral form",https://www.england.nhs.uk/south/wp-content/uploads/sites/6/2023/07/General-Oral-Surgery-referral-Form-21.06.2023-vs4.docx
+m3,,"NHS South West, third molar referral form",https://www.england.nhs.uk/south/wp-content/uploads/sites/6/2023/07/Oral-Surgery-THIRD-MOLAR-referral-form-21.06.2023-vs4.docx
+apx,,"NHS South West, apical surgery referral form",https://www.england.nhs.uk/south/wp-content/uploads/sites/6/2023/07/Apical-surgery-referral-form-21.06.2023-vs4.docx
+soft,,"NHS South West, soft tissue referral form",https://www.england.nhs.uk/south/wp-content/uploads/sites/6/2024/07/Soft-Tissue-Oral-Surgery-Referral-Form-28.03.2023-1.docx
+pae,,"NHS South West, paediatric referral form",https://www.england.nhs.uk/south/wp-content/uploads/sites/6/2024/02/Paediatric-Secondary-Care-Generic-form-v9.docx
+ort,,"NHS South West, orthodontic referral form",https://www.england.nhs.uk/south/wp-content/uploads/sites/6/2024/07/South-West-Regional-Orthodontic-Referral-Form-July-2024.docx
+omc,,"NHS South West, oral medicine referral criteria",https://www.england.nhs.uk/south/wp-content/uploads/sites/6/2024/11/OM-referral-criteria-Oct-24.pdf
+per,,"NHS South West, periodontal referral form",https://www.england.nhs.uk/south/wp-content/uploads/sites/6/2025/11/Perio-Referral-Form-Nov25.docx
+res,,"NHS South West, endodontic and restorative referral form",https://www.england.nhs.uk/south/wp-content/uploads/sites/6/2025/11/Denture-Endo-Restorative-Referral-Form-Nov25.docx
+lend,,"Leeds Dental Institute, endodontic referral form",https://www.leedsth.nhs.uk/wp-content/uploads/2023/07/endodontics-referral-form.pdf
+lrad,,"Leeds Dental Institute, radiology referral form",https://www.leedsth.nhs.uk/wp-content/uploads/2026/06/lth4664-ltht-leeds-dental-institute-radiology-referral-form.pdf
+dun,,"Dundee Dental Hospital, who to refer",https://www.rightdecisions.scot.nhs.uk/nhs-tayside-refguide/dental-service/dundee-dental-hospital/dundee-dental-hospital-specialist-services/restorative-dentistry/dundee-dental-hospital-specialist-services-restorative-dentistry-who-to-refer
+bsrd,,"BSRD guidelines, 2013",https://www.bsrd.org.uk/File.ashx?id=15191
+sco-seis,,"SDCEP periodontal care, baseline charting",https://www.periodontalcare.sdcep.org.uk/guidance/assessment/special-tests/full-periodontal-examination/baseline-charting-for-diagnosis
+sco-escalas,,"SDCEP periodontal care, periodontal parameters",https://www.periodontalcare.sdcep.org.uk/guidance/assessment/special-tests/full-periodontal-examination/what-should-be-recorded/periodontal-parameters
+sco-coag,,"SDCEP, anticoagulants and antiplatelet drugs, 2022",https://www.sdcep.org.uk/media/4gslzda1/sdcep-management-of-dental-patients-taking-anticoagulants-or-antiplatelet-drugs-2nd-edition.pdf
+sco-hueso,,"SDCEP, medication-related osteonecrosis of the jaw, 2017",https://www.sdcep.org.uk/media/5cnbsel5/sdcep-mronj-guidance-extant-2024.pdf
+sco-endo,,"SDCEP, antibiotic prophylaxis, 2026",https://www.antibioticprophylaxis.sdcep.org.uk/implementation-advice/executive-summary/
+iccms,,"ICCMS guide, 2015",https://www.acffglobal.org/wp-content/uploads/2019/07/ICCMS-Guide_Oct_2015.pdf
+aae,,"AAE, endodontic diagnosis, 2013",https://www.aae.org/specialty/wp-content/uploads/sites/2/2017/07/endodonticdiagnosisfall2013.pdf
+de-matriz,,"German dental FHIR guide 0.68, odontogram",https://fhir.cognovis.de/dental/0.68.0/odontogram-field-carriers.html
+de-encia,,"German dental FHIR guide 0.68, periodontal measurements",https://fhir.cognovis.de/dental/0.68.0/periodontal-measurements.html
+dc-listas,,"Dental Core 0.19, terminology",https://fhir.cognovis.de/dental-core/0.19.0/terminology.html
+ips,,"HL7 International Patient Summary, STU2",https://hl7.org/fhir/uv/ips/STU2/Structure-of-the-International-Patient-Summary.html
+aitrans,,HL7 AI Transparency 1.0,https://hl7.org/fhir/uv/aitransparency/1.0.0/en/requirements.html
+dde-ref,,"HL7 Dental Data Exchange, referral note",https://hl7.org/fhir/us/dental-data-exchange/StructureDefinition-dental-referral-note.html
+dde-motivo,,"HL7 Dental Data Exchange, reasons for referral",https://hl7.org/fhir/us/dental-data-exchange/ValueSet-dental-reason-for-referral.html
+dde-dx,,"HL7 Dental Data Exchange, condition",https://hl7.org/fhir/us/dental-data-exchange/StructureDefinition-dental-condition.html
+dde-sr,,"HL7 Dental Data Exchange, service request",https://hl7.org/fhir/us/dental-data-exchange/StructureDefinition-dental-servicerequest.html
+iso10394,,ISO 10394,https://cdn.standards.iteh.ai/samples/83669/0ca344aa801b4975bc241c2efe6600b7/ISO-PRF-10394.pdf
+l-mov,,LOINC 34005-9,https://loinc.org/34005-9
+atc,,"WHO, ATC/DDD conditions of use",https://www.whocc.no/copyright_disclaimer/
+omd,,"OMD, Tabela de Nomenclatura 2026",https://www.omd.pt/content/uploads/2026/05/Tabela-Nomenclatura-OMD_2026.pdf
+itero,,iTero user manual,https://storagy-advent-core-ppr.s3.amazonaws.com/storage/45550503-14fd-46e6-820e-9cdb6adacfee.pdf
+exo-piezas,,"exocad wiki, jobs for individual teeth",https://wiki.exocad.com/wiki/index.php/Defining_jobs_for_individual_teeth
+dds,,"DDS Lab, crown and bridge form",https://go.ddslab.com/hubfs/02%20Sales%20Collateral/04%20Rx%20Forms/DDSLAB%20Rx%20Form%20-%20Crown%20and%20Bridge%20&%20Removable.pdf
+bay-impl,,"Bayshore, implant form",https://irp.cdn-website.com/f1f98f00/files/uploaded/Bayshore-Implant-RX-Form-Fillable.pdf
+medi-impl,,"MediMatch, implant form",https://medimatch.co.uk/wp-content/uploads/2014/10/medimatch-private-implants.pdf
+medi,,"MediMatch, full ceramic form",https://medimatch.co.uk/wp-content/uploads/2015/07/medimatch-private-full-ceramic.pdf
+s4s,,"S4S, splint prescription",https://cdn.shopify.com/s/files/1/0690/2323/6371/files/S4S_Prescription_Interactive.pdf
+ada1041,,"ADA TR 1041, 2015",http://web.archive.org/web/20231211215449/https://www.ada.org/resources/practice/dental-standards/dental-standards-executive-summaries/electronic-dental-data-image-exchange/content-of-electronic-dental-laboratory-prescriptions
+canada,,"300 referrals to rheumatology, Canada",https://doi.org/10.9778/cmajo.20200025
+brasil-les,,"430 letters about oral lesions, Brazil, 2026",https://doi.org/10.31744/einstein_journal/2026ao2330
+thyva,,"10 dentists planning treatment, United States",https://pmc.ncbi.nlm.nih.gov/articles/PMC3977320/
+cho,,"Nine language models on 15 dental records, Korea",https://pmc.ncbi.nlm.nih.gov/articles/PMC13544698/
+canal,,"Mandibular canal segmentation, review, 2026",https://doi.org/10.3389/froh.2026.1974347
+bolelli,,"Bolelli et al., CVPR 2025",https://openaccess.thecvf.com/content/CVPR2025/papers/Bolelli_Segmenting_Maxillofacial_Structures_in_CBCT_Volumes_CVPR_2025_paper.pdf
+b2t-julio,,"Bite2Text, terms in July 2026",http://web.archive.org/web/20260717143947/https://ditto.ing.unimore.it/bite2text/
+b2t-agosto,,"Bite2Text, terms in August 2026",http://web.archive.org/web/20260819200034/https://ditto.ing.unimore.it/bite2text/
+propia,,Propuesta propia,https://github.com/ANFAIA/Agentic-Smart-Health/blob/develop/docs/architecture/007-ficha-completa.md

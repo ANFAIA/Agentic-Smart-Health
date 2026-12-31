@@ -19,11 +19,14 @@ from core_schemas import (
     ClinicalAttributes,
     Denticion,
     Derivation,
+    EntryStatus,
     EstadoPieza,
     Modality,
     ModalityIngestion,
     ModalityStatus,
     Provenance,
+    RecordEntry,
+    RecordTarget,
     RegionalObservation,
     RigidTransform,
     TwinSnapshot,
@@ -240,3 +243,34 @@ def test_la_lista_admite_dientes_de_leche_y_rechaza_codigos_que_no_existen():
 
 def test_una_lista_nace_sin_revisar():
     assert Denticion(origen="informe", piezas={}).revisada is False
+
+
+# --- La ficha (1.8.0) ------------------------------------------------------- #
+def test_una_entrada_lleva_valor_solo_si_se_conoce():
+    """«No tiene alergias» y «nadie se lo preguntó» no se pueden escribir igual."""
+    assert RecordEntry(field="allergy", status="known", value="Látex").value == "Látex"
+    for estado in (EntryStatus.ABSENT, EntryStatus.UNKNOWN, EntryStatus.NOT_ASKED):
+        assert RecordEntry(field="allergy", status=estado).value is None
+        with pytest.raises(ValidationError):
+            RecordEntry(field="allergy", status=estado, value="Látex")
+    with pytest.raises(ValidationError):
+        RecordEntry(field="allergy", status="known")
+
+
+def test_el_valor_llega_como_se_escribio():
+    """Sin conversiones: un `"5"` no es un 5 ni un 1 es un sí."""
+    for valor in (True, 1, 1.5, "1", ["16"]):
+        e = RecordEntry(field="x", status="known", value=valor)
+        vuelta = RecordEntry.model_validate_json(e.model_dump_json()).value
+        assert (type(vuelta), vuelta) == (type(valor), valor)
+    for malo in (math.nan, math.inf, {"a": 1}, [16]):
+        with pytest.raises(ValidationError):
+            RecordEntry(field="x", status="known", value=malo)
+
+
+def test_una_cara_o_un_punto_son_de_una_pieza():
+    assert RecordTarget(tooth="16", surface="M").tooth == "16"
+    for suelto in ({"surface": "M"}, {"site": "MB"}, {"root": "mesial"}, {"supernumerary": True},
+                   {"tooth": "19"}, {"tooth": "16", "surface": "1"}, {"order": 0}):
+        with pytest.raises(ValidationError):
+            RecordTarget(**suelto)

@@ -1,7 +1,13 @@
 # ¿A qué distancia de su sitio deja nuestro registro las coronas? Medido en un simulador
 
-> **Estado (2026-12-31): simulador congelado y criterios fijados (§5) antes de abrir ningún paciente
-> apartado, con una revisión aparte ya recogida (enmienda 3). Resultados, en §7, cuando los haya.**
+> **En una frase:** en pacientes simulados, el encaje automático que hacemos hoy entre el CBCT y el
+> escaneo **no vale para medir**. Deja los dientes a varios milímetros de su sitio, y a más de dos
+> centímetros cuando los pone del revés. En casi todos los casos avisa de que hay que mirarlo.
+>
+> **Estado (2026-12-31):** medido una vez en doce pacientes apartados, con los criterios fijados antes
+> (§7). Con la serie completa, 23 mm de error mediano y ninguno de 24 escaneos dentro de 1,5 mm; con
+> huecos, 3,7 mm y 2 de 24. Falta el registro anatómico, que es de comparación y sigue midiéndose. La
+> causa y el arreglo van aparte.
 >
 > **Qué es esto y qué no.** Es un simulador. Se fabrica un paciente con dientes y encía de
 > escaneos reales, se le hace un CBCT y un escaneo intraoral en el ordenador, y se le pasan al
@@ -9,6 +15,12 @@
 > exactamente dónde está cada corona y el error se mide sin nadie que marque puntos. Da el error
 > **exacto** con anatomía real e imágenes **simuladas**: no es el error en un paciente vivo ni
 > ninguna validación clínica.
+>
+> | Es de verdad | Lo hemos puesto nosotros | No se sabe |
+> |---|---|---|
+> | La forma de las coronas y la encía, y su número, puesto por un clínico | Raíces, hueso, tejido blando y la mordida entre dos arcadas de personas distintas | Cuánto se equivoca en una persona |
+> | El programa que registra: es el del producto, sin tocarlo | La imagen del CBCT, ajustada para que se parezca a la de los dos casos reales en ocho cifras | Si falla con la misma frecuencia en CBCT de otros aparatos |
+> | | El ruido y la deformación del escaneo, sacados de la bibliografía | Qué pasa con ortodoncia, implantes o sin dientes |
 
 Sustituye al modelo con bolas (PR #136): la pregunta es la misma y no hace falta comprar ni
 escanear nada.
@@ -245,7 +257,49 @@ El segundo grupo solo se abre si hay que confirmar un arreglo, con estos mismos 
 
 ## 7 · Resultados
 
-*(pendientes)*
+Una sola ejecución con los doce pacientes de `apartados-1`, desde el commit congelado, `afb21fe`. No hubo
+fallos de la máquina, ni excepciones, ni escaneos sin pose. Se lanzó en dos tandas con el mismo código:
+primero `auto`, que es la respuesta, y después el anatómico, que es de comparación y tarda mucho más.
+
+**El simulador vale.** Se comprobó antes de medir: las ocho cifras del §3 caen dentro también en estos
+doce.
+
+| Cifra | Se admite | Doce apartados |
+|---|---|---|
+| Anchura del borde | 0,50–1,02 mm | 0,80 |
+| Sitio del borde a 1100 | −0,22 a 0,11 mm | −0,01 |
+| Sitio del borde a 1400 | −0,32 a 0,03 mm | −0,12 |
+| Sitio del borde a 1900 | −0,39 a −0,12 mm | −0,31 |
+| Ruido | 11–25 | 17 |
+| Esmalte | 1361–2449 | 2096 |
+| Dentina | 1130–1601 | 1287 |
+| Hueso cortical | 783–1334 | 1085 |
+
+**El registro del producto no deja las coronas en su sitio.** Ni con la serie completa ni con huecos:
+
+| Registro y serie | Con qué método | Error mediano (mm) | Peor punto, mediana | Peor punto, peor caso | Hacia la raíz (+) |
+|---|---|---|---|---|---|
+| `auto`, completa | los 24, ICP clásico | 23,09 (2,05–32,48) | 52,44 | 67,59 | +3,04 |
+| `auto`, con huecos | los 24, por cortes | 3,72 (0,25–20,41) | 5,89 | 23,54 | +1,23 |
+
+- **Con la serie completa**, 18 de los 24 salen dados la vuelta: girados entre 128 y 180 grados. Los
+  otros seis se quedan entre 2 y 7 mm de su sitio.
+- **Con huecos** no se da la vuelta ninguno, porque ese camino arranca con los ejes de la boca. Pero la
+  mitad se queda a más de 3,7 mm.
+
+| | `auto`, completa | `auto`, con huecos |
+|---|---|---|
+| **S1** · El registro es aceptable | **no**: 0 de 24 dentro de 1,5 mm en toda la corona | **no**: 2 de 24 |
+| **S2** · Lo que declara es honesto | **no**: cubre el error en 2 de 24; declara 2,69 mm de mediana | **no**: en 5 de 24; declara 1,51 mm |
+| **S3** · Avisa cuando falla | sí: los 24 que fallan salen por debajo de 0,7 | sí: los 22 que fallan |
+
+S3 se cumple, pero avisa de todo: de los 48 registros solo uno llega a 0,7. Un aviso que sale siempre no
+le dice a nadie cuál mirar.
+
+**S4 no se sostiene.** Con el plano oclusal verdadero, los 12 superiores van por cortes y quedan de media
+a **+1,01 mm** hacia la raíz. Se predijo entre +0,22 y +0,75. La predicción acertó el sentido y se quedó
+corta. Con el plano que busca el producto quedan a +2,70 mm, porque al buscarlo se equivoca entre −3,7 y
++5,5 mm.
 
 ## 8 · Cómo se repite
 

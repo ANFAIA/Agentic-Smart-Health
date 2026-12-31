@@ -1,0 +1,204 @@
+when,scale,system,code,display
+surface=M,,hl7,M,Mesial
+surface=D,,hl7,D,Distal
+surface=O,,hl7,O,Occlusal
+surface=I,,hl7,I,Incisal
+surface=B,,hl7,B,Buccal
+surface=L,,hl7,L,Lingual
+surface=M,,snomed,8483002,Structure of mesial surface of tooth
+surface=D,,snomed,90933009,Structure of distal surface of tooth
+surface=O,,snomed,83473006,Structure of occlusal surface of tooth
+surface=I,,snomed,56671003,Structure of incisal border of tooth
+surface=B,,snomed,62579006,Structure of vestibular surface of tooth
+surface=L,,snomed,72203008,Structure of lingual surface of tooth
+surface=cervical,,snomed,716360003,Structure of surface of cervical margin of tooth
+surface=root,,snomed,245712009,Structure of surface of tooth root
+site,,loinc,32888-0,Probe site {Tooth}.sulcus
+entrance,,loinc,85270-7,Furcation site Tooth
+root=single,,snomed,728386000,Entire single tooth root
+root=mesial,,snomed,728390003,Entire mesial tooth root
+root=distal,,snomed,728391004,Entire distal tooth root
+root=mesiobuccal,,snomed,730868001,Entire mesiobuccal tooth root
+root=distobuccal,,snomed,730869009,Entire distobuccal tooth root
+root=palatal,,snomed,728388004,Entire palatal tooth root
+visit_reason_code=toothache,,snomed,27355003,Toothache
+visit_reason_code=caries,,snomed,80967001,Dental caries
+visit_reason_code=abscess,,snomed,128477000,Abscess
+visit_reason_code=trauma,,snomed,397869004,Dental trauma
+visit_reason_code=oral_lesion,,snomed,1071000119107,Oral lesion
+visit_reason_code=malocclusion,,snomed,47944004,Malocclusion of teeth
+pain,,snomed,22253000,Pain
+symptoms,,loinc,10164-2,History of Present illness Narrative
+condition,,loinc,11450-4,Problem list - Reported
+allergy,,loinc,48765-2,Allergies and adverse reactions Document
+medication,,loinc,10160-0,History of Medication use Narrative
+allergy_kind=latex,,snomed,1003755004,Allergy to latex
+allergy_kind=latex,,icd10es,Z91.040,Estado de alergia al látex
+allergy_kind=local_anesthetic,,snomed,293718005,Allergy to local anesthetic
+allergy_kind=local_anesthetic,,icd10es,Z88.4,Estado de alergia a anestésico
+bleeding_drug=vitamin_k_antagonist,,snomed,182764009,Anticoagulant therapy
+bleeding_drug=vitamin_k_antagonist bleeding_drug_lifelong=true,,icd10es,Z79.01,Uso prolongado (actual) de anticoagulantes
+bleeding_drug=other_anticoagulant,,snomed,182764009,Anticoagulant therapy
+bleeding_drug=other_anticoagulant bleeding_drug_lifelong=true,,icd10es,Z79.01,Uso prolongado (actual) de anticoagulantes
+bleeding_drug=antiplatelet bleeding_drug_lifelong=true,,icd10es,Z79.02,Uso prolongado (actual) de antitrombóticos / antiplaquetarios
+bone_drug_class=bisphosphonate bone_drug_end=absent,,snomed,723950005,Bisphosphonate therapy
+bone_drug_class=bisphosphonate bone_drug_end=absent,,icd10es,Z79.83,Uso prolongado (actual) de bifosfonatos
+endocarditis_risk_reason=prosthetic_valve,,icd10es,Z95.2,Presencia de válvula cardiaca protésica
+diabetes,,snomed,73211009,Diabetes mellitus
+hba1c,,loinc,4548-4,Hemoglobin A1c/Hemoglobin.total in Blood
+tobacco,,loinc,72166-2,Tobacco smoking status
+tooth_status=present,,snomed,278661005,Tooth present
+tooth_status=missing,,snomed,234948008,Tooth absent
+tooth_status=unerupted,,snomed,278658009,Tooth unerupted
+tooth_status=partially_erupted,,snomed,278660006,Tooth partially erupted
+tooth_status=impacted,,snomed,129263008,Impacted tooth
+tooth_status=retained_root,,snomed,66569006,Retained dental root
+caries,,snomed,80967001,Dental caries
+caries_extent=enamel caries_activity=active caries_relation=primary,,snomed,733970008,Primary active dental caries extending into enamel
+caries_extent=enamel_outer_half caries_activity=active caries_relation=primary,,snomed,733939000,Primary active dental caries extending into outer half of enamel
+caries_extent=enamel_inner_half caries_activity=active caries_relation=primary,,snomed,733940003,Primary active dental caries extending into inner half of enamel
+caries_extent=dentin caries_activity=active caries_relation=primary,,snomed,733972000,Primary active dental caries extending into dentin
+caries_extent=dentin_outer_third caries_activity=active caries_relation=primary,,snomed,733941004,Primary active dental caries extending into outer third of dentin
+caries_extent=dentin_middle_third caries_activity=active caries_relation=primary,,snomed,733942006,Primary active dental caries extending into middle third of dentin
+caries_extent=dentin_inner_third caries_activity=active caries_relation=primary,,snomed,733943001,Primary active dental caries extending into inner third of dentin
+caries_extent=pulp caries_activity=active caries_relation=primary,,snomed,733980007,Primary active dental caries extending into pulp
+caries_extent=enamel caries_activity=inactive caries_relation=primary,,snomed,733971007,Primary non-active dental caries extending into enamel
+caries_extent=enamel_outer_half caries_activity=inactive caries_relation=primary,,snomed,733949002,Primary non-active dental caries extending into outer half of enamel
+caries_extent=enamel_inner_half caries_activity=inactive caries_relation=primary,,snomed,733950002,Primary non-active dental caries extending into inner half of enamel
+caries_extent=dentin caries_activity=inactive caries_relation=primary,,snomed,733973005,Primary non-active dental caries extending into dentin
+caries_extent=dentin_outer_third caries_activity=inactive caries_relation=primary,,snomed,733951003,Primary non-active dental caries extending into outer third of dentin
+caries_extent=dentin_middle_third caries_activity=inactive caries_relation=primary,,snomed,733952005,Primary non-active dental caries extending into middle third of dentin
+caries_extent=dentin_inner_third caries_activity=inactive caries_relation=primary,,snomed,733961005,Primary non-active dental caries extending into inner third of dentin
+caries_extent=pulp caries_activity=inactive caries_relation=primary,,snomed,733978001,Primary non-active dental caries extending into pulp
+caries_extent=enamel caries_activity=active caries_relation=secondary,,snomed,733974004,Secondary active dental caries extending into enamel
+caries_extent=enamel_outer_half caries_activity=active caries_relation=secondary,,snomed,733944007,Secondary active dental caries extending into outer half of enamel
+caries_extent=enamel_inner_half caries_activity=active caries_relation=secondary,,snomed,733945008,Secondary active dental caries extending into inner half of enamel
+caries_extent=dentin caries_activity=active caries_relation=secondary,,snomed,733976002,Secondary active dental caries extending into dentin
+caries_extent=dentin_outer_third caries_activity=active caries_relation=secondary,,snomed,733946009,Secondary active dental caries extending into outer third of dentin
+caries_extent=dentin_middle_third caries_activity=active caries_relation=secondary,,snomed,733947000,Secondary active dental caries extending into middle third of dentin
+caries_extent=dentin_inner_third caries_activity=active caries_relation=secondary,,snomed,733948005,Secondary active dental caries extending into inner third of dentin
+caries_extent=pulp caries_activity=active caries_relation=secondary,,snomed,733982004,Secondary active dental caries extending into pulp
+caries_extent=enamel caries_activity=inactive caries_relation=secondary,,snomed,733975003,Secondary non-active dental caries extending into enamel
+caries_extent=enamel_outer_half caries_activity=inactive caries_relation=secondary,,snomed,733954006,Secondary non-active dental caries extending into outer half of enamel
+caries_extent=enamel_inner_half caries_activity=inactive caries_relation=secondary,,snomed,733955007,Secondary non-active dental caries extending into inner half of enamel
+caries_extent=dentin caries_activity=inactive caries_relation=secondary,,snomed,733977006,Secondary non-active dental caries extending into dentin
+caries_extent=dentin_outer_third caries_activity=inactive caries_relation=secondary,,snomed,733957004,Secondary non-active dental caries extending into outer third of dentin
+caries_extent=dentin_middle_third caries_activity=inactive caries_relation=secondary,,snomed,733958009,Secondary non-active dental caries extending into middle third of dentin
+caries_extent=dentin_inner_third caries_activity=inactive caries_relation=secondary,,snomed,733962003,Secondary non-active dental caries extending into inner third of dentin
+caries_extent=pulp caries_activity=inactive caries_relation=secondary,,snomed,767855004,Secondary non-active dental caries extending into pulp
+surface=M|D|O|I|B|L caries_extent=initial caries_activity=active,,snomed,768641007,Initial stage active coronal caries
+surface=M|D|O|I|B|L caries_extent=initial caries_activity=inactive,,snomed,768642000,Initial stage non-active coronal caries
+surface=M|D|O|I|B|L caries_extent=moderate caries_activity=active,,snomed,768646002,Moderate stage active coronal caries
+surface=M|D|O|I|B|L caries_extent=moderate caries_activity=inactive,,snomed,768648001,Moderate stage non-active coronal caries
+surface=M|D|O|I|B|L caries_extent=extensive caries_activity=active,,snomed,768653006,Extensive stage active coronal caries
+surface=M|D|O|I|B|L caries_extent=extensive caries_activity=inactive,,snomed,768654000,Extensive stage non-active coronal caries
+caries_extent=cementum,,snomed,234975001,Root caries
+surface=root caries,,snomed,234975001,Root caries
+caries_extent=cementum caries_activity=active,,icd10es,K02.7,Caries de raíz dental
+caries_activity=inactive,,icd10es,K02.3,Caries dentaria detenida
+surface=O caries_extent=enamel caries_activity=active,,icd10es,K02.51,Caries dental en superficie de fosas y fisuras limitada al esmalte
+surface=O caries_extent=dentin caries_activity=active,,icd10es,K02.52,Caries dental en superficie de fosas y fisuras que penetra en la dentina
+surface=O caries_extent=pulp caries_activity=active,,icd10es,K02.53,Caries dental en superficie de fosas y fisuras que penetra en pulpa
+surface=M|D caries_extent=enamel caries_activity=active,,icd10es,K02.61,Caries dental en superficie lisa limitada al esmalte
+surface=M|D caries_extent=dentin caries_activity=active,,icd10es,K02.62,Caries dental en superficie lisa que penetra en dentina
+surface=M|D caries_extent=pulp caries_activity=active,,icd10es,K02.63,Caries dental en superficie lisa que penetra en pulpa
+restoration_type=filling,,snomed,708595004,Direct dental restoration present
+restoration_type=inlay,,snomed,272287005,Inlay dental restoration
+restoration_type=onlay,,snomed,277487004,Onlay dental restoration
+restoration_type=veneer,,snomed,272304002,Tooth veneer
+restoration_type=crown,,snomed,272289008,Crown
+restoration_type=bridge_unit,,snomed,272299003,Dental bridge
+restoration_type=partial_denture,,snomed,272256008,Partial denture
+restoration_type=complete_denture,,snomed,272252005,Complete denture
+restoration_material=gold,,snomed,256496006,Gold alloy
+restoration_material=amalgam,,snomed,256447001,Amalgam (silver) dental filling material
+restoration_type=filling restoration_material=composite,,snomed,256452006,Composite dental filling material
+restoration_material=glass_ionomer,,snomed,256454007,Glass-ionomer dental material
+restoration_material=porcelain,,snomed,256480008,Dental porcelain material
+restoration_material=zirconia,,snomed,712723002,Zirconium dioxide
+restoration_material=acrylic,,snomed,256511000,Acrylic dental material
+restoration_type=filling restoration_material=temporary,,snomed,466867002,Temporary dental filling material
+restoration_condition=open_margin,,snomed,109735001,Dental restoration failure of marginal integrity
+restoration_condition=open_margin,,icd10es,K08.51,Márgenes de restauración dental abiertos
+restoration_condition=broken,,snomed,109741008,Fractured dental restoration
+restoration_condition=broken,,icd10es,K08.539,"Fractura de material de restauración dental, no especificada"
+implant_product,,snomed,468993001,Dental implant system
+peri_implant_condition=mucositis,,snomed,699684005,Peri-implant mucositis
+peri_implant_condition=peri_implantitis,,snomed,699422003,Dental peri-implantitis
+probing_depth,,loinc,32910-2,Probing depth {Tooth}.{probe site} Measured
+probing_depth,,snomed,286546002,Depth of periodontal pocket
+bleeding_on_probing,,snomed,249420004,Bleeding on probing of gingivae
+plaque,,loinc,34016-6,Dental plaque {Probe site}
+plaque=true,,snomed,300240004,Dental plaque present
+plaque=absent,,snomed,276451003,No dental plaque
+mobility,,snomed,83001001,Tooth mobility
+mobility,Miller,loinc,34005-9,Tooth mobility Miller classification
+furcation,,snomed,771311009,Tooth furcation involvement index for assessment of periodontal disease
+furcation,Glickman,loinc,34015-8,Furcation classification {Tooth} Glickman classification
+bone_loss_pattern=horizontal,,snomed,109709002,Horizontal alveolar bone loss
+bone_loss_pattern=vertical,,snomed,109710007,Vertical alveolar bone loss
+gum_screening,PSR,loinc,34013-3,Periodontal evaluation Gingiva PSR scale
+gum_screening=0*,PSR,loinc,34014-1,Periodontal screening and recording special finding Gingiva PSR scale
+gum_screening=1*,PSR,loinc,34014-1,Periodontal screening and recording special finding Gingiva PSR scale
+gum_screening=2*,PSR,loinc,34014-1,Periodontal screening and recording special finding Gingiva PSR scale
+gum_screening=3*,PSR,loinc,34014-1,Periodontal screening and recording special finding Gingiva PSR scale
+gum_screening=4*,PSR,loinc,34014-1,Periodontal screening and recording special finding Gingiva PSR scale
+pulp_status=normal,,snomed,711636007,Normal pulp of tooth
+pulp_status=reversible_pulpitis,,snomed,109599007,Reversible pulpitis
+pulp_status=symptomatic_irreversible_pulpitis,,snomed,711638008,Symptomatic irreversible pulpitis
+pulp_status=asymptomatic_irreversible_pulpitis,,snomed,711639000,Asymptomatic irreversible pulpitis
+pulp_status=necrosis,,snomed,42711005,Necrosis of the pulp
+apical_status=normal,,snomed,711635006,Normal periapical tissue
+apical_status=symptomatic_apical_periodontitis,,snomed,718053009,Symptomatic periapical periodontitis
+apical_status=asymptomatic_apical_periodontitis,,snomed,718052004,Asymptomatic periapical periodontitis
+apical_status=acute_apical_abscess,,snomed,109602002,Acute apical abscess
+apical_status=chronic_apical_abscess,,snomed,109603007,Chronic apical abscess
+periodontitis_extent=localized periodontitis_stage=I periodontitis_grade=A,,snomed,1149446009,AAP/EFP 2017 Classification of Periodontal and Peri‐implant Diseases and Conditions localized periodontitis Stage 1 Grade A
+periodontitis_extent=localized periodontitis_stage=I periodontitis_grade=B,,snomed,1149447000,AAP/EFP 2017 Classification of Periodontal and Peri‐implant Diseases and Conditions localized periodontitis Stage 1 Grade B
+periodontitis_extent=localized periodontitis_stage=I periodontitis_grade=C,,snomed,1149439000,AAP/EFP 2017 Classification of Periodontal and Peri‐implant Diseases and Conditions localized periodontitis Stage 1 Grade C
+periodontitis_extent=localized periodontitis_stage=II periodontitis_grade=A,,snomed,1149440003,AAP/EFP 2017 Classification of Periodontal and Peri‐implant Diseases and Conditions localized periodontitis Stage 2 Grade A
+periodontitis_extent=localized periodontitis_stage=II periodontitis_grade=B,,snomed,1149441004,American Academy of Periodontology and European Federation of Periodontology 2017 Classification of Periodontal and Peri‐implant Diseases and Conditions localized periodontitis Stage 2 Grade B
+periodontitis_extent=localized periodontitis_stage=II periodontitis_grade=C,,snomed,1149442006,AAP/EFP 2017 Classification of Periodontal and Peri‐implant Diseases and Conditions localized periodontitis Stage 2 Grade C
+periodontitis_extent=localized periodontitis_stage=III periodontitis_grade=A,,snomed,1149443001,AAP/EFP 2017 Classification of Periodontal and Peri‐implant Diseases and Conditions localized periodontitis Stage 3 Grade A
+periodontitis_extent=localized periodontitis_stage=III periodontitis_grade=B,,snomed,1149444007,AAP/EFP 2017 Classification of Periodontal and Peri‐implant Diseases and Conditions localized periodontitis Stage 3 Grade B
+periodontitis_extent=localized periodontitis_stage=III periodontitis_grade=C,,snomed,1149445008,AAP/EFP 2017 Classification of Periodontal and Peri‐implant Diseases and Conditions localized periodontitis Stage 3 Grade C
+periodontitis_extent=generalized periodontitis_stage=I periodontitis_grade=A,,snomed,1149460006,AAP/EFP 2017 Classification of Periodontal and Peri‐implant Diseases and Conditions generalized periodontitis Stage 1 Grade A
+periodontitis_extent=generalized periodontitis_stage=I periodontitis_grade=B,,snomed,1149459001,AAP/EFP 2017 Classification of Periodontal and Peri‐implant Diseases and Conditions generalized periodontitis Stage 1 Grade B
+periodontitis_extent=generalized periodontitis_stage=I periodontitis_grade=C,,snomed,1149458009,AAP/EFP 2017 Classification of Periodontal and Peri‐implant Diseases and Conditions generalized periodontitis Stage 1 Grade C
+periodontitis_extent=generalized periodontitis_stage=II periodontitis_grade=A,,snomed,1149457004,AAP/EFP 2017 Classification of Periodontal and Peri‐implant Diseases and Conditions generalized periodontitis Stage 2 Grade A
+periodontitis_extent=generalized periodontitis_stage=II periodontitis_grade=B,,snomed,1149456008,AAP/EFP 2017 Classification of Periodontal and Peri‐implant Diseases and Conditions generalized periodontitis Stage 2 Grade B
+periodontitis_extent=generalized periodontitis_stage=II periodontitis_grade=C,,snomed,1149455007,AAP/EFP 2017 Classification of Periodontal and Peri‐implant Diseases and Conditions generalized periodontitis Stage 2 Grade C
+periodontitis_extent=generalized periodontitis_stage=III periodontitis_grade=A,,snomed,1149453000,AAP/EFP 2017 Classification of Periodontal and Peri‐implant Diseases and Conditions generalized periodontitis Stage 3 Grade A
+periodontitis_extent=generalized periodontitis_stage=III periodontitis_grade=B,,snomed,1149451003,AAP/EFP 2017 Classification of Periodontal and Peri‐implant Diseases and Conditions generalized periodontitis Stage 3 Grade B
+periodontitis_extent=generalized periodontitis_stage=III periodontitis_grade=C,,snomed,1149452005,AAP/EFP 2017 Classification of Periodontal and Peri‐implant Diseases and Conditions generalized periodontitis Stage 3 Grade C
+periodontitis_extent=generalized periodontitis_stage=IV periodontitis_grade=A,,snomed,1149450002,AAP/EFP 2017 Classification of Periodontal and Peri‐implant Diseases and Conditions generalized periodontitis Stage 4 Grade A
+periodontitis_extent=generalized periodontitis_stage=IV periodontitis_grade=B,,snomed,1149449002,AAP/EFP 2017 Classification of Periodontal and Peri‐implant Diseases and Conditions generalized periodontitis Stage 4 Grade B
+periodontitis_extent=generalized periodontitis_stage=IV periodontitis_grade=C,,snomed,1149448005,AAP/EFP 2017 Classification of Periodontal and Peri‐implant Diseases and Conditions generalized periodontitis Stage 4 Grade C
+periodontitis_extent=molar_incisor,,snomed,787448000,Molar and incisor pattern periodontitis
+procedure,,loinc,47519-4,History of Procedures Document
+planned_procedure,,loinc,18776-5,Plan of Care Note
+overjet,,loinc,32916-9,Horizontal overlap [Length] Maxilla and Mandible Measured
+overjet,,snomed,251292006,Overjet
+overbite,,loinc,32917-7,Vertical overlap [Length] Maxilla and Mandible Measured
+overbite,,snomed,251293001,Overbite
+work_type=crown work_material=gold,,snomed,468240009,"Dental crown, metal"
+work_type=crown work_material=metal,,snomed,468240009,"Dental crown, metal"
+work_type=crown work_material=zirconia,,snomed,468254001,"Dental crown, ceramic"
+work_type=crown work_material=glass_ceramic,,snomed,468254001,"Dental crown, ceramic"
+work_type=crown work_material=porcelain,,snomed,468254001,"Dental crown, ceramic"
+work_type=crown work_material=ceramic,,snomed,468254001,"Dental crown, ceramic"
+work_type=crown work_material=composite,,snomed,468373000,"Dental crown, polymer"
+work_type=crown work_material=acrylic,,snomed,468373000,"Dental crown, polymer"
+work_type=bridge,,snomed,272299003,Dental bridge
+work_type=veneer,,snomed,468756000,"Dental veneer, custom-made"
+work_type=inlay,,snomed,272287005,Inlay dental restoration
+work_type=partial_denture,,snomed,272256008,Partial denture
+work_type=complete_denture,,snomed,272252005,Complete denture
+work_type=splint,,snomed,468345002,"Dental occlusal splint, custom-made"
+work_material=gold,,snomed,256496006,Gold alloy
+work_material=porcelain,,snomed,256480008,Dental porcelain material
+work_material=zirconia,,snomed,712723002,Zirconium dioxide
+work_material=acrylic,,snomed,256511000,Acrylic dental material
+bridge_role=pontic,,snomed,718055002,Dental bridge pontic
+abutment,,snomed,1373572004,Dental implant abutment
+scan_body,,snomed,713717001,Scanning dental implant abutment

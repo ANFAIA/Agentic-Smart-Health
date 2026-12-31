@@ -79,6 +79,8 @@ def _dice_lo_que_anuncia(caso: dict, inf) -> None:
     codigos = {h.code for h in (*inf.errors, *inf.warnings)}
     assert ("code" in caso) == (caso["expects"] != "valid"), caso["file"]
     assert caso.get("code") is None or caso["code"] in codigos, (caso["file"], codigos)
+    assert inf.distributable is caso.get("distributable", inf.distributable), (
+        caso["file"], inf.not_distributable_because)
 
 
 def test_un_contenedor_comprimido_se_rechaza_sin_leerlo(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -63,6 +63,11 @@ default gate (0.7) amounts to requiring `rms ≤ 0.3·ε`. A registration outsid
 **does not fail**: it is delivered with low confidence and asks for review. That is the
 difference between a declared failure and a silent one.
 
+⚠️ **The residual is not the error.** On 24 simulated scans, where the right pose is known, the
+default path leaves the crowns 23 mm away with the full series and 3.7 mm with missing slices
+(median), and only 2 of 48 registrations end within 1.5 mm. <!--const:EPSILON_IOS_CBCT_MM--> The confidence does fall
+below the gate every time. See [the note](../../docs/research/registro-simulado.md).
+
 ## Colour
 
 It comes from the **mesh**, not from the photos: every Gaussian inside the ε band takes
