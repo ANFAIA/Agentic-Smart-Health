@@ -128,7 +128,10 @@ def read_manifest_from(
 
     from uos.version import Lectura, como_leer, lee_permisivo
 
-    declarada = str(json.loads(crudo).get("uos_version", ""))
+    doc = json.loads(crudo)
+    if not isinstance(doc, dict):
+        raise ValueError(f"{nombre}: no es un objeto JSON")
+    declarada = str(doc.get("uos_version", ""))
     rama = como_leer(declarada)
     if rama is Lectura.RECHAZO:
         raise ValueError(

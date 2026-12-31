@@ -78,6 +78,15 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **The validator reports a broken container instead of failing on it.** A cut download, one changed
+  byte, an encrypted entry or a JSON of another shape ended in an exception, and a clinical layer, a
+  volume sidecar or a GLB that is not JSON was skipped without a word. Each is now an error of the
+  check that could not run. It names the file and does not quote it, because the content may name
+  the patient. Check 8, that every declared sidecar is there, only ran on series that travel inside.
+  With the originals referenced, which is the normal case, a missing one passed; and a measured
+  layer without its own passed the rule about the patient's face too. Six rules reported another
+  check's number: they are now `11`, `17c`, `17k`, `18` and the new `17q`. A test compares the
+  specification's table with the code in both directions.
 - **A scan without `FrameOfReferenceUID` no longer costs the whole case.** The manifest did not
   validate without it, so the mesh, the photographs, the report and the density field were lost with
   the series. Now only the series stays out, and the gate and the container say why. A `DICOMDIR`

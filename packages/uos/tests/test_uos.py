@@ -1629,10 +1629,11 @@ def test_cada_codigo_del_validador_existe_en_la_tabla_del_algoritmo():
     from pathlib import Path
 
     raiz = Path(__file__).resolve().parents[3]
-    fuente = (raiz / "packages/uos/src/uos/validador.py").read_text(encoding="utf-8")
     emitidos = {
         n.args[0].value
-        for n in ast.walk(ast.parse(fuente))
+        for modulo in ("validador", "auditoria")
+        for n in ast.walk(ast.parse(
+            (raiz / f"packages/uos/src/uos/{modulo}.py").read_text(encoding="utf-8")))
         if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
         and n.func.attr in ("error", "warn") and n.args
         and isinstance(n.args[0], ast.Constant) and isinstance(n.args[0].value, str)
@@ -1640,9 +1641,13 @@ def test_cada_codigo_del_validador_existe_en_la_tabla_del_algoritmo():
     tex = (raiz / "docs/spec/uos-format-spec-v0.4.tex").read_text(encoding="utf-8")
     ini = tex.index(r"\textbf{\#} & \textbf{Cls} & \textbf{Check}")
     tabla = tex[ini : tex.index(r"\end{longtable}", ini)]
-    listados = set(re.findall(r"^(\d+[a-z]?) & [EW/-]+ &", tabla, re.M))
-    sin_fila = emitidos - listados
+    listados = dict(re.findall(r"^(\d+[a-z]?) & ([EW/-]+) &", tabla, re.M))
+    sin_fila = emitidos - set(listados)
     assert not sin_fila, f"el validador cita checks que la spec no lista: {sorted(sin_fila)}"
+    # ⚠️ Y al reves, que es lo que esto prometia y no miraba: el 8 estaba en la tabla y no lo hacia
+    # nadie, y otros cuatro salian con el numero de al lado.
+    sin_hacer = {n for n, clase in listados.items() if clase != "---"} - emitidos
+    assert not sin_hacer, f"la spec lista checks que nadie emite: {sorted(sin_hacer)}"
 
 
 def _manifiesto_de_marcos(registros):

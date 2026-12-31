@@ -2508,9 +2508,8 @@ the \code{\_REGION\_ID} attribute on any primitive, and a \code{.ply} declares n
 \code{region\_id} property. This verifies where layer 3 \emph{is}, which is the other half
 --- and without it check 17 passes on a container whose layer-1 payloads are full of model
 output.\\
-17c & E & Layer 2 declares \code{derived\_from} (\S\ref{sec:planes}); layer-3 assets with
-an empty \code{clearances} raise a warning; a registration whose \code{operator} begins
-with \code{auto:} declares \code{regulatory}.\\
+17c & E & Layer 2 declares \code{derived\_from} (\S\ref{sec:planes}); a registration whose
+\code{operator} begins with \code{auto:} declares \code{regulatory}.\\
 17d & E & Clinical layers (\S\ref{sec:clinical}): inside \code{clinical/}, no value
 declares layer 3, no \code{inferred} value declares layer 1, and every layer-2 value
 declares \code{derived\_from}.\\
@@ -2554,8 +2553,7 @@ one by one and tell a different story.\\
 17m & E & A node carrying \code{extras.uos\_gs\_uri} has a \code{matrix} equal to the
 \textbf{transpose} of the registration taking its frame to the canonical one
 (\S\ref{sec:graph}), within tolerance. glTF stores matrices column-major and the manifest
-row-major; confusing them does not fail, it places the cloud rotated and mirrored.\\18 & E & Extensions: \code{used} $\subseteq$ \code{extensions}; \code{required} $\subseteq$
-\code{used}; every non-null extension \code{uri} is a declared asset.\\
+row-major; confusing them does not fail, it places the cloud rotated and mirrored.\\
 17n & W & \textbf{Declared, not assumed}: no \code{occlusion} on a case that could
 have one; a layer-3 asset with no \code{clearance}; a registration with an empty
 \code{fit\_for}; a canonical frame with no anatomical convention. None of these invalidate
@@ -2572,14 +2570,26 @@ and a container that is
 not \code{identified} carries no field that identifies the patient (E). Free text nobody
 reviewed in a container that is not \code{identified}, or a \code{source\_ref} with the hash of
 a document no asset declares (W). A gap is not a finding.\\
+17q & E & Frame identity (\S\ref{sec:frameid}) and fitness (\S\ref{sec:dentistry}): the frame of a
+\code{volume} asset declares \code{LPS} and a \code{dicom\_frame\_of\_reference\_uid}, and the
+volume sidecar repeats that UID; a registration declared \code{fit\_for} guided surgery carries
+\code{max\_error\_mm}.\\
+18 & E & Extensions: \code{used} $\subseteq$ \code{extensions}; \code{required} $\subseteq$
+\code{used}; every non-null extension \code{uri} is a declared asset.\\
 19 & E/W & Extensions declared but unused; and one warning per required extension, since a
 reader that does not implement it must not open the container.\\
-20 & E & \code{canonical\_frame.units == "mm"}.\\
-21 & --- & Report the conformance levels satisfied, whether the container is
+20 & E/W & \code{canonical\_frame.units == "mm"}. The fidelity extension (\S\ref{sec:planes})
+reports its findings on losses and evidence as 20, and those on sources and processing as 21.\\
+21 & E/W & Report the conformance levels satisfied, whether the container is
 \code{UOS-Distributable} and, when it is not, what is missing; plus the chain length and
 the view count.\\
 \bottomrule
 \end{longtable}
+
+\paragraph{What cannot be read is a finding.} An entry that is damaged, encrypted or not shaped as
+its check expects \MUST{} be reported as an error of that check. A validator \MUSTNOT{} skip it in
+silence, and \MUSTNOT{} fail instead of reporting: what reaches it is by definition a file nobody
+has verified. The message \SHOULDNOT{} quote the content, which may identify the patient.
 
 \paragraph{The order of check 4 is normative.}
 ``No unknown keys'' \MUST{} be applied \emph{after} the version branch \S\ref{sec:versioning}

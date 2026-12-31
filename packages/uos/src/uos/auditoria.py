@@ -9,7 +9,10 @@ import zipfile
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
+from pydantic import ValidationError
+
 from uos.contenedor import asset_de_bytes, read_manifest_from
+from uos.ficha import shape_errors
 from uos.fidelidad import (
     ASSET_ID,
     EXTENSION,
@@ -399,8 +402,8 @@ def validate_audit(z: zipfile.ZipFile, manifest: Manifest, report: Report) -> No
         return
     try:
         audit = Audit.model_validate_json(z.read(target.uri))
-    except (ValueError, KeyError) as exc:
-        report.error("20", f"invalid fidelity/provenance contract: {exc}")
+    except ValidationError as exc:
+        report.error("20", f"invalid fidelity/provenance contract: {shape_errors(exc)}")
         return
     assets = {a.id: a for a in manifest.assets if a.id != ASSET_ID}
     records = audit.assets
