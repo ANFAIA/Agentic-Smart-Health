@@ -43,17 +43,20 @@ human-readable and linked to the relevant pull request or issue where applicable
 - **The case folder's name no longer travels.** A clinic's folder is often named after the patient.
   It went in clear text into the headers of the exported PLY and STL, two of which are inside the
   `.uos`, and unsalted into `case_id`, where trying names is enough to find whose case it is. Inside
-  the files it is now a code made with the salt. Files on disk keep the folder's name.
+  the files it is now a code made with the salt. The files written to disk keep the folder's name,
+  except the viewer's: rename them before sending them to anybody.
 - **A review reason no longer carries a path into the container.** Reasons cite the file that failed,
   and they travel in `clinical/observations.json`: one photograph that could not be opened put the
   case folder's name inside a `.uos` that declared itself pseudonymised. Paths and file names are
   stripped from every reason that travels, in the viewer package too. Whoever exports still sees
   them on the console.
 - **Three more places carried that name.** The viewer package lists its own files, which were named
-  after the folder: they are now named after the case's code. Exporting over a container with a
-  broken provenance chain quoted its file name inside the new one. And the improved mesh quoted the
-  container it came from: it now quotes its `case_id`. **The names of the DICOM slices still travel**,
-  as the format says: look at them before sharing a case that carries the series.
+  after the folder: they are now named after the case's code. **Exporting again into the same folder
+  leaves the old `…-visor` files there**, with the name inside: delete them first. Exporting over a
+  container with a broken provenance chain quoted its file name inside the new one. And the improved
+  mesh quoted the container it came from: it now quotes its `case_id`. **The names of every file in
+  the DICOM folder still travel**, as the format says: if they have words that no device writes, the
+  review gate asks to look at them before sharing the case.
 - **A public salt is declared.** With `ASH_PSEUDONYM_SALT` undefined or empty the salt is the
   development one, which is in this repository. The container said the pseudonym could not be undone
   anyway. Now its `deidentification.note` says the salt is public and the review gate asks to set
@@ -61,6 +64,10 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **A scan without `FrameOfReferenceUID` no longer costs the whole case.** The manifest did not
+  validate without it, so the mesh, the photographs, the report and the density field were lost with
+  the series. Now only the series stays out, and the gate and the container say why. A `DICOMDIR`
+  next to the slices did the same: it is no longer taken for one of them.
 - **A case with a scan and a CBCT nobody has registered writes its container.** The DICOM series
   stayed out, as documented, but the density field went in with a frame that connects to nothing:
   the manifest did not validate and the whole case was lost. Now nothing from the CBCT travels, the

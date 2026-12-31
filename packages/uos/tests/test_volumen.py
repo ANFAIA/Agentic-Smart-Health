@@ -38,7 +38,7 @@ from uos import UOSExportAgent, read_manifest, validate
 from uos.contenedor import asset_de_directorio
 from uos.manifiesto import AssetKind, Deidentification, digesto_de_partes
 from uos.validador import Conformance
-from uos.volumen import SIDECAR, describe_series
+from uos.volumen import SIDECAR, describe_series, marco_de_referencia
 
 
 @pytest.fixture(scope="module")
@@ -408,6 +408,99 @@ def test_una_serie_CON_nombre_de_paciente_no_viaja_y_se_dice_que_tag(serie, mall
         assert "datos identificables" in z.read("provenance/chain.json").decode()
     # Y el motivo dice QUÉ tag, no el valor: repetir el nombre lo sacaría igualmente.
     assert "APELLIDO" not in motivo and "Ejemplo" not in motivo
+
+
+@pytest.mark.parametrize("vacio", [True, False], ids=["vacio", "ausente"])
+def test_una_serie_SIN_marco_de_referencia_no_tumba_el_caso(serie, malla, tmp_path, vacio):
+    """⚠️ El manifiesto no validaba y no se escribía nada: por una etiqueta de la serie se
+    perdían la malla, las fotos, el informe y el campo de densidad."""
+    import pydicom
+
+    (sin := tmp_path / "sin-marco").mkdir()
+    for f in serie.glob("*.dcm"):
+        ds = pydicom.dcmread(f)
+        if vacio:
+            ds.FrameOfReferenceUID = ""
+        else:
+            del ds.FrameOfReferenceUID
+        ds.save_as(sin / f.name)
+    campo = tmp_path / "campo.ply"
+    campo.write_bytes(b"ply\nformat binary_little_endian 1.0\nelement vertex 1\n"
+                      b"property double x\nend_header\n" + bytes(8))
+    salida = UOSExportAgent(None).export(
+        _snapshot(), tmp_path / "caso", pseudonimo="P-1", malla=malla, cbct=sin, campo=campo)
+
+    assert salida.ok, salida.detail
+    assert validate(salida.path).valid
+    dentro = {a.id for a in read_manifest(salida.path).assets}
+    assert "asset.ct_001" not in dentro and {"asset.scene", "asset.field"} <= dentro
+    assert any("FrameOfReferenceUID" in m and "NO viaja" in m for m in salida.hitl_reasons)
+    with zipfile.ZipFile(salida.path) as z:
+        assert "FrameOfReferenceUID" in z.read("provenance/chain.json").decode()
+
+
+def test_el_marco_de_referencia_vale_aunque_solo_lo_traiga_un_corte(serie, tmp_path):
+    import pydicom
+
+    (copia := tmp_path / "coja").mkdir()
+    *otros, ultimo = sorted(serie.glob("*.dcm"))
+    for f in otros:
+        ds = pydicom.dcmread(f)
+        del ds.FrameOfReferenceUID
+        ds.save_as(copia / f.name)
+    (copia / ultimo.name).write_bytes(ultimo.read_bytes())
+    de_la_serie = str(pydicom.dcmread(ultimo).FrameOfReferenceUID)
+    assert marco_de_referencia(copia) == de_la_serie
+    assert describe_series(copia, frame="x")[0]["dicom_frame_of_reference_uid"] == de_la_serie
+
+
+def test_un_DICOMDIR_en_la_carpeta_no_es_un_corte(serie, malla, tmp_path):
+    """Es DICOM y no trae imagen: el caso se quedaba sin contenedor."""
+    import shutil
+
+    import pydicom
+
+    copia = shutil.copytree(serie, tmp_path / "con-indice")
+    ds = pydicom.dcmread(next(serie.glob("*.dcm")))
+    for etiqueta in ("Rows", "Columns", "PixelData", "ImagePositionPatient"):
+        delattr(ds, etiqueta)
+    ds.save_as(copia / "DICOMDIR")
+    salida = UOSExportAgent(None).export(
+        _snapshot(), tmp_path / "caso", pseudonimo="P-1", malla=malla, cbct=copia)
+    assert salida.ok and validate(salida.path).valid, salida.detail
+    n = len(list(serie.glob("*.dcm")))
+    assert describe_series(copia, frame="x")[0]["dimensions"][2] == n
+
+
+@pytest.mark.parametrize(("nombre", "suelto", "avisa"), [
+    ("3DSlice{}.dcm", None, False), ("I{}", None, False), ("IM-0001-{}.dcm", None, False),
+    ("CBCT_axial_{}", None, False), ("anonymized-image{}.dcm", None, False),
+    ("1.3.12.2.1107.{}.dcm", None, False), ("QUINTILIANA_{}.dcm", None, True),
+    ("Ana {}.dcm", None, True), ("Núñez/IM{}.dcm", None, True),
+    ("I{}", "LEEME Quintiliana.txt", True), ("I{}", "Quintiliana/visor.ini", True),
+    ("CORTES_{}.dcm", None, True), ("LI_XU_{}.dcm", None, True), ("ZANONI_{}", None, True),
+    ("Nu\u0301n\u0303ez_{}.dcm", None, True), ("I{}.QUINTILIANA", None, True),
+    ("SER01IMG{}.dcm", None, False), ("I{}", "DICOMDIR", False),
+    ("12345678Z_{}.dcm", None, True), ("20240510T10101{}.dcm", None, False),
+])
+def test_los_nombres_de_la_serie_que_llevan_palabras_se_avisan(
+    serie, malla, tmp_path, nombre, suelto, avisa
+):
+    """Viajan en el manifiesto, y borrar el nombre del paciente de las cabeceras no lo quita."""
+    import shutil
+
+    for i, f in enumerate(sorted(serie.glob("*.dcm"))):
+        (d := tmp_path / "s" / nombre.format(i)).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(f, d)
+    if suelto:
+        (d := tmp_path / "s" / suelto).parent.mkdir(parents=True, exist_ok=True)
+        d.write_text("no es un corte")
+    salida = UOSExportAgent(None).export(
+        _snapshot(), tmp_path / "caso", pseudonimo="P-1", malla=malla, cbct=tmp_path / "s")
+    assert salida.ok, salida.detail
+    dichos = [m for m in salida.hitl_reasons if "palabras en el nombre" in m]
+    assert bool(dichos) is avisa
+    assert not any(x in m for m in dichos for x in ("QUINTILIANA", "Quintiliana", "Ana ", "Núñez"))
 
 
 def test_un_identificador_OPACO_no_cuenta_como_dato_identificable(serie, malla, tmp_path):

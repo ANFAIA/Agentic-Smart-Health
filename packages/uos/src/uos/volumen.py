@@ -19,6 +19,7 @@ volumen al que se le supone la orientacion se renderiza igual de bien y espejado
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -55,6 +56,15 @@ TAGS_IDENTIFICABLES = (
 # minusculas y sin espacios: `Anonymized3`, `ANONYMOUS`, `Patient^^^^`.
 _MARCADORES = ("anonymous", "anonymized", "anonimo", "removed", "none", "unknown", "test")
 
+# Lo que un equipo o un programa pone en el nombre de un corte (`3DSlice100.dcm`). La palabra
+# ENTERA: quitarla de dentro de otra se come apellidos (`CORTES` se quedaba en «S»).
+_DE_LA_MAQUINA = re.compile(
+    "(?:ct|d)?(?:anon|anonymized|anonymous|axial|cbct|dicom|export(?:ed)?|frame|imagen?|image|scan"
+    "|series?|slice|study|volume)+|ct|dcm|dicomdir|im|img|mr|pa|se|ser|st", re.IGNORECASE)
+
+# Un DNI o un NIE. `20240510T101010` es una hora.
+_DNI = re.compile(r"(?<![^\W_])(?:\d{8}|[XYZ]\d{7})-?[A-Z](?![^\W_])", re.IGNORECASE)
+
 # Presets de funcion de transferencia que el spec nombra (§5.2). Se declaran porque el
 # visor los ofrece, no porque este fichero los traiga: son nombres, no datos.
 PRESETS = ("cbct_bone", "cbct_soft", "cbct_metal_suppress")
@@ -76,9 +86,11 @@ def describe_series(
     cabeceras = []
     for f in ficheros:
         try:
-            cabeceras.append(pydicom.dcmread(str(f), stop_before_pixels=True))
+            ds = pydicom.dcmread(str(f), stop_before_pixels=True)
         except Exception:  # noqa: BLE001 — un fichero que no es DICOM no es un corte
             continue
+        if "Rows" in ds:  # un `DICOMDIR` es DICOM y no es un corte
+            cabeceras.append(ds)
     if not cabeceras:
         raise ValueError(f"{carpeta} no contiene ninguna cabecera DICOM legible.")
 
@@ -162,7 +174,7 @@ def describe_series(
     # D-1 · el identificador que DICOM ya define para este sistema de coordenadas. Se LEE,
     # nunca se inventa: es lo unico que permite a un lector que reciba la serie por otro
     # canal saber que es ESA serie, en vez de fiarse de que `frame.ct_001` signifique algo.
-    for_uid = getattr(primera, "FrameOfReferenceUID", None)
+    for_uid = next((u for ds in cabeceras if (u := getattr(ds, "FrameOfReferenceUID", None))), None)
     if for_uid is None:
         avisos.append(
             f"la serie de {frame} no trae `FrameOfReferenceUID` (0020,0052): el sidecar lo "
@@ -293,6 +305,35 @@ def identificables_en(carpeta: Path, *, muestra: int = 8) -> list[str]:
             continue
         poblados.update(tags_identificables_de(ds))
     return sorted(poblados)
+
+
+def marco_de_referencia(carpeta: Path) -> str | None:
+    """El `FrameOfReferenceUID` de la serie, que es como DICOM llama a su sistema de coordenadas."""
+    import pydicom
+
+    for f in sorted(p for p in carpeta.rglob("*") if p.is_file()):
+        try:
+            ds = pydicom.dcmread(str(f), stop_before_pixels=True)
+        except Exception:  # noqa: BLE001
+            continue
+        if uid := str(getattr(ds, "FrameOfReferenceUID", "") or "").strip():
+            return uid
+    return None
+
+
+def nombres_con_palabras(carpeta: Path) -> int:
+    """Cuantos ficheros de la serie se llaman con una palabra que puede ser de una persona.
+
+    Viajan todos los de la carpeta, no solo los cortes, y su nombre va en `parts[]`. No es una
+    etiqueta DICOM: borrar el nombre del paciente de las cabeceras no lo quita de ahi.
+    """
+    def raro(f: Path) -> bool:
+        nombre = re.sub(r"\.(?:dcm|dicom|ima)$", "", f.relative_to(carpeta).as_posix(),
+                        flags=re.IGNORECASE)
+        return bool(_DNI.search(nombre)) or any(
+            not _DE_LA_MAQUINA.fullmatch(p) for p in re.findall(r"[^\W\d_]{2,}", nombre))
+
+    return sum(raro(f) for f in carpeta.rglob("*") if f.is_file())
 
 
 def es_identificable(valor: object) -> bool:

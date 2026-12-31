@@ -81,7 +81,13 @@ from uos.manifiesto import (
 )
 from uos.procedencia import CHAIN, encadena, lee_version_previa
 from uos.vistas import VIEWS, View, build_views
-from uos.volumen import SIDECAR, describe_series, identificables_en
+from uos.volumen import (
+    SIDECAR,
+    describe_series,
+    identificables_en,
+    marco_de_referencia,
+    nombres_con_palabras,
+)
 
 # A que recurso FHIR R4 corresponde cada clase de asset (§9). El conector con el PMS
 # —Open Dental primero— necesita saber QUE crear, y eso se puede decir sin servidor.
@@ -385,7 +391,8 @@ class UOSExportAgent(BaseExportAgent):
         extras_escena: dict[str, bytes | str] = {}
         aviso_derivados: list[str] = []
         rutas = [*entradas, malla, cbct, destination, destination.with_suffix(".uos"), previo,
-                 escena_gs, *(imagenes or []), *(informes or [])]
+                 escena_gs, *(imagenes or []), *(informes or []),
+                 getattr(self.store, "root", None)]
         assets = []
 
         # ⚠️ El nombre del fichero NO viaja, tampoco el de la malla. Los de un proveedor
@@ -1109,6 +1116,16 @@ class UOSExportAgent(BaseExportAgent):
                 "Anonimizar la serie en origen lo desbloquea."
             )
             fuera.append("la serie DICOM (trae datos identificables)")
+        elif cbct is not None and cbct.is_dir() and marco_de_referencia(cbct) is None:
+            # Sin el identificador que DICOM da a su sistema de coordenadas el manifiesto no
+            # valida, y se perdia el caso entero por una etiqueta de la serie.
+            aviso_volumen.append(
+                "el CBCT NO viaja en el .uos: su serie DICOM no trae `FrameOfReferenceUID` "
+                "(0020,0052), y sin el nadie puede saber que otra copia de la serie esta en el "
+                "mismo sitio. El campo de densidad si viaja. Volver a exportarla desde el equipo "
+                "puede arreglarlo."
+            )
+            fuera.append("la serie DICOM (sin `FrameOfReferenceUID`)")
         elif cbct is not None and cbct.is_dir():
             # ⚠️ La serie DICOM entra ENTERA y sin tocar (§5.2). Es lo unico que hace
             # afirmable que el contenedor no degrada la fuente: si viajara recodificada,
@@ -1121,6 +1138,12 @@ class UOSExportAgent(BaseExportAgent):
             sidecar, aviso_volumen = describe_series(
                 cbct, frame=FRAME_CBCT, rango_pixeles=rango_cbct,
             )
+            if n := nombres_con_palabras(cbct):
+                aviso_volumen.append(
+                    f"{n} de los {len(partes_cbct)} ficheros de la carpeta del CBCT llevan "
+                    "palabras en el nombre, y esos nombres viajan en el manifiesto: comprobar que "
+                    "no sean los del paciente antes de compartir el caso"
+                )
             # D-1/D-2 · el frame del volumen se ancla al UID que DICOM ya define y declara
             # su convencion anatomica. Se LEE del sidecar, que a su vez lo leyo de la
             # serie: aqui no se inventa ninguno de los dos.
