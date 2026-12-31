@@ -211,7 +211,9 @@ registro es un error de diseño.
 La medida 1 sobre el caso B
 ([`consistencia-registro-caso-b.md`](../research/consistencia-registro-caso-b.md)) mostró
 dos fallos del camino de series densas:
-- la pose cambia 1–3 mm con la semilla de la submuestra y con el orden de los vértices;
+- la pose cambia 1–3 mm con la semilla de la submuestra y con el orden de los vértices. Se midió con
+  escaneos de antes de cambiar las coronas; con el que corresponde a ese CBCT, la semilla la mueve
+  0,3–2,1 mm;
 - en ~30 % de semillas da la vuelta, con el mismo rms que una pose buena.
 
 `fusion_agents.anatomico` (`registro="anatomico"`) es el método nuevo:

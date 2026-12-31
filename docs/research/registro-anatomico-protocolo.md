@@ -20,8 +20,8 @@
 ## 1 · La pregunta
 
 La medida 1 ([`consistencia-registro-caso-b.md`](consistencia-registro-caso-b.md) §5) dejó
-la precisión del registro antiguo del caso B en 1–3 mm. La pose variaba con la semilla y con
-el orden de los vértices, y daba la vuelta en ~30 % de las semillas.
+la precisión del registro antiguo del caso B en 1–3 mm, medidos con ese par. La pose variaba con
+la semilla y con el orden de los vértices, y daba la vuelta en ~30 % de las semillas.
 
 Sobre el registro nuevo se hacen tres preguntas:
 1. ¿Es invariante a lo que no son datos (semilla, orden, marco del fichero, teselado)?

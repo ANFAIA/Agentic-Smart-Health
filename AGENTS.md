@@ -716,8 +716,9 @@ FusionOutput
   the data. It adds about 16 s per dense case.
 - ⚠️ `geometric-fusion-agent` — **an optional anatomical registration with no randomness and
   no possible flip** (`fusion_agents.anatomico`, `--registro anatomico`). On case B the old
-  dense-series path moved the pose 1–3 mm with the subsample seed and the vertex order of the
-  file, and flipped in ~30 % of seeds with the same rms as a good pose. The new path takes a
+  dense-series path moved the pose with the subsample seed (0.3–2.1 mm with the scan that belongs
+  to that CBCT) and with the vertex order of the file, and flipped in about a third of the seeds
+  with the same rms as a good pose. The new path takes a
   per-tooth band of the scanner, fits CBCT tooth contours to it point-to-plane from 81 fixed
   starts per anchor, and picks the basin with a section distance that is not the fitted
   objective. Nine flip hypotheses are fitted only to measure how far they lose, and a basin
