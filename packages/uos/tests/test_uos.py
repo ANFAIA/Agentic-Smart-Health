@@ -690,6 +690,20 @@ def test_el_operator_acredita_a_QUIEN_registro(tmp_path, malla):
     assert "semantic" not in (reg["operator"] or "")
 
 
+def test_el_method_dice_COMO_se_registro(tmp_path, malla):
+    """Decia `icp_surface` siempre, tambien cuando no habia sido un ICP."""
+    import numpy as np
+    from uos.agente import UOSExportAgent
+
+    almacen = _Almacen(np.random.default_rng(0).normal(0, 5, (30, 3)))
+    for metodo in ("icp_surface", "crown_edge"):
+        salida = UOSExportAgent(almacen).export(
+            _con_registro(), tmp_path / metodo, malla=malla, pseudonimo="P-1",
+            metodo_registro=metodo,
+        )
+        assert _registro_de(salida.path)["method"] == metodo
+
+
 def test_sin_saber_quien_registro_se_deja_NULL_y_no_se_inventa(tmp_path, malla):
     """§6 admite no saber quien registro. No admite escribir a alguien que no fue."""
     import numpy as np

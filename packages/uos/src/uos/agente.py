@@ -359,6 +359,8 @@ class UOSExportAgent(BaseExportAgent):
         # Quien calculo la registracion, para el `operator` de §6. Lo sabe el orquestador
         # —tiene la salida de la fusion geometrica— y este agente no puede deducirlo.
         registrador: str | None = None,
+        # Y como la calculo, para el `method`.
+        metodo_registro: str = "icp_surface",
         # El campo ajustado (gaussian-engine) y su informe de ajuste. Va APARTE en el
         # `.uos` como `asset.field_fit`, sin sustituir la semilla del snapshot.
         # `campo_ajustado` es un ref (hash/URI del almacén); `ajuste` es un dataclass
@@ -435,7 +437,7 @@ class UOSExportAgent(BaseExportAgent):
         # orden: el §5.1 pide que la relacion GS→malla vaya codificada como `matrix` del
         # nodo de gaussianas colgado bajo el de la malla. Sin la transformada no se puede
         # construir la escena, solo un `.glb` con la malla suelta.
-        registros = self._registros(snapshot, registrador)
+        registros = self._registros(snapshot, registrador, metodo_registro)
         al_canonico = registros[0].transform_4x4_row_major if registros else None
         # ⚠️ **Sin registracion, del CBCT no entra NADA: ni la serie ni el campo.** Un asset
         # cuyo frame no conecta con el canonico invalida el manifiesto, y con razon: un visor
@@ -1110,7 +1112,7 @@ class UOSExportAgent(BaseExportAgent):
                 visit=visita.id, frame=FRAME_IOS, media_type="application/json",
                 regulatory=Regulatory(layer=3), sidecar_uri=meta_uri, derived_from=fuentes,
             ))
-        registros = self._registros(snapshot, registrador)
+        registros = self._registros(snapshot, registrador, metodo_registro)
         frame_cbct = Frame(id=FRAME_CBCT, description="Volumen CBCT, centrado")
         directorios: dict[str, Path] = {}
         extras: dict[str, str] = {}
@@ -1539,7 +1541,9 @@ class UOSExportAgent(BaseExportAgent):
             fh.write(filas.tobytes())
         return destino
 
-    def _registros(self, snapshot: TwinSnapshot, operador: str | None) -> list[Registration]:
+    def _registros(
+        self, snapshot: TwinSnapshot, operador: str | None, metodo: str,
+    ) -> list[Registration]:
         """La relacion CBCT ↔ escaner, INVERTIDA al canonico y declarada.
 
         La fusion geometrica registra el escaner SOBRE el CBCT, asi que su transformada va
@@ -1565,7 +1569,7 @@ class UOSExportAgent(BaseExportAgent):
             source_frame=FRAME_CBCT,
             target_frame=FRAME_IOS,
             transform_4x4_row_major=[float(x) for x in np.linalg.inv(m).ravel()],
-            method="icp_surface",
+            method=metodo,
             # ⚠️ El campo del contrato se llama `rms_mm`; aqui se leia `rms_error_mm` con
             # un `getattr(..., None)` que tapaba el fallo de nombre en silencio, asi que
             # TODOS los contenedores salian con `rms_error_mm: null` teniendo el numero
@@ -1601,7 +1605,7 @@ class UOSExportAgent(BaseExportAgent):
                     id="reg.ct_centered_to_ios", source_frame=f"{FRAME_CBCT}.centered",
                     target_frame=FRAME_IOS,
                     transform_4x4_row_major=(np.linalg.inv(m) @ shift).ravel().tolist(),
-                    method="recorded_origin_then_icp", computed=snapshot.timestamp,
+                    method=f"recorded_origin_then_{metodo}", computed=snapshot.timestamp,
                     rms_error_mm=t.rms_mm,
                     operator=f"auto:{self.name}@{self.version}",
                     regulatory=Regulatory(layer=2),

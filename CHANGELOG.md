@@ -122,6 +122,8 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **The container said `icp_surface` whatever had registered the scan.** `registrations[].method` now
+  says which registration it was: `icp_surface`, `icp_slices`, `icp_anatomical` or `crown_edge`.
 - **The default report reader took values out of context.** From "Diente 14 no tiene 2 raíces" it
   read two roots; from "paciente de 45 años, pH 6,8 en saliva", the pH of tooth 45; from "sin
   caries", caries; from "bracket ausente", a missing tooth. All with confidence 0.9. What it used to

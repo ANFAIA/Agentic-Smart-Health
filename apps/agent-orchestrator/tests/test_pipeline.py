@@ -12,6 +12,7 @@ from analysis_agents import DEFAULT_CODES
 from core_schemas import Modality, ModalityStatus, PatientDigitalTwin, TwinSnapshot
 from ingestion_agents import ArtifactStore, pseudonymize, synthetic
 from ingestion_agents.ontology import all_fdi_codes
+from uos import read_manifest
 
 # Fixtures de módulo que se calculan una vez y comparten varios tests: en el CI sus
 # consumidores van al mismo trozo para no recalcularlos en cada uno (`conftest.py` raíz).
@@ -999,6 +1000,7 @@ def test_el_orquestador_reenvia_TODO_lo_que_el_agente_de_UOS_acepta():
         "previo",        # por defecto es el propio destino
         "pseudonimo",    # sale del snapshot
         "registrador",   # lo sabe la fusión geométrica
+        "metodo_registro",  # idem: sale de su informe
         "sal_publica",   # lo dice el entorno, no quien exporta
         "entradas",      # las guarda la ingesta en el propio resultado
         # ⚠️ **Éste no es «lo calcula el orquestador»: es una decisión del FORMATO.**
@@ -1214,7 +1216,7 @@ def test_el_registro_anatomico_pasa_por_fusion_agents_anatomico(
 
 
 def test_el_registro_por_bordes_llega_al_gate_con_lo_que_declara(
-    pipeline: IngestionPipeline, case_dir: Path, monkeypatch: pytest.MonkeyPatch
+    pipeline: IngestionPipeline, case_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """El cableado. El método se prueba en `packages/fusion-agents/tests/test_bordes.py`."""
     import export_agents.anatomia as anatomia
@@ -1244,6 +1246,12 @@ def test_el_registro_por_bordes_llega_al_gate_con_lo_que_declara(
     assert fusionado.snapshot.provenance.confidence == pytest.approx(1 - 0.2 / 1.5)
     assert any("0.27 mm de su sitio" in m for m in fusionado.hitl_reasons)
     assert any("1.4 mm (13)" in m for m in fusionado.hitl_reasons)
+
+    uos = pipeline.exportar(
+        fusionado, tmp_path / "fuera", malla=case_dir / "scan_upper.obj", render=False,
+    ).export("uos-export-agent")
+    assert uos.ok, uos.detail
+    assert read_manifest(uos.path).registrations[0].method == "crown_edge"
 
 
 # --- la semilla del camino clásico (`fusion_agents.semilla`) ---------------- #

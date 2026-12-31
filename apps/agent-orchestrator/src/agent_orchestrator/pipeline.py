@@ -90,6 +90,13 @@ DEFAULT_HITL_THRESHOLD = 0.7
 # Presupuesto de latencia de ingesta acordado con el partner (brief, Semana 3-4).
 LATENCY_BUDGET_S = 60.0
 
+# Cómo se llama en el contenedor cada registro escáner↔CBCT. El de siempre es `icp_surface`.
+METODOS_DE_REGISTRO = {
+    "fusion_agents.bordes": "crown_edge",
+    "fusion_agents.por_cortes": "icp_slices",
+    "fusion_agents.anatomico": "icp_anatomical",
+}
+
 # El contrato de cada etapa: qué necesita encontrar y qué no puede perder.
 #
 # Se declara aquí, junto a las llamadas que gobierna, y no dentro de cada agente: un
@@ -1030,6 +1037,8 @@ class IngestionPipeline:
                     ),
                     None,
                 ),
+                metodo_registro=METODOS_DE_REGISTRO.get(
+                    (result.registration_report or {}).get("method", ""), "icp_surface"),
                 malla=malla,
                 escena_gs=escena_gs,
                 imagenes=list(imagenes or []),
