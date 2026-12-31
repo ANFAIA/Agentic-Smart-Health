@@ -108,8 +108,8 @@ Con eso debería contestar: «El informe da un pH de 5,2 (transcrito, capa 1;
 - No puede impedir que el asistente redacte mal. Por eso cada valor lleva un `id` con el que
   comprobarlo.
 - El resumen no lo cuenta todo, para que quepa en un modelo pequeño. Trae los hallazgos, las piezas
-  que faltan y las medidas generales, y dice dónde hay más cifras. Con 31 piezas ocupa unos 20.000
-  caracteres, y una pieza entera, hasta unos 6.000.
+  que faltan y las medidas generales, y dice dónde hay más cifras. Con 31 piezas ocupa unos 21.000
+  caracteres, y una pieza entera, hasta unos 6.500.
 
 El porqué de cada decisión, y qué le falta al formato, está en
 [`docs/architecture/006-preguntar-al-caso.md`](../../docs/architecture/006-preguntar-al-caso.md).

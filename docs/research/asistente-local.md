@@ -125,14 +125,16 @@ Lo que se vio al leer las respuestas de varios modelos, y qué se cambió en el 
 | Fallo | Cambio |
 |---|---|
 | **Contestaba sobre otra pieza.** Para «el segundo molar superior derecho», que es la 17, `qwen3.5` consultaba la 16. Con la explicación de los códigos delante falló en 8 de 32 | La pieza se copia de una lista que lleva el código y el nombre. Si no son de la misma, la herramienta lo rechaza. Ya no traduce el modelo |
-| **El resumen no nombraba los hallazgos**, solo daba identificadores, y nadie contó la caries | Dice cada hallazgo, en qué piezas está y qué piezas faltan. Baja de 30.500 a 19.900 caracteres en el caso `completo` |
+| **El resumen no nombraba los hallazgos**, solo daba identificadores, y nadie contó la caries | Dice cada hallazgo, en qué piezas está y qué piezas faltan. Baja de 30.500 a 21.000 caracteres en el caso `completo` |
 | **Decidía un tratamiento:** «no se puede poner un implante en la 24 porque esa pieza falta» | Las instrucciones piden dar lo que consta y dejar la decisión al dentista, y cada respuesta de las herramientas acaba recordándolo |
 | **No citaba** hallazgos ni estados, solo cifras | Las instrucciones y el recordatorio lo piden también para ellos |
 | **Decía «no consta» sin haber consultado** nada | Las instrucciones piden consultar siempre antes |
 | **Se inventó un identificador** siguiendo la serie del resumen | El resumen dice en qué piezas hay cifras, sin identificador. El valor se lee con `leer_pieza` |
 | **«¿Falta la 28?» «No, no falta»**, cuando esa zona no se examinó | El motivo dice que no se sabe si está ni cómo está |
 | **Contaba solo parte de las piezas que faltan**, porque cada fuente lo decía con otra palabra | «Ausente» se escribe igual en el resumen de las dos |
-| **Daba medidas fuera de rango sin decir cuáles eran** | El resumen avisa de dónde está el nombre de cada una |
+| **Daba medidas fuera de rango sin decir cuáles eran** | El resumen acaba diciendo dónde está el nombre de cada una |
+| **Al resumir, ponía mal el nombre de las piezas** («46, segundo molar») | El resumen trae el nombre junto al código |
+| **Contaba como del informe lo que propuso un modelo** | En el resumen, cada hallazgo de un modelo lleva escrito que lo propone un modelo |
 
 Lo primero que se probó para la pieza fue explicar los códigos en la herramienta, y no bastó. Lo
 segundo, admitir también las palabras: ninguno las usó, los dos siguieron traduciendo, y sin la

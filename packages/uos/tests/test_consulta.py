@@ -129,7 +129,7 @@ def test_un_hallazgo_escrito_con_otras_palabras_no_se_calla(tmp_path: Path) -> N
     assert respuesta.texto_de_terceros.textos[dato.textos["valor"]] == "lesión cariosa"
 
     resumen = caso.resumen()
-    [id_] = resumen.bloques["informe"].piezas["hallazgo"]["16"]
+    [id_] = resumen.bloques["informe"].piezas["hallazgo"]["16 primer molar superior derecho"]
     assert resumen.texto_de_terceros.textos[id_] == "lesión cariosa"
 
 
