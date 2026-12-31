@@ -535,6 +535,17 @@ def test_reexportar_encima_produce_la_version_2_y_no_un_borrado(tmp_path, malla)
     assert validate(segunda.path).version == 2
 
 
+def test_dos_casos_que_solo_difieren_tras_un_punto_no_comparten_fichero(tmp_path, malla):
+    """«Caso.1» y «Caso.2» escribían el mismo `.uos`, y el segundo seguía la cadena del primero."""
+    from uos import UOSExportAgent
+
+    rutas = [UOSExportAgent(None).export(_snapshot(), tmp_path / nombre, pseudonimo=quien,
+                                         malla=malla).path
+             for nombre, quien in (("Caso.1", "P-1"), ("Caso.2", "P-2"), ("Caso.2.uos", "P-2"))]
+    assert [r.name for r in rutas] == ["Caso.1.uos", "Caso.2.uos", "Caso.2.uos"]
+    assert [validate(r).version for r in rutas] == [1, 2, 2]
+
+
 def test_una_exportacion_que_no_valida_no_PISA_la_buena(tmp_path, malla, monkeypatch):
     """Se escribía encima y se validaba después: una exportación fallida dejaba el contenedor
     malo donde estaba el bueno, y la siguiente se encadenaba a él."""

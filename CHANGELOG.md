@@ -90,6 +90,9 @@ human-readable and linked to the relevant pull request or issue where applicable
 - **The manifest called every picture an intraoral photograph**, also when the dental record says it
   is a periapical. What the record says of an image, and the teeth it shows, is now what the
   manifest says. The review gate also says when the record describes images that are not in the case.
+- **Two cases could write the same container.** What follows a dot in the case folder's name was taken
+  for an extension, so `Case.1` and `Case.2` both wrote `Case.uos`, and the second continued the
+  version chain of the first, which is another patient. The viewer's JSON did the same.
 - **A scan without `FrameOfReferenceUID` no longer costs the whole case.** The manifest did not
   validate without it, so the mesh, the photographs, the report and the density field were lost with
   the series. Now only the series stays out, and the gate and the container say why. A `DICOMDIR`

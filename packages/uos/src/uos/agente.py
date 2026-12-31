@@ -266,6 +266,15 @@ def _columna(c: ColumnaCampo) -> dict[str, Any]:
             "meaning": c.significado, "vocabulary": c.vocabulario}
 
 
+def _salida(destination: Path) -> Path:
+    """El `.uos` del caso.
+
+    ⚠️ `with_suffix` quitaría lo que va detrás de un punto: «Caso.1» y «Caso.2» escribirían el mismo
+    fichero, y el segundo seguiría la cadena de versiones del primero, que es otro paciente.
+    """
+    return destination.with_name(destination.name.removesuffix(".uos") + ".uos")
+
+
 class UOSExportAgent(BaseExportAgent):
     """Empaqueta el twin como Unified Oral Scene.
 
@@ -406,7 +415,7 @@ class UOSExportAgent(BaseExportAgent):
         ficheros: dict[str, Path] = {}
         extras_escena: dict[str, bytes | str] = {}
         aviso_derivados: list[str] = []
-        rutas = [*entradas, malla, cbct, destination, destination.with_suffix(".uos"), previo,
+        rutas = [*entradas, malla, cbct, destination, _salida(destination), previo,
                  escena_gs, *(imagenes or []), *(informes or []),
                  getattr(self.store, "root", None)]
         assets = []
@@ -1041,7 +1050,7 @@ class UOSExportAgent(BaseExportAgent):
         # congele. Un aviso de procedencia que no llega al gate de revision es un aviso que
         # nadie lee.
         _prev_sha, _prev_cadena, _aviso_cadena = lee_version_previa(
-            previo or destination.with_suffix(".uos")
+            previo or _salida(destination)
         )
         if _aviso_cadena:
             motivos = [*(motivos or []), _aviso_cadena]
@@ -1260,7 +1269,7 @@ class UOSExportAgent(BaseExportAgent):
             # entender que hay un plano que cortar.
             con_volumen=any(a.kind is AssetKind.VOLUME for a in assets),
         )
-        salida = destination.with_suffix(".uos")
+        salida = _salida(destination)
         # La version anterior del caso, si la hay: de ella salen `prev_manifest_sha256` y
         # la cadena que este contenedor continua. Por defecto es el propio destino, que
         # es lo que hace que reexportar encima produzca una version N+1 y no un borrado.
