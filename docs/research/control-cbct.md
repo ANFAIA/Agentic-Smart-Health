@@ -1,17 +1,21 @@
 # Revisar un CBCT antes de trabajar con él
 
-> **Estado (2026-12-31): medido, cumple cuatro de cinco criterios.** `scripts/control_cbct.py` dice
-> si la serie sirve, qué cubre y qué regiones hay que mirar. Encuentra los 735 fallos sembrados y no
-> anuncia ninguna consecuencia falsa. **No cumple C2:** en 2 de las 10 series públicas buenas da un
-> aviso. Es cierto y no cambia el veredicto, pero la regla fijada antes lo cuenta como de más (§7).
+> **Estado (2026-12-31): medido, cumple cuatro de cinco criterios, y cambiado después.**
+> `scripts/control_cbct.py` dice si la serie sirve, qué cubre y qué regiones hay que mirar. En la
+> primera medida encontró los 735 fallos sembrados y no anunció ninguna consecuencia falsa. **No
+> cumple C2:** en 2 de las 10 series públicas buenas da un aviso. Es cierto y no cambia el
+> veredicto, pero la regla fijada antes lo cuenta como de más (§7). Después, una revisión
+> independiente encontró fallos que esa prueba no podía ver. Están arreglados, y lo sintético se
+> vuelve a medir (§8, todavía sin resultado).
 
 ## 1. El problema
 
-Quien hace un CBCT responde del informe del volumen entero, no solo de la pieza por la que lo
-pidió. En España lo dice el
-[Real Decreto 601/2019](https://www.boe.es/buscar/act.php?id=BOE-A-2019-15604), art. 11.2: el
-odontólogo, en el ámbito de sus competencias, emite «el informe radiológico final, en el que se
-indiquen los hallazgos patológicos y los posibles diagnósticos».
+Quien hace un CBCT responde del volumen entero, no solo de la pieza por la que lo pidió. Lo piden las
+guías de la §3: la europea, un informe «of the entire image dataset» (principio 7). En España, el
+[Real Decreto 601/2019](https://www.boe.es/buscar/act.php?id=BOE-A-2019-15604), art. 11.2, obliga al
+odontólogo, en el ámbito de sus competencias, a emitir «el informe radiológico final, en el que se
+indiquen los hallazgos patológicos y los posibles diagnósticos». No dice qué parte del volumen tiene
+que cubrir.
 
 Y el proyecto se enteraba tarde de lo que le pasaba a la serie. En un caso real faltaban cortes y no
 se supo hasta que falló la segmentación. Casi todo el cálculo existía, repartido entre el
@@ -23,7 +27,8 @@ se supo hasta que falló la segmentación. Casi todo el cálculo existía, repar
 uv run python scripts/control_cbct.py CARPETA --caso caso.uos
 ```
 
-Sobre una serie sintética a la que se le han quitado tres cortes, con su escaneo encajado:
+Sobre una serie sintética a la que se le han quitado tres cortes, con su escaneo encajado y después
+de que una persona compruebe que encaja:
 
 ```
 1. ¿SIRVE LA SERIE?  Solo en parte
@@ -36,7 +41,7 @@ Sobre una serie sintética a la que se le han quitado tres cortes, con su escane
 2. ¿QUÉ CUBRE?
 
    Un cilindro de 7,2 cm de ancho y 6,0 cm de alto. Si el que pediste era más alto, puede que
-   falten cortes arriba o abajo: eso, desde aquí, no se ve.
+   falten cortes arriba o abajo: eso, desde aquí, no siempre se ve.
    De los 16 dientes del escaneo, no tienen la corona entera dentro: 18, 28.
    Faltan cortes a la altura de estas coronas: 11, 12, 13, 21, 22, 23. Ahí el volumen no se ve.
 
@@ -48,9 +53,15 @@ Sobre una serie sintética a la que se le han quitado tres cortes, con su escane
 
 3. ¿QUÉ HAY QUE MIRAR?  Hechas 1 de 11
 
-   [x] Dientes: mirada (dentista, 30/12/2026)
+   [x] Dientes: mirada (dentista, 31/12/2026)
    [ ] Mandíbula: sin mirar
    …
+   [ ] Vía aérea *: sin mirar
+   …
+
+   * La norma pide formación de especialista para informar de estas regiones. Si no la tienes,
+   que las informe un radiólogo. El programa deja que las marques, pero no comprueba tu
+   formación.
 ```
 
 1. **¿Sirve la serie?** (`uos.serie`). Lee los cortes de uno en uno y no escribe en la carpeta. Cada
@@ -59,20 +70,33 @@ Sobre una serie sintética a la que se le han quitado tres cortes, con su escane
 2. **¿Qué cubre?** (`uos.cobertura`). El tamaño del campo, medido en la imagen. Con el caso ya
    registrado (`--caso`), además, por cada diente: si la corona cabe, a cuánto queda del borde y si
    el ápice puede caber. El ápice **no se ha medido**: se prueban las posiciones posibles de un
-   diente de ese tipo y, si unas caben y otras no, dice «no se sabe». Los largos son los extremos de
-   las tablas de G. V. Black (*Descriptive Anatomy of the Human Teeth*, 2.ª ed., pp. 10-11, dominio
-   público) y la inclinación, hasta 30°, es una holgura nuestra. Si el escaneo está encajado con más
-   error del que el proyecto da por útil (1,5 mm <!--const:EPSILON_IOS_CBCT_MM-->), de los dientes no
-   dice nada.
+   diente de ese tipo. Si unas caben y otras no, o si a esas alturas faltan cortes, dice «no se
+   sabe». Los largos son los extremos de las tablas de G. V. Black (*Descriptive Anatomy of the Human
+   Teeth*, 2.ª ed., pp. 10-11, dominio público) y la inclinación, hasta 30°, es una holgura nuestra.
 3. **¿Qué hay que mirar?** (`uos.lectura`). La lista de la §3. Cada región empieza «sin mirar» y
-   solo una persona la marca (`--marcar --soy dentista`). Queda su función y la fecha, no su nombre.
+   solo una persona la marca (`--marcar --soy dentista`). Queda su función y cuándo, no su nombre.
+
+**De los dientes solo habla si alguien ha comprobado que el escaneo encaja en el CBCT**, o si el caso
+trae un error medido con puntos, de 1,5 mm <!--const:EPSILON_IOS_CBCT_MM--> como mucho. Si no, dice
+que no se sabe, y por qué. Se comprueba en un visor y se apunta una vez, con `--encaja si --soy
+dentista`: queda en el campo `verified_by` del caso, que ya existía para eso. El error que guarda el
+propio registro no sirve de aviso. Solo cuenta los puntos que casan a menos de 1 mm, así que sale
+pequeño aunque el escaneo haya acabado a 33 mm de su sitio, como pasó en la revisión (§8).
+
+**Una marca vale para las imágenes que se miraron.** Se guarda con su huella. Si llega la exportación
+completa de una serie recortada, o si la serie no trae identificador, se empieza de cero y se dice
+por qué. Entre dos marcas manda la más reciente, y desmarcar también cuenta.
 
 Con `--json FICHERO` guarda lo mismo para los demás programas, y retoma las marcas del día anterior.
-`scripts/caso_completo.py` pasa el control antes de empezar y se para si la serie no sirve. En el
-caso (`.uos`, con `--escribe-caso`) quedan dos ficheros que ningún lector está obligado a entender:
-`volume/<id>.check.json`, calculado del DICOM sin ningún modelo (capa 2), y
+En el caso (`.uos`, con `--escribe-caso`) quedan dos ficheros que ningún lector está obligado a
+entender: `volume/<id>.check.json`, calculado del DICOM sin ningún modelo (capa 2), y
 `clinical/volume_reading.json`, lo que marcó una persona (capa 1). Qué dientes caben **no** entra:
 sale de los números que puso un modelo.
+
+`scripts/caso_completo.py` pasa el control antes de empezar. Si la serie no se puede cargar, o daría
+medidas falsas, se para; con `--seguir-igual` sigue, y queda escrito en la revisión humana. Al acabar
+mete el control en el `.uos` de ese caso y conserva lo que alguien hubiera marcado en el anterior. Si
+esta vez el CBCT no entra en el caso, lo marcado queda al lado, en un JSON.
 
 **Dónde para.** Describe el fichero y lleva la cuenta de lo que alguien ha mirado. No dice si hay o
 no un hallazgo, ni si la imagen basta para diagnosticar, y no hay dónde escribirlo. Señalar un
@@ -82,7 +106,8 @@ hallazgo ya sería producto sanitario.
 
 De una norma publicada y comprobada en la fuente: **Royal College of Dental Surgeons of Ontario,
 [*Standard of Practice: Dental CT Scanners*](https://cdn.agilitycms.com/rcdso/pdf/standards-of-practice/RCDSO_Standard_of_Practice__Dental_CT_Scanners.pdf)**,
-aprobada el 18 de abril de 2011, pp. 2 y 3. Reparte las regiones por el tamaño del campo:
+aprobada el 18 de abril de 2011, pp. 2 y 3. Reparte las regiones por el tamaño del campo, que mide por
+su diámetro si es una esfera y por su altura si es un cilindro. Aquí se usa la altura:
 
 - *«Small field of view – 8 centimetres or less»*: *«the teeth, their supporting structures, the
   mandible and the maxilla up to the floor of the nose»*.
@@ -93,10 +118,17 @@ aprobada el 18 de abril de 2011, pp. 2 y 3. Reparte las regiones por el tamaño 
   systematically reviewed»*.
 
 Se eligió porque es de un regulador y porque da una lista cerrada con una regla para usarla. Otras
-dos fuentes piden lo mismo: la Comisión Europea
+dos fuentes piden también mirarlo todo: la Comisión Europea
 ([*Radiation Protection* 172, SEDENTEXCT](https://web.archive.org/web/2016/https://ec.europa.eu/energy/sites/ener/files/documents/172.pdf),
-principios 7, 19 y 20, con el mismo corte de 8 cm) y la academia americana de radiología oral
-([AAOMR, 2008](https://doi.org/10.1016/j.tripleo.2008.07.007)).
+principio 7) y la academia americana de radiología oral
+([AAOMR, 2008](https://doi.org/10.1016/j.tripleo.2008.07.007)). La europea corta también en 8 cm, pero
+su reparto no es idéntico: pone la articulación temporomandibular con la mandíbula.
+
+**Las siete regiones de campo grande piden un especialista.** La norma de Ontario exige para ellas
+(p. 4) un posgrado en radiología oral y maxilofacial, o uno en cirugía más un programa tutelado de al
+menos 50 estudios. La europea las deja (principio 20) a *«a specially trained DMF Radiologist or
+[…] a Clinical Radiologist»*. El programa permite que las marque un dentista, porque no puede
+comprobar su formación, pero las señala con un asterisco y lo dice en la pantalla y en los ficheros.
 
 En un campo de 8 cm o menos, las siete regiones de campo grande siguen en la lista, al final: si un
 seno asoma, hay que mirarlo. **El programa nunca da una región por fuera del campo**; eso lo dice
@@ -200,37 +232,103 @@ valor en toda la imagen. Los dos son del mismo grupo (Kavo, 448 cortes, 160 mm d
 tenía ninguna serie en el diseño.
 
 El aviso es cierto y la serie sigue saliendo como «Sí, sirve». Pero la regla de la §5 lo cuenta como
-falso, y así queda. **Lo que se midió (`uos.serie` y `uos.cobertura`) no se ha tocado después.**
-Callar el aviso sería ajustarlo con los datos de la medida. Si se decide hacerlo, quedan 51 series
-de esas dos marcas sin bajar para comprobarlo.
+falso, y así queda. Callarlo sería ajustarlo con los datos de la medida. Si se decide hacerlo, quedan
+51 series de esas dos marcas sin bajar para comprobarlo.
+
+**Estos números son del código de `65924cc`, no del de ahora.** `uos.serie` y `uos.cobertura`
+cambiaron después de la revisión (§8).
 
 **Lo que se calla.** De 4.800 dientes, en 1.721 (36 %) no dice si el ápice cabe: hay posiciones
 posibles dentro y fuera del campo. Es el precio de no afirmar nada falso.
 
 **Fuera de la prueba**, en las series reales locales, encuentra lo que antes no se vio a tiempo: en
 una faltan 89 cortes en 2 sitios; en otra, 347 en 128 sitios; y una carpeta tiene dos series
-mezcladas. En las dos primeras tarda 5 y 13 segundos. Probarlo con sus casos destapó un fallo: en uno
-el escaneo estaba encajado a 16,8 mm y la tabla de dientes salía igual. Ahora no sale (§2).
+mezcladas. En la primera, el código de ahora avisa además de que puede que falten otros 462 por un
+extremo: la propia serie dice cuántas imágenes tenía.
 
-## 8. Lo que no puede ver
+## 8. Segunda medida, después de la revisión
 
-- **Cortes recortados en un extremo** si el programa que exporta los vuelve a numerar. Nada en los
-  ficheros lo delata. Por eso dice el tamaño del campo y pide compararlo con el que se pidió.
+Una revisión independiente de `5944898` encontró dos fallos en lo que mide la §7, y esa prueba no
+los podía ver:
+
+- **Todos los cortes a la misma altura.** Decía «Sí, sirve». Ahora dice «No».
+- **Ápices donde faltan cortes.** Decía que estaban dentro. Los campos de la §4 nunca tenían huecos.
+  Ahora dice «no se sabe».
+
+Al arreglarlos cambió también lo que dice de otras series:
+
+- Si los números de las imágenes delatan que falta el principio o el final, sirve «solo en parte».
+  Antes era una nota que no llegaba a la revisión humana.
+- Un corte suelto que no dice cuánto mide un píxel, o que dice no ser de un CBCT, ya no es un «No»:
+  el `cbct-agent` carga esa serie, y bien.
+- La altura, la orientación o la escala de grises en blanco son un «No»: con ellas no carga.
+- Con más de uno de cada veinte cortes en blanco en los extremos sirve «solo en parte». Unos pocos
+  siguen siendo una nota, como en las dos series de la §7.
+
+Por eso se repite la parte sintética. La pública no: esas diez series ya se abrieron.
+
+**Qué cambia en la prueba.** Siete fallos más, hasta 42: todos los cortes a la misma altura, faltan los
+doce últimos, un extremo del volumen en blanco, un corte sin el tamaño del píxel, un corte de otra
+modalidad, la orientación en blanco y la escala de grises en blanco. Dos de los once equipos escriben
+cuántas imágenes tenía la serie. Y en las arcadas, cada campo lleva de cero a tres zonas sin cortes,
+de 0,1 a 20 mm.
+
+**Criterios.** Los de la §5, con tres añadidos:
+
+- C2: al exportar uno de cada dos cortes puede faltar también el del final. Ese aviso es verdad.
+- C4: el error de cuánta corona se queda sin cortes, también de 0,5 mm como mucho. Y un ápice solo
+  está «dentro» si está en el campo y a una altura con cortes.
+- C6, nuevo: veredictos falsos, `MAXIMO_VEREDICTOS_FALSOS` = 0. Es falso decir «Sí, sirve» con
+  cualquiera de los 42 fallos menos dos, que no estropean la imagen ni las medidas: no consta el
+  sistema de coordenadas, y lleva el nombre del paciente. Y es falso no decirlo con esos dos o sin
+  ningún fallo.
+
+Una sola vez, con el árbol limpio, desde el commit que fija esto y con una semilla sin usar:
+
+```
+uv run python -I scripts/benchmark_control_cbct.py sinteticas --semilla 20270101
+uv run python -I scripts/benchmark_control_cbct.py dientes --casos 300 --semilla 20270101
+```
+
+Antes se probó con las semillas 101, 102 y 103. Así se vio que, si faltaban cortes en medio y alguien
+los había vuelto a numerar, el control culpaba también al final; se corrigió antes de fijar esto. Con
+la semilla 101, el código de la primera medida deja 44 fallos sin encontrar y da 66 veredictos falsos,
+55 consecuencias falsas y, en 60 arcadas, 32 ápices falsos. Esta prueba sí los ve.
+
+**Resultado:** pendiente.
+
+## 9. Lo que no puede ver
+
+- **Cortes recortados en un extremo** si el programa que exporta los vuelve a numerar, o si faltan los
+  últimos y la serie no dice cuántas imágenes tenía. Ninguna de las trece públicas lo dice. Por eso
+  da el tamaño del campo y pide compararlo con el que se pidió.
+- **Uno de cada dos cortes**, si no consta el grosor o el programa que exporta lo cambió.
+- **Alturas que no siguen la numeración de las imágenes**: no lo comprueba.
+- **Cortes del medio con solo ruido.** Solo encuentra los que tienen un único tono.
+- **Grises recortados por abajo** si alrededor hay un relleno todavía más oscuro.
+- **Un ápice a la altura de un corte con la imagen de otro.** Avisa de ese corte, pero no lo cuenta
+  como un hueco, y el ápice puede salir «dentro».
+- **Un campo que no sea un cilindro ni una caja.** En uno de extremos redondeados dio por dentro dos
+  coronas con imagen en una cuarta parte.
 - **Poco metal quemado.** Por debajo de 2 cm³ <!--const:QUEMADO_CM3--> en el blanco máximo no avisa:
   eso ya lo hace el metal en series buenas.
+- **Una compresión que no sabe leer.** Dice «No», y es verdad, pero aconseja copiar otra vez la
+  carpeta, y eso no lo arregla.
 - **Una serie mal medida entera.** Si todos los cortes declaran una separación falsa, o la imagen
   está en el espejo con cabeceras coherentes, no hay nada con qué compararlo.
 - **Grises que no empiezan en el aire.** Espera el aire cerca de −1000. Con una serie que empiece en 0
   y no lo diga, avisa, pero se equivoca de motivo: dice que los tejidos blandos están recortados.
-- **Fallos que no están en la lista de la §4.** Se probaron a mano doce casos raros más, el anterior
-  entre ellos. En otro, con el campo de la escala de grises vacío en la cabecera, dice que la serie
-  sirve y el proyecto no puede cargarla.
+- **Otros fallos que no están en las listas de la §4 y la §8.**
 - **La calidad de la imagen**: movimiento, artefactos de metal o ruido.
 - **Si los dientes están bien puestos.** Lo que dice de ellos es tan bueno como sus números, que
-  pone un modelo, y como el encaje, cuyo error en un caso real no está medido. Ese error no se
-  descuenta: un diente a uno o dos milímetros del borde puede estar al otro lado.
+  pone un modelo, y como el encaje, que una persona da por bueno a ojo. Su error en un caso real no
+  está medido y no se descuenta: un diente a uno o dos milímetros del borde puede estar al otro lado.
 
-Lo que esta prueba no dice: las series son sintéticas o de dos fabricantes, y diez son pocas para
+Y dos cosas que conviene saber antes de enseñar lo que escribe. La pantalla nombra los ficheros
+sueltos y pone la ruta entera de lo que guarda, que puede llevar el nombre del paciente; en el JSON y
+en el caso no entran. Y cada marca lleva el día y la hora.
+
+Lo que estas pruebas no dicen: las series son sintéticas o de dos fabricantes, y diez son pocas para
 saber cada cuánto dará un aviso de más. Con 2 de 10, la proporción real puede estar entre el 3 y el
 56 % (IC 95 %). Ningún dentista ni radiólogo ha revisado los textos ni la lista. No es una validación
 clínica.

@@ -1,9 +1,10 @@
 """Qué dientes caben en el campo de un CBCT, cuando el escaneo ya está encajado en él.
 
 La corona se sabe: la midió el escáner. El ápice **no**: nadie lo ha medido, así que se mira
-dónde puede estar con lo que se conoce del diente. Si todas las posiciones posibles caen dentro
-del campo, está dentro; si todas caen fuera, está fuera; y si no, no se sabe. Es a propósito más
-prudente que útil: decir «dentro» de un ápice cortado es el error caro.
+dónde puede estar con lo que se conoce del diente. Si todas las posiciones posibles tienen imagen,
+está dentro; si todas caen fuera del campo, está fuera; y si no, o si a esas alturas faltan cortes,
+no se sabe. Es a propósito más prudente que útil: decir «dentro» de un ápice que no sale en ninguna
+imagen es el error caro.
 
 ⚠️ Los números de los dientes los puso un modelo y el encaje lo calculó un programa, así que lo que
 sale de aquí es tan bueno como ellos. Por eso no va en la capa medida de un caso.
@@ -16,7 +17,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from export_agents.anatomia import Base, anatomical_frame
-from ingestion_agents.ontology import Dentition, ToothType, describe
+from ingestion_agents.ontology import Dentition, ToothType, describe, is_valid_fdi
 
 from uos.serie import Campo
 
@@ -50,6 +51,8 @@ class Pieza:
 
 def _apices(corona: np.ndarray, base: Base, fdi: int) -> np.ndarray | None:
     """Las posiciones posibles del ápice, o `None` si no hay tabla para ese diente."""
+    if not is_valid_fdi(str(fdi)):   # el escaneo trae el número que alguien le puso
+        return None
     diente = describe(str(fdi))
     if diente.dentition is not Dentition.PERMANENT:
         return None
@@ -61,6 +64,16 @@ def _apices(corona: np.ndarray, base: Base, fdi: int) -> np.ndarray | None:
            + np.outer(np.sin(aparta) * np.cos(giro), base.derecha)
            + np.outer(np.sin(aparta) * np.sin(giro), base.anterior))
     return np.vstack([punta + largo * haz for largo in LARGO_MM[diente.tooth_type]])
+
+
+def _apice(campo: Campo, huecos: Sequence[tuple[float, float]], donde: np.ndarray) -> str:
+    """Si el ápice sale en la imagen, cuando todas las posiciones posibles dicen lo mismo."""
+    dentro = campo.borde_mm(donde) > 0
+    if not dentro.any():
+        return "outside"
+    z0, z1 = donde[:, 2].min(), donde[:, 2].max()
+    sin_imagen = any(a < z1 and b > z0 for a, b in huecos)
+    return "inside" if dentro.all() and not sin_imagen else "unknown"
 
 
 def cobertura(
@@ -79,12 +92,9 @@ def cobertura(
         corona = v[etq == fdi]
         borde = campo.borde_mm(corona)
         apices = None if base is None else _apices(corona, base, fdi)
-        dentro = None if apices is None else campo.borde_mm(apices) > 0
         z0, z1 = float(corona[:, 2].min()), float(corona[:, 2].max())
         piezas.append(Pieza(
             fdi, "inside" if (borde > 0).all() else "partly" if (borde > 0).any() else "outside",
-            float(borde.min()),
-            "unknown" if dentro is None or dentro.any() != dentro.all()
-            else "inside" if dentro.all() else "outside",
+            float(borde.min()), "unknown" if apices is None else _apice(campo, huecos, apices),
             sum(max(0.0, min(z1, b) - max(z0, a)) for a, b in huecos)))
     return piezas

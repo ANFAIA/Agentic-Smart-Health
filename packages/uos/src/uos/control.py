@@ -5,17 +5,18 @@
 - `adjunta`, dentro del caso: una versión nueva del `.uos`, encadenada a la anterior.
 
 **Qué entra en el caso y en qué capa.** El estado de la serie lo calcula un programa a partir del
-DICOM, sin ningún modelo: capa 2. Quién ha mirado cada región lo dice una persona: capa 1. Qué
-dientes entran en el campo se queda fuera: sale de los números que puso un modelo, y se vuelve a
-calcular en un segundo a partir de lo que el caso ya trae. Las dos piezas son extensiones que nadie
-está obligado a leer.
+DICOM, sin ningún modelo: capa 2. Quién ha mirado cada región lo dice una persona: capa 1. Las dos
+piezas son extensiones que nadie está obligado a leer. Que alguien haya comprobado el encaje del
+escaneo va en el campo que el formato ya tiene para eso, `verified_by`. Qué dientes entran en el
+campo se queda fuera: sale de los números que puso un modelo, y se vuelve a calcular en un segundo
+a partir de lo que el caso ya trae.
 """
 
 from __future__ import annotations
 
 import json
 import textwrap
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Literal
 
@@ -48,9 +49,10 @@ from uos.lectura import (
     campo_pequeno,
     de_documento,
     documento,
+    hechas,
 )
-from uos.manifiesto import Asset, AssetKind, Extension, Manifest, Regulatory
-from uos.serie import PARTES, Revision, coma
+from uos.manifiesto import Asset, AssetKind, Extension, Manifest, Registration, Regulatory
+from uos.serie import PARTES, Revision, coma, huella
 
 AGENTE = "uos.control@1.0"
 ESQUEMA_INFORME = "ash-cbct-control/1.0"
@@ -61,15 +63,60 @@ SIRVE = {"yes": "Sí", "with_limits": "Solo en parte", "no": "No"}
 _DONDE = {"inside": "dentro", "partly": "a medias", "outside": "fuera", "unknown": "no se sabe"}
 _CAJA = {SIN_MIRAR: "[ ]", "reviewed": "[x]", "not_in_field": "[–]", "not_assessable": "[!]"}
 
+Encajes = Mapping[tuple[float, ...], str | None]
+"""Quién ha comprobado cada encaje, por su matriz. Si el encaje cambia, hay que volver a mirarlo."""
 
-def encaje_sirve(pose: dict[str, Any]) -> bool:
-    """Si el escaneo está lo bastante bien puesto en el CBCT como para hablar de sus dientes.
 
-    En un caso real estaba a 16,8 mm: la tabla salía igual, y no quería decir nada. El límite es el
-    del registro, el error a partir del cual el proyecto da el encaje por inservible.
+# ── El encaje del escaneo ─────────────────────────────────────────────────────────────────
+
+def es_persona(quien: str | None) -> bool:
+    """Una firma `auto:` es la de un programa, y si no hay firma no lo ha comprobado nadie."""
+    firma = (quien or "").strip().lower()
+    return bool(firma) and not firma.startswith(Registration.AUTO)
+
+
+def pose_de(manifiesto: Manifest, marco: str) -> dict[str, Any] | None:
+    """Lo que consta del encaje del escaneo en el CBCT, que está en `marco`."""
+    entre = {marco, manifiesto.canonical_frame.id}
+    encaje = min((g for g in manifiesto.registrations if {g.source_frame, g.target_frame} == entre),
+                 key=lambda g: g.id, default=None)
+    return None if encaje is None else {
+        "rms_error_mm": encaje.rms_error_mm,
+        "target_registration_error_mm": encaje.target_registration_error_mm,
+        "reviewed": es_persona(encaje.verified_by),
+    }
+
+
+def por_que_no(piezas: Sequence[Pieza] | None, pose: dict[str, Any] | None) -> str | None:
+    """Por qué no se puede decir qué dientes entran en el campo, o `None` si se puede.
+
+    ⚠️ El error que declara el propio registro no sirve para saberlo. Se mide en los puntos que ya
+    casan, así que sale por debajo de 1 mm aunque el escaneo haya quedado a 33 de su sitio.
     """
-    rms = pose["rms_error_mm"]
-    return bool(pose["reviewed"]) if rms is None else rms <= EPSILON_IOS_CBCT_MM
+    if pose is None:
+        return "hace falta el caso, con el escaneo de la boca encajado en este CBCT."
+    error = pose["target_registration_error_mm"]
+    if error is None and not pose["reviewed"]:
+        return ("no consta que nadie haya comprobado que el escaneo está en su sitio. Míralo en un "
+                "visor y, si las coronas de los dos coinciden, dilo con «--encaja si».")
+    if error is not None and not 0 <= error <= EPSILON_IOS_CBCT_MM:
+        return (f"el escaneo está mal encajado en este CBCT, con {coma(error)} mm de error medido "
+                "con puntos. Hay que volver a encajarlo.")
+    return None if piezas else "el caso no trae numerados los dientes del escaneo."
+
+
+def comprueba_encaje(manifiesto: Manifest, marco: str, quien: str | None) -> Encajes:
+    """Apunta quién ha mirado que el escaneo encaja en el CBCT, o que nadie si `quien` es `None`.
+
+    Son dos uniones y un solo encaje: la del CBCT y la de su campo gaussiano, que va centrado.
+    """
+    apuntados: dict[tuple[float, ...], str | None] = {}
+    for g in manifiesto.registrations:
+        if any(f"{f}.".startswith(f"{marco}.") for f in (g.source_frame, g.target_frame)):
+            g.verified_by = apuntados[tuple(g.transform_4x4_row_major)] = quien
+    if not apuntados:
+        raise ValueError("el escaneo del caso no está encajado en este CBCT: no hay qué comprobar")
+    return apuntados
 
 
 # ── Para los demás programas ──────────────────────────────────────────────────────────────
@@ -93,8 +140,7 @@ def revisado(r: Revision) -> dict[str, Any]:
             "shape": r.campo.forma,
             "size_mm": [round(x, 1) for x in (r.campo.ancho_mm, r.campo.fondo_mm, r.campo.alto_mm)],
             "z_mm": [round(z, 3) for z in r.campo.z_mm],
-            "eight_cm_or_less": campo_pequeno(
-                r.campo.ancho_mm, r.campo.fondo_mm, r.campo.alto_mm),
+            "height_8_cm_or_less": campo_pequeno(r.campo.alto_mm),
         },
         "language": "es",
         "scope": "Describes the file, not the patient: it finds no lesion and does not say whether "
@@ -106,21 +152,24 @@ def revisado(r: Revision) -> dict[str, Any]:
 
 def informe(r: Revision, lectura: Lectura, piezas: Sequence[Pieza] | None = None,
             pose: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Todo el control en un documento, con la cobertura por diente si se conoce."""
+    """Todo el control en un documento, con la cobertura por diente si se sabe."""
+    motivo = por_que_no(piezas, pose)
     return {
         "schema": ESQUEMA_INFORME,
         "check": revisado(r),
         "identifying_tags": list(r.identificables),
-        "coverage": None if pose is None else {
-            "pose": {**pose, "usable": encaje_sirve(pose)},
-            "note": "Tooth numbers come from a model and the pose from an automatic registration. "
-                    "The apex was not measured: it is where a tooth of that kind can reach.",
-            "teeth": None if piezas is None else [
+        "coverage": {
+            "pose": pose,
+            "unknown_because": motivo,
+            "teeth": None if motivo else [
                 {"fdi": p.fdi, "crown": p.corona, "edge_mm": round(p.borde_mm, 1),
                  "apex_estimate": p.apice,
-                 "crown_without_slices_mm": round(p.sin_cortes_mm, 1)} for p in piezas],
+                 "crown_without_slices_mm": round(p.sin_cortes_mm, 1)} for p in piezas or ()],
+            "note": "Tooth numbers come from a model. The apex was not measured: it is where a "
+                    "tooth of that kind can reach. `rms_error_mm` is measured on the points that "
+                    "already match, so it cannot tell a bad pose.",
         },
-        "reading": documento(lectura),
+        "reading": documento(lectura, r.huella),
     }
 
 
@@ -135,6 +184,10 @@ def texto_serie(r: Revision) -> str:
     lineas = [f"1. ¿SIRVE LA SERIE?  {SIRVE[r.sirve]}", ""]
     for p in r.problemas:
         lineas += [_parrafo(p.message, "   • "), _parrafo(p.advice, " " * 5)]
+        if p.code == "unreadable_files":
+            mas = [f"{len(r.sueltos) - 5} más"] if len(r.sueltos) > 5 else []
+            lineas.append(_parrafo(f"Se llama{'n' * (len(r.sueltos) > 1)}: "
+                                   f"{', '.join([*r.sueltos[:5], *mas])}.", " " * 5))
         if "load" in p.stops:
             lineas.append(_parrafo("No funcionará nada: el proyecto no puede cargarla.", " " * 5))
         else:
@@ -146,8 +199,8 @@ def texto_serie(r: Revision) -> str:
     if any(p.ranges_mm for p in r.problemas):
         lineas += [_parrafo("Las alturas se cuentan desde el corte más bajo."), ""]
     if not r.problemas:
-        lineas += [_parrafo("No se ha encontrado ningún problema: no hay huecos ni cortes "
-                            "repetidos, y los grises no están recortados."), ""]
+        lineas += [_parrafo("No se ha encontrado ningún problema: ni huecos, ni cortes repetidos, "
+                            "ni grises recortados."), ""]
     return "\n".join(lineas)
 
 
@@ -161,17 +214,10 @@ def _cubre(r: Revision, piezas: Sequence[Pieza] | None, pose: dict[str, Any] | N
         f"Un cilindro de {ancho} cm de ancho y {alto} cm de alto." if r.campo.forma == "cylinder"
         else f"Una caja de {ancho} × {fondo} cm y {alto} cm de alto."
     ) + " Si el que pediste era más alto, puede que falten cortes arriba o abajo: eso, desde aquí, "
-        "no se ve."))
-    if pose is None:
-        return [*lineas, _parrafo("Qué dientes entran no se sabe todavía: hace falta el caso con "
-                                  "el escaneo de la boca ya encajado en este CBCT."), ""]
-    if piezas is None:
-        error = pose["rms_error_mm"]
-        return [*lineas, _parrafo("Qué dientes entran no se puede decir: " + (
-            "no consta con cuánto error está encajado el escaneo, y nadie lo ha comprobado."
-            if error is None else
-            f"el escaneo está mal encajado en este CBCT, con {coma(error)} mm de error. Hay que "
-            "volver a encajarlo antes.")), ""]
+        "no siempre se ve."))
+    motivo = por_que_no(piezas, pose)
+    if motivo or not piezas or not pose:
+        return [*lineas, _parrafo(f"Qué dientes entran no se sabe: {motivo}"), ""]
     fuera = [str(p.fdi) for p in piezas if p.corona != "inside"]
     lineas.append(_parrafo(f"De los {len(piezas)} dientes del escaneo, " + (
         "todos tienen la corona dentro." if not fuera
@@ -186,31 +232,43 @@ def _cubre(r: Revision, piezas: Sequence[Pieza] | None, pose: dict[str, Any] | N
         sin = f"{coma(p.sin_cortes_mm)} mm" if p.sin_cortes_mm > 0 else "—"
         lineas.append(f"   {p.fdi:<8} {_DONDE[p.corona]:<10} {_DONDE[p.apice]:<18} {borde:<16} "
                       f"{sin}")
-    comprobado = ("y lo ha comprobado una persona" if pose["reviewed"]
-                  else "y nadie lo ha comprobado")
+    error = pose["target_registration_error_mm"]
+    encaje = ("Que el escaneo está en su sitio lo ha comprobado una persona." if error is None
+              else f"El error del encaje, medido con puntos, es de {coma(error)} mm.")
     return [*lineas, "", _parrafo(
-        "El número de cada diente lo puso un modelo. El encaje del escaneo lo calculó un "
-        f"programa, {comprobado}. El ápice no se ha medido: se mira hasta dónde puede llegar un "
-        "diente de ese tipo."), ""]
+        f"El número de cada diente lo puso un modelo. {encaje} El ápice no se ha medido: se mira "
+        "hasta dónde puede llegar un diente de ese tipo."), ""]
+
+
+ESPECIALISTA = ("* La norma pide formación de especialista para informar de estas regiones. Si no "
+                "la tienes, que las informe un radiólogo. El programa deja que las marques, pero "
+                "no comprueba tu formación.")
+
+
+def en_pantalla(region: str) -> str:
+    """El nombre de una región, con asterisco si la norma la deja a un especialista."""
+    r = REGIONES[region]
+    return f"{r.nombre} *" if r.especialista else r.nombre
 
 
 def _mirar(r: Revision, lectura: Lectura) -> list[str]:
-    lineas = [f"3. ¿QUÉ HAY QUE MIRAR?  Hechas {len(lectura)} de {len(REGIONES)}", "", _parrafo(
+    lineas = [f"3. ¿QUÉ HAY QUE MIRAR?  Hechas {hechas(lectura)} de {len(REGIONES)}", "", _parrafo(
         "Quien hace un CBCT responde del volumen entero, no solo de la pieza por la que lo pidió. "
         f"La lista es la de una norma publicada: {GUIA['issuer']}, {GUIA['date'][:4]}."), ""]
     dudosas: list[str] = []
-    if r.campo and campo_pequeno(r.campo.ancho_mm, r.campo.fondo_mm, r.campo.alto_mm):
-        dudosas = [id_ for id_, region in REGIONES.items() if not region.campo_pequeno]
+    if r.campo and campo_pequeno(r.campo.alto_mm):
+        dudosas = [id_ for id_, region in REGIONES.items() if region.especialista]
     for id_ in sorted(REGIONES, key=lambda i: i in dudosas):
         if dudosas and id_ == dudosas[0]:
             lineas += ["", _parrafo(
-                "En un campo de 8 cm o menos la guía no espera las siguientes. Si alguna asoma, "
-                "hay que mirarla igual; si no, márcala como fuera del campo."), ""]
+                "En un campo de 8 cm de alto o menos la norma no espera las siguientes. Si alguna "
+                "asoma, hay que mirarla igual; si no, márcala como fuera del campo."), ""]
         m = lectura.get(id_)
         estado = m.estado if m else SIN_MIRAR
-        quien = f" ({QUIEN[m.quien]}, {m.fecha:%d/%m/%Y})" if m else ""
-        lineas.append(f"   {_CAJA[estado]} {REGIONES[id_].nombre}: {ESTADOS[estado]}{quien}")
-    return [*lineas, ""]
+        quien = (f" ({QUIEN[m.quien]}, {m.cuando.astimezone():%d/%m/%Y})"
+                 if m and estado != SIN_MIRAR else "")
+        lineas.append(f"   {_CAJA[estado]} {en_pantalla(id_)}: {ESTADOS[estado]}{quien}")
+    return [*lineas, "", _parrafo(ESPECIALISTA), ""]
 
 
 def texto(r: Revision, lectura: Lectura, piezas: Sequence[Pieza] | None = None,
@@ -225,48 +283,69 @@ def texto(r: Revision, lectura: Lectura, piezas: Sequence[Pieza] | None = None,
 
 # ── Dentro del caso ───────────────────────────────────────────────────────────────────────
 
-def volumen_de(manifiesto: Manifest, contenido: dict[str, bytes], serie: str | None) -> Asset:
-    """El CBCT del caso, si es el de esta serie. Mezclar dos exploraciones no daría ni un aviso."""
+def volumen_de(manifiesto: Manifest, contenido: dict[str, bytes], r: Revision) -> Asset:
+    """El CBCT del caso, si es el de esta carpeta. Si se mezclaran dos, no saltaría ningún aviso."""
     volumen = next((a for a in manifiesto.assets if a.kind is AssetKind.VOLUME), None)
-    if volumen is None or volumen.sidecar_uri is None:
+    suya = suyas = None
+    if volumen is not None and volumen.sidecar_uri is not None:
+        suya = clave(json.loads(contenido[volumen.sidecar_uri]).get("series_instance_uid"))
+        suyas = huella(volumen.parts or ())
+    if volumen is None or not (suya or suyas):
         raise ValueError(
             "el caso no lleva constancia de ningún CBCT, así que no se puede comprobar que sea el "
             "de esta carpeta")
-    if clave(json.loads(contenido[volumen.sidecar_uri]).get("series_instance_uid")) != serie:
+    if suya != r.clave:
         raise ValueError("el CBCT del caso no es el de esta carpeta: son series distintas")
+    if suyas and suyas != r.huella:
+        raise ValueError(
+            "el CBCT del caso es de esta misma serie, pero con otras imágenes: faltan, sobran o "
+            "han cambiado. Hay que volver a montar el caso con esta carpeta")
     return volumen
 
 
-def lectura_del_caso(contenido: dict[str, bytes]) -> Lectura:
-    """Las regiones ya marcadas en un caso. Vacía si nadie ha marcado ninguna."""
-    return de_documento(json.loads(contenido[LECTURA])) if LECTURA in contenido else {}
+def retoma(doc: Mapping[str, Any], r: Revision) -> tuple[Lectura, str | None]:
+    """Las marcas de una lista guardada, si se hicieron sobre estas imágenes. Si no, por qué no."""
+    lectura = de_documento(doc)
+    if r.clave and r.huella and doc.get("images_sha256") == r.huella:
+        return lectura, None
+    if not (n := hechas(lectura)):
+        return {}, None
+    que = "no son las mismas" if r.clave else "no traen identificador de serie y pueden ser otras"
+    return {}, (f"Alguien había marcado {n} {'región' if n == 1 else 'regiones'}, pero estas "
+                f"imágenes {que}: se empieza de cero.")
 
 
-def lectura_previa(caso: Path, serie: str | None) -> Lectura:
-    """Las marcas que ya había en `caso`, si es de este mismo CBCT.
+def lectura_del_caso(contenido: dict[str, bytes], r: Revision) -> tuple[Lectura, str | None]:
+    """Las marcas que lleva dentro un caso, o por qué no valen para estas imágenes."""
+    return retoma(json.loads(contenido[LECTURA]), r) if LECTURA in contenido else ({}, None)
+
+
+def lo_anterior(caso: Path, r: Revision) -> tuple[Lectura, str | None, Encajes]:
+    """Lo que una persona dejó dicho en `caso`: qué regiones miró y qué encajes comprobó.
 
     El exportador escribe cada versión desde cero. Sin esto, volver a exportar un caso borraría lo
     que un dentista ya había marcado. Por lo mismo, un caso que no se puede leer es un error.
     """
     manifiesto, contenido = open_for_rewrite(caso)
-    try:
-        volumen_de(manifiesto, contenido, serie)
-    except ValueError:
-        return {}
-    return lectura_del_caso(contenido)
+    return (*lectura_del_caso(contenido, r), {
+        tuple(g.transform_4x4_row_major): g.verified_by
+        for g in manifiesto.registrations if es_persona(g.verified_by)})
 
 
-def adjunta(caso: Path, destino: Path, r: Revision, lectura: Lectura) -> Path:
+def adjunta(caso: Path, destino: Path, r: Revision, lectura: Lectura,
+            encajes: Encajes | None = None) -> Path:
     """Escribe en `destino` una versión nueva del caso con el control y la lista dentro."""
     manifiesto, contenido = open_for_rewrite(caso)
-    volumen = volumen_de(manifiesto, contenido, r.clave)
+    volumen = volumen_de(manifiesto, contenido, r)
+    for g in manifiesto.registrations:
+        g.verified_by = (encajes or {}).get(tuple(g.transform_4x4_row_major), g.verified_by)
     auditoria = read_fidelity(caso) if EXTENSION in manifiesto.extensions else None
     origen: Literal["computed", "transcribed"]
     for id_, uri, doc, capa, origen, ext, esquema, que in (
         ("asset.volume_check", CONTROL.format(id=volumen.id.removeprefix("asset.")), revisado(r),
          2, "computed", EXT_VOLUME_CHECK, ESQUEMA_VOLUME_CHECK,
          "Whether the CBCT series is complete and readable, and the size of its field"),
-        ("asset.volume_reading", LECTURA, documento(lectura), 1, "transcribed",
+        ("asset.volume_reading", LECTURA, documento(lectura, r.huella), 1, "transcribed",
          EXT_VOLUME_READING, ESQUEMA_VOLUME_READING,
          "Which regions of the CBCT a person says they have looked at; never what they saw"),
     ):
@@ -286,4 +365,5 @@ def adjunta(caso: Path, destino: Path, r: Revision, lectura: Lectura) -> Path:
     if auditoria is not None:
         rewrite_audit(auditoria, manifiesto, contenido)
     return write_successor(caso, destino, manifiesto, contenido,
-                           note="CBCT series check and reading list")
+                           note="CBCT series check and reading list"
+                                + ("; who checked the scan-to-CBCT fit" if encajes else ""))

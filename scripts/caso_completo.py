@@ -27,6 +27,7 @@ import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
+from zipfile import BadZipFile
 
 RESUMEN_EN = "Runs the full pipeline over one real clinical case, stage by stage."
 
@@ -450,39 +451,6 @@ def _fabrica_segmentador(caso, args, almacen, etq, motivos):
     return fabrica
 
 
-def control_del_cbct(revision, lectura, snapshot, malla, etiquetas, salida: Path) -> list[str]:
-    """Qué dientes caben en el campo, con la pose de la fusión, y lo que pasa a la compuerta.
-
-    Deja `control-cbct.json` en la salida. Lo primero que imprime el script es si la serie
-    sirve; esto se sabe solo cuando el escaneo ya está encajado.
-    """
-    import json
-
-    import numpy as np
-    from fusion_agents.registration import apply, quaternion_to_matrix
-    from ingestion_agents.mesh_agent import parse_stl
-    from uos import control
-    from uos.cobertura import cobertura
-
-    piezas = pose = None
-    t = snapshot.provenance.transform if snapshot is not None else None
-    if revision.campo is not None and etiquetas is not None and t is not None:
-        pose = {"rms_error_mm": t.rms_mm, "reviewed": False}
-        if control.encaje_sirve(pose):
-            v = np.asarray(parse_stl(malla)["positions"], dtype=np.float64)
-            v = apply(quaternion_to_matrix(t.rotation), np.asarray(t.translation), v)
-            piezas = cobertura(revision.campo, revision.huecos, v, etiquetas)
-    (salida / "control-cbct.json").write_text(
-        json.dumps(control.informe(revision, lectura, piezas, pose), indent=2,
-                   ensure_ascii=False) + "\n", encoding="utf-8")
-    motivos = [f"CBCT: {p.message}" for p in revision.problemas if p.level == "limits"]
-    if cortadas := [str(p.fdi) for p in piezas or () if p.corona != "inside"]:
-        motivos.append("CBCT: no tienen la corona entera dentro del campo: " + ", ".join(cortadas))
-    if sin := [str(p.fdi) for p in piezas or () if p.sin_cortes_mm > 0]:
-        motivos.append("CBCT: faltan cortes a la altura de la corona en " + ", ".join(sin))
-    return motivos
-
-
 def linea(o) -> str:
     conf = f"{o.provenance.confidence:.2f}" if getattr(o, "provenance", None) else "—"
     return (f"  {o.agent.split('@')[0]:<24} {o.status.value:<8} conf {conf:<5} "
@@ -566,6 +534,9 @@ def main() -> int:
                     "se escribe en ningún sitio: solo su seudónimo.")
     ap.add_argument("--cbct", type=Path,
                     help="Directorio de una serie CBCT seleccionada explícitamente.")
+    ap.add_argument("--seguir-igual", action="store_true",
+                    help="Sigue aunque el control del CBCT diga que la serie no sirve. Queda "
+                         "escrito en la revisión humana.")
     ap.add_argument("--semilla", type=int, default=0,
                     help="Semilla de NumPy/PyTorch; no acredita repetibilidad medida.")
     ap.add_argument("--salida", type=Path, default=RAIZ / "data/processed/caso-completo")
@@ -736,8 +707,9 @@ def main() -> int:
     almacen = ArtifactStore(args.salida / "artifacts")
     # El CBCT se revisa antes de empezar: en un caso real faltaban cortes y no se supo hasta que
     # falló la segmentación, media hora después. Con una serie que no se puede cargar, o que
-    # daría medidas falsas, no se sigue.
-    revision, lectura = None, {}
+    # daría medidas falsas, solo se sigue si alguien lo pide, y queda escrito en la compuerta.
+    revision, lectura, encajes = None, {}, {}
+    motivos_cbct: list[str] = []
     if caso.cbct:
         from uos import control
         from uos.serie import revisa
@@ -745,14 +717,26 @@ def main() -> int:
         revision = revisa(caso.cbct)
         print("\n--- 0 · CONTROL DEL CBCT ---\n" + control.texto_serie(revision))
         if revision.sirve == "no":
-            print("✗ Con este CBCT el recorrido no puede seguir.")
-            return 1
-        for anterior in sorted(args.salida.glob("export/*.uos")):
+            if not args.seguir_igual:
+                print("✗ Con este CBCT el recorrido no sigue. Para seguir a sabiendas, repite con "
+                      "`--seguir-igual`: quedará escrito en la revisión humana.")
+                return 1
+            motivos_cbct.append("CBCT: el control dice que la serie no sirve, y se ha seguido a "
+                                "sabiendas con `--seguir-igual`.")
+        motivos_cbct += [f"CBCT: {p.message}" for p in revision.problemas if p.level != "note"]
+        # El `.uos` de ESTE caso, y no otro que haya en la carpeta: en la salida por defecto se
+        # juntan los de todos. Lo que una persona dejó dicho en él pasa a la versión nueva.
+        anterior = (args.salida / "export" / args.caso.name).with_suffix(".uos")
+        no_valen = None
+        if anterior.is_file():
             try:
-                lectura = control.lectura_previa(anterior, revision.clave)
-            except ValueError as exc:
-                print("  ⚠ las regiones ya marcadas no se pueden leer del `.uos` anterior y se "
-                      f"pierden: {exc}")
+                lectura, no_valen, encajes = control.lo_anterior(anterior, revision)
+            except (ValueError, OSError, BadZipFile):
+                no_valen = ("El `.uos` anterior de este caso no se puede leer. Si alguien había "
+                            "marcado regiones o comprobado el encaje, se pierde.")
+        if no_valen:
+            print(f"⚠ {no_valen}")
+            motivos_cbct.append(f"CBCT: {no_valen}")
     # ⚠️ Las etiquetas se cargan y se rellenan UNA VEZ, y las usan los dos: el segmentador
     # y el canal del visor. Estaban duplicadas —el segmentador con los huecos cerrados y
     # el visor con las crudas— y las dos mitades discrepaban sobre qué vértice es corona.
@@ -894,7 +878,6 @@ def main() -> int:
                 etq_ios = _anclada
 
     fabrica = None
-    motivos_cbct: list[str] = []
     if args.modelo and args.fdi and caso.mesh and caso.cbct:
         try:
             fabrica = _fabrica_segmentador(caso, args, almacen, etq_ios, motivos_cbct)
@@ -1255,9 +1238,6 @@ def main() -> int:
         motivos_numeracion = [_aviso_lista] if _aviso_lista else []
     if motivos_numeracion:
         fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_numeracion])
-    if revision is not None:
-        motivos_cbct += control_del_cbct(revision, lectura, fus.snapshot, caso.mesh, etq_ios,
-                                         args.salida)
     if motivos_cbct:
         fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_cbct])
 
@@ -1311,10 +1291,25 @@ def main() -> int:
     contenedor = contenedor_escrito(fin)
     if contenedor is not None and revision is not None:
         try:
-            control.adjunta(contenedor, contenedor, revision, lectura)
+            control.adjunta(contenedor, contenedor, revision, lectura, encajes)
             print("  control del CBCT y lista de lectura: dentro del `.uos`")
+            if encajes:
+                from uos import read_manifest
+
+                ahora = {tuple(g.transform_4x4_row_major)
+                         for g in read_manifest(contenedor).registrations}
+                print("  encaje del escaneo, que ya había comprobado una persona: "
+                      + ("no ha cambiado" if ahora & encajes.keys()
+                         else "ha cambiado, y hay que volver a comprobarlo"))
         except ValueError as exc:
             print(f"  ⚠ el control del CBCT no entra en el `.uos`: {exc}")
+            if lectura:   # lo que marcó una persona no se tira
+                from uos.contenedor import json_de
+
+                aparte = contenedor.with_suffix(".control.json")
+                aparte.write_text(json_de(control.informe(revision, lectura)), encoding="utf-8")
+                print(f"    Lo que alguien había marcado queda en {aparte.name}. Se retoma con "
+                      "`control_cbct.py --json`.")
     if contenedor is not None:
         hecho = subprocess.run(
             [sys.executable, str(RAIZ / "scripts" / "malla_mejorada.py"),

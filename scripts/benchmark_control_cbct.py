@@ -6,9 +6,9 @@
     uv run python -I scripts/benchmark_control_cbct.py dientes
 
 **Qué responde.** Si `uos.serie.revisa` encuentra cada fallo sembrado, en su sitio y con su cuenta;
-si se calla con series buenas; si es verdad lo que dice que deja de funcionar, comprobado con el
-`cbct-agent` de verdad; y si `uos.cobertura` acierta qué dientes caben en el campo. Los criterios y
-el resultado, en `docs/research/control-cbct.md`.
+si se calla con series buenas; si acierta al decir que una serie sirve o no; si es verdad lo que
+dice que deja de funcionar, comprobado con el `cbct-agent` de verdad; y si `uos.cobertura` acierta
+qué dientes caben en el campo. Los criterios y el resultado, en `docs/research/control-cbct.md`.
 
 **Los datos.**
 
@@ -16,7 +16,8 @@ el resultado, en `docs/research/control-cbct.md`.
   (signo, origen, numeración, redondeo de la altura, relleno) son los de cabeceras reales.
 - `publicas`: series reales con licencia abierta (`scripts/fetch_cbct_scidb.py`). `diseno` sirvió
   para ajustar los umbrales; `medida` se abre **una sola vez**, desde el commit de los criterios.
-- `dientes`: una arcada con las medidas conocidas y campos puestos al azar alrededor.
+- `dientes`: una arcada con las medidas conocidas, y al azar los campos de alrededor y las zonas
+  donde faltan cortes.
 
 Los fallos se siembran siempre en copias: los cortes que no se tocan son enlaces al original, y los
 originales no se escriben nunca.
@@ -34,6 +35,7 @@ import time
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -58,12 +60,13 @@ from uos.serie import Campo, Problema, revisa  # noqa: E402
 PUBLICAS = RAIZ / "data/raw/cbct-scidb"
 SALIDA = RAIZ / "data/processed/control-cbct"
 
-# ── Criterios, fijados antes de ejecutar la medida (docs/research/control-cbct.md §3) ─────
+# ── Criterios, fijados antes de ejecutar cada medida (docs/research/control-cbct.md §5 y §8) ──
 MAXIMO_SIN_ENCONTRAR = 0       # C1: fallos sembrados que no salen, o salen en otro sitio
 MAXIMO_AVISOS_FALSOS = 0       # C2: problemas de más, en series buenas y al lado de cada fallo
 MAXIMO_CONSECUENCIAS_FALSAS = 0  # C3: «no funcionará» que sí funciona, o al revés
-MAXIMO_ERROR_BORDE_MM = 0.5    # C4: tamaño del campo, y distancia de la corona a su borde
+MAXIMO_ERROR_BORDE_MM = 0.5    # C4: tamaño del campo, distancia al borde y corona sin cortes
 MAXIMO_SEGUNDOS = 60.0         # C5: por serie, con un núcleo
+MAXIMO_VEREDICTOS_FALSOS = 0   # C6: «Sí, sirve» con un fallo que estropea algo, o al revés
 # Un fallo está en su sitio si la altura cuadra con la sembrada a menos de un corte.
 MARGEN_CORTES = 1.0
 
@@ -89,18 +92,20 @@ class Equipo:
     """Volumen de metal, en cm³, clavado en el máximo del equipo."""
     comprimida: bool = False
     accesorios: bool = False
+    dice_cuantas: bool = False
+    """Si escribe cuántas imágenes tenía la serie al hacerla."""
 
 
-# Los tres primeros copian los rasgos de las cabeceras de tres equipos reales del conjunto público.
+# Los tres primeros copian los rasgos de cabeceras reales.
 EQUIPOS = (
-    Equipo("kavo", paso=0.25, arriba_primero=True, decimales=3, origen=(-320.0, -320.0),
-           corte_mas_bajo=-11.75, intercepto=0.0, con_signo=True),
-    Equipo("newtom", pixel=0.6, paso=0.3, primero=0, origen=(-76.8, -76.8), corte_mas_bajo=-76.5),
-    Equipo("meyer", paso=0.2515, primero=0, arriba_primero=True, decimales=4,
+    Equipo("equipo-a", paso=0.25, arriba_primero=True, decimales=3, origen=(-320.0, -320.0),
+           corte_mas_bajo=-11.75, intercepto=0.0, con_signo=True, dice_cuantas=True),
+    Equipo("equipo-b", pixel=0.6, paso=0.3, primero=0, origen=(-76.8, -76.8), corte_mas_bajo=-76.5),
+    Equipo("equipo-c", paso=0.2515, primero=0, arriba_primero=True, decimales=4,
            corte_mas_bajo=-80.4714, intercepto=None, con_signo=True),
     Equipo("redondea-a-dos-decimales", paso=0.125, decimales=2),
     Equipo("sin-relleno", relleno=False),
-    Equipo("voxel-alargado", pixel=0.4, paso=0.45, primero=0),
+    Equipo("voxel-alargado", pixel=0.4, paso=0.45, primero=0, dice_cuantas=True),
     Equipo("con-metal", metal=1.0),
     Equipo("comprimida", comprimida=True),
     Equipo("con-otros-ficheros", accesorios=True),
@@ -147,6 +152,8 @@ def escribe(destino: Path, e: Equipo, semilla: int) -> Path:
         ds = pydicom.dcmread(ruta)
         ds.PatientName = "Anonymized"
         ds.InstanceNumber = e.primero + (CORTES - 1 - k if e.arriba_primero else k)
+        if e.dice_cuantas:
+            ds.ImagesInAcquisition = CORTES
         ds.ImagePositionPatient = [*e.origen, round(e.corte_mas_bajo + k * e.paso, e.decimales)]
         ds.PixelRepresentation = int(e.con_signo)
         if e.intercepto is None:
@@ -245,6 +252,8 @@ class Esperado:
     alturas: tuple[tuple[float, float], ...] = ()
     acompana: tuple[str, ...] = ()
     """Problemas que el mismo fallo causa de verdad y que no cuentan como aviso falso."""
+    inocuo: bool = False
+    """Si con esto la serie se ve y se mide igual de bien. Con los demás, «Sí» es mentira."""
 
 
 FALLOS: dict[str, Callable[[Copia, np.random.Generator], Esperado]] = {}
@@ -304,7 +313,9 @@ def _(c: Copia, rng: np.random.Generator) -> Esperado:
     c.quita(fuera)
     if len(c) % 2 == 0:
         c.quita([len(c) - 1])
-    return Esperado("missing_slices", len(fuera), acompana=("numbering_starts_late",))
+    # Si el corte que cae en un extremo es de los que faltan, también se dice.
+    return Esperado("missing_slices", len(fuera), acompana=(
+        "numbering_starts_late", "numbering_ends_early"))
 
 
 @fallo("solo se exportó uno de cada tres, vueltos a numerar")
@@ -322,6 +333,15 @@ def _(c: Copia, rng: np.random.Generator) -> Esperado:
     c.quita(range(12) if numeros[0] < numeros[1] else range(len(c) - 12, len(c)))
     # Hay equipos que empiezan en 0 y otros en 1: desde fuera no se distinguen.
     return Esperado("numbering_starts_late", 12, margen=1)
+
+
+@fallo("faltan los últimos cortes")
+def _(c: Copia, rng: np.random.Generator) -> Esperado:
+    # Solo se puede saber si la serie dice cuántas imágenes tenía.
+    c.cambia(lambda ds: setattr(ds, "ImagesInAcquisition", len(c)))
+    numeros = [int(c.lee(i).InstanceNumber) for i in (0, len(c) - 1)]
+    c.quita(range(len(c) - 12, len(c)) if numeros[0] < numeros[1] else range(12))
+    return Esperado("numbering_ends_early", 12)
 
 
 @fallo("un fichero repetido")
@@ -381,6 +401,13 @@ def _(c: Copia, rng: np.random.Generator) -> Esperado:
         nueva = [x, y, round(z + float(baila[i]), 4)]
         c.cambia(lambda ds, nueva=nueva: setattr(ds, "ImagePositionPatient", nueva), [i])
     return Esperado("irregular_spacing")
+
+
+@fallo("todos los cortes dicen estar a la misma altura")
+def _(c: Copia, rng: np.random.Generator) -> Esperado:
+    una = c.lee(0).ImagePositionPatient
+    c.cambia(lambda ds: setattr(ds, "ImagePositionPatient", una))
+    return Esperado("same_height", len(c))
 
 
 @fallo("dos series en la misma carpeta")
@@ -475,6 +502,14 @@ def _(c: Copia, rng: np.random.Generator) -> Esperado:
     return Esperado("blank_slices", 5, alturas=((c.altura(i), c.altura(i + 4)),))
 
 
+@fallo("un extremo del volumen en blanco")
+def _(c: Copia, rng: np.random.Generator) -> Esperado:
+    n = len(c) // 4      # unos pocos son normales: hay equipos que los escriben así
+    i = int(rng.choice([0, len(c) - n]))
+    c.grises(lambda g: np.full_like(g, -1000), range(i, i + n))
+    return Esperado("blank_ends", n, alturas=((c.altura(i), c.altura(i + n - 1)),))
+
+
 @fallo("un corte a medio copiar")
 def _(c: Copia, rng: np.random.Generator) -> Esperado:
     ruta = c.rutas[_dentro(c, rng)]
@@ -502,6 +537,12 @@ def _(c: Copia, rng: np.random.Generator) -> Esperado:
     return Esperado("no_pixel_size", len(c))
 
 
+@fallo("un corte no dice cuánto mide un píxel")
+def _(c: Copia, rng: np.random.Generator) -> Esperado:
+    c.cambia(lambda ds: delattr(ds, "PixelSpacing"), [_dentro(c, rng)])
+    return Esperado("no_pixel_size", 1)
+
+
 @fallo("el tamaño del píxel cambia a mitad de serie")
 def _(c: Copia, rng: np.random.Generator) -> Esperado:
     c.cambia(lambda ds: setattr(ds, "PixelSpacing", [2 * c.pixel] * 2), range(len(c) // 2))
@@ -514,10 +555,28 @@ def _(c: Copia, rng: np.random.Generator) -> Esperado:
     return Esperado("no_orientation", len(c))
 
 
+@fallo("la orientación viene en blanco")
+def _(c: Copia, rng: np.random.Generator) -> Esperado:
+    c.cambia(lambda ds: setattr(ds, "ImageOrientationPatient", None))
+    return Esperado("blank_header", len(c))
+
+
+@fallo("la escala de grises viene en blanco")
+def _(c: Copia, rng: np.random.Generator) -> Esperado:
+    c.cambia(lambda ds: setattr(ds, "RescaleSlope", None))
+    return Esperado("blank_header", len(c))
+
+
 @fallo("es una resonancia")
 def _(c: Copia, rng: np.random.Generator) -> Esperado:
     c.cambia(lambda ds: setattr(ds, "Modality", "MR"))
     return Esperado("not_ct")
+
+
+@fallo("un corte dice que no es de un CBCT")
+def _(c: Copia, rng: np.random.Generator) -> Esperado:
+    c.cambia(lambda ds: setattr(ds, "Modality", "OT"), [_dentro(c, rng)])
+    return Esperado("not_ct", 1)
 
 
 @fallo("todo el volumen en un solo fichero")
@@ -546,13 +605,13 @@ def _(c: Copia, rng: np.random.Generator) -> Esperado:
 @fallo("no consta el sistema de coordenadas")
 def _(c: Copia, rng: np.random.Generator) -> Esperado:
     c.cambia(lambda ds: delattr(ds, "FrameOfReferenceUID"))
-    return Esperado("no_frame")
+    return Esperado("no_frame", inocuo=True)
 
 
 @fallo("con el nombre del paciente")
 def _(c: Copia, rng: np.random.Generator) -> Esperado:
     c.cambia(lambda ds: setattr(ds, "PatientName", "Prueba^Sintetica"), [len(c) // 2])
-    return Esperado("patient_data", 1)
+    return Esperado("patient_data", 1, inocuo=True)
 
 
 # ── Puntuar ───────────────────────────────────────────────────────────────────────────────
@@ -563,6 +622,8 @@ class Fila:
     fallo: str
     encontrado: bool
     de_mas: list[str] = field(default_factory=list)
+    veredicto: bool = True
+    """Si acierta al decir que la serie sirve."""
     consecuencia: bool | None = None
     segundos: float = 0.0
     dicho: list[str] = field(default_factory=list)
@@ -612,6 +673,7 @@ def puntua(origen: Path, nombre: str, siembra: str | None, semilla: int, trabajo
         permitidos = {e.code, *e.acompana} if e else set()
         return Fila(nombre, siembra or "ninguno", bool(aciertan) if e else True,
                     [p.code for p in r.problemas if p.code not in permitidos],
+                    (r.sirve == "yes") == (e is None or e.inocuo),
                     consecuencia_cierta(c, r.problemas) if con_agente else None,
                     round(segundos, 2), [f"{p.code} ×{p.count}" for p in r.problemas],
                     r.campo and (r.campo.forma, r.campo.ancho_mm, r.campo.fondo_mm,
@@ -619,7 +681,7 @@ def puntua(origen: Path, nombre: str, siembra: str | None, semilla: int, trabajo
 
 
 def tabla(filas: list[Fila]) -> dict[str, Any]:
-    """Los criterios C1, C2, C3 y C5, contados."""
+    """Los criterios C1, C2, C3, C5 y C6, contados."""
     con = [f for f in filas if f.fallo != "ninguno"]
     sin = [f for f in filas if f.fallo == "ninguno"]
     probadas = [f for f in filas if f.consecuencia is not None]
@@ -627,6 +689,7 @@ def tabla(filas: list[Fila]) -> dict[str, Any]:
         "faults": len(con), "faults_missed": sum(not f.encontrado for f in con),
         "extra_warnings_next_to_a_fault": sum(bool(f.de_mas) for f in con),
         "good_series": len(sin), "good_series_with_a_warning": sum(bool(f.de_mas) for f in sin),
+        "false_verdicts": sum(not f.veredicto for f in filas),
         "consequences_checked": len(probadas),
         "false_consequences": sum(not f.consecuencia for f in probadas),
         "max_seconds": max((f.segundos for f in filas), default=0.0),
@@ -679,6 +742,16 @@ def campo_al_azar(centro: np.ndarray, rng: np.random.Generator) -> Campo:
                  (c[2] - alto / 2, c[2] + alto / 2))
 
 
+def huecos_al_azar(campo: Campo, rng: np.random.Generator) -> list[tuple[float, float]]:
+    """De cero a tres zonas sin cortes, de 0,1 a 20 mm, a cualquier altura y sin pisarse."""
+    huecos = []
+    for lo, hi in pairwise(np.linspace(*campo.z_mm, int(rng.integers(1, 5)))):
+        ancho = min(10 ** rng.uniform(-1, np.log10(20)), hi - lo)
+        a = rng.uniform(lo, hi - ancho)
+        huecos.append((float(a), float(a + ancho)))
+    return huecos
+
+
 def dentro(campo: Campo, q: np.ndarray) -> np.ndarray:
     """Si cada punto está en el campo, por definición y sin calcular distancias."""
     ejes = [(q[..., k] > lo) & (q[..., k] < hi)
@@ -706,12 +779,13 @@ def hasta_el_borde(campo: Campo, p: np.ndarray, rng: np.random.Generator) -> flo
 def puntua_dientes(n: int, semilla: int) -> dict[str, Any]:
     """C4: qué coronas caben, a qué distancia del borde, y que un ápice que se dice, sea verdad."""
     rng = np.random.default_rng(semilla)
-    total = coronas_mal = dichos = apices_mal = 0
-    peor = 0.0
+    total = coronas_mal = dichos = apices_mal = en_hueco = 0
+    peor = peor_sin = 0.0
     for _ in range(n):
         v, etq, apices = arcada(rng)
         campo = campo_al_azar(v[etq > 0].mean(axis=0), rng)
-        for p in cobertura(campo, (), v, etq):
+        huecos = huecos_al_azar(campo, rng)
+        for p in cobertura(campo, huecos, v, etq):
             corona = v[etq == p.fdi]
             caben = dentro(campo, corona)
             total += 1
@@ -720,12 +794,21 @@ def puntua_dientes(n: int, semilla: int) -> dict[str, Any]:
             if caben.all():
                 cerca = corona[int(np.argmin(campo.borde_mm(corona)))]
                 peor = max(peor, abs(hasta_el_borde(campo, cerca, rng) - p.borde_mm))
+            alturas = np.arange(corona[:, 2].min(), corona[:, 2].max(), 0.01)
+            sin = 0.01 * sum(int(((alturas > a) & (alturas < b)).sum()) for a, b in huecos)
+            peor_sin = max(peor_sin, abs(sin - p.sin_cortes_mm))
+            # Un ápice se ve si está en el campo y a su altura hay cortes.
+            apice = apices[p.fdi]
+            cabe = bool(dentro(campo, apice))
+            sin_cortes = any(a < apice[2] < b for a, b in huecos)
+            en_hueco += cabe and sin_cortes
             if p.apice != "unknown":
                 dichos += 1
-                apices_mal += bool(dentro(campo, apices[p.fdi])) != (p.apice == "inside")
+                apices_mal += cabe if p.apice == "outside" else not cabe or sin_cortes
     return {"cases": n, "teeth": total, "wrong_crowns": coronas_mal,
-            "max_border_error_mm": round(peor, 3), "apices_stated": dichos,
-            "wrong_apices": apices_mal}
+            "max_border_error_mm": round(peor, 3),
+            "max_missing_height_error_mm": round(peor_sin, 3), "apices_in_a_gap": en_hueco,
+            "apices_stated": dichos, "wrong_apices": apices_mal}
 
 
 # ── Órdenes ───────────────────────────────────────────────────────────────────────────────
@@ -771,9 +854,9 @@ def main() -> int:
                 resultado["max_field_error_mm"] = round(max(
                     error_del_campo(e, buenas[e.nombre]) for e in EQUIPOS), 3)
             for f in filas:
-                if not f.encontrado or f.de_mas or f.consecuencia is False:
+                if not (f.encontrado and f.veredicto) or f.de_mas or f.consecuencia is False:
                     print(f"  ✗ {f.serie} · {f.fallo}: encontrado={f.encontrado} de más={f.de_mas} "
-                          f"consecuencia={f.consecuencia} · dijo {f.dicho}")
+                          f"veredicto={f.veredicto} consecuencia={f.consecuencia} · dijo {f.dicho}")
     finally:
         shutil.rmtree(trabajo)
     resultado = {"code": _estado_del_codigo(), "seed": args.semilla, **resultado}

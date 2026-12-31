@@ -30,7 +30,9 @@ from ingestion_agents.cbct_agent import (
     tramo_regular,
 )
 
+from uos.contenedor import partes_de
 from uos.inventario import clave
+from uos.manifiesto import Part
 from uos.volumen import tags_identificables_de
 
 # Las partes del proyecto que un fallo de la serie estropea, como las lee un dentista.
@@ -49,6 +51,9 @@ IRREGULAR_MM = 0.02
 IRREGULAR_REL = 0.1
 # Desde aquí un paso largo es un corte que falta. Entre 1 y esto el corte está, pero mal puesto.
 FALTA_REL = 1.75
+# Hasta esta parte de los cortes puede estar vacía en los extremos sin que sea raro: hay equipos que
+# escriben así los tres últimos de 448.
+BORDE_VACIO_REL = 0.05
 # Volumen en el blanco máximo a partir del cual se avisa. Un poco es normal: el metal se sale de
 # escala en muchos equipos.
 QUEMADO_CM3 = 2.0
@@ -59,6 +64,15 @@ PEGADO = 300.0
 PEGADO_REL = 0.5
 # Los tonos que caben en una foto. Un CBCT usa miles.
 TONOS_DE_FOTO = 256
+
+# Lo que la ingesta lee en cada corte. Si el campo no está, supone algo; si está en blanco o a
+# medias, no puede cargar la serie.
+_IMPRESCINDIBLES = {
+    "ImagePositionPatient": (3, "su altura"),
+    "ImageOrientationPatient": (6, "hacia dónde miran"),
+    "RescaleSlope": (1, "la escala de grises"),
+    "RescaleIntercept": (1, "la escala de grises"),
+}
 
 
 @dataclass(frozen=True)
@@ -72,12 +86,15 @@ class Problema:
     weakens: tuple[str, ...] = ()
     count: int = 1
     ranges_mm: tuple[tuple[float, float], ...] = ()
+    dudoso: bool = False
+    """No estropea ninguna parte del proyecto, pero hay que mirarlo antes de fiarse de la serie."""
 
     @property
     def level(self) -> str:
         if {"load", "measures"} & set(self.stops):
             return "unusable"
-        return "limits" if {*self.stops, *self.weakens} - {"case_volume"} else "note"
+        estropea = {*self.stops, *self.weakens} - {"case_volume"}
+        return "limits" if estropea or self.dudoso else "note"
 
 
 @dataclass(frozen=True)
@@ -130,6 +147,10 @@ class Revision:
     campo: Campo | None = None
     alturas: np.ndarray = field(default_factory=lambda: np.empty(0))
     """Altura de cada corte con imagen, de abajo arriba, en el marco del CBCT."""
+    huella: str | None = None
+    """Qué imágenes son. Si sobra, falta o cambia una, es otra."""
+    sueltos: tuple[str, ...] = ()
+    """Cómo se llaman los ficheros que no se pueden leer. Solo para la pantalla: no se guardan."""
 
     @property
     def sirve(self) -> str:
@@ -168,18 +189,30 @@ def _y(cosas: Sequence[str]) -> str:
 def _vector(ds: Any, tag: str, n: int) -> tuple[float, ...] | None:
     """Los `n` números de un campo, o `None` si falta o no son `n` números."""
     try:
-        v = tuple(float(x) for x in getattr(ds, tag, None) or ())
+        v = np.atleast_1d(np.asarray(getattr(ds, tag, None), dtype=np.float64))
     except (TypeError, ValueError):
         return None
-    return v if len(v) == n and np.isfinite(v).all() else None
+    return tuple(v.tolist()) if len(v) == n and np.isfinite(v).all() else None
 
 
 def _numero(ds: Any, tag: str) -> float | None:
-    v = getattr(ds, tag, None)
-    try:
-        return None if v in (None, "") else float(v)
-    except (TypeError, ValueError):
-        return None
+    return v[0] if (v := _vector(ds, tag, 1)) else None
+
+
+def _altura(ds: Any) -> float:
+    """A qué altura pone la ingesta un corte: donde él dice o, si no lo dice, en su número."""
+    p = _vector(ds, "ImagePositionPatient", 3)
+    return p[2] if p else _numero(ds, "InstanceNumber") or 0.0
+
+
+def huella(partes: Iterable[Part]) -> str | None:
+    """Las imágenes de una serie en una sola cifra. `None` si no consta la de ninguna.
+
+    Sale de los mismos hash que un `.uos` guarda de cada corte, así que una carpeta y el CBCT de un
+    caso se pueden comparar sin volver a leer nada.
+    """
+    imagenes = sorted(p.pixel_data_sha256 for p in partes if p.pixel_data_sha256)
+    return hashlib.sha256("".join(imagenes).encode()).hexdigest() if imagenes else None
 
 
 # ── Lo que dicen las cabeceras ────────────────────────────────────────────────────────────
@@ -201,12 +234,24 @@ def _mezcla(cabeceras: Sequence[Any]) -> Problema | None:
 
 
 def _formato(cabeceras: Sequence[Any]) -> Iterable[Problema]:
-    """Lo que impide leer la serie como un volumen de cortes, antes de mirar alturas."""
+    """Lo que impide leer la serie como un volumen de cortes, antes de mirar alturas.
+
+    `cabeceras` va del corte más bajo al más alto. La ingesta mira la modalidad y el tamaño del
+    píxel solo en el más bajo: lo mismo en otro corte no la para, y aquí tampoco.
+    """
     n = len(cabeceras)
-    modos = {str(getattr(ds, "Modality", "") or "").upper() for ds in cabeceras} - {""}
-    if ajenas := sorted(modos - ACCEPTED_MODALITIES):
-        yield Problema("not_ct", f"No es un CBCT: el fichero dice que es «{', '.join(ajenas)}».",
+    modos = [str(getattr(ds, "Modality", "") or "").upper() for ds in cabeceras]
+    ajenas = {*modos} - ACCEPTED_MODALITIES - {""}
+    cuales = ", ".join(sorted(ajenas))
+    if modos[0] in ajenas:
+        yield Problema("not_ct", f"No es un CBCT: el fichero dice que es «{cuales}».",
                        "Comprueba que has elegido la exploración correcta.", stops=("load",))
+    elif ajenas:
+        k = sum(m in ajenas for m in modos)
+        yield Problema(
+            "not_ct", f"{_plural(k, 'corte dice', 'cortes dicen')} que no es de un CBCT, sino "
+            f"«{cuales}».", "Puede ser una imagen de otra cosa. Mira qué es antes de seguir.",
+            count=k, dudoso=True)
     imagenes = max(int(_numero(ds, "NumberOfFrames") or 1) for ds in cabeceras)
     if imagenes > 1:
         yield Problema(
@@ -225,29 +270,21 @@ def _formato(cabeceras: Sequence[Any]) -> Iterable[Problema]:
             "mixed_geometry", f"No todos los cortes tienen el mismo tamaño: {raros} de {n} son "
             "distintos.", "Suele haber imágenes de otra serie, o una de localización. Quítalas o "
             "vuelve a exportar.", stops=("load",), count=raros)
-    pixeles = [_vector(ds, "PixelSpacing", 2) for ds in cabeceras]
-    if faltan := sum(p is None for p in pixeles):
+    vacios = [[que for tag, (cuantos, que) in _IMPRESCINDIBLES.items()
+               if tag in ds and _vector(ds, tag, cuantos) is None] for ds in cabeceras]
+    if k := sum(map(bool, vacios)):
         yield Problema(
-            "no_pixel_size", f"{_plural(faltan, 'corte no dice', 'cortes no dicen')} cuánto mide "
-            "un píxel.", "El proyecto supondría 1 mm y todas las medidas saldrían falsas. Vuelve "
-            "a exportar en DICOM.", stops=("measures",), count=faltan)
-    elif min(min(p) for p in pixeles if p) <= 0:
-        yield Problema(
-            "no_pixel_size", "El tamaño del píxel es cero o negativo.",
-            "Así no se puede medir. Vuelve a exportar en DICOM.", stops=("load",), count=n)
-    elif not np.allclose(pixeles, pixeles[0], rtol=1e-4):  # type: ignore[arg-type]
-        yield Problema(
-            "mixed_geometry", "El tamaño del píxel cambia de unos cortes a otros.",
-            "El proyecto usaría uno solo para todos y las medidas saldrían falsas. Vuelve a "
-            "exportar.",
-            stops=("measures",), count=n)
-    ejes = [_vector(ds, "ImageOrientationPatient", 6) for ds in cabeceras]
-    if faltan := sum(e is None for e in ejes):
+            "blank_header", f"En {_plural(k, 'corte', 'cortes')} viene en blanco o a medias algo "
+            f"que hace falta para leerlos: {', '.join(sorted({q for v in vacios for q in v}))}.",
+            "Vuelve a exportar en DICOM.", stops=("load",), count=k)
+    yield from _pixel(cabeceras)
+    if faltan := sum("ImageOrientationPatient" not in ds for ds in cabeceras):
         yield Problema(
             "no_orientation", _plural(faltan, "corte no dice hacia dónde mira.",
                                       "cortes no dicen hacia dónde miran."),
             "Se da por supuesta la orientación habitual: antes de fiarte, comprueba que la derecha "
             "del paciente es la derecha.", weakens=("registration",), count=faltan)
+    ejes = [_vector(ds, "ImageOrientationPatient", 6) for ds in cabeceras]
     axial = [1, 0, 0, 0, 1, 0]
     if raros := sum(e is not None and not np.allclose(e, axial, atol=1e-6) for e in ejes):
         yield Problema(
@@ -259,6 +296,28 @@ def _formato(cabeceras: Sequence[Any]) -> Iterable[Problema]:
             "no_frame", "La serie no identifica su sistema de coordenadas.",
             "Sin él, otro programa no podría comprobar que las posiciones son de esta serie. "
             "Vuelve a exportar, o pide al fabricante que lo incluya.", stops=("case_volume",))
+
+
+def _pixel(cabeceras: Sequence[Any]) -> Iterable[Problema]:
+    """Cuánto mide un píxel. El proyecto usa para toda la serie lo que diga el corte más bajo."""
+    medidas = [p if (p := _vector(ds, "PixelSpacing", 2)) and min(p) > 0 else None
+               for ds in cabeceras]
+    constan = [p for p in medidas if p]
+    if faltan := len(medidas) - len(constan):
+        dice = f"{_plural(faltan, 'corte no dice', 'cortes no dicen')} cuánto mide un píxel."
+        if medidas[0]:
+            yield Problema("no_pixel_size", dice, "Se da por bueno lo que dicen los demás.",
+                           weakens=("measures",), count=faltan)
+        else:
+            yield Problema(
+                "no_pixel_size", dice, "Sin eso no se puede medir: el proyecto supondría 1 mm o no "
+                "podría cargar la serie. Vuelve a exportar en DICOM.", count=faltan,
+                stops=("load" if "PixelSpacing" in cabeceras[0] else "measures",))
+    if constan and not np.allclose(constan, constan[0], rtol=1e-4):
+        yield Problema(
+            "mixed_geometry", "El tamaño del píxel cambia de unos cortes a otros.",
+            "El proyecto usaría uno solo para todos y las medidas saldrían falsas. Vuelve a "
+            "exportar.", stops=("measures",), count=len(cabeceras))
 
 
 # ── Lo que dicen las alturas ──────────────────────────────────────────────────────────────
@@ -290,9 +349,13 @@ def _separacion(alturas: np.ndarray, paso: float) -> tuple[np.ndarray, np.ndarra
     return hueco, ~hueco & (np.abs(d - paso) > margen)
 
 
+def _cuantos_faltan(alturas: np.ndarray, hueco: np.ndarray, paso: float) -> int:
+    return int((np.rint(np.diff(alturas)[hueco] / paso) - 1).sum())
+
+
 def _faltan(alturas: np.ndarray, hueco: np.ndarray, paso: float) -> Problema:
     d = np.diff(alturas)
-    total = int(np.rint(d[hueco] / paso).sum()) - int(hueco.sum())
+    total = _cuantos_faltan(alturas, hueco, paso)
     sitios = tuple((float(alturas[i] - alturas[0]), float(alturas[i + 1] - alturas[0]))
                    for i in np.flatnonzero(hueco))
     a, b = max(sitios, key=lambda s: s[1] - s[0])
@@ -352,7 +415,7 @@ def _repetidos(z: np.ndarray, huellas: Sequence[str], blanco: np.ndarray) -> Ite
             ranges_mm=tuple((h, h) for h in movidas))
 
 
-def _alturas(z: np.ndarray, paso: float, cabeceras: Sequence[Any]) -> Iterable[Problema]:
+def _alturas(z: np.ndarray, paso: float) -> Iterable[Problema]:
     """Cortes que faltan o que no están donde toca. `z` va de menor a mayor, sin repetir."""
     hueco, irregular = _separacion(z, paso)
     if hueco.any():
@@ -367,18 +430,42 @@ def _alturas(z: np.ndarray, paso: float, cabeceras: Sequence[Any]) -> Iterable[P
             weakens=("measures", "segmentation"), count=len(k),
             ranges_mm=((float(z[k[0]] - z[0]), float(z[k[-1] + 1] - z[0])),))
 
-    numeros = [_numero(ds, "InstanceNumber") for ds in cabeceras]
-    v = np.array([np.nan if n is None else n for n in numeros])
-    primero = v.min()
-    if primero > 1 and v.max() > primero:   # falso también si algún corte no lleva número
-        cuadra = abs((z[-1] - z[0]) / (v.max() - primero) - paso) < 0.05 * paso
-        if cuadra:
-            extremo = "más bajo" if v[0] < v[-1] else "más alto"
+
+def _numeracion(z: np.ndarray, paso: float, cabeceras: Sequence[Any]) -> Iterable[Problema]:
+    """Los cortes que faltan en un extremo, si los delatan los números de las imágenes.
+
+    Solo se mira si los números van con las alturas. Que falte el final se sabe cuando la serie
+    dice cuántas imágenes tenía, y no todos los equipos lo escriben.
+    """
+    pares = [(h, k) for h, ds in zip(z.tolist(), cabeceras, strict=True)
+             if (k := _numero(ds, "InstanceNumber")) is not None]
+    numeros = [k for _, k in pares]
+    primero, ultimo = (min(numeros), max(numeros)) if pares else (0.0, 0.0)
+    if ultimo == primero or abs(
+            (pares[-1][0] - pares[0][0]) / (ultimo - primero) - paso) > 0.05 * paso:
+        return
+    # Cuántas tenía la serie, y cuántas de ellas no caben entre el corte más bajo y el más alto.
+    alturas = np.unique(z)
+    caben = len(alturas) + _cuantos_faltan(alturas, _separacion(alturas, paso)[0], paso)
+    total = _numero(cabeceras[0], "ImagesInAcquisition") or 0.0
+    fuera = total - caben if total >= caben else np.inf
+    # Unos equipos empiezan en 0 y otros en 1. Si no está ni el 0 ni el 1, no se sabe.
+    al_final = total - ultimo - (primero != 1)
+    abajo, arriba = "por debajo del corte más bajo", "por encima del corte más alto"
+    if numeros[0] > numeros[-1]:
+        abajo, arriba = arriba, abajo
+    for code, faltan, dice, donde in (
+        ("numbering_starts_late", min(primero - 1, fuera),
+         f"La primera imagen es la número {primero:.0f}", abajo),
+        ("numbering_ends_early", min(al_final, fuera), f"La última imagen es la número "
+         f"{ultimo:.0f} y la serie dice que son {total:.0f}", arriba),
+    ):
+        if faltan > 0:
             yield Problema(
-                "numbering_starts_late", f"La primera imagen es la número {primero:.0f}: antes del "
-                f"corte {extremo} puede que hubiera {primero - 1:.0f} más.",
-                "También pasa si se recortó a propósito. Compruébalo en el programa del CBCT.",
-                count=int(primero) - 1)
+                code, f"{dice}: {donde} {'puede que falte' if faltan == 1 else 'puede que falten'} "
+                f"{faltan:.0f}.", "También pasa si se recortó a propósito. Compruébalo en el "
+                "programa del CBCT y, si faltan, pide la exportación completa.", count=int(faltan),
+                dudoso=True)
 
 
 def _lista(alturas: Sequence[float]) -> str:
@@ -406,11 +493,12 @@ class _Pixeles:
     def suma(self, ds: Any) -> None:
         a = np.clip(ds.pixel_array, _MENOR, _MENOR + _VALORES - 1)
         cuenta = np.bincount(a.ravel().astype(np.int64) - _MENOR, minlength=_VALORES)
+        pendiente = _numero(ds, "RescaleSlope")
+        escala = (1.0 if pendiente is None else pendiente, _numero(ds, "RescaleIntercept") or 0.0)
         self.huellas.append(hashlib.sha256(a.tobytes()).hexdigest())
-        self.blanco.append(bool(np.count_nonzero(cuenta) < 3))
+        self.blanco.append(bool(np.count_nonzero(cuenta) < 3) or not escala[0])
         if self.blanco[-1]:
             return
-        escala = (_numero(ds, "RescaleSlope") or 1.0, _numero(ds, "RescaleIntercept") or 0.0)
         self.cuentas[escala] = self.cuentas.get(escala, 0) + cuenta
         self.bajo = a if self.bajo is None else np.minimum(self.bajo, a)
         self.alto = a if self.alto is None else np.maximum(self.alto, a)
@@ -446,10 +534,12 @@ def _imagen(px: _Pixeles, h: np.ndarray, voxel_mm3: float) -> Iterable[Problema]
             "exportar.", weakens=("registration", "segmentation"), count=int(dentro.sum()),
             ranges_mm=tramos)
     if bordes := int((blanco & ~dentro).sum()):
+        muchos = bordes > BORDE_VACIO_REL * len(blanco)
         yield Problema(
             "blank_ends", f"{_plural(bordes, 'corte del borde está', 'cortes del borde están')} "
-            "en blanco.", "El campo de verdad es más corto de lo que parece.", count=bordes,
-            ranges_mm=_tramos(blanco & ~dentro, h))
+            "en blanco.", "El campo de verdad es más corto de lo que parece."
+            + " Comprueba en el programa del CBCT que ahí no hay imagen." * muchos, count=bordes,
+            ranges_mm=_tramos(blanco & ~dentro, h), dudoso=muchos)
     if len(v) <= TONOS_DE_FOTO:
         yield Problema(
             "few_grey_levels", f"La imagen solo tiene {len(v)} tonos de gris; un CBCT usa miles.",
@@ -503,15 +593,21 @@ def revisa(carpeta: Path) -> Revision:
     """Revisa una serie, corte a corte. No lanza por lo que traiga dentro: lo cuenta."""
     with warnings.catch_warnings():   # pydicom avisa con el nombre del fichero
         warnings.simplefilter("ignore")
-        r = _revisa(carpeta)
-    orden = {"unusable": 0, "limits": 1, "note": 2}
-    return replace(r, problemas=tuple(sorted(r.problemas, key=lambda p: orden[p.level])))
+        rotos: list[Path] = []
+        r = _revisa(carpeta, rotos)
+        orden = {"unusable": 0, "limits": 1, "note": 2}
+        problemas = sorted((*_ilegibles(rotos), *r.problemas), key=lambda p: orden[p.level])
+        # Sin cortes no hay nada que firmar, y la carpeta equivocada puede ser enorme.
+        return replace(r, problemas=tuple(problemas), sueltos=tuple(p.name for p in rotos),
+                       huella=huella(partes_de(carpeta)) if r.cortes else None)
 
 
-def _revisa(carpeta: Path) -> Revision:
+def _revisa(carpeta: Path, rotos: list[Path]) -> Revision:
+    """Lo mismo, sin los ficheros que no se pueden leer: esos los va dejando en `rotos`."""
     import pydicom
 
-    ficheros, rotos = cortes_de(carpeta)
+    ficheros, sin_firma = cortes_de(carpeta)
+    rotos += sin_firma
     leidos = []
     for ruta in ficheros:
         try:
@@ -524,58 +620,65 @@ def _revisa(carpeta: Path) -> Revision:
         else:
             leidos.append((ruta, ds))
     if not leidos:
+        rotos.clear()
         return Revision((Problema(
             "no_dicom", "En la carpeta no hay ningún corte de CBCT en DICOM.",
             "Elige la carpeta que contiene los cortes, uno por fichero.", stops=("load",)),))
 
+    leidos.sort(key=lambda t: _altura(t[1]))
     cabeceras = [ds for _, ds in leidos]
     datos = sorted(set().union(*(tags_identificables_de(ds) for ds in cabeceras)))
     r = Revision(tuple(_datos(datos)), len(leidos), identificables=tuple(datos))
     if mezcla := _mezcla(cabeceras):
-        return replace(r, problemas=(mezcla, *_ilegibles(rotos), *r.problemas))
+        return replace(r, problemas=(mezcla, *r.problemas))
     r = replace(r, clave=clave(getattr(cabeceras[0], "SeriesInstanceUID", "")),
                 problemas=(*_formato(cabeceras), *_colocacion(cabeceras), *r.problemas))
     if r.sirve == "no":
-        return replace(r, problemas=(*_ilegibles(rotos), *r.problemas))
+        return r
 
     # La geometría es de fiar: ahora sí, los píxeles, de abajo arriba y de uno en uno.
     px, vistos = _Pixeles(), []
-    for ruta, ds in sorted(leidos, key=lambda t: float(t[1].ImagePositionPatient[2])):
+    for ruta, ds in leidos:
         try:
             px.suma(pydicom.dcmread(ruta))
             vistos.append(ds)
         except Exception:  # noqa: BLE001
             rotos.append(ruta)
-    r = replace(r, problemas=(*_ilegibles(rotos), *r.problemas))
-    z = np.array([float(ds.ImagePositionPatient[2]) for ds in vistos])
+    z = np.array([_altura(ds) for ds in vistos])
     alturas = np.unique(z)
     if len(alturas) < 2:
         return r
     paso = _paso(alturas, _numero(vistos[0], "SliceThickness"))
-    fila, columna = (float(x) for x in vistos[0].PixelSpacing)
+    fila, columna = _vector(cabeceras[0], "PixelSpacing", 2) or (1.0, 1.0)
     voxel, blanco = (columna, fila, paso), np.asarray(px.blanco)
     origen = tuple(float(x) for x in vistos[0].ImagePositionPatient[:2])
     return replace(
         r, matriz=(int(vistos[0].Columns), int(vistos[0].Rows)), voxel_mm=voxel, alturas=z,
         campo=_campo(px, z[~blanco], origen, voxel) if px.cuentas else None,  # type: ignore[arg-type]
-        problemas=(*_alturas(alturas, paso, vistos), *_repetidos(z, px.huellas, blanco),
+        problemas=(*_alturas(alturas, paso), *_numeracion(z, paso, vistos),
+                   *_repetidos(z, px.huellas, blanco),
                    *_imagen(px, z - z[0], float(np.prod(voxel))), *r.problemas))
 
 
 def _colocacion(cabeceras: Sequence[Any]) -> Iterable[Problema]:
     """Si cada corte dice dónde está y todos están uno encima de otro."""
-    posiciones = [_vector(ds, "ImagePositionPatient", 3) for ds in cabeceras]
-    if faltan := sum(p is None for p in posiciones):
+    if faltan := sum("ImagePositionPatient" not in ds for ds in cabeceras):
         yield Problema(
             "no_position", f"{_plural(faltan, 'corte no dice', 'cortes no dicen')} su altura.",
-            "El proyecto los pondría a 1 mm unos de otros y, si no es esa la distancia, "
-            "todo saldría deformado. Vuelve a exportar en DICOM.", stops=("measures",),
-            count=faltan)
+            "El proyecto los colocaría por su número, a 1 mm unos de otros, y todo saldría "
+            "deformado. Vuelve a exportar en DICOM.", stops=("measures",), count=faltan)
+    posiciones = [_vector(ds, "ImagePositionPatient", 3) for ds in cabeceras]
+    if None in posiciones:
         return
     p = np.asarray(posiciones)
     if len(p) == 1 and int(_numero(cabeceras[0], "NumberOfFrames") or 1) == 1:
         yield Problema("single_slice", "Solo hay un corte.", "Hace falta la serie entera.",
                        stops=("measures",))
+    elif len(p) > 1 and np.ptp(p[:, 2]) == 0:
+        yield Problema(
+            "same_height", f"Los {len(p)} cortes dicen estar a la misma altura.",
+            "Así no forman un volumen y no se puede medir nada. Vuelve a exportar en DICOM.",
+            stops=("measures",), count=len(p))
     if not np.allclose(p[:, :2], p[0, :2], atol=1e-5):
         yield Problema(
             "shifted_slices", "Los cortes están desplazados de lado unos respecto a otros, hasta "
