@@ -195,9 +195,11 @@ human-readable and linked to the relevant pull request or issue where applicable
   only understood `2024-03-11`, so the patient's history could come out in the wrong order, and nobody
   was told. It now reads the usual Spanish ways of writing a date and picks the report's own among the
   others: not the birth date, an expiry, a treatment or another visit. When it does not know (two dates
-  that differ, one that does not exist, `03/04/2025` in an English report) the values go without a date,
-  `observed` is `null` in the container, and the review gate says which report it is. The file's date is
-  no longer used. Contract 1.9.0: `RegionalObservation.timestamp` may be `None`, and has to be written.
+  that differ, one that does not exist, `03/04/2025` in an English report, teeth from two days) the
+  values go without a date, `observed` is `null` in the container, and the review gate says which report
+  it is. What it costs: a report that says "Volver el 15/05/2024", or with the day of a reprint at its
+  foot, may be left without a date. The file's date is no longer used. Contract 1.9.0:
+  `RegionalObservation.timestamp` may be `None`, and has to be written.
   Nothing else it reads changes. The colour measured on the photographs no longer carries the report's
   date: like them, it has none.
 - **A registration nobody should trust no longer looks like a good one in the container.** With zero

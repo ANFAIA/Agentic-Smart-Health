@@ -240,7 +240,9 @@ Cada cosa tiene su prueba, que falla con el programa de antes.
 ⚠️ **Lo que sigue sin probar:** en los casos sin fechas no hay ninguna pieza recién quitada ni ningún
 implante recién puesto. Con un informe sin fecha, el programa avisa de ellos aunque estén apuntados,
 porque no sabe qué fue antes ([ADR 008](../architecture/008-contradicciones.md), §5). No bloquea, pero
-era frecuente: `report-agent` no entiende una fecha escrita como `12/03/2019` hasta la 0.3.1.
+era frecuente: `report-agent` no entiende una fecha escrita como `12/03/2019` hasta la 0.3.1. Desde
+entonces la entiende, pero un informe que diga «Volver el 15/05/2024», o que lleve al pie el día de una
+reimpresión, puede quedarse sin fecha.
 
 **Los criterios son los de §5, con los mismos límites:** todas las sembradas, y ningún fallo en lo demás.
 Cambia cuántos casos hay.

@@ -22,6 +22,7 @@ import unicodedata
 from collections import defaultdict
 from collections.abc import Iterator
 from datetime import UTC, date, datetime
+from itertools import pairwise
 from typing import NamedTuple
 
 _MESES = [m.split() for m in (  # y en gallego, catalán y portugués
@@ -33,18 +34,22 @@ _MES = "|".join(f"{m[:3]}(?:{m[3]}(?:{m[4:]})?)?" for ms in _MESES for m in ms) 
 _DIA = (r"(?<![\d/.,-])(?:(?:19|20)\d\d(?P<s1>[-/.])\d\d?(?P=s1)\d\d?"
         r"|\d\d?(?P<s2>[-/.]| [-/.] )\d\d?(?P=s2)(?:(?:19|20)\d\d|\d\d)"
         rf"|\d\d?(?P<s3>[-/])(?:{_MES})(?P=s3)(?:(?:19|20)\d\d|\d\d)"
-        rf"|\d\d? (?:de )?(?:{_MES})\.? (?:del? )?"
+        rf"|\d\d? (?:de |d['’])?(?:{_MES})\.? (?:del? )?"
         r"(?:19|20)\d\d)(?![\d/-]|\.\d)")
 _SEMANA = r"(?:(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo),? )?"
 # A un PDF se le caen los dos puntos de la hora: «11 mar 2024, 10 35».
 _HORA = (r"(?:[ ,-]{0,3}(?:T|a las |hora:? ?)?\d\d?(?::\d\d(?::\d\d)?|[^\w/-]\d\d(?=\W*$))Z?"
          r"(?: ?h(?:s|oras)?\b)?(?: ?[+-]\d\d'?:?\d\d'?)?)?")
+_TRATAR = (r"tratam\w*|implant\w*|endodon\w*|exodon\w*|extrac\w*|cirug\w*|interven\w*"
+           r"|coloca\w*")
 _LETRAS = {
     "D": rf"{_SEMANA}(?P<dia>{_DIA}){_HORA}",
     "_": ":",
-    # Las que no son la del informe: la de nacer, la de caducar, la de imprimirlo.
+    # Las que no son la del informe: la de nacer, la de caducar, la de imprimirlo y la del impreso,
+    # «Versión: 3  Fecha: 15/01/2022» o «Rev. 3 - 15/01/2022».
     "b": r"nac(?!ional)\w*|f[./]? ?n|d\.?o\.?b|birth|born|nto|naix\w*|nasc\w*|jaio\w*",
-    "n": r"caduc\w*|cad|venc\w*|valid\w*|vigencia|impres\w*|generad\w*|printed",
+    "n": r"caduc\w*|cad|venc\w*|valid\w*|vigencia|impres\w*|generad\w*|printed"
+         r"|(?:version|edicion|rev)\W{1,3}\d[\w.]*\W{1,5}(?:fecha|(?=\d))",
     "F": r"fecha|date|f(?=\. ?(?:de |del |de la )?(?:nac|inf|emi|est|exp|exa|adq|rea|con|vis))",
     # De qué puede ser la suya: de cuando se miró al paciente, de cuando se escribió o de la imagen.
     # «Fecha de prueba», sin el «la», es la de probar una corona.
@@ -72,20 +77,24 @@ _LETRAS = {
     "m": r"motivo|indicacion|asunto|zona|region",
     "s": r"clinica|centro|hospital|consultorio|gabinete|servicio de|\w+olog(?:o|a|ia)|\w+doncista"
          r"|tel|telefono|c(?=/)|calle|avda|avenida|plaza|paseo|rua|web|www|e-?mail|correo|cif",
-    "f": r"fdo|firma|firmad[oa]|signed|(?<!fecha )estimad[oa]s?",
+    "f": r"fdo|asdo|firma|firmad[oa]|asinad[oa]|signed|(?<!fecha )estimad[oa]s?",
     "t": r"dientes?|piezas?|tooth|teeth|p ?h",  # y a partir de aquí, los datos
     # Otro día u otro papel, y lo que se le hace a un paciente en una fecha.
-    "z": r"previ[oa]s?|anterior(?:es)?|ultim[oa]s?|proxim[oa]s?|siguientes?|otr[oa]|inicial"
+    "z": r"previ[oa]s?|anterior(?:es)?|ultim[oa]s?|prox(?:im[oa]s?)?|siguientes?|otr[oa]|inicial"
          r"|previst[oa]s?|parto"
          r"|antecedentes|historial|aporta\w*|adjunt\w*|trae|segun|compar\w*|previous|prior|last|next"
          r"|history",
-    "o": r"tratam\w*|implant\w*|endodon\w*|exodon\w*|extrac\w*|cirug\w*|interven\w*|coloca\w*"
-         r"|cita\w*|revision\w*|control\w*|primera?|plan|presupuest\w*|lote|alta|ingreso|entrega",
+    "o": _TRATAR + r"|cita\w*|revision\w*|control\w*|primera?|plan|presupuest\w*|lote|alta"
+                   r"|ingreso|entrega",
     "x": r"\w+",
 }
 _PALABRA = re.compile("|".join(
     f"(?P<{letra}>{p})" if letra in "D_" else rf"(?P<{letra}>\b(?:{p})\b)"
     for letra, p in _LETRAS.items()), re.IGNORECASE)
+_APARTE = re.compile(  # la de nacer, la de imprimirlo y lo que está por venir
+    rf"\b(?:{_LETRAS['b']}|{_LETRAS['n']}|prox(?:im[oa]s?)?|siguientes?|next|previst[oa]s?|parto)\b",
+    re.IGNORECASE)
+_TRATAMIENTO = re.compile(rf"\b(?:{_TRATAR})\b", re.IGNORECASE)
 _CIUDAD = r"[A-Z][\w'-]*(?: (?:de|del|la|las|los|el|[A-Z][\w'-]*))*"
 _NOMBRE = re.compile(r"\W*[A-Z][a-z]+(?:,? (?:de|del|la|las|los|y|[A-Z][a-z]+))*,? [A-Z][a-z]+\W*")
 _LUGAR = re.compile(rf"\W*(?:A |(?:E[nN] )?{_CIUDAD},? [aA] |E[nN] {_CIUDAD},? )")
@@ -98,9 +107,6 @@ _MES_DELANTE = re.compile(
     r"(?<![\d/.-])(?:0?\d|1[0-2])([/.-])(?:1[3-9]|[23]\d)\1(?:19|20)\d\d(?!\d)"
     r"|\bmm ?[/.-] ?dd\b", re.IGNORECASE)
 _DIAS_EN_ESCRIBIRLO = 31
-_ABRE = re.compile(  # el renglón que empieza otra visita: «Revisión 11/03/2024», «Hoy, 11/03/2024»
-    r"\W*(?:(?:fecha|hoy|visita|consulta|revision|control|sesion|exploracion|medicion|segund[oa]"
-    r"|tercera?|anadido|nueva?|cbct|tac|\w+grafia)\b.*)?", re.IGNORECASE)
 _TRES_PIEZAS = re.compile(r"(?:[1-4][1-8]\W+){2}[1-4][1-8]")
 _PH = re.compile(r"\bp ?h\b", re.IGNORECASE)
 _APARTADO = re.compile(  # «1.», «a)», «2.1»
@@ -128,9 +134,6 @@ class _Renglon(NamedTuple):
         return set() if self.fechas else set("bnoz") & set(
             re.sub("m.*|[eics][aqo]*", "", self.letras))
 
-    def nombre(self) -> bool:
-        return self.letras[:1] == "x" and _NOMBRE.fullmatch(self.texto) is not None
-
     def de_alguien(self) -> bool:
         """Si puede nombrar a alguien: dos palabras seguidas que no se conocen. «LÓPEZ GARCÍA, ANA»,
         «Informe de Ana López»."""
@@ -139,7 +142,7 @@ class _Renglon(NamedTuple):
 
     def raro(self) -> bool:
         """Si no se entiende de qué habla. Un nombre con apellidos sí se entiende."""
-        return self.letras[:1] == "x" and not (self.fechas or self.nombre())
+        return self.letras[:1] == "x" and not (self.fechas or _NOMBRE.fullmatch(self.texto))
 
 
 def _renglones(texto: str) -> list[_Renglon]:
@@ -165,7 +168,7 @@ def _con_etiqueta(antes: str, despues: str) -> str | None:
     if (delante[:1] in ("a", "q") or not re.fullmatch("[evicaqf]*_?[aq]*", detras)
             or "a_" in detras  # «Fecha de : 12/05/2015»: falta de qué
             or not re.fullmatch("(?:[peicsvf][^Fbnozm]*)?(?:m[^Fbn]*)?", campos)
-            or not re.match("[evicaq]*(?:$|[pmstf]|[Fbn][^D]*_D)", despues)):
+            or not re.match("[evicaq]*(?:$|[pmstf]|[Fbnz][^D]*_D)", despues)):
         return None
     de = set(delante + detras)
     return ("informe" if "i" in de else "estudio" if de & {"e", "v"} else
@@ -177,7 +180,9 @@ def _por_leer(renglon: _Renglon) -> Iterator[str]:
 
     «en el aire», si no llevan nada: su fecha puede estar en otro sitio.
     """
-    palabras = list(_PALABRA.finditer(renglon.texto)) if "F" in renglon.letras else []
+    if "F" not in renglon.letras:
+        return
+    palabras = list(_PALABRA.finditer(renglon.texto))
     for tramo in re.finditer("[^D]+D?", renglon.letras):
         campos = tramo[0].partition("F")[0]
         for m in re.finditer("F([evicaqf]*_?)([^FD]*)(D?)", tramo[0]):
@@ -188,6 +193,22 @@ def _por_leer(renglon: _Renglon) -> Iterator[str]:
             # «Fecha prevista: …» o «Fecha entrega…» no son la suya.
             if que and not fecha and (llena or not re.match("[bnoz]|x.*_", valor)):
                 yield que if llena else "en el aire"
+
+
+def _es_otra(yo: _Renglon, k: int, arriba: _Renglon, tras_los_datos: bool) -> bool:
+    """Si la fecha `k` puede ser posterior a la del informe: la de imprimirlo o la próxima cita.
+
+    La de la última visita no: el informe es de después. Y la de una revisión o un implante, solo
+    tras los dientes: antes puede ser la de hoy, «Fecha de la revisión: 11/03/2024».
+    """
+    # En «Emitido: 11/03/2024  F. nac.: 12/05/1980», lo de en medio habla de la segunda.
+    suyo = yo.texto[yo.fechas[k - 1].end() if k else 0:
+                    yo.fechas[k].start() if k + 1 < len(yo.fechas) else None]
+    letras = {m.lastgroup for m in _PALABRA.finditer(suyo)}
+    # Lo de encima, si es solo una etiqueta: «Próxima cita», y no «Próxima cita en 6 meses».
+    etiqueta = "" if {*"xD"} & {*arriba.letras} else arriba.texto
+    return _APARTE.search(f"{etiqueta}\n{suyo}") is not None or tras_los_datos and (
+        "o" in letras or "F" not in letras and "o" in arriba.mancha())
 
 
 def _sin_etiqueta(yo: _Renglon, antes: str, despues: str, arriba: _Renglon, abajo: _Renglon,
@@ -209,7 +230,9 @@ def _sin_etiqueta(yo: _Renglon, antes: str, despues: str, arriba: _Renglon, abaj
         vale = acaba and delante.strip()[:1].isupper() and (debajo or "i" in antes)
     else:
         vale = debajo and (sola or not antes and re.match("_?t[^oz]*$", despues) is not None)
-    return ("imagen" if antes[:1] == "c" else "titulo") if vale and empieza else None
+    if not (vale and empieza):
+        return None
+    return "imagen" if (antes or arriba.letras)[:1] == "c" else "titulo"
 
 
 def _dias(dia: str, en_dos: bool, con_etiqueta: bool) -> set[date | None]:
@@ -218,7 +241,7 @@ def _dias(dia: str, en_dos: bool, con_etiqueta: bool) -> set[date | None]:
     Sin etiqueta no vale cualquiera: «14/15/16» también son tres piezas, y una de antes del 2000 es
     la de nacer.
     """
-    trozos = [t for t in re.findall(r"\w+", dia.lower()) if t not in ("de", "del")]
+    trozos = [t for t in re.findall(r"\w+", dia.lower()) if t not in ("d", "de", "del")]
     a, b, c = (int(t) if t.isdigit() else next(
         n for n, ms in enumerate(_MESES, 1) if t[:3] in {m[:3] for m in ms}) for t in trozos)
     hoy = date.today()
@@ -252,7 +275,6 @@ def _fechas(texto: str) -> Iterator[tuple[str, set[date | None]]]:
               and not (n + 2 in rotulos and r[n + 3].letras != "D")}
     por_rellenar = [n for n in rotulos if n + 1 not in debajo]
     ph = _PH.search(texto) is not None
-    titulo = next((n for n, x in enumerate(r) if set("eicpmtFbnD") & set(x.letras)), len(r))
     cuerpo = next((n for n, x in enumerate(r) if x.letras[:1] == "t"), len(r))
     for n, x in enumerate(r):
         for suya in _por_leer(x) if n + 1 not in debajo else ():
@@ -292,8 +314,6 @@ def _fechas(texto: str) -> Iterator[tuple[str, set[date | None]]]:
                     que = "otra fecha" if que == "fecha" and not cerca else None
                 elif que == "estudio" and "t" in visto:  # puede ser el de otro día, que se cita
                     que = "otro estudio"
-                if que is None and not re.search("[bnoz][^F]*$", antes):
-                    yield "en el aire", {None}  # «Fecha de atención: 11/03/2024»
             else:
                 que = None if k else _sin_etiqueta(
                     yo, antes, despues, arriba, abajo,
@@ -305,12 +325,9 @@ def _fechas(texto: str) -> Iterator[tuple[str, set[date | None]]]:
                 if yo.letras == "D" and not (arriba.mancha() | abajo.mancha()) & set("oz"):
                     sueltas |= _dias(m["dia"], en_dos, True)
             # Las que no se sabe de qué son, para que el informe no salga de meses antes que ellas.
-            # Se sabe si lo dice su renglón o el de encima, «Próxima cita»; pero no si es el título,
-            # ni con «Tratamiento: implantes» y, debajo, «Fecha». La que lleva hora y ninguna
-            # etiqueta es la de imprimirlo.
-            encima = arriba.mancha() - set("o" if "F" in antes else "") if n > titulo + 1 else set()
-            sabida = n > titulo and set("bnoz") & set(antes + despues) or encima
-            if not sabida and ("F" in antes or m[0].endswith(m["dia"])):
+            # La que lleva hora y ninguna etiqueta es la de imprimirlo.
+            if not _es_otra(yo, k, r[n - 1], "t" in visto) and (
+                    "F" in antes or m[0].endswith(m["dia"])):
                 vale = "F" in antes or not _TRES_PIEZAS.fullmatch(m["dia"])
                 yield "sin saber", _dias(m["dia"], en_dos, vale) - {None}
             if que is not None:
@@ -324,31 +341,45 @@ def _fechas(texto: str) -> Iterator[tuple[str, set[date | None]]]:
     # Las etiquetas por un lado y las fechas por otro, como en la tabla de una cabecera. Si solo son
     # la de nacer y la suya, y hay dos días, el de nacer es el primero. Con otra más, «Alta», uno de
     # los dos días puede ser el suyo.
+    if not por_rellenar:
+        return
     suyas = [n for n in por_rellenar if re.fullmatch("[evicaq]*F[evicaq]*_?", r[n].letras)]
+    primera = next((n for n, x in enumerate(r) if n > por_rellenar[0] and x.letras == "D"), len(r))
+    juntas = [n for n in por_rellenar if n < primera]  # la cabecera se repite en cada página
     dos = sorted(d for d in sueltas if d)
     if 0 < len(suyas) < len(por_rellenar) and len(dos) == len(sueltas) == 2 and all(
             "b" in r[n].letras for n in por_rellenar if n not in suyas) and not any(
-            x.mancha() & set("noz") or x.raro() and (
-                x.letras[-1:] == "_" or por_rellenar[0] < n < por_rellenar[-1])
+            x.mancha() & set("oz") or x.raro() and (
+                x.letras[-1:] == "_" or juntas[0] < n < juntas[-1])
             for n, x in enumerate(r[:cuerpo])):
         yield "aparte", {dos[1]}
 
 
-def _otra_visita(texto: str) -> set[date | None]:
-    """De qué días son los dientes que van debajo de otra fecha: «Revisión 11/03/2024»."""
+def _de_otro_dia(texto: str, dia: date) -> bool:
+    """Si trae dientes de otro día.
+
+    Lo son los que van debajo de otra fecha, «Revisión 25/03/2024». Y los primeros, si la suya sale
+    después de ellos y arriba hay otra.
+    """
     dias: set[date | None] = set()
     suyo: set[date | None] = set()
+    cabecera: set[date | None] = set()
     datos = False
-    for x in _renglones(texto):
-        antes, _, despues = x.letras.rpartition("D")
-        if x.fechas and datos and not set(antes) & set("bn") and _ABRE.fullmatch(
-                x.texto[:x.fechas[0].start()]):
-            dia = x.fechas[0]["dia"]
-            suyo = _dias(dia, False, "F" in antes or not _TRES_PIEZAS.fullmatch(dia))
-        if "t" in despues:
+    for arriba, x in pairwise(_renglones(texto)):
+        for k, m in enumerate(x.fechas):
+            # No abren otra visita la de un tratamiento ni la de un diente: «Diente 36, roto el…».
+            if not (_es_otra(x, k, arriba, False) or _TRATAMIENTO.search(x.texto)
+                    or x.letras[:2] == "tx"):
+                de_hoy = _dias(m["dia"], False,
+                               "F" in x.letras or not _TRES_PIEZAS.fullmatch(m["dia"]))
+                if datos:
+                    suyo = de_hoy or suyo
+                else:
+                    cabecera |= de_hoy
+        if "t" in x.letras.rpartition("D")[2]:
             dias |= suyo
         datos = datos or x.letras[:1] == "t"
-    return dias
+    return bool(dias - {dia} or dias and cabecera and dia not in cabecera)
 
 
 def report_date(text: str) -> datetime | None:
@@ -364,16 +395,14 @@ def report_date(text: str) -> datetime | None:
         de[que] |= dias
     if de["imagen"] and _PH.search(text):
         de["imagen"] = {None}
-    estudio = de["estudio"] and de["estudio"] | de["otro estudio"]
     suyos = next(filter(None, (
         # Con dos estudios dentro, la del informe es una sola.
-        estudio if len(estudio) == 1 or not de["informe"] else de["informe"],
+        de["estudio"] if len(de["estudio"]) == 1 else de["informe"],
         de["fecha"] and de["fecha"] | de["otra fecha"] | de["lugar"] | de["otro estudio"],
         de["aparte"],
         de["lugar"] and de["lugar"] | de["titulo"],
         de["titulo"] and de["titulo"] | de["dudosa"] | de["otro estudio"],
-        (de["imagen"] or de["otro estudio"]) and
-        de["imagen"] | de["otro estudio"] | de["dudosa"] | de["en el aire"])), set())
+        de["imagen"] | de["otro estudio"] | de["en el aire"])), set())
     dia = suyos.pop() if len(suyos) == 1 else None
     if dia is None or any(n and n >= dia for n in de["nacer"]):
         return None  # nadie nace después de su informe: si sale así, están cruzadas
@@ -383,6 +412,6 @@ def report_date(text: str) -> datetime | None:
     if any(d is None or (d - dia).days > _DIAS_EN_ESCRIBIRLO
            for d in de["informe"] | de["fecha"] | de["lugar"] | de["sin saber"]):
         return None
-    if _otra_visita(text) - {dia}:
-        return None  # trae datos de dos días, y esta es la de unos
+    if _de_otro_dia(text, dia):
+        return None
     return datetime.combine(dia, datetime.min.time(), UTC)
