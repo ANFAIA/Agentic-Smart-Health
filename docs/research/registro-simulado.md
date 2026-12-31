@@ -304,6 +304,8 @@ corta. Con el plano que busca el producto quedan a +2,70 mm, porque al buscarlo 
 
 ## 8 · Cómo se repite
 
+Desde `afb21fe`, que todavía tiene el `auto` de antes:
+
 ```bash
 scripts/fabrica_simulados.sh apartados-1   # o diseno; unos 7 minutos por paciente
 D=data/processed/registro-simulado

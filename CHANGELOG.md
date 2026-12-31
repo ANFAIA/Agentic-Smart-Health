@@ -28,10 +28,10 @@ human-readable and linked to the relevant pull request or issue where applicable
   a residual, which does not say. Three programs make patients in the computer: real crowns and gums
   over made-up roots and bone, a simulated cone-beam CBCT and a simulated scan. The pipeline registers
   them as it would a real case, and the error is exact because the answer is known. ⚠️ **The default
-  registration fails.** On 24 held-out scans, with the criteria fixed before opening them, the median
-  error is 23 mm with the full series and 3.7 mm with missing slices, and the uncertainty it declares
-  does not cover it. The confidence does fall below the review gate every time. It is a simulator: it
-  says nothing certain about a living patient.
+  registration failed, and has been replaced** (see Fixed). On 24 held-out scans, with the criteria
+  fixed before opening them, its median error was 23 mm with the full series and 3.7 mm with missing
+  slices, and the uncertainty it declared did not cover it. The confidence did fall below the review
+  gate every time. It is a simulator: it says nothing certain about a living patient.
 - **Reports in prose, read without leaving the machine** (`--informes-en-prosa` in
   `caso_completo.py` and `denticion.py`; `--modelo-informes` picks another model). The code finds
   which teeth each sentence names and a local model answers about each one from a closed list, so it
@@ -122,6 +122,16 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **The default CBCT ↔ scanner registration left the crowns millimetres from their place.** `auto` now
+  registers by the edge of each tooth (`fusion_agents.bordes`): the pose where the grey drops most when
+  crossing the crown surface, over every orientation and position. No starting pose, no seed, no HU
+  threshold. On 24 held-out simulated scans, once and with the criteria fixed beforehand, the median
+  error goes from 12.4 mm (full series) and 2.3 mm (missing slices) to 0.14 mm in both, and the worst
+  crown point is 0.76 mm off. It sets the confidence to 0 when the scan does not seem to belong to that
+  CBCT; it does the same when the teeth have moved between the two, even if the pose is right. It needs
+  the scan's FDI labels: without them the old ICP runs, and the gate says so. `--registro cortes` is what
+  `auto` did before. Not measured on a living patient. See
+  [the note](docs/research/registro-por-bordes.md).
 - **The container said `icp_surface` whatever had registered the scan.** `registrations[].method` now
   says which registration it was: `icp_surface`, `icp_slices`, `icp_anatomical` or `crown_edge`.
 - **The default report reader took values out of context.** From "Diente 14 no tiene 2 raíces" it

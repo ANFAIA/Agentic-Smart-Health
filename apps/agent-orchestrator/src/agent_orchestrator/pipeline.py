@@ -61,6 +61,7 @@ from fusion_agents import (
     EPSILON_IOS_CBCT_MM,
     FusionOutput,
     GeometricFusionAgent,
+    Registrar,
     SemanticFusionAgent,
     arcada_del_nombre,
     insert_snapshot,
@@ -533,27 +534,18 @@ class IngestionPipeline:
         que está medido que no discrimina (0,490 vs 0,509 mm entre lóbulo correcto e
         incorrecto).
 
-        **Con `etiquetas_origen`** —el código FDI de cada vértice del escáner— y una serie
-        CBCT **dispersa** se usa el registro por cortes (`fusion_agents.por_cortes`):
-        orientación inicial medida con los ejes anatómicos de las dos modalidades y ajuste
-        solo con los cortes por encima de la mordida. Con cortes sueltos el camino de
-        siempre cae en poses visiblemente erróneas; con la serie completa registra mejor
-        que el nuevo, y por eso se queda. El registrador va en
-        `informe["registrador"]` para que `fuse` lo use; si no se puede (sin esmalte, sin
-        contornos, ejes sin medir), se cae al camino de siempre y se dice por qué.
+        `registro` elige el registrador. Todos menos el de siempre necesitan `etiquetas_origen`,
+        el código FDI de cada vértice del escáner. Si no están o el registro no sale, se usa el
+        de siempre y se dice por qué. El registrador va en `informe["registrador"]`, para que lo
+        use `fuse`.
 
-        `registro` elige el registrador:
-
-        - `"auto"` (por defecto): lo de arriba — por cortes si la serie es dispersa y hay
-          etiquetas, el de siempre si es densa. No cambia hasta que el protocolo de
-          `docs/research/registro-anatomico-protocolo.md` lo justifique, y en commit aparte.
-        - `"bordes"`: `fusion_agents.bordes`, que prueba todas las poses y ajusta la corona al
-          borde de cada diente. Vale para series densas **y** dispersas. Necesita etiquetas.
-        - `"anatomico"`: `fusion_agents.anatomico` para series densas **y** dispersas,
-          siempre que las etiquetas den ejes. Sin azar, con vueltas vetadas y con su
-          incertidumbre por diente en el informe.
-          Si con uno de estos dos no se puede, cae al de siempre y lo declara.
-        - `"clasico"`: el de siempre, aunque la serie sea dispersa.
+        - `"auto"` (por defecto): `fusion_agents.bordes`, que prueba todas las poses y ajusta la
+          corona al borde de cada diente, con la serie completa o con huecos. Es el que ganó en
+          los pacientes simulados: `docs/research/registro-por-bordes.md`.
+        - `"cortes"`: lo que hacía `auto` hasta el 2026-12-31. `fusion_agents.por_cortes` si la
+          serie es dispersa y el de siempre si es densa.
+        - `"anatomico"`: `fusion_agents.anatomico`, con su incertidumbre por diente.
+        - `"clasico"`: el de siempre, sin mirar las etiquetas.
 
         **En el camino de siempre se declara cuánto depende la pose de la semilla**
         (`fusion_agents.semilla`): con `mide_semilla` (por defecto) se registra 8 veces más
@@ -561,13 +553,15 @@ class IngestionPipeline:
         (las de `etiquetas_origen`, o todo el escaneo si no las hay). Las nubes y la pose
         que se devuelven son las mismas con la medida y sin ella.
         """
-        if registro not in ("auto", "bordes", "anatomico", "clasico"):
+        if registro not in ("auto", "cortes", "anatomico", "clasico"):
             raise ValueError(
-                f"registro desconocido: {registro!r} (se espera auto, bordes, anatomico o clasico)"
+                f"registro desconocido: {registro!r} (se espera auto, cortes, anatomico o clasico)"
             )
         import numpy as np
         from export_agents import densidad_a_hu
         from export_agents.anatomia import anatomical_frame
+        from fusion_agents.anatomico import prepara_anatomico
+        from fusion_agents.bordes import prepara_bordes
         from fusion_agents.por_cortes import SerieDensa, prepara_por_cortes
 
         snapshot = result.snapshot
@@ -588,82 +582,46 @@ class IngestionPipeline:
             arcada = arcada_del_nombre(malla)
 
         no_se_pudo: str | None = None
-        registrador: Any
-        if registro in ("bordes", "anatomico"):
-            from fusion_agents.anatomico import prepara_anatomico
-            from fusion_agents.bordes import prepara_bordes
-
-            if etiquetas_origen is None or hu is None:
-                no_se_pudo = (
-                    "faltan las etiquetas FDI del escáner"
-                    if etiquetas_origen is None
-                    else "el campo no trae HU"
-                )
+        if registro != "clasico":
+            etq = np.asarray([] if etiquetas_origen is None else etiquetas_origen, dtype=np.int64)
+            if etiquetas_origen is None:
+                base, no_se_pudo = None, "faltan las etiquetas FDI del escáner"
+            elif hu is None:
+                base, no_se_pudo = None, "el campo no trae HU"
             elif "faces" not in superficie:
-                no_se_pudo = "la superficie del escáner no trae caras"
+                base, no_se_pudo = None, "la superficie del escáner no trae caras"
+            elif len(etq) != len(vertices):
+                base, no_se_pudo = None, (f"las etiquetas del escáner ({len(etq)}) no corresponden "
+                                          f"a sus {len(vertices)} vértices")
             else:
-                etq = np.asarray(etiquetas_origen, dtype=np.int64)
-                base, motivo = (
-                    anatomical_frame(np.asarray(vertices), etq)
-                    if len(etq) == len(vertices)
-                    else (None, f"las etiquetas del escáner ({len(etq)}) no corresponden a "
-                                f"sus {len(vertices)} vértices")
-                )
-                if base is None:
-                    no_se_pudo = motivo
-                else:
-                    try:
-                        if registro == "bordes":
-                            origen, destino, registrador, informe = prepara_bordes(
-                                campo, hu, np.asarray(vertices), np.asarray(superficie["faces"]),
-                                etq, np.stack([base.derecha, base.anterior, base.superior]),
-                            )
-                        else:
-                            origen, destino, registrador, informe = prepara_anatomico(
-                                campo, hu, np.asarray(vertices), np.asarray(superficie["faces"]),
-                                etq, base, normales=superficie.get("normals"),
-                                arcada_nombre=arcada,
-                            )
-                    except ValueError as exc:
-                        no_se_pudo = str(exc)
+                base, no_se_pudo = anatomical_frame(np.asarray(vertices), etq)
+            if base is not None and hu is not None:
+                V, F = np.asarray(vertices), np.asarray(superficie["faces"])
+                preparado: tuple[Any, Any, Registrar, dict[str, Any]]
+                no_se_pudo = None
+                try:
+                    if registro == "anatomico":
+                        preparado = prepara_anatomico(
+                            campo, hu, V, F, etq, base, normales=superficie.get("normals"),
+                            arcada_nombre=arcada,
+                        )
                     else:
-                        informe["registrador"] = registrador
-                        informe["arcada"] = arcada or (
-                            "maxilar" if base.arcada == "upper" else "mandibular"
+                        ejes = np.stack([base.derecha, base.anterior, base.superior])
+                        preparado = (
+                            prepara_bordes(campo, hu, V, F, etq, ejes) if registro == "auto"
+                            else prepara_por_cortes(campo, hu, V[etq > 0], ejes, base.arcada)
                         )
-                        return origen, destino, informe
-
-        sin_por_cortes: str | None = None
-        if registro == "auto" and etiquetas_origen is not None and hu is not None:
-            etq = np.asarray(etiquetas_origen, dtype=np.int64)
-            if len(etq) != len(vertices):
-                sin_por_cortes = (
-                    f"las etiquetas del escáner ({len(etq)}) no corresponden a sus "
-                    f"{len(vertices)} vértices"
-                )
-            else:
-                base, motivo = anatomical_frame(np.asarray(vertices), etq)
-                if base is None:
-                    sin_por_cortes = motivo
+                except SerieDensa:
+                    pass  # `cortes` con la serie completa: el de siempre, y no hay qué declarar
+                except ValueError as exc:
+                    no_se_pudo = str(exc)
                 else:
-                    try:
-                        origen, destino, registrador, informe = prepara_por_cortes(
-                            campo, hu, np.asarray(vertices)[etq > 0],
-                            np.stack([base.derecha, base.anterior, base.superior]),
-                            base.arcada,
-                        )
-                    except SerieDensa:
-                        # Con la serie completa el camino de siempre registra mejor
-                        # (medido en `histora`): no hay nada que declarar.
-                        pass
-                    except ValueError as exc:
-                        sin_por_cortes = str(exc)
-                    else:
-                        informe["registrador"] = registrador
-                        informe["arcada"] = arcada or (
-                            "maxilar" if base.arcada == "upper" else "mandibular"
-                        )
-                        return origen, destino, informe
+                    origen, destino, registrador, informe = preparado
+                    informe["registrador"] = registrador
+                    informe["arcada"] = arcada or (
+                        "maxilar" if base.arcada == "upper" else "mandibular"
+                    )
+                    return origen, destino, informe
 
         # `nubes_para_registro(..., registrar=icp)`: el árbitro ELIGE el umbral del objetivo
         # midiendo, porque está medido que ninguno vale para las dos arcadas, que el barrido
@@ -682,16 +640,10 @@ class IngestionPipeline:
             registrar=self.fusion_ios_cbct.registrar,
         )
         if no_se_pudo is not None:
-            informe[f"sin_{registro}"] = (
-                f"se pidió el registro `{registro}` y no se pudo ({no_se_pudo}): se usa el "
-                "ICP de siempre, que varía con la semilla y puede dar la vuelta sin que el "
-                "residuo lo note"
-            )
-        if sin_por_cortes is not None:
-            informe["sin_por_cortes"] = (
-                "no se pudo registrar por cortes con pose anatómica "
-                f"({sin_por_cortes}): se usa el ICP de siempre, que con una serie "
-                "dispersa puede converger a una pose errónea sin que el residuo lo note"
+            informe["sin_registro"] = (
+                f"no se pudo registrar con `{registro}` ({no_se_pudo}): se usa el ICP de "
+                "siempre, que varía con la semilla y puede acabar en una pose errónea sin que "
+                "el residuo lo note"
             )
         if hu is not None and "n_corona" not in informe:
             informe["sin_corona"] = (
@@ -726,8 +678,7 @@ class IngestionPipeline:
                 return motivos + motivos_bordes(informe)
             return motivos_por_cortes(informe)
         for clave in (
-            "no_se_parte", "sin_corona", "sin_arbitro", "sin_por_cortes", "sin_bordes",
-            "sin_anatomico", "sin_dispersion_semilla",
+            "no_se_parte", "sin_corona", "sin_arbitro", "sin_registro", "sin_dispersion_semilla",
         ):
             if clave in informe:
                 motivos.append(str(informe[clave]))

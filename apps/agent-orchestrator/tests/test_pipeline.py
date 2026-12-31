@@ -530,10 +530,10 @@ def test_un_escaneo_que_no_dice_su_arcada_llega_al_gate(
 def test_unas_etiquetas_que_no_son_de_ese_escaneo_se_declaran_y_no_se_usan(
     pipeline: IngestionPipeline, case_dir: Path
 ) -> None:
-    """Con `etiquetas_origen` se intenta el registro por cortes; si no se puede, se dice.
+    """Con `etiquetas_origen` se intenta el registro por bordes; si no se puede, se dice.
 
-    Caer al ICP de siempre sin decirlo sería el fallo caro: con una serie dispersa ese
-    camino converge a poses erróneas y su residuo no lo nota.
+    Caer al ICP de siempre sin decirlo sería el fallo caro: ese camino converge a poses
+    erróneas y su residuo no lo nota.
     """
     result = pipeline.run(CaseInput.from_case_dir(case_dir, patient_id="PAC-001"))
     fusionado = pipeline.fuse(
@@ -541,7 +541,7 @@ def test_unas_etiquetas_que_no_son_de_ese_escaneo_se_declaran_y_no_se_usan(
     )
 
     assert fusionado.snapshot.provenance.transform is not None
-    assert any("registrar por cortes" in m for m in fusionado.hitl_reasons)
+    assert any("no corresponden a sus" in m for m in fusionado.hitl_reasons)
 
 
 def test_las_nubes_dadas_a_mano_mandan_sobre_la_preparacion(
@@ -1123,10 +1123,10 @@ def test_un_registro_desconocido_se_rechaza(pipeline: IngestionPipeline, case_di
 def test_el_registro_clasico_es_el_camino_de_siempre_aunque_haya_etiquetas(
     ingerido_pac, preparado_por_malla, case_dir: Path
 ) -> None:
-    """`clasico` ni siquiera intenta el registro por cortes: mismas nubes que sin etiquetas.
+    """`clasico` ni siquiera mira las etiquetas: mismas nubes que `auto` sin ellas.
 
-    Con `auto`, esas mismas etiquetas (que no son de este escaneo) se intentan y se
-    declaran; con `clasico` no hay nada que declarar porque no se intenta nada.
+    `auto` declara por qué no pudo usarlas; con `clasico` no hay nada que declarar porque no
+    se intenta nada.
     """
     pipeline, result = ingerido_pac
     malla = case_dir / "arcada.obj"
@@ -1139,13 +1139,13 @@ def test_el_registro_clasico_es_el_camino_de_siempre_aunque_haya_etiquetas(
     assert antes is not None and clasico is not None and auto is not None
 
     assert np.array_equal(clasico[0], antes[0]) and np.array_equal(clasico[1], antes[1])
-    assert set(clasico[2]) == set(antes[2])
+    assert set(clasico[2]) == set(antes[2]) - {"sin_registro"}
     assert "registrador" not in clasico[2]
-    assert "sin_por_cortes" not in clasico[2] and "sin_anatomico" not in clasico[2]
-    assert "sin_por_cortes" in auto[2]
+    assert "no corresponden" in auto[2]["sin_registro"]
+    assert "faltan las etiquetas" in antes[2]["sin_registro"]
 
 
-@pytest.mark.parametrize("registro", ["bordes", "anatomico"])
+@pytest.mark.parametrize("registro", ["auto", "cortes", "anatomico"])
 def test_un_registro_que_necesita_etiquetas_cae_al_de_siempre_y_lo_dice(
     pipeline: IngestionPipeline, case_dir: Path, registro: str
 ) -> None:
@@ -1155,9 +1155,8 @@ def test_un_registro_que_necesita_etiquetas_cae_al_de_siempre_y_lo_dice(
     )
 
     assert fusionado.snapshot.provenance.transform is not None
-    assert any(f"se pidió el registro `{registro}`" in m for m in fusionado.hitl_reasons)
+    assert any(f"no se pudo registrar con `{registro}`" in m for m in fusionado.hitl_reasons)
     assert fusionado.registration_report is not None
-    assert f"sin_{registro}" in fusionado.registration_report
     assert "registrador" not in fusionado.registration_report
 
 
@@ -1215,7 +1214,7 @@ def test_el_registro_anatomico_pasa_por_fusion_agents_anatomico(
     assert not any("por cortes" in m for m in fusionado.hitl_reasons)
 
 
-def test_el_registro_por_bordes_llega_al_gate_con_lo_que_declara(
+def test_por_defecto_se_registra_por_bordes_y_lo_que_declara_llega_al_gate(
     pipeline: IngestionPipeline, case_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """El cableado. El método se prueba en `packages/fusion-agents/tests/test_bordes.py`."""
@@ -1240,7 +1239,7 @@ def test_el_registro_por_bordes_llega_al_gate_con_lo_que_declara(
     monkeypatch.setattr(anatomia, "anatomical_frame", lambda V, etq: (base, ""))
     monkeypatch.setattr(bordes, "prepara_bordes", prepara)
     fusionado = pipeline.fuse(
-        result, malla=case_dir / "arcada.obj", etiquetas_origen=etiquetas, registro="bordes"
+        result, malla=case_dir / "arcada.obj", etiquetas_origen=etiquetas
     )
     assert fusionado.registration_report["method"] == "fusion_agents.bordes"
     assert fusionado.snapshot.provenance.confidence == pytest.approx(1 - 0.2 / 1.5)

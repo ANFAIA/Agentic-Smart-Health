@@ -11,16 +11,18 @@ etiquetas FDI de cada escaneo las pone `scripts/segmentar_fdi.py` como en un cas
 `fdi-superior/` y `fdi-inferior/` de la carpeta del paciente. Qué se mide, con qué criterios y qué
 no se puede afirmar: `docs/research/registro-simulado.md`.
 
-Cada escaneo pasa por la ingesta y la fusión de `caso_completo.py`, sin cambiar nada de ellas, en
-cuatro condiciones: el registro por defecto (`auto`) y el anatómico, con la serie CBCT completa y
-con huecos. El error de cada vértice de corona es la distancia entre dónde lo deja el registro y
-dónde está de verdad en el paciente. Qué vértices son corona lo dice el clínico que etiquetó la
-arcada, no nuestro segmentador. Los superiores con huecos se registran además por cortes con el
-plano oclusal de verdad, que es como se hizo la predicción de S4.
+Cada escaneo pasa por la ingesta y la fusión de `caso_completo.py`, sin cambiar nada de ellas, con
+la serie CBCT completa y con huecos. `--registros` dice con cuáles de los de `prepara_registro`; si
+no, con el de por defecto (`auto`) y el que lo era antes (`cortes`). El error de cada vértice de
+corona es la distancia entre dónde lo deja el registro y dónde está de verdad en el paciente. Qué
+vértices son corona lo dice el clínico que etiquetó la arcada, no nuestro segmentador. A `auto` se
+le da además el escaneo del paciente siguiente, que tendría que vetar. Con `cortes`, los superiores
+con huecos se registran también con el plano oclusal de verdad, que es como se hizo la predicción de
+S4.
 
-Con `--registros auto bordes` compara el registro por defecto con el de `fusion_agents.bordes`, sin
-S4. Además le da a `bordes` el escaneo del paciente siguiente, que tendría que vetar. Qué lo decide
-está en `docs/research/registro-por-bordes.md`.
+⚠️ Las notas se midieron antes de cambiar el registro por defecto. Lo que en ellas es `auto` es aquí
+`cortes`, y lo que es `bordes` es aquí `auto`. Sus cifras se repiten desde el commit que dice cada
+una.
 
 `mide` escribe un JSON por escaneo y condición y se salta los que ya están: si se corta, se vuelve
 a lanzar igual. `resume` saca la tabla y dice si se cumple cada criterio de la nota. `--parecido` es
@@ -72,7 +74,7 @@ from precision_registro import _a_json, limpia  # noqa: E402
 RESUMEN_EN = "Measures the CBCT-to-scanner registration error on simulated patients."
 
 ARCADAS = {"superior": "upper", "inferior": "lower"}
-REGISTROS = ("auto", "anatomico")
+REGISTROS = ("auto", "cortes")
 
 ESCANEOS, CUBIERTOS = 24, 20  # un grupo apartado son doce pacientes con dos arcadas; S2 pide 20
 
@@ -81,15 +83,15 @@ ESCANEOS, CUBIERTOS = 24, 20  # un grupo apartado son doce pacientes con dos arc
 MEDIO_ALTO_CORONAS_MM, UNO_DE_CADA = 12.0, 3
 
 # S4: lo que `docs/research/registro-sesgo-vertical.md` predijo que se irían hacia la raíz. Se
-# predijo con el plano oclusal exacto; el producto lo busca en el esmalte.
+# predijo con el plano oclusal exacto; `cortes` lo busca en el esmalte.
 SESGO_PREDICHO_MM = (0.22, 0.75)
 SUPERIORES_POR_CORTES = 10  # con menos de los doce, S4 no se puede evaluar
-POR_CORTES, CON_EL_PLANO = "fusion_agents.por_cortes", "auto con el plano verdadero"
+POR_CORTES, CON_EL_PLANO = "fusion_agents.por_cortes", "cortes con el plano verdadero"
 
-# S6 y S7, de 24: cuántos buenos puede vetar `bordes`, y cuántos escaneos de otra persona tiene que
-# vetar por lo menos. Y con cuántos dentro del límite basta para que sustituya a `auto`.
-BUENOS_VETADOS, DE_OTRO_VETADOS, DENTRO_PARA_CAMBIAR = 2, 22, 20
-DE_OTRO = "bordes con el escaneo de otro"
+# S6 y S7, de 24: cuántos buenos puede vetar `auto`, y cuántos escaneos de otra persona tiene que
+# vetar por lo menos.
+BUENOS_VETADOS, DE_OTRO_VETADOS = 2, 22
+DE_OTRO = "auto con el escaneo de otro"
 SERIES = {"completa": False, "con huecos": True}
 
 
@@ -135,9 +137,9 @@ def mide_escaneo(carpeta: Path, nombre: str, destino: Path, commit: str,
     """Un escaneo con cada registro, con la serie completa y con huecos. S4 si es superior, y S7 si
     se da la carpeta de `otro` paciente."""
     condiciones = [(h, r) for h in (False, True) for r in registros]
-    if nombre == "superior" and registros == REGISTROS:
+    if nombre == "superior" and "cortes" in registros:
         condiciones.append((True, CON_EL_PLANO))
-    if "bordes" in registros and otro is not None:
+    if "auto" in registros and otro is not None:
         condiciones += [(False, DE_OTRO), (True, DE_OTRO)]
     pendientes = [(h, r) for h, r in condiciones
                   if not (destino / f"{_id(carpeta, nombre, r, h)}.json").is_file()]
@@ -178,7 +180,7 @@ def mide_escaneo(carpeta: Path, nombre: str, destino: Path, commit: str,
                         fus = pipe.fuse(
                             ingeridos[malla], malla=malla, dos_arcadas=True,
                             etiquetas_origen=fdi_malla,
-                            registro={CON_EL_PLANO: "auto", DE_OTRO: "bordes"}.get(
+                            registro={CON_EL_PLANO: "cortes", DE_OTRO: "auto"}.get(
                                 registro, registro))
                 except Exception as x:  # cuenta como un escaneo sin pose, y se dice cuál
                     salida |= {"exception": f"{type(x).__name__}: {x}"}
@@ -253,10 +255,10 @@ def sesgo_vertical(filas: list[dict]) -> dict[str, dict]:
     """S4: cuánto deja hacia la raíz las coronas superiores el registro por cortes.
 
     Lo decide el plano oclusal verdadero, que es como se hizo la predicción. Al lado va el mismo
-    número con el plano que busca el producto, y cuánto se equivoca al buscarlo.
+    número con el plano que busca `cortes`, y cuánto se equivoca al buscarlo.
     """
     salida = {}
-    for modo in (CON_EL_PLANO, "auto"):
+    for modo in (CON_EL_PLANO, "cortes"):
         f = [x for x in filas
              if (x["mode"], x["slices_removed"], x["arch"]) == (modo, True, "superior")]
         e = [x for x in f if "error" in x and x["method"] == POR_CORTES]
@@ -272,7 +274,7 @@ def sesgo_vertical(filas: list[dict]) -> dict[str, dict]:
 
 
 def gana(filas: list[dict]) -> dict[str, dict]:
-    """S5: `bordes` frente a `auto`, escaneo a escaneo. No dar pose es lo peor."""
+    """S5: `auto` frente a `cortes`, escaneo a escaneo. No dar pose es lo peor."""
     def error(x: dict, cifra: str) -> float:
         return x["error"][cifra] if "error" in x else math.inf
 
@@ -280,7 +282,7 @@ def gana(filas: list[dict]) -> dict[str, dict]:
     for serie, huecos in SERIES.items():
         nuevo, viejo = ({(x["patient"], x["arch"]): x for x in filas
                          if (x["mode"], x["slices_removed"]) == (modo, huecos)}
-                        for modo in ("bordes", "auto"))
+                        for modo in ("auto", "cortes"))
         los_dos = nuevo.keys() & viejo.keys()
         cerca = sum(error(nuevo[k], "median_mm") < error(viejo[k], "median_mm") for k in los_dos)
         pierde = sum(error(nuevo[k], "max_mm") > EPSILON_IOS_CBCT_MM >= error(viejo[k], "max_mm")
@@ -292,11 +294,11 @@ def gana(filas: list[dict]) -> dict[str, dict]:
 
 
 def vetos(filas: list[dict]) -> dict[str, dict]:
-    """S6 y S7: cuántos escaneos buenos veta `bordes`, y cuántos de los que son de otra persona."""
+    """S6 y S7: cuántos escaneos buenos veta `auto`, y cuántos de los que son de otra persona."""
     salida = {}
     for serie, huecos in SERIES.items():
         suyo, de_otro = ([x for x in filas if (x["mode"], x["slices_removed"]) == (modo, huecos)]
-                         for modo in ("bordes", DE_OTRO))
+                         for modo in ("auto", DE_OTRO))
         buenos = [x for x in suyo
                   if "error" in x and x["error"]["max_mm"] <= EPSILON_IOS_CBCT_MM]
         s6, s7 = (sum(x.get("vetoed", False) for x in f) for f in (buenos, de_otro))
@@ -308,26 +310,11 @@ def vetos(filas: list[dict]) -> dict[str, dict]:
     return salida
 
 
-def cambia_auto(resumen: dict) -> bool | None:
-    """La decisión, en las dos series: 20 de 24 dentro del límite (S1 pide los 24), S2, S3, S5, S6 y
-    S7. S3 sin ningún fallo que mirar no lo impide. `None` si falta algo por medir."""
-    vale, decide = resumen["validity"], []
-    for serie in SERIES:
-        c = resumen["conditions"][f"bordes, {serie}"]["criteria"]
-        completos = [resumen["S5"][serie], *resumen["vetoes"][serie].values(), c["S2"]]
-        if vale is None or any(x["met"] is None for x in completos):
-            return None
-        nada_que_mirar = not c["S3"]["of"] + c["S3"]["without_pose"]
-        decide += [c["S1"]["count"] >= DENTRO_PARA_CAMBIAR, c["S3"]["met"] or nada_que_mirar,
-                   *(x["met"] for x in completos)]
-    return bool(vale["met"] and all(decide))
-
-
 def resume(filas: list[dict], parecido: dict | None = None) -> dict:
-    """Las cifras y los criterios de cada condición, S4 o S5, y si el simulador vale (§3)."""
+    """Las cifras y los criterios de cada condición, S4 a S7, y si el simulador vale (§3)."""
     modos = {x["mode"] for x in filas}
     condiciones = {}
-    for registro in ("auto", "bordes", "anatomico"):
+    for registro in ("auto", "cortes", "anatomico"):
         for huecos in (False, True):
             f = [x for x in filas if (x["mode"], x["slices_removed"]) == (registro, huecos)]
             e = [x["error"] for x in f if "error" in x]
@@ -350,9 +337,10 @@ def resume(filas: list[dict], parecido: dict | None = None) -> dict:
         vale = {"met": not fuera, "outside": fuera}
     resumen = {"commits": sorted({x["commit"] for x in filas}), "conditions": condiciones,
                "S4": sesgo_vertical(filas), "validity": vale}
-    if "bordes" in modos:
-        resumen |= {"S5": gana(filas), "vetoes": vetos(filas)}
-        resumen["change_auto"] = cambia_auto(resumen)
+    if {"auto", "cortes"} <= modos:
+        resumen["S5"] = gana(filas)
+    if DE_OTRO in modos:
+        resumen["vetoes"] = vetos(filas)
     return resumen
 
 
@@ -392,32 +380,30 @@ def informe_md(r: dict) -> str:
             f"{DEFAULT_HITL_THRESHOLD}, {s3['trusted']} de {s3['of'] + s1['count']}"))
     lineas = [f"Medido con el código de {', '.join(f'`{c}`' for c in r['commits'])}.", "",
               *cifras, "", *cumple, ""]
-    s4, producto, vale = r["S4"][CON_EL_PLANO], r["S4"]["auto"], r["validity"]
+    s4, cortes, vale = r["S4"][CON_EL_PLANO], r["S4"]["cortes"], r["validity"]
     lo, hi = SESGO_PREDICHO_MM
     if s4["n"]:
         lineas.append(
             f"S4 · Con el plano oclusal verdadero, {s4['n']} de {s4['of']} superiores van por "
             f"cortes y quedan de media a {s4['mean_mm']:+.2f} mm hacia la raíz. Se predijo entre "
             f"{lo:+.2f} y {hi:+.2f}. ¿Se sostiene? {si[s4['met']]}.")
-    if producto["n"]:
-        e = producto["plane_error_mm"]
+    if cortes["n"]:
+        e = cortes["plane_error_mm"]
         lineas.append(
-            f"Con el plano que busca el producto, que no decide: {producto['n']} de "
-            f"{producto['of']} van por cortes y quedan a {producto['mean_mm']:+.2f} mm. Al "
+            f"Con el plano que busca `cortes`, que no decide: {cortes['n']} de "
+            f"{cortes['of']} van por cortes y quedan a {cortes['mean_mm']:+.2f} mm. Al "
             f"buscarlo se equivoca entre {e[0]:+.1f} y {e[-1]:+.1f} mm.")
     for serie, s5 in r.get("S5", {}).items():
         lineas.append(
-            f"S5 · Serie {serie}: `bordes` queda más cerca que `auto` en {s5['closer']} de "
-            f"{s5['of']}, y saca del límite {s5['lost']} que `auto` dejaba dentro. ¿Gana? "
+            f"S5 · Serie {serie}: `auto` queda más cerca que `cortes` en {s5['closer']} de "
+            f"{s5['of']}, y saca del límite {s5['lost']} que `cortes` dejaba dentro. ¿Gana? "
             f"{si[s5['met']]}.")
     for serie, v in r.get("vetoes", {}).items():
         s6, s7 = v["S6"], v["S7"]
         lineas.append(
-            f"S6 y S7 · Serie {serie}: `bordes` veta {s6['count']} de los {s6['of']} buenos (¿se "
+            f"S6 y S7 · Serie {serie}: `auto` veta {s6['count']} de los {s6['of']} buenos (¿se "
             f"cumple? {si[s6['met']]}) y {s7['count']} de los {s7['of']} escaneos de otra persona "
             f"(¿se cumple? {si[s7['met']]}).")
-    if "change_auto" in r:
-        lineas += ["", f"¿Pasa `auto` a usar `bordes`? {si[r['change_auto']]}."]
     lineas += ["", "Validez · " + (
         "sin comprobar: falta `--parecido`." if vale is None else
         "todas las cifras del §3 caen dentro de lo admitido en estos pacientes." if vale["met"] else
@@ -433,7 +419,7 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("pacientes", type=Path, nargs="+")
     m.add_argument("--salida", type=Path, required=True)
     m.add_argument("--procesos", type=int, default=1)
-    m.add_argument("--registros", nargs="+", default=REGISTROS, choices=("auto", "bordes",
+    m.add_argument("--registros", nargs="+", default=REGISTROS, choices=("auto", "cortes",
                                                                          "anatomico"))
     r = orden.add_parser("resume", help="La tabla y los criterios de una carpeta ya medida.")
     r.add_argument("salida", type=Path)

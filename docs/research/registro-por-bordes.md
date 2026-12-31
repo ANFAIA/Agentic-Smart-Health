@@ -6,17 +6,18 @@
 > **Estado (2026-12-31):** medido una vez en doce pacientes apartados, con los criterios fijados antes
 > (§6). Cumple todos los que se podían evaluar, y `auto` pasa a usarlo: 0,14 mm de error mediano, y 0,76
 > en el peor punto de los 24 escaneos. `auto` dejaba 12,4 mm con la serie completa y 2,3 con huecos.
+> En el resto de la nota `auto` es el de antes, que ahora se pide con `--registro cortes`.
 >
 > **Qué es esto y qué no.** Las cifras salen del simulador de
 > [`registro-simulado.md`](registro-simulado.md): error exacto, con anatomía real e imágenes
 > simuladas. No es el error en un paciente vivo ni ninguna validación clínica.
 
-## 1 · Por qué fallan los registros de ahora
+## 1 · Por qué fallaban los registros de antes
 
 En el simulador, no es solo el arranque. A los doce escaneos de diseño se les dio la respuesta: el escaneo
 puesto en su sitio exacto, y a registrar desde ahí. Los dos se van de él.
 
-**El ICP clásico**, que es `auto` con la serie completa:
+**El ICP clásico**, que era `auto` con la serie completa:
 
 | | Error mediano en la corona (mm) | Peor punto |
 |---|---|---|
@@ -28,7 +29,7 @@ Registra todo el escaneo, y la encía y el paladar no tienen pareja en el CBCT, 
 Cada uno de esos vértices tira de la arcada hacia el hueso o el diente más cercano. Tal cual, además, casi
 siempre da la vuelta.
 
-**El registro por cortes**, que es `auto` con huecos:
+**El registro por cortes**, que era `auto` con huecos:
 
 | | Error mediano en la corona (mm) | Peor punto |
 |---|---|---|
@@ -116,8 +117,8 @@ de doce, una de ellas 4 mm hacia la raíz. De ahí salió buscar directamente d�
 | Dientes que no encajan | | 1 de 13 |
 
 Entre las dos hay 3,0 mm. En el otro caso real, el A, el registro se veta a sí mismo; está por aclarar por
-qué, y hasta saberlo no se dan aquí sus cifras. Si `auto` pasa a usar este registro, ese caso saldrá vetado,
-y es uno de los dos reales que hay.
+qué, y hasta saberlo no se dan aquí sus cifras. Con `auto` cambiado ese caso sale vetado, y es uno de los dos
+reales que hay.
 
 ## 4 · Dónde se rompe, y si avisa
 
@@ -244,6 +245,8 @@ Lo mismo que en [`registro-simulado.md`](registro-simulado.md) §6. Y además:
   simulador.
 
 ## 8 · Cómo se repite
+
+Desde `345ee76`, que todavía tiene el `auto` de antes:
 
 ```bash
 scripts/fabrica_simulados.sh apartados-2

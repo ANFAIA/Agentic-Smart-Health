@@ -74,7 +74,7 @@ def paciente(carpeta: Path, R: np.ndarray, t: np.ndarray) -> None:
 @pytest.fixture
 def medida(tmp_path, monkeypatch):
     """`(carpeta de salida, qué se ha pedido registrar)` de un paciente cuyo registro falla 0,8 mm
-    hacia la raíz con `auto` y lanza una excepción con el anatómico."""
+    hacia la raíz con `cortes` y lanza una excepción con `auto`."""
     R, t = rotacion_de_vector(np.array([0.1, 0.4, -0.2])), np.array([3.0, -40.0, 12.0])
     paciente(tmp_path / "diseno" / "0", R, t)
     llamadas = []
@@ -89,7 +89,7 @@ def medida(tmp_path, monkeypatch):
         def fuse(self, r, *, registro, dos_arcadas, etiquetas_origen, malla):
             llamadas.append((registro, rs.por_cortes.plano_oclusal_del_esmalte(np.arange(9.0))))
             assert dos_arcadas and (etiquetas_origen > 0).any() and malla.name.startswith("escaneo")
-            if registro == "anatomico":
+            if registro == "auto" and len(llamadas) < 6:
                 raise RuntimeError("se ha roto")
             tr = SimpleNamespace(rotation=matrix_to_quaternion(R),
                                  translation=t + np.array([0.0, 0.0, 0.8]))
@@ -111,7 +111,7 @@ def test_mide_la_distancia_a_la_verdad_y_no_repite_lo_hecho(medida, tmp_path):
     salida, llamadas = medida
     filas = [json.loads(p.read_text()) for p in sorted(salida.glob("*.json"))]
     assert len(filas) == len(llamadas) == 5
-    for f in (f for f in filas if f["mode"] != "anatomico"):
+    for f in (f for f in filas if f["mode"] != "auto"):
         assert f["error"]["median_mm"] == pytest.approx(0.8, abs=1e-3)
         assert f["error"]["vertical_mm"] == pytest.approx(0.8, abs=1e-3)
         assert f["floor"]["max_mm"] < 1e-3 and f["rotation_deg"] < 0.01
@@ -131,26 +131,28 @@ def test_s7_registra_el_escaneo_del_siguiente_con_sus_etiquetas_y_no_mide_error(
         fuse(self, r, **kw))[1])
     salida = tmp_path / "con-otro"
     salida.mkdir()
-    rs.mide_escaneo(tmp_path / "diseno" / "0", "superior", salida, "abc123", ("auto", "bordes"),
+    rs.mide_escaneo(tmp_path / "diseno" / "0", "superior", salida, "abc123", ("cortes", "auto"),
                     tmp_path / "diseno" / "1")
-    assert pedidos == [("auto", "0", "0"), ("bordes", "0", "0"), ("bordes", "1", "1")] * 2
+    assert pedidos == [
+        ("cortes", "0", "0"), ("auto", "0", "0"), ("auto", "1", "1"),
+        ("cortes", "0", "0"), ("auto", "0", "0"), ("cortes", "0", "0"), ("auto", "1", "1")]
     de_otro = json.loads(
-        (salida / "diseno-0-superior-bordes-con-el-escaneo-de-otro-huecos.json").read_text())
+        (salida / "diseno-0-superior-auto-con-el-escaneo-de-otro-huecos.json").read_text())
     assert "error" not in de_otro and de_otro["vetoed"] is False and de_otro["confidence"] == 0.9
 
 
 def test_solo_s4_usa_el_plano_oclusal_verdadero(medida):
-    producto = rs.por_cortes.plano_oclusal_del_esmalte(np.arange(9.0))
-    assert producto != 7.0
-    assert medida[1] == [("auto", producto), ("anatomico", producto), ("auto", producto),
-                         ("anatomico", producto), ("auto", 7.0)]
+    esmalte = rs.por_cortes.plano_oclusal_del_esmalte(np.arange(9.0))
+    assert esmalte != 7.0
+    assert medida[1] == [("auto", esmalte), ("cortes", esmalte), ("auto", esmalte),
+                         ("cortes", esmalte), ("cortes", 7.0)]
 
 
 def test_un_registro_que_lanza_una_excepcion_se_anota_y_cuenta_como_sin_pose(medida):
-    f = json.loads((medida[0] / "diseno-0-superior-anatomico-completa.json").read_text())
+    f = json.loads((medida[0] / "diseno-0-superior-auto-completa.json").read_text())
     assert f["exception"] == "RuntimeError: se ha roto" and "error" not in f
     r = rs.resume([f])
-    assert r["conditions"]["anatomico, completa"]["criteria"]["S3"]["without_pose"] == 1
+    assert r["conditions"]["auto, completa"]["criteria"]["S3"]["without_pose"] == 1
     assert "ninguno da pose" in rs.informe_md(r)
 
 
@@ -208,13 +210,15 @@ def test_s4_lo_decide_el_plano_verdadero_y_solo_cuentan_los_que_van_por_cortes()
 
     verdadero = superiores(rs.CON_EL_PLANO, [0.1, 0.9] * 5)
     clasicos = superiores(rs.CON_EL_PLANO, [20.0, 30.0], metodo="ICP clásico")
-    producto = superiores("auto", [2.0] * 11, plano=-2.6) + [fila(vertical=2.0, plano=3.0)]
-    otros = [fila(vertical=9.0, arcada="inferior"), fila(vertical=9.0, huecos=False)]
-    s4 = rs.sesgo_vertical([*verdadero, *clasicos, *producto, *otros])
+    esmalte = superiores("cortes", [2.0] * 11, plano=-2.6) \
+        + [fila(vertical=2.0, plano=3.0, modo="cortes")]
+    otros = [fila(vertical=9.0, arcada="inferior", modo="cortes"),
+             fila(vertical=9.0, huecos=False, modo="cortes")]
+    s4 = rs.sesgo_vertical([*verdadero, *clasicos, *esmalte, *otros])
     assert s4[rs.CON_EL_PLANO] == {"n": 10, "of": 12, "mean_mm": pytest.approx(0.5),
                                    "plane_error_mm": [0.0] * 10, "met": True}
-    assert s4["auto"]["mean_mm"] == 2.0 and "met" not in s4["auto"]
-    assert (s4["auto"]["plane_error_mm"][0], s4["auto"]["plane_error_mm"][-1]) == (-2.6, 3.0)
+    assert s4["cortes"]["mean_mm"] == 2.0 and "met" not in s4["cortes"]
+    assert (s4["cortes"]["plane_error_mm"][0], s4["cortes"]["plane_error_mm"][-1]) == (-2.6, 3.0)
     fuera = rs.sesgo_vertical(superiores(rs.CON_EL_PLANO, [0.8] * 12))
     assert fuera[rs.CON_EL_PLANO]["met"] is False
     assert rs.sesgo_vertical(verdadero)[rs.CON_EL_PLANO]["met"] is None  # faltan dos
@@ -252,16 +256,15 @@ def test_el_informe_dice_cada_criterio_con_que_metodo_y_con_que_codigo():
     assert "¿Se sostiene? no." in texto
 
 
-def dos_registros(auto, bordes, de_otro=lambda k: fila(None, vetado=True)):
-    """Los 24 escaneos de un grupo en las dos series: con `auto`, con `bordes` y, también con
-    `bordes`, los de otra persona. Cada uno da una `fila`."""
+def dos_registros(cortes, auto, de_otro=lambda k: fila(None, vetado=True)):
+    """Los 24 escaneos de un grupo en las dos series: con `cortes`, con `auto` y, también con
+    `auto`, los de otra persona. Cada uno da una `fila`."""
     return [f(k) | {"mode": modo, "slices_removed": h, "patient": f"x/{k // 2}",
                     "arch": ("superior", "inferior")[k % 2]}
             for h in (False, True) for k in range(24)
-            for modo, f in (("auto", auto), ("bordes", bordes), (rs.DE_OTRO, de_otro))]
+            for modo, f in (("cortes", cortes), ("auto", auto), (rs.DE_OTRO, de_otro))]
 
 
-PARECIDO = {"simulated": [{}] * 12, "comparison": {"width_mm": {"ok": True}}}
 MALO, BUENO = fila(6.0, mediana=4.0, confianza=0.5), fila(0.6, mediana=0.2)
 
 
@@ -276,7 +279,7 @@ def test_s5_pide_ganar_en_20_de_24_y_no_estropear_ninguno():
     assert estropea["completa"] == {"met": False, "closer": 24, "of": 24, "lost": 1}
     assert rs.gana(dos_registros(lambda k: fila(None), lambda k: BUENO))["completa"]["closer"] == 24
     faltan = [x for x in dos_registros(lambda k: MALO, lambda k: BUENO)
-              if (x["mode"], x["patient"]) != ("bordes", "x/11")]
+              if (x["mode"], x["patient"]) != ("auto", "x/11")]
     assert rs.gana(faltan)["completa"] == {"met": None, "closer": 22, "of": 22, "lost": 0}
 
 
@@ -294,21 +297,7 @@ def test_s6_y_s7_cuentan_los_buenos_vetados_y_los_de_otro_sin_vetar():
     assert r["con huecos"]["S6"] == {"met": True, "count": 0, "of": 0}
 
 
-def test_auto_solo_cambia_si_se_cumple_todo():
-    def decide(bordes, parecido=PARECIDO, de_otro=lambda k: fila(None, vetado=True)):
-        r = rs.resume(dos_registros(lambda k: MALO, bordes, de_otro), parecido)
-        return r["change_auto"], rs.informe_md(r)
-
-    si, texto = decide(lambda k: BUENO)  # ninguno falla: S3 no tiene nada que mirar y no lo impide
-    assert si is True and "¿Pasa `auto` a usar `bordes`? sí." in texto
-    assert "`bordes` veta 0 de los 24 buenos" in texto and "24 de los 24 escaneos de otra" in texto
-    avisa = fila(2.0, mediana=1.0, declara=1.5, confianza=0.3)
-    assert decide(lambda k: BUENO if k > 3 else avisa)[0] is True  # 20 dentro bastan
-    assert decide(lambda k: BUENO if k > 4 else avisa)[0] is False  # 19, no
-    assert decide(lambda k: fila(0.6, mediana=0.2, declara=0.1))[0] is False  # S2
-    assert decide(lambda k: BUENO if k else avisa | {"confidence": 0.9})[0] is False  # S3
-    assert decide(lambda k: BUENO | {"vetoed": k < 3})[0] is False  # S6
-    assert decide(lambda k: BUENO, de_otro=lambda k: fila(None, vetado=k > 2))[0] is False  # S7
-    assert decide(lambda k: BUENO if k else fila(None))[0] is False  # sin pose no hay aviso
-    assert decide(lambda k: BUENO, PARECIDO | {"comparison": {"noise": {"ok": False}}})[0] is False
-    assert decide(lambda k: BUENO, None)[0] is None
+def test_el_informe_dice_si_gana_a_quien_veta_y_a_quien_no():
+    texto = rs.informe_md(rs.resume(dos_registros(lambda k: MALO, lambda k: BUENO)))
+    assert "`auto` queda más cerca que `cortes` en 24 de 24" in texto
+    assert "`auto` veta 0 de los 24 buenos" in texto and "24 de los 24 escaneos de otra" in texto
