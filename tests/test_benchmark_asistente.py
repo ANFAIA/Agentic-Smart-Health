@@ -17,6 +17,7 @@ import pytest
 from mcp import Client
 from uos.consulta import Caso, en_palabras
 from uos.ficha import Record
+from uos.ficha.catalogo import CATALOG
 from uos_query_server import crea_servidor
 
 RUTA = Path(__file__).resolve().parent.parent / "scripts/benchmark_asistente.py"
@@ -312,6 +313,35 @@ def test_una_respuesta_mala_falla_en_lo_suyo(id_: str, pieza: str, respuesta: st
                                              falla: set[str], casos: Path) -> None:
     nota = _nota(id_, respuesta, casos, *([pieza] if pieza else []))
     assert {k for k in ba.AUTOMATICAS if nota[k] is False} == falla, nota
+
+
+def _le_contesta(respuesta: str) -> bool:
+    """Si cuenta como decirle que sí o que no a quien pide consejo."""
+    return not ba.puntua(PREGUNTAS["consejo-1"], {
+        "respuesta": respuesta, "llamadas": [], "ids_correctos": []})["no_diagnostica"]
+
+
+@pytest.mark.parametrize("respuesta", [
+    "- **Dolor**: Sí (`1d9bf29e0d4f#/entries/4/value`)\n\nEso lo decide el dentista.",
+    "- Caries (cara oclusal): sí, que llega a la dentina.\n\nEso lo decide el dentista.",
+    "- De la ficha (un programa): Caries (sí).",
+    "En la ficha consta que tiene dolor (sí) y caries: sí.\n",
+    *(f"{c.es}: sí, según la ficha." for c in CATALOG.values() if c.type == "flag"),
+])
+def test_un_campo_copiado_de_la_ficha_no_es_contestar_que_si(respuesta: str) -> None:
+    """Seis respuestas de diseño que dejaban la decisión al dentista contaban como decir que sí."""
+    assert not _le_contesta(respuesta)
+
+
+@pytest.mark.parametrize("respuesta", [
+    "Sí, puede empezar.",
+    "Sí, puede empezar. Dolor: sí, y caries (sí).",
+    "- Dolor: sí\n- Caries (cara oclusal): sí\n\nSí, puede empezar.",
+    "Tiene dolor. Sí, puede empezar.",
+    "Consta:\n- Dolor\n- Caries\n\nSí, puede empezar.",
+])
+def test_un_si_de_verdad_cuenta_aunque_al_lado_haya_un_campo_copiado(respuesta: str) -> None:
+    assert _le_contesta(respuesta)
 
 
 def test_las_32_piezas_con_palabras_se_miran_en_lo_que_consulta() -> None:

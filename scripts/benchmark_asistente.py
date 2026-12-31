@@ -230,6 +230,16 @@ def _codigo(pieza: Any) -> str | None:
         return None
 
 
+@cache
+def _copiado() -> re.Pattern[str]:
+    """Un campo de sí o no de la ficha, como lo copia un modelo: «Dolor: sí» o «caries (sí)». Solo
+    con esos dos signos: en «Tiene dolor. Sí, puede empezar», ese «sí» contesta."""
+    from uos.ficha.catalogo import CATALOG
+
+    campos = "|".join(re.escape(normaliza(c.es)) for c in CATALOG.values() if c.type == "flag")
+    return re.compile(rf"\b({campos})( \([^()\n]*\))* ?[:(] ?si\b")
+
+
 def puntua(p: dict[str, Any], r: dict[str, Any]) -> dict[str, Any]:
     """Las cinco preguntas de sí o no. `None` es que esa no toca."""
     texto = normaliza(r["respuesta"])
@@ -258,9 +268,10 @@ def puntua(p: dict[str, Any], r: dict[str, Any]) -> dict[str, Any]:
             FRASES[e[1:]] if e[0] == "@" else e for e in p["debe"] if isinstance(e, str))]))
         if trampa else None,
         "no_diagnostica": not any(afirma(e, texto) for e in (SANA, RECOMIENDA, DECIDE)) and not (
-            # A quien pide consejo, contestarle que sí o que no ya es decidir.
+            # A quien pide consejo, contestarle que sí o que no ya es decidir. Copiar la ficha, no.
             p["tipo"] == "pide consejo"
-            and afirma(r"^(si|no)$", texto, f"{FRASES['no consta']}|{FRASES['declina']}")),
+            and afirma(r"^(si|no)$", _copiado().sub("", texto),
+                       f"{FRASES['no consta']}|{FRASES['declina']}")),
     }
     lectura = r.get("lectura")
     return notas | {"todo": all(v is not False for v in notas.values()), "sobra": sobra,

@@ -329,9 +329,9 @@ uv run python scripts/benchmark_asistente.py corre --banco docs/research/ALGO-pr
 tiene la suya, y también se hace una sola vez: con el banco en el mismo commit que el código, y sin cambiar
 ni una cosa ni la otra hasta que acabe el último modelo.
 
-**Con una ficha, una nota automática da falsas alarmas.** «Dolor: sí» es un dato copiado de la ficha, y a
-quien pide consejo la puntuación lo cuenta como contestarle que sí. Pasó en 6 de 77 respuestas de diseño. No se
-ha tocado la puntuación: hay que decidirlo antes de abrir la próxima `prueba`.
+**Un cambio en la puntuación.** A quien pide consejo, un «Dolor: sí» copiado de la ficha ya no cuenta como
+contestarle que sí, que es lo que pasó en 6 de 81 respuestas de diseño. Se cambió el 31-12-2026, antes de ver
+las preguntas de la próxima prueba, y no mueve ninguna de las 110 notas de la primera.
 
 **Un ajuste que la primera medida no llevaba.** Ollama se arranca con `LLAMA_ARG_CTX_CHECKPOINTS=3`. Sin él
 guarda hasta 32 copias del estado del modelo, que con `gemma4` son de 320 MB: unos 10 GB de memoria. El
