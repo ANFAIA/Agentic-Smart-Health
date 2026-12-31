@@ -23,6 +23,7 @@ import zipfile
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
+from datetime import timedelta
 from importlib.resources import files
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -96,6 +97,16 @@ def _fecha(x: object) -> str:
     return m.group() if m else ""
 
 
+def _dia_del_informe(x: object) -> str:
+    """El día que un informe trae escrito, o vacío si no lo trae.
+
+    ⚠️ Si no encuentra una fecha en el texto, `report-agent` pone la del fichero. Esa lleva hora, y
+    suele ser la del día en que alguien lo copió: con ella, un informe de hace años parece de hoy.
+    """
+    m = re.fullmatch(r"(\d{4}-\d{2}-\d{2})(T00:00(:00(\.0+)?)?(Z|[+-]\d{2}:?\d{2})?)?", str(x))
+    return m[1] if m else ""
+
+
 def antes(a: str, b: str) -> bool:
     """Si `a` es anterior a `b`, con la precisión que tengan las dos. Sin fecha no se sabe."""
     n = min(len(a), len(b))
@@ -154,8 +165,11 @@ class Fuentes:
         self.nacio: int | None = None                   # el año, si la ficha lo dice
         self.notas: list[str] = []
         self.hay: set[str] = set()                      # qué fuentes trae el caso
+        self.hoy = ""                                   # después de este día no ha pasado nada
         with zipfile.ZipFile(ruta) as z:
             self.m = read_manifest_from(z.read(MANIFIESTO))[0]
+            # Un día de más, por si la clínica y el ordenador no van en la misma hora.
+            self.hoy = (self.m.created.date() + timedelta(days=1)).isoformat()
             self.visitas = sorted(self.m.visits, key=lambda v: v.date)
             dentro = set(z.namelist())
             # Un CBCT es un volumen o una capa que mide densidad.
@@ -237,10 +251,12 @@ class Fuentes:
             fuente = "model" if inferido or v.marca.get("derivation") == "inferred" else "report"
             self.hay.add(fuente)
             quien = FUENTES[fuente] + numero.get(str(v.marca.get("source_ref")), "")
+            dia = _dia_del_informe(v.marca.get("observed"))
             dicho = Statement(
                 fuente, quien, v.pieza, "", "", f"{a.uri}#{v.ruta}",
                 3 if inferido else (v.marca.get("regulatory") or {}).get("layer"),
-                noted=v.campo != "ausente", date=_fecha(v.marca.get("observed")),
+                # Con una fecha que aún no ha llegado no se ordena nada. Se avisa de ella aparte.
+                noted=v.campo != "ausente", date="" if dia > self.hoy else dia,
                 visit=self._visita(a))
             for _, says, es in DICE.get(("report", v.campo), []):
                 texto = es.format(v.valor)
@@ -250,9 +266,9 @@ class Fuentes:
                 if v.campo in ("n_roots", "n_canals"):
                     self.cuentas.append((replace(dicho, says=v.campo, text=texto), int(v.valor)))
             previa = self.fechados.get(quien)
-            if dicho.date and (previa is None or dicho.date < previa[0]):
-                self.fechados[quien] = dicho.date, replace(
-                    dicho, tooth="", text=f"es del {dicho.date}", date="",
+            if dia and (previa is None or dia < previa[0]):
+                self.fechados[quien] = dia, replace(
+                    dicho, tooth="", text=f"es del {dia}", date="",
                     path=f"{a.uri}#{v.ruta_marca}/observed")
 
     # ── La ficha ───────────────────────────────────────────────────────────────────────
@@ -273,6 +289,9 @@ class Fuentes:
                     if e.field == "work_teeth" and isinstance(e.value, list)}
         for i, e in self.entradas:
             t, fecha = e.target, e.observed.isoformat() if e.observed else ""
+            if e.field == "planned_procedure" and valor.get(
+                    ("planned_procedure_status", mismo_sitio(t))) == "cancelled":
+                continue  # ya no se va a hacer: no pide nada
             claro, hecho = e.field == "tooth_status", e.field == "procedure"
             dicho = replace(
                 self.apunte(i, ""), tooth=t.tooth or "", noted=not claro, past=hecho,

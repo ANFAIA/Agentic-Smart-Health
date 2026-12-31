@@ -58,7 +58,7 @@ human-readable and linked to the relevant pull request or issue where applicable
   [ADR 007](docs/architecture/007-ficha-completa.md).
 - **Contradictions between the sources of a case**
   ([`uos.contradicciones`](packages/uos/src/uos/contradicciones/__init__.py)). A report says tooth 36
-  is absent, the record notes a root canal on it and the scan shows it. Nineteen rules in a CSV table
+  is absent, the record notes a root canal on it and the scan shows it. Twenty-one rules in a CSV table
   compare the reports, what a model read in them, the record, the tooth list, the scan and the CBCT:
   presence, implants, things that need the tooth, a swapped side, roots and canals, the area scanned
   and dates. Each notice says what every source states, its path in the container and its layer, and
@@ -67,7 +67,8 @@ human-readable and linked to the relevant pull request or issue where applicable
   agents already gave in full. An implant, a bridge, a dated extraction, a primary tooth or, in a
   child, the year of birth noted in the record explains the difference and silences it. It closes
   architecture decision D4. No format change. On invented mouths it finds the 1,975 seeded
-  contradictions and stays silent on 2,000 consistent cases. No real case was used and no dentist has
+  contradictions and stays silent on 2,000 consistent cases. The program changed after that
+  measurement, on review, and it has to be repeated. No real case was used and no dentist has
   reviewed the tables. See
   [ADR 008](docs/architecture/008-contradicciones.md) and
   [how it was checked](docs/research/contradicciones-entre-fuentes.md).

@@ -10,9 +10,10 @@
 ## 1. El problema
 
 El informe da la 36 por ausente, la ficha le apunta una endodoncia y el escaneo la enseña. Las tres
-cosas viajan en el mismo caso, y quien lo recibe no se entera. Había dos avisos sueltos: uno compara
-el informe con la segmentación y otro, la lista de piezas con el escaneo. Solo salen al escribir el
-caso, y ninguno mira la ficha ni compara el escaneo con el CBCT.
+cosas viajan en el mismo caso, y quien lo recibe no se entera. Había tres avisos sueltos: uno compara
+el informe con la segmentación; otro, la lista de piezas con el escaneo; y otro, la ficha con el
+informe y con la lista, aunque hubiera explicación. Solo salen al escribir el caso, y ninguno compara
+la ficha con el escaneo ni el escaneo con el CBCT.
 
 ## 2. Qué se decide
 
@@ -30,11 +31,13 @@ caso, y ninguno mira la ficha ni compara el escaneo con el CBCT.
   dientes se pierden. Si lo que habla del diente es más antiguo, avisa y pide que se apunte. Lo que
   ve o lee un modelo también avisa y no bloquea.
 - **Sin alguna fecha, se toma el orden normal:** primero los informes, después el escaneo con su lista,
-  y al final la ficha. El día del escaneo solo lo dice la ficha, así que casi siempre falta.
+  y al final la ficha. El día del escaneo solo lo dice la ficha, así que casi siempre falta. De un
+  informe solo vale la fecha que trae escrita: la del fichero suele ser la del día en que se copió.
 - **Crecer no es contradecirse.** Los dientes de leche se caen solos. Y si consta el año de nacimiento,
   a un niño le puede haber salido la pieza que faltaba en el informe.
 - **Bloquea también un encargo para una zona sin escanear,** porque no se puede fabricar. La arcada la
-  dice quien segmenta, no el modelo.
+  dice quien segmenta, no el modelo. Si la ficha dice que esa arcada va adjunta, solo avisa: puede ir
+  en otro fichero o en escayola.
 - **Bloquear es decirlo, no impedirlo.** La orden sale con un código distinto de cero y la compuerta
   lo dice; el contenedor se escribe y es válido. Un caso urgente no se bloquea ni en tratamiento ni
   en segunda opinión, igual que con [lo que le falta](007-ficha-completa.md). Y si falla la
@@ -45,7 +48,8 @@ caso, y ninguno mira la ficha ni compara el escaneo con el CBCT.
   que choca, el escritor calla. La orden de consola lo enseña siempre, porque quien recibe el caso no
   vio esos avisos.
 - **Se junta lo que es lo mismo.** Todo lo que choca en una pieza es un solo aviso. Y si una fuente
-  dice de la 36 lo que otra dice de la 46, se dice que puede estar cambiado el lado.
+  dice de la 36 lo que otra dice de la 46, se dice que puede estar cambiado el lado. Bloquea si las
+  dos hablan de las dos piezas. Si una calla de la otra pieza, la duda del lado solo avisa.
 
 Lo que parece una contradicción y no lo es está en
 [la nota de la medida](../research/contradicciones-entre-fuentes.md), §3, con el resultado.
@@ -60,7 +64,8 @@ Lo que parece una contradicción y no lo es está en
 | 36 y 46 cambiadas | Se avisa si con el cambio algo no cuadra: una de las dos falta, es un implante o no tiene esas raíces |
 
 ⚠️ **Lo último no lo cubre todo.** Si las dos piezas están, un pH apuntado en la 46 y no en la 36 no
-choca con nada. Eso solo se ve comparando el dato con el informe original.
+choca con nada. Eso solo se ve comparando el dato con el informe original. Tampoco choca que el
+informe solo diga que falta la 36 y la ficha solo que falta la 46: a mucha gente le faltan las dos.
 
 ## 4. Lo que se descartó
 
@@ -86,10 +91,15 @@ choca con nada. Eso solo se ve comparando el dato con el informe original.
   escaneado, porque puede que el escaneo no llegue.
 - **De un texto libre solo se busca una lista corta de palabras.** «Endodoncia» se entiende y un
   código de tratamiento, no.
-- **La fecha del escaneo solo se sabe si la ficha la da.** Sin ella avisa una extracción posterior, y
-  también un diente que ha salido después del informe.
+- **La fecha del escaneo solo se sabe si la ficha la da.** Sin ella avisa una extracción posterior.
 - **Si hay otro escaneo sin numerar, no se mira la zona de los encargos,** y se dice: no se sabe de qué
   arcada es.
 - **Un informe viejo avisa** de cada diente que se perdió después, hasta que alguien apunta cuándo.
-  Y si su texto no trae fecha, vale la del fichero, que puede ser otra.
+  Si no trae escrita una fecha como `2024-03-11`, se toma por más antiguo que lo demás. Y si es del
+  mismo día que la extracción, avisa aunque esté apuntada: no se sabe qué fue antes.
+- **La fecha de un informe es la primera que hay en su texto,** y puede no ser la suya: la de
+  nacimiento, la de otra prueba. El aviso enseña cuál se ha tomado.
+- **Hay cosas que no se pueden apuntar,** y si un informe de antes daba la pieza por ausente, bloquea
+  aunque todo sea verdad: un diente reimplantado o trasplantado, un canino que sale después de los 14
+  años o una muela del juicio que sale después de los 25.
 - **Ningún dentista ha revisado las tablas,** ni qué bloquea y qué avisa.

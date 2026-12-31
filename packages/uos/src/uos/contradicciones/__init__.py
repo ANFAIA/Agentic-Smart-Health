@@ -45,9 +45,11 @@ _RESPUESTAS = {"presence": ("SÍ", "NO"), "implant": ("DIENTE", "IMPLANTE")}
 _EXPLICA = {"implant": {"missing", "shown", "not_shown"},
             "replaced": {"present", "shown", "not_shown"},
             "root": {"missing", "shown", "not_shown"}, "hidden": {"missing", "not_shown"}}
-#: Lo escrito, en el orden en que se suele escribir. Vale cuando falta alguna fecha: la lista es del
-#: día del escaneo, y ese día solo lo dice la ficha.
+#: Lo escrito. Lo demás lo dice un modelo.
 _ESCRITO = ("report", "list", "record")
+#: En qué orden se suele escribir o tomar. Vale cuando falta alguna fecha: la lista es del día del
+#: escaneo, y ese día solo lo dice la ficha.
+_TURNO = {"report": 0, "model": 0, "list": 1, "scan": 1, "cbct": 1, "record": 2}
 _ARCADAS = {"upper": {"1", "2"}, "lower": {"3", "4"}}  # los cuadrantes de cada una
 #: Los campos de la ficha que cuentan algo que ya pasó.
 _YA_PASO = {
@@ -87,10 +89,14 @@ class Contradiction:
         piezas = " y ".join(filter(None, [", ".join(self.teeth[:-1]), *self.teeth[-1:]]))
         return " · ".join(filter(None, [piezas, RULES[self.rules[0]].es]))
 
+    def answered(self, s: Statement) -> str:
+        """Lo que contesta una fuente, con la pieza si aquí se habla de más de una: `46 NO`."""
+        varias = len({x.tooth for x in self.statements if x.tooth}) > 1
+        return " ".join(filter(None, [s.tooth if varias else "", s.answer]))
+
     def said(self, s: Statement) -> str:
         """Lo que dice una fuente, con lo que eso contesta: `NO  el informe: ausente`."""
-        pieza = s.tooth if len(self.teeth) > 1 else ""
-        return " ".join(filter(None, [pieza, s.answer, str(s)]))
+        return " ".join(filter(None, [self.answered(s), str(s)]))
 
     def __str__(self) -> str:
         que = ("contradicción que hay que aclarar antes de enviar el caso"
@@ -192,11 +198,18 @@ def _piezas(f: Fuentes) -> Iterator[Contradiction]:
         otra = "21436587"[int(pieza[0]) - 1] + pieza[1]
         cruzados = [_regla("side", a, b) for _, a, b in suyos
                     for _, c, d in choques.get((que, otra), []) if (a.who, b.who) == (d.who, c.who)]
+        # Y si la segunda calla de la 36, se ve en que la primera la da por ausente.
+        medios = [] if cruzados else [
+            (replace(c, answer="IMPLANTE" if c.says == "implant" else "NO"), b)
+            for _, a, b in suyos if not por_pieza[otra].get(b.who)
+            for c in _vigente(por_pieza[otra].get(a.who, []))
+            if c.says in ("missing", "implant", "not_shown")]
         if cruzados:
             suyos += choques.pop((que, otra))
-        yield _hallada([*_en_orden(cruzados), *_en_orden(r for r, _, _ in suyos)],
+        yield _hallada([*_en_orden(cruzados), *(_regla("half", c, b) for c, b in medios),
+                        *_en_orden(r for r, _, _ in suyos)],
                        sorted([pieza, otra]) if cruzados else [pieza],
-                       [(a, b) for _, a, b in suyos])
+                       [*((a, b) for _, a, b in suyos), *medios])
 
 
 def _vigente(dichos: list[Statement]) -> list[Statement]:
@@ -243,11 +256,17 @@ def _en_el_tiempo(f: Fuentes, a: Statement, b: Statement, pregunta: str) -> str:
         return "" if antes(a.date, quitada) else "removed"
     if not {a.source, b.source} <= set(_ESCRITO):
         return pregunta
+    # De dos informes sin fecha no se sabe cuál fue antes, y los dientes se pierden.
+    pudo = _primero(a, b) or (not (a.date and b.date) and (
+        (a.past and a.date != "") or a.source == b.source == "report"))
+    return "lost" if pudo else pregunta
+
+
+def _primero(a: Statement, b: Statement) -> bool:
+    """Si lo que dice `a` es de antes que lo de `b`. Sin alguna de las dos fechas, por `_TURNO`."""
     if a.date and b.date:
-        primero = antes(a.date, b.date)
-    else:
-        primero = (a.past and a.date != "") or _ESCRITO.index(a.source) < _ESCRITO.index(b.source)
-    return "lost" if primero else pregunta
+        return antes(a.date, b.date)
+    return _TURNO[a.source] < _TURNO[b.source]
 
 
 def _crecer(f: Fuentes, a: Statement, b: Statement) -> bool:
@@ -257,9 +276,14 @@ def _crecer(f: Fuentes, a: Statement, b: Statement) -> bool:
     muelas del juicio, hasta los 25.
     """
     if a.tooth[0] > "4":
-        return antes(a.date, b.date)
-    return f.nacio is not None and antes(b.date, a.date) and (
-        int(b.date[:4]) - f.nacio <= (25 if a.tooth[1] == "8" else 14))
+        return _primero(a, b)
+    # Sin alguna fecha, solo un informe puede ser de mucho antes: la lista y la ficha son de ahora.
+    if f.nacio is None or not _primero(b, a) or (not (a.date and b.date) and _TURNO[b.source]):
+        return False
+    # Y sin la suya, la edad que tiene ahora: entonces no tenía más. Con cero años no hay informe:
+    # `report-agent` ha tomado por suya la fecha de nacimiento, que venía antes.
+    entonces = int(b.date[:4]) if b.date else f.m.created.year
+    return 0 < entonces - f.nacio <= (25 if a.tooth[1] == "8" else 14)
 
 
 # ── Raíces y conductos ─────────────────────────────────────────────────────────────────
@@ -295,6 +319,9 @@ def _zonas(f: Fuentes) -> Iterator[Contradiction]:
     con_imagen = "cbct" in f.hay or any(
         a.kind in (AssetKind.VOLUME, AssetKind.IMAGE2D) for a in f.m.assets)
     sin_diente = {d.tooth for d in f.dichos if d.says in ("missing", "implant", "replaced")}
+    # Las que la ficha dice que van adjuntas: puede ser aparte, en otro fichero o en escayola.
+    adjuntas = {a for _, e in f.entradas if e.field == "enclosure" and isinstance(e.value, list)
+                for a in _ARCADAS if f"{a}_arch" in e.value}
     resueltas = set()  # las arcadas que trae otro fichero, o de las que ya se ha avisado
     for i, e in f.entradas:
         arcada = e.field.removesuffix("_arch_file")
@@ -309,24 +336,31 @@ def _zonas(f: Fuentes) -> Iterator[Contradiction]:
     def falta(arcada: str) -> bool:
         return arcada not in resueltas and not f.cuadrantes & _ARCADAS[arcada]
 
+    def arcada_de(pieza: str) -> str:
+        return next(a for a, suyos in _ARCADAS.items() if cuadrante(pieza) in suyos)
+
     def fuera(pieza: str) -> bool:
         """Un cuadrante vacío puede ser que no tenga dientes, y no que no se haya escaneado."""
-        suyo = cuadrante(pieza)
-        arcada = next(a for a, suyos in _ARCADAS.items() if suyo in suyos)
-        return falta(arcada) or (arcada not in resueltas and suyo not in f.cuadrantes
+        arcada = arcada_de(pieza)
+        return falta(arcada) or (arcada not in resueltas and cuadrante(pieza) not in f.cuadrantes
                                  and pieza not in sin_diente)
+
+    def pedida(arcadas: Iterable[str]) -> str:
+        """Si alguien dice que lo que falta va adjunto, se avisa y no se bloquea."""
+        return ("area-enclosed" if all(falta(a) and a in adjuntas for a in arcadas)
+                else "area-order")
 
     for i, e in f.entradas:
         if e.field == "splint_arch":
             suyas = [a for a in _ARCADAS if e.value in (a, "both")]
             if any(map(falta, suyas)):
                 sitio = zona(set().union(*(_ARCADAS[a] for a in suyas)))
-                yield _hallada(["area-order"], [], [
+                yield _hallada([pedida(filter(falta, suyas))], [], [
                     (f.apunte(i, f"la férula es de {sitio}"), escaneo)])
         elif e.field == "work_teeth" or (e.field == "concern_teeth" and not con_imagen):
             suyas = [p for p in e.value if fuera(p)] if isinstance(e.value, list) else []
-            regla, que = (("area-order", "el encargo es") if e.field == "work_teeth"
-                          else ("area-concern", "el caso trata"))
+            regla, que = ((pedida(map(arcada_de, suyas)), "el encargo es")
+                          if e.field == "work_teeth" else ("area-concern", "el caso trata"))
             if suyas:
                 sitio = zona(map(cuadrante, suyas))
                 yield _hallada([regla], suyas, [(f.apunte(i, f"{que} de {sitio}"), escaneo)])
@@ -334,7 +368,7 @@ def _zonas(f: Fuentes) -> Iterator[Contradiction]:
 
 # ── Las fechas ─────────────────────────────────────────────────────────────────────────
 def _fechas(f: Fuentes) -> Iterator[Contradiction]:
-    if f.ficha is None:
+    if f.ficha is None and not f.fechados:
         return
     if f.m.deidentification and f.m.deidentification.date_shift_days:
         f.notas.append("las fechas del caso se movieron a propósito, así que no se miran")
@@ -343,15 +377,14 @@ def _fechas(f: Fuentes) -> Iterator[Contradiction]:
     def caso(texto: str, ruta: str) -> Statement:
         return Statement("manifest", "el caso", "", "", texto, f"manifest.json#/{ruta}", None)
 
-    # Un día de más, por si la clínica y el ordenador no van en la misma hora.
     un_dia = timedelta(days=1)
     escrito = f.m.created.date()
     tomada = {a.uri: (k, a.acquisition.time.date()) for k, a in enumerate(f.m.assets)
               if a.acquisition.time}
-    tarde = []
-    for i, e in enumerate(f.ficha.entries):
+    tarde = [s for fecha, s in f.fechados.values() if antes(f.hoy, fecha)]
+    for i, e in enumerate(f.ficha.entries if f.ficha else ()):
         nombre = CATALOG[e.field].es
-        if e.observed and e.observed > escrito + un_dia:
+        if e.observed and antes(f.hoy, e.observed.isoformat()):
             tarde.append(f.apunte(i, f"fecha «{nombre}» el {e.observed}", "observed"))
         if e.field not in _YA_PASO or e.value is None:
             continue
@@ -361,7 +394,7 @@ def _fechas(f: Fuentes) -> Iterator[Contradiction]:
                 yield _hallada(["date-image"], [], [(
                     f.apunte(i, f"la imagen es del {e.value}"),
                     caso(f"la da por tomada el {dia}", f"assets/{k}/acquisition/time"))])
-        elif antes((escrito + un_dia).isoformat(), str(e.value)):
+        elif antes(f.hoy, str(e.value)):
             tarde.append(f.apunte(i, f"«{nombre}»: {e.value}"))
     if tarde:
         se_escribio = caso(f"se escribió el {escrito}", "created")

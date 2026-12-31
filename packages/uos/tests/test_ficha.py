@@ -1150,6 +1150,31 @@ def test_lo_que_ya_se_sabe_rellena_y_dice_de_donde_sale(
     assert "SÍ la ficha" in choca and "NO el informe" in choca
 
 
+def test_lo_que_no_se_puede_comparar_se_avisa_como_antes(
+        tmp_path: Path, caso: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
+    """Si la pieza está o no lo mira `uos.contradicciones` en el contenedor. Lo que ahí no llega, o
+    lo que se queda sin mirar porque falla, no se puede callar."""
+    snapshot = _snapshot(_obs(caso["informes"][0], "36", Hallazgo.AUSENTE),
+                         _obs(caso["informes"][0], "37", Hallazgo.AUSENTE))
+    # Sin las etiquetas del escaneo la lista no viaja: nadie la puede comparar después.
+    lista = {"source": "persona", "source_refs": [], "states": {"46": "absent", "47": "implant"}}
+    f = ficha(*(dato("tooth_status", "present", tooth=p) for p in ("36", "46", "47")),
+              dato("tooth_status", status="not_asked", tooth="37"))
+
+    def avisa(carpeta: str) -> list[str]:
+        salida = _exporta(tmp_path / carpeta, caso, f, snapshot=snapshot, denticion=lista)
+        return [p for p in ("36", "37", "46", "47")
+                if any(f"`tooth_status` (tooth {p})" in m for m in salida.hitl_reasons)]
+
+    assert avisa("normal") == ["37", "46", "47"]  # la 36 la dice la comparación
+
+    def falla(_: Path) -> None:
+        raise KeyError("x")
+
+    monkeypatch.setattr("uos.agente.compare_sources", falla)
+    assert avisa("falla") == ["36", "37", "46", "47"]
+
+
 @pytest.mark.parametrize(("sitio", "choca"), [
     ({}, True), ({"arch": "upper"}, True), ({"sextant": "upper_right"}, True),
     ({"tooth": "16"}, True), ({"arch": "lower"}, False), ({"tooth": "16", "surface": "M"}, False),

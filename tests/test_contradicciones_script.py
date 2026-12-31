@@ -33,7 +33,7 @@ def test_lo_que_ve_el_dentista(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     uos, pieza = _caso(tmp_path, "ficha:apunta", "informe:falta")
     assert corre(monkeypatch, uos) == 1
     sale = capsys.readouterr().out
-    assert sale.startswith("caso.uos\nSe comparan: ")
+    assert sale.startswith("Se comparan: ") and uos.name not in sale
     assert "BLOQUEA. Alguien tiene que aclararlo antes de enviar el caso (1)" in sale
     assert f"\n  {pieza} · " in sale
     assert "    NO  el informe" in sale and "    SÍ  la ficha" in sale
@@ -67,7 +67,8 @@ def test_sin_contradicciones_no_dice_que_el_caso_este_bien(
 def test_lo_que_no_se_puede_leer_sale_con_dos(
         monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], nombre: str) -> None:
     assert corre(monkeypatch, banco.FIXTURES / nombre) == 2
-    assert "no se puede comparar" in capsys.readouterr().err
+    sale = capsys.readouterr().err
+    assert "no se puede comparar" in sale and nombre not in sale
 
 
 @pytest.mark.parametrize(("si", "no", "fichero", "roto"), [

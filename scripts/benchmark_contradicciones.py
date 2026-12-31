@@ -714,7 +714,7 @@ def siembra_par(rng: random.Random, regla: str, si: str, no: str) -> tuple[Caso,
 
 
 def siembra_lado(rng: random.Random, regla: str, una: str, otra: str) -> tuple[Caso, Esperado]:
-    """Una fuente dice de la 36 lo que la otra dice de la 46."""
+    """Una fuente dice de la 36 lo que la otra dice de la 46. A medias, la otra calla de la 36."""
     p, cerca = _pieza(rng)
     m = espejo(p)
     c = limpia(rng, con={una, otra}, naturales=cerca, arcada=arcada_de(p))
@@ -724,10 +724,13 @@ def siembra_lado(rng: random.Random, regla: str, una: str, otra: str) -> tuple[C
     for codigos in (c.escaneo, c.cbct):
         if codigos is not None:
             codigos.pop(p, None)
+    medio = regla == "side-half"
     for quien, falta, esta in ((una, p, m), (otra, m, p)):
         dice(c, quien, falta, "falta", rng)
-        dice(c, quien, esta, "apunta" if quien in DOCS else "hay", rng)
-    return c, Esperado(regla, tuple(sorted((p, m))), (DE_MODELO[una], DE_MODELO[otra]))
+        if quien == una or not medio:
+            dice(c, quien, esta, "apunta" if quien in DOCS else "hay", rng)
+    return c, Esperado(regla, (m,) if medio else tuple(sorted((p, m))),
+                       (DE_MODELO[una], DE_MODELO[otra]))
 
 
 def siembra_raices(rng: random.Random, regla: str, una: str, otra: str) -> tuple[Caso, Esperado]:
@@ -782,6 +785,8 @@ def siembra_zona(rng: random.Random, regla: str, como: str, _: str) -> tuple[Cas
     else:
         c.ficha += [dato("work_type", "crown", dia, order=9),
                     dato("work_teeth", [p], dia, order=9)]
+        if como == "adjunta":                        # la otra arcada va aparte, y consta
+            c.ficha.append(dato("enclosure", ["upper_arch", "lower_arch", "bite"], dia, order=9))
     return c, Esperado(regla, piezas, ("record", "scan"))
 
 
@@ -814,13 +819,14 @@ VARIANTES: list[tuple[Callable[..., tuple[Caso, Esperado]], list[str]]] = [
     *((siembra_lado, x.split()) for x in (
         "side-people ficha informe", "side-people ficha lista", "side-people informe lista",
         "side-people informe informe2", "side-seen escaneo informe", "side-seen escaneo ficha",
-        "side-seen escaneo lista", "side-seen cbct ficha", "side-seen modelo ficha")),
+        "side-seen escaneo lista", "side-seen cbct ficha", "side-seen modelo ficha",
+        "side-half informe ficha", "side-half lista ficha", "side-half escaneo ficha")),
     *((siembra_raices, x.split()) for x in (
         "roots-people informe informe2", "roots-people informe ficha",
         "roots-model informe modelo", "roots-model modelo ficha", "roots-model modelo modelo2")),
     *((siembra_zona, x.split()) for x in (
         "area-order otra_arcada -", "area-order otro_lado -", "area-order ferula -",
-        "area-file fichero -", "area-concern caso -")),
+        "area-enclosed adjunta -", "area-file fichero -", "area-concern caso -")),
     *((siembra_fecha, x.split()) for x in (
         "date-future observado -", "date-future tratamiento -", "date-image imagen -",
         "date-birth nacio_despues_del_informe -", "date-birth nacio_despues_de_la_visita -")),

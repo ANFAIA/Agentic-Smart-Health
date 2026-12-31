@@ -12,9 +12,11 @@ roots-people,roots,report record,report record,warn,Dos fuentes escritas no cuen
 roots-model,roots,model,report record model,warn,"Dos fuentes no cuentan las mismas raíces o conductos, y una de las cuentas la leyó un modelo."
 side-people,side,report record list,report record list,block,Una fuente dice de una pieza lo que otra dice de la del otro lado. Puede estar cambiado el lado.
 side-seen,side,model scan cbct,report record list model scan cbct,warn,Una fuente dice de una pieza lo que un modelo ve en la del otro lado. Puede estar cambiado el lado.
+side-half,half,report model record list scan cbct,report model record list scan cbct,warn,"Una fuente dice de esta pieza lo que otra dice de la del otro lado. Puede estar cambiado el lado. Si está bien, falta apuntar qué pasó y cuándo."
 area-order,area,record,scan,block,El encargo es para una zona de la boca que no está en el escaneo y que nadie adjunta.
+area-enclosed,area,record,scan,warn,"El encargo es para una zona de la boca que no está en el escaneo. La ficha dice que esa arcada va adjunta: comprobar que se manda."
 area-file,area,record,scan,block,La ficha dice que el escaneo es de una arcada y sus dientes son de la otra.
 area-concern,area,record,scan,warn,El caso trata de una zona de la boca de la que no hay ninguna imagen.
-date-future,dates,record,manifest,warn,La ficha da por pasado algo con fecha posterior a la del propio caso.
+date-future,dates,report record,manifest,warn,Algo se da por pasado con fecha posterior a la del propio caso.
 date-image,dates,record,manifest,warn,La ficha fecha una imagen después de cuando el caso dice que se tomó.
 date-birth,dates,record,report manifest,block,Un informe o una visita son de antes de que naciera el paciente.

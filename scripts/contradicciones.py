@@ -29,6 +29,7 @@ for _src in sorted(RAIZ.glob("packages/*/src")):
 
 from uos.contradicciones import Comparison, Contradiction, compare_sources  # noqa: E402
 from uos.contradicciones.fuentes import FUENTES, Statement  # noqa: E402
+from uos.ficha import RECORD  # noqa: E402
 from uos.validador import validate  # noqa: E402
 
 TITULOS = {
@@ -44,13 +45,16 @@ QUIEN = {
 
 
 def _donde(s: Statement) -> str:
-    return s.where if s.layer is None else f"{s.where}, {QUIEN[s.source]}"
+    if s.layer is None:
+        return s.where
+    # La lista viaja con las etiquetas. Si no, solo queda su copia en la ficha.
+    copia = s.source == "list" and s.path.startswith(RECORD)
+    return f"{s.where}, {'lo copió el programa en la ficha' if copia else QUIEN[s.source]}"
 
 
 def _una(c: Contradiction) -> list[str]:
     """`NO  el informe: ausente`, y debajo dónde lo pone."""
-    delante = [" ".join(filter(None, [s.tooth if len(c.teeth) > 1 else "", s.answer]))
-               for s in c.statements]
+    delante = [c.answered(s) for s in c.statements]
     ancho = max(map(len, delante)) + 2 if any(delante) else 0
     lineas = [f"\n  {c.title}"]
     for s, que in zip(c.statements, delante, strict=True):
@@ -80,7 +84,8 @@ def dibuja(c: Comparison) -> str:
 
 
 def _visible(texto: str) -> str:
-    """El caso lo escribió otro: nada que no se pueda ver llega a la pantalla."""
+    """El caso lo escribió otro: nada que no se pueda ver llega a la pantalla. Tampoco cómo se
+    llama su fichero, que suele ser como el paciente."""
     return "".join(x if x.isprintable() or x == "\n" else "?" for x in texto)
 
 
@@ -95,14 +100,15 @@ def main() -> int:
             raise ValueError("no es un UOS válido: " + "; ".join(informe.errors[:3]))
         hallado = compare_sources(args.ruta)
     except (OSError, ValueError, zipfile.BadZipFile) as e:
-        print(_visible(f"no se puede comparar {args.ruta}: {e}"), file=sys.stderr)
+        porque = e.strerror if isinstance(e, OSError) else e
+        print(_visible(f"no se puede comparar el caso: {porque}"), file=sys.stderr)
         return 2
     except (AttributeError, LookupError, TypeError) as e:
         # El validador no mira la forma de todo lo que se lee aquí.
-        print(_visible(f"no se puede comparar {args.ruta}: alguno de sus ficheros no tiene la "
-                       f"forma que debería ({type(e).__name__}: {e})"), file=sys.stderr)
+        print(_visible("no se puede comparar el caso: alguno de sus ficheros no tiene la forma "
+                       f"que debería ({type(e).__name__}: {e})"), file=sys.stderr)
         return 2
-    print(_visible(f"{args.ruta.name}\n{dibuja(hallado)}"))
+    print(_visible(dibuja(hallado)))
     return int(any(x.action == "block" for x in hallado.contradictions))
 
 

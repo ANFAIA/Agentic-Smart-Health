@@ -2,7 +2,8 @@
 
 > **Estado (2026-12-31): medido una vez, se cumplen los siete criterios (§8).** Los límites de §5
 > entraron en el historial el 30-12, antes de ejecutar la parte que decide, y no se han tocado. Las
-> bocas son inventadas: no se ha usado ningún caso real.
+> bocas son inventadas: no se ha usado ningún caso real. **El programa ha cambiado después de medir
+> (§9), y falta repetir la medida.**
 
 ## 1. El problema
 
@@ -30,10 +31,10 @@ algo que nadie ha apuntado: un implante, una prótesis, una extracción con su f
 un niño. Apuntarlo en la ficha apaga el aviso.
 
 Las fuentes son seis: los informes, lo que un modelo leyó en ellos, la ficha, la lista de piezas con
-la que se numeró el escaneo, y lo que un modelo ve en el escaneo y en el CBCT. Se cruzan con las 19
+la que se numeró el escaneo, y lo que un modelo ve en el escaneo y en el CBCT. Se cruzan con las 21
 reglas de [`reglas.csv`](../../packages/uos/src/uos/contradicciones/reglas.csv): si la pieza está, si
 es un implante, si algo apuntado la necesita, si hay un lado cambiado, las raíces y los conductos, la
-zona y las fechas. Siete bloquean y doce avisan. De si una pieza está, lo que dice un modelo avisa y
+zona y las fechas. Siete bloquean y catorce avisan. De si una pieza está, lo que dice un modelo avisa y
 no bloquea.
 
 ## 3. Lo que parece una contradicción y no lo es
@@ -58,7 +59,8 @@ no bloquea.
 Y una que se queda a medias. Si lo que habla del diente es más antiguo que lo que dice que ya no está,
 y nadie apuntó que se quitara, pudo pasar pero no consta. **Avisa y no bloquea**: lo que falta es
 apuntarlo. Cuando no se sabe alguna de las dos fechas, se toma el orden normal: primero los informes,
-después el escaneo con su lista, y al final la ficha.
+después el escaneo con su lista, y al final la ficha. De un informe solo vale la fecha que trae escrita:
+la del fichero suele ser la del día en que se copió.
 
 ## 4. El banco
 
@@ -180,3 +182,27 @@ dentista mire las tablas y probarlo con casos de verdad.
 
 Después de medir se trajo `develop` con la medida de la mordida. No toca este código, y una tanda de
 diseño repetida da lo mismo, cifra por cifra.
+
+## 9. Lo que cambió después de medir
+
+Lo de §8 vale para `80e8e11`. Al revisar la rama con casos pensados aparte salieron fallos que este
+banco no podía ver:
+
+- Un informe sin fecha escrita bloqueaba el caso como si fuera de hoy: valía la del fichero, que suele
+  ser la del día en que se copió.
+- Bloqueaba a un niño al que le había salido un diente, si no constaba el día del escaneo o el de la
+  ficha.
+- Bloqueaba un encargo aunque la ficha dijera que esa arcada va adjunta, y también por un tratamiento
+  cancelado.
+- Con el lado cambiado, si la ficha solo hablaba de una de las dos piezas, pedía que se apuntara una
+  extracción que nunca hubo. Ahora dice que puede ser el lado.
+- No decía nada de un informe con fecha posterior al caso. Y si la primera fecha del informe era la de
+  nacimiento, tomaba al adulto por un niño y callaba.
+- Si la comparación fallaba o la lista de piezas no viajaba, se perdía el aviso que ya daba la ficha.
+
+Está corregido y cada cosa tiene su prueba. Hay dos reglas más, `side-half` y `area-enclosed`, y el
+banco tiene 83 variantes. La parte de diseño cumple los siete criterios con este código: salen 2.075 de
+2.075 y ninguno de los 2.000 casos limpios avisa.
+
+⚠️ **Falta repetir la medida:** los límites se confirman otra vez antes, y las semillas tienen que ser
+otras.

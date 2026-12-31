@@ -476,9 +476,14 @@ _DE_LA_LISTA: dict[str, dict[str, Any]] = {
 
 def prefill(
     record: Record, snapshot: TwinSnapshot, denticion: Mapping[str, Any] | None,
-    cbct: Iterable[str],
-) -> tuple[Record, list[str]]:
+    cbct: Iterable[str], lista_dentro: bool = True,
+) -> tuple[Record, list[str], list[str]]:
     """La ficha con lo que ya consta, solo donde ella calla, y dónde no coinciden.
+
+    Lo último va en dos listas. En la segunda está si la pieza está o no, que lo compara
+    `uos.contradicciones` en el contenedor escrito y sabe cuándo no chocan: solo hace falta si esa
+    comparación falla. Lo que ella no puede ver va en la primera: una lista de piezas que no viaja
+    (`lista_dentro`), y lo que la persona dejó sin contestar.
 
     `cbct` son las `uri` de los volúmenes. De un JPG no se dice nada: puede ser una foto o una
     radiografía. De los informes salen las piezas ausentes y las caries que transcribió un
@@ -486,18 +491,21 @@ def prefill(
     sin fecha: nadie ha leído la del documento, y la del caso es la de esta ejecución. Lo personal
     se cae aquí: no viaja, así que no contesta por nada.
     """
-    propuestas: list[RecordEntry] = []
+    propuestas: list[tuple[RecordEntry, bool]] = []
 
-    def propone(campo: str, sitio: RecordTarget, ref: str | None, **dato: Any) -> None:
-        propuestas.append(RecordEntry(
-            field=campo, target=sitio, source_ref=ref, author=AuthorRole.SOFTWARE, **dato))
+    def propone(campo: str, sitio: RecordTarget, ref: str | None, comparan: bool = False,
+                **dato: Any) -> None:
+        propuestas.append((RecordEntry(
+            field=campo, target=sitio, source_ref=ref, author=AuthorRole.SOFTWARE, **dato),
+            comparan))
 
     for uri in cbct:
         propone("image_kind", RecordTarget(image=uri), None, status="known", value="cbct")
     refs = (denticion or {}).get("source_refs") or []
     unico = refs[0] if len(refs) == 1 else None  # de varios, no consta de cuál salió cada pieza
     for fdi, estado in ((denticion or {}).get("states") or {}).items():
-        propone("tooth_status", RecordTarget(tooth=fdi), unico, **_DE_LA_LISTA[estado])
+        propone("tooth_status", RecordTarget(tooth=fdi), unico, lista_dentro,
+                **_DE_LA_LISTA[estado])
     for obs in snapshot.regional:
         fuente = obs.provenance.source_file
         if obs.provenance.derivation is not Derivation.DETERMINISTIC:
@@ -505,27 +513,27 @@ def prefill(
         ref = fuente if fuente.startswith("sha256:") else None
         sitio = RecordTarget(tooth=obs.region_id)
         if Hallazgo.AUSENTE in obs.attributes.hallazgos:
-            propone("tooth_status", sitio, ref, status="known", value="missing")
+            propone("tooth_status", sitio, ref, True, status="known", value="missing")
         if Hallazgo.CARIES in obs.attributes.hallazgos:
             propone("caries", sitio, ref, status="known", value=True)
 
     suyas = [e for e in record.entries if not e.personal]
     puestas = {(e.field, e.target): e for e in suyas}
-    avisos = []
-    for nueva in propuestas:
+    avisos: list[str] = []
+    comparados: list[str] = []
+    for nueva, comparan in propuestas:
         # «Sin caries» dicho de toda la boca también habla de la 16.
         entero = sitio_entero(nueva.target).items()
         niega = next((e for e in suyas if (e.field, e.status) == (
             nueva.field, EntryStatus.ABSENT) and sitio_entero(e.target).items() <= entero), None)
         vieja = niega or puestas.setdefault((nueva.field, nueva.target), nueva)
-        # Si la pieza está o no lo compara `uos.contradicciones`, que sabe cuándo no chocan.
-        if nueva.field != "tooth_status" and nueva.status is not EntryStatus.NOT_ASKED and (
+        if nueva.status is not EntryStatus.NOT_ASKED and (
                 vieja.status, vieja.value) != (nueva.status, nueva.value):
-            avisos.append(
+            (comparados if comparan and vieja.status is EntryStatus.KNOWN else avisos).append(
                 f"ficha, `{nueva.field}`{_en(nueva.target)}: viaja "
                 f"{vieja.value or vieja.status.value!r}, y el caso trae también "
                 f"{nueva.value or nueva.status.value!r}")
-    return record.model_copy(update={"entries": list(puestas.values())}), avisos
+    return record.model_copy(update={"entries": list(puestas.values())}), avisos, comparados
 
 
 # ── Escribir ───────────────────────────────────────────────────────────────────────────
