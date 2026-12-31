@@ -23,6 +23,7 @@ paciente y número de caso; escribirlos aquí los publicaría. Misma regla que e
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -38,8 +39,14 @@ for src in sorted(RAIZ.glob("packages/*/src")):
     sys.path.insert(0, str(src))
 sys.path.insert(0, str(RAIZ / "apps/agent-orchestrator/src"))
 
-from agent_orchestrator import CaseInput, IngestionPipeline  # noqa: E402
+from agent_orchestrator import (  # noqa: E402
+    CaseInput,
+    IngestionPipeline,
+    PipelineResult,
+    codigo_de_carpeta,
+)
 from core_schemas import ContratoEtapa, Medida, revisa_conservacion  # noqa: E402
+from export_agents import ExportOutput  # noqa: E402
 from fusion_agents import arcada_del_nombre  # noqa: E402
 from ingestion_agents import ArtifactStore  # noqa: E402
 
@@ -58,8 +65,6 @@ CARPETAS_DE_CODIGO = ("scripts", "packages", "apps")
 
 
 def _git(*argumentos: str, raiz: Path) -> str | None:
-    import subprocess
-
     try:
         hecho = subprocess.run(["git", *argumentos], cwd=raiz, capture_output=True,
                                timeout=30, check=True)
@@ -180,8 +185,38 @@ def pesos_de_etiquetas(fdi: Path) -> str | None:
     return sha if isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{64}", sha) else None
 
 
-def registro_ejecucion(argv: list[str], semilla: int) -> dict:
-    """Lo que identifica una ejecución: orden, semilla, código, entorno y versiones."""
+def contenedor_escrito(resultado: PipelineResult) -> Path | None:
+    """El `.uos` de esta vuelta, o nada si no ha salido.
+
+    Se cogía el primero de la carpeta: si la exportación no escribía ninguno, la malla mejorada
+    salía del contenedor de la vuelta anterior y se daba por nueva.
+    """
+    salida = resultado.export("uos-export-agent")
+    return salida.path if salida is not None and salida.ok else None
+
+
+def linea_de_canal(e: ExportOutput) -> str:
+    """Qué ha sido de un canal. Si falta, por qué: eso no llega a la compuerta."""
+    return (f"  {e.agent.split('@')[0]:<24} {e.status.value:<8} "
+            f"{'' if e.max_deviation_mm is None else f'{e.max_deviation_mm:.6f} mm'}"
+            f"{'' if e.psnr_db is None else f'PSNR {e.psnr_db:.1f} dB'}"
+            f"{e.detail if e.status.value == 'missing' and e.detail else ''}")
+
+
+def di_malla_mejorada(hecho: subprocess.CompletedProcess[str]) -> str:
+    """Lo que cuenta `malla_mejorada.py`, y el error si no la ha escrito."""
+    dicho = "\n--- 4b · MALLA MEJORADA (desde el `.uos`) ---\n" + hecho.stdout.rstrip()
+    if hecho.returncode and hecho.stderr.strip():
+        dicho += ("\n  ✗ la malla mejorada no se ha escrito: "
+                  + hecho.stderr.strip().splitlines()[-1])
+    return dicho
+
+
+def registro_ejecucion(argv: list[str], semilla: int, paciente: str | None = None) -> dict:
+    """Lo que identifica una ejecución: orden, semilla, código, entorno y versiones.
+
+    La orden se guarda tal cual, salvo `paciente`: el identificador de una persona no se escribe.
+    """
     from datetime import UTC, datetime
 
     from fusion_agents.geometric import GeometricFusionAgent
@@ -191,7 +226,7 @@ def registro_ejecucion(argv: list[str], semilla: int) -> dict:
 
     return {
         "schema": "ash-run-record/1.0",
-        "argv": list(argv),
+        "argv": [a.replace(paciente, "<oculto>") if paciente else a for a in argv],
         "seed": semilla,
         "code": revision_de_codigo(),
         "environment": entorno_de_software(),
@@ -243,7 +278,6 @@ def _submuestreo_desde(store: ArtifactStore, snapshot: object, n_final: int) -> 
 
 def _texto_extraible(pdf: Path) -> int:
     """Caracteres que `pdftotext` saca del PDF, o 0 si no hay binario ni texto."""
-    import subprocess
     try:
         r = subprocess.run(["pdftotext", str(pdf), "-"], capture_output=True, timeout=60)
     except (OSError, subprocess.SubprocessError):
@@ -287,7 +321,7 @@ def descubre(raiz: Path) -> CaseInput:
     fotos = sorted(p for pat in FOTOS for p in raiz.glob(pat))
 
     return CaseInput(
-        acquisition_id=raiz.name,
+        acquisition_id=codigo_de_carpeta(raiz.name),
         cbct=cbct,
         mesh=mallas[0] if mallas else None,
         reports=informes,
@@ -508,6 +542,9 @@ def main() -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     ap.add_argument("--caso", type=Path, required=True)
+    ap.add_argument("--paciente", metavar="ID",
+                    help="Identificador del paciente en la clínica, si el CBCT no lo trae. No "
+                    "se escribe en ningún sitio: solo su seudónimo.")
     ap.add_argument("--cbct", type=Path,
                     help="Directorio de una serie CBCT seleccionada explícitamente.")
     ap.add_argument("--semilla", type=int, default=0,
@@ -627,6 +664,12 @@ def main() -> int:
     ap.add_argument("--mordida", type=Path, metavar="JSON",
                     help="El `mordida.json` de `scripts/mordida.py`: añade al caso el resalte. "
                          "Ver docs/research/mordida.md.")
+    ap.add_argument(
+        "--ficha", type=Path, default=None,
+        help="La ficha del caso, rellena: por qué viene el paciente, su salud y lo que se "
+             "pide. La plantilla la escribe `scripts/ficha.py plantilla`. Viaja en "
+             "`clinical/record.json`, y lo que falte para su destino sale por la compuerta.",
+    )
     ap.add_argument("--reusa-apariencia-uos", type=Path,
                     help="UOS anterior del mismo escaneo; recupera sus tonos sin reentrenar.")
     ap.add_argument("--reusa-apariencia-artefacto", type=Path,
@@ -645,15 +688,27 @@ def main() -> int:
         ap.error("La reutilización requiere el UOS anterior y su artefacto")
     if args.reusa_apariencia_uos and args.entrena_apariencia:
         ap.error("Reutilizar y entrenar apariencia son operaciones distintas")
-    registro = registro_ejecucion(sys.argv, args.semilla)
+    registro = registro_ejecucion(sys.argv, args.semilla, args.paciente)
     escribe_registro(registro, args.salida)
 
-    caso = descubre(args.caso)
+    caso = replace(descubre(args.caso), patient_id=args.paciente)
     if args.cbct is not None:
         if not args.cbct.is_dir():
             ap.error("--cbct debe ser un directorio de una sola serie DICOM")
         caso = replace(caso, cbct=args.cbct)
     mordida = lee_mordida(args.mordida, caso.mesh) if args.mordida else None
+    # Antes de nada caro: una ficha que no encaja tiraría la exportación, que es lo último.
+    ficha = None
+    if args.ficha is not None:
+        from uos.ficha import read_record, unknown_files
+
+        try:
+            ficha = read_record(args.ficha)
+        except (OSError, ValueError) as e:
+            ap.error(f"--ficha {args.ficha}:\n{e}")
+        if ajenos := unknown_files(ficha, [p.name for p in (*caso.images, *caso.reports,
+                                                            caso.mesh) if p is not None]):
+            ap.error("--ficha nombra ficheros que no están en el caso, en " + ", ".join(ajenos))
     lado_fotos: dict[Path, int] = {}
     for par in args.lado_foto:
         nombre, _, codigo = par.partition("=")
@@ -670,7 +725,7 @@ def main() -> int:
             raise SystemExit(f"--lado-foto {par!r}: {que}")
         lado_fotos[elegidas[0]] = int(codigo)
     print("=" * 78)
-    print(f"CASO: {caso.acquisition_id}")
+    print(f"CASO: {args.caso.name}")
     print("=" * 78)
     print(f"  CBCT     {caso.cbct.name if caso.cbct else '— no encontrado'}"
           + (f"  ({len(list(caso.cbct.glob('*.dcm')))} cortes)" if caso.cbct else ""))
@@ -678,6 +733,7 @@ def main() -> int:
     print(f"  informes {len(caso.reports)} (los ilegibles NO se filtran: los declara "
           f"el `report-agent`)")
     print(f"  fotos    {len(caso.images)}")
+    print(f"  ficha    {'— sin ficha' if ficha is None else f'{len(ficha.entries)} entradas'}")
 
     # Se pasa una FÁBRICA, no un `Segmenter`: la segmentación necesita las coronas ya
     # movidas al marco del CBCT, y esa pose no existe hasta que `fuse()` registra.
@@ -847,6 +903,10 @@ def main() -> int:
         print("\n✗ Sin campo gaussiano no hay TwinSnapshot. El recorrido para aquí.")
         for m in r.hitl_reasons:
             print(f"    · {m}")
+        return 1
+    if not r.patient_pseudonym:
+        print("\n✗ No se sabe de qué paciente es: el CBCT no trae su identificador, o lo trae "
+              "borrado. Repetir con `--paciente ID`.")
         return 1
     print(f"  → {r.snapshot.n_primitives:,} primitivas · "
           f"{len(r.snapshot.regional)} observación(es) regional(es) · "
@@ -1198,6 +1258,7 @@ def main() -> int:
     # cubre el 51 % del volumen de cada pieza y de forma desigual.
     fin = pipe.exportar(
         fus, args.salida / "export",
+        nombre=args.caso.name,
         etiquetas_ios=None if etq_ios is None else etq_ios.astype("int16"),
         sin_malla=args.solo_gaussianas,
         gs_apariencia=args.gs_apariencia,
@@ -1216,6 +1277,7 @@ def main() -> int:
         pesos_segmentacion_sha256=pesos_escaner,
         margen_gingival=margen_gingival,
         denticion=denticion,
+        ficha=ficha,
         # El campo ajustado va APARTE en el `.uos`: el twin lleva la semilla medida
         # (en `fus.snapshot.gaussian_field_ref`) y el ajustado como `asset.field_fit`.
         campo_ajustado=campo_ajustado_ref,
@@ -1223,9 +1285,7 @@ def main() -> int:
         campo_ajustado_descriptor=descriptor_ajustado,
     )
     for e in fin.exports:
-        print(f"  {e.agent.split('@')[0]:<24} {e.status.value:<8} "
-              f"{'' if e.max_deviation_mm is None else f'{e.max_deviation_mm:.6f} mm'}"
-              f"{'' if e.psnr_db is None else f'PSNR {e.psnr_db:.1f} dB'}")
+        print(linea_de_canal(e))
     print(f"  → reversible: {'sí' if fin.reversible else 'NO'}")
 
     # ── La malla mejorada: la arcada que entró, con el color que el campo mide ──
@@ -1235,17 +1295,14 @@ def main() -> int:
     # repositorio: si el color no se puede leer del fichero entregado, el campo gaussiano
     # no está aportando nada y la reversibilidad no cierra. Leerlo de `vcol`, que está a
     # dos variables de distancia, sería más rápido y no demostraría eso.
-    contenedor = next(iter(sorted(args.salida.glob("export/*.uos"))), None)
+    contenedor = contenedor_escrito(fin)
     if contenedor is not None:
-        import subprocess
-
         hecho = subprocess.run(
             [sys.executable, str(RAIZ / "scripts" / "malla_mejorada.py"),
              "--uos", str(contenedor)],
             capture_output=True, text=True,
         )
-        print("\n--- 4b · MALLA MEJORADA (desde el `.uos`) ---")
-        print(hecho.stdout.rstrip() or f"  ⚠ {hecho.stderr.strip().splitlines()[-1:]}")
+        print(di_malla_mejorada(hecho))
         registro["mesh_regeneration_exit_code"] = hecho.returncode
 
     print("\n--- 5 · GATE DE REVISIÓN HUMANA ---")

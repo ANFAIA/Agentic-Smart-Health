@@ -74,7 +74,7 @@ def test_el_registro_lleva_lo_que_identifica_la_ejecucion(tmp_path: Path) -> Non
     assert registro["seed"] == 7
     assert registro["argv"][-1] == "7"
     assert registro["agents"] == {"cbct-agent": "0.2.0", "geometric-fusion-agent": "0.3.0",
-                                  "uos-export-agent": "0.19.0"}
+                                  "uos-export-agent": "0.20.0"}
     assert registro["uos_format"] == "0.4"
     assert {"python", "numpy", "scipy", "torch"} <= registro["environment"].keys()
     assert set(registro["code"]) == {"git_head", "git_dirty", "git_diff_sha256",
@@ -94,6 +94,12 @@ def _ejecucion(tmp_path: Path, nombre: str, code: dict | None) -> Path:
 
 _LIMPIO = {"git_head": "abc", "git_dirty": False, "git_diff_sha256": None,
            "untracked_code": []}
+
+
+def test_el_identificador_del_paciente_no_se_guarda() -> None:
+    orden = ["caso_completo.py", "--paciente", "PEREZ-1", "--paciente=PEREZ-1"]
+    guardada = cc.registro_ejecucion(orden, 0, "PEREZ-1")["argv"]
+    assert guardada == ["caso_completo.py", "--paciente", "<oculto>", "--paciente=<oculto>"]
 
 
 def test_misma_revision_coincide(tmp_path: Path) -> None:

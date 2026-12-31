@@ -51,7 +51,8 @@ def prepara(archivo: Path, extraido: Path, destino: Path) -> dict:
                 continue
             group["sop"][sop] = digest
             group["study"].add(str(ds.StudyInstanceUID))
-            group["frames"].add(str(ds.FrameOfReferenceUID))
+            if marco := getattr(ds, "FrameOfReferenceUID", None):
+                group["frames"].add(str(marco))
             group["instances"].append({"file": base, "sha256": digest,
                                        "instance": int(ds.InstanceNumber),
                                        "position_mm": [float(v) for v in ds.ImagePositionPatient]})

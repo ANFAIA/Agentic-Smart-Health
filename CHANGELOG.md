@@ -30,6 +30,84 @@ human-readable and linked to the relevant pull request or issue where applicable
   inside it. "Absent", "not examined" and "not on record" are different answers. No network, no
   writes, no format change. Whatever it returns is read by the assistant, which may be a cloud
   service. See [ADR 006](docs/architecture/006-preguntar-al-caso.md).
+- **The dental record and what it lacks** ([`uos.ficha`](packages/uos/src/uos/ficha/__init__.py)). A
+  `.uos` can carry `clinical/record.json`: why the patient came, health, teeth, gum and bone,
+  diagnoses, treatments and the laboratory order. Every answer is an entry of the same shape
+  (`core_schemas.RecordEntry`, contract 1.8.0) with one of four states, so "has no allergies" and
+  "nobody asked" stop looking the same, and it keeps its identifier in later versions of the case.
+  Fields and rules are CSV tables with their sources: adding a field is adding a row.
+  `scripts/ficha.py` writes a template for one destination and says what blocks and what only warns;
+  `caso_completo.py --ficha` puts the record in the container. Optional, declared by the extension
+  `uos_record`: a case without it comes out as before. A gap never makes a container invalid: it
+  travels in `notices`, and while one of them blocks, or free text is unreviewed, the container is
+  not `UOS-Distributable`. An implant's serial number or UDI makes it `identified`. The program
+  stores and computes nothing. The lists are a proposal that no dentist, technician or
+  data-protection reviewer has checked. See
+  [ADR 007](docs/architecture/007-ficha-completa.md).
+
+### Security — whose case it is, without saying who
+
+- **Every container declared the same patient.** `CaseInput.patient_id` had a default,
+  `SYNTH-0001`, and the clinical runner never passed another, so the `.uos` of two different
+  people carried the same `subject.pseudonym`. It has no default any more: the pseudonym comes from
+  the DICOM `PatientID` the `cbct-agent` reads, or from `caso_completo.py --paciente ID`, which wins.
+  An erased `PatientID` (`ANONYMOUS`, `0`, empty) names nobody and does not count. With no patient
+  the `.uos` is not written and the visit joins no time series. **Containers written before this
+  carry the shared pseudonym and have to be exported again.**
+- **The case folder's name no longer travels.** A clinic's folder is often named after the patient.
+  It went in clear text into the headers of the exported PLY and STL, two of which are inside the
+  `.uos`, and unsalted into `case_id`, where trying names is enough to find whose case it is. Inside
+  the files it is now a code made with the salt. The files written to disk keep the folder's name,
+  except the viewer's: rename them before sending them to anybody.
+- **A review reason no longer carries a path into the container.** Reasons cite the file that failed,
+  and they travel in `clinical/observations.json`: one photograph that could not be opened put the
+  case folder's name inside a `.uos` that declared itself pseudonymised. Paths and file names are
+  stripped from every reason that travels, in the viewer package too. Whoever exports still sees
+  them on the console.
+- **Three more places carried that name.** The viewer package lists its own files, which were named
+  after the folder: they are now named after the case's code. **Exporting again into the same folder
+  leaves the old `…-visor` files there**, with the name inside: delete them first. Exporting over a
+  container with a broken provenance chain quoted its file name inside the new one. And the improved
+  mesh quoted the container it came from: it now quotes its `case_id`. **The names of every file in
+  the DICOM folder still travel**, as the format says: if they have words that no device writes, the
+  review gate asks to look at them before sharing the case.
+- **A public salt is declared.** With `ASH_PSEUDONYM_SALT` undefined or empty the salt is the
+  development one, which is in this repository. The container said the pseudonym could not be undone
+  anyway. Now its `deidentification.note` says the salt is public and the review gate asks to set
+  one before sharing.
+
+### Fixed
+
+- **A scan without `FrameOfReferenceUID` no longer costs the whole case.** The manifest did not
+  validate without it, so the mesh, the photographs, the report and the density field were lost with
+  the series. Now only the series stays out, and the gate and the container say why. A `DICOMDIR`
+  next to the slices did the same: it is no longer taken for one of them.
+- **A case with a scan and a CBCT nobody has registered writes its container.** The DICOM series
+  stayed out, as documented, but the density field went in with a frame that connects to nothing:
+  the manifest did not validate and the whole case was lost. Now nothing from the CBCT travels, the
+  gate and the container say what stayed out and why, and the mesh, the photos and the clinical layer
+  ship. If nothing is left to show, no container is written.
+- **A failed export keeps the previous container.** It was written in place and validated afterwards,
+  so an invalid one replaced the good one and the next version chained to it.
+- **Every Gaussian layer is described from its own file.** In a segmented case the fitted field has a
+  `region_id` column its `.gs.json` did not mention; the composite did not declare the occupancy
+  threshold §5.3 requires; an appearance PLY passed with `--gs-apariencia` was described as a density
+  field, with logarithmic scales declared as millimetres; and the trained appearance was described as
+  its PLY, when it travels as glTF, which stores it another way. Where the colour comes from is read
+  from each file too. A layer whose file says it is not in millimetres now stays out, and the
+  container says so.
+- **When no container is written, the reason is shown**, and the improved mesh is no longer built from
+  the container of an earlier run. With an ñ or an accent in the folder's name that mesh was not
+  written at all, and nothing said so.
+- **`verifica_contenedor.py` checks what containers carry today.** Four of its checks could no longer
+  fire, because the writer had changed a word or a file name: a tooth the report calls absent and a
+  model labels, the units, the subsampling and the whole appearance layer. The absent tooth is
+  reported only if nothing in the container explains it (an implant, a primary tooth, a person who
+  says it is there, a line in the review reasons about that tooth). A broken file is one more finding
+  and no longer hides the others.
+- **A segmentation's sidecar says what each regulator says.** It still wrote `status` and
+  `jurisdictions`, the pair `clearances[]` replaced because a status with no jurisdiction means
+  nothing. The asset and its sidecar now carry the same block.
 
 ### UOS format 0.4
 

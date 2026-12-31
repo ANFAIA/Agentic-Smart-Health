@@ -332,7 +332,7 @@ def main() -> int:
                   f"({', '.join(str(f) for f in sorted(set(fdi[sin_declarar].tolist())))}) "
                   "van en gris: el campo las pinta con el degradado de respaldo")
     comentarios = [
-        f"arcada del escaner con el color del campo de apariencia de {args.uos.name}",
+        f"arcada del escaner con el color del campo de apariencia de {manifiesto['case_id']}",
         f"{len(pos)} vertices, {100 * medido.mean():.1f} % con soporte del campo de apariencia",
         f"{len(piezas)} corona(s) con color declarado en clinical/observations.json",
         "`medido` indica cobertura del campo; no acredita calibracion ni medicion independiente",
@@ -357,7 +357,7 @@ def main() -> int:
     escribe_stl_viscam(salida / "arcada-color.stl", pos, caras, rgb,
                        "arcada con apariencia experimental (RGB555 VisCAM, NO estandar)")
 
-    meta = descriptor(pos, caras, rgb, medido, codigos, origen=args.uos.name,
+    meta = descriptor(pos, caras, rgb, medido, codigos, origen=manifiesto['case_id'],
                       sha256_malla=_sha256_declarado(manifiesto),
                       piezas_con_color=[int(t["fdi"]) for t in piezas])
     meta["provenance"] = {
