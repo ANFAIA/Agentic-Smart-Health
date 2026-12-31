@@ -2579,8 +2579,8 @@ else.\\
 $[0,1]$, unit \code{ROTATION}, and complete spherical-harmonic degrees --- if degree $l$ is
 present, every lower degree is present in full. Splats that are compressed, sparse or stored outside
 the GLB are correct glTF; a validator that cannot read them says so (W).\\
-17j & E/W & \code{derived/seg\_*}, and any other payload whose sidecar declares
-\code{dtype: int16-le}, indexes what it claims: \code{encoding.count} is present and
+17j & E/W & \code{derived/seg\_*} declares no other \code{dtype} than \code{int16-le}. It, and any
+other payload that declares that one, indexes what it claims: \code{encoding.count} is present and
 the byte length matches it; \code{count} matches the \emph{source asset's} vertex count, not
 only its own sidecar; every code in the payload is an ISO 3950 code or 0, read from the
 bytes rather than from the sidecar's own list of labels; and where
