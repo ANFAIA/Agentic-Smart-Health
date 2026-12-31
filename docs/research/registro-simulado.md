@@ -1,9 +1,13 @@
 # ¿A qué distancia de su sitio deja nuestro registro las coronas? Medido en un simulador
 
-> **Estado (2026-12-31): medido una vez en doce pacientes apartados, con los criterios fijados antes
-> (§7). El registro del producto no deja las coronas en su sitio: con la serie completa, 23 mm de error
-> mediano y ninguno de 24 escaneos dentro de 1,5 mm; con huecos, 3,7 mm y 2 de 24. La causa y el arreglo
-> van aparte.**
+> **En una frase:** en pacientes simulados, el encaje automático que hacemos hoy entre el CBCT y el
+> escaneo **no vale para medir**. Deja los dientes a milímetros de su sitio, y en casi todos los casos
+> avisa de que hay que mirarlo.
+>
+> **Estado (2026-12-31):** medido una vez en doce pacientes apartados, con los criterios fijados antes
+> (§7). Con la serie completa, 23 mm de error mediano y ninguno de 24 escaneos dentro de 1,5 mm; con
+> huecos, 3,7 mm y 2 de 24. Falta el registro anatómico, que es de comparación y sigue midiéndose. La
+> causa y el arreglo van aparte.
 >
 > **Qué es esto y qué no.** Es un simulador. Se fabrica un paciente con dientes y encía de
 > escaneos reales, se le hace un CBCT y un escaneo intraoral en el ordenador, y se le pasan al
@@ -11,6 +15,12 @@
 > exactamente dónde está cada corona y el error se mide sin nadie que marque puntos. Da el error
 > **exacto** con anatomía real e imágenes **simuladas**: no es el error en un paciente vivo ni
 > ninguna validación clínica.
+>
+> | Es de verdad | Lo hemos puesto nosotros | No se sabe |
+> |---|---|---|
+> | La forma de las coronas y la encía, y su número, puesto por un clínico | Raíces, hueso, tejido blando y la mordida entre dos arcadas de personas distintas | Cuánto se equivoca en una persona |
+> | El programa que registra: es el del producto, sin tocarlo | La imagen del CBCT, ajustada para que se parezca a la de los dos casos reales en ocho cifras | Si falla con la misma frecuencia en CBCT de otros aparatos |
+> | | El ruido y la deformación del escaneo, sacados de la bibliografía | Qué pasa con ortodoncia, implantes o sin dientes |
 
 Sustituye al modelo con bolas (PR #136): la pregunta es la misma y no hace falta comprar ni
 escanear nada.
