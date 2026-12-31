@@ -396,3 +396,21 @@ def test_esquema_sin_tag_y_familia_ambigua_no_se_adivina(tmp_path, monkeypatch):
     monkeypatch.setattr(ds, "REPO", tmp_path)
     (tmp_path / "schemas" / "b.json").write_text('{"$id": "extension/1.0", "x": 1}\n')
     assert ds.revisar_tag_esquema(ficheros) == []
+
+
+# --- la version del formato en la animacion de la portada ------------------- #
+def test_la_animacion_de_la_portada_dice_la_version_del_formato(monkeypatch):
+    """Es un fichero generado que nadie regenera: decia 0.2 con el formato en 0.4."""
+    assert not [p for p in ds.revisar_version_uos(set()) if "pipeline-demo.svg" in p]
+    monkeypatch.setattr(ds, "_uos_version", lambda: "9.9")
+    avisos = [p for p in ds.revisar_version_uos(set()) if "pipeline-demo.svg" in p]
+    assert len(avisos) == 1
+    assert "9.9" in avisos[0] and "demo_pipeline_readme.py" in avisos[0]
+
+
+def test_si_la_animacion_no_esta_donde_se_busca_se_dice(tmp_path, monkeypatch):
+    """Con otro nombre, y cambiado tambien en el README, ninguna otra comprobacion lo ve."""
+    monkeypatch.setattr(ds, "REPO", tmp_path)
+    monkeypatch.setattr(ds, "_uos_version", lambda: "9.9")
+    avisos = [p for p in ds.revisar_version_uos(set()) if "pipeline-demo.svg" in p]
+    assert len(avisos) == 1 and avisos[0].startswith("falta ")
