@@ -152,6 +152,10 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **The registration figures of the second clinical case (case A) are withdrawn.** Its upper scan does not
+  fit its CBCT, so no registration could be right with it and nothing measured on that pair says anything
+  about a method, good or bad. The research notes that use it now say so at the top. What was measured on
+  the scan alone still stands. See [the dataset card](docs/research/dataset-noviembre.md), section 6.
 - **The visit no longer carries the date of the export.** `visits[].date` and the capture time of the scan
   and the CBCT were always the day the program ran. The date now comes from `--fecha-visita` or from the
   CBCT's `StudyDate`, and if nobody knows it the review gate says so. A `StudyDate` that the header

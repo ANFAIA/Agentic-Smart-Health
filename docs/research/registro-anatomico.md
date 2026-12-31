@@ -1,5 +1,9 @@
 # Registro escáner↔CBCT anatómico por banda de escáner
 
+> ⚠️ **2026-12-31: el caso A no vale para esto.** El escaneo con el que se hizo
+> [no encaja en ese CBCT](dataset-noviembre.md#6--el-escaneo-de-arriba-no-era-el-de-ese-cbct).
+> Lo que esta nota dice del caso A no mide el registro, ni a favor ni en contra.
+>
 > **Estado (2026-11-20): implementado en `fusion_agents.anatomico` y opcional
 > (`--registro anatomico`). Funciona en el fantasma y FALLABA en el caso A (§7). La
 > corrección de §8 —solo contorno de corona, el valle solo con otra arcada de verdad, y

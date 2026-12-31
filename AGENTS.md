@@ -672,7 +672,9 @@ FusionOutput
   rotation comes from the scanner's FDI axes and the DICOM patient axes, and an inverse ICP
   (CBCT tooth contour → scanner surface) uses only the slices 1.5–6 mm above the bite. On
   the second clinical case the old path left the arch visibly rotated (median
-  crown→enamel 4.92 mm, 3.6 % overlap); the new one 1.59 mm. With the whole series it
+  crown→enamel 4.92 mm, 3.6 % overlap); the new one 1.59 mm. ⚠️ Since 2026-12-31 we know that
+  [that scan does not fit that CBCT](docs/research/dataset-noviembre.md#6--el-escaneo-de-arriba-no-era-el-de-ese-cbct):
+  no case A figure in this card measures a registration, good or bad. With the whole series it
   registers worse (`histora` upper 1.41 → 2.24 mm), so dense series keep the old path. Height
   is the worst-measured direction, and the gate gets how much the pose moves across contour
   thresholds rather than the residual. See
