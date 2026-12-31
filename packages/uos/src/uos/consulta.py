@@ -660,7 +660,10 @@ class Caso:
         datos = [d for d in self._datos if d.id == id_]
         texto = {"texto": [id_]} if id_ in self._textos else {}
         bloque = _bloque(datos, texto, ID_DESCONOCIDO)
-        return self._responde({datos[0].bloque if datos else "valor": bloque})
+        nombre = datos[0].bloque if datos else "valor"
+        if id_ in self._indices["revision"].get("motivos", []):
+            nombre, bloque.motivo = "revision", REVISION
+        return self._responde({nombre: bloque})
 
     def busca(self, hallazgo: Hallazgo | None = None, pieza: str | None = None) -> Respuesta:
         """Dónde consta un hallazgo, en todo el caso o en una pieza; o todo lo de una pieza."""

@@ -422,6 +422,9 @@ def test_preguntas_con_respuesta_conocida(uos_sintetico: Path) -> None:
     assert any("provisional" in a for a in registro["avisos"])
     # Dos cosas que un modelo contó mal: de quién son los motivos y qué es `occlusion`.
     assert "no es del informe" in resumen["bloques"]["revision"]["motivo"]
+    [motivo, _] = resumen["bloques"]["revision"]["indice"]["motivos"]
+    [suelto] = pregunta(uos_sintetico, ("leer_valor", {"id": motivo}))
+    assert suelto["bloques"]["revision"]["motivo"] == resumen["bloques"]["revision"]["motivo"]
     [mordida] = [d for d in resumen["bloques"]["caso"]["datos"] if d["campo"] == "occlusion"]
     assert "No describe la mordida" in mordida["avisos"][0]
 
