@@ -5,7 +5,8 @@ Este modulo implementa el flujo completo demostrado en `notebooks/07`:
     mesh-agent (STL) + image-agent (fotos)
         → Blender (EEVEE, N vistas con pose exacta)
         → gsplat (optimizacion contra renders, 0.8*L1 + 0.2*(1-SSIM))
-        → PLY en formato INRIA con un degradado de dos tonos tomados de las fotos
+        → PLY en formato INRIA con el color de cada diente tomado de las fotos, o con dos
+          tonos generales si no se sabe de que diente es cada color
 
 **Que NO es.** No es el ajuste de densidad del CBCT (ese es `ajuste.py`). Aqui se
 optimiza contra **imagenes 2D** (renders de Blender) porque el objetivo es la
@@ -14,11 +15,12 @@ anisotropas— pero la funcion de perdida, los datos de entrada y la semantica d
 resultado son distintos.
 
 **Perfil `'uos-gs-appearance/1.0'`.** Declara que el campo fue entrenado con gsplat
-sobre renders EEVEE de una malla pintada con dos tonos de las fotos. Un lector que
+sobre renders EEVEE de una malla pintada con colores de las fotos. Un lector que
 vea este perfil sabe que:
 
   - Las posiciones NO corresponden 1:1 con vertices del escaneo (el optimizador las mueve).
-  - El color es REAL (del paciente), no falso por codigo FDI.
+  - El color sale de las fotos del paciente, no del codigo FDI. Si es el de cada diente o
+    dos tonos generales lo dice la cabecera del PLY: ver `_comentarios_color`.
   - La escala esta en **logaritmo** (convencion INRIA), no en mm lineales.
   - La opacidad es de **visualizacion**, no atenuacion radiologica.
   - Las normales son cero (un campo no es una malla).
@@ -140,7 +142,7 @@ class EntrenamientoApariencia:
     # REGIONAL cabe en `ClinicalAttributes.color` y sale en `clinical/observations.json`,
     # que es donde un clinico lo busca.
     tonos: list = field(default_factory=list)
-    """`TonoPieza` por corona medida. Vacio si no se pudo medir color por pieza."""
+    """`TonoPieza` por corona medida. Vacio si no se supo de que diente es cada color."""
 
     # ⚠️ **Salen de aqui porque un aviso impreso no es un aviso.** Estos motivos —una foto
     # cuya lateralidad nadie resolvio, una pieza que ninguna foto ve— se escribian en el
@@ -373,8 +375,8 @@ def _lee_ply_coloreado(ruta: Path) -> np.ndarray:
     """El color por vertice `(N, 3)` float de un PLY escrito por `escribe_ply_coloreado`.
 
     Es el inverso del escritor: sirve para REUSAR el color ya calculado de otra corrida
-    del mismo caso sin repetir la proyeccion de fotos. El dtype sale de las propiedades
-    DECLARADAS en la cabecera, no de una lista escrita aqui.
+    del mismo caso sin volver a leer las fotos. El dtype sale de las propiedades DECLARADAS
+    en la cabecera, no de una lista escrita aqui.
     """
     datos = ruta.read_bytes()
     fin = datos.index(b"end_header\n") + len(b"end_header\n")
@@ -1002,43 +1004,57 @@ def _comentarios_color(params: dict) -> list[str]:
     las dos veces envejecio. Ahora el entrenamiento guarda cuantos vertices llevan pixel
     medido y la cabecera lo cuenta.
     """
-    n = int(np.asarray(params.get("n_vertices_malla", 0)).reshape(-1)[0] or 0)
-    med = int(np.asarray(params.get("n_vertices_medidos", 0)).reshape(-1)[0] or 0)
-    interp = int(np.asarray(params.get("n_vertices_interpolados", 0)).reshape(-1)[0] or 0)
-    pieza = int(np.asarray(params.get("n_vertices_por_pieza", 0)).reshape(-1)[0] or 0)
-    piezas = int(np.asarray(params.get("n_piezas_con_tono", 0)).reshape(-1)[0] or 0)
-    if int(np.asarray(params.get("color_reutilizado", 0)).reshape(-1)[0] or 0):
+    def cuenta(clave: str) -> int:
+        return int(np.asarray(params.get(clave, 0)).reshape(-1)[0] or 0)
+
+    n, pieza = cuenta("n_vertices_malla"), cuenta("n_vertices_por_pieza")
+    piezas = cuenta("n_piezas_con_tono")
+    if cuenta("color_reutilizado"):
         return [
             "comment f_dc_* = colour REUSED from another run of the same case (its",
             "comment scan_colored.ply), to compare experiments with identical input",
             "comment colour. The provenance of the colour is declared by the source run.",
         ]
-    # ⚠️ **Dos mecanismos distintos no caben en un contador.** Antes esta cabecera
-    # atribuia TODO a la proyeccion por vertice con PnP; con el color por pieza mandando,
-    # eso decia una procedencia falsa del 97 % de los vertices. Y los interpolados que
-    # declaraba eran los del camino viejo, que la pieza habia sobrescrito.
-    if n and pieza:
+    movidas = [
+        "comment NOT measured=true: the optimiser moved, split and pruned the",
+        "comment Gaussians, so there is no 1:1 correspondence with what was painted",
+    ]
+    if n and pieza and cuenta("tonos_contra_escaneo"):
         return [
             f"comment f_dc_* = colour MEASURED PER TOOTH: {piezas} crown(s), each the median",
             "comment of its pixels per third (cervical, middle, incisal) taken from the",
-            "comment photograph that sees it best, plus the gingiva measured apart. No pose",
-            "comment needed: the photograph is split by crown and aligned to the arch.",
+            "comment photograph that sees it best, plus the gingiva measured apart. Which",
+            "comment tooth each crown is was stated by a person and checked against the scan.",
             f"comment {pieza} of {n} vertices take the tone of THEIR own tooth or that of the",
-            f"comment gingiva. Of the other {n - pieza}, {med} carry a projected pixel,",
-            f"comment {interp} inherit it from the nearest measured one and",
+            f"comment gingiva. The other {n - pieza} use the flat fallback tone, which is NOT",
+            "comment the patient's colour.",
+            *movidas,
+        ]
+    # ⚠️ **Lo de abajo es para apariencias de antes del 2026-12-31**, que se pueden seguir
+    # reutilizando (`--reusa-apariencia-uos`). Entonces el color se repartia sin mirar que
+    # dientes hay en el escaneo, y lo que faltaba se pintaba con el pixel que caia en cada
+    # vertice desde una postura de camara que daba por buenas fotos en espejo y del reves
+    # (`docs/research/color-de-las-fotos.md`). Ya no se puede comprobar, asi que se dice.
+    med, interp = cuenta("n_vertices_medidos"), cuenta("n_vertices_interpolados")
+    if n and pieza:
+        return [
+            f"comment f_dc_* = colour taken PER TOOTH from the photographs: {piezas} crown(s)",
+            "comment plus the gingiva. NOT to be read as measured: which tooth each crown is",
+            "comment was never checked against the scan, and next to a missing tooth it can",
+            f"comment be the neighbour's. {pieza} of {n} vertices carry it. Of the other",
+            f"comment {n - pieza}, {med} carry a pixel projected from a camera position that",
+            f"comment nobody checked, {interp} inherit it from the nearest one and",
             f"comment {n - pieza - med - interp} use the flat fallback tone, which is NOT",
             "comment the patient's colour.",
-            "comment NOT measured=true: the optimiser moved, split and pruned the",
-            "comment Gaussians, so there is no 1:1 correspondence with what was projected",
+            *movidas,
         ]
     if n and med:
         return [
-            "comment f_dc_* = colour MEASURED: the pixel an intraoral photograph sees at each",
-            "comment vertex, with the pose solved by PnP over per-tooth",
-            f"comment correspondences. {med} of {n} vertices measured, {interp} interpolated",
-            "comment from the nearest measured one, the rest with the flat fallback tone.",
-            "comment NOT measured=true: the optimiser moved, split and pruned the",
-            "comment Gaussians, so there is no 1:1 correspondence with what was projected",
+            "comment f_dc_* = pixels PROJECTED from the photographs. NOT to be read as",
+            "comment measured: the camera position was never checked, and the pixel of a",
+            f"comment vertex can be another tooth or gum. {med} of {n} vertices, {interp}",
+            "comment more copied from the nearest one, the rest with the flat fallback tone.",
+            *movidas,
         ]
     return [
         "comment f_dc_* = TWO tones sampled from the photographs (median enamel and median",
@@ -1339,6 +1355,62 @@ def _eje_oclusal(posiciones: np.ndarray, etiquetas: np.ndarray) -> np.ndarray:
     return np.linalg.svd(pos - pos.mean(axis=0), full_matrices=False)[2][-1]
 
 
+def _color_de_las_fotos(
+    posiciones: np.ndarray,
+    caras: np.ndarray,
+    fotos: list[Path],
+    etiquetas: np.ndarray | None,
+    lado_fotos: dict[Path, int],
+) -> tuple[np.ndarray, list, list[str], int]:
+    """`(color por vertice, tonos por pieza, motivos de revision, vertices con color medido)`.
+
+    ⚠️ **Cada vertice lleva el color de SU diente, el de la encia, o el de respaldo.** Nada
+    mas. Hasta el 2026-12-31 lo que no tenia tono propio se pintaba con el pixel que le
+    tocaba desde una postura de camara calculada, y la cabecera lo llamaba medido. Esa
+    postura daba por buenas fotos en espejo y del reves: ver
+    `docs/research/color-de-las-fotos.md`.
+
+    El respaldo son dos tonos generales, esmalte y encia. No es el color de nadie, y se dice.
+    """
+    enamel_rgb, gingiva_rgb = _muestra_color_fotos(fotos)
+    print(f"  dos tonos de respaldo: esmalte {enamel_rgb.round().astype(int)} · "
+          f"encía {gingiva_rgb.round().astype(int)}")
+    respaldo = _colorea_malla(
+        posiciones, np.zeros_like(posiciones), enamel_rgb, gingiva_rgb, etiquetas
+    )
+    tonos: list = []
+    n_medidos = 0
+    vcol = respaldo
+    try:
+        from gaussian_engine.tira_foto import mira_el_escaneo
+        from gaussian_engine.tono_foto import color_de_encia, pinta_malla, tonos_de_fotos
+
+        eje = None if etiquetas is None else _eje_oclusal(posiciones, etiquetas)
+        vistas = (None if etiquetas is None or eje is None
+                  else mira_el_escaneo(posiciones, caras, etiquetas, eje))
+        tonos, motivos = tonos_de_fotos(fotos, vistas, lado_conocido=lado_fotos)
+        if tonos and etiquetas is not None and eje is not None:
+            pintado, medidos = pinta_malla(posiciones, etiquetas, tonos, color_de_encia(fotos),
+                                           eje)
+            vcol = np.where(medidos[:, None], pintado, respaldo)
+            n_medidos = int(medidos.sum())
+    except ImportError as e:
+        motivos = [f"color de las fotos: no se ha podido medir porque falta `{e.name}`. Se "
+                   "instala con el extra `appearance`"]
+    for m in motivos:
+        print(f"    ⚠ {m}")
+    if tonos:
+        print(f"  color por PIEZA: {len(tonos)} corona(s) medida(s), "
+              f"{100 * n_medidos / len(posiciones):.1f} % de los vertices")
+        for t in tonos:
+            print(f"    FDI {t.fdi}: {t.n_pixeles:,} px  "
+                  + " ".join(f"#{c[0]:02x}{c[1]:02x}{c[2]:02x}" for c in t.rgb))
+    else:
+        print("  ⚠ sin color por pieza: la malla se pinta con DOS TONOS, que no son el color "
+              "de ningun diente")
+    return vcol, tonos, motivos, n_medidos
+
+
 def entrena_apariencia(
     posiciones: np.ndarray,
     caras: np.ndarray,
@@ -1361,11 +1433,9 @@ def entrena_apariencia(
     # FDI por vertice del escaneo. Si viene, cada gaussiana sale con el codigo de la corona
     # mas cercana, y entonces se puede seleccionar una pieza SIN tener la malla delante.
     etiquetas: np.ndarray | None = None,
-    # ⚠️ **El bit que ninguna medida puede dar.** Para cada foto, el codigo FDI de su
-    # PRIMERA corona. El arco es un espejo exacto y una foto intraoral puede estar tomada
-    # con espejo, asi que ni la huella de anchuras ni la imagen dicen de que lado es una
-    # tira (ver `tono_foto.alinea_con_el_arco`). Sin esto no se usa color por pieza y se
-    # cae al de por vertice; con esto, el resto sigue siendo medido.
+    # Lo que dice una persona de cada foto: el codigo FDI de la primera corona que se ve ENTERA.
+    # Sin esto no hay color por pieza y la malla se pinta con dos tonos. Ver
+    # `tono_foto.tonos_de_fotos`.
     lado_fotos: dict[Path, int] | None = None,
     # Vistas de CERCA que se añaden a la orbita. Ver `--cerca` en el script de Blender:
     # con 1.024 px sobre 65 mm de arcada un detalle de 0,2 mm son 3 pixeles, y a tres
@@ -1380,24 +1450,23 @@ def entrena_apariencia(
     aplanado_desde: int = 500,
     # REUSAR el color y el render de otra corrida del mismo caso (directorio con
     # `scan_colored.ply`, `transforms.json`, `images/`). Para comparar experimentos con
-    # IDENTICO color de entrada y IDENTICOS pixeles, sin que el RANSAC de la pose de foto
-    # ni el render metan ruido entre corridas. La cabecera del PLY lo declara.
+    # IDENTICO color de entrada y IDENTICOS pixeles, sin que el render meta ruido entre
+    # corridas. La cabecera del PLY lo declara.
     reusa: Path | None = None,
     random_seed: int = 0,
 ) -> tuple[dict[str, np.ndarray], EntrenamientoApariencia]:
-    """Entrena un campo de gaussianas sobre una malla pintada con dos tonos de las fotos.
+    """Entrena un campo de gaussianas sobre una malla pintada con colores de las fotos.
 
-    ⚠️ **No es color medido.** Ver `_colorea_malla` y `_muestra_color_fotos`: de las fotos
-    salen dos RGB y la malla se pinta interpolandolos por altura. El color por vertice de
-    verdad exige proyectar los pixeles sobre la geometria, que necesita pose de camara.
+    ⚠️ **Lo que se entrena no es una medida**, aunque el color de cada diente lo sea: el
+    optimizador mueve, divide y poda. De donde sale el color, en `_color_de_las_fotos`.
 
     Flujo completo:
-        1. Muestrear color de fotos (esmalte/encía por altura)
+        1. Tomar el color de las fotos y pintar la malla
         2. Escribir PLY coloreado para Blender
         3. Blender renderiza N vistas con pose exacta
         4. Sembrar gaussianas desde la malla
         5. Entrenar con gsplat (0.8*L1 + 0.2*(1-SSIM))
-        6. Exportar PLY INRIA con ese degradado (no color medido)
+        6. Exportar PLY INRIA, con lo que es su color en la cabecera
         7. Devolver arrays + metricas
 
     Parametros:
@@ -1438,119 +1507,14 @@ def entrena_apariencia(
             )
         por_pieza: list = []
         motivos_tono: list[str] = []
-        medido = interpolado = n_por_pieza = 0
+        n_por_pieza = 0
         print(f"Paso 1-2/4: color y render REUTILIZADOS de {reusa}")
     else:
         # Paso 1: Color desde fotos
         print("Paso 1/4: color desde las fotos...")
-        enamel_rgb, gingiva_rgb = _muestra_color_fotos(rutas_fotos)
-        print(f"  dos tonos de respaldo: esmalte {enamel_rgb.round().astype(int)} · "
-              f"encía {gingiva_rgb.round().astype(int)}")
-        respaldo = _colorea_malla(
-            posiciones, np.zeros_like(posiciones), enamel_rgb, gingiva_rgb, etiquetas
+        vcol, por_pieza, motivos_tono, n_por_pieza = _color_de_las_fotos(
+            posiciones, caras, list(rutas_fotos), etiquetas, lado_fotos or {}
         )
-
-        # ⚠️ **Se intenta color MEDIDO antes que los dos tonos.** Proyectar los pixeles de la
-        # foto sobre la malla necesita la pose de camara, y este proyecto tenia medido que no
-        # sabia sacarla: COLMAP da CERO pares geometricos entre las fotos clinicas. `pose_foto`
-        # la saca por PnP sobre correspondencias por diente —la Etapa 1 de DentalGS— y sobre un
-        # caso real da 0,74 mm de error, con 4,31 sigma de separacion esmalte/encia sobre la
-        # malla y dos piezas menos fuera de su caja anatomica a cobertura constante.
-        #
-        # Si no hay pose sostenible se cae al degradado de dos tonos, que es lo que habia, y se
-        # dice. `medido` viaja para que el descriptor no tenga que suponerlo.
-        # ⚠️ **Primero el color por PIEZA, que no necesita pose.** Proyectar por vertice deja
-        # sin medida el 35 % de la superficie —solo una de seis fotos resuelve pose— y ese hueco
-        # se rellena interpolando del vertice medido mas cercano, que en la cara vestibular es
-        # una sombra interdental: es el color raro que se ve en el visor. Por pieza no hay hueco
-        # que rellenar, y un vertice mal segmentado recibe el color de un diente vecino en vez
-        # de una sombra.
-        medido = interpolado = 0
-        por_pieza, motivos_tono = [], []
-        if etiquetas is not None and lado_fotos:
-            try:
-                from analysis_agents.dental import ancho_admitido
-
-                from gaussian_engine.tono_foto import (
-                    color_de_encia,
-                    pinta_malla,
-                    tonos_de_fotos,
-                )
-
-                arco = [f for f in (17, 16, 15, 14, 13, 12, 11,
-                                    21, 22, 23, 24, 25, 26, 27)
-                        if ancho_admitido(f) is not None]
-                anchos = np.array([ancho_admitido(f) for f in arco], dtype=np.float64)
-                por_pieza, motivos_tono = tonos_de_fotos(
-                    list(rutas_fotos), arco, anchos, lado_conocido=lado_fotos
-                )
-                for m in motivos_tono:
-                    print(f"    ⚠ {m}")
-            except ImportError as e:
-                print(f"  ⚠ sin color por pieza ({e})")
-
-        if por_pieza and etiquetas is not None:
-            eje = _eje_oclusal(posiciones, etiquetas)
-            vcol_pieza, med_pieza = pinta_malla(
-                posiciones, etiquetas, por_pieza, color_de_encia(list(rutas_fotos)), eje
-            )
-            print(f"  color por PIEZA: {len(por_pieza)} corona(s) medida(s), "
-                  f"{100 * med_pieza.mean():.1f} % de los vertices sin interpolar nada")
-            for t in por_pieza:
-                print(f"    FDI {t.fdi}: {t.n_pixeles:,} px  "
-                      + " ".join(f"#{c[0]:02x}{c[1]:02x}{c[2]:02x}" for c in t.rgb))
-
-        cm = None
-        try:
-            from gaussian_engine.pose_foto import color_por_vertice
-
-            diag_por_foto: dict[str, dict] = {}
-            if etiquetas is None:
-                raise ValueError("el color por vertice necesita etiquetas FDI")
-            cm = color_por_vertice(list(rutas_fotos), posiciones, caras, etiquetas,
-                                   respaldo_rgb=respaldo, traza=traza,
-                                   diag_por_foto=diag_por_foto)
-            vcol = cm.rgb
-            medido, interpolado = int(cm.medido.sum()), int(cm.interpolado.sum())
-            print(f"  color MEDIDO: {cm.resumen()}")
-            for pose in cm.poses:
-                print(f"    {pose.ruta.name}: pose {pose.error_mm:.2f} mm · "
-                      f"apoyo {100*pose.apoyo:.0f} % · "
-                      f"{pose.inliers}/{pose.correspondencias}")
-            for ruta, razon in cm.descartadas:
-                print(f"    ✗ {ruta.name}: {razon}")
-            # ⚠️ **El resultado de pose por foto SOLO existia en stdout**, y auditar un
-            # fallo de pose sin los candidatos es conjetura. Aqui se persiste: por foto, el
-            # motivo exacto del fallo (o la pose ganadora) y los candidatos parciales, que
-            # ademas son las semillas del refinamiento de `pose_refina`.
-            from PIL import Image
-
-            for ruta in rutas_fotos:
-                d = diag_por_foto.get(ruta.name, {"archivo": ruta.name,
-                                                  "motivo": "sin diagnostico"})
-                with Image.open(ruta) as im:
-                    d["pixeles"] = list(im.size)
-            (destino / "pose_diagnostico.json").write_text(
-                json.dumps({"fotos": list(diag_por_foto.values())},
-                           indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
-        except ImportError as e:
-            vcol = respaldo
-            print(f"  ⚠ sin color medido ({e}): se pinta el degradado de dos tonos, que NO "
-                  "es color del paciente. Instala el extra `appearance`.")
-        n_por_pieza = 0
-        if por_pieza:
-            # El color por pieza MANDA donde lo hay; el de por vertice se queda para el
-            # resto, que es sobre todo lo que ninguna corona reclama.
-            vcol = np.where(med_pieza[:, None], vcol_pieza, vcol)
-            n_por_pieza = int(med_pieza.sum())
-            # ⚠️ **Los interpolados hay que RECONTARLOS.** Los que la pieza reclamo estan
-            # sobrescritos por color medido; seguir declarandolos exagera lo que se ha
-            # inventado, y esta cabecera existe justo para no exagerar.
-            interpolado = 0 if cm is None else int((~med_pieza & cm.interpolado).sum())
-            medido = 0 if cm is None else int((~med_pieza & cm.medido).sum())
-        elif medido == 0:
-            print("  ⚠ ninguna foto ha dado una pose sostenible: el color son DOS TONOS y "
-                  "su frontera sale de las etiquetas FDI, que es inferencia (Layer 3).")
 
         # Paso 2: Render Blender
         print("Paso 2/4: renderizando vistas Blender...")
@@ -1588,8 +1552,8 @@ def entrena_apariencia(
         peso_aplanado=peso_aplanado, aplanado_desde=aplanado_desde,
     )
     if reusa is not None:
-        # La cabecera del PLY declara que este color NO se proyecto en esta corrida: se
-        # reutilizo el de otra. Ver `_comentarios_color`.
+        # La cabecera del PLY declara que este color NO se tomo en esta corrida: se reutilizo
+        # el de otra. Ver `_comentarios_color`.
         params["color_reutilizado"] = np.asarray(1, dtype=np.int64)
 
     # Paso 4: Exportar PLY INRIA
@@ -1669,10 +1633,11 @@ def entrena_apariencia(
     # descriptor tendria que SUPONER si el `f_dc_*` es color medido o los dos tonos de
     # respaldo, y suponer es lo que ya hizo que el contenedor declarase «color real del
     # paciente» sobre un degradado inventado. Con esto lo lee.
-    params["n_vertices_medidos"] = np.asarray(medido, dtype=np.int64)
     params["n_vertices_por_pieza"] = np.asarray(n_por_pieza, dtype=np.int64)
     params["n_piezas_con_tono"] = np.asarray(len(por_pieza), dtype=np.int64)
-    params["n_vertices_interpolados"] = np.asarray(interpolado, dtype=np.int64)
+    # Que diente es cada corona se comprobo contra el escaneo. Las apariencias de antes del
+    # 2026-12-31 no lo llevan, y quien las reutilice tiene que poder distinguirlas.
+    params["tonos_contra_escaneo"] = np.asarray(1, dtype=np.int64)
     params["n_vertices_malla"] = np.asarray(len(posiciones), dtype=np.int64)
 
     # Inyectar metadatos en el dict para que `escribe_inria` y el store los tengan.

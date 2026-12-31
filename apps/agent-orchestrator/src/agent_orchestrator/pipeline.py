@@ -1305,6 +1305,12 @@ class IngestionPipeline:
                         f"{outcome.agent} ingirió con confianza {confidence:.2f} "
                         f"(< {self.hitl_threshold:.2f}): revisar antes de persistir."
                     )
+                if any(o.timestamp is None for o in outcome.regional):
+                    reasons.append(
+                        f"{outcome.agent}: no se sabe de qué día es el informe "
+                        f"{outcome.provenance.source_file[:23]}. O no lo dice, o trae varias "
+                        "fechas y no está claro cuál es la suya. Sus datos van sin fecha."
+                    )
         return reasons
 
     def _missing(self, modality: Modality) -> IngestionOutput:

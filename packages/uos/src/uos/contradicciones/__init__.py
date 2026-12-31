@@ -288,7 +288,7 @@ def _crecer(f: Fuentes, a: Statement, b: Statement) -> bool:
     if not (a.date and b.date) and _TURNO[b.source]:
         return False
     # Y sin la suya, la edad que tiene ahora: entonces no tenía más. Con cero años no hay informe:
-    # `report-agent` ha tomado por suya la fecha de nacimiento, que venía antes.
+    # antes de la 0.3.1, `report-agent` tomaba por suya la fecha de nacimiento si venía antes.
     entonces = int(b.date[:4]) if b.date else f.m.created.year
     return 0 < entonces - f.nacio <= (25 if a.tooth[1] == "8" else 14)
 

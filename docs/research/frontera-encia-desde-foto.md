@@ -55,6 +55,8 @@ unos de otros** pese a ser tomas distintas con iluminación distinta.
 > distintas y arriba se presentaba la primera como si fuera la segunda.
 >
 > Lo que sí está medido ahora, proyectando el color sobre los vértices con la pose PnP:
+> (**2026-12-31:** esa pose se ha quitado del programa, porque daba por buenas fotos en espejo y del revés.
+> Las cuatro cifras de la tabla salen de ella: ver [`color-de-las-fotos.md`](color-de-las-fotos.md).)
 >
 > | comprobación | resultado |
 > |---|---|

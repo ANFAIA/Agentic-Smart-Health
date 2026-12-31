@@ -1209,7 +1209,7 @@ def test_lo_que_ya_se_sabe_rellena_y_dice_de_donde_sale(
     assert puesto[("tooth_status", "17")]["status"] == "not_asked"
     assert puesto[("caries", "24")]["author"] == "software"
     assert puesto[("caries", "24")]["source_ref"] == _uri(caso["informes"][0])
-    # Nadie ha leído la fecha del informe, así que no se inventa ninguna.
+    # La fecha del informe viaja con su dato, en `observations.json`.
     assert "observed" not in puesto[("caries", "24")]
     # Lo que propuso un modelo se queda en `derived/`, y donde no coinciden viaja lo de la persona.
     assert ("caries", "25") not in puesto

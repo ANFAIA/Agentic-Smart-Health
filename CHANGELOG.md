@@ -159,6 +159,38 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **The colour of a photo no longer ends up on another tooth.** What had no tone of its own was painted
+  through a computed camera position that also accepted mirrored and upside-down photos: that code is gone
+  (`pose_foto`, `pose_refina`). The tones of a side photo were handed out by counting along fourteen teeth,
+  so next to a missing one the colour was stored under its number. Now a person says which tooth comes first
+  (`--lado-foto`), and the outline of the upper teeth has to match the scan clearly better than read any
+  other way or mirrored. Otherwise the photo gives no colour, and the gate says so. The model is painted
+  with those colours, but one is stored in the clinical layer only if the scan was numbered with the
+  patient's tooth list, the two agree and the gate does not ask to check the numbers of that side: without
+  the list, none is. Measured once on 24 simulated mouths, with the criteria fixed beforehand: no wrong
+  tooth in 1,016 crowns read, and no colour in 1,296 readings of mirrored, upside-down or somebody else's
+  photos. The price is coverage: with the model's numbers and the list, 21 of 48 side photos give colour. On
+  830 photos of 153 patients of Bite2Text, 94 do, all on the right tooth, and so does one front photo once
+  it is mirrored. An appearance exported before this loses its colours per tooth when it is reused, and has
+  to be trained again. OpenCV, scikit-image and the `vision` extra are no longer needed.
+  See [the note](docs/research/color-de-las-fotos.md).
+- **A scanned crown no longer carries two numbers so often.** The model sometimes drew the line between
+  two teeth across a crown, so its file came out cut and its root was shared between two numbers. The line
+  now goes to the crease between them when there is one (`analysis_agents.separacion`), and the review
+  gate names the pairs that look wrong, though it misses some. On 98 arches labelled by an expert, split
+  crowns go from 105 to 25 of 1,293 and 8 more carry their own number. The first version failed its
+  criterion and the fixed one was measured on the same arches, so this still needs confirming on others.
+  See [the note](docs/research/dientes-partidos.md).
+- **A CBCT point no longer takes the number of the tooth it bites on.** Each point took the number of the
+  nearest scanned crown, and with the mouth closed the opposite cusps sit inside its grooves. The roots
+  layer showed crowns of the other arch, each tooth file dragged a piece of it, and the warning about roots
+  that are too long fired for no reason. What lies in front of the scanned surface, gum included, now gets
+  no number. On 24 held-out simulated scans the points of the other arch go from 21.2 % to 0.6 % of the
+  numbered ones (median), and to 0.9 % in the worst scan. No tooth loses more than 0.6 % of its points to
+  this. The four criteria fixed beforehand are met. See [the note](docs/research/numero-de-cada-punto.md).
+- **The dental crop cut the tip of the longest roots,** by up to 7 mm. It now leaves 20 mm above and below
+  the enamel instead of 12, and 8 at the sides, and `--max-primitivas` goes from 1.5 to 2.5 million by
+  default so that both arches of a 0.3 mm CBCT fit whole. The files are larger for it.
 - **The arch to print comes out closed, and with its base facing outwards.** In 99 arches from three
   sources, 44 stayed open: a hole that touches another one, or a face without surface, was enough. The
   export said so, but the file was not ready to print. In the ones it did close, the walls and the base
@@ -205,6 +237,17 @@ human-readable and linked to the relevant pull request or issue where applicable
   longer in the mouth, so it must not be cited as the precision of that case. With the right scan the old
   registration moved 0.3–2.1 mm with the seed ([the note](docs/research/consistencia-registro-caso-b.md),
   §6).
+- **A report that says "Fecha: 11/03/2024" was dated the day somebody copied its file.** `report-agent`
+  only understood `2024-03-11`, so the patient's history could come out in the wrong order, and nobody
+  was told. It now reads the usual Spanish ways of writing a date and picks the report's own among the
+  others: not the birth date, an expiry, a treatment or another visit. When it does not know (two dates
+  that differ, one that does not exist, `03/04/2025` in an English report, teeth from two days) the
+  values go without a date, `observed` is `null` in the container, and the review gate says which report
+  it is. What it costs: a report that says "Volver el 15/05/2024", or with the day of a reprint at its
+  foot, may be left without a date. The file's date is no longer used. Contract 1.9.0:
+  `RegionalObservation.timestamp` may be `None`, and has to be written.
+  Nothing else it reads changes. The colour measured on the photographs no longer carries the report's
+  date: like them, it has none.
 - **A registration nobody should trust no longer looks like a good one in the container.** With zero
   confidence `fit_for` is empty and the chain note says so, also when there is no report.
 - **The container said `icp_surface` whatever had registered the scan.** `registrations[].method` now
