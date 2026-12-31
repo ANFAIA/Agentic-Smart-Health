@@ -158,10 +158,13 @@ Para después de la 0.4. Aquí no se ha tocado nada.
 ## 5. Lo que esto no resuelve
 
 - **El asistente puede redactar mal lo que recibe bien.** Las pruebas automáticas llegan hasta el
-  protocolo y no usan ningún modelo. Aparte se midieron dos modelos locales
+  protocolo y no usan ningún modelo. Aparte se midieron dos modelos locales, dos veces
   ([la nota](../research/asistente-local.md)), y ninguno cumple lo que se pidió para recomendarlo: el
-  mejor, `gemma4:12b`, dijo algo falso en 3 de 55 respuestas. Y con poco contexto contesta sobre otra
-  pieza, cosa que el servidor no puede ver ni impedir.
+  mejor, `gemma4:12b`, dijo algo falso en 3 de 55 respuestas y, con el servidor corregido y otras preguntas,
+  en 5 de 55. Y con poco contexto contesta sobre otra pieza, cosa que el servidor no puede ver ni impedir.
+- **`leer_pieza` no avisa de las medidas generales que nombran esa pieza.** Quien pregunta cuánto hueso hay
+  en la zona de la 36 y lee solo la 36 no las ve, y la descripción de la herramienta dice que da todo lo que
+  consta de la pieza. En la segunda medida, los dos modelos contestaron que no constaba.
 - **La ficha no pregunta por el embarazo ni la lactancia,** así que el servidor tampoco puede saberlo. Lo
   dice en el resumen y en el apartado de salud.
 - **El sondaje de toda la boca sale en una tabla sin identificadores.** Son seis puntos por pieza, y con
