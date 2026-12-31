@@ -57,6 +57,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -543,6 +544,13 @@ class CompositeMeshExportAgent(BaseExportAgent):
                 (len(frontera), "reconstructed_root"),
             ], fuentes or {})
             escritas.append(ruta)
+        # En la carpeta puede haber piezas de otra ejecución. La que este escaneo ya no tiene se
+        # quedaba entre las suyas, con el nombre del mismo caso y sin nada que lo dijera.
+        una_pieza = re.compile(rf"({re.escape(destino.stem)}-pieza-\d+)\.(stl|provenance\.json)")
+        for fichero in list(destino.parent.iterdir()):
+            suyo = una_pieza.fullmatch(fichero.name)
+            if suyo and destino.with_name(f"{suyo[1]}.stl") not in escritas:
+                fichero.unlink()
         return escritas, sin_corona
 
     @staticmethod

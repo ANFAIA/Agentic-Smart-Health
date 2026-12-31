@@ -292,6 +292,21 @@ def test_cada_pieza_tiene_su_fichero_con_corona_Y_raiz(export_con_etiquetas):
     assert v[:, 0].max() < 6.0, "el fichero de la 36 arrastra geometría de la vecina"
 
 
+def test_las_piezas_de_otra_ejecucion_no_se_quedan_en_la_carpeta(tmp_path):
+    """El escaneo de antes tenía la 46 y el de ahora no. Su fichero seguía ahí, con el nombre del
+    mismo caso, y quien abre la carpeta no tiene cómo saber que es de otro escaneo."""
+    ajeno = tmp_path / "otro-pieza-46.stl"
+    ajeno.write_text("de otro caso")
+    for piezas in ((36, 46), (36,)):
+        almacen = _almacen(piezas=piezas)
+        salida = CompositeMeshExportAgent(almacen).export(
+            _snapshot(), tmp_path / "c.stl", etiquetas_ios=almacen.etiquetas_ios)
+        assert salida.ok, salida.detail
+        assert sorted(tmp_path.glob("c-pieza-*")) == sorted(
+            [*salida.paths, *(p.with_suffix(".provenance.json") for p in salida.paths)])
+    assert ajeno.exists()
+
+
 def test_la_corona_de_la_pieza_sale_del_ESCANER(tmp_path):
     """Donde ambas modalidades ven la misma superficie manda la que la mide a decenas de
     micras, no la de 0,4 mm de vóxel. Misma regla que aplica el `viewer-export-agent`."""

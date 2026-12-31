@@ -70,7 +70,9 @@ def restaura(uos: Path, artefacto: Path, malla: Path, fotos: list[Path],
         ios = next(a for a in manifest["assets"] if a["id"] == "asset.ios")
         if hashlib.sha256(malla.read_bytes()).hexdigest() != ios["sha256"]:
             raise ValueError("La apariencia anterior pertenece a otro escaneo")
-        scene = next(a for a in manifest["assets"] if a["id"] == "asset.scene")
+        # Desde el 2026-10-02 la apariencia va en su propio asset. Antes iba dentro de la escena.
+        por_id = {a["id"]: a for a in manifest["assets"]}
+        scene = por_id.get("asset.appearance") or por_id["asset.scene"]
         carried = lee_apariencia_glb(z.read(scene["uri"]))
         clinical = json.loads(z.read("clinical/observations.json"))
     with np.load(artefacto, allow_pickle=False) as data:
@@ -89,6 +91,7 @@ def restaura(uos: Path, artefacto: Path, malla: Path, fotos: list[Path],
         color = tooth.get("color")
         if not color:
             continue
+        color = color.get("value", color)  # desde el 2026-09-02 cada dato lleva su valor aparte
         photo = color["from_photo"].removeprefix("sha256:")
         if photo not in photo_hashes:
             raise ValueError("Falta una foto fuente del color anterior")
