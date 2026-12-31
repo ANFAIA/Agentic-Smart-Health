@@ -1991,6 +1991,8 @@ Appendix~\ref{app:record}.
       "observed": "2026-12-28", "author": "dentist" } ] }
 \end{lstlisting}
 
+No other key is valid, neither here nor inside an entry.
+
 \paragraph{Four states, and the blank.} A blank says nothing, so it cannot be read as ``no''.
 
 \begin{longtable}{L{2.6cm} L{12.8cm}}
@@ -2019,10 +2021,12 @@ Appendix~\ref{app:record}.
   \code{target} that has a value, whatever its \code{item}, it is an error: the patient has no
   allergies or is allergic to penicillin, not both.
   \item A value holds something to read. Text, a \code{scale} or a file name made only of
-  spaces or invisible characters is an error, and text stops at 2,000 characters.
+  spaces or invisible characters is an error, and text stops at 2,000 characters. A list is not
+  empty and repeats nothing.
   \item A grade \MUST{} name its \code{scale}: mobility ``2'' is not the same movement on
   every scale. On a scale of the table, the value is one of those the table lists. Where the
-  table gives a unit, it \MUST{} be written.
+  table gives a unit, it \MUST{} be written. No other value carries a \code{scale} or a
+  \code{unit}.
   \item A typed code is \code{system|code}, or \code{system|version|code}. The version starts
   with a digit and has up to 20 letters, digits, dots, hyphens or underscores. The systems are
   those of Appendix~\ref{app:record}, and the code matches the pattern printed there.
@@ -3696,8 +3700,8 @@ Each of its \code{codes}:
 A code somebody types matches the whole pattern of its system. A system without one only
 appears in \code{vocabulary}. The last digit of a SNOMED CT identifier is its check digit
 (Verhoeff), and it has to agree. \code{icd10es} takes diagnoses, such as K02.51, and
-procedures, such as 0CDWXZ0: seven characters, never I or O. They have to include a digit, so
-that a surname is not taken for a code.
+procedures, such as 0CDWXZ0: seven characters, never I or O. They have to include a digit or
+ZZZ, so that a surname is not taken for a code.
 
 % generado: ficha-sistemas — no editar a mano
 \begin{longtable}{L{1.6cm} L{7.2cm} L{6.4cm}}
@@ -3707,7 +3711,7 @@ that a surname is not taken for a code.
 \endhead
 \code{snomed} & \url{http://snomed.info/sct} & \code{\textbackslash{}d\{6,18\}}\\
 \code{loinc} & \url{http://loinc.org} & \code{\textbackslash{}d\{1,7\}-\textbackslash{}d}\\
-\code{icd10es} & \url{https://www.sanidad.gob.es/estadEstudios/estadisticas/normalizacion/CIE10/2026/} & \code{[A-Z]\textbackslash{}d[0-9A-Z](\textbackslash{}.[0-9A-Z]\{1,4\})?|\allowbreak{}(?=.*\textbackslash{}d)[0-9A-HJ-NP-Z]\{7\}}\\
+\code{icd10es} & \url{https://www.sanidad.gob.es/estadEstudios/estadisticas/normalizacion/CIE10/2026/} & \code{[A-Z]\textbackslash{}d[0-9A-Z](\textbackslash{}.[0-9A-Z]\{1,4\})?|\allowbreak{}(?=.*(\textbackslash{}d|\allowbreak{}ZZZ))[0-9A-HJ-NP-Z]\{7\}}\\
 \code{hl7} & \url{http://terminology.hl7.org/CodeSystem/FDI-surface} & never typed\\
 \code{atc} & \url{http://www.whocc.no/atc} & \code{[A-Z](\textbackslash{}d\textbackslash{}d([A-Z]([A-Z](\textbackslash{}d\textbackslash{}d)?)?)?)?}\\
 \code{omd} & \url{https://www.omd.pt/content/uploads/2026/05/Tabela-Nomenclatura-OMD_2026.pdf} & \code{\textbackslash{}d\textbackslash{}d\textbackslash{}.(\textbackslash{}d\textbackslash{}d|\allowbreak{}[A-Z]\textbackslash{}d)\textbackslash{}.\textbackslash{}d\textbackslash{}d\textbackslash{}.\textbackslash{}d\textbackslash{}d}\\
@@ -3748,10 +3752,10 @@ IPS Natural Die Material & \code{ND1}, \code{ND2}, \code{ND3}, \code{ND4}, \code
 one. An entry with no value may refer to something wider: it leaves parts out, or gives the
 \code{sextant} or the \code{arch} instead of what is inside. One \code{not\_asked} for the
 whole case says that nobody probed; one for \code{arch: upper}, that nobody looked at the upper
-gum. A field that \emph{repeats} tells its entries apart with
-\code{item}, and related fields share it: the dose of medicine 2 is \code{medication\_dose}
-with \code{item: 2}. \code{absent} is an answer only where the table says so. Years go from
-1900 to 2100, here and in \code{observed}.
+gum. A field that \emph{repeats} tells its entries apart with \code{item}, which no other field
+carries. Related fields share it: the dose of medicine 2 is \code{medication\_dose} with
+\code{item: 2}. \code{absent} is an answer only where the table says so. Years go from 1900 to
+2100, here and in \code{observed}.
 
 % generado: ficha-campos — no editar a mano
 \begin{longtable}{L{3.6cm} L{2.5cm} L{5.2cm} L{3.9cm}}
@@ -3955,7 +3959,8 @@ with \code{item: 2}. \code{absent} is an answer only where the table says so. Ye
 Fields separated by a semicolon are all needed; of those joined by \emph{or}, one is enough.
 \emph{With} names the values the first field has to include. Every condition of \emph{When}
 has to hold, and one with \code{!=} also holds while nothing is known. \emph{Each tooth} is
-each of \code{work\_teeth}. A tooth position is asked once, whether it holds the primary or the
+each of \code{work\_teeth}, and \emph{each image}, each one that the case declares or the record
+names. A tooth position is asked once, whether it holds the primary or the
 permanent tooth: a primary tooth answers for the position only when it is known to be there.
 Two conditions are not fields: \code{age} is the current year minus \code{birth\_year}, and
 \code{work\_arch} is the arch of \code{work\_teeth} or, for a splint, \code{splint\_arch}.

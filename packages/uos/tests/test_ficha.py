@@ -16,6 +16,8 @@ from pathlib import Path
 from typing import Any
 
 import jsonschema
+import numpy as np
+import pydicom
 import pytest
 from core_schemas import (
     AuthorRole,
@@ -28,8 +30,10 @@ from core_schemas import (
     RecordEntry,
     RecordTarget,
     RegionalObservation,
+    RigidTransform,
     TwinSnapshot,
 )
+from ingestion_agents import synthetic
 from uos import RECORD, Record, UOSExportAgent, missing, read_manifest, read_record, validate
 from uos.auditoria import remove_inference
 from uos.consulta import Caso
@@ -339,6 +343,7 @@ def test_un_espacio_o_un_color_que_no_existe_no_es_un_dato(entrada: RecordEntry)
     # Los procedimientos de la CIE-10-ES: siete caracteres, sin I ni O. Un apellido no lo es.
     ("procedure_code", "icd10es|0CDWXZ0", "icd10es|0CDWXO0"),
     ("procedure_code", "icd10es|2026|0CDWXZ0", "icd10es|SANCHEZ"),
+    ("procedure_code", "icd10es|GZFZZZZ", "icd10es|ALVAREZ"),  # la hipnosis no lleva cifras
 ])
 def test_anos_fechas_y_codigos_se_comprueban_al_leer(
         tmp_path: Path, campo: str, bien: Any, mal: Any) -> None:
@@ -1039,6 +1044,34 @@ def test_dos_fotos_iguales_no_pierden_respuestas(tmp_path: Path, caso: dict[str,
                 for i, x in enumerate(caso["imagenes"], 1)))
     salida = UOSExportAgent(None).export(_snapshot(), tmp_path / "caso", ficha=f, **caso)
     assert not salida.ok and "el mismo contenido" in salida.detail
+
+
+def test_el_cbct_del_caso_se_puede_nombrar_y_el_programa_dice_que_lo_es(
+        tmp_path: Path, caso: dict[str, Any]) -> None:
+    serie = synthetic.write_dicom_series(tmp_path / "ct", np.zeros((4, 4, 4)), (.5, .5, .5))
+    for corte in serie.glob("*.dcm"):
+        ds = pydicom.dcmread(corte)
+        ds.PatientName = ""
+        ds.save_as(corte)
+    snapshot = _snapshot()
+    snapshot.provenance.transform = RigidTransform(
+        rotation=(1., 0., 0., 0.), translation=(0., 0., 0.), rms_mm=.4)
+    f = ficha(dato("specialty", "endodontics"), dato("image_date", "2026-11", image="cbct"),
+              dato("diagnosis", "Lesión en la punta", source_ref="cbct"),
+              purpose=OPINION, consent=[OPINION])
+    salida = _exporta(tmp_path / "caso", caso, f, snapshot=snapshot, cbct=serie)
+
+    [volumen] = [a.uri for a in read_manifest(salida.path).assets if a.kind is AssetKind.VOLUME]
+    doc = _lee(salida.path)
+    entradas = {e["field"]: e for e in doc["entries"]}
+    assert entradas["image_date"]["target"] == {"image": volumen}
+    assert entradas["diagnosis"]["source_ref"] == volumen
+    tipo = entradas["image_kind"]
+    assert (tipo["value"], tipo["target"], tipo["author"]) == (
+        "cbct", {"image": volumen}, "software")
+    # En endodoncia vale como radiografía. De la foto falta que alguien diga qué es.
+    [falta] = [n for n in doc["notices"] if n["fields"] == ["image_kind"]]
+    assert (falta["action"], falta["targets"]) == ("warn", [{"image": _uri(caso["imagenes"][0])}])
 
 
 def test_el_cbct_que_no_viaja_no_se_confunde_con_otra_imagen(
