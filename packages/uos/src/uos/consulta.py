@@ -953,15 +953,19 @@ EN_TEXTO = "está en `texto_de_terceros`, con este `id`"
 EN_ESCALA = "el nombre de la escala está en `texto_de_terceros`"
 SIN_MIRAR = ("Aquí está apuntado que esto no se preguntó ni se miró. Dilo también: no quiere decir "
              "que no lo haya.")
-#: Lo que puede dar la vuelta a otra entrada va también en ella. Al lado no bastó: un modelo contó
-#: un diagnóstico sin decir que se había descartado, y que el paciente toma algo que ya dejó.
+#: Lo que puede dar la vuelta a otra entrada, y cómo se dice en su nombre. En la entrada de al lado
+#: no bastó, y en el valor, tampoco: un modelo contó un diagnóstico sin decir que se descartó, y que
+#: el paciente toma algo que ya dejó.
 LO_CAMBIA = {
-    "diagnosis": "diagnosis_certainty", "diagnosis_code": "diagnosis_certainty",
-    "medication": "medication_end", "medication_code": "medication_end",
-    "bone_drug": "bone_drug_end", "bone_drug_class": "bone_drug_end",
-    "planned_procedure": "planned_procedure_status",
-    "planned_procedure_code": "planned_procedure_status",
-} | {n: "implant_removed" for n in CATALOG if re.match("implant_(?!remov)", n)}
+    "diagnosis": ("diagnosis_certainty", "{}"), "diagnosis_code": ("diagnosis_certainty", "{}"),
+    "medication": ("medication_end", "lo dejó en {}"),
+    "medication_code": ("medication_end", "lo dejó en {}"),
+    "bone_drug": ("bone_drug_end", "lo dejó en {}"),
+    "bone_drug_class": ("bone_drug_end", "lo dejó en {}"),
+    "planned_procedure": ("planned_procedure_status", "{}"),
+    "planned_procedure_code": ("planned_procedure_status", "{}"),
+} | {n: ("implant_removed", "se quitó en {}") for n in CATALOG
+     if re.match("implant_(?!remov)", n)}
 DE_PROGRAMA = ("Lo rellenó un programa, no una persona. Si otra fuente dice lo mismo, puede "
                "haberlo copiado de ella: no las cuentes como dos.")
 EN_BLANCO = ("En la ficha esto está en blanco. No significa que no lo haya ni que esté sano, y "
@@ -996,12 +1000,13 @@ class _Ficha:
                  texto: Callable[[_Fichero, str], str | None]) -> None:
         self._f, self._huellas, self._texto = f, huellas, texto
         self._entradas = [(e, self._entrada(i, e)) for i, e in enumerate(record.entries)]
-        dichas = {(e.field, mismo_sitio(e.target)): _que_dice(x) for e, x in self._entradas
+        dichas = {(e.field, mismo_sitio(e.target)): x.valor for e, x in self._entradas
                   if e.status is EntryStatus.KNOWN}
         for e, x in self._entradas:
-            cambia = dichas.get((LO_CAMBIA.get(e.field, ""), mismo_sitio(e.target)))
-            if cambia and e.status is EntryStatus.KNOWN:
-                x.valor = f"{cambia}; {x.valor}"
+            campo, como = LO_CAMBIA.get(e.field, ("", ""))
+            if e.status is EntryStatus.KNOWN and (
+                    dicho := dichas.get((campo, mismo_sitio(e.target)))):
+                x.campo += f" ({como.format(dicho)})"
         self._avisos = [(n.action, *self._aviso(i, n)) for i, n in enumerate(record.notices)]
         siempre = {n for f in DE_SIEMPRE for n in f.split("|")}
         salud = dict.fromkeys(
@@ -1189,9 +1194,7 @@ def _por_fuente(suyas: list[_Suya], monta: Callable[[list[_Suya]], BloqueFicha],
     """Un bloque por cada quién y cuándo, y otro con lo que está en blanco."""
     por: dict[str, list[_Suya]] = {}
     for e, x in suyas:
-        quien = LO_PUSO[e.author] if e.author else "sin decir quién"
-        cuando = e.observed.isoformat() if e.observed else "sin fecha"
-        por.setdefault(f"ficha, {quien}, {cuando}", []).append((e, x))
+        por.setdefault(f"ficha, {_quien_y_cuando(e)}", []).append((e, x))
     bloques = {}
     for nombre, v in por.items():
         b = bloques[nombre] = monta(v)
@@ -1230,7 +1233,7 @@ def _repartidas(suyas: list[_Suya]) -> BloqueFicha:
             puntos.setdefault((x.pieza, x.campo), {}).setdefault(
                 x.valor or x.estado, []).append(e.target.site)
         elif x.pieza:
-            b.piezas.setdefault(_frase(x), {}).setdefault(x.pieza, []).extend(_ids(x))
+            b.piezas.setdefault(_frase(e, x), {}).setdefault(x.pieza, []).extend(_ids(x))
         else:
             b.entradas.append(x)
     for (pieza, campo), dicho in puntos.items():
@@ -1243,19 +1246,23 @@ def _repartidas(suyas: list[_Suya]) -> BloqueFicha:
 
 def _en_corto(suyas: list[_Suya]) -> BloqueFicha:
     """Lo mismo, y lo que no es de una pieza también en una frase."""
-    b = _repartidas(suyas)
-    for x in b.entradas:
-        b.dice.setdefault(_frase(x), []).extend(_ids(x))
-    b.entradas = []
+    b = _repartidas([s for s in suyas if s[1].pieza])
+    for e, x in suyas:
+        if not x.pieza:
+            b.dice.setdefault(_frase(e, x), []).extend(_ids(x))
     return b
 
 
-def _que_dice(x: Entrada, sitio: str = "") -> str:
-    return f"{x.campo}{sitio}: {x.valor or x.estado}"
+def _frase(e: RecordEntry, x: Entrada) -> str:
+    """Qué dice una entrada, y quién y cuándo: en un resumen largo, con eso solo en el nombre del
+    bloque, un modelo le puso a una pieza que falta la fecha de otro."""
+    return (f"{x.campo}{f' ({x.sitio})' if x.sitio else ''}: {x.valor or x.estado} · "
+            + _quien_y_cuando(e))
 
 
-def _frase(x: Entrada) -> str:
-    return _que_dice(x, f" ({x.sitio})" if x.sitio else "")
+def _quien_y_cuando(e: RecordEntry) -> str:
+    quien = LO_PUSO[e.author] if e.author else "sin decir quién"
+    return f"{quien}, {e.observed.isoformat() if e.observed else 'sin fecha'}"
 
 
 def _ids(x: Entrada) -> list[str]:
