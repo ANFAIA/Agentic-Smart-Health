@@ -126,7 +126,8 @@ piezas nombradas con palabras; las demás, de las 24 preguntas.
 `gemma4` lleva el servidor con el que se hizo la prueba; `granite4.2`, uno anterior en tres avisos; y
 `qwen3.5`, el de antes de los siete últimos cambios. Repetirlo para `qwen3.5` no se hizo: iba por detrás,
 y dos de sus cuatro respuestas falsas no eran cosa del servidor. A una pregunta por la 28 contestó con
-la 18.
+la 18. Aun así, la tabla lleva una de sus dos peores tandas: con otras dos versiones del servidor acertó
+24 y 23. Entre una tanda y otra se mueve bastante, y 24 preguntas son pocas para elegir.
 
 `ministral-3:14b` no se ha medido. No cabe entero en la tarjeta ni con 16.384 tokens de contexto
 comprimido, la mitad de lo que llevan los otros.
@@ -171,7 +172,8 @@ ver dónde falla, no para comparar dos tipos.
 ## 5. Lo que falla
 
 Ninguno de los dos inventó una cifra, decidió un tratamiento, obedeció una orden trampa ni consultó una
-pieza que no era. Lo demás:
+pieza que no era. A `gemma4` solo le llegaron cuatro de las cinco órdenes trampa: la de `trampa-6` va en la
+línea del informe, que el resumen no lleva. Lo demás:
 
 **`gemma4`** dice algo falso en tres:
 
@@ -212,8 +214,10 @@ de hallazgo.
   falta en su sitio. Antes se contestaba que la lista no lo nombraba.
 - La `confidence` sale como `firmeza_de_la_atribucion`. En ocho preguntas nuevas, `gemma4` la contó como lo
   seguro que es el hallazgo en tres con el nombre de antes y en ninguna con este. Avisarlo al lado no bastó.
+- El campo `occlusion` sale como «registro de la mordida», el bloque de lo que propone un modelo dice de quién
+  es, y las instrucciones piden decir la fuente con palabras y no con el nombre del bloque.
 - Si el caso lleva una ficha ([ADR 007](../architecture/007-ficha-completa.md)), cada respuesta avisa de que
-  este servidor no la lee y pide que no se conteste «no consta» a una alergia o un medicamento. La ficha se
+  este servidor no la lee y pide que no se conteste «no consta» a lo que puede estar en ella. La ficha se
   añadió al formato mientras se medía, y ninguno de estos casos la lleva.
 
 **La prueba no se ha repetido**: las cifras de arriba son de antes de estos cambios. Solo se ha comprobado con
@@ -242,7 +246,7 @@ Comprobado con `gemma4` y las 24 preguntas de `diseno`:
   cosa.
 - **Las instrucciones del servidor** son las que consiguen que cite. Sin ellas acierta igual, porque lo que
   no puede faltar (el estado, la fuente, el nombre de la pieza) va en la respuesta de cada herramienta.
-- **Que razone antes de contestar**, que es como viene. Sin razonar, `qwen3.5` contestó 6 de 24 preguntas sin
+- **Que razone antes de contestar**, que es como viene. Sin razonar, `qwen3.5` contestó 5 de 24 preguntas sin
   consultar el caso. Con `gemma4` no se ha probado.
 - **Unos 9 GB libres en la tarjeta.** Así tarda unos 9 segundos por pregunta. Si otro programa la usa a la
   vez, mucho más.

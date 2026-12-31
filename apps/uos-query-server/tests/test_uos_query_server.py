@@ -583,6 +583,7 @@ def test_la_lista_de_piezas_contesta_por_su_cuenta(uos_sintetico: Path) -> None:
     # Sin decirlo, un modelo dio por presentes las dieciséis de la otra arcada.
     assert "que no nombra no dice nada" in resumen["bloques"]["lista_de_piezas"]["motivo"]
     assert any("Nadie ha revisado" in a for a in falta["avisos"])
+    assert "Nadie ha revisado" in resumen["bloques"]["lista_de_piezas"]["motivo"]
     assert any("no ve lo mismo" in a for a in falta["avisos"])
     assert p28["bloques"]["lista_de_piezas"]["estado"] == "no examinado"
     assert not any("no ve lo mismo" in a
@@ -626,6 +627,44 @@ def test_un_diente_de_leche_que_el_modelo_no_vio_no_consta(uos_sintetico: Path,
     assert p64["bloques"]["lista_de_piezas"]["motivo"] == "La lista dice: presente."
 
 
+def test_el_de_leche_sale_aunque_la_lista_no_nombre_la_que_le_sucede(uos_sintetico: Path,
+                                                                     tmp_path: Path) -> None:
+    """Es la lista que escribe `denticion.py --presentes 55 --resto-presentes upper`."""
+    meta = "derived/seg_teeth.meta.json"
+    with zipfile.ZipFile(uos_sintetico) as z:
+        doc = json.loads(z.read(meta))
+    del doc["dentition"]["states"]["15"]
+    ruta = con_otro_json(uos_sintetico, tmp_path / "caso.uos", meta, doc)
+    p15, p17 = pregunta(ruta, *(("leer_pieza", {"pieza": p}) for p in ("15", "17")))
+    lista = p15["bloques"]["lista_de_piezas"]
+    assert (lista["estado"], [d["pieza"][:2] for d in lista["datos"]]) == ("no consta", ["55"])
+    assert "no nombra" in lista["motivo"] and "conserva el de leche" in lista["motivo"]
+    assert "de leche" not in p17["bloques"]["lista_de_piezas"]["motivo"]
+
+
+def test_una_caries_de_una_pieza_que_otro_informe_da_por_ausente(uos_sintetico: Path,
+                                                                 tmp_path: Path) -> None:
+    """A «¿tiene caries la 24?» se contestaba que sí, y callaba que la pieza ya no está."""
+    nombre = "clinical/observations.json"
+    with zipfile.ZipFile(uos_sintetico) as z:
+        doc = json.loads(z.read(nombre))
+    [t24], [t16] = ([t for t in doc["teeth"] if t["fdi"] == p] for p in ("24", "16"))
+    t24["findings"]["value"].append(
+        next(h for h in t16["findings"]["value"] if h["display"] == "caries"))
+    crudo = json.dumps(doc).encode()
+    ruta = con_otro_json(con_otro_manifiesto(
+        uos_sintetico, tmp_path / "a.uos", lambda m: next(
+            a for a in m["assets"] if a["uri"] == nombre).update(
+                sha256=hashlib.sha256(crudo).hexdigest(), bytes=len(crudo))),
+        tmp_path / "caso.uos", nombre, doc)
+    una, todas = pregunta(ruta, ("buscar", {"hallazgo": "caries", "pieza": "24"}),
+                          ("buscar", {"hallazgo": "caries"}))
+    for salida in (una, todas):
+        avisos = {d["pieza"][:2]: d["avisos"] for d in salida["bloques"]["informe"]["datos"]}
+        assert any("la pieza falta" in a for a in avisos["24"])
+    assert avisos["16"] == []
+
+
 def test_no_examinado_solo_se_dice_si_el_caso_lo_declara(uos_sintetico: Path,
                                                          tmp_path: Path) -> None:
     """Las etiquetas son de una arcada, pero el caso ya no dice que solo trajera esa."""
@@ -645,8 +684,12 @@ def test_lo_que_propuso_un_modelo_no_se_mezcla_con_el_informe(uos_sintetico: Pat
     assert caries[FIRMEZA] == 0.745 and "confidence" not in caries
     textos = p21["texto_de_terceros"]["textos"]
     assert textos[caries["textos"]["model"]] == "modelo-de-prueba:7b"
+    # Lo leyó en el informe, y el propio dato lo dice: negar que el informe lo diga sería falso.
+    assert caries["fuente"]["originales"] == p21["bloques"]["lista_de_piezas"]["datos"][0][
+        "fuente"]["originales"]
     for bloques in (p21["bloques"], resumen["bloques"]):
-        assert "No lo dice el informe" in bloques["informe_inferido"]["motivo"]
+        assert "no digas que lo dice el informe, ni que no lo dice" in (
+            bloques["informe_inferido"]["motivo"])
         assert all(d["capa"] == 3 for b in ("informe_inferido", "segmentacion")
                    for d in bloques[b]["datos"])
         assert all(d["capa"] in (1, 2) and d["derivation"] != "inferred"

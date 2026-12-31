@@ -314,8 +314,8 @@ It does not depend on `core-schemas`; it keeps its own internal models for RAG.
 **Ask a case.** A local, read-only [MCP](https://modelcontextprotocol.io) server that opens one
 `.uos` and lets an assistant (Claude, VS Code or any other MCP client) answer questions about it.
 The model chooses what to look up and writes the answer; the code supplies the figures, each with
-its layer, its `derivation`, its `confidence` and its source. "Absent", "not examined" and "not on
-record" are three different answers.
+its layer, its `derivation`, how firmly it is tied to that tooth and its source. "Absent", "not
+examined" and "not on record" are three different answers.
 
 It runs over `stdio` only, opens no connection and writes nothing. ⚠️ But **the assistant reads
 whatever it returns**, and the assistant may be a cloud service. With real patients it would have to

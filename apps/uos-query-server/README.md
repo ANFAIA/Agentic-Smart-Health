@@ -132,8 +132,9 @@ Con eso debería contestar: «El informe da un pH de 5,2 (transcrito, capa 1;
 - No mide, no escribe, no propone cambios y no lee informes.
 - No interpreta la geometría, el volumen ni las imágenes. Lo que no sabe leer lo dice en el resumen,
   en `sin_leer`.
-- **No lee la ficha del caso** (`clinical/record.json`), donde van las alergias, la medicación o el
-  sondaje. Si el caso la lleva, cada respuesta lo dice y pide que no se conteste «no consta» a eso.
+- **No lee la ficha del caso** (`clinical/record.json`), donde van las alergias, la medicación, el
+  sondaje y lo que una persona apunta de cada diente. Si el caso la lleva, cada respuesta lo dice y pide
+  que no se conteste «no consta» a eso.
 - No puede impedir que el asistente redacte mal. Por eso cada valor lleva un `id` con el que
   comprobarlo.
 - El resumen no lo cuenta todo, para que quepa en un modelo pequeño. Trae los hallazgos, las piezas

@@ -894,6 +894,16 @@ def test_ida_y_vuelta_por_el_contenedor(tmp_path: Path, caso: dict[str, Any]) ->
     assert "extensiones" in leido.resumen().bloques["sin_leer"].indice
     assert all("no digas que no consta" in r.al_contestar
                for r in (leido.resumen(), leido.pieza("16")))
+    # Una palabra de cada grupo del catálogo. A lo que el aviso no nombre, sea la caries que apuntó
+    # el dentista o la movilidad, se contestaría que no consta.
+    nombra = {"The visit": "motivo de la visita", "Health": "alergias", "Habits": "tabaco",
+              "Teeth": "caries", "Implants": "implantes", "Gum and bone": "movilidad",
+              "Pulp and root tip": "pulpa", "Diagnosis": "diagnóstico", "Treatment": "tratamientos",
+              "Bite": "mordida", "Soft tissue": "lesiones", "Laboratory order": "laboratorio",
+              "Request and images": "pruebas de imagen"}
+    assert nombra.keys() == {c.group for c in CATALOG.values()} - {
+        "Every entry", "Kept in the manifest"}
+    assert all(palabra in leido.pieza("17").al_contestar for palabra in nombra.values())
     sin_ficha = Caso(_exporta(tmp_path / "sin", caso, None).path)
     assert "ficha" not in sin_ficha.resumen().al_contestar
 

@@ -62,7 +62,7 @@ Filtro = Callable[[Any], Any]
 #: ⚠️ Los textos fijos de este módulo no llevan cifras: así, toda cifra de una respuesta es
 #: del caso, y una prueba puede exigirle el origen.
 FUENTES = {
-    "informe": "El informe no dice nada de esta pieza. No significa que esté sana.",
+    "informe": "Del informe no hay nada transcrito de esta pieza. No significa que esté sana.",
     "informe_inferido": "Ningún modelo sacó del informe nada sobre esta pieza.",
     "lista_de_piezas": "La lista no nombra esta pieza.",
     "color": "No hay color medido de esta pieza.",
@@ -93,6 +93,7 @@ DISCUTIDA = "El modelo, sin la lista, no ve lo mismo en esta pieza."
 DE_LECHE = ("El modelo no conoce los dientes de leche. Según la lista, esta etiqueta está puesta "
             "sobre el de leche que ocupa ese sitio.")
 EN_SU_SITIO = " El paciente conserva el de leche que va en ese sitio."
+TAMBIEN_FALTA = "Esta misma fuente dice también que la pieza falta: mira la fecha de cada dato."
 COLOR = "Lo midió un programa en las fotos, y la nota es suya. No es del informe."
 RESIDUO = "El residuo se mide en los puntos del ajuste. No es el error clínico."
 REGISTRO_DE_MORDIDA = "registro de la mordida"
@@ -101,8 +102,9 @@ REVISION = (
     "Por qué hay que revisar estos datos antes de darlos por buenos. Lo dice quien preparó el "
     "fichero, un programa o una persona: no es del informe ni es el motivo de la visita."
 )
-INFERIDO = ("Lo propone un modelo, que lo sacó de un informe o lo midió en el escaneo. No lo dice "
-            "el informe.")
+#: Casi todo lo leyó un modelo en el informe (en prosa o escaneado): negar que lo diga sería falso.
+INFERIDO = ("Lo propone un modelo, que lo leyó en un informe o lo midió en el escaneo. No está "
+            "transcrito: no digas que lo dice el informe, ni que no lo dice.")
 VISTAS = "Son encuadres guardados para ver el caso en tres dimensiones. No son del informe."
 #: Qué es lo que trae un bloque. Sin decirlo, los modelos se lo ponían al informe.
 QUE_ES = {"informe_inferido": INFERIDO, "lista_de_piezas": LISTA, "vistas": VISTAS,
@@ -118,11 +120,14 @@ NOMBRE_DE_LAS_MEDIDAS = (
     " Llama a cada medida por su nombre: está en `texto_de_terceros`, en el `id` que acaba en "
     "`/name`."
 )
+#: Nombra todos los grupos del catálogo: de lo que no nombre, un asistente dirá que no consta.
 FICHA = (
-    " El caso trae además una ficha que rellenó una persona y que este lector no lee: la salud, "
-    "las alergias, la medicación, el motivo de la visita, los síntomas, el sondaje, los "
-    "tratamientos. Si preguntan por algo así, no digas que no consta: di que hay que mirarlo en la "
-    "ficha."
+    " El caso trae además una ficha que rellenó una persona y que este lector no lee. Puede traer "
+    "el motivo de la visita, los síntomas, la salud, las alergias, la medicación, el tabaco, el "
+    "estado de cada diente (caries, empastes, implantes, pulpa), la encía, el sondaje, la "
+    "movilidad, la mordida, las lesiones, el diagnóstico, los tratamientos, el encargo al "
+    "laboratorio y las pruebas de imagen. Si preguntan por algo así y aquí no sale, no digas que "
+    "no consta ni des una lista por completa: di que hay que mirarlo en la ficha."
 )
 #: Un modelo pequeño junta las dos listas de hallazgos del resumen. Así cada uno dice de cuál es.
 PROPUESTO = " (lo propone un modelo)"
@@ -631,6 +636,8 @@ class Caso:
         for nombre, que_es in QUE_ES.items():
             if bloques[nombre].estado == "consta":
                 bloques[nombre].motivo = que_es
+        if any(SIN_REVISAR in d.avisos for d in de("lista_de_piezas")):
+            bloques["lista_de_piezas"].motivo += f" {SIN_REVISAR}"
         bloques["sin_leer"].estado, bloques["sin_leer"].motivo = "consta", SIN_LEER
         return self._responde(bloques)
 
@@ -680,8 +687,9 @@ class Caso:
             bloque.motivo = f"La lista dice: {_en_la_lista(datos[0])[0]}."
         elif datos:
             bloque.motivo = QUE_ES.get(fuente, "")
-        if fuente == "lista_de_piezas" and datos:
-            # Sin esto, a «¿qué hay en el sitio de la 15?» se contestaba solo que falta.
+        if fuente == "lista_de_piezas":
+            # Sin esto, a «¿qué hay en el sitio de la 15?» se contestaba solo que falta o, con la
+            # lista que escribe `denticion.py --presentes 55 --resto-presentes`, que no la nombra.
             de_leche = [d for d in self._datos if d.campo == SUCESORA and str(d.valor) == fdi]
             bloque.datos = [*datos, *de_leche]
             bloque.motivo += EN_SU_SITIO * bool(de_leche)
@@ -712,6 +720,10 @@ class Caso:
             # Los escritos con otras palabras salen también: callarlos sería decir que no hay.
             datos = [d for d in self._datos if d.bloque == fuente and d.campo == "hallazgo"
                      and d.valor in (hallazgo.value, None) and pieza in (None, d.pieza)]
+            # Un informe viejo da la caries, y otro posterior, que la pieza ya no está.
+            faltan = {d.pieza for d in self._datos if d.bloque == fuente and _dice(d) == "ausente"}
+            datos = [d.model_copy(update={"avisos": [*d.avisos, TAMBIEN_FALTA]})
+                     if d.pieza in faltan and _dice(d) != "ausente" else d for d in datos]
             bloques[fuente] = _bloque(datos)
             if any(d.valor for d in datos):
                 continue
@@ -722,9 +734,9 @@ class Caso:
         if pieza:
             bloques["lista_de_piezas"] = self._de_pieza("lista_de_piezas", pieza)
         elif hallazgo is Hallazgo.AUSENTE:
-            faltan = [d for d in self._datos
-                      if d.bloque == "lista_de_piezas" and _dice(d) == "ausente"]
-            bloques["lista_de_piezas"] = _bloque(faltan, si_no_consta=HALLAZGO_NO_CONSTA)
+            sin_pieza = [d for d in self._datos
+                         if d.bloque == "lista_de_piezas" and _dice(d) == "ausente"]
+            bloques["lista_de_piezas"] = _bloque(sin_pieza, si_no_consta=HALLAZGO_NO_CONSTA)
         return self._responde(bloques, pieza)
 
     def _responde(self, bloques: dict[str, Bloque], pieza: str | None = None) -> Respuesta:
