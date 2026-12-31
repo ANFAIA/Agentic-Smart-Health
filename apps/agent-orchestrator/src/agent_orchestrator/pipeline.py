@@ -55,11 +55,13 @@ from export_agents import (
     RenderExportAgent,
     ViewerExportAgent,
     esquema_del_campo,
+    sin_rutas,
 )
 from fusion_agents import (
     EPSILON_IOS_CBCT_MM,
     FusionOutput,
     GeometricFusionAgent,
+    Registrar,
     SemanticFusionAgent,
     arcada_del_nombre,
     insert_snapshot,
@@ -75,10 +77,13 @@ from ingestion_agents import (
     MeshAgent,
     ReportAgent,
     pseudonymize,
+    sal_publica,
 )
 from ingestion_agents.base import BaseIngestionAgent
 from uos import UOSExportAgent
+from uos.contenedor import ruta_uos
 from uos.fidelidad import Process
+from uos.procedencia import de_otro_paciente
 
 # Por debajo de esta confianza una modalidad no se da por buena sola: pasa por
 # revisión humana. Es el gate de human-in-the-loop en su forma más simple —
@@ -87,6 +92,13 @@ DEFAULT_HITL_THRESHOLD = 0.7
 
 # Presupuesto de latencia de ingesta acordado con el partner (brief, Semana 3-4).
 LATENCY_BUDGET_S = 60.0
+
+# Cómo se llama en el contenedor cada registro escáner↔CBCT. El de siempre es `icp_surface`.
+METODOS_DE_REGISTRO = {
+    "fusion_agents.bordes": "crown_edge",
+    "fusion_agents.por_cortes": "icp_slices",
+    "fusion_agents.anatomico": "icp_anatomical",
+}
 
 # El contrato de cada etapa: qué necesita encontrar y qué no puede perder.
 #
@@ -169,12 +181,25 @@ CONTRATOS: dict[str, ContratoEtapa] = {
 }
 
 
+def codigo_de_carpeta(nombre: str) -> str:
+    """Un identificador de adquisición a partir del nombre de la carpeta del caso.
+
+    ⚠️ **El nombre no puede salir de aquí.** `acquisition_id` se escribe en las cabeceras de
+    los PLY y los STL y de él sale el `case_id` del `.uos`, y la carpeta de una clínica se
+    suele llamar como el paciente. Es estable: la misma carpeta da siempre el mismo código.
+    """
+    return f"acq-{pseudonymize(nombre)}"
+
+
 @dataclass
 class CaseInput:
     """Los ficheros crudos de una adquisición. Cualquier modalidad puede faltar."""
 
     acquisition_id: str
-    patient_id: str = "SYNTH-0001"
+    # El identificador del paciente en la clínica. Sin él se usa el que traiga el CBCT.
+    # ⚠️ **No tiene valor por defecto.** Lo tuvo, y como nadie lo pasaba, todos los casos
+    # salían con el mismo seudónimo: dos pacientes distintos declarados el mismo.
+    patient_id: str | None = None
     mesh: Path | None = None
     cbct: Path | None = None
     # **Varios informes por adquisición, 0..N.** Igual que las fotos, y por el mismo
@@ -204,7 +229,9 @@ class CaseInput:
             photos += [p for p in sorted(root.glob(pattern)) if p.suffix.lower() in
                        {".jpg", ".jpeg", ".png"}]
         return cls(
-            acquisition_id=kwargs.pop("acquisition_id", root.name),  # type: ignore[arg-type]
+            acquisition_id=kwargs.pop(  # type: ignore[arg-type]
+                "acquisition_id", codigo_de_carpeta(root.name)
+            ),
             mesh=objs[0] if objs else None,
             cbct=cbct if cbct.is_dir() else None,
             reports=reports,
@@ -230,7 +257,11 @@ class PipelineResult:
     exports: list[ExportOutput] = field(default_factory=list)
     hitl_reasons: list[str] = field(default_factory=list)
     latency_s: float = 0.0
+    # Vacío si no se sabe de qué paciente es el caso. Nunca uno por defecto.
     patient_pseudonym: str = ""
+    # Los ficheros del caso. Los motivos los citan, y para quitarlos de lo que viaja hay que
+    # saber cuáles son.
+    entradas: tuple[Path, ...] = ()
     # Lo que la preparación del registro escáner↔CBCT midió y tuvo que dar por bueno, tal
     # cual (sin el registrador). Sirve para guardarlo junto a la ejecución: el registro
     # anatómico deja aquí sus cuencas, márgenes de vuelta e incertidumbre por diente.
@@ -347,6 +378,7 @@ class IngestionPipeline:
         quarantine_dir: str | Path | None = None,
         hitl_threshold: float = DEFAULT_HITL_THRESHOLD,
         report_backend: str = "rules",
+        report_model: str | None = None,
         parallel: bool = True,
         segmenter: Segmenter | None = None,
         cbct_recorte_dental: bool = False,
@@ -378,7 +410,7 @@ class IngestionPipeline:
                 recorte_dental=cbct_recorte_dental,
             ),
             Modality.REPORT: ReportAgent(
-                backend=report_backend, quarantine_dir=quarantine_dir
+                backend=report_backend, model=report_model, quarantine_dir=quarantine_dir
             ),
             Modality.IMAGE: ImageAgent(store, quarantine_dir=quarantine_dir),
         }
@@ -459,7 +491,11 @@ class IngestionPipeline:
             by_mod[Modality.CBCT], by_mod[Modality.MESH],
             *report_outcomes, *image_outcomes,
         ]
-        pseudonym = pseudonymize(case.patient_id)
+        # El que da quien ejecuta gana sobre el del CBCT: a veces el del CBCT está borrado.
+        pseudonym = (
+            pseudonymize(case.patient_id) if case.patient_id
+            else by_mod[Modality.CBCT].patient_pseudonym or ""
+        )
         snapshot = self._assemble(case, ordered, pseudonym)
 
         return PipelineResult(
@@ -468,6 +504,7 @@ class IngestionPipeline:
             hitl_reasons=self._hitl_reasons(ordered, snapshot),
             latency_s=time.perf_counter() - started,
             patient_pseudonym=pseudonym,
+            entradas=tuple(p for _, p in tasks),
         )
 
     # --- preparación del registro ---------------------------------------- #
@@ -499,25 +536,18 @@ class IngestionPipeline:
         que está medido que no discrimina (0,490 vs 0,509 mm entre lóbulo correcto e
         incorrecto).
 
-        **Con `etiquetas_origen`** —el código FDI de cada vértice del escáner— y una serie
-        CBCT **dispersa** se usa el registro por cortes (`fusion_agents.por_cortes`):
-        orientación inicial medida con los ejes anatómicos de las dos modalidades y ajuste
-        solo con los cortes por encima de la mordida. Con cortes sueltos el camino de
-        siempre cae en poses visiblemente erróneas; con la serie completa registra mejor
-        que el nuevo, y por eso se queda. El registrador va en
-        `informe["registrador"]` para que `fuse` lo use; si no se puede (sin esmalte, sin
-        contornos, ejes sin medir), se cae al camino de siempre y se dice por qué.
+        `registro` elige el registrador. Todos menos el de siempre necesitan `etiquetas_origen`,
+        el código FDI de cada vértice del escáner. Si no están o el registro no sale, se usa el
+        de siempre y se dice por qué. El registrador va en `informe["registrador"]`, para que lo
+        use `fuse`. El `registrar` que se le dé a `fusion_ios_cbct` solo lo usa el de siempre.
 
-        `registro` elige el registrador:
-
-        - `"auto"` (por defecto): lo de arriba — por cortes si la serie es dispersa y hay
-          etiquetas, el de siempre si es densa. No cambia hasta que el protocolo de
-          `docs/research/registro-anatomico-protocolo.md` lo justifique, y en commit aparte.
-        - `"anatomico"`: `fusion_agents.anatomico` para series densas **y** dispersas,
-          siempre que las etiquetas den ejes. Sin azar, con vueltas vetadas y con su
-          incertidumbre por diente en el informe. Si no se puede, cae al de siempre y lo
-          declara.
-        - `"clasico"`: el de siempre, aunque la serie sea dispersa.
+        - `"auto"` (por defecto): `fusion_agents.bordes`, que prueba todas las poses y ajusta la
+          corona al borde de cada diente, con la serie completa o con huecos. Es el que ganó en
+          los pacientes simulados: `docs/research/registro-por-bordes.md`.
+        - `"cortes"`: lo que hacía `auto` hasta el 2026-12-31. `fusion_agents.por_cortes` si la
+          serie es dispersa y el de siempre si es densa.
+        - `"anatomico"`: `fusion_agents.anatomico`, con su incertidumbre por diente.
+        - `"clasico"`: el de siempre, sin mirar las etiquetas.
 
         **En el camino de siempre se declara cuánto depende la pose de la semilla**
         (`fusion_agents.semilla`): con `mide_semilla` (por defecto) se registra 8 veces más
@@ -525,13 +555,15 @@ class IngestionPipeline:
         (las de `etiquetas_origen`, o todo el escaneo si no las hay). Las nubes y la pose
         que se devuelven son las mismas con la medida y sin ella.
         """
-        if registro not in ("auto", "anatomico", "clasico"):
+        if registro not in ("auto", "cortes", "anatomico", "clasico"):
             raise ValueError(
-                f"registro desconocido: {registro!r} (se espera auto, anatomico o clasico)"
+                f"registro desconocido: {registro!r} (se espera auto, cortes, anatomico o clasico)"
             )
         import numpy as np
         from export_agents import densidad_a_hu
         from export_agents.anatomia import anatomical_frame
+        from fusion_agents.anatomico import prepara_anatomico
+        from fusion_agents.bordes import prepara_bordes
         from fusion_agents.por_cortes import SerieDensa, prepara_por_cortes
 
         snapshot = result.snapshot
@@ -551,76 +583,49 @@ class IngestionPipeline:
         if arcada is None and malla is not None:
             arcada = arcada_del_nombre(malla)
 
-        sin_anatomico: str | None = None
-        registrador: Any
-        if registro == "anatomico":
-            from fusion_agents.anatomico import prepara_anatomico
-
-            if etiquetas_origen is None or hu is None:
-                sin_anatomico = (
-                    "faltan las etiquetas FDI del escáner"
-                    if etiquetas_origen is None
-                    else "el campo no trae HU"
-                )
+        no_se_pudo: str | None = None
+        if registro != "clasico":
+            etq = np.asarray([] if etiquetas_origen is None else etiquetas_origen, dtype=np.int64)
+            if etiquetas_origen is None:
+                base, no_se_pudo = None, "faltan las etiquetas FDI del escáner"
+            elif hu is None:
+                base, no_se_pudo = None, "el campo no trae HU"
             elif "faces" not in superficie:
-                sin_anatomico = "la superficie del escáner no trae caras"
+                base, no_se_pudo = None, "la superficie del escáner no trae caras"
+            elif len(etq) != len(vertices):
+                base, no_se_pudo = None, (f"las etiquetas del escáner ({len(etq)}) no corresponden "
+                                          f"a sus {len(vertices)} vértices")
             else:
-                etq = np.asarray(etiquetas_origen, dtype=np.int64)
-                base, motivo = (
-                    anatomical_frame(np.asarray(vertices), etq)
-                    if len(etq) == len(vertices)
-                    else (None, f"las etiquetas del escáner ({len(etq)}) no corresponden a "
-                                f"sus {len(vertices)} vértices")
-                )
-                if base is None:
-                    sin_anatomico = motivo
-                else:
-                    try:
-                        origen, destino, registrador, informe = prepara_anatomico(
-                            campo, hu, np.asarray(vertices), np.asarray(superficie["faces"]),
-                            etq, base, normales=superficie.get("normals"),
+                base, no_se_pudo = anatomical_frame(np.asarray(vertices), etq)
+            if base is not None and hu is not None:
+                V, F = np.asarray(vertices), np.asarray(superficie["faces"])
+                preparado: tuple[Any, Any, Registrar, dict[str, Any]]
+                no_se_pudo = None
+                try:
+                    if registro == "anatomico":
+                        preparado = prepara_anatomico(
+                            campo, hu, V, F, etq, base, normales=superficie.get("normals"),
                             arcada_nombre=arcada,
                         )
-                    except ValueError as exc:
-                        sin_anatomico = str(exc)
                     else:
-                        informe["registrador"] = registrador
-                        informe["arcada"] = arcada or (
-                            "maxilar" if base.arcada == "upper" else "mandibular"
+                        ejes = np.stack([base.derecha, base.anterior, base.superior])
+                        preparado = (
+                            prepara_bordes(campo, hu, V, F, etq, ejes) if registro == "auto"
+                            else prepara_por_cortes(campo, hu, V[etq > 0], ejes, base.arcada)
                         )
-                        return origen, destino, informe
-
-        sin_por_cortes: str | None = None
-        if registro == "auto" and etiquetas_origen is not None and hu is not None:
-            etq = np.asarray(etiquetas_origen, dtype=np.int64)
-            if len(etq) != len(vertices):
-                sin_por_cortes = (
-                    f"las etiquetas del escáner ({len(etq)}) no corresponden a sus "
-                    f"{len(vertices)} vértices"
-                )
-            else:
-                base, motivo = anatomical_frame(np.asarray(vertices), etq)
-                if base is None:
-                    sin_por_cortes = motivo
+                except SerieDensa:
+                    pass  # `cortes` con la serie completa: el de siempre, y no hay qué declarar
+                except ValueError as exc:
+                    no_se_pudo = str(exc)
+                except Exception as exc:  # como en los agentes: un fallo no tira el caso entero
+                    no_se_pudo = f"{type(exc).__name__}: {exc}"
                 else:
-                    try:
-                        origen, destino, registrador, informe = prepara_por_cortes(
-                            campo, hu, np.asarray(vertices)[etq > 0],
-                            np.stack([base.derecha, base.anterior, base.superior]),
-                            base.arcada,
-                        )
-                    except SerieDensa:
-                        # Con la serie completa el camino de siempre registra mejor
-                        # (medido en `histora`): no hay nada que declarar.
-                        pass
-                    except ValueError as exc:
-                        sin_por_cortes = str(exc)
-                    else:
-                        informe["registrador"] = registrador
-                        informe["arcada"] = arcada or (
-                            "maxilar" if base.arcada == "upper" else "mandibular"
-                        )
-                        return origen, destino, informe
+                    origen, destino, registrador, informe = preparado
+                    informe["registrador"] = registrador
+                    informe["arcada"] = arcada or (
+                        "maxilar" if base.arcada == "upper" else "mandibular"
+                    )
+                    return origen, destino, informe
 
         # `nubes_para_registro(..., registrar=icp)`: el árbitro ELIGE el umbral del objetivo
         # midiendo, porque está medido que ninguno vale para las dos arcadas, que el barrido
@@ -638,17 +643,11 @@ class IngestionPipeline:
             mide_semilla=mide_semilla,
             registrar=self.fusion_ios_cbct.registrar,
         )
-        if sin_anatomico is not None:
-            informe["sin_anatomico"] = (
-                f"se pidió el registro anatómico y no se pudo ({sin_anatomico}): se usa el "
-                "ICP de siempre, que varía con la semilla y puede dar la vuelta sin que el "
-                "residuo lo note"
-            )
-        if sin_por_cortes is not None:
-            informe["sin_por_cortes"] = (
-                "no se pudo registrar por cortes con pose anatómica "
-                f"({sin_por_cortes}): se usa el ICP de siempre, que con una serie "
-                "dispersa puede converger a una pose errónea sin que el residuo lo note"
+        if no_se_pudo is not None:
+            informe["sin_registro"] = (
+                f"no se pudo registrar con `{registro}` ({no_se_pudo}): se usa el ICP de "
+                "siempre, que varía con la semilla y puede acabar en una pose errónea sin que "
+                "el residuo lo note"
             )
         if hu is not None and "n_corona" not in informe:
             informe["sin_corona"] = (
@@ -677,10 +676,13 @@ class IngestionPipeline:
                 from fusion_agents.anatomico import motivos as motivos_anatomico
 
                 return motivos + motivos_anatomico(informe)
+            if informe.get("method") == "fusion_agents.bordes":
+                from fusion_agents.bordes import motivos as motivos_bordes
+
+                return motivos + motivos_bordes(informe)
             return motivos_por_cortes(informe)
         for clave in (
-            "no_se_parte", "sin_corona", "sin_arbitro", "sin_por_cortes", "sin_anatomico",
-            "sin_dispersion_semilla",
+            "no_se_parte", "sin_corona", "sin_arbitro", "sin_registro", "sin_dispersion_semilla",
         ):
             if clave in informe:
                 motivos.append(str(informe[clave]))
@@ -733,7 +735,8 @@ class IngestionPipeline:
         # `registration` sigue mandando: es por donde entra un registro preparado fuera
         # —un experimento, un par corregido a mano— sin tener que pasar por aquí.
         agente_geo = self.geometric_fusion
-        informe_registro = result.registration_report
+        # Con las nubes dadas a mano la pose es otra, y el informe que hubiera ya no es el suyo.
+        informe_registro = None if registration is not None else result.registration_report
         if snapshot is not None and registration is None and malla is not None:
             preparado = self.prepara_registro(
                 result, malla=malla, arcada=arcada, dos_arcadas=dos_arcadas,
@@ -825,6 +828,9 @@ class IngestionPipeline:
         result: PipelineResult,
         destino: str | Path,
         *,
+        # Cómo se llaman los ficheros en `destino`, menos los del visor. Solo eso: dentro, y en el
+        # paquete del visor, va el `acquisition_id`.
+        nombre: str | None = None,
         marco_malla: str = "source",
         etiquetas_ios: Any | None = None,
         gs_apariencia: Any | None = None,
@@ -869,6 +875,9 @@ class IngestionPipeline:
         # Version declarada del segmentador. Sin dato va `None` y el sidecar dice `null`:
         # el hash de los pesos es lo que identifica el checkpoint de verdad.
         version_segmentador: str | None = None,
+        # La ficha del caso (`uos.ficha.Record`), que rellena una persona: por qué viene el
+        # paciente, su salud y lo que se pide. `None` = el `.uos` sale sin ella.
+        ficha: Any | None = None,
     ) -> PipelineResult:
         """Materializa el snapshot en `destino`: STL + PLY + render, con su error medido.
 
@@ -900,6 +909,14 @@ class IngestionPipeline:
 
         destino = Path(destino)
         snapshot = result.snapshot
+        nombre = nombre or snapshot.acquisition_id
+        # ⚠️ Antes de escribir nada. Los demás canales no miran de quién es la carpeta: dejaban los
+        # STL y los PLY de un paciente junto al `.uos` de otro.
+        if motivo := de_otro_paciente(ruta_uos(destino / nombre), result.patient_pseudonym):
+            salida = ExportOutput(agent=UOSExportAgent(self.store).qualified, format="uos",
+                                  status=ModalityStatus.FAILED, detail=motivo)
+            return replace(result, exports=[*result.exports, salida],
+                           hitl_reasons=[*result.hitl_reasons, *self._export_reasons(salida)])
         arrays = self.store.load(snapshot.gaussian_field_ref)
 
         # Cada canal declara qué necesita ANTES de correr. Sin esto, pedir el marco del
@@ -920,20 +937,20 @@ class IngestionPipeline:
         # siendo el correcto, pero sus rutas no estarían disponibles para pasárselas, y la
         # dependencia quedaría escrita sólo en un comentario.
         malla_stl = ExportAgent(self.store, frame=marco_malla).export(  # type: ignore[arg-type]
-            snapshot, destino / f"{snapshot.acquisition_id}.stl"
+            snapshot, destino / f"{nombre}.stl"
         )
         campo = FieldExportAgent(self.store).export(
-            snapshot, destino / f"{snapshot.acquisition_id}.ply"
+            snapshot, destino / f"{nombre}.ply"
         )
         compuesto = CompositeExportAgent(self.store).export(
-            snapshot, destino / f"{snapshot.acquisition_id}-compuesto.ply"
+            snapshot, destino / f"{nombre}-compuesto.ply"
         )
         # La arcada imprimible (sin raíces) y un STL por pieza con corona medida + raíz
         # reconstruida: los únicos ficheros de esta lista que un clínico no podía tener ya
         # sin el twin. Va a variable como los tres anteriores porque entra en el `.uos`.
         malla_compuesta = CompositeMeshExportAgent(self.store).export(
             snapshot,
-            destino / f"{snapshot.acquisition_id}-compuesto.stl",
+            destino / f"{nombre}-compuesto.stl",
             # Las etiquetas del escáner son lo que permite recortar la corona MEDIDA por
             # pieza. Sin ellas cada diente sale con la raíz sola y el agente lo declara:
             # rellenar el hueco con la corona del CBCT haría pasar por medido algo que a
@@ -951,7 +968,11 @@ class IngestionPipeline:
             ViewerExportAgent(self.store).export(
                 snapshot,
                 destino / f"{snapshot.acquisition_id}-visor",
-                motivos=list(result.hitl_reasons),
+                # Sin rutas: el paquete se comparte, y la carpeta de un caso lleva el nombre
+                # del paciente. El de UOS las quita él.
+                motivos=[sin_rutas(m, [*result.entradas, malla, cbct, *(imagenes or []),
+                                       *(informes or []), getattr(self.store, "root", None)])
+                         for m in result.hitl_reasons],
                 # Las etiquetas del escáner, si el llamante las tiene: son lo que permite
                 # enseñar las coronas COMPLETAS y separadas en vez del compuesto parcial
                 # del CBCT. Ver `viewer-export-agent`.
@@ -964,10 +985,9 @@ class IngestionPipeline:
             # del visor porque puede referenciar lo que aquel escribio.
             UOSExportAgent(self.store).export(
                 snapshot,
-                destino / snapshot.acquisition_id,
-                # El seudonimo sale del pipeline, NO del identificador de adquisicion:
-                # aquel es un hash y este el nombre del directorio del caso.
+                destino / nombre,
                 pseudonimo=result.patient_pseudonym,
+                sal_publica=sal_publica(),
                 # Quién calculó la ICP, para el `operator` de §6. Sale de la salida de la
                 # FUSIÓN GEOMÉTRICA y no del snapshot: la procedencia del snapshot nombra
                 # al último agente que la tocó —la fusión semántica—, así que deducirlo de
@@ -980,10 +1000,13 @@ class IngestionPipeline:
                     ),
                     None,
                 ),
+                metodo_registro=METODOS_DE_REGISTRO.get(
+                    (result.registration_report or {}).get("method", ""), "icp_surface"),
                 malla=malla,
                 escena_gs=escena_gs,
                 imagenes=list(imagenes or []),
                 informes=list(informes or []),
+                entradas=result.entradas,
                 # La serie DICOM entera, si el llamante la pide: sube el contenedor a
                 # UOS-Vol. Sin ella el `.uos` es UOS-Core y lo declara.
                 cbct=cbct,
@@ -995,6 +1018,7 @@ class IngestionPipeline:
                 pesos_segmentacion_sha256=pesos_segmentacion_sha256,
                 margen_gingival=margen_gingival,
                 denticion=denticion,
+                ficha=ficha,
                 motivos=list(result.hitl_reasons),
                 # Las mismas etiquetas que el visor, y por otro motivo: aquí son lo único
                 # con lo que se pueden MEDIR los ejes anatómicos de la malla —dónde queda
@@ -1170,6 +1194,8 @@ class IngestionPipeline:
     ) -> tuple[PatientDigitalTwin, PipelineResult]:
         """Ingiere, fusiona/segmenta si hay con qué, y encaja el snapshot en la serie."""
         result = self.run(case)
+        if not result.patient_pseudonym:
+            raise ValueError("No se sabe de qué paciente es el caso: no entra en ninguna serie")
         if registration is not None or detected is not None or self.segmentation is not None:
             result = self.fuse(result, registration=registration, detected=detected)
         if twin is None:

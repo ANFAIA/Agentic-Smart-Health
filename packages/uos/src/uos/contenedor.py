@@ -33,6 +33,15 @@ def sha256(ruta: Path) -> str:
     return h.hexdigest()
 
 
+def ruta_uos(destino: Path) -> Path:
+    """El `.uos` de un caso. La usa también quien busca la versión anterior.
+
+    ⚠️ `with_suffix` quitaría lo que va detrás de un punto: «Caso.1» y «Caso.2» escribirían el mismo
+    fichero, y el segundo seguiría la cadena de versiones del primero, que es otro paciente.
+    """
+    return destino.with_name(destino.name.removesuffix(".uos") + ".uos")
+
+
 def write_uos(
     destino: Path,
     manifiesto: Manifest,
@@ -128,7 +137,10 @@ def read_manifest_from(
 
     from uos.version import Lectura, como_leer, lee_permisivo
 
-    declarada = str(json.loads(crudo).get("uos_version", ""))
+    doc = json.loads(crudo)
+    if not isinstance(doc, dict):
+        raise ValueError(f"{nombre}: no es un objeto JSON")
+    declarada = str(doc.get("uos_version", ""))
     rama = como_leer(declarada)
     if rama is Lectura.RECHAZO:
         raise ValueError(
@@ -258,9 +270,8 @@ def asset_de_directorio(
     ⚠️ Los nombres de los cortes viajan tal cual, y aqui eso es correcto aunque en el resto
     del contenedor no lo sea: el orden de una serie DICOM es dato clinico, y renombrarlos a
     `IM0001.dcm…` seria reescribir el fichero que decimos entregar intacto. Los nombres que
-    trae un export de CBCT son del equipo (`3DSlice100.dcm`), no del paciente — si algun
-    proveedor los emitiera con identificador dentro, eso hay que cazarlo en la ingesta y no
-    aqui, porque para entonces el DICOM ya lo lleva en sus tags.
+    trae un export de CBCT son del equipo (`3DSlice100.dcm`), no del paciente. Si llevan otras
+    palabras, el agente avisa en la compuerta (`volumen.nombres_con_palabras`).
     """
     from uos.manifiesto import PRIORIDAD, direccion_de_contenido
 

@@ -23,9 +23,11 @@ paciente y número de caso; escribirlos aquí los publicaría. Misma regla que e
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
+from zipfile import BadZipFile
 
 RESUMEN_EN = "Runs the full pipeline over one real clinical case, stage by stage."
 
@@ -38,10 +40,16 @@ for src in sorted(RAIZ.glob("packages/*/src")):
     sys.path.insert(0, str(src))
 sys.path.insert(0, str(RAIZ / "apps/agent-orchestrator/src"))
 
-from agent_orchestrator import CaseInput, IngestionPipeline  # noqa: E402
-from core_schemas import ContratoEtapa, revisa_conservacion  # noqa: E402
+from agent_orchestrator import (  # noqa: E402
+    CaseInput,
+    IngestionPipeline,
+    PipelineResult,
+    codigo_de_carpeta,
+)
+from core_schemas import ContratoEtapa, Medida, revisa_conservacion  # noqa: E402
+from export_agents import ExportOutput  # noqa: E402
 from fusion_agents import arcada_del_nombre  # noqa: E402
-from ingestion_agents import ArtifactStore  # noqa: E402
+from ingestion_agents import ArtifactStore, lector_local  # noqa: E402
 
 FOTOS = ("*.jpg", "*.jpeg", "*.png")
 
@@ -58,8 +66,6 @@ CARPETAS_DE_CODIGO = ("scripts", "packages", "apps")
 
 
 def _git(*argumentos: str, raiz: Path) -> str | None:
-    import subprocess
-
     try:
         hecho = subprocess.run(["git", *argumentos], cwd=raiz, capture_output=True,
                                timeout=30, check=True)
@@ -151,6 +157,24 @@ def aviso_sin_lista(ausentes: list[str], etiquetas: list[int]) -> str | None:
             "`segmentar_fdi.py --denticion` la usa)")
 
 
+def lee_mordida(fichero: Path, malla: Path | None) -> tuple[list[Medida], list[str]]:
+    """Las medidas de `scripts/mordida.py` y lo que tiene que mirar una persona.
+
+    Se niega si no salieron del escaneo de este caso: serían la mordida de otro. Y un fichero viejo
+    puede traer una medida que hoy está desactivada: esa no entra.
+    """
+    import hashlib
+    import json
+
+    from analysis_agents.mordida import ACTIVAS
+
+    datos = json.loads(fichero.read_text(encoding="utf-8"))
+    if malla is None or hashlib.sha256(malla.read_bytes()).hexdigest() not in datos["escaneos"]:
+        raise SystemExit(f"--mordida {fichero}: no salió del escaneo de este caso")
+    medidas = [Medida.model_validate(m) for m in datos["medidas"]]
+    return [m for m in medidas if m.nombre.startswith(ACTIVAS)], datos["motivos"]
+
+
 def pesos_de_etiquetas(fdi: Path) -> str | None:
     """El sha256 de los pesos que produjeron las etiquetas del escáner, o `None`.
 
@@ -166,22 +190,54 @@ def pesos_de_etiquetas(fdi: Path) -> str | None:
     return sha if isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{64}", sha) else None
 
 
-def registro_ejecucion(argv: list[str], semilla: int) -> dict:
-    """Lo que identifica una ejecución: orden, semilla, código, entorno y versiones."""
+def contenedor_escrito(resultado: PipelineResult) -> Path | None:
+    """El `.uos` de esta vuelta, o nada si no ha salido.
+
+    Se cogía el primero de la carpeta: si la exportación no escribía ninguno, la malla mejorada
+    salía del contenedor de la vuelta anterior y se daba por nueva.
+    """
+    salida = resultado.export("uos-export-agent")
+    return salida.path if salida is not None and salida.ok else None
+
+
+def linea_de_canal(e: ExportOutput) -> str:
+    """Qué ha sido de un canal. Si falta, por qué: eso no llega a la compuerta."""
+    return (f"  {e.agent.split('@')[0]:<24} {e.status.value:<8} "
+            f"{'' if e.max_deviation_mm is None else f'{e.max_deviation_mm:.6f} mm'}"
+            f"{'' if e.psnr_db is None else f'PSNR {e.psnr_db:.1f} dB'}"
+            f"{e.detail if e.status.value == 'missing' and e.detail else ''}")
+
+
+def di_malla_mejorada(hecho: subprocess.CompletedProcess[str]) -> str:
+    """Lo que cuenta `malla_mejorada.py`, y el error si no la ha escrito."""
+    dicho = "\n--- 4b · MALLA MEJORADA (desde el `.uos`) ---\n" + hecho.stdout.rstrip()
+    if hecho.returncode and hecho.stderr.strip():
+        dicho += ("\n  ✗ la malla mejorada no se ha escrito: "
+                  + hecho.stderr.strip().splitlines()[-1])
+    return dicho
+
+
+def registro_ejecucion(argv: list[str], semilla: int, paciente: str | None = None) -> dict:
+    """Lo que identifica una ejecución: orden, semilla, código, entorno y versiones.
+
+    La orden se guarda tal cual, salvo `paciente`: el identificador de una persona no se escribe.
+    """
     from datetime import UTC, datetime
 
     from fusion_agents.geometric import GeometricFusionAgent
     from ingestion_agents.cbct_agent import CBCTAgent
+    from ingestion_agents.report_agent import ReportAgent
     from uos import UOSExportAgent
     from uos.manifiesto import UOS_VERSION
 
     return {
         "schema": "ash-run-record/1.0",
-        "argv": list(argv),
+        "argv": [a.replace(paciente, "<oculto>") if paciente else a for a in argv],
         "seed": semilla,
         "code": revision_de_codigo(),
         "environment": entorno_de_software(),
         "agents": {CBCTAgent.name: CBCTAgent.version,
+                   ReportAgent.name: ReportAgent.version,
                    GeometricFusionAgent.name: GeometricFusionAgent.version,
                    UOSExportAgent.name: UOSExportAgent.version},
         "uos_format": UOS_VERSION,
@@ -229,7 +285,6 @@ def _submuestreo_desde(store: ArtifactStore, snapshot: object, n_final: int) -> 
 
 def _texto_extraible(pdf: Path) -> int:
     """Caracteres que `pdftotext` saca del PDF, o 0 si no hay binario ni texto."""
-    import subprocess
     try:
         r = subprocess.run(["pdftotext", str(pdf), "-"], capture_output=True, timeout=60)
     except (OSError, subprocess.SubprocessError):
@@ -273,7 +328,7 @@ def descubre(raiz: Path) -> CaseInput:
     fotos = sorted(p for pat in FOTOS for p in raiz.glob(pat))
 
     return CaseInput(
-        acquisition_id=raiz.name,
+        acquisition_id=codigo_de_carpeta(raiz.name),
         cbct=cbct,
         mesh=mallas[0] if mallas else None,
         reports=informes,
@@ -494,8 +549,14 @@ def main() -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     ap.add_argument("--caso", type=Path, required=True)
+    ap.add_argument("--paciente", metavar="ID",
+                    help="Identificador del paciente en la clínica, si el CBCT no lo trae. No "
+                    "se escribe en ningún sitio: solo su seudónimo.")
     ap.add_argument("--cbct", type=Path,
                     help="Directorio de una serie CBCT seleccionada explícitamente.")
+    ap.add_argument("--seguir-igual", action="store_true",
+                    help="Sigue aunque el control del CBCT diga que la serie no sirve. Queda "
+                         "escrito en la revisión humana.")
     ap.add_argument("--semilla", type=int, default=0,
                     help="Semilla de NumPy/PyTorch; no acredita repetibilidad medida.")
     ap.add_argument("--salida", type=Path, default=RAIZ / "data/processed/caso-completo")
@@ -575,6 +636,15 @@ def main() -> int:
              "cada diente: el modelo del CBCT es binario y no puede darla.",
     )
     ap.add_argument(
+        "--informes-en-prosa", action="store_true",
+        help="Leer los informes también con un modelo de lenguaje de esta máquina (Ollama). Lo "
+             "que el modelo entiende de una frase va a revisión.",
+    )
+    ap.add_argument(
+        "--modelo-informes", default=lector_local.MODELO, metavar="MODELO",
+        help="El modelo de `--informes-en-prosa`. Por defecto: %(default)s.",
+    )
+    ap.add_argument(
         "--lado-foto", action="append", default=[], metavar="FOTO=FDI",
         help="De qué lado es una foto, como `nombre=FDI` de su PRIMERA corona (la de más "
              "a la izquierda del encuadre). Repetible. ⚠️ Es el ÚNICO dato de aquí que no "
@@ -603,18 +673,30 @@ def main() -> int:
              "maxilar: en la mandíbula dañó coronas y se usan los umbrales de siempre.",
     )
     ap.add_argument(
-        "--registro", choices=("auto", "anatomico", "clasico"), default="auto",
-        help="Registrador escáner↔CBCT. `auto` (por defecto): por cortes si la serie es "
-             "dispersa, el ICP de siempre si es densa. `anatomico`: "
-             "`fusion_agents.anatomico` para las dos, sin azar y con las vueltas vetadas; "
-             "necesita `--fdi`. Con él se escribe `registro.json` con sus cuencas, "
-             "márgenes de vuelta e incertidumbre por diente. `clasico`: el de siempre.",
+        "--registro", choices=("auto", "cortes", "anatomico", "clasico"), default="auto",
+        help="Registrador escáner↔CBCT. `auto` (por defecto): `fusion_agents.bordes`, que busca "
+             "el borde de cada diente. Necesita `--fdi`; sin él usa el ICP de siempre y lo dice. "
+             "`cortes`: lo que hacía `auto` antes, por cortes si la serie es dispersa y el ICP "
+             "de siempre si es densa. `anatomico`: `fusion_agents.anatomico`, también con "
+             "`--fdi`. `clasico`: el ICP de siempre.",
+    )
+    ap.add_argument("--mordida", type=Path, metavar="JSON",
+                    help="El `mordida.json` de `scripts/mordida.py`: añade al caso el resalte. "
+                         "Ver docs/research/mordida.md.")
+    ap.add_argument(
+        "--ficha", type=Path, default=None,
+        help="La ficha del caso, rellena: por qué viene el paciente, su salud y lo que se "
+             "pide. La plantilla la escribe `scripts/ficha.py plantilla`. Viaja en "
+             "`clinical/record.json`, y lo que falte para su destino sale por la compuerta.",
     )
     ap.add_argument("--reusa-apariencia-uos", type=Path,
                     help="UOS anterior del mismo escaneo; recupera sus tonos sin reentrenar.")
     ap.add_argument("--reusa-apariencia-artefacto", type=Path,
                     help="NPZ archivado que debe coincidir con la apariencia de ese UOS.")
     args = ap.parse_args()
+    # «.» y «..» no tienen nombre propio, y con él se busca lo que ya había de este caso.
+    if args.caso.name in ("", ".."):
+        args.caso = args.caso.resolve()
     import numpy as np
 
     np.random.seed(args.semilla)
@@ -628,14 +710,32 @@ def main() -> int:
         ap.error("La reutilización requiere el UOS anterior y su artefacto")
     if args.reusa_apariencia_uos and args.entrena_apariencia:
         ap.error("Reutilizar y entrenar apariencia son operaciones distintas")
-    registro = registro_ejecucion(sys.argv, args.semilla)
+    registro = registro_ejecucion(sys.argv, args.semilla, args.paciente)
+    if args.informes_en_prosa:
+        try:
+            registro["report_model"] = lector_local.version(args.modelo_informes)
+        except (RuntimeError, ValueError) as exc:
+            ap.error(str(exc))
     escribe_registro(registro, args.salida)
 
-    caso = descubre(args.caso)
+    caso = replace(descubre(args.caso), patient_id=args.paciente)
     if args.cbct is not None:
         if not args.cbct.is_dir():
             ap.error("--cbct debe ser un directorio de una sola serie DICOM")
         caso = replace(caso, cbct=args.cbct)
+    mordida = lee_mordida(args.mordida, caso.mesh) if args.mordida else None
+    # Antes de nada caro: una ficha que no encaja tiraría la exportación, que es lo último.
+    ficha = None
+    if args.ficha is not None:
+        from uos.ficha import read_record, unknown_files
+
+        try:
+            ficha = read_record(args.ficha)
+        except (OSError, ValueError) as e:
+            ap.error(f"--ficha {args.ficha}:\n{e}")
+        if ajenos := unknown_files(ficha, [p.name for p in (*caso.images, *caso.reports,
+                                                            caso.mesh) if p is not None]):
+            ap.error("--ficha nombra ficheros que no están en el caso, en " + ", ".join(ajenos))
     lado_fotos: dict[Path, int] = {}
     for par in args.lado_foto:
         nombre, _, codigo = par.partition("=")
@@ -652,7 +752,7 @@ def main() -> int:
             raise SystemExit(f"--lado-foto {par!r}: {que}")
         lado_fotos[elegidas[0]] = int(codigo)
     print("=" * 78)
-    print(f"CASO: {caso.acquisition_id}")
+    print(f"CASO: {args.caso.name}")
     print("=" * 78)
     print(f"  CBCT     {caso.cbct.name if caso.cbct else '— no encontrado'}"
           + (f"  ({len(list(caso.cbct.glob('*.dcm')))} cortes)" if caso.cbct else ""))
@@ -660,10 +760,54 @@ def main() -> int:
     print(f"  informes {len(caso.reports)} (los ilegibles NO se filtran: los declara "
           f"el `report-agent`)")
     print(f"  fotos    {len(caso.images)}")
+    print(f"  ficha    {'— sin ficha' if ficha is None else f'{len(ficha.entries)} entradas'}")
 
     # Se pasa una FÁBRICA, no un `Segmenter`: la segmentación necesita las coronas ya
     # movidas al marco del CBCT, y esa pose no existe hasta que `fuse()` registra.
     almacen = ArtifactStore(args.salida / "artifacts")
+    # El `.uos` de ESTE caso, y no otro que haya en la carpeta: en la salida por defecto se juntan
+    # los de todos.
+    from uos.contenedor import ruta_uos
+    from uos.procedencia import de_otro_paciente
+
+    anterior = ruta_uos(args.salida / "export" / args.caso.name)
+    # El CBCT se revisa antes de empezar: en un caso real faltaban cortes y no se supo hasta que
+    # falló la segmentación, media hora después. Con una serie que no se puede cargar, o que
+    # daría medidas falsas, solo se sigue si alguien lo pide, y queda escrito en la compuerta.
+    revision, lectura, encajes = None, {}, {}
+    motivos_cbct: list[str] = []
+    if caso.cbct:
+        from uos import control
+        from uos.serie import revisa
+
+        revision = revisa(caso.cbct)
+        print("\n--- 0 · CONTROL DEL CBCT ---\n" + control.texto_serie(revision))
+        if args.cbct is None and (otras := [
+                d.name for d in sorted(args.caso.glob("*_files"))
+                if d != caso.cbct and any(d.glob("*.dcm"))]):
+            print(f"⚠ Se usa {caso.cbct.name}, y también hay cortes en {', '.join(otras)}. Si son "
+                  "de la misma serie, júntalos. Si querías otra, repite con `--cbct`.\n")
+        # Media serie copiada, si sus cortes van seguidos, parece entera. Solo se nota en la altura.
+        print(control.texto_campo(revision) + "\n")
+        if revision.sirve == "no":
+            if not args.seguir_igual:
+                print("✗ Con este CBCT el recorrido no sigue. Para seguir a sabiendas, repite con "
+                      "`--seguir-igual`: quedará escrito en la revisión humana.")
+                return 1
+            motivos_cbct.append("CBCT: el control dice que la serie no sirve, y se ha seguido a "
+                                "sabiendas con `--seguir-igual`.")
+        motivos_cbct += [f"CBCT: {p.message}" for p in revision.problemas if p.level != "note"]
+        # Lo que una persona dejó dicho en el `.uos` anterior pasa a la versión nueva.
+        no_valen = None
+        if anterior.is_file():
+            try:
+                lectura, no_valen, encajes = control.lo_anterior(anterior, revision)
+            except (ValueError, OSError, BadZipFile):
+                no_valen = ("El `.uos` anterior de este caso no se puede leer. Si alguien había "
+                            "marcado regiones o comprobado el encaje, se pierde.")
+        if no_valen:
+            print(f"⚠ {no_valen}")
+            motivos_cbct.append(f"CBCT: {no_valen}")
     # ⚠️ Las etiquetas se cargan y se rellenan UNA VEZ, y las usan los dos: el segmentador
     # y el canal del visor. Estaban duplicadas —el segmentador con los huecos cerrados y
     # el visor con las crudas— y las dos mitades discrepaban sobre qué vértice es corona.
@@ -805,7 +949,6 @@ def main() -> int:
                 etq_ios = _anclada
 
     fabrica = None
-    motivos_cbct: list[str] = []
     if args.modelo and args.fdi and caso.mesh and caso.cbct:
         try:
             fabrica = _fabrica_segmentador(caso, args, almacen, etq_ios, motivos_cbct)
@@ -817,18 +960,29 @@ def main() -> int:
                             quarantine_dir=args.salida / "quarantine",
                             cbct_recorte_dental=not args.sin_recorte_dental,
                             cbct_max_primitivas=args.max_primitivas,
+                            report_backend="local" if args.informes_en_prosa else "rules",
+                            report_model=args.modelo_informes if args.informes_en_prosa else None,
                             segmenter_factory=fabrica)
 
     print("\n--- 1 · INGESTA ---")
     r = pipe.run(caso)
     for o in r.outcomes:
         print(linea(o))
+        for texto in o.para_revisar:
+            print(f"      ✎ {texto}")
     print(f"  → latencia {r.latency_s:.1f} s (presupuesto 60) · "
           f"snapshot {'sí' if r.snapshot else 'NO'}")
     if r.snapshot is None:
         print("\n✗ Sin campo gaussiano no hay TwinSnapshot. El recorrido para aquí.")
         for m in r.hitl_reasons:
             print(f"    · {m}")
+        return 1
+    if not r.patient_pseudonym:
+        print("\n✗ No se sabe de qué paciente es: el CBCT no trae su identificador, o lo trae "
+              "borrado. Repetir con `--paciente ID`.")
+        return 1
+    if motivo := de_otro_paciente(anterior, r.patient_pseudonym):
+        print(f"\n✗ En {anterior}: {motivo}.")
         return 1
     print(f"  → {r.snapshot.n_primitives:,} primitivas · "
           f"{len(r.snapshot.regional)} observación(es) regional(es) · "
@@ -857,9 +1011,8 @@ def main() -> int:
         # FOV completo trae maxilar y mandíbula, y el escaneo intraoral es de una sola.
         # El dato no puede deducirlo —en oclusión no hay valle que encontrar—, así que lo
         # dice quien tiene el contexto. Ver `fusion_agents.preparacion`.
-        # Con `--fdi`, las etiquetas del escáner dan su base anatómica y el registro va
-        # por cortes: pose inicial medida en las dos modalidades y ajuste solo por encima
-        # de la mordida. Ver `fusion_agents.por_cortes`.
+        # Con `--fdi`, las etiquetas del escáner dicen qué es corona y hacia dónde mira el
+        # paciente, y el registro va por el borde de cada diente. Ver `fusion_agents.bordes`.
         fus = pipe.fuse(r, malla=caso.mesh, dos_arcadas=True, etiquetas_origen=etq_ios,
                         registro=args.registro)
         if fus.registration_report is not None:
@@ -1164,6 +1317,10 @@ def main() -> int:
         fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_numeracion])
     if motivos_cbct:
         fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_cbct])
+    if mordida and fus.snapshot is not None:
+        medidas = [*fus.snapshot.medidas, *mordida[0]]
+        fus = replace(fus, snapshot=fus.snapshot.model_copy(update={"medidas": medidas}),
+                      hitl_reasons=[*fus.hitl_reasons, *mordida[1]])
 
     print("\n--- 4 · EXPORTACIÓN ---")
     pesos_escaner = pesos_de_etiquetas(args.fdi) if args.fdi else None
@@ -1176,6 +1333,7 @@ def main() -> int:
     # cubre el 51 % del volumen de cada pieza y de forma desigual.
     fin = pipe.exportar(
         fus, args.salida / "export",
+        nombre=args.caso.name,
         etiquetas_ios=None if etq_ios is None else etq_ios.astype("int16"),
         sin_malla=args.solo_gaussianas,
         gs_apariencia=args.gs_apariencia,
@@ -1194,6 +1352,7 @@ def main() -> int:
         pesos_segmentacion_sha256=pesos_escaner,
         margen_gingival=margen_gingival,
         denticion=denticion,
+        ficha=ficha,
         # El campo ajustado va APARTE en el `.uos`: el twin lleva la semilla medida
         # (en `fus.snapshot.gaussian_field_ref`) y el ajustado como `asset.field_fit`.
         campo_ajustado=campo_ajustado_ref,
@@ -1201,9 +1360,7 @@ def main() -> int:
         campo_ajustado_descriptor=descriptor_ajustado,
     )
     for e in fin.exports:
-        print(f"  {e.agent.split('@')[0]:<24} {e.status.value:<8} "
-              f"{'' if e.max_deviation_mm is None else f'{e.max_deviation_mm:.6f} mm'}"
-              f"{'' if e.psnr_db is None else f'PSNR {e.psnr_db:.1f} dB'}")
+        print(linea_de_canal(e))
     print(f"  → reversible: {'sí' if fin.reversible else 'NO'}")
 
     # ── La malla mejorada: la arcada que entró, con el color que el campo mide ──
@@ -1213,17 +1370,39 @@ def main() -> int:
     # repositorio: si el color no se puede leer del fichero entregado, el campo gaussiano
     # no está aportando nada y la reversibilidad no cierra. Leerlo de `vcol`, que está a
     # dos variables de distancia, sería más rápido y no demostraría eso.
-    contenedor = next(iter(sorted(args.salida.glob("export/*.uos"))), None)
-    if contenedor is not None:
-        import subprocess
+    contenedor = contenedor_escrito(fin)
+    if contenedor is not None and revision is not None:
+        from uos import read_manifest, validate
 
+        avisos = set(validate(contenedor).warnings) if encajes else set()
+        try:
+            control.adjunta(contenedor, contenedor, revision, lectura, encajes)
+            print("  control del CBCT y lista de lectura: dentro del `.uos`")
+            if encajes:
+                ahora = {control.union_de(g) for g in read_manifest(contenedor).registrations}
+                print("  encaje del escaneo, que ya había comprobado una persona: "
+                      + ("no ha cambiado" if ahora & encajes.keys()
+                         else "ha cambiado, y hay que volver a comprobarlo"))
+                # El exportador avisó antes de recuperarlo. Lo que ya no es verdad no llega a la
+                # compuerta.
+                avisos -= set(validate(contenedor).warnings)
+                fin = replace(fin, hitl_reasons=[m for m in fin.hitl_reasons if m not in avisos])
+        except ValueError as exc:
+            print(f"  ⚠ el control del CBCT no entra en el `.uos`: {exc}")
+            if lectura:   # lo que marcó una persona no se tira
+                from uos.contenedor import json_de
+
+                aparte = contenedor.with_suffix(".control.json")
+                aparte.write_text(json_de(control.informe(revision, lectura)), encoding="utf-8")
+                print(f"    Lo que alguien había marcado queda en {aparte.name}. Se retoma con "
+                      "`control_cbct.py --json`.")
+    if contenedor is not None:
         hecho = subprocess.run(
             [sys.executable, str(RAIZ / "scripts" / "malla_mejorada.py"),
              "--uos", str(contenedor)],
             capture_output=True, text=True,
         )
-        print("\n--- 4b · MALLA MEJORADA (desde el `.uos`) ---")
-        print(hecho.stdout.rstrip() or f"  ⚠ {hecho.stderr.strip().splitlines()[-1:]}")
+        print(di_malla_mejorada(hecho))
         registro["mesh_regeneration_exit_code"] = hecho.returncode
 
     print("\n--- 5 · GATE DE REVISIÓN HUMANA ---")

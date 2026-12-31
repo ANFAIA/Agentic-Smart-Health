@@ -5,7 +5,7 @@
 1. Un **PLY en perfil INRIA** (`<caso>-visor.ply`), que es lo único que un rasterizador de
    splats sabe leer. Es una obra **derivada** del campo del twin, no el campo.
 2. Un **sidecar JSON** (`<caso>-visor.json`) con la capa clínica —dientes, hallazgos,
-   medidas no regionales, motivos del gate— y el `region_id` por gaussiana. Mismo patrón
+   medidas no regionales transcritas, motivos del gate— y el `region_id` por gaussiana. Mismo patrón
    que los `*_cotas.json` que ese visor ya consume.
 
 **Por qué no un visor propio.** Se escribió uno, con WebGL a pelo, y se retiró: dibujaba
@@ -42,14 +42,14 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from core_schemas import ModalityStatus, TwinSnapshot
+from core_schemas import Derivation, ModalityStatus, Provenance, TwinSnapshot
 
 from export_agents.anatomia import (
     anatomical_frame,
     distancia_para_encuadrar,
     normaliza,
 )
-from export_agents.base import BaseExportAgent, ExportOutput, SurfaceStore
+from export_agents.base import BaseExportAgent, ExportOutput, SurfaceStore, sin_rutas
 from export_agents.compuesto import ORIGEN_IOS
 
 # Ganancia de la transferencia sigma → alfa: `alfa = 1 - exp(-g·sigma)`.
@@ -314,7 +314,8 @@ class ViewerExportAgent(BaseExportAgent):
         capas += self._capas_apariencia(snapshot, campo, gs_apariencia, destination)
         encuadre, aviso_encuadre = _encuadre(pos, fdi, es_ios)
         ply = destination.with_name(f"{destination.name}-coronas.ply")
-        destination.with_suffix(".json").write_text(
+        # Sin `with_suffix`: quitaría lo que va detrás de un punto en el nombre del caso.
+        destination.with_name(f"{destination.name}.json").write_text(
             json.dumps(
                 _sidecar(snapshot, fdi, recorte, motivos or [], factor,
                          # Los centroides salen de las CORONAS del escaner si las hay:
@@ -336,6 +337,15 @@ class ViewerExportAgent(BaseExportAgent):
             avisos.append(
                 "el paquete del visor no lleva ni un diente etiquetado: la segmentación "
                 "no corrió o no encontró nada, así que no habrá nada que seleccionar."
+            )
+        fuera = list(dict.fromkeys(m.nombre for m in snapshot.medidas if _inferida(m.provenance)))
+        if piezas := sorted({o.region_id for o in snapshot.regional if _inferida(o.provenance)}):
+            fuera.append(f"lo que un modelo leyó de {', '.join(piezas)}")
+        if fuera:
+            avisos.append(
+                f"fuera del paquete del visor, por inferido: {'; '.join(fuera)}. El visor no "
+                "distingue lo que calculó un modelo de lo que escribió un clínico. Va solo en el "
+                "`.uos`."
             )
         return self._outcome(
             ModalityStatus.OK,
@@ -831,7 +841,12 @@ def _sin_rutas(texto: str) -> str:
     No se borra el motivo: se le quita la ruta. Cual fichero fue sigue siendo
     identificable por el hash, que es lo mismo que usan los hallazgos.
     """
-    return _RUTA.sub(lambda m: _fuente(m.group(0)), texto)
+    return sin_rutas(_RUTA.sub(lambda m: _fuente(m.group(0)), texto))
+
+
+def _inferida(p: Provenance) -> bool:
+    """¿Lo propuso un modelo? El visor enseña el dato a secas y no puede decirlo."""
+    return p.derivation is Derivation.INFERRED
 
 
 def _sidecar(
@@ -852,6 +867,8 @@ def _sidecar(
     """
     dientes: dict[str, dict] = {}
     for obs in snapshot.regional:
+        if _inferida(obs.provenance):
+            continue
         a = obs.attributes
         d = dientes.setdefault(obs.region_id, {"fdi": obs.region_id, "hallazgos": []})
         d["confianza"] = round(obs.provenance.confidence, 2)
@@ -919,7 +936,7 @@ def _sidecar(
         "medidas": [
             {"nombre": m.nombre, "valor": m.valor, "unidad": m.unidad, "lado": m.lado,
              "min": m.normal_min, "max": m.normal_max, "fuera": m.fuera_de_rango}
-            for m in snapshot.medidas
+            for m in snapshot.medidas if not _inferida(m.provenance)
         ],
         "gate": [_sin_rutas(m) for m in motivos],
         "reversibilidad": {

@@ -22,6 +22,7 @@ ignorarlas en silencio.
 from __future__ import annotations
 
 import hashlib
+import json
 import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
@@ -64,6 +65,24 @@ class Chain(BaseModel):
 def sha256_texto(texto: str) -> str:
     """Hash de los BYTES que se escriben en el ZIP: `writestr` codifica en UTF-8."""
     return hashlib.sha256(texto.encode("utf-8")).hexdigest()
+
+
+def de_otro_paciente(ruta: Path, pseudonimo: str | None) -> str | None:
+    """Por que un caso de `pseudonimo` no se puede escribir en `ruta`. `None` si se puede.
+
+    ⚠️ Dos carpetas pueden llamarse igual: escribir encima borraria el caso de otra persona y
+    seguiria su historial. Lo que no se deja leer no es de nadie.
+    """
+    try:
+        with zipfile.ZipFile(ruta) as z:
+            suyo = json.loads(z.read("manifest.json"))["subject"]["pseudonym"]
+    except (OSError, RuntimeError, ValueError, LookupError, TypeError, zipfile.BadZipFile):
+        return None
+    if suyo == pseudonimo:
+        return None
+    return ("ya hay un contenedor con ese nombre y es de otro paciente, o se hizo con otra clave o "
+            "con otro identificador. No se toca nada: hay que elegir otra carpeta de salida, o "
+            "mover antes todos los ficheros de aquel caso")
 
 
 def lee_version_previa(ruta: Path) -> tuple[str | None, Chain | None, str | None]:
@@ -112,7 +131,7 @@ def lee_version_previa(ruta: Path) -> tuple[str | None, Chain | None, str | None
     )
     if roturas:
         return None, None, (
-            f"la version anterior de {ruta.name} tiene la cadena de procedencia ROTA "
+            "la version anterior de este contenedor tiene la cadena de procedencia ROTA "
             f"({roturas[0]}). No se encadena encima de eso: esta version empieza cadena "
             "nueva y la anterior queda como esta, que es lo que hay que poder auditar."
         )

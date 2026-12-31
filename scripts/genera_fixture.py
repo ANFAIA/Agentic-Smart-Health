@@ -26,6 +26,7 @@ rechace uno no sabria por cual de las dos razones.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 import zipfile
@@ -141,6 +142,50 @@ def _rompe_hash_interno(doc: dict) -> None:
     raise SystemExit("el contenedor base no lleva ningun asset interno que romper")
 
 
+def _registro_sin_revisar(doc: dict) -> None:
+    """El CBCT alineado al escaner por un programa, sin que nadie lo haya comprobado."""
+    from uos.manifiesto import Registration, Regulatory
+
+    doc["registrations"] = [Registration(
+        id="reg.ct_to_ios", source_frame="frame.ct_001",
+        target_frame=doc["canonical_frame"]["id"], method="icp_surface",
+        operator="auto:fixture", rms_error_mm=0.45, regulatory=Regulatory(layer=2),
+        transform_4x4_row_major=[1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0],
+    ).model_dump(mode="json")]
+
+
+def _corona(*, con_huecos: bool):
+    """El encargo de una corona de circonio: completo, o con lo que mas se olvida en blanco."""
+    from core_schemas import RecordEntry, RecordTarget
+    from uos.ficha import Record
+
+    encargo = {"order": 1}
+    pieza = {"order": 1, "tooth": "16"}
+    guia = {"scale": "VITA classical"}
+    datos = [
+        ("work_type", "crown", encargo, {}), ("work_teeth", ["16"], encargo, {}),
+        ("work_purpose", ["restore_shape"], encargo, {}),
+        ("work_material", "zirconia", encargo, {}), ("work_design_standard", True, encargo, {}),
+        ("shade", "A2", pieza, guia), ("shade_incisal", "A1", pieza, guia),
+        ("shade_gingival", "A3", pieza, guia), ("finish_line", "chamfer", pieza, {}),
+        ("contact_instructions", "Light occlusal contact.", {}, {"reviewed": True}),
+        ("prescription_date", "2026-12-28", encargo, {}),
+        ("birth_year", 1980, {}, {}), ("sex", "female", {}, {}),
+        ("enclosure", ["upper_arch", "bite", "photos"] + ([] if con_huecos else ["lower_arch"]),
+         {}, {}),
+    ]
+    if not con_huecos:
+        datos += [("signed_prescription", True, encargo, {}),
+                  ("delivery_date", "2027-01-15", encargo, {})]
+    entradas = [RecordEntry(field=campo, value=valor, status="known", target=RecordTarget(**sitio),
+                            observed="2026-12-28", author="dentist", **extra)
+                for campo, valor, sitio, extra in datos]
+    entradas.append(RecordEntry(field="allergy", status="unknown" if con_huecos else "absent",
+                                observed="2026-12-28", author="dentist"))
+    return Record(schema="uos-record/1.0", purpose="lab_manufacturing",
+                  consent=["lab_manufacturing"], entries=entradas)
+
+
 def genera(destino: Path) -> list[dict]:
     """Escribe el banco y devuelve su indice."""
     from agent_orchestrator import CaseInput, IngestionPipeline
@@ -177,12 +222,13 @@ def genera(destino: Path) -> list[dict]:
         "why": "the reference container. A conformant reader accepts it with no errors.",
     }]
 
-    def caso_roto(nombre: str, espera: str, porque: str, cambia) -> None:
-        _reescribe(valido, destino / nombre, cambia)
-        indice.append({"file": nombre, "expects": espera, "why": porque})
+    def caso_roto(nombre: str, espera: str, codigo: str, porque: str, cambia,
+                  origen: Path = valido) -> None:
+        _reescribe(origen, destino / nombre, cambia)
+        indice.append({"file": nombre, "expects": espera, "code": codigo, "why": porque})
 
     caso_roto(
-        "undeclared-entry.uos", "error",
+        "undeclared-entry.uos", "error", "UOS-E-017g",
         "carries a file the manifest does not name: no hash vouching for it and no regulatory "
         "layer. This is the shape a leak would have (§14.6)",
         lambda n, c: c,
@@ -192,14 +238,14 @@ def genera(destino: Path) -> list[dict]:
         z.writestr("colado.txt", "nadie declara esto")
 
     caso_roto(
-        "hash-mismatch.uos", "error",
+        "hash-mismatch.uos", "error", "UOS-E-005",
         "an asset declares a sha256 that is not the one of its bytes",
         # El de un asset que VIAJA: el de uno externo lo caza el contrato antes de llegar
         # al algoritmo, y este caso existe para probar el check de hashes.
         lambda n, c: _sin_cadena(n, c, _rompe_hash_interno),
     )
     caso_roto(
-        "manifest-not-first.uos", "error",
+        "manifest-not-first.uos", "error", "UOS-E-001",
         "`manifest.json` is not the first physical entry of the ZIP, so a reader cannot read "
         "it without walking the whole container (§3)",
         lambda n, c: None if n == "manifest.json" else c,
@@ -211,7 +257,7 @@ def genera(destino: Path) -> list[dict]:
         z.writestr("manifest.json", man)
 
     caso_roto(
-        "layer-3-outside-derived.uos", "error",
+        "layer-3-outside-derived.uos", "error", "UOS-E-017",
         "an asset declares layer 3 and does not live under `derived/`, so deleting that "
         "directory would not remove the inference (§9)",
         lambda n, c: _sin_cadena(n, c, lambda d: d["assets"][0].update(
@@ -219,13 +265,13 @@ def genera(destino: Path) -> list[dict]:
         )),
     )
     caso_roto(
-        "provisional-registration.uos", "warning",
+        "provisional-registration.uos", "warning", "UOS-W-016",
         "an automatic registration with no `verified_by`: the container is VALID and the viewer "
         "must present it as provisional (§6). A reader that does not warn hides it",
-        lambda n, c: c,
+        lambda n, c: _sin_cadena(n, c, _registro_sin_revisar),
     )
     caso_roto(
-        "higher-minor-new-field.uos", "valid-with-warning",
+        "higher-minor-new-field.uos", "valid-with-warning", "UOS-W-004",
         "declares a higher minor version and carries a field this reader does not know: it "
         "must be ignored and NAMED, not grounds for rejecting the container (§15.2)",
         lambda n, c: _sin_cadena(n, c, lambda d: d.update(
@@ -233,7 +279,7 @@ def genera(destino: Path) -> list[dict]:
         )),
     )
     caso_roto(
-        "compressed.uos", "error",
+        "compressed.uos", "error", "UOS-E-002",
         "the ZIP uses DEFLATE instead of STORE, so range access --- the whole point of the "
         "wrapper --- does not work (§2)",
         lambda n, c: c,
@@ -260,8 +306,7 @@ def genera(destino: Path) -> list[dict]:
     })
 
     def _de_la_serie(nombre: str, espera: str, porque: str, cambia) -> None:
-        _reescribe(con_serie, destino / nombre, cambia)
-        indice.append({"file": nombre, "expects": espera, "why": porque})
+        caso_roto(nombre, espera, "UOS-E-007", porque, cambia, origen=con_serie)
 
     cortes = sorted(n for n in zipfile.ZipFile(con_serie).namelist()
                     if n.startswith("volume/ct_001/"))
@@ -312,6 +357,49 @@ def genera(destino: Path) -> list[dict]:
         _deidentifica,
     )
 
+    # ── check 17p · la ficha del caso, `clinical/record.json` (§8.1) ──────────
+    def con_ficha(nombre: str, porque: str, *, con_huecos: bool) -> Path:
+        salida = UOSExportAgent(almacen).export(
+            resultado.snapshot, trabajo / nombre, pseudonimo="FIXTURE-0001",
+            malla=trabajo / "entrada" / "scan_upper.obj", ficha=_corona(con_huecos=con_huecos),
+        )
+        if not salida.ok:
+            raise SystemExit(f"no se pudo generar {nombre}: {salida.detail}")
+        (destino / nombre).write_bytes(salida.path.read_bytes())
+        indice.append({"file": nombre, "expects": "valid", "distributable": not con_huecos,
+                       "why": porque})
+        return destino / nombre
+
+    completa = con_ficha(
+        "record-complete.uos",
+        "it carries a dental record, `clinical/record.json`, with everything its rules ask of "
+        "an order for one crown, so `notices` is empty",
+        con_huecos=False,
+    )
+    con_ficha(
+        "record-with-gaps.uos",
+        "the same order with the signature, the delivery date and the lower arch left blank and "
+        "the allergies unknown. Gaps never make a container invalid: they travel in `notices`, "
+        "and while one of them says `block` the container is not `UOS-Distributable`",
+        con_huecos=True,
+    )
+    with zipfile.ZipFile(completa) as z:
+        ficha = json.loads(z.read("clinical/record.json"))
+    next(e for e in ficha["entries"] if e["field"] == "shade").pop("scale")
+    sin_guia = json.dumps(ficha, indent=1, ensure_ascii=False).encode()
+
+    def _huella(doc: dict) -> None:
+        asset = next(a for a in doc["assets"] if a["uri"] == "clinical/record.json")
+        asset.update(sha256=hashlib.sha256(sin_guia).hexdigest(), bytes=len(sin_guia))
+
+    caso_roto(
+        "record-grade-without-scale.uos", "error", "UOS-E-017p",
+        "a shade in the record, `A2`, does not name its guide. A grade without its scale can be "
+        "read as another one, so it is an error and not a gap",
+        lambda n, c: sin_guia if n == "clinical/record.json" else _sin_cadena(n, c, _huella),
+        origen=completa,
+    )
+
     (destino / "expected.json").write_text(
         json.dumps({
             "format": "UOS",
@@ -324,8 +412,10 @@ def genera(destino: Path) -> list[dict]:
                 "Conformance bench. Run your validator over each file and compare with "
                 "`expects`. `error` means the container is NOT valid; `warning` that it is "
                 "valid and there is something to say; `valid-with-warning` that it is "
-                "accepted while ignoring what it does not understand. Every byte is "
-                "synthetic: there is no patient behind it."
+                "accepted while ignoring what it does not understand. `code` is the finding "
+                "your validator must report among its own, and `distributable`, where given, "
+                "whether the container reaches `UOS-Distributable`. Every byte is synthetic: "
+                "there is no patient behind it."
             ),
             "cases": indice,
         }, indent=2, ensure_ascii=False) + "\n",

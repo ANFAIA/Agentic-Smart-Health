@@ -49,19 +49,26 @@ the agent stays testable without a store and without a GPU.
 
 The algorithm lives **behind a `Protocol`** (`Registrar`), not inside the agent: that
 way it can be swapped without touching the contract, and the agent is tested with a
-trivial registrar. The default is **multiscale ICP** in numpy + scipy.
+trivial registrar.
 
-**What is missing, stated plainly.** The **coarse** stage from the ADR — RANSAC over
-FPFH descriptors — is not there: it is the one that provides an initial pose when the
-clouds are badly misaligned, and it depends on Open3D. Consequence: **the ICP here
-converges only if the initial pose is already reasonably close**. With a mesh derived
-from the volume itself that holds by construction; with an intraoral scan and a CBCT
-captured separately, it has to be measured before calling the registration good.
+**Scanner to CBCT: `fusion_agents.bordes`**, the pipeline's default when the scan has FDI
+labels. It looks for the pose where the grey drops most when crossing the crown surface from
+inside out, over every orientation and position, so it needs no starting pose, no seed and no
+HU threshold. It sets the confidence to 0 when another pose fits almost as well or when a
+third of the teeth do not fit.
+
+**Without labels, and for a mesh derived from the volume: multiscale ICP** in numpy + scipy.
+It converges only if the initial pose is already reasonably close, and with a scan and a CBCT
+captured separately it is not.
 
 **Confidence comes from the residual**, `clamp(1 − rms/ε, 0, 1)` with ε = 0.5 mm. The
 default gate (0.7) amounts to requiring `rms ≤ 0.3·ε`. A registration outside the band
 **does not fail**: it is delivered with low confidence and asks for review. That is the
 difference between a declared failure and a silent one.
+
+⚠️ **The residual is not the error.** The error has only been measured on simulated patients,
+where the right pose is known: 0.14 mm median on 24 held-out scans, and 0.76 mm at the worst crown
+point. See [the note](../../docs/research/registro-por-bordes.md).
 
 ## Colour
 

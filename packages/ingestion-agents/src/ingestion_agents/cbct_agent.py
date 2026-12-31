@@ -70,6 +70,14 @@ HU_SATURATION = 2000.0
 ACCEPTED_MODALITIES = frozenset({"CT", "CBCT"})
 
 _PSEUDONYM_SALT_ENV = "ASH_PSEUDONYM_SALT"
+_SAL_DE_DESARROLLO = "dev-salt-no-usar-en-produccion"
+
+# Lo que los anonimizadores escriben en `PatientID` para borrarlo. No nombra a nadie: con
+# uno de éstos, dos pacientes distintos saldrían con el mismo seudónimo.
+_SIN_PACIENTE = frozenset(
+    {"", "0", "anon", "anonymous", "anonymized", "anonymised", "anonimo", "anónimo",
+     "none", "null", "unknown", "patient", "patientid"}
+)
 
 # Lo que una exportación clínica deja junto a los cortes y no pretende ser uno:
 # informes, miniaturas, visores. Todo lo demás se trata como candidato a corte.
@@ -87,11 +95,21 @@ def pseudonymize(patient_id: str, *, salt: str | None = None) -> str:
     temporal del `PatientDigitalTwin`) y no reversible sin la sal (RGPD: es
     seudonimización, no anonimización — la sal es el dato a proteger).
 
-    La sal se lee de ``ASH_PSEUDONYM_SALT``. Si no está definida se usa una de
-    desarrollo: sirve para datos sintéticos, **nunca** para datos de paciente.
+    La sal se lee de ``ASH_PSEUDONYM_SALT``. Si no está definida, o está vacía, se usa
+    una de desarrollo: sirve para datos sintéticos, **nunca** para datos de paciente
+    (ver `sal_publica`).
     """
-    key = (salt or os.environ.get(_PSEUDONYM_SALT_ENV, "dev-salt-no-usar-en-produccion")).encode()
+    key = (salt or os.environ.get(_PSEUDONYM_SALT_ENV) or _SAL_DE_DESARROLLO).encode()
     return hmac.new(key, patient_id.encode("utf-8"), hashlib.sha256).hexdigest()[:16]
+
+
+def sal_publica() -> bool:
+    """Si los seudónimos se están calculando con la sal de desarrollo.
+
+    ⚠️ Esa sal está escrita en este fichero, que es público. Con ella un seudónimo se puede
+    comprobar: quien tenga una lista de pacientes los prueba uno a uno. Hay que decirlo.
+    """
+    return not os.environ.get(_PSEUDONYM_SALT_ENV)
 
 
 def _es_dicom(path: Path) -> bool:
@@ -110,6 +128,23 @@ def _es_dicom(path: Path) -> bool:
             return fh.read(132)[128:] == b"DICM"
     except OSError:
         return False
+
+
+def cortes_de(directory: Path) -> tuple[list[Path], list[Path]]:
+    """Los cortes de la carpeta, y los ficheros que parecen un corte y no son DICOM.
+
+    Todo lo que no sea claramente accesorio se considera candidato a corte, y un candidato
+    que no supere la firma es un fallo, no algo que saltarse. El defecto por omisión es
+    **sospechar**: si se ignorase en silencio, un corte truncado desaparecería de la serie y
+    el volumen saldría con medio maxilar de menos.
+    """
+    dicom: list[Path] = []
+    otros: list[Path] = []
+    for p in sorted(directory.iterdir()):
+        accesorio = p.suffix.lower() in _EXTENSIONES_ACCESORIAS or p.name.upper() == "DICOMDIR"
+        if p.is_file() and not accesorio:
+            (dicom if _es_dicom(p) else otros).append(p)
+    return dicom, otros
 
 
 @dataclass(frozen=True)
@@ -234,18 +269,8 @@ def _read_series(directory: Path) -> Serie:
             "El `cbct-agent` necesita `pydicom` (dependencia de `ingestion-agents`)."
         ) from exc
 
-    # Todo lo que no sea claramente accesorio se considera candidato a corte, y un
-    # candidato que no supere la firma es un fallo, no algo que saltarse. El defecto
-    # por omisión es **sospechar**: si se ignorase en silencio, un corte truncado
-    # desaparecería de la serie y el volumen saldría con medio maxilar de menos.
-    candidatos = [
-        p
-        for p in sorted(directory.iterdir())
-        if p.is_file() and p.suffix.lower() not in _EXTENSIONES_ACCESORIAS
-        and p.name.upper() != "DICOMDIR"
-    ]
-    files = [p for p in candidatos if _es_dicom(p)]
-    ilegibles = [p.name for p in candidatos if p not in set(files)]
+    files, sueltos = cortes_de(directory)
+    ilegibles = [p.name for p in sueltos]
     if ilegibles:
         raise ValueError(
             f"{len(ilegibles)} fichero(s) del directorio no son DICOM legible: "
@@ -388,7 +413,6 @@ class CBCTAgent(BaseIngestionAgent):
         # uno que ya venga acotado a la dentadura solo quitaria margen sin ganar nada.
         # Quien sabe que su serie es de cabeza entera lo pide.
         self.recorte_dental = recorte_dental
-        self.patient_pseudonym: str | None = None
 
     def _ingest(self, source: Path) -> IngestionOutput:
         if not source.is_dir():
@@ -398,7 +422,6 @@ class CBCTAgent(BaseIngestionAgent):
 
         serie = _read_series(source)
         volume, spacing = serie.volume, serie.spacing
-        self.patient_pseudonym = pseudonymize(serie.patient_id) if serie.patient_id else None
 
         occupied = np.argwhere(volume >= self.hu_threshold)  # (M, 3) índices (z, y, x)
         if occupied.size == 0:
@@ -527,6 +550,10 @@ class CBCTAgent(BaseIngestionAgent):
                 n_origen=np.asarray(int(n_origen), dtype=np.int64),
             ),
             n_primitives=int(centers.shape[0]),
+            patient_pseudonym=(
+                None if serie.patient_id.strip().lower() in _SIN_PACIENTE
+                else pseudonymize(serie.patient_id)
+            ),
             detail=(
                 None if recorte is None else
                 f"recorte dental: {recorte[1]:,} de {recorte[0]:,} vóxeles de tejido duro "

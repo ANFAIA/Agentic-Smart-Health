@@ -6,47 +6,9 @@ Multi-agent system for integrating, analysing and representing heterogeneous den
 
 > Open source · Apache 2.0 · Python ≥ 3.13
 
-![uos-viewer demo with the November case](docs/assets/viewer-demo.gif)
-
-The November case opened in [uos-viewer](https://github.com/lgarbayo/uos-viewer): the loaded
-container, the frontal view with and without gingiva, tooth 11 isolated with the rest in grey,
-the Container and Clinical panels, light mode and the English interface.
-
-### A real case in the viewer
-
-![A real patient's twin orbiting in uos-viewer](docs/assets/visor/noviembre-orbita.gif)
-
-This is a real patient (the "November case"), opened in
-[uos-viewer](https://github.com/lgarbayo/uos-viewer) exactly as this pipeline emits it,
-with the C3 FDI segmentation. Everything on screen belongs to this patient:
-
-- **Crowns:** 3DGS appearance from the intraoral scan, trained on the C3 labels. Their
-  colour is learnt by the fit, not measured, and it is conditioned on each Gaussian's label
-  (enamel where it says tooth, gingiva where not). That is why an appearance trained on
-  other labels is no longer reused: its gingiva kept a band of tooth colour around each
-  crown.
-- **FDI numbering:** Layer 3, `investigational`, from `gaussian-engine.apariencia`. It is
-  what separates the gingiva, which is hidden by default.
-- **Bone and roots:** the measured CBCT density, in a grey display ramp. The CBCT → scan
-  registration reports an rms of 0.56 mm and has not been checked by a person. This CBCT
-  arrives with missing slices (65 over 46.5 mm, gaps up to 6.75 mm), so the viewer starts
-  with the layer off and says why.
-- **Nerve canals:** not in this container, and the viewer does not infer them.
-
-| Dark mode | Light mode |
-|---|---|
-| ![Front view in dark mode, with the layer panel](docs/assets/visor/noviembre-visor-oscuro.png) | ![The same view in light mode](docs/assets/visor/noviembre-visor-claro.png) |
-| **Tooth 11 isolated** from the odontogram | **Occlusal view** |
-| ![Tooth 11 isolated with its record](docs/assets/visor/noviembre-pieza-11.png) | ![Occlusal view of the upper arch](docs/assets/visor/noviembre-oclusal.png) |
-
-![Layer by layer: gingiva shown, gingiva hidden, bone with its missing slices, tooth 11 with the rest in grey](docs/assets/visor/noviembre-capas.gif)
-
-**Video** (20 s, with Spanish captions):
-[`docs/assets/visor/noviembre-recorrido.mp4`](docs/assets/visor/noviembre-recorrido.mp4).
-
-The clinical team confirmed consent for use and publication. The raw data and the `.uos`
-container are not versioned, and the case identifier is masked in every capture. See
-[`docs/research/dataset-noviembre.md`](docs/research/dataset-noviembre.md).
+Cases open in [uos-viewer](https://github.com/lgarbayo/uos-viewer), the open viewer for the
+[UOS format](docs/spec/uos-format-spec-v0.4.tex). Its captures are being redone with a simulated patient, so that showing
+a case does not mean showing anybody's mouth.
 
 ---
 
@@ -168,11 +130,12 @@ What is **measured**, every number obtained by re-reading what was produced rath
 | What | Measurement | On |
 |---|---|---|
 | Mesh reversibility | **3.8 × 10⁻⁶ mm** maximum deviation, against a budget of **0.1 mm** | real scan, 110,804 vertices | <!--const:REVERSIBILITY_BUDGET_MM-->
-| CBCT ↔ intraoral registration | **0.452 mm** over the overlapping population | real patient |
+| CBCT ↔ intraoral registration, error | **0.14 mm** median, with the full series and with missing slices; the worst crown point is 0.76 mm off, and it has to be under 1.5 mm <!--const:EPSILON_IOS_CBCT_MM--> | 24 held-out [simulated scans](docs/research/registro-por-bordes.md), where the answer is known. Not measured on a living patient |
+| CBCT ↔ intraoral registration, residual | 0.452 mm over the overlapping population. It does not say how far off the pose is | real patient |
 | Render from the field | **PSNR 102 dB · SSIM 0.99999999**, byte-for-byte reproducible | twin → PLY → render cycle |
 | Printable arch | **0.372 mm (p95) · bias −0.02 mm** — *this is not reversibility*: it measures the root reconstructor against the scanned crown | the only band with two measurements of the same tissue |
 
-**Data contract** — `core-schemas` (Pydantic v2, schema **`1.7.0`**). The <!--const:SCHEMA_VERSION-->
+**Data contract** — `core-schemas` (Pydantic v2, schema **`1.8.0`**). The <!--const:SCHEMA_VERSION-->
 `TwinSnapshot` is the common document, carrying `provenance` per value. Ingestion
 agents are deterministic and *fail-loud*: they never raise, they return status and
 confidence, and there is a **human-in-the-loop gate** on a threshold (0.7). The <!--const:DEFAULT_HITL_THRESHOLD-->
@@ -208,6 +171,7 @@ agentic-smart-health/          ← workspace root
 ├── apps/
 │   ├── agent-orchestrator/    ← orchestrator of the multi-agent system
 │   ├── research-agent/        ← research agent (RAG + scientific literature)
+│   └── uos-query-server/      ← read-only MCP server: ask a .uos, every value with its origin
 ├── packages/
 │   ├── core-schemas/          ← shared Pydantic schemas (the TwinSnapshot contract)
 │   ├── ingestion-agents/      ← 4 ingestion agents (mesh · cbct · report · image)
@@ -220,7 +184,7 @@ agentic-smart-health/          ← workspace root
 │   └── 3dgs-engine/           ← placeholder (3DGS reconstruction lives today in notebooks + gsplat)
 ├── data/
 │   └── research-agent/        ← knowledge base of the research agent
-├── fixtures/                  ← conformance bench: 13 synthetic .uos and what each must classify as
+├── fixtures/                  ← conformance bench: 16 synthetic .uos and what each must classify as
 ├── schemas/                   ← published JSON Schema of the UOS manifest, per version (§12)
 ├── docs/                      ← documentation (see the note below)
 ├── notebooks/                 ← experimentation and exploration (01–09)
@@ -239,7 +203,7 @@ agentic-smart-health/          ← workspace root
 Central orchestrator of the multi-agent system. It coordinates the agents of each pipeline phase:
 
 - **Ingestion** ✅ *(implemented)*: fires the 4 `ingestion-agents` in parallel over one acquisition (STL + CBCT + report + N photos), assembles the `TwinSnapshot` and applies the human review gate; budget of <60 s. <!--const:LATENCY_BUDGET_S-->
-- **Fusion** ✅ *(implemented)*: `IngestionPipeline.fuse()` chains **two** `GeometricFusionAgent` runs — scanner↔scanner registration and the IOS↔CBCT ICP, each with its `rms_error_mm` and its verification status — and the `SemanticFusionAgent`, which hangs the report's findings off FDI codes and flags the conflict when report and geometry disagree.
+- **Fusion** ✅ *(implemented)*: `IngestionPipeline.fuse()` chains **two** `GeometricFusionAgent` runs — scanner↔scanner registration and the scanner↔CBCT one, each with its `rms_error_mm` and its verification status — and the `SemanticFusionAgent`, which hangs the report's findings off FDI codes and flags the conflict when report and geometry disagree.
 - **Analysis** 🟡 *(the anatomical part, yes; the clinical part, no)*: the `segmentation-agent` runs **inside `fuse()`**, between the two fusion stages, and fills `PipelineResult.analysis`. ⚠️ Its quality is measured and is the MVP's main gap: **11 of 14 teeth are discarded on anatomical grounds** ([`docs/research/segmentacion-fdi-escaner.md`](docs/research/segmentacion-fdi-escaner.md)). Clinical reasoning — the `pathology-agent` — is still `planned`, and ships with mandatory human review by design.
 - **Export** ✅ *(all four channels)*: `export-agents` regenerates from the `TwinSnapshot` the **mesh** as STL, the **Gaussian field** as PLY (in the twin's frame or in the CBCT's real millimetres) and a **multi-view render** as PNG by Beer-Lambert, each with its measured error — maximum and mean deviation for geometry, PSNR/SSIM for the image. The orchestrator fires them with `IngestionPipeline.exportar(result, destino)`, and the full path **input → twin → file** is tested end to end in `tests/test_e2e.py`.
 
@@ -259,8 +223,8 @@ depended on a third party confirming the call's format and direction. An empty p
 cannot unblock ourselves is not architecture: it is an intention written where facts are
 documented.
 
-An MCP server would make sense for **live, bidirectional** interaction — an agent driving
-the Slicer session, not reading a file. Nobody has asked for that yet, and when they do it
+An MCP server for Slicer would make sense for **live, bidirectional** interaction — an agent
+driving the Slicer session, not reading a file. Nobody has asked for that yet, and when they do it
 gets built. See issue #40, which is now a question for the partner rather than a component
 of this repository.
 
@@ -306,6 +270,24 @@ It does not depend on `core-schemas`; it keeps its own internal models for RAG.
 
 **Note:** this agent is a port of [jeicob](https://github.com/lgarbayo/jeicob), adapted to fit the monorepo.
 
+### `uos-query-server`
+
+**Ask a case.** A local, read-only [MCP](https://modelcontextprotocol.io) server that opens one
+`.uos` and lets an assistant (Claude, VS Code or any other MCP client) answer questions about it.
+The model chooses what to look up and writes the answer; the code supplies the figures, each with
+its layer, its `derivation`, how firmly it is tied to that tooth and its source. "Absent", "not
+examined" and "not on record" are three different answers.
+
+It runs over `stdio` only, opens no connection and writes nothing. ⚠️ But **the assistant reads
+whatever it returns**, and the assistant may be a cloud service. With real patients it would have to
+be a model that runs on your own machine, and neither of the two we measured met the bar for
+recommending it ([the note](docs/research/asistente-local.md)). It answers what the case says; it is
+not a diagnosis and has not been clinically validated.
+
+How to connect it: [`apps/uos-query-server/README.md`](apps/uos-query-server/README.md). Why it
+works this way, and what the format is missing:
+[ADR 006](docs/architecture/006-preguntar-al-caso.md).
+
 ---
 
 ## Shared packages (`packages/`)
@@ -315,8 +297,8 @@ One sentence per package; the full card for each agent is in [`AGENTS.md`](AGENT
 ### `core-schemas`
 
 **Single source of truth** for the types: Pydantic v2 schemas shared across the whole
-workspace — `TwinSnapshot`, `Provenance`, per-tooth FDI observations — versioned, today
-`1.7.0`. <!--const:SCHEMA_VERSION-->
+workspace — `TwinSnapshot`, `Provenance`, per-tooth FDI observations, one entry of the dental
+record — versioned, today `1.8.0`. <!--const:SCHEMA_VERSION-->
 
 ### `ingestion-agents`
 
@@ -340,13 +322,36 @@ the whole case with **the relations between its parts declared**. The rule that 
 up is that **the measured and the inferred do not mix**: inference lives only under
 `derived/`, and a `.uos` with no `derived/` is still valid and complete. Schema in
 [`schemas/`](schemas/), format in
-[`docs/spec/uos-format-spec-v0.4.tex`](docs/spec/uos-format-spec-v0.4.tex).
+[`docs/spec/uos-format-spec-v0.4.tex`](docs/spec/uos-format-spec-v0.4.tex). `uos.consulta` answers
+questions about a container and says where each value comes from; `uos-query-server` serves it.
+`scripts/control_cbct.py` (`uos.control`) looks at a CBCT before anyone works with it: whether the
+series is usable, what it covers and which regions a person still has to read
+([research note](docs/research/control-cbct.md)).
+
+**The dental record** (`uos.ficha`) is what a person fills in: why the patient came, health, teeth,
+gum, diagnoses, treatments and the laboratory order. Every answer has the same shape and one of four
+states, so "has no allergies" and "nobody asked" do not look the same. The fields, and what a case
+needs before it is sent, are CSV tables with their sources.
+[`scripts/ficha.py`](scripts/ficha.py) writes a template and says what is missing; the gaps travel
+with the case. ⚠️ The lists are a proposal: no dentist, technician or data-protection reviewer has
+checked them. See
+[ADR 007](docs/architecture/007-ficha-completa.md).
+
+**Contradictions between sources** (`uos.contradicciones`). The reports, what a model read in them,
+the record, the tooth list, the scan and the CBCT all speak of the same teeth and may disagree. A
+closed table of rules compares them inside the written `.uos`, so whoever receives it can repeat the
+check. It shows what each source states, where and with which layer, and never picks a winner.
+[`scripts/contradicciones.py`](scripts/contradicciones.py) prints it. ⚠️ Checked on invented mouths
+only, and no dentist has reviewed the tables. See
+[ADR 008](docs/architecture/008-contradicciones.md).
 
 ### `fusion-agents`
 
-**Fusion** (ADR 004): geometric registration by ICP, always declaring its `rms_error_mm`
-and whether anyone has verified it, plus anchoring the report's findings to FDI codes,
-with the **conflict** flagged when report and geometry disagree.
+**Fusion** (ADR 004): registers the scan to the CBCT by the edge of each tooth, always declaring its
+`rms_error_mm` and whether anyone has verified it, and anchors the report's findings to FDI codes,
+with the **conflict** flagged when report and geometry disagree. How far from their place it leaves the
+crowns has been measured on simulated patients, not on a living one
+([`docs/research/registro-por-bordes.md`](docs/research/registro-por-bordes.md)).
 
 ### `analysis-agents`
 
@@ -356,6 +361,11 @@ quality is measured and is the MVP's main gap
 Where teeth are missing the model shifts their numbers, so a scan can be numbered with the
 patient's tooth list, taken from the reports
 ([`docs/research/numeracion-con-huecos.md`](docs/research/numeracion-con-huecos.md)).
+
+It also **measures the overjet**, in millimetres and with its error, from the two arches scanned in
+occlusion. On whether it is reduced, normal or increased, in 376 cases it agrees with two clinicians as
+much as they agree with each other. Nobody has checked the millimetres with a caliper. Overbite fell
+short and is not given ([`docs/research/mordida.md`](docs/research/mordida.md)).
 
 ### `gaussian-engine`
 
@@ -416,15 +426,23 @@ Repository utilities (this table is generated by `docs_sync.py`):
 | [`scripts/ablacion_recetas.py`](scripts/ablacion_recetas.py) | Training recipe ablation: what each component contributes. |
 | [`scripts/altura_corona.py`](scripts/altura_corona.py) | Measures clinical crown height on the intraoral scanner mesh. |
 | [`scripts/audit_pr.py`](scripts/audit_pr.py) | Architecture guardian for pull requests in the monorepo. |
+| [`scripts/benchmark_asistente.py`](scripts/benchmark_asistente.py) | Scores local language models that answer questions about a case over MCP. |
+| [`scripts/benchmark_contradicciones.py`](scripts/benchmark_contradicciones.py) | Checks that seeded contradictions are found and that consistent cases stay silent. |
+| [`scripts/benchmark_control_cbct.py`](scripts/benchmark_control_cbct.py) | Scores the CBCT series check: faults seeded in copies, false alarms on good series and tooth coverage. |
 | [`scripts/benchmark_huecos.py`](scripts/benchmark_huecos.py) | Scores tooth numbering on scans with missing teeth, with and without a tooth list. |
 | [`scripts/benchmark_identidad.py`](scripts/benchmark_identidad.py) | Scores the per-tooth verifier and renumbering against C2, each on its own. |
+| [`scripts/benchmark_informes.py`](scripts/benchmark_informes.py) | Scores a local language model reading free-text dental reports, tooth by tooth. |
 | [`scripts/benchmark_margen.py`](scripts/benchmark_margen.py) | Scores crown-gum boundary methods against Teeth3DS+ expert labels. |
+| [`scripts/benchmark_mordida.py`](scripts/benchmark_mordida.py) | Scores measured overjet and overbite against the words two clinicians wrote. |
 | [`scripts/benchmark_pose.py`](scripts/benchmark_pose.py) | Scores tooth numbering with one canonicalisation reference against voting. |
 | [`scripts/benchmark_separacion.py`](scripts/benchmark_separacion.py) | Scores tooth-to-tooth separation of a candidate FDI checkpoint against today's. |
 | [`scripts/blender_render_views.py`](scripts/blender_render_views.py) | Headless Blender multi-view renderer for intraoral meshes. |
 | [`scripts/caso_completo.py`](scripts/caso_completo.py) | Runs the full pipeline over one real clinical case, stage by stage. |
+| [`scripts/cbct_simulado.py`](scripts/cbct_simulado.py) | Simulates a dental cone-beam CT of the synthetic patient and writes a DICOM series. |
 | [`scripts/composicion_cbct_ios.py`](scripts/composicion_cbct_ios.py) | Composes CBCT teeth and IOS gum geometry as Gaussians. |
 | [`scripts/consistencia_registro.py`](scripts/consistencia_registro.py) | Measures how much the scan-to-CBCT pose depends on which scan is used. |
+| [`scripts/contradicciones.py`](scripts/contradicciones.py) | Says where the sources of a case contradict each other, without picking a winner. |
+| [`scripts/control_cbct.py`](scripts/control_cbct.py) | Checks a CBCT series before anyone works with it: whether it is usable, what it covers and which regions to read. |
 | [`scripts/data_guard.py`](scripts/data_guard.py) | Blocks third-party, oversized or clinical data from entering the repository. |
 | [`scripts/demo_pipeline_readme.py`](scripts/demo_pipeline_readme.py) | Regenerates the README pipeline animation from the synthetic case. |
 | [`scripts/denticion.py`](scripts/denticion.py) | Builds a patient's tooth list from their reports, for a person to review. |
@@ -438,10 +456,13 @@ Repository utilities (this table is generated by `docs_sync.py`):
 | [`scripts/entrena_pieza.py`](scripts/entrena_pieza.py) | Trains the per-tooth crop model: is it a tooth, and which position in its quadrant. |
 | [`scripts/entrenar_3dgs.py`](scripts/entrenar_3dgs.py) | Negative experiment: trains 3DGS from a dental arch. |
 | [`scripts/eval_informes.py`](scripts/eval_informes.py) | Measures how much report content reaches the shared data contract. |
+| [`scripts/fabrica_simulados.sh`](scripts/fabrica_simulados.sh) | Builds the simulated patients of one group: anatomy, CBCT and FDI labels, resumable. |
+| [`scripts/fetch_cbct_scidb.py`](scripts/fetch_cbct_scidb.py) | Fetches a fixed subset of a public CBCT dataset by HTTP range, without the full zip. |
 | [`scripts/fetch_knowledge_base.py`](scripts/fetch_knowledge_base.py) | Materialises the research agent knowledge base. |
 | [`scripts/fetch_poseidon3d.py`](scripts/fetch_poseidon3d.py) | Fetches Poseidon3D (scans with missing teeth) and converts it to npz. |
 | [`scripts/fetch_teeth3ds.sh`](scripts/fetch_teeth3ds.sh) | Downloads Teeth3DS+ reproducibly from the official Google Drive source. |
 | [`scripts/fetch_teeth3ds_osf.py`](scripts/fetch_teeth3ds_osf.py) | Fetches unused Teeth3DS+ patients from OSF by HTTP range, without full zips. |
+| [`scripts/ficha.py`](scripts/ficha.py) | Writes a dental record template and says what a case lacks before it is sent. |
 | [`scripts/genera_fixture.py`](scripts/genera_fixture.py) | Generates the format's conformance fixture: one valid container and several broken. |
 | [`scripts/incertidumbre_arranque.py`](scripts/incertidumbre_arranque.py) | Runs the pre-registered check of whether the uncertainty the slice registration declares (contour threshold and start orientation) covers the true crown error on the synthetic phantom, and declares it for case A's R1. |
 | [`scripts/inventario_series_cbct.py`](scripts/inventario_series_cbct.py) | Builds a de-identified CBCT series inventory and coverage figure for clinic review. |
@@ -449,6 +470,9 @@ Repository utilities (this table is generated by `docs_sync.py`):
 | [`scripts/metricas.py`](scripts/metricas.py) | Computes the measured metrics promised in the project brief. |
 | [`scripts/mide_segmentacion.py`](scripts/mide_segmentacion.py) | Measures how much FDI segmentation can be discarded from a `.uos` file. |
 | [`scripts/mide_toothfairy2_entrenamiento.py`](scripts/mide_toothfairy2_entrenamiento.py) | Measures box height and arch separation over ToothFairy2 training labels. |
+| [`scripts/mordida.py`](scripts/mordida.py) | Measures a case's overjet, in millimetres, from its two numbered arches. |
+| [`scripts/paciente_simulado.py`](scripts/paciente_simulado.py) | Builds a synthetic patient with real crowns and gums, plus its two intraoral scans. |
+| [`scripts/parecido_cbct.py`](scripts/parecido_cbct.py) | Compares simulated CBCT series with real ones: crown edge, greys and noise. |
 | [`scripts/precision_registro.py`](scripts/precision_registro.py) | Runs the pre-registered precision evaluation of the anatomical scan-to-CBCT registration. |
 | [`scripts/prepara_series_cbct.py`](scripts/prepara_series_cbct.py) | Separates DICOM ZIP series into hashed working copies without rewriting data. |
 | [`scripts/promedio_y_escala.py`](scripts/promedio_y_escala.py) | Measures design questions around per-tooth registration and scaling. |
@@ -458,6 +482,7 @@ Repository utilities (this table is generated by `docs_sync.py`):
 | [`scripts/registro_entre_cbct.py`](scripts/registro_entre_cbct.py) | Registers one CBCT onto another of the same patient with point-to-plane ICP. |
 | [`scripts/registro_ios_cbct.py`](scripts/registro_ios_cbct.py) | Measures whether the intraoral scanner and CBCT can be aligned. |
 | [`scripts/registro_navaja_arranques.py`](scripts/registro_navaja_arranques.py) | Runs the pre-registered leave-one-tooth-out and displaced-start precision measures of the scan-to-CBCT registration on cases A and B. |
+| [`scripts/registro_simulado.py`](scripts/registro_simulado.py) | Measures the CBCT-to-scanner registration error on simulated patients. |
 | [`scripts/resolucion_modalidades.py`](scripts/resolucion_modalidades.py) | Simulates the effective resolution of each dental modality. |
 | [`scripts/restaura_apariencia.py`](scripts/restaura_apariencia.py) | Restores archived appearance after verifying its source hashes and carried data. |
 | [`scripts/segmenta_cbct_toothfairy2.py`](scripts/segmenta_cbct_toothfairy2.py) | Runs the official ToothFairy2 nnU-Net checkpoint on a CBCT series. |
@@ -493,7 +518,7 @@ call carries no default (the module may have its own fallback):
 | Variable | Read in | Default |
 |---|---|---|
 | `ANTHROPIC_API_KEY` | `apps/research-agent/src/main.py` | — |
-| `ASH_PSEUDONYM_SALT` | `packages/ingestion-agents/src/ingestion_agents/cbct_agent.py` | `dev-salt-no-usar-en-produccion` |
+| `ASH_PSEUDONYM_SALT` | `packages/ingestion-agents/src/ingestion_agents/cbct_agent.py` | — |
 | `OLLAMA_HOST` | `apps/research-agent/src/main_local.py` | `http://localhost:11434` |
 | `PYTHONHASHSEED` | `scripts/precision_registro.py` | — |
 | `QDRANT_PATH` | `apps/research-agent/src/rag.py` | — |
@@ -530,7 +555,9 @@ Technical documentation aimed at developers and contributors stays in this READM
 | [`docs/research/frontera-encia-desde-foto.md`](docs/research/frontera-encia-desde-foto.md) | where the tooth-gum boundary actually is, and what is missing to use it |
 | [`docs/research/color-por-pieza-desde-foto.md`](docs/research/color-por-pieza-desde-foto.md) | the shade of each crown, and how the flash falloff is discounted without inverting it |
 | [`docs/research/segmentacion-diente-cbct.md`](docs/research/segmentacion-diente-cbct.md) | how far a classifier gets on the CBCT, and where it stops getting there |
+| [`docs/research/mordida.md`](docs/research/mordida.md) | whether measured overjet and overbite agree with two clinicians, and why only the overjet is given |
 | [`docs/spec/uos-uso-previsto-v0.1.md`](docs/spec/uos-uso-previsto-v0.1.md) | the intended use the system is evaluated against, with acceptance criteria fixed before evaluating |
+| [`docs/spec/uos-uso-previsto-v0.2.md`](docs/spec/uos-uso-previsto-v0.2.md) | the draft that adds measuring the overjet as a second intended use, with its own criteria |
 | [`docs/spec/uos-paquete-clinica-plantilla.md`](docs/spec/uos-paquete-clinica-plantilla.md) | what the de-identified CBCT inventory for the clinic contains, and what it does not |
 | [`docs/spec/uos-protocolo-puntos-anatomicos.md`](docs/spec/uos-protocolo-puntos-anatomicos.md) | how specialists mark landmarks to measure CBCT-to-scanner registration error |
 | [`docs/spec/uos-protocolo-margen-gingival.md`](docs/spec/uos-protocolo-margen-gingival.md) | how a person traces gingival margin lines on a scan so a case's segmentation can be scored |

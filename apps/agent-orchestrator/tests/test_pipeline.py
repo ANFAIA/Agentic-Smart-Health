@@ -10,8 +10,9 @@ import pytest
 from agent_orchestrator import LATENCY_BUDGET_S, CaseInput, IngestionPipeline, PipelineResult
 from analysis_agents import DEFAULT_CODES
 from core_schemas import Modality, ModalityStatus, PatientDigitalTwin, TwinSnapshot
-from ingestion_agents import ArtifactStore, synthetic
+from ingestion_agents import ArtifactStore, pseudonymize, synthetic
 from ingestion_agents.ontology import all_fdi_codes
+from uos import read_manifest
 
 # Fixtures de módulo que se calculan una vez y comparten varios tests: en el CI sus
 # consumidores van al mismo trozo para no recalcularlos en cada uno (`conftest.py` raíz).
@@ -215,6 +216,70 @@ def test_el_paciente_se_seudonimiza(pipeline: IngestionPipeline, case_dir: Path)
     assert "PAC-REAL-001" not in result.patient_pseudonym
 
 
+def test_el_paciente_es_el_del_cbct_si_nadie_da_otro(
+    pipeline: IngestionPipeline, case_dir: Path, tmp_path: Path
+) -> None:
+    """⚠️ Había un identificador por defecto y nadie pasaba otro: todos los casos salían con el
+    mismo seudónimo, o sea dos pacientes distintos declarados el mismo."""
+    def de(patient_id: str, carpeta: str) -> str:
+        volumen, sp = synthetic.build_volume(spacing=2.5)
+        cbct = synthetic.write_dicom_series(tmp_path / carpeta, volumen, sp, patient_id=patient_id)
+        return pipeline.run(CaseInput("acq", cbct=cbct)).patient_pseudonym
+
+    antes, despues, otro = de("ANA", "antes"), de("ANA", "despues"), de("EVA", "otro")
+    assert antes == despues == pseudonymize("ANA")
+    assert otro == pseudonymize("EVA") != antes
+    # Y el que se da a mano gana.
+    dado = pipeline.run(CaseInput.from_case_dir(case_dir, patient_id="ANA"))
+    assert dado.patient_pseudonym == antes
+
+
+def test_sin_paciente_no_hay_uos_ni_serie(
+    pipeline: IngestionPipeline, case_dir: Path, tmp_path: Path
+) -> None:
+    volumen, sp = synthetic.build_volume(spacing=2.5)
+    caso = CaseInput.from_case_dir(case_dir)
+    caso.cbct = synthetic.write_dicom_series(tmp_path / "ct", volumen, sp, patient_id="ANONYMOUS")
+    with pytest.raises(ValueError, match="de qué paciente"):
+        pipeline.run_into_twin(caso)
+    fuera = pipeline.exportar(
+        pipeline.run(caso), tmp_path / "export", render=False, malla=caso.mesh)
+    uos = fuera.export("uos-export-agent")
+    assert not uos.ok
+    assert "seudonimo" in uos.detail
+    assert not list((tmp_path / "export").glob("*.uos"))
+
+
+def test_en_la_carpeta_de_otro_paciente_no_se_escribe_nada(
+    pipeline: IngestionPipeline, case_dir: Path, tmp_path: Path
+) -> None:
+    """Los demás canales no miran de quién es: quedaban los STL de uno junto al `.uos` de otro."""
+    def exporta(paciente: str):
+        caso = CaseInput.from_case_dir(case_dir, patient_id=paciente)
+        return pipeline.exportar(pipeline.run(caso), tmp_path / "export", nombre="visita.1",
+                                 render=False, malla=caso.mesh)
+
+    def escrito() -> dict:
+        return {f: f.read_bytes() for f in (tmp_path / "export").rglob("*") if f.is_file()}
+
+    assert exporta("ANA").export("uos-export-agent").ok
+    antes = escrito()
+    fuera = exporta("EVA")
+    assert [e.status for e in fuera.exports] == [ModalityStatus.FAILED] and not fuera.reversible
+    assert any("es de otro paciente" in m for m in fuera.hitl_reasons)
+    assert escrito() == antes
+
+
+def test_los_ficheros_se_llaman_como_se_pida_y_dentro_va_el_codigo(
+    pipeline: IngestionPipeline, case_dir: Path, tmp_path: Path
+) -> None:
+    resultado = pipeline.run(CaseInput.from_case_dir(case_dir))
+    fuera = pipeline.exportar(resultado, tmp_path, nombre="visita", render=False)
+    stl = fuera.export("export-agent").path
+    assert stl == tmp_path / "visita.stl"
+    assert resultado.snapshot.acquisition_id.encode() in stl.read_bytes()[:80]
+
+
 def test_el_twin_acumula_snapshots(pipeline: IngestionPipeline, case_dir: Path) -> None:
     """La serie temporal del paciente se construye añadiendo adquisiciones."""
     case = CaseInput.from_case_dir(case_dir, patient_id="PAC-001")
@@ -256,7 +321,6 @@ def test_no_se_mezclan_pacientes(pipeline: IngestionPipeline, case_dir: Path) ->
 # --- descubrimiento del caso ----------------------------------------------- #
 def test_from_case_dir_descubre_las_modalidades(case_dir: Path) -> None:
     case = CaseInput.from_case_dir(case_dir)
-    assert case.acquisition_id == "acq-001"
     assert case.mesh is not None and case.mesh.suffix == ".obj"
     assert case.cbct is not None and case.cbct.is_dir()
     assert case.reports
@@ -486,10 +550,10 @@ def test_un_escaneo_que_no_dice_su_arcada_llega_al_gate(
 def test_unas_etiquetas_que_no_son_de_ese_escaneo_se_declaran_y_no_se_usan(
     pipeline: IngestionPipeline, case_dir: Path
 ) -> None:
-    """Con `etiquetas_origen` se intenta el registro por cortes; si no se puede, se dice.
+    """Con `etiquetas_origen` se intenta el registro por bordes; si no se puede, se dice.
 
-    Caer al ICP de siempre sin decirlo sería el fallo caro: con una serie dispersa ese
-    camino converge a poses erróneas y su residuo no lo nota.
+    Caer al ICP de siempre sin decirlo sería el fallo caro: ese camino converge a poses
+    erróneas y su residuo no lo nota.
     """
     result = pipeline.run(CaseInput.from_case_dir(case_dir, patient_id="PAC-001"))
     fusionado = pipeline.fuse(
@@ -497,7 +561,7 @@ def test_unas_etiquetas_que_no_son_de_ese_escaneo_se_declaran_y_no_se_usan(
     )
 
     assert fusionado.snapshot.provenance.transform is not None
-    assert any("registrar por cortes" in m for m in fusionado.hitl_reasons)
+    assert any("no corresponden a sus" in m for m in fusionado.hitl_reasons)
 
 
 def test_las_nubes_dadas_a_mano_mandan_sobre_la_preparacion(
@@ -956,6 +1020,9 @@ def test_el_orquestador_reenvia_TODO_lo_que_el_agente_de_UOS_acepta():
         "previo",        # por defecto es el propio destino
         "pseudonimo",    # sale del snapshot
         "registrador",   # lo sabe la fusión geométrica
+        "metodo_registro",  # idem: sale de su informe
+        "sal_publica",   # lo dice el entorno, no quien exporta
+        "entradas",      # las guarda la ingesta en el propio resultado
         # ⚠️ **Éste no es «lo calcula el orquestador»: es una decisión del FORMATO.**
         # Se reenviaba, con un `sin_originales: bool = False` propio en la firma de
         # `exportar`, y ese defecto duplicado le ganó al `= True` del agente: el
@@ -1076,10 +1143,10 @@ def test_un_registro_desconocido_se_rechaza(pipeline: IngestionPipeline, case_di
 def test_el_registro_clasico_es_el_camino_de_siempre_aunque_haya_etiquetas(
     ingerido_pac, preparado_por_malla, case_dir: Path
 ) -> None:
-    """`clasico` ni siquiera intenta el registro por cortes: mismas nubes que sin etiquetas.
+    """`clasico` ni siquiera mira las etiquetas: mismas nubes que `auto` sin ellas.
 
-    Con `auto`, esas mismas etiquetas (que no son de este escaneo) se intentan y se
-    declaran; con `clasico` no hay nada que declarar porque no se intenta nada.
+    `auto` declara por qué no pudo usarlas; con `clasico` no hay nada que declarar porque no
+    se intenta nada.
     """
     pipeline, result = ingerido_pac
     malla = case_dir / "arcada.obj"
@@ -1092,24 +1159,24 @@ def test_el_registro_clasico_es_el_camino_de_siempre_aunque_haya_etiquetas(
     assert antes is not None and clasico is not None and auto is not None
 
     assert np.array_equal(clasico[0], antes[0]) and np.array_equal(clasico[1], antes[1])
-    assert set(clasico[2]) == set(antes[2])
+    assert set(clasico[2]) == set(antes[2]) - {"sin_registro"}
     assert "registrador" not in clasico[2]
-    assert "sin_por_cortes" not in clasico[2] and "sin_anatomico" not in clasico[2]
-    assert "sin_por_cortes" in auto[2]
+    assert "no corresponden" in auto[2]["sin_registro"]
+    assert "faltan las etiquetas" in antes[2]["sin_registro"]
 
 
-def test_el_registro_anatomico_sin_etiquetas_cae_al_de_siempre_y_lo_dice(
-    pipeline: IngestionPipeline, case_dir: Path
+@pytest.mark.parametrize("registro", ["auto", "cortes", "anatomico"])
+def test_un_registro_que_necesita_etiquetas_cae_al_de_siempre_y_lo_dice(
+    pipeline: IngestionPipeline, case_dir: Path, registro: str
 ) -> None:
     result = pipeline.run(CaseInput.from_case_dir(case_dir, patient_id="PAC-001"))
     fusionado = pipeline.fuse(
-        result, malla=case_dir / "arcada.obj", registro="anatomico", mide_semilla=False
+        result, malla=case_dir / "arcada.obj", registro=registro, mide_semilla=False
     )
 
     assert fusionado.snapshot.provenance.transform is not None
-    assert any("se pidió el registro anatómico" in m for m in fusionado.hitl_reasons)
+    assert any(f"no se pudo registrar con `{registro}`" in m for m in fusionado.hitl_reasons)
     assert fusionado.registration_report is not None
-    assert "sin_anatomico" in fusionado.registration_report
     assert "registrador" not in fusionado.registration_report
 
 
@@ -1165,6 +1232,74 @@ def test_el_registro_anatomico_pasa_por_fusion_agents_anatomico(
     assert any("no un TRE" in m for m in fusionado.hitl_reasons)
     # Ni el registro por cortes ni el de siempre se intentaron.
     assert not any("por cortes" in m for m in fusionado.hitl_reasons)
+
+
+def test_por_defecto_se_registra_por_bordes_y_lo_que_declara_llega_al_gate(
+    pipeline: IngestionPipeline, case_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """El cableado. El método se prueba en `packages/fusion-agents/tests/test_bordes.py`."""
+    import export_agents.anatomia as anatomia
+    import fusion_agents.bordes as bordes
+    from fusion_agents import RegistrationResult
+
+    result = pipeline.run(CaseInput.from_case_dir(case_dir, patient_id="PAC-001"))
+    superficie = pipeline.store.load(result.snapshot.surface_ref)
+    etiquetas = np.ones(len(superficie["positions"]), dtype=int)
+    ejes = {"derecha": np.eye(3)[0], "anterior": np.eye(3)[1], "superior": np.eye(3)[2]}
+    base = type("Base", (), {"arcada": "upper"} | ejes)()
+    nube = _nube()
+
+    def prepara(campo, hu, V, F, etq, ejes):
+        assert np.array_equal(F, superficie["faces"]) and np.array_equal(ejes, np.eye(3))
+        return nube, nube, lambda *_: RegistrationResult(
+            (1.0, 0.0, 0.0, 0.0), (0.0, 0.0, 0.0), 0.2, 1, True, overlap_fraction=0.9,
+        ), {"method": "fusion_agents.bordes", "tooth_shift_mm": {"13": 1.4, "21": 0.1},
+            "uncertainty": {"U_median_mm": 0.27}}
+
+    monkeypatch.setattr(anatomia, "anatomical_frame", lambda V, etq: (base, ""))
+    monkeypatch.setattr(bordes, "prepara_bordes", prepara)
+    fusionado = pipeline.fuse(
+        result, malla=case_dir / "arcada.obj", etiquetas_origen=etiquetas
+    )
+    assert fusionado.registration_report["method"] == "fusion_agents.bordes"
+    assert fusionado.snapshot.provenance.confidence == pytest.approx(1 - 0.2 / 1.5)
+    assert any("0.27 mm de su sitio" in m for m in fusionado.hitl_reasons)
+    assert any("1.4 mm (13)" in m for m in fusionado.hitl_reasons)
+
+    uos = pipeline.exportar(
+        fusionado, tmp_path / "fuera", malla=case_dir / "scan_upper.obj", render=False,
+    ).export("uos-export-agent")
+    assert uos.ok, uos.detail
+    assert read_manifest(uos.path).registrations[0].method == "crown_edge"
+    # Otra pose, dada a mano: el informe de la anterior ya no vale para decir cómo se registró.
+    assert pipeline.fuse(fusionado, registration=(nube, nube)).registration_report is None
+
+
+@pytest.mark.parametrize("fallo", [ValueError("no se ve ningún diente"), IndexError("ni idea")])
+def test_si_bordes_no_puede_se_usa_el_clasico_y_se_dice_por_que(
+    pipeline: IngestionPipeline, case_dir: Path, monkeypatch: pytest.MonkeyPatch, fallo: Exception
+) -> None:
+    """Con etiquetas buenas también puede no salir: ni se calla ni se pierde el caso."""
+    import export_agents.anatomia as anatomia
+    import fusion_agents.bordes as bordes
+
+    result = pipeline.run(CaseInput.from_case_dir(case_dir, patient_id="PAC-001"))
+    etiquetas = np.ones(len(pipeline.store.load(result.snapshot.surface_ref)["positions"]), int)
+    ejes = {"derecha": np.eye(3)[0], "anterior": np.eye(3)[1], "superior": np.eye(3)[2]}
+    base = type("Base", (), {"arcada": "upper"} | ejes)()
+
+    def no_puede(*_):
+        raise fallo
+
+    monkeypatch.setattr(anatomia, "anatomical_frame", lambda V, etq: (base, ""))
+    monkeypatch.setattr(bordes, "prepara_bordes", no_puede)
+    pedido = {"malla": case_dir / "arcada.obj", "etiquetas_origen": etiquetas,
+              "mide_semilla": False}
+    fusionado = pipeline.fuse(result, **pedido)
+    assert fusionado.snapshot.provenance.transform is not None
+    assert any("con `auto`" in m and str(fallo) in m for m in fusionado.hitl_reasons)
+    # `prepara_registro`, llamado aparte, prueba el mismo registro por defecto.
+    assert str(fallo) in pipeline.prepara_registro(result, **pedido)[2]["sin_registro"]
 
 
 # --- la semilla del camino clásico (`fusion_agents.semilla`) ---------------- #

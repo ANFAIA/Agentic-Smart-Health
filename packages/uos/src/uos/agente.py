@@ -19,13 +19,14 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
+from collections.abc import Sequence
 from functools import partial
 from pathlib import Path
 from typing import Any
 
 import numpy as np
-from core_schemas import Derivation, ModalityStatus, TwinSnapshot
-from export_agents.base import BaseExportAgent, ExportOutput
+from core_schemas import ColumnaCampo, Derivation, ModalityStatus, TwinSnapshot
+from export_agents.base import BaseExportAgent, ExportOutput, sin_rutas
 from export_agents.field import esquema_de_propiedades
 
 from uos.auditoria import (
@@ -41,9 +42,12 @@ from uos.contenedor import (
     asset_de_directorio,
     json_de,
     partes_y_rango,
+    ruta_uos,
     write_uos,
 )
+from uos.contradicciones import compare_sources, review_reasons
 from uos.derivados import (
+    INVESTIGACIONAL,
     SEG_GAUSSIANAS,
     SEG_GAUSSIANAS_META,
     SEGMENTACION,
@@ -54,15 +58,25 @@ from uos.derivados import (
     sha256_de_fichero,
 )
 from uos.escena import MEDIA_GLB, GSNode, build_glb, columnas_de, lee_stl_binario
+from uos.ficha import (
+    RECORD,
+    Record,
+    identifying,
+    name_files,
+    prefill,
+    problems,
+    ready,
+    to_json,
+)
+from uos.ficha.falta import facts, missing, notices
 from uos.fidelidad import Process
-from uos.identificadores import normaliza_perfil
+from uos.identificadores import ESQUEMA_RECORD, EXT_RECORD, normaliza_perfil
 from uos.manifiesto import (
     MEDIA_TYPE,
     UOS_VERSION,
     Acquisition,
     AssetKind,
-    Clearance,
-    ClearanceStatus,
+    Consent,
     Deidentification,
     Extension,
     FHIRResource,
@@ -72,6 +86,7 @@ from uos.manifiesto import (
     PHIState,
     Projection,
     Provenance,
+    PurposeOfUse,
     Registration,
     RegistrationFitness,
     Regulatory,
@@ -79,9 +94,15 @@ from uos.manifiesto import (
     Tool,
     Visit,
 )
-from uos.procedencia import CHAIN, encadena, lee_version_previa
+from uos.procedencia import CHAIN, de_otro_paciente, encadena, lee_version_previa
 from uos.vistas import VIEWS, View, build_views
-from uos.volumen import SIDECAR, describe_series, identificables_en
+from uos.volumen import (
+    SIDECAR,
+    describe_series,
+    identificables_en,
+    marco_de_referencia,
+    nombres_con_palabras,
+)
 
 # A que recurso FHIR R4 corresponde cada clase de asset (§9). El conector con el PMS
 # —Open Dental primero— necesita saber QUE crear, y eso se puede decir sin servidor.
@@ -109,6 +130,8 @@ _RECURSO = {
 
 FRAME_IOS = "frame.ios_master"
 FRAME_CBCT = "frame.ct_001"
+# Lo que vive en el marco del CBCT, o sale de algo que vive en el: sin registracion no entra.
+ASSETS_DEL_CBCT = frozenset({"asset.ct_001", "asset.field", "asset.composite", "asset.field_fit"})
 
 _MEDIA = {
     ".stl": "model/stl",
@@ -232,6 +255,19 @@ def _splats_khr(ruta_ply: Path, columnas: Any) -> Any:
     )
 
 
+def _en_otras_unidades(unidades: str | None) -> str:
+    """Por que no entra una capa que no esta en milimetros. Convertirla exigiria una escala
+    que el fichero no trae; meterla tal cual la pinta como una mota en el origen."""
+    return f"su fichero dice estar en {unidades!r} y el contenedor va en mm (§5.3)"
+
+
+def _columna(c: ColumnaCampo) -> dict[str, Any]:
+    """Una columna de una capa de gaussianas, como la declara su `.gs.json`."""
+    return {"name": c.nombre, "unit": c.unidad, "scale": c.escala,
+            "measured": c.medido, "derived_from": c.derivado_de,
+            "meaning": c.significado, "vocabulary": c.vocabulario}
+
+
 class UOSExportAgent(BaseExportAgent):
     """Empaqueta el twin como Unified Oral Scene.
 
@@ -242,7 +278,7 @@ class UOSExportAgent(BaseExportAgent):
     """
 
     name = "uos-export-agent"
-    version = "0.19.0"
+    version = "0.21.0"
 
     def __init__(self, store: Any, **kwargs: Any) -> None:
         super().__init__(**kwargs)
@@ -254,6 +290,8 @@ class UOSExportAgent(BaseExportAgent):
         destination: Path,
         *,
         pseudonimo: str | None = None,
+        # El seudonimo se calculo con una sal que conoce cualquiera (la de desarrollo).
+        sal_publica: bool = False,
         malla: Path | None = None,
         escena_gs: Path | None = None,
         campo: Path | None = None,
@@ -274,6 +312,8 @@ class UOSExportAgent(BaseExportAgent):
         # EXISTAN en el manifiesto.
         informes: list[Path] | None = None,
         motivos: list[str] | None = None,
+        # Los ficheros del caso, para reconocer su ruta en los motivos y quitarla.
+        entradas: Sequence[Path] = (),
         etiquetas_ios: Any | None = None,
         modelo_segmentacion: Path | None = None,
         # El sha256 de esos pesos, si el llamante lo tiene y no el fichero. Gana sobre
@@ -321,6 +361,8 @@ class UOSExportAgent(BaseExportAgent):
         # Quien calculo la registracion, para el `operator` de §6. Lo sabe el orquestador
         # —tiene la salida de la fusion geometrica— y este agente no puede deducirlo.
         registrador: str | None = None,
+        # Y como la calculo, para el `method`.
+        metodo_registro: str = "icp_surface",
         # El campo ajustado (gaussian-engine) y su informe de ajuste. Va APARTE en el
         # `.uos` como `asset.field_fit`, sin sustituir la semilla del snapshot.
         # `campo_ajustado` es un ref (hash/URI del almacén); `ajuste` es un dataclass
@@ -331,6 +373,9 @@ class UOSExportAgent(BaseExportAgent):
         # para no acoplarlo a `gaussian_engine`). Se vuelca tal cual en el sidecar.
         campo_ajustado_descriptor: dict | None = None,
         process_records: dict[str, Process] | None = None,
+        # La ficha del caso (`uos.ficha.read_record`): lo que rellenó una persona. De ella
+        # salen también `purpose_of_use` y `subject.consent`. `None` = el caso no la lleva.
+        ficha: Record | None = None,
     ) -> ExportOutput:
         if not pseudonimo:
             # ⚠️ **No se cae al `acquisition_id`**, y es deliberado: ese identificador sale
@@ -341,9 +386,10 @@ class UOSExportAgent(BaseExportAgent):
             return self._outcome(
                 ModalityStatus.FAILED,
                 detail=(
-                    "No se aporto seudonimo del paciente. UOS declara `phi_state`, y "
-                    "declararlo `pseudonymized` sin un seudonimo de verdad seria afirmar "
-                    "algo falso sobre datos identificables."
+                    "No se aporto seudonimo del paciente: ni se dio su identificador ni el "
+                    "CBCT trae uno que valga. UOS declara `phi_state`, y declararlo "
+                    "`pseudonymized` sin un seudonimo de verdad seria afirmar algo falso "
+                    "sobre datos identificables."
                 ),
                 format="uos",
             )
@@ -364,6 +410,9 @@ class UOSExportAgent(BaseExportAgent):
         ficheros: dict[str, Path] = {}
         extras_escena: dict[str, bytes | str] = {}
         aviso_derivados: list[str] = []
+        rutas = [*entradas, malla, cbct, destination, ruta_uos(destination), previo,
+                 escena_gs, *(imagenes or []), *(informes or []),
+                 getattr(self.store, "root", None)]
         assets = []
 
         # ⚠️ El nombre del fichero NO viaja, tampoco el de la malla. Los de un proveedor
@@ -390,28 +439,165 @@ class UOSExportAgent(BaseExportAgent):
         # orden: el §5.1 pide que la relacion GS→malla vaya codificada como `matrix` del
         # nodo de gaussianas colgado bajo el de la malla. Sin la transformada no se puede
         # construir la escena, solo un `.glb` con la malla suelta.
-        registros = self._registros(snapshot, registrador)
+        registros = self._registros(snapshot, registrador, metodo_registro)
         al_canonico = registros[0].transform_4x4_row_major if registros else None
+        # ⚠️ **Sin registracion, del CBCT no entra NADA: ni la serie ni el campo.** Un asset
+        # cuyo frame no conecta con el canonico invalida el manifiesto, y con razon: un visor
+        # no sabria donde ponerlo. La serie ya se quedaba fuera (mas abajo) y el campo no, asi
+        # que un caso con escaner y CBCT sin registrar no escribia ningun `.uos` y se perdian
+        # la malla, las fotos y la capa clinica, que estaban bien.
+        # Lo que se queda sin viajar, en dos palabras cada cosa: va en la nota de la cadena, que
+        # es lo unico que lo dice dentro de un caso sin informe.
+        fuera: list[str] = []
+        if not registros:
+            sin_sitio = [que for que, hay in (
+                ("la serie DICOM", cbct is not None and cbct.is_dir()),
+                ("el campo de densidad", any(x is not None for x in (
+                    campo, compuesto, campo_ajustado))),
+            ) if hay]
+            cbct = campo = compuesto = campo_ajustado = None
+            process_records = {k: v for k, v in (process_records or {}).items()
+                               if k not in ASSETS_DEL_CBCT}
+            if sin_sitio:
+                fuera += [f"{que} (sin registrar)" for que in sin_sitio]
+                aviso_derivados.append(
+                    f"el CBCT NO viaja (se queda fuera: {' y '.join(sin_sitio)}): el "
+                    "snapshot no trae la transformada de la fusion, asi que su frame no conecta "
+                    "con el canonico y un visor lo colocaria en cualquier sitio. Registrar el "
+                    "escaner contra el CBCT lo desbloquea."
+                )
         marco_campo = FRAME_CBCT
         if len(registros) > 1 and registros[1].id == "reg.ct_centered_to_ios":
             marco_campo = registros[1].source_frame
             al_canonico = registros[1].transform_4x4_row_major
         nodos_gs: list[GSNode] = []
 
+        # ── Apariencia entrenada (gsplat contra fotos) ─────────────────────
+        # El PLY INRIA con color real del paciente, entrenado contra renders de
+        # Blender. Viaja como `asset.apariencia` con `layer=1, status="derived"`.
+        # El esquema de columnas es INRIA (f_dc_*, opacity, scale en log), NO
+        # el del campo de densidad — por eso pasamos `esquema_override`.
+        #
+        # ⚠️ **Los arrays en el almacén** (`means`, `quats`, `opacities`, `colors`)
+        # no coinciden con las claves de `_escribe_ply` (`centers`, `rotations`,
+        # `density`). Usamos `escribe_inria` que conoce el formato INRIA de
+        # primera mano — el mismo que escribe el PLY en el pipeline.
+        etiquetas_apariencia = None
+        splats_khr = None
+        descripcion_ap: dict[str, Any] = {}
+        proceso_ap: Process | None = None
+        if (snapshot.apariencia_ref is not None and self.store is not None):
+            try:
+                from gaussian_engine.agente_apariencia import esquema_apariencia
+                from gaussian_engine.apariencia import (
+                    escribe_inria as _escribe_inria,
+                )
+                datos_ap = self.store.load(snapshot.apariencia_ref)
+                if "processing_json" in datos_ap:
+                    proceso_ap = Process.model_validate_json(
+                        np.asarray(datos_ap["processing_json"], dtype=np.uint8).tobytes(),
+                    )
+                # ⚠️ **El PLY se escribe y NO viaja: es un paso intermedio.** La capa de
+                # apariencia va separada en `derived/appearance.glb` como primitiva
+                # `KHR_gaussian_splatting`, y llevarla ademas como `.ply` suelto eran 12,5
+                # MB duplicando un dato que ya esta ahi — con el riesgo clasico de dos
+                # copias: que diverjan y nadie sepa cual manda.
+                #
+                # Se sigue escribiendo porque es de donde salen los numeros: `escribe_inria`
+                # aplica las correcciones de normalizacion de Blender (`scan_scale`,
+                # `scan_offset`) y reconstruirlas aparte seria tenerlas en dos sitios. El
+                # fichero se queda en `destination` para inspeccion y no se declara como
+                # asset.
+                uri_ap = "scene/appearance.ply"
+                destino_ap = destination / uri_ap
+                destino_ap.parent.mkdir(parents=True, exist_ok=True)
+                _escribe_inria(
+                    destino_ap, datos_ap,
+                    n_vistas=datos_ap.get("n_vistas", 0),
+                    iteraciones=datos_ap.get("iteraciones", 0),
+                )
+                _u_ap, _n_ap, _props_ap = self._cabecera_ply(destino_ap)
+                if _u_ap not in (None, "mm"):
+                    raise ValueError(_en_otras_unidades(_u_ap))
+                # ⚠️ El esquema se deriva de las propiedades QUE TRAE EL PLY recien
+                # escrito, no de una lista fija. `escribe_inria` emite `region_id` solo
+                # cuando hay segmentacion, y la lista fija no lo declaraba nunca: el
+                # codigo FDI viajaba en los bytes y no en el sidecar.
+                #
+                # ⚠️ **`region_id` se cae aqui, y el descriptor tiene que caerse con el.**
+                # La primitiva `KHR_gaussian_splatting` que se escribe en la escena ya no
+                # lleva `_REGION_ID` (B-1: es Layer 3 y la escena es Layer 1). Declararlo
+                # igualmente describiria una columna que el contenedor no lleva, que es
+                # exactamente el fallo que este bloque arreglo la primera vez.
+                # El esquema de LECTURA: describe el PLY entero, y solo sirve para que
+                # `_splats_khr` sepa en que unidad viene cada columna (logit, log(mm)).
+                esq_lectura = esquema_apariencia(_props_ap)
+                # El descriptor se COMPONE aqui y se escribe abajo, cuando ya se
+                # sabe que columnas lleva la primitiva que viaja.
+                def _descriptor(esq):
+                    return self._descriptor_gs(
+                        snapshot,
+                        papel="real appearance trained with gsplat",
+                        medido=False,
+                        marco=FRAME_IOS,
+                        # ⚠️ **La nota se LEE del PLY, no se escribe aqui.** Este literal
+                        # describia el color como «un degradado de DOS tonos interpolado por
+                        # altura z» mucho despues de que el color pasara a medirse corona a
+                        # corona: la cabecera del fichero decia una cosa y su propio sidecar
+                        # otra, y el panel del visor mostraba la vieja. Es el mismo fallo que
+                        # ya se arreglo dos veces aqui —las unidades y el esquema— y la misma
+                        # cura: quien describe, pregunta al fichero.
+                        nota=self._nota_color_ply(destino_ap),
+                        esquema_override=esq,
+                        perfil_override="uos-gs-appearance/1.0",
+                        # Del FICHERO, no de `datos_ap`: el optimizador divide y poda, asi que
+                        # el numero de gaussianas escritas no es el de la semilla que se le dio.
+                        n_primitives_override=(_n_ap or len(datos_ap["means"])),
+                        unidades_override=_u_ap,
+                )
+                # ⚠️ **No hay `asset.apariencia` ni `GSNode`: la capa ES la primitiva.**
+                # Habia las dos cosas —un `.ply` de 12,5 MB declarado como asset y un nodo
+                # con `extras.uos_gs_uri` apuntandolo— porque era el fallback que el
+                # borrador admite mientras `KHR_gaussian_splatting` no este ratificada. Con
+                # la primitiva dentro, mantenerlos seria llevar el mismo dato dos veces y
+                # dejar que diverjan sin que nadie sepa cual manda.
+                #
+                # Lo que SI se conserva es el descriptor: sigue siendo donde se declara que
+                # `region_id` es inferencia y no medida, que `f_dc` es color medido por
+                # pieza y que `ao` es visualizacion. La extension no tiene donde decir nada
+                # de eso, asi que cuelga de `asset.scene` como su `sidecar_uri`.
+                # ⚠️ **La primitiva PRIMERO, y el descriptor derivado de ella.** El
+                # descriptor se sacaba del PLY intermedio —que no viaja— asi que describia
+                # otro fichero. Coincidian mientras la primitiva era copia fiel del PLY;
+                # dejaron de coincidir con B-1 y se tapo con un filtro. Ahora se le
+                # pregunta a lo que se envia, que es lo unico que un lector va a abrir.
+                try:
+                    splats_khr = _splats_khr(destino_ap, esq_lectura)
+                except (KeyError, ValueError) as e:
+                    splats_khr = None
+                    aviso_derivados.append(
+                        f"la apariencia entrenada NO viaja: no se pudo construir la primitiva "
+                        f"`KHR_gaussian_splatting` desde el campo entrenado: {e}"
+                    )
+                if splats_khr is not None:
+                    etiquetas_partidas = separa_region_id(destino_ap.read_bytes())
+                    if etiquetas_partidas is not None:
+                        etiquetas_apariencia = etiquetas_partidas[1]
+                    # Como van en el glTF, que no es como van en el PLY del que salen: la
+                    # escala y la opacidad en lineal, y el cuaternion en otro orden.
+                    descripcion_ap = _descriptor(
+                        esquema_apariencia(columnas_de(splats_khr), en_gltf=True))
+            except (KeyError, OSError, ValueError) as e:
+                aviso_derivados.append(f"la apariencia entrenada NO viaja: {e}")
+            if splats_khr is None:
+                fuera.append("la apariencia entrenada")
+
         # Las capas de gaussianas. Son tres cosas distintas con el mismo `kind`, asi que
         # cada una lleva su descriptor: el campo es densidad MEDIDA, el compuesto es medida
         # de dos modalidades, y la apariencia es reconstruccion contra renders.
         #
-        # ⚠️ **`escena_gs` se salta cuando `apariencia_ref` está set.** En ese caso la
-        # capa de apariencia la gestiona el bloque `asset.apariencia` más abajo, con
-        # el esquema INRIA y el perfil correctos. Si no lo saltamos, el main loop crea
-        # `asset.gs` con el esquema de densidad (porque `_descriptor_gs` usa los defaults
-        # del snapshot) y el sidecar queda con `profile: uos-twin/1.0` en vez de
-        # `uos-gs-appearance/1.0`.
-        _skip_escena_gs = (
-            snapshot.apariencia_ref is not None
-            and escena_gs is not None
-        )
+        # La apariencia que se entreno para el caso sustituye a la de `escena_gs`. Si esa no
+        # ha podido entrar, entra esta.
         for ruta, id_, papel, medido, marco, nota in (
             (campo, "asset.field", "twin density field", True, marco_campo,
              "density MEASURED by the CBCT: `density` is normalised sigma, not opacity, and "
@@ -419,15 +605,21 @@ class UOSExportAgent(BaseExportAgent):
             (compuesto, "asset.composite", "CBCT + scanner composite", True, marco_campo,
              "two modalities in one file, with a per-Gaussian `source_modality` column. Gingiva "
              "carries `density = 0` because the scanner does not measure attenuation"),
-            (escena_gs, "asset.gs", "scanner appearance", False, FRAME_IOS,
+            (escena_gs if splats_khr is None else None,
+             "asset.gs", "scanner appearance", False, FRAME_IOS,
              "reconstructed by training 3DGS against renders of the mesh, NOT measured. Its "
              "colour and opacity are the model's, not the patient's"),
         ):
             if ruta is None or not ruta.exists():
                 continue
-            # Si hay `apariencia_ref`, el bloque `asset.apariencia` gestiona esta capa
-            # con el esquema INRIA correcto — no la procesamos aquí con los defaults.
-            if _skip_escena_gs and id_ == "asset.gs":
+            # ⚠️ **`n_primitives` sale del FICHERO, no del snapshot.** El snapshot lleva el
+            # numero del campo semilla, y el compuesto trae ademas las gaussianas del
+            # escaner: el sidecar declaraba 1.341.990 sobre un fichero de 1.454.057. Un
+            # descriptor describe lo que tiene delante o no describe nada.
+            _u, _n, _props = self._cabecera_ply(ruta)
+            if _u not in (None, "mm"):
+                aviso_derivados.append(f"la capa «{papel}» NO viaja: {_en_otras_unidades(_u)}")
+                fuera.append(f"la capa «{papel}»")
                 continue
             # El nombre dentro del contenedor describe QUE es, no de que variable sale.
             # `asset.gs` daria `scene/gs.ply`, que no dice nada a quien lo abra.
@@ -466,23 +658,18 @@ class UOSExportAgent(BaseExportAgent):
                     crudo_seg, uri_seg, id_=f"asset.seg_{corto}",
                     kind=AssetKind.DERIVED_SEG, visit=visita.id, frame=marco,
                     media_type="application/octet-stream",
-                    regulatory=Regulatory(layer=3, clearances=[Clearance(
-                        jurisdiction="EU", regime="MDR",
-                        status=ClearanceStatus.INVESTIGACION,
-                    )]),
+                    regulatory=INVESTIGACIONAL,
                     sidecar_uri=meta_seg,
                     derived_from=[id_],
                 ))
-            # Para el campo semilla, incluir info de submuestreo en el sidecar si el
-            # artefacto la trae. Así el consumidor sabe cuántos vóxeles había antes.
+            # Con que paso y que umbral se eligieron las gaussianas del CBCT, si el artefacto
+            # lo trae. El compuesto lleva las mismas y tenia que decirlo igual: su perfil lo
+            # exige (§5.3) y solo lo decia el campo.
             submuestreo = None
-            if id_ == "asset.field" and self.store is not None:
+            if medido and self.store is not None:
                 submuestreo = self._lee_submuestreo(snapshot)
-            # ⚠️ **`n_primitives` sale del FICHERO, no del snapshot.** El snapshot lleva el
-            # numero del campo semilla, y el compuesto trae ademas las gaussianas del
-            # escaner: el sidecar declaraba 1.341.990 sobre un fichero de 1.454.057. Un
-            # descriptor describe lo que tiene delante o no describe nada.
-            _u, _n, _props = self._cabecera_ply(ruta)
+            if submuestreo is not None and "source_modality" in _props:
+                submuestreo["applies_to"] = "rows with source_modality = 0 (CBCT)"
             # ⚠️ **El esquema tambien sale del fichero, no del snapshot.** `esquema_campo`
             # describe el campo SEMILLA; el compuesto trae ademas `source_modality` —de que
             # modalidad viene cada gaussiana—, que viajaba en los bytes y no en el
@@ -491,11 +678,20 @@ class UOSExportAgent(BaseExportAgent):
             # que aqui ya se arreglo para `n_primitives`, en la lista de columnas.
             # El descriptor describe lo que VIAJA, y `region_id` ya no viaja.
             _props = [c for c in _props if c != "region_id"]
-            _esq = esquema_de_propiedades(_props) if _props else None
+            _esq, _perfil = (esquema_de_propiedades(_props) if _props else None), None
+            if "f_dc_0" in _props:
+                # ⚠️ Un PLY de apariencia (`--gs-apariencia`) se describia con el esquema del
+                # campo de densidad: mismos nombres de columna y otro significado. La escala
+                # va en LOGARITMO y salia declarada en milimetros, y el color ni se nombraba.
+                from gaussian_engine.agente_apariencia import esquema_apariencia
+                _esq, _perfil = esquema_apariencia(_props), "uos-gs-appearance/1.0"
+                # Y de donde sale el color, tambien: hay PLY con falso color por diente.
+                nota = f"{nota}. {self._nota_color_ply(ruta)}"
             extras_escena[descriptor] = json_de(self._descriptor_gs(
                 snapshot, papel=papel, medido=medido, marco=marco, nota=nota,
                 submuestreo=submuestreo,
                 esquema_override=_esq,
+                perfil_override=_perfil,
                 n_primitives_override=_n,
                 unidades_override=_u,
             ))
@@ -562,6 +758,18 @@ class UOSExportAgent(BaseExportAgent):
                 descriptor_fit = f"{prefijo_fit}/field_fit.gs.json"
                 descriptor_fit_data = dict(campo_ajustado_descriptor)
                 descriptor_fit_data["frame"] = marco_campo
+                # ⚠️ **Las columnas salen del FICHERO, como en las demas capas.** Quien llama
+                # describe las que conoce —y sus textos se respetan: avisan de que la escala
+                # es un ajuste—, pero un campo segmentado trae ademas `region_id`, que viajaba
+                # en los bytes sin que el descriptor lo dijera.
+                descritas = {c["name"]: c for c in descriptor_fit_data.get("columns", [])}
+                _u, _n, props_fit = self._cabecera_ply(destination / uri_fit)
+                if _n is not None:
+                    descriptor_fit_data["n_primitives"] = _n
+                descriptor_fit_data["columns"] = [
+                    descritas.get(c.nombre) or _columna(c)
+                    for c in esquema_de_propiedades(props_fit)
+                ]
                 fuentes_fit = ["asset.field"]
                 if condicionado:
                     fuentes_fit += [a.id for a in assets if a.id == "asset.seg_field"]
@@ -593,126 +801,8 @@ class UOSExportAgent(BaseExportAgent):
                     },
                     ))
             except (KeyError, OSError, ValueError) as e:
-                aviso_derivados.append(
-                    f"campo ajustado no incluido en el `.uos`: {e}"
-                )
-
-        # ── Apariencia entrenada (gsplat contra fotos) ─────────────────────
-        # El PLY INRIA con color real del paciente, entrenado contra renders de
-        # Blender. Viaja como `asset.apariencia` con `layer=1, status="derived"`.
-        # El esquema de columnas es INRIA (f_dc_*, opacity, scale en log), NO
-        # el del campo de densidad — por eso pasamos `esquema_override`.
-        #
-        # ⚠️ **Los arrays en el almacén** (`means`, `quats`, `opacities`, `colors`)
-        # no coinciden con las claves de `_escribe_ply` (`centers`, `rotations`,
-        # `density`). Usamos `escribe_inria` que conoce el formato INRIA de
-        # primera mano — el mismo que escribe el PLY en el pipeline.
-        etiquetas_apariencia = None
-        splats_khr = None
-        descriptor_ap: str | None = None
-        proceso_ap: Process | None = None
-        if (snapshot.apariencia_ref is not None and self.store is not None):
-            try:
-                from gaussian_engine.agente_apariencia import esquema_apariencia
-                from gaussian_engine.apariencia import (
-                    escribe_inria as _escribe_inria,
-                )
-                datos_ap = self.store.load(snapshot.apariencia_ref)
-                if "processing_json" in datos_ap:
-                    proceso_ap = Process.model_validate_json(
-                        np.asarray(datos_ap["processing_json"], dtype=np.uint8).tobytes(),
-                    )
-                # ⚠️ **El PLY se escribe y NO viaja: es un paso intermedio.** La capa de
-                # apariencia va separada en `derived/appearance.glb` como primitiva
-                # `KHR_gaussian_splatting`, y llevarla ademas como `.ply` suelto eran 12,5
-                # MB duplicando un dato que ya esta ahi — con el riesgo clasico de dos
-                # copias: que diverjan y nadie sepa cual manda.
-                #
-                # Se sigue escribiendo porque es de donde salen los numeros: `escribe_inria`
-                # aplica las correcciones de normalizacion de Blender (`scan_scale`,
-                # `scan_offset`) y reconstruirlas aparte seria tenerlas en dos sitios. El
-                # fichero se queda en `destination` para inspeccion y no se declara como
-                # asset.
-                uri_ap = "scene/appearance.ply"
-                destino_ap = destination / uri_ap
-                destino_ap.parent.mkdir(parents=True, exist_ok=True)
-                _escribe_inria(
-                    destino_ap, datos_ap,
-                    n_vistas=datos_ap.get("n_vistas", 0),
-                    iteraciones=datos_ap.get("iteraciones", 0),
-                )
-                _u_ap, _n_ap, _props_ap = self._cabecera_ply(destino_ap)
-                # ⚠️ El esquema se deriva de las propiedades QUE TRAE EL PLY recien
-                # escrito, no de una lista fija. `escribe_inria` emite `region_id` solo
-                # cuando hay segmentacion, y la lista fija no lo declaraba nunca: el
-                # codigo FDI viajaba en los bytes y no en el sidecar.
-                #
-                # ⚠️ **`region_id` se cae aqui, y el descriptor tiene que caerse con el.**
-                # La primitiva `KHR_gaussian_splatting` que se escribe en la escena ya no
-                # lleva `_REGION_ID` (B-1: es Layer 3 y la escena es Layer 1). Declararlo
-                # igualmente describiria una columna que el contenedor no lleva, que es
-                # exactamente el fallo que este bloque arreglo la primera vez.
-                # El esquema de LECTURA: describe el PLY entero, y solo sirve para que
-                # `_splats_khr` sepa en que unidad viene cada columna (logit, log(mm)).
-                esq_lectura = esquema_apariencia(_props_ap)
-                descriptor_ap = "scene/appearance.gs.json"
-                # El descriptor se COMPONE aqui y se escribe abajo, cuando ya se
-                # sabe que columnas lleva la primitiva que viaja.
-                def _descriptor(esq):
-                    return self._descriptor_gs(
-                        snapshot,
-                        papel="real appearance trained with gsplat",
-                        medido=False,
-                        marco=FRAME_IOS,
-                        # ⚠️ **La nota se LEE del PLY, no se escribe aqui.** Este literal
-                        # describia el color como «un degradado de DOS tonos interpolado por
-                        # altura z» mucho despues de que el color pasara a medirse corona a
-                        # corona: la cabecera del fichero decia una cosa y su propio sidecar
-                        # otra, y el panel del visor mostraba la vieja. Es el mismo fallo que
-                        # ya se arreglo dos veces aqui —las unidades y el esquema— y la misma
-                        # cura: quien describe, pregunta al fichero.
-                        nota=self._nota_color_ply(destino_ap),
-                        esquema_override=esq,
-                        perfil_override="uos-gs-appearance/1.0",
-                        # Del FICHERO, no de `datos_ap`: el optimizador divide y poda, asi que
-                        # el numero de gaussianas escritas no es el de la semilla que se le dio.
-                        n_primitives_override=(_n_ap or len(datos_ap["means"])),
-                        unidades_override=_u_ap,
-                )
-                # ⚠️ **No hay `asset.apariencia` ni `GSNode`: la capa ES la primitiva.**
-                # Habia las dos cosas —un `.ply` de 12,5 MB declarado como asset y un nodo
-                # con `extras.uos_gs_uri` apuntandolo— porque era el fallback que el
-                # borrador admite mientras `KHR_gaussian_splatting` no este ratificada. Con
-                # la primitiva dentro, mantenerlos seria llevar el mismo dato dos veces y
-                # dejar que diverjan sin que nadie sepa cual manda.
-                #
-                # Lo que SI se conserva es el descriptor: sigue siendo donde se declara que
-                # `region_id` es inferencia y no medida, que `f_dc` es color medido por
-                # pieza y que `ao` es visualizacion. La extension no tiene donde decir nada
-                # de eso, asi que cuelga de `asset.scene` como su `sidecar_uri`.
-                # ⚠️ **La primitiva PRIMERO, y el descriptor derivado de ella.** El
-                # descriptor se sacaba del PLY intermedio —que no viaja— asi que describia
-                # otro fichero. Coincidian mientras la primitiva era copia fiel del PLY;
-                # dejaron de coincidir con B-1 y se tapo con un filtro. Ahora se le
-                # pregunta a lo que se envia, que es lo unico que un lector va a abrir.
-                try:
-                    splats_khr = _splats_khr(destino_ap, esq_lectura)
-                except (KeyError, ValueError) as e:
-                    splats_khr = None
-                    aviso_derivados.append(
-                        f"la apariencia NO viaja: no se pudo construir la primitiva "
-                        f"`KHR_gaussian_splatting` desde el campo entrenado: {e}"
-                    )
-                if splats_khr is not None:
-                    etiquetas_partidas = separa_region_id(destino_ap.read_bytes())
-                    if etiquetas_partidas is not None:
-                        etiquetas_apariencia = etiquetas_partidas[1]
-                    esq_ap = esquema_apariencia(columnas_de(splats_khr))
-                    extras_escena[descriptor_ap] = json_de(_descriptor(esq_ap))
-            except (KeyError, OSError, ValueError) as e:
-                aviso_derivados.append(
-                    f"apariencia no incluida en el `.uos`: {e}"
-                )
+                aviso_derivados.append(f"el campo ajustado NO viaja: {e}")
+                fuera.append("el campo ajustado")
 
         # La ESCENA, con la malla y los nodos GS colgando de ella.
         malla_ingerida = self._malla_ingerida(snapshot)
@@ -731,9 +821,10 @@ class UOSExportAgent(BaseExportAgent):
                     etiquetas_ios = None
             except ValueError as e:
                 aviso_derivados.append(
-                    f"el .uos no lleva escena (`scene/scene.glb`) y se queda por debajo de "
-                    f"UOS-Core: {e}"
+                    f"la malla del escaner no se ha podido convertir en escena "
+                    f"(`scene/scene.glb`): {e}"
                 )
+                fuera.append("la malla")
         if malla_ingerida is not None:
             glb = build_glb(
                 malla_ingerida["positions"], malla_ingerida["faces"],
@@ -824,10 +915,7 @@ class UOSExportAgent(BaseExportAgent):
                         crudo, SEGMENTACION, id_="asset.seg_teeth",
                         kind=AssetKind.DERIVED_SEG, visit=visita.id, frame=FRAME_IOS,
                         media_type="application/octet-stream",
-                        regulatory=Regulatory(layer=3, clearances=[Clearance(
-                            jurisdiction="EU", regime="MDR",
-                            status=ClearanceStatus.INVESTIGACION,
-                        )]),
+                        regulatory=INVESTIGACIONAL,
                         sidecar_uri=SEGMENTACION_META,
                         derived_from=["asset.scene"],
                     ))
@@ -837,7 +925,11 @@ class UOSExportAgent(BaseExportAgent):
                         f"etiquetas y la escena {len(malla_ingerida['positions'])} "
                         "vertices, asi que no se pueden cruzar por indice"
                     )
-        if splats_khr is not None and malla_ingerida is not None and descriptor_ap is not None:
+        if splats_khr is not None and malla_ingerida is None:
+            aviso_derivados.append(
+                "la apariencia entrenada NO viaja: sin la malla del escaner no tiene donde ir")
+            fuera.append("la apariencia entrenada")
+        elif splats_khr is not None and malla_ingerida is not None:
             uri_ap = "derived/appearance.glb"
             meta_ap = "derived/appearance.meta.json"
             fuentes_ap = [a.id for a in assets if a.id == "asset.ios"
@@ -845,8 +937,7 @@ class UOSExportAgent(BaseExportAgent):
             fuentes_ap += [f"asset.img_{i:03d}" for i, image in enumerate(imagenes or [])
                            if image.exists()]
             modelo_ap = "gaussian-engine.apariencia"
-            descriptor = json.loads(extras_escena.pop(descriptor_ap))
-            descriptor.update({
+            descripcion_ap.update({
                 "model": {"name": modelo_ap, "weights_sha256": None},
                 "source_assets": fuentes_ap,
                 "source_status": (
@@ -855,9 +946,11 @@ class UOSExportAgent(BaseExportAgent):
                          or "asset.seg_teeth" in fuentes_ap) else "unresolved"
                 ),
                 "encoding": {"format": "glTF", "extension": "KHR_gaussian_splatting"},
-                "note": "Per-case appearance model; label-conditioned colour may contain inference",
+                # De donde sale el color lo dice la nota, que se leyo del fichero.
+                "note": f"{descripcion_ap['note']}. Per-case appearance model; "
+                        "label-conditioned colour may contain inference",
             })
-            extras_escena[meta_ap] = json_de(descriptor)
+            extras_escena[meta_ap] = json_de(descripcion_ap)
             glb_ap = build_glb(
                 malla_ingerida["positions"], malla_ingerida["faces"],
                 nombre="appearance", generador=f"{self.name}@{self.version}",
@@ -881,12 +974,24 @@ class UOSExportAgent(BaseExportAgent):
                 assets.append(asset_de_bytes(
                     raw_etq, uri_etq, id_="asset.seg_appearance", kind=AssetKind.DERIVED_SEG,
                     visit=visita.id, frame=FRAME_IOS, media_type="application/octet-stream",
-                    regulatory=Regulatory(layer=3), sidecar_uri=meta_etq,
+                    regulatory=INVESTIGACIONAL, sidecar_uri=meta_etq,
                     derived_from=["asset.appearance"],
                 ))
             if proceso_ap is not None:
                 proceso_ap.model = modelo_ap
                 process_records = {**(process_records or {}), "asset.appearance": proceso_ap}
+
+        if not any(a.kind is AssetKind.MESH_GS_SCENE for a in assets):
+            # Pasa con el perfil de solo gaussianas y un caso sin registrar: la malla se queda
+            # fuera porque asi se pidio, y el campo porque no se sabe donde va. Un contenedor
+            # valido y sin nada que ver no es un exito, es un hueco que hay que declarar.
+            no_hay = ("no se escribe el .uos: no queda ni malla ni gaussianas que llevar"
+                      + (" (la malla no se ha metido porque asi se pidio)" if sin_malla else ""))
+            return self._outcome(
+                ModalityStatus.MISSING, format="uos",
+                hitl_reasons=[*(motivos or []), *aviso_derivados, no_hay],
+                detail="; ".join([no_hay, *aviso_derivados]),
+            )
 
         for i, foto in enumerate(imagenes or []):
             if not foto.exists():
@@ -904,7 +1009,8 @@ class UOSExportAgent(BaseExportAgent):
                 external=True,
                 frame=FRAME_IOS,
                 media_type=_MEDIA.get(foto.suffix.lower(), "image/jpeg"),
-                # §5.3. Lo unico que se puede afirmar de estas: son fotos intraorales.
+                # §5.3. Lo que se supone de una foto suelta. Si la ficha dice qué es o qué piezas
+                # enseña, manda la ficha (`_ficha`).
                 # `fdi_targets` va vacio porque nadie anoto a que diente apunta cada una,
                 # y vacio significa «no consta» — deducirlo de los pixeles exige la fusion
                 # foto↔malla, que esta medida y no converge barata sin calibracion.
@@ -938,9 +1044,11 @@ class UOSExportAgent(BaseExportAgent):
         # rota el aviso tiene que entrar en `motivos` ANTES de que la capa clinica los
         # congele. Un aviso de procedencia que no llega al gate de revision es un aviso que
         # nadie lee.
+        for ruta in (previo, ruta_uos(destination)):
+            if ruta is not None and (de_otro := de_otro_paciente(ruta, pseudonimo)):
+                raise ValueError(de_otro)
         _prev_sha, _prev_cadena, _aviso_cadena = lee_version_previa(
-            previo or destination.with_suffix(".uos")
-        )
+            previo or ruta_uos(destination))
         if _aviso_cadena:
             motivos = [*(motivos or []), _aviso_cadena]
 
@@ -1009,33 +1117,13 @@ class UOSExportAgent(BaseExportAgent):
                 visit=visita.id, frame=FRAME_IOS, media_type="application/json",
                 regulatory=Regulatory(layer=3), sidecar_uri=meta_uri, derived_from=fuentes,
             ))
-        clinico = clinical_layer(snapshot, list(motivos or []))
-        if clinico["teeth"] or clinico["measurements"]:
-            crudo_clinico = json_de(clinico)
-            extras_escena[OBSERVATIONS] = crudo_clinico
-            assets.append(asset_de_bytes(
-                crudo_clinico.encode("utf-8"), OBSERVATIONS, id_="asset.clinical",
-                kind=AssetKind.DOCUMENT, visit=visita.id, frame=FRAME_IOS,
-                media_type="application/json", load_priority=15,
-            ))
-
-        registros = self._registros(snapshot, registrador)
+        registros = self._registros(snapshot, registrador, metodo_registro)
         frame_cbct = Frame(id=FRAME_CBCT, description="Volumen CBCT, centrado")
         directorios: dict[str, Path] = {}
         extras: dict[str, str] = {}
         aviso_volumen: list[str] = []
-        if cbct is not None and cbct.is_dir() and not registros:
-            # ⚠️ **El volumen se queda fuera, y el resto del caso sale igual.** Sin la
-            # registracion CBCT→escaner su frame no conecta con el canonico, asi que un
-            # visor no sabria donde ponerlo: lo colocaria en el sitio equivocado sin poder
-            # detectarlo, que es peor que no llevarlo. Y tirar la exportacion entera por
-            # esto seria desproporcionado — la malla, las fotos y las vistas estan bien.
-            aviso_volumen.append(
-                "el CBCT NO viaja en el .uos: el snapshot no trae la transformada de la "
-                "fusion, asi que su frame no conecta con el canonico y el contenedor se "
-                "queda en UOS-Core. Registrar el escaner contra el CBCT lo desbloquea."
-            )
-        elif cbct is not None and cbct.is_dir() and (
+        # Sin registracion `cbct` ya es `None`: se decidio arriba, con el campo.
+        if cbct is not None and cbct.is_dir() and (
             identificables := identificables_en(cbct)
         ):
             # ⚠️ **La serie lleva datos identificables en sus cabeceras y se queda fuera.**
@@ -1050,6 +1138,17 @@ class UOSExportAgent(BaseExportAgent):
                 + " con valor, y el contenedor declara `phi_state: pseudonymized`. "
                 "Anonimizar la serie en origen lo desbloquea."
             )
+            fuera.append("la serie DICOM (trae datos identificables)")
+        elif cbct is not None and cbct.is_dir() and marco_de_referencia(cbct) is None:
+            # Sin el identificador que DICOM da a su sistema de coordenadas el manifiesto no
+            # valida, y se perdia el caso entero por una etiqueta de la serie.
+            aviso_volumen.append(
+                "el CBCT NO viaja en el .uos: su serie DICOM no trae `FrameOfReferenceUID` "
+                "(0020,0052), y sin el nadie puede saber que otra copia de la serie esta en el "
+                "mismo sitio. El campo de densidad si viaja. Volver a exportarla desde el equipo "
+                "puede arreglarlo."
+            )
+            fuera.append("la serie DICOM (sin `FrameOfReferenceUID`)")
         elif cbct is not None and cbct.is_dir():
             # ⚠️ La serie DICOM entra ENTERA y sin tocar (§5.2). Es lo unico que hace
             # afirmable que el contenedor no degrada la fuente: si viajara recodificada,
@@ -1062,6 +1161,12 @@ class UOSExportAgent(BaseExportAgent):
             sidecar, aviso_volumen = describe_series(
                 cbct, frame=FRAME_CBCT, rango_pixeles=rango_cbct,
             )
+            if n := nombres_con_palabras(cbct):
+                aviso_volumen.append(
+                    f"{n} de los {len(partes_cbct)} ficheros de la carpeta del CBCT llevan "
+                    "palabras en el nombre, y esos nombres viajan en el manifiesto: comprobar que "
+                    "no sean los del paciente antes de compartir el caso"
+                )
             # D-1/D-2 · el frame del volumen se ancla al UID que DICOM ya define y declara
             # su convencion anatomica. Se LEE del sidecar, que a su vez lo leyo de la
             # serie: aqui no se inventa ninguno de los dos.
@@ -1086,6 +1191,57 @@ class UOSExportAgent(BaseExportAgent):
                 sidecar_uri=sidecar_uri,
                 external=True,
             ))
+
+        # La capa clinica, al final: lleva los motivos de revision, y hasta aqui no se sabe todo
+        # lo que se ha quedado sin viajar. Quien reciba el caso no ve la consola de quien lo hizo.
+        # ⚠️ **Sin rutas.** Un motivo cita el fichero que fallo, y la carpeta de una clinica se
+        # llama como el paciente: su nombre entraba en un contenedor que dice no llevarlo.
+        clinico = clinical_layer(snapshot, [
+            sin_rutas(m, rutas) for m in (*(motivos or []), *aviso_volumen, *aviso_derivados)])
+        if clinico["teeth"] or clinico["measurements"]:
+            crudo_clinico = json_de(clinico)
+            extras_escena[OBSERVATIONS] = crudo_clinico
+            assets.append(asset_de_bytes(
+                crudo_clinico.encode("utf-8"), OBSERVATIONS, id_="asset.clinical",
+                kind=AssetKind.DOCUMENT, visit=visita.id, frame=FRAME_IOS,
+                media_type="application/json", load_priority=15,
+            ))
+
+        case_id = f"urn:uuid:{uuid.uuid5(uuid.NAMESPACE_URL, snapshot.acquisition_id)}"
+        _medidas_de_volumen = [
+            a.id for a in assets
+            if a.kind == AssetKind.MESH_GS_SCENE
+            and isinstance(extras_escena.get(a.sidecar_uri or ""), str)
+            and '"measured": true' in extras_escena[a.sidecar_uri or ""].lower()
+        ]
+        # ⚠️ Sin consentimiento declarado no se inventa un alcance: `purpose_of_use` se
+        # queda a `None` y el validador avisa. Ponerle `treatment` por defecto seria
+        # afirmar un acto juridico que nadie ha consentido.
+        proposito: PurposeOfUse | None = None
+        consentimiento: Consent | None = None
+        # Dónde no coincide la ficha con lo demás, por si luego no se pueden comparar las fuentes.
+        sin_comparar: list[str] = []
+        # El número de serie de un implante lleva hasta el paciente, así que con él dentro el
+        # caso no se puede declarar seudonimizado.
+        identifican = identifying(ficha) if ficha is not None else []
+        if ficha is not None:
+            originales = [
+                ("cbct", "asset.ct_001"), (malla.name, "asset.ios"),
+                *((f.name, f"asset.img_{i:03d}") for i, f in enumerate(imagenes or [])),
+                *((d.name, f"asset.doc_{i:03d}") for i, d in enumerate(informes or [])),
+            ]
+            crudo_ficha, proposito, consentimiento, _motivos_ficha, sin_comparar = self._ficha(
+                ficha, snapshot, assets, {**extras_escena, **extras}, originales=originales,
+                denticion=denticion, case_id=case_id,
+                identificado=bool(_medidas_de_volumen or identifican),
+            )
+            extras_escena[RECORD] = crudo_ficha
+            assets.append(asset_de_bytes(
+                crudo_ficha.encode("utf-8"), RECORD, id_="asset.record",
+                kind=AssetKind.DOCUMENT, visit=visita.id, frame=FRAME_IOS,
+                media_type="application/json", load_priority=15,
+            ))
+            motivos = [*(motivos or []), *_motivos_ficha]
 
         fhir = self._fhir(assets)
         extensiones = self._extensiones(assets)
@@ -1112,7 +1268,7 @@ class UOSExportAgent(BaseExportAgent):
             # entender que hay un plano que cortar.
             con_volumen=any(a.kind is AssetKind.VOLUME for a in assets),
         )
-        salida = destination.with_suffix(".uos")
+        salida = ruta_uos(destination)
         # La version anterior del caso, si la hay: de ella salen `prev_manifest_sha256` y
         # la cadena que este contenedor continua. Por defecto es el propio destino, que
         # es lo que hace que reexportar encima produzca una version N+1 y no un borrado.
@@ -1128,17 +1284,20 @@ class UOSExportAgent(BaseExportAgent):
             applied_to=[a.id for a in assets
                         if a.kind in (AssetKind.VOLUME, AssetKind.IMAGE2D)],
             tool=Tool(name="agentic-smart-health", version=self.version),
-            note=("el identificador de paciente se sustituye por un HMAC-SHA256 truncado "
-                  "con sal por emisor (`ASH_PSEUDONYM_SALT`), estable entre adquisiciones "
-                  "y no invertible sin la sal. NO se limpian descriptores ni rasgos "
-                  "visuales reconocibles"),
+            note=("el identificador de paciente se sustituye por un HMAC-SHA256 truncado, "
+                  + ("hecho con la sal de desarrollo, que es PUBLICA: quien tenga una lista de "
+                     "pacientes puede comprobar cual es" if sal_publica else
+                     "con sal por emisor (`ASH_PSEUDONYM_SALT`), estable entre adquisiciones "
+                     "y no invertible sin la sal")
+                  + ". NO se limpian descriptores ni rasgos visuales reconocibles"
+                  + (", y las fechas de la ficha van exactas, sin desplazar" if ficha else "")),
         )
-        _medidas_de_volumen = [
-            a.id for a in assets
-            if a.kind == AssetKind.MESH_GS_SCENE
-            and isinstance(extras_escena.get(a.sidecar_uri or ""), str)
-            and '"measured": true' in extras_escena[a.sidecar_uri or ""].lower()
-        ]
+        if sal_publica:
+            motivos = list(motivos or []) + [
+                "el seudonimo del paciente esta hecho con la sal de desarrollo, que es publica: "
+                "quien tenga una lista de pacientes puede comprobar de cual es el caso. Antes "
+                "de compartirlo, definir `ASH_PSEUDONYM_SALT` y repetir la ejecucion"
+            ]
         phi = PHIState.PSEUDONYMIZED
         if _medidas_de_volumen:
             phi = PHIState.IDENTIFIED
@@ -1150,16 +1309,19 @@ class UOSExportAgent(BaseExportAgent):
                 "poder declarar `pseudonymized` hace falta limpiar rasgos reconocibles "
                 "(defacing, PS3.15 E) ANTES de generar la capa, y no esta implementado"
             ]
-        # ⚠️ Sin consentimiento declarado no se inventa un alcance: `purpose_of_use` se
-        # queda a `None` y el validador avisa. Ponerle `treatment` por defecto seria
-        # afirmar un acto juridico que nadie ha consentido.
-        proposito = None
-        consentimiento = None
+        if identifican:
+            phi = PHIState.IDENTIFIED
+            motivos = list(motivos or []) + [
+                "phi_state: identified — la ficha lleva "
+                f"{', '.join(f'`{c}`' for c in identifican)}, y por ese numero se llega al "
+                "paciente. Para que el caso pueda salir, identificar el implante por su nombre "
+                "comercial y su lote"
+            ]
 
         previo_sha, cadena_previa = _prev_sha, _prev_cadena
         manifiesto = Manifest(
             uos_version=UOS_VERSION,
-            case_id=f"urn:uuid:{uuid.uuid5(uuid.NAMESPACE_URL, snapshot.acquisition_id)}",
+            case_id=case_id,
             generator={"name": "agentic-smart-health", "version": self.version},
             # ⚠️ **Lo que se declara depende de lo que se lleve dentro (B-3).** El
             # pipeline seudonimiza el identificador del paciente con HMAC, y eso basta
@@ -1177,9 +1339,17 @@ class UOSExportAgent(BaseExportAgent):
                 id=FRAME_IOS,
                 description="Escaner intraoral, hub geometrico del caso",
             ),
-            frames=[frame_cbct] + ([Frame(id=marco_campo,
-                       description="Gaussian field centred by its recorded DICOM origin")]
-                       if marco_campo != FRAME_CBCT else []),
+            # Solo los que alguien nombra. El del CBCT se declaraba siempre, tambien sin nada
+            # del CBCT dentro: un marco que no conecta con el canonico y que nadie usa.
+            frames=[f for f in (
+                frame_cbct,
+                Frame(id=marco_campo,
+                      description="Gaussian field centred by its recorded DICOM origin")
+                if marco_campo != FRAME_CBCT else None,
+            ) if f is not None and f.id in (
+                {a.frame for a in assets}
+                | {m for r in registros for m in (r.source_frame, r.target_frame)}
+            )],
             visits=[visita],
             assets=assets,
             registrations=registros,
@@ -1208,32 +1378,50 @@ class UOSExportAgent(BaseExportAgent):
             cadena_previa=cadena_previa,
             generator=manifiesto.generator,
             assets=len(assets),
-            note=f"{len(vistas)} vista(s), {len(registros)} registracion(es)",
+            # Tambien aqui: la capa clinica, que lleva los motivos, solo existe si hay informe.
+            note=f"{len(vistas)} vista(s), {len(registros)} registracion(es)"
+                 + ("; el registro no se da por bueno (confianza 0)"
+                    if registros and not registros[0].fit_for else "")
+                 + (f"; se queda fuera: {', '.join(fuera)}" if fuera else ""),
         )
-        write_uos(salida, manifiesto, ficheros.items(),
-                    directorios=directorios,
-                    json_manifiesto=json_manifiesto, extras={
-            VIEWS: json_de({"views": [v.model_dump(mode="json") for v in vistas]}),
-            CHAIN: cadena.json_canonico(),
-            **extras_escena,
-            **extras,
-        })
-
-        # Se RELEE y se valida lo que se acaba de escribir, igual que hace el exportador
-        # de STL: el sha256 de cada asset se recomputa desde el contenedor. Si cuadra, la
-        # desviacion del ciclo es exactamente cero y esta MEDIDA, no afirmada — el
-        # contenedor referencia, no transcodifica, y esto lo demuestra fichero a fichero.
+        # ⚠️ **Se valida antes de ocupar el sitio.** Se escribia encima y se validaba despues:
+        # una exportacion fallida dejaba el contenedor invalido donde estaba el bueno, y la
+        # siguiente se encadenaba a el.
         from uos.validador import validate
 
-        informe = validate(salida)
-        if not informe.valid:
-            raise ValueError(
-                "el .uos recien escrito no valida contra su propio manifiesto: "
-                + "; ".join(informe.errors[:3])
-            )
+        provisional = salida.with_name(salida.name + ".sin-validar")
+        try:
+            write_uos(provisional, manifiesto, ficheros.items(),
+                      directorios=directorios,
+                      json_manifiesto=json_manifiesto, extras={
+                VIEWS: json_de({"views": [v.model_dump(mode="json") for v in vistas]}),
+                CHAIN: cadena.json_canonico(),
+                **extras_escena,
+                **extras,
+            })
+            # Se RELEE y se valida lo que se acaba de escribir, igual que hace el exportador
+            # de STL: el sha256 de cada asset se recomputa desde el contenedor. Si cuadra, la
+            # desviacion del ciclo es exactamente cero y esta MEDIDA, no afirmada — el
+            # contenedor referencia, no transcodifica, y esto lo demuestra fichero a fichero.
+            informe = validate(provisional)
+            if not informe.valid:
+                raise ValueError(
+                    "el .uos recien escrito no valida contra su propio manifiesto: "
+                    + "; ".join(informe.errors[:3])
+                )
+            provisional.replace(salida)
+        finally:
+            provisional.unlink(missing_ok=True)
 
+        # Se comparan las fuentes en el contenedor escrito, como hará quien lo reciba. ⚠️ Ya es
+        # válido y está en su sitio: si esto falla se dice, y el caso no se pierde.
+        try:
+            choques = review_reasons(compare_sources(salida), motivos or [])
+        except Exception as e:
+            choques = ["no se han podido comparar las fuentes del caso, así que nadie ha mirado si "
+                       f"se contradicen ({type(e).__name__})", *sin_comparar]
         avisos = (list(motivos or []) + aviso_vistas + aviso_volumen
-                  + aviso_derivados + list(informe.warnings))
+                  + aviso_derivados + list(informe.warnings) + choques)
         if not informe.distributable:
             avisos.append(
                 "NO es UOS-Distributable, asi que no debe salir de la organizacion que lo "
@@ -1262,6 +1450,67 @@ class UOSExportAgent(BaseExportAgent):
                 f"{FRAME_IOS}"
             ),
         )
+
+    def _ficha(
+        self, ficha: Record, snapshot: TwinSnapshot, assets: list, dentro: dict, *,
+        originales: list[tuple[str, str]], denticion: dict[str, Any] | None, case_id: str,
+        identificado: bool,
+    ) -> tuple[str, PurposeOfUse | None, Consent | None, list[str], list[str]]:
+        """El `record.json`, para qué se envía el caso, con qué permiso y qué hay que mirar. Lo
+        último, solo si no se pueden comparar las fuentes.
+
+        ⚠️ Lo que falta viaja dentro del fichero, para que lo lea quien lo recibe, y sale además
+        por la compuerta. Un bloqueo no impide escribir el `.uos`, que es también el registro de
+        la clínica: lo que hace es que no sea `UOS-Distributable`.
+        """
+        uris = {a.id: a.uri for a in assets}
+        nombres = [(nombre, uris[id_]) for nombre, id_ in originales if id_ in uris]
+        # Un nombre que llevan dos ficheros distintos no dice cuál es: se pide otro.
+        unicos = {n: u for n, u in nombres if {v for m, v in nombres if m == n} == {u}}
+        if fallos := problems(ficha):
+            raise ValueError("la ficha no encaja con el catálogo: " + "; ".join(fallos))
+        permiso, destino = ficha.consent or [], ficha.purpose
+        del_cbct = sorted({f"`{e.field}`" for e in ficha.entries
+                           if e.source_ref == "cbct" and not e.personal})
+        ficha, motivos, sin_comparar = prefill(
+            name_files(ficha, unicos), snapshot, denticion,
+            [a.uri for a in assets if a.kind is AssetKind.VOLUME],
+            lista_dentro=SEGMENTACION_META in dentro)
+        if del_cbct and "cbct" not in unicos:
+            motivos.append(f"la ficha saca del CBCT {', '.join(del_cbct)}, y su serie no va en el "
+                           "`.uos`: viaja sin decir de dónde sale")
+        ficha = ready(ficha, case_id)
+        if fallos := problems(ficha, uris.values()):
+            raise ValueError("la ficha no puede viajar: " + "; ".join(fallos))
+        if fuera := {e.target.image for e in ficha.entries} - {None, *uris.values()}:
+            motivos.append(f"la ficha describe {len(fuera)} imagen(es) que no van en el caso: "
+                           "quien lo reciba sabrá que existen y no las tendrá")
+        # Lo que la ficha dice de una imagen manda sobre lo que se supone de una foto suelta.
+        dice = {(e.target.image, e.field): e.value for e in ficha.entries}
+        for a in assets:
+            if a.kind is AssetKind.IMAGE2D:
+                tipo, piezas = (dice.get((a.uri, c)) for c in ("image_kind", "image_teeth"))
+                a.projection = Projection(
+                    type="intraoral_photo" if tipo in (None, "photo") else str(tipo),
+                    fdi_targets=piezas if isinstance(piezas, list) else [])
+        faltas = [] if destino is None else missing(ficha, destino, facts(
+            assets, dentro.__getitem__, declared=identificado, consent=permiso, purpose=destino))
+        avisos = notices(faltas)
+        if destino is None:
+            motivos.append("la ficha no dice para qué se envía el caso (`purpose`), así que no "
+                           "se ha comprobado qué le falta")
+        elif destino not in permiso:
+            motivos.append(f"el contenedor no declara `purpose_of_use`: la ficha es para "
+                           f"`{destino}` y su `consent` no dice que el paciente lo permita")
+        for accion, que in (("block", "a la ficha le falta"),
+                            ("unchecked", "en la ficha queda sin comprobar")):
+            if suyas := [str(f) for f in faltas if f.action == accion]:
+                motivos.append(f"{que}, para `{destino}`: " + "; ".join(suyas))
+        if avisos:
+            motivos.append(f"la ficha viaja con {len(avisos)} aviso(s) de lo que falta para "
+                           f"`{destino}` (`notices` en {RECORD})")
+        return (to_json(ficha, avisos), destino if destino in permiso else None,
+                Consent(scope=permiso) if permiso else None, motivos, sin_comparar)
 
     def _escribe_ply(self, destino: Path, datos: dict) -> Path:
         """PLY binario little-endian desde los arrays de un campo gaussiano.
@@ -1322,7 +1571,9 @@ class UOSExportAgent(BaseExportAgent):
             fh.write(filas.tobytes())
         return destino
 
-    def _registros(self, snapshot: TwinSnapshot, operador: str | None) -> list[Registration]:
+    def _registros(
+        self, snapshot: TwinSnapshot, operador: str | None, metodo: str,
+    ) -> list[Registration]:
         """La relacion CBCT ↔ escaner, INVERTIDA al canonico y declarada.
 
         La fusion geometrica registra el escaner SOBRE el CBCT, asi que su transformada va
@@ -1343,12 +1594,15 @@ class UOSExportAgent(BaseExportAgent):
         m = np.eye(4)
         m[:3, :3] = np.asarray(quaternion_to_matrix(t.rotation), dtype=np.float64)
         m[:3, 3] = np.asarray(t.translation, dtype=np.float64)
+        # Con confianza cero —el registro se ha vetado, o casi no habia con que emparejar— no se
+        # declara apto ni para mirar. Vacia, la lista dice «no evaluado».
+        apto = [RegistrationFitness.VISUALIZACION] if snapshot.provenance.confidence > 0 else []
         result = [Registration(
             id="reg.ct_to_ios",
             source_frame=FRAME_CBCT,
             target_frame=FRAME_IOS,
             transform_4x4_row_major=[float(x) for x in np.linalg.inv(m).ravel()],
-            method="icp_surface",
+            method=metodo,
             # ⚠️ El campo del contrato se llama `rms_mm`; aqui se leia `rms_error_mm` con
             # un `getattr(..., None)` que tapaba el fallo de nombre en silencio, asi que
             # TODOS los contenedores salian con `rms_error_mm: null` teniendo el numero
@@ -1370,7 +1624,7 @@ class UOSExportAgent(BaseExportAgent):
             # local, y sin ellos no se puede declarar apto para medir ni para planificar
             # una cirugia. Declarar la lista corta es lo que impide que un lector suponga
             # el resto — vacia significaria «no declarado» y seria peor.
-            fit_for=[RegistrationFitness.VISUALIZACION],
+            fit_for=apto,
         )]
         if self.store is not None:
             try:
@@ -1384,11 +1638,11 @@ class UOSExportAgent(BaseExportAgent):
                     id="reg.ct_centered_to_ios", source_frame=f"{FRAME_CBCT}.centered",
                     target_frame=FRAME_IOS,
                     transform_4x4_row_major=(np.linalg.inv(m) @ shift).ravel().tolist(),
-                    method="recorded_origin_then_icp", computed=snapshot.timestamp,
+                    method=f"recorded_origin_then_{metodo}", computed=snapshot.timestamp,
                     rms_error_mm=t.rms_mm,
                     operator=f"auto:{self.name}@{self.version}",
                     regulatory=Regulatory(layer=2),
-                    fit_for=[RegistrationFitness.VISUALIZACION],
+                    fit_for=apto,
                 ))
         return result
 
@@ -1548,9 +1802,9 @@ class UOSExportAgent(BaseExportAgent):
             cuerpo = linea[len("comment "):].strip()
             if cuerpo.startswith("f_dc_"):
                 recogiendo = True
-            elif recogiendo and cuerpo.startswith(("opacity", "scale", "rot ", "unidades",
-                                                   "entrenado", "region_id", "nx,ny,nz",
-                                                   "f_rest_")):
+            elif recogiendo and cuerpo.startswith(("opacity", "scale", "rot ", "units",
+                                                   "unidades", "trained", "entrenado",
+                                                   "region_id", "nx,ny,nz", "f_rest_")):
                 break
             if recogiendo:
                 partes.append(cuerpo)
@@ -1587,7 +1841,10 @@ class UOSExportAgent(BaseExportAgent):
         unidades = n = None
         propiedades: list[str] = []
         for linea in texto.splitlines():
-            if linea.startswith("comment unidades "):
+            # `units` es lo que se escribe hoy; `unidades`, lo que decian los ficheros de
+            # antes. Aqui se siguio buscando solo la palabra vieja, y una apariencia en el
+            # espacio de Blender volvia a salir declarada en milimetros.
+            if linea.startswith(("comment units ", "comment unidades ")):
                 unidades = linea.split(maxsplit=2)[2].strip()
             elif linea.startswith("element vertex "):
                 try:
@@ -1643,12 +1900,7 @@ class UOSExportAgent(BaseExportAgent):
             # DECLARA, y si no declara nada eso se ve en el sidecar. Ver `_cabecera_ply`.
             "units": unidades_override or "mm",
             "n_primitives": n_prim,
-            "columns": [
-                {"name": c.nombre, "unit": c.unidad, "scale": c.escala,
-                 "measured": c.medido, "derived_from": c.derivado_de,
-                 "meaning": c.significado, "vocabulary": c.vocabulario}
-                for c in esquema
-            ],
+            "columns": [_columna(c) for c in esquema],
         }
         if submuestreo is not None:
             # `subsampling` y no `submuestreo`: es formato de cable, lo lee un tercero.
@@ -1673,6 +1925,17 @@ class UOSExportAgent(BaseExportAgent):
                     "medidas no regionales, con la procedencia de cada valor. El borrador "
                     "los manda a FHIR (§9) y entonces un .uos suelto no puede contestar "
                     "que dice el informe de una pieza"
+                ),
+            )
+        if "asset.record" in ids:
+            fuera[EXT_RECORD] = Extension(
+                name=EXT_RECORD, version="1.0", uri=ids["asset.record"],
+                schema_id=ESQUEMA_RECORD,
+                description=(
+                    "la ficha del caso, que rellena una persona: por que viene el paciente, "
+                    "su salud, el estado de la boca y lo que se pide. Cada dato dice si "
+                    "consta, si no lo tiene, si no se sabe o si no se pregunto, y viaja con "
+                    "los avisos de lo que falta para su destino"
                 ),
             )
         if any(a.id.startswith("asset.clinical_inferred_") for a in assets):

@@ -282,7 +282,7 @@ that fixes whatever the new version finds.
 | Field | Value |
 |---|---|
 | **Name** | `docs-guardian` |
-| **Version** | `0.8.0` |
+| **Version** | `0.9.0` |
 | **Location** | [`scripts/docs_sync.py`](scripts/docs_sync.py) |
 | **Status** | `active` |
 | **Trigger** | `pre-commit` hook (**does not block**) · `ai-code-review.yml` · `literature-watch.yml` |
@@ -316,7 +316,7 @@ that fixes whatever the new version finds.
 | `inventario` and `arbol` | that what exists is cited, not merely that what is cited exists |
 | `vacios` | a component with a README card ↔ that it has code, or that the card declares it a placeholder |
 | `bloques` | that the generated tables match the code |
-| `campos` | that the specification's field tables match the Pydantic types |
+| `campos` | that the specification's field tables match the Pydantic types, and the tables of the dental record its CSV files |
 | `version_uos` | `UOS_VERSION` ↔ the seven places that copy it: the package's `pyproject`, both published schemas' `title` and `$id` — the `$id` against the tag name `esquema.py` declares in `TAG`, pre-release suffix included — the report schema's `const`, the fixture bank's index, and the specification's `\uosver` |
 | `tag_esquema` | that the git tag a schema's `$id` is pinned to publishes **that** schema — existing is not enough: the tag resolved to a copy that rejected our own output. A schema whose `$id` names no tag is checked against the one tag the others name |
 
@@ -372,6 +372,7 @@ this sentence, CI says so with the file and the line. There are 13 marked number
 | 2026-08-24 | 0.6.0 | `versiones` finds the card by its **subject** rather than by any mention. The `export-agent` card names `render-export-agent` in its channel table and comes earlier, so the check was validating against the neighbour's version: invisible as long as everyone declared `0.1.0`. Along the way, the **Version** field of this card, which had stayed at `0.3.0` with the history already at `0.5.0`. |
 | 2026-09-24 | 0.7.0 | **`versiones` was dead and nobody knew.** It looked for the row labelled `**Versión**` and `AGENTS.md` had been translated: every one of the 14 agents returned no card, nothing was compared, and the check printed *no drift* on every run. A permanently green gate is worse than no gate, and this one had let two cards swap their versions — `uos-export-agent` declaring `0.6.0` against a class at `0.14.0`. Now both spellings are accepted. Plus two checks born from the same root cause: `version_uos`, which ties the seven copies of the format version to the contract, and `tag_esquema`, which checks that the tag a schema's `$id` names publishes **that** schema. Existing is not enough, and that is what it caught: `uos-spec-v0.3` resolves fine and serves a validation-report schema requiring `const: "0.2"`, so an outside implementer fetching the published identifier gets the artifact that rejects our own reports. |
 | 2026-10-10 | 0.8.0 | `tag_esquema` also checks schemas whose `$id` names no tag. `uos-fidelity-provenance-1.0.schema.json` has the URI `uos-fidelity-provenance/1.0`, so the check skipped it and nothing verified that the published copy was this one. When every other schema names the same tag, that tag is the one that publishes it; when they name several, it is left unchecked rather than guessed. |
+| 2026-12-28 | 0.9.0 | `campos` also covers the dental record: the specification's tables of fields, rules and licence notices are generated from the CSV files in `packages/uos/src/uos/ficha/`, so a row added there and not in the document fails in CI. |
 
 ---
 
@@ -433,7 +434,7 @@ this sentence, CI says so with the file and the line. There are 13 marked number
 | Field | Value |
 |---|---|
 | **Location** | `packages/ingestion-agents/` (`mesh_agent.py` · `cbct_agent.py` · `report_agent.py`) |
-| **Version** | `mesh-agent` **0.1.0** · `cbct-agent` **0.2.0** · `report-agent` **0.2.0** |
+| **Version** | `mesh-agent` **0.1.0** · `cbct-agent` **0.2.0** · `report-agent` **0.3.0** |
 | **Status** | `active` |
 | **Pipeline phase** | 1 · Ingestion (the raw → contract boundary) |
 | **Common contract** | `IngestionOutput` + `BaseIngestionAgent` in `ingestion_agents/base.py` |
@@ -456,7 +457,7 @@ this sentence, CI says so with the file and the line. There are 13 marked number
 |---|---|---|---|---|---|
 | `mesh-agent` | intraoral OBJ / STL | `mesh` | surface | `surface_ref` (float64 positions + faces + normals + colour) | deterministic |
 | `cbct-agent` | DICOM series directory | `cbct` | volumetric | `gaussian_field_ref` (seed σ field) | deterministic |
-| `report-agent` | PDF / TXT / MD | `report` | regional | `list[RegionalObservation]` (pH, root anatomy and findings per FDI) + `list[Medida]` | deterministic (`rules`) · optional LLM (`llm`), **same fields** |
+| `report-agent` | PDF / TXT / MD | `report` | regional | `list[RegionalObservation]` (pH, root anatomy and findings per FDI) + `list[Medida]` | deterministic (`rules`) · optional model on this machine (`local`) · optional Claude (`llm`), **same fields** |
 | `image-agent` (PoC) | JPG / PNG / HEIC photo | `image` | surface | `artifact_ref` (RGB pixels, **no EXIF**) | deterministic |
 
 **Tools and permissions** (typed code, **no** MCP and no tool calling)
@@ -466,7 +467,8 @@ this sentence, CI says so with the file and the line. There are 13 marked number
 | The modality's raw file | read | The system's only read of raw data. |
 | `ArtifactStore` (`data/interim/artifacts/`) | write | Heavy blobs by SHA-256 content hash; never embedded in Pydantic. |
 | Quarantine directory | write | Only the path and the failure traceback; **never** clinical content. |
-| Anthropic API | network (only `report-agent` with `backend="llm"`, **off by default**) | Requires `ANTHROPIC_API_KEY`; without it the agent fails by declaring, it does not raise. |
+| Local model server (Ollama) | loopback only (only `report-agent` with `backend="local"`, **off by default**) | If `OLLAMA_HOST` points at another machine, the agent fails before sending anything. |
+| Anthropic API | network (only `report-agent` with `backend="llm"`, **off by default**) | Requires `ANTHROPIC_API_KEY`; without it the agent fails by declaring, it does not raise. The report leaves the machine. |
 
 **Generated outputs**
 
@@ -493,13 +495,16 @@ IngestionOutput
   being persisted.
 - **Data sovereignty**: the `cbct-agent` pseudonymises the DICOM `PatientID`
   (HMAC-SHA256 with a salt from `ASH_PSEUDONYM_SALT`); no direct identifier reaches
-  the contract.
+  the contract. That pseudonym is the case's, unless whoever runs it gives the patient's
+  identifier; there is no default, because a default is one patient shared by every case.
 
 **Report provenance (2026-10-02):** each extracted value names its source by SHA-256. Renaming preserves its identity; changed bytes do not. OCR-derived regional values and global measurements remain model outputs requiring human review. Native-text extraction remains transcription. Human approval preserves inferred origin.
 
 **CBCT identity (2026-10-07):** ingestion checks study, series and frame identifiers before decoding pixels and rejects mixed acquisitions. It does not select a series automatically or rewrite source identifiers. Rescaled intensity and header spacing do not establish independent calibration. The complete-case runner passes its ingested CBCT directory to the UOS writer for external source hashes.
 
 ZIP preparation preserves same-named instances in separate series directories. The runner accepts an explicit `--cbct` directory and records a random seed. Since 2026-10-10 it also writes `run-record.json` with argv, git HEAD, a dirty-tree diff hash, software versions and agent versions; a dirty tree is declared, not blocked, and run comparison requires the same recorded code revision; irregular source slices are not interpolated. Since 2026-11-10 the volumetric model runs on the longest run of contiguous slices (`cbct_agent.tramo_regular`) when the series has gaps, provided that run covers the registered crowns ±25 mm; otherwise segmentation is skipped. Both the crop and a skip reach the review gate. A read-only inventory (`uos.inventario`, `scripts/inventario_series_cbct.py`, 2026-10-10) describes series for clinic review without identifiers: UIDs as `sha256[:12]`, identifying tags by name only and checked in every header, dates cut to the month, vendor free text only when no identifying tag is populated, no pixels. It refuses to write when identifying tags are present unless explicitly allowed. Ingestion preserves axial DICOM XY origins and uses median slice separation for nominal sampling; unsupported non-axial orientations fail explicitly.
+
+**CBCT check (2026-12-31):** `scripts/control_cbct.py` looks at a series before anyone works with it, and `caso_completo.py` runs it first and stops if the series cannot be used; `--seguir-igual` goes on, and the gate says so. It says what is wrong and which parts of the pipeline it breaks, what the field covers and which regions, from a published guideline, a person still has to read. It is not an agent: no model, no writes to the series, and it reads with the `cbct-agent`'s own rules. It describes the file. Only a person marks a region, by role and never by name, there is no field for a finding, and a mark holds only for the images it was made on. It says which teeth fit in the field only if a person checked that the scan fits (`--encaja si`, written to `verified_by`) or a landmark error says so: the residual the registration stores stays under 1 mm even 33 mm off. In a `.uos` it leaves two extensions no reader has to understand: `uos_volume_check` (layer 2) and `uos_volume_reading` (layer 1). Tooth coverage stays out of the container because it depends on model labels. Pre-registered in `65924cc` and run once from it: all 735 seeded faults found and no false consequence; the criterion on extra warnings fails, because 2 of 10 good public series get a true note about three blank edge slices. An independent review then found faults that test could not see: every slice at one height passed as good, and apices inside a gap as visible. Once fixed, the synthetic half was measured again, pre-registered and run once from `ca3c3ba`: 0 of 462 faults missed, no false verdict, and no false claim about 2,513 apices. The public half was not measured again ([research note](docs/research/control-cbct.md)).
 
 **Per-modality rules**
 
@@ -514,11 +519,44 @@ ZIP preparation preserves same-named instances in separate series directories. T
   quaternion) that an optimiser would refine.
 - `report-agent` — it validates every value against the **minimal clinical ontology**
   (`ingestion_agents/ontology.py`) before writing it into the contract.
+- ⚠️ `report-agent` — **a value enters only if two readings agree.** The simple one is one pattern
+  per row and knows two forms: "Diente 16 Diente, 3 raíces, Signos de caries", and a line with a pH
+  and its tooth. The strict one also asks that what surrounds the value is understood, because inside
+  a sentence it can mean something else ("lesión en dos raíces", "sin caries", the pH of the saliva).
+  The strict one can only take away: each form it was allowed to add ("Diente 16, caries",
+  "Raíces: 3") let a false value into some credible report. This is the default backend too.
+- ⚠️ `report-agent` — **the strict reading works the other way round, because the words that change a
+  value never run out**: what surrounds it has to be made of words that are known to change nothing.
+  That means everything between the tooth and the value, what follows it up to the comma, the next
+  cell after a finding, and the whole heading above it. One word outside the list and a person sees
+  the sentence instead. After a number the next cell is only searched for words that void it. A
+  heading in doubt lasts until one that starts another section ("Exploración"): a quadrant, a table
+  header or a page number does not end a treatment plan, and only "actual" ends an earlier visit. A
+  finding that another sentence denies, or that a later column calls pending or resolved, does not
+  enter either.
+- ⚠️ `report-agent` — **with `backend="local"` a report in prose is read by a model on this
+  machine, and the code keeps the parts a model gets wrong.** The code finds which teeth each
+  sentence names, and the model fills one box per group of teeth from a closed list: it cannot
+  mention a tooth the report does not name, nor skip one it does, and the sentence behind each value
+  comes from the code. What the model understands from a sentence is inferred, at 0.6, and goes to the
+  gate. It is a transcription only if the patterns read it too, with their two readings
+  ("Diente 16 Signos de caries"). What only the patterns read, what the report merely suspects and answers
+  that contradict themselves are declared and do not enter. The sentence is shown and never stored.
+  A server on another machine and a model that Ollama runs in its cloud are refused before sending
+  anything, and the system proxy is not used. `scripts/denticion.py` does not write the tooth list
+  until a person decides about what a model read, a tooth that may be missing, one that a report calls
+  absent while another says something of it that did not enter, or a report that could not be read.
+  [Measured once](docs/research/informes-en-prosa-local.md) on translated real
+  reports: 95–100 % of what they say, right 98 % of the time. It **fails two of its seven criteria**
+  (trick sentences, and long tables with a word it does not know), so `rules` stays the default and
+  `--informes-en-prosa` an option.
 
 **Change history**
 
 | Date | Version | Change |
 |---|---|---|
+| 2026-12-31 | report-agent 0.3.0 | **What enters without review is stricter, also with the default rules.** Five independent reviews got false values in at 0.9, first with sentences such as "Diente 14 no tiene dos raíces" or "Mancha blanca en la 36. Saliva: pH 6,8", then with credible reports: a plan under a heading the rules did not know, "bracket ausente", a transposed table, a blank form, two visits in one file, a plan split by quadrant, "CBCT previo (12/2021)", a finding the conclusions deny, a status column. A value now needs two readings that agree: a strict one, which asks that every word before it, what follows it and the heading above it are known to change nothing, and the simple one there already was. The strict one alone was not enough: each form it added let the next review in, and the fifth got 38 of 38 reports through; with both, the sixth got none. Of 655 invented reports, the previous version let a false value into 170 as they were written and into 600 with their data in rows; this one, into 1 and 3, all of them wrong before too. On the synthetic corpus the rules read the same 57 of 71 values as before and none of the three false ones. What it costs: tables with a percentage next to the finding, two pH values in one line, an implant, blank lines between the cells of a row or a heading the rules do not know used to enter and now go to a person. "Diente 16, caries", "Raíces: 3", "tres raíces" and "pH de 5,2" still do not enter, but now they are announced. A tooth that another sentence gives as missing ("Extracciones: 14, 24") is announced by the rules; with `local` the model decides that sentence, because announcing it too would add 115 warnings on the 494 texts used so far, none on a tooth the answer key calls missing. With `local`, a finding is a transcription under the same rule; that both readers agree is no longer enough. Contradictory answers are refused. The system proxy and Ollama's cloud models can no longer take the report off the machine, and the sentence, which can carry a name, is no longer stored with the case. The rules refuse a report that says it uses American numbering. `denticion.py` waits for a person instead of marking as present a tooth that a model read as missing, and does not write the list if a report could not be read or if one calls a tooth absent and another says something of it that is now discarded. The questions to the model are the same (instructions `e443816105fb`), so the measured figures stand. No contract change. |
+| 2026-12-28 | report-agent 0.3.0 | `backend="local"`: a model on this machine reads prose (`ingestion_agents.lector_local`, `gemma4:12b` through Ollama on loopback). The code picks the teeth and the sentence, the model answers from a closed list. Chosen on design sets, criteria fixed in `304cc7c` and run once from it on 296 real reports in Italian translated to Spanish, 60 trick sentences and 20 generated tables. Five of seven criteria pass; trick sentences (88.1 % right, 87.4 % read against 90) and tables (93.1 % read against 97, one word) do not, so it stays an option. No contract change. |
 | 2026-11-10 | cbct-agent 0.2.0 | `cuenta_huecos`, `tramo_regular` and `recorta_serie`: a series with gaps can be cropped to its longest contiguous run without interpolating. The complete-case runner uses it so one missing slice in the skull vault no longer blocks `--modelo`. Ingestion itself is unchanged. |
 | 2026-10-07 | cbct-agent 0.2.0 | Reject mixed DICOM studies, series and reference frames before pixel decoding. |
 | 2026-10-02 | report-agent 0.2.0 | Stable content-addressed sources; OCR provenance preserved for regional observations and global measurements. |
@@ -531,7 +569,7 @@ ZIP preparation preserves same-named instances in separate series directories. T
 | Field | Value |
 |---|---|
 | **Location** | `packages/fusion-agents/` (`geometric.py` · `semantic.py` · `registration.py` · `twin.py`) |
-| **Version** | `geometric-fusion-agent` **0.3.0** · `semantic-fusion-agent` `0.1.0` |
+| **Version** | `geometric-fusion-agent` **0.4.0** · `semantic-fusion-agent` `0.1.0` |
 | **Status** | `active` |
 | **Pipeline phase** | 2 · Geometric fusion **and** 4 · Semantic fusion (separated by segmentation) |
 | **Common contract** | `FusionOutput` + `BaseFusionAgent` in `fusion_agents/base.py` |
@@ -627,8 +665,9 @@ FusionOutput
   that the photo↔mesh error is **non-rigid** (ICP stalled at IoU ≈ 0.55), so it is not the
   same problem as rigid registration. With a bare mesh or a grey *placeholder* the result
   is **absence of colour**, which is a valid answer and not a bug.
-- ⚠️ `geometric-fusion-agent` — **a sparse CBCT series is registered by slices, with an
-  anatomical starting pose.** When the scanner carries FDI labels and the field has gaps in
+- ⚠️ `geometric-fusion-agent` — **`--registro cortes` is what `auto` did until 2026-12-31**: a sparse
+  CBCT series registered by slices, with an anatomical starting pose, and a dense one with the classic
+  ICP. When the scanner carries FDI labels and the field has gaps in
   the crown band, `fusion_agents.por_cortes` replaces the identity-start ICP: the initial
   rotation comes from the scanner's FDI axes and the DICOM patient axes, and an inverse ICP
   (CBCT tooth contour → scanner surface) uses only the slices 1.5–6 mm above the bite. On
@@ -652,7 +691,8 @@ FusionOutput
   1.61 mm for the threshold and 0.21 mm for the start; the measurement adds about 15 s per
   sparse case.
 - ⚠️ `geometric-fusion-agent` — **the classic path declares its seed dependence**
-  (`fusion_agents.semilla`, since 2026-11-28). Dense series still go through
+  (`fusion_agents.semilla`, since 2026-11-28). It is what runs without FDI labels, and the gate says
+  so. It goes through
   `nubes_para_registro` (a random 4000-vertex subsample and the HU arbiter) and `icp` from the
   identity, and all of that randomness comes from one seed the pipeline always sets to 0. On case B
   that pose is not fixed by the data: 7 of 20 seeds flip (median crown displacement above
@@ -699,7 +739,7 @@ FusionOutput
   0.4–4.4 mm toward the root with no veto (research note §11), an accuracy bias still to be
   fixed. So the case B
   protocol ([`registro-anatomico-protocolo.md`](docs/research/registro-anatomico-protocolo.md))
-  is still suspended and not frozen, and the default `auto` is unchanged. See
+  is still suspended and not frozen, and it never became the default: `auto` uses `bordes`. See
   [the research note](docs/research/registro-anatomico.md) §7–§8.
 - `geometric-fusion-agent` — **the ICP residual is still not a TRE.** Since 2026-10-10,
   `fusion_agents.tre` and `scripts/tre_puntos.py` measure target registration error from
@@ -708,6 +748,28 @@ FusionOutput
   declares LPS or RAS and the caller declares how the STL was loaded, because guessing the
   convention turns a perfect registration into ~100 mm of apparent error. The result is
   not written into the `.uos` automatically.
+- ⚠️ `geometric-fusion-agent` — **the scan is registered by the edge of each tooth**
+  (`fusion_agents.bordes`, the default since 2026-12-31). One measure: how much the grey drops
+  when crossing the crown surface from inside out. It tries every orientation within 30° of pitch and
+  10° of roll and yaw and every position with an FFT, refines the eight best and looks for another place
+  that fits as well. No seed, no HU threshold, crowns only, full or sparse series; without the scanner's
+  FDI labels the classic path runs and the gate says so. On 24 held-out simulated scans, once, with the
+  criteria fixed beforehand: 0.14 mm of median error with the full series and with gaps, the worst crown
+  point at 0.76 mm, none vetoed, and 24 of 24 scans of somebody else vetoed. It vetoes itself
+  (confidence 0) when another pose more than 2 mm away fits almost as well, or when a third of the teeth
+  do not fit: usually somebody else's scan, but **also a mouth whose teeth have moved, where the pose may
+  be right**. In a `.uos`, a vetoed registration leaves `fit_for` empty and the chain note says it is not
+  taken as good, so it does not look like any other when there is no report to carry the reasons. What it declares is 0.25 mm of simulator constant plus little else, so it falls short when
+  something is wrong; it does not notice a patient who moves halfway through the scan, nor FDI codes
+  shifted by one. See [the note](docs/research/registro-por-bordes.md).
+- ⚠️ `geometric-fusion-agent` — **the registration error has only been measured on simulated patients**
+  (`scripts/registro_simulado.py`, since 2026-12-31). They have real crowns and gums (Poseidon3D) over
+  made-up roots, bone and soft tissue; the CBCT is a simulated cone-beam acquisition, reconstructed, and
+  it was checked against the project's two real ones before measuring. The pipeline registers them as it
+  would a real case, and the right answer is known: the exact error with real anatomy and simulated
+  images, not the error in a living patient. The previous default, now `cortes`, left the crowns a median
+  of 23 mm away with the full series (18 of 24 flipped) and 3.7 mm with gaps. See
+  [the note](docs/research/registro-simulado.md).
 - `semantic-fusion-agent` — confidence is the **weakest link**,
   `min(observation_confidence, FDI_confidence)`: anchoring a pH to a tooth cannot be more
   reliable than knowing which tooth it is.
@@ -730,6 +792,8 @@ FusionOutput
 |---|---|---|
 | 2026-08-04 | 0.1.0 | Initial registration. ADR 004; `RigidTransform` in `core-schemas` (contract 1.3.0); complete semantic fusion; geometric fusion with multiscale ICP (coarse stage missing); idempotent insertion into the time series; wired into the orchestrator. |
 | 2026-08-10 | 0.2.0 (geometric) | Registration measured against a real patient with CBCT + scanner ([`scripts/registro_ios_cbct.py`](scripts/registro_ios_cbct.py)). Confidence now comes from the **overlapping population**, ε becomes **per modality pair** (0.5 mm volume-derived · 1.5 mm intraoral↔CBCT), a **minimum overlap** gate is added, and the **coarse stage** (`icp_global`) ADR 004 left pending is implemented. Additive: a registrar that does not measure overlap behaves exactly as before. |
+| 2026-12-31 | 0.4.0 (geometric) | **Registration by the edge of each tooth, now the default** (`fusion_agents.bordes`). It maximises the mean grey drop across the crown surface over every orientation and position, and vetoes itself when another place fits as well or a third of the teeth do not fit. The two paths `auto` had, both matching points, move to `--registro cortes`. An independent review broke it in about fifty ways on the design patients and found two holes in that veto, now closed. The change was decided by one run from `345ee76` on 24 held-out simulated scans, with [the criteria fixed beforehand](docs/research/registro-por-bordes.md): median error 0.14 mm with the full series and with gaps, against 12.4 and 2.3 mm; the worst crown point at 0.76 mm; the declared uncertainty covers the error in 24 and 23 of 24; no good registration vetoed, and 24 of 24 scans of another person vetoed. Whether it warns when it fails could not be judged, because nothing failed. No contract change. |
+| 2026-12-31 | 0.3.0 (geometric) | The registration error, measured where the answer is known. `scripts/paciente_simulado.py` and `scripts/cbct_simulado.py` make the patients, `scripts/parecido_cbct.py` checks that the simulated CBCT looks like the real ones, and `scripts/registro_simulado.py` runs the pipeline on them and judges it with criteria [fixed before opening the held-out patients](docs/research/registro-simulado.md). Run once from `afb21fe`: the default path meets neither S1 (within 1.5 mm <!--const:EPSILON_IOS_CBCT_MM--> on every crown: 0 of 24 with the full series, 2 of 24 with gaps) nor S2 (declared uncertainty covers the error: 2 and 5 of 24), and meets S3 (bad poses fall below 0.7 <!--const:DEFAULT_HITL_THRESHOLD-->). The +0.64 mm towards the root predicted in `registro-sesgo-vertical.md` comes out at +1.01, outside its interval. The registration itself is unchanged. |
 | 2026-11-28 | 0.3.0 (geometric) | The classic path declares its seed dependence. `fusion_agents.semilla.prepara_clasico` prepares the clouds exactly as before and registers again with seeds 1–8 (the pipeline's is 0), each in `nubes_para_registro` (subsample and arbiter) and in `icp`, as measure 3 did on case B; it writes `seed_spread_mm` (pooled median, max, height, flips by measure 3's median rule above 5 mm <!--const:VUELTA_SEMILLA_MM-->, non-converged seeds) and the gate gets a precision line plus a flip line when a seed flips. Gate behaviour only: origin, target and the rest of the report are unchanged, so the pose is bit-identical, and confidence is unchanged. `mide_semilla=False` on `prepara_clasico`, `prepara_registro` and `fuse` skips the eight registrations; with a registrar other than the default `icp` nothing is measured and the gate says so. `consistencia_registro.py` (measure 1) and `precision_registro.py`'s P5 call `fuse` without the switch, so a rerun of either would now pay the eight registrations and, for measure 1, record the seed lines in `hitl_reasons`; the poses they measure are unchanged and their logic is untouched. Pre-registered in `7464ce5` and run once from it ([`registro-dispersion-semilla.md`](docs/research/registro-dispersion-semilla.md) §9): P1 (pose identical on the 12 dense phantom configurations and on case B), P3 (+16.0 s on case B against 120 s) and P4 pass, so the measurement stays on by default. **P2 fails, 1 of 12**: the seed spread does not bound the true crown error, which is mostly a bias the seeds share; the gate line already says so. The flip line fires on the 3 phantom configurations with flips, one of them a chosen pose 22 mm off with a normal overlap residual. On case B seeds 7 and 8 flip, the same as measure 3 (P5, descriptive). No contract change. |
 | 2026-11-28 | 0.3.0 (geometric) | The slice registration declares its start-dependence. `prepara_por_cortes` registers again from 8 starts, `rot0` turned 5° <!--const:GIRO_ARRANQUE_GRADOS--> about the cube diagonals in the CBCT's anatomical axes (measure 3's construction), and writes `start_spread_mm` (median, max, vertical, non-converged count) next to `threshold_spread_mm`; the gate gets one more line saying it is precision and does not bound the error. Gate behaviour only: the returned registrar, origin and target are unchanged, so the pose is bit-identical, and confidence is unchanged. `mide_arranque=False` skips the eight registrations. The spent measure-3 script calls `prepara_por_cortes` without the switch, so a rerun of it would now pay the eight registrations, record `start_spread_mm` and change its constants fingerprint; its logic is untouched. Pre-registered in `2fe061d` and run once from it ([`registro-incertidumbre-arranque.md`](docs/research/registro-incertidumbre-arranque.md); one battery configuration, F1, had been run once while implementing, and only its pose identity and timing were seen). P1 (pose identical, phantom and R1), P3 (+14.8 s on R1 against a 120 s budget) and P4 pass, so the measurement stays on by default. **P2 fails, 0 of 7**: on the phantom the true crown error (~0.6 mm, a vertical shift towards the root shared by every pose) is above the declared spread wherever the threshold moves the contour. As pre-registered, the threshold line no longer calls its spread "the uncertainty": both lines say precision, not a bound on the error. R1 declares U = 1.62 mm, which the case A landmark TRE pre-registration will compare with R1's median TRE. No contract change. |
 | 2026-11-22 | 0.3.0 (geometric) | Direction filter for the inner crown edge (`FILTRA_SENTIDO`), **off: negative against criteria fixed before measuring**. With dentin below the contour threshold the isosurface also draws the enamel–dentin junction, which the enamel mask keeps; on a 1.2 mm enamel-shell phantom it drags the fit 1.16 mm towards the root, and the filter brings that to 0.07 mm. It fails elsewhere: orienting normals by a per-tooth vote lets overflowing gum win, and on the phantom that turns the crown normals inward (dense 5 mm crowns with 3 mm overflow: 0.07 → 0.34 mm, coverage at the truth 0.83 → 0.55); overbite and solid enamel move past their 0.02 mm limits. Behaviour with it off is unchanged; the constant fingerprint changes. No contract change. |
@@ -919,6 +983,66 @@ SegmentationOutput
 | 2026-08-25 | 0.1.0 | `afina_fronteras`: the boundary between adjacent teeth is no longer blurred (308 → 92 mm² of area with two teeth on the same face). And the per-tooth apical trim is withdrawn: measured, the axis taken from the CBCT comes out 60° off the real one because the cloud drags bone along. No contract change. |
 | 2026-08-24 | 0.1.0 | `absorbe_islas`: tiny teeth embedded inside another stop seeding a ghost tooth in the CBCT. No contract change. |
 | 2026-08-06 | 0.1.0 | Initial registration. `analysis-agents` package with its base contract; point → tooth aggregation over `tooth-aggregation`; `region_id` persisted as an additive artifact; wired into `IngestionPipeline.fuse()` between the two fusion stages. |
+
+---
+
+### Bite measurement — `analysis_agents.mordida` (a function, not an agent)
+
+| Field | Value |
+|---|---|
+| **Location** | `packages/analysis-agents/src/analysis_agents/mordida.py` · [`scripts/mordida.py`](scripts/mordida.py) |
+| **Status** | Overjet in use. Overbite is computed but **not given**: it did not meet its criterion |
+| **Pipeline phase** | 3 · Analysis. It runs apart, on the two numbered arches; `caso_completo.py --mordida` adds the result to the case |
+| **Intended use** | [draft 0.2](docs/spec/uos-uso-previsto-v0.2.md) of the intended-use sheet |
+
+> **Overjet**, how far the upper incisors stick out in front of the lower ones, in millimetres, from a
+> patient's two arches scanned in occlusion.
+
+- **Everything comes from the numbered teeth**, never from the file's axes, which each scanner
+  writes its own way: the occlusal plane from the tooth tips of both arches, the right side from the
+  16-26, 46-36 pairs. 11 and 21 are cut into half-millimetre slices and each is measured against
+  whatever lower tooth is in front of it, whatever its number.
+- **Output:** one `core_schemas.Medida` in `TwinSnapshot.medidas`, `inferred`, with the numbering
+  checkpoint as model and the weakest of the four central incisors as confidence. `normal_min` and
+  `normal_max` stay empty: in the contract they are the range a report prints, and here there is no
+  report. In a `.uos` it lands in `derived/`, layer 3, and it stays out of the viewer package, which
+  cannot say it is inferred. `caso_completo.py` refuses a file that was not measured on the case's own
+  scan.
+- **It does not measure, and says why**, when both upper central incisors are missing, an arch has
+  fewer than six teeth, the numbering of either arch has its sides swapped, the arches do not touch or
+  the molars of one sink more than 1.5 mm into the other. <!--const:ATRAVIESAN_MAXIMO_MM-->
+- **It asks for review** when the numbering confidence is below 0.7, only one incisor could be measured <!--const:DEFAULT_HITL_THRESHOLD-->
+  or 11 and 21 differ by more than 1.5 mm. <!--const:DISTINTOS_MM-->
+- ⚠️ **The declared error is precision, not accuracy**: the furthest the value moves when only one
+  incisor or one arch's plane is used. With a single incisor it is unknown, and it says so. No
+  clinician's millimetres exist to compare with.
+- ⚠️ **It needs the arches seated as the patient bites.** With the lower one 2 mm forward or back it
+  always gives a number, 2 mm wrong, and nothing warns.
+- ⚠️ **It cannot tell primary incisors from permanent ones**: not for use while a patient still has
+  them.
+- **It does not diagnose.** Molar class, crossbite, midline, curve of Spee and Bolton are out of
+  scope.
+
+**How it was judged.** [Bite2Text](docs/research/dataset-bite2text.md) has no millimetres, only what two
+clinicians wrote: reduced, normal or increased. Method, word limits and criterion were fixed before
+measuring 376 cases that played no part in designing it, run once: the program had to agree with the
+clinicians (κ) no more than 0.10 below what they agree with each other, at the lower limit of the
+difference. Full result in [the note](docs/research/mordida.md).
+
+| | κ with each clinician | κ between them | Lower limit | Above −0.10? |
+|---|---|---:|---:|---|
+| Overjet | 0.72 and 0.74 | 0.71 | −0.027 | **Yes** |
+| Overbite | 0.63 and 0.67 | 0.75 | −0.155 | **No** |
+
+Overbite misses one way: in 128 of its 150 disagreements it says more than the clinician. That points to
+word limits set on only 80 cases. Moving them now would be choosing them after seeing the result, so it
+stays off until it meets the criterion on new cases.
+
+**Change history**
+
+| Date | Change |
+|---|---|
+| 2026-12-31 | Initial registration: overjet and overbite from the two numbered arches, judged once with the criterion fixed in `fd1c743` and the method in `b2972a7`. Overjet passes and is given; overbite fails and is not. |
 
 ---
 
@@ -1368,8 +1492,8 @@ canine, a teaching model — and rests on the crown.
 
 > It emits what a splat viewer needs to show the case: **N PLY files in the INRIA
 > profile**, one per switchable layer, and a **JSON sidecar** with the clinical layer —
-> teeth, findings, non-regional measurements, gate reasons — the per-Gaussian `region_id`
-> and the measured framing.
+> teeth, findings, transcribed non-regional measurements, gate reasons — the per-Gaussian
+> `region_id` and the measured framing.
 
 **Why not our own viewer.** One was written, in raw WebGL, and withdrawn: it drew round
 `gl.POINTS` of uniform size, which is not splatting but a point cloud with good
@@ -1415,8 +1539,12 @@ dimensions over the model and per-case framing.
   by the golden angle, so the same tooth comes out the same colour in any case and any
   visit, with no table to maintain.
 - **The patient's name does not travel**, neither in the PLY nor in the sidecar: the gate
-  reasons have their path stripped and the hash remains, which identifies the file without
-  identifying anyone.
+  reasons have their paths stripped, the package's own files are named after the case's code and
+  not after its folder, and a finding names its report by a hash, which identifies the file
+  without identifying anyone.
+- ⚠️ **A measurement a model proposed does not go in the sidecar.** The viewer shows the bare
+  number, so it would read as if a clinician had written it. It travels only in the `.uos`, with its
+  layer, confidence and source, and the gate says so.
 - **The package is NOT reversible and declares it.** It is decimated on purpose, and its
   opacity and colour are interpretation. The reversible files are the twin's STL and PLY,
   with their measured deviation.
@@ -1426,6 +1554,7 @@ dimensions over the model and per-case framing.
 | Date | Version | Change |
 |---|---|---|
 | 2026-08-21 | 0.2.0 | Initial registration of the channel: layers switchable by provenance and anatomy, INRIA-profile PLY derived from the field, and a sidecar with the clinical layer and the per-Gaussian `region_id`. |
+| 2026-12-31 | 0.3.0 | Inferred measurements of the whole mouth stay out of the sidecar, where they looked like the report's own. |
 | 2026-08-24 | 0.3.0 | Splat size and opacity tuned to the **measured 3DGS regime** — the previous α leaned on the viewer's discard threshold and threw away 46% of root and background — per-tooth colour stable across cases, and an `encuadre` block with the anatomical orbit axis. |
 
 ---
@@ -1434,8 +1563,8 @@ dimensions over the model and per-case framing.
 
 | Field | Value |
 |---|---|
-| **Location** | `packages/uos/` (`agente.py` · `manifiesto.py` · `contenedor.py` · `validador.py` · `vistas.py` · `procedencia.py` · `volumen.py` · `escena.py` · `derivados.py` · `clinico.py` · `identificadores.py`) |
-| **Version** | `0.19.0` |
+| **Location** | `packages/uos/` (`agente.py` · `manifiesto.py` · `contenedor.py` · `validador.py` · `vistas.py` · `procedencia.py` · `volumen.py` · `escena.py` · `derivados.py` · `clinico.py` · `identificadores.py` · `ficha/` · `contradicciones/`) |
+| **Version** | `0.21.0` |
 | **Status** | `active` |
 | **Pipeline phase** | 6 · Export (the contract → file boundary) |
 | **Common contract** | `ExportOutput` + `BaseExportAgent` |
@@ -1487,7 +1616,8 @@ wrote.
   was called `1574 UpperJawScan.stl` and `1574` is the case number. Inside, everything is
   named by its role: `scene/scan.stl`, `scene/appearance.ply`, `images/img_000.jpg`.
   Traceability comes from the `sha256`, which is stronger than a name and identifies
-  nobody.
+  nobody. The review reasons are free text and cite the file that failed, so their paths are
+  stripped before they enter (`export_agents.sin_rutas`).
 - **The canonical frame is the SCANNER, not the CBCT**, and that inverts what the pipeline
   does. Here we work centred on the CBCT because that is where the Gaussian field lives;
   UOS makes the scanner the hub because it is a dental case's reference geometry — microns
@@ -1566,7 +1696,12 @@ wrote.
   out invalid and nobody would know which of the two was right.
 - **Slice names DO travel, and that is correct** even though elsewhere in the container it
   would not be: the ordering of a DICOM series is clinical data, and renaming them to
-  `IM0001.dcm…` would be rewriting the file we claim to deliver intact.
+  `IM0001.dcm…` would be rewriting the file we claim to deliver intact. Erasing the patient
+  from the headers does not erase them from a file name, so names with words that no device
+  writes go to the gate. That covers every file in the folder, because all of them travel.
+- ⚠️ **A series without `FrameOfReferenceUID` stays out, and the rest of the case ships.** It is
+  how DICOM names a coordinate system, and a volume without it does not validate. Until
+  2026-12-31 that one missing tag left the whole case without a container.
 - **The volume's sidecar (§5.2) is read from the same bytes that travel**, not from a
   derived copy computed earlier somewhere else. It exists so that a web viewer does not
   need a full DICOM parser just to know what it is getting, and it declares the frame and
@@ -1586,11 +1721,14 @@ wrote.
   never its value. `PatientID` is deliberately off the list: an anonymised export fills it
   with an opaque identifier, and demanding that it be empty would reject perfectly
   anonymous series.
-- ⚠️ **With no registration, the volume stays out and the rest of the case ships anyway.**
-  Its frame would not connect to the canonical one, so a viewer would place it in the wrong
-  spot with no way to detect it — worse than not carrying it. And killing the whole export
-  over that would be disproportionate: the mesh, the photos and the views are fine. It is
-  declared and the case drops to UOS-Core.
+- ⚠️ **With no registration, nothing from the CBCT travels and the rest of the case ships
+  anyway**: neither the series nor the density field, fitted or not. Its frame would not
+  connect to the canonical one, so a viewer would place it in the wrong spot with no way to
+  detect it — worse than not carrying it. And killing the whole export over that would be
+  disproportionate: the mesh, the photos and the views are fine. It is declared and the case
+  drops to UOS-Core, inside the container too: in the review reasons and in the note of the
+  chain. Until 2026-12-30 only the series stayed out: the field went in, the manifest did not
+  validate, and the case wrote no container at all.
 - **The volume sits behind a flag** (`--con-volumen`), because of weight: hundreds of
   megabytes that multiply the container tenfold. Carrying them is the exporter's decision.
 - **The clinical layer is OUR extension, and is declared as such.** The draft does not
@@ -1612,6 +1750,33 @@ wrote.
   The file says so in its own `regulatory` block, because every reader that does not know
   reads it as a contradiction. `color` carries none: that number is about the
   report-to-tooth chain and says nothing about a colour measurement.
+- ⚠️ **What a person fills in travels apart, in `clinical/record.json`** (extension `uos_record`,
+  [ADR 007](docs/architecture/007-ficha-completa.md)). `exportar(..., ficha=...)` takes a
+  `uos.ficha.Record`; without one the container comes out as before. Every answer is a
+  `core_schemas.RecordEntry` with one of four states, checked against the catalogue
+  (`ficha/campos.csv`). What the case already knows fills the blanks as `author: software`: the tooth
+  list, the findings a pattern transcribed and that a CBCT is one. A JPG may be a photograph or a
+  radiograph, so somebody has to say it. Where the person disagrees, their answer travels and the gate
+  says so. What a model proposed stays in `derived/`.
+- **A gap never stops the writer.** The container is also the clinic's own record. Every gap travels
+  as a `notice` that says whether it blocks or warns, and what blocks, or could not be checked, also
+  goes to the review gate. While a notice blocks, or free text is unreviewed, the container is not
+  `UOS-Distributable`; sending it is a person's decision. An answer that does not fit the catalogue,
+  or that names a file that is not in the case, does stop it, and the error names the field and never
+  the value: it is written to quarantine. File names do not travel: a file is named by the `uri` of
+  its asset. A record written under other sign conventions is rejected, not relabelled. An
+  implant's serial number or UDI makes the case `identified`. It stores what the clinician writes and
+  computes no stage, grade or risk.
+- ⚠️ **It says where the sources disagree, and picks no winner** (`contradicciones/`,
+  [ADR 008](docs/architecture/008-contradicciones.md)). After writing, it compares the reports, what a
+  model read in them, the record, the tooth list, the scan and the CBCT inside the `.uos`, with the
+  closed table `reglas.csv`. Each line of the gate says what every source states, its path and its
+  layer; a contradiction the `semantic-fusion-agent` or the tooth-list check already gave in full is
+  not repeated. About whether a tooth is there, what a model sees only warns, and so does an older
+  report about a tooth that a later source says is gone, or one that gives as absent a canine or a
+  wisdom tooth, which may come in late. An implant, a bridge, a dated extraction, a primary tooth or,
+  in a child, the year of birth noted in the record explains the difference and silences it.
+  `scripts/contradicciones.py` repeats the check for whoever receives the case.
 - **The manifest declares its extensions** (`extensions`, `extensions_used`,
   `extensions_required`), and this **was not in the draft we started from**: it is our proposal, copied from glTF,
   which UOS leans on. Without it, an outside reader ignores what we added **without
@@ -1644,6 +1809,15 @@ wrote.
 
 | Date | Version | Change |
 |---|---|---|
+| 2026-12-31 | 0.21.0 | **Contradictions between the sources of a case** (`uos.contradicciones`), compared inside the written container and sent to the review gate; `scripts/contradicciones.py` prints them. Twenty-two rules in a CSV table, seven of which block. It replaces the line that completing the record wrote whenever a tooth's status differed from the report or the list, even when an implant or a bridge explained it. Closes architecture decision D4. No contract or format change. Measured on invented mouths with criteria fixed beforehand, twice: an independent review found clean cases that it blocked, so the program was fixed, the benchmark made harder and the run repeated with new seeds. All seven criteria are met: the 2,225 seeded contradictions come out as they should and none of the 2,000 consistent cases warns ([the note](docs/research/contradicciones-entre-fuentes.md)). No real case used and no dentist has reviewed the tables. |
+| 2026-12-31 | 0.21.0 | **A reminder no longer travels inside another notice.** With `request_type`, `work_type` or `work_teeth` blank, the `unchecked` notice about it carried the text of a rule that asks for no field, such as the reminder about pregnancy, which must not travel. Now only rules that ask for fields leave something `unchecked`, and the specification says so. No contract change. |
+| 2026-12-31 | 0.20.0 | **The registration says how it was computed.** `registrations[].method` said `icp_surface` whatever had registered the scan. It now says `icp_surface`, `icp_slices`, `icp_anatomical` or `crown_edge`, taken from the fusion report. The field was already free text, so the contract does not change. |
+| 2026-12-31 | 0.20.0 | **A broken container is reported, and the manifest agrees with the record.** The validator ended in an exception on a cut file, a changed byte or a JSON of another shape, and skipped without a word a clinical layer or a GLB it could not read. Each is now an error of the check that could not run, and it never quotes the content. A registration matrix that is not rigid, two entries with the same name and labels that index an asset nobody declares are errors too, and a `.ply` layer without its descriptor costs `UOS-Distributable`. Check 8 also runs when the originals are only referenced. What the dental record says of an image goes into its `projection`, which called everything an intraoral photograph. In a folder that already holds the container of another patient, or one made with another key, nothing is written: the export fails and says so. No contract change. |
+| 2026-12-31 | 0.20.0 | **Measurements lost their confidence and their source.** A value that belongs to no tooth (occlusion indices, the bite) travelled without `confidence`, and without `source_ref` when it came from more than one file. The clinical layer now writes both: `confidence`, and `source_refs` with every hash when there are several, which is what `uos.consulta` already read. No contract change. |
+| 2026-12-31 | 0.20.0 | **The dental record.** `clinical/record.json` (`uos-record/1.0`, extension `uos_record`, not required) holds why the patient came, health, teeth, gum, diagnoses, treatments and the laboratory order. The fields, codes, rules and sources are CSV tables in `ficha/`; `uos.ficha.falta` says what blocks and what warns for each `purpose_of_use`; both travel in `notices`, and a blocking one, or unreviewed free text, takes the container out of `UOS-Distributable`. Validator check `17p` rejects a record that does not fit the catalogue, and one with an implant's serial number in a container that is not `identified`. `scripts/ficha.py` writes a template and lists what is missing; `caso_completo.py --ficha` exports it. `purpose_of_use` is declared only when the patient's consent covers it. The record's JSON Schema is generated by code and not published, because the tag that serves the published ones cannot move. The lists are a proposal nobody clinical has reviewed. Contract 1.7.0 → 1.8.0; format version unchanged. |
+| 2026-12-31 | 0.19.0 | **One missing DICOM tag left a case without its container.** A series without `FrameOfReferenceUID` made the manifest fail its own validation, and the mesh, the photographs, the report and the density field were lost with it. The series now stays out, and the gate and the note of the chain say why. It is read from any slice that has it, not only from the first. File names in the DICOM folder with words that no device writes are now sent to the gate: they travel in `parts[]`, and a de-identified header says nothing about them. The path of the artifact store is also stripped from the reasons that travel. A `DICOMDIR` in the folder is no longer taken for a slice: it left the case without a container too. No contract change. |
+| 2026-12-30 | 0.19.0 | **A case with a scan and a CBCT nobody had registered wrote no container.** The series stayed out, as this card says, but the density field went in with a frame that connects to nothing and the manifest did not validate. Now nothing from the CBCT travels without a registration, and both the gate and the container say what stayed out; if that leaves neither a mesh nor Gaussians, there is no container and the agent answers `MISSING`. An export that does not validate no longer overwrites the previous container. Each layer's descriptor now comes from its own file: the fitted field declares the `region_id` column a segmented case carries, the composite declares the occupancy threshold its profile requires (§5.3), an INRIA PLY is described as appearance and not as a density field, the appearance is described as the glTF stores it, its colour is what the file says it is, and a layer whose file says it is not in millimetres stays out. The two real containers were missing one or both of the first two. **And the patient's name could still travel**: a review reason cites the file that failed, with its path, and those reasons go inside. An unreadable photograph put the case folder's name into a container that declared itself pseudonymised, and so did a broken chain in the previous one. Paths and file names are now stripped from the reasons that travel. No contract change. |
+| 2026-12-28 | 0.19.0 | **Every container declared the same patient.** The clinical runner never passed a patient and the pipeline had a default, so the containers of two different people carried the same `subject.pseudonym`. The pseudonym now comes from the DICOM `PatientID` (`cbct-agent`) or from `caso_completo.py --paciente`, an erased `PatientID` does not count, and without one no `.uos` is written. Two more on the same subject: the case folder's name, often the patient's, went in clear text into the PLY headers inside the container and unsalted into `case_id`, and is now a salted code; and `sal_publica` makes the container say so when the salt is the development one, which is public. Containers written before this have to be exported again. No format change. |
 | 2026-12-11 | 0.19.0 | **The format's identifiers stop naming a company: UOS 0.4.** Version 0.3 named its extensions `histora_*` and its profiles `histora-*/x.y` after the trademark of a company that does not use this code, so a reader would take the format for theirs. They become `uos_clinical`, `uos_clinical_inference`, `uos_gs_measured`, `uos_reversible`, `uos-clinical/2.0`, `uos-clinical-inference/1.0`, `uos-reversible/1.0`, `uos-twin/1.0`, `uos-twin-fitted/1.0` and `uos-gs-appearance/1.0`, under the prefix `uos_fidelity_provenance` already used, so there is one prefix where there were two. The proposed media type is `application/vnd.uos+zip` (vendor tree, product-name form, intended registrant Gemedata Inc.); the model name in `derived/` is `ash-seg-teeth`. No identifier changes meaning. Reading: a 0.3 container's old names are translated only when it declares `0.3`, and check 4 warns with the list; `remove_inference` recognises the old inference extension in a 0.3 source. A snapshot persisted before the change still says `histora-twin/1.0`; the writer normalises it so a 0.4 container never carries a 0.3 name. The specification names Histora (Gemedata Inc.) as maintainer, with copyright and licence unchanged. Contract change: format 0.3 → 0.4. |
 | 2026-11-26 | 0.18.0 | **`derived/seg_teeth` declared the wrong weights.** `caso_completo.py` passed `--modelo`, the CBCT segmenter, as the model that produced the scanner labels, so every complete-case container attributed `seg_teeth` to the CBCT checkpoint (`ec4558…`). The scanner labels come from `segmentar_fdi.py` through `--fdi`. `segmentar_fdi.py` now writes its checkpoint sha256 into `fdi_<arch>.json`. The runner reads it from there and passes it as `pesos_segmentacion_sha256`, which takes precedence over `modelo_segmentacion`. Without it, `weights_sha256` is null, never another model's hash. Containers written before this keep the wrong value. No contract change. |
 | 2026-10-07 | 0.18.0 | Separate centred field and DICOM frames; compose recorded origin with ICP; retain nonuniform slice positions. |
@@ -1720,6 +1894,92 @@ registering the scanner's mesh against the CBCT's hard-tissue voxels gives 0.605
 52.7% overlap, so the human gate **fires** — correctly, they are not the same surface. And
 the export still comes out with its metrics green, because reconstruction error measures
 whether the file reproduces the twin, not whether the twin is well registered.
+
+---
+
+### `uos-query-server` — Questions about a case (MCP)
+
+| Field | Value |
+|---|---|
+| **Name** | `uos-query-server` |
+| **Version** | `0.1.0` |
+| **Location** | [`apps/uos-query-server/`](apps/uos-query-server/README.md) (the protocol) · [`packages/uos/src/uos/consulta.py`](packages/uos/src/uos/consulta.py) (what is on record) |
+| **Status** | `active` |
+| **Pipeline phase** | After export: it reads a finished `.uos` and is not part of the pipeline |
+| **Brain (LLM)** | None. The model belongs to whoever connects: Claude, VS Code or any other MCP client |
+| **Decisions** | [ADR 006](docs/architecture/006-preguntar-al-caso.md) |
+
+**Role / Purpose**
+
+> It lets an assistant answer questions about one case without making up a figure. **The model
+> chooses what to look up and writes; the code supplies the values and says where each one comes
+> from.** It is registered here because an assistant uses it, not because it is an agent: it decides
+> nothing.
+
+| Tool | Permissions | What it answers |
+|---|---|---|
+| `resumen_caso` | read | What the case carries: the findings and on which teeth, the missing teeth and the general measurements. |
+| `leer_pieza` | read | Everything on record about one tooth, each source on its own. |
+| `leer_valor` | read | One value by its identifier, to check a citation. |
+| `buscar` | read | Where a finding is on record, or whether it is for one tooth. |
+
+**Inputs and outputs**
+
+- **Input:** one `.uos`, given when the process starts. No tool takes a path.
+- **Output:** blocks, one per source, each with one of four states: `consta` (on record), `ausente`
+  (the source says the tooth is missing), `no examinado` (nobody looked) or `no consta` (the source
+  says nothing, which does not mean the tooth is healthy). Every value carries its identifier, layer,
+  `derivation`, `firmeza_de_la_atribucion` (the format's `confidence`) and source.
+
+**Specific rules**
+
+- 🔒 **No figure leaves without its origin.** Values are copied from a file and a path inside it,
+  never passed in. A test asks every possible question about a synthetic case and follows each
+  figure back to the container with a separate reader.
+- **`null` is "not declared"**, not "deterministic", and `no_declarado` names it.
+- **What a model proposed never shares a block with what was transcribed.** The tooth list is
+  neither: a person or a report gave it. It comes out without a layer, because the layer of the file
+  it travels in is the model's.
+- **The tooth is copied from a list, not translated.** Small models turn "upper right second molar"
+  into another FDI code and then answer about another tooth, which nobody notices. The tools take the
+  tooth from a closed list with code and name, reject a code and a name that disagree, and every
+  value comes out with both.
+- **A field is named after what it is.** Read under the format's names, models told a `ph` as
+  millimetres of pulp and a `confidence` as how sure a caries is. A warning next to the value did not
+  fix it; the name did. So `confidence` comes out as `firmeza_de_la_atribucion`.
+- **It does not read the dental record** (`uos_record`), where allergies, medication and what a person
+  wrote about each tooth go. When the case carries one, every answer says so and asks not to reply
+  "not on record" about them.
+- **What must not be missed travels in the answer.** A client need not pass the server's instructions
+  on to its model, so every answer ends by asking it to cite and to leave the decision to the dentist.
+- ⚠️ **Text somebody else wrote is untrusted.** Reports, names and notes go to `texto_de_terceros`,
+  away from the values and marked as data. That lowers the risk of a report carrying orders; it does
+  not remove it. What limits the damage is that there is nothing here to send or change.
+
+**Delegation rules**
+
+- It delegates to nobody. `stdio` only, no network, no writes to disk, one process per case.
+- **It refuses what it does not understand**: an invalid container, a required extension it does not
+  know, another version of the clinical layer. Opening those would answer "not on record" about
+  things that are.
+- A case declaring `phi_state: identified` opens only with `--permitir-identificado`, typed by
+  whoever starts it.
+- ⚠️ **Data sovereignty depends on the assistant, not on this server.** Whatever it returns, the
+  assistant reads, and it may be a cloud service. With real patients it would have to be a local model,
+  and **none can be recommended yet**: two were measured against criteria fixed beforehand
+  ([note](docs/research/asistente-local.md)) and neither met them all. The closest, `gemma4:12b`, got 51
+  of 55 questions about synthetic cases right and said something false in three, one more than allowed.
+  It needs a 32,768-token context: with the 4,096 Ollama sets on a 12 GB card it answers about another
+  tooth.
+- Investigational use: it says what the case holds. It does not diagnose, measure, propose changes or
+  say what is missing for a treatment.
+
+**Change history**
+
+| Date | Version | Change |
+|---|---|---|
+| 2026-12-31 | 0.1.0 | **Two local models measured; neither can be recommended.** 79 questions with known answers, written before running any model, about synthetic containers ([note](docs/research/asistente-local.md), `scripts/benchmark_asistente.py`). Criteria fixed in `8c945fb` and run once per model from it. **`gemma4:12b` meets seven of eight**: 51 of 55 right, no made-up figure, no treatment decided, but three answers with something false where two were allowed. `granite4.2:8b` meets six: 53 right and ten false. The automatic score caught one of those 13; reading every answer, as fixed beforehand, caught the rest. Claude read them, not a dentist. One reading was corrected after scoring, for both models, because the server hid a milk tooth from the reader too; without that correction `gemma4` would have met all eight. Measuring changed the server: the tooth is copied from a list with code and name and comes out with both, each block says whose words it carries, the tooth list has no layer, milk teeth on the list come out as present, a `ph` is named pH, `confidence` comes out under a name that says what it measures, and a case with a dental record warns that this server does not read it. The last fixes came after the run, which was not repeated. No format change. |
+| 2026-12-28 | 0.1.0 | Initial registration: four read-only tools, an identifier per value derived from the file's hash and the path inside it, four states, third-party text kept apart, and the tooth list the scan was numbered with as its own source. Tested on synthetic containers, up to the protocol; no language model takes part in the tests. No format change. |
 
 ---
 

@@ -32,7 +32,7 @@ muestre. Un **orquestador** reparte el trabajo.
 | **Visualización** | Lo que ve el usuario | canal de visor del exportador (HTML autocontenido) · VTK / 3D Slicer leyendo los ficheros abiertos |
 | **Orquestación** | Reparte y ordena las tareas | `apps/agent-orchestrator` |
 | **Agentes** | Hacen el trabajo (ingesta + análisis) | `cbct/mesh/report/image-agent`, `segmentation/pathology-agent`… |
-| **Cerebro (LLM)** | Razona **dentro** de un agente (no es una capa central; no todos lo usan) | Claude / Ollama — hoy solo en `research-agent` |
+| **Cerebro (LLM)** | Razona **dentro** de un agente (no es una capa central; no todos lo usan) | Claude / Ollama — hoy en `research-agent` y, si se pide, en `report-agent` |
 | **Contrato de datos** | El idioma común por el que se hablan los agentes | `packages/core-schemas` → `TwinSnapshot` |
 | **Almacén pesado** | Guarda los millones de gaussianas (referenciadas por hash) | `packages/3dgs-engine` |
 
@@ -423,15 +423,17 @@ añadido.
 | D1 | Motor de render (VTK-escritorio / three.js-web) | PoC MVP 1 (VTK) + PoC visor web | ADR 002 (render) |
 | D2 | Algoritmo de registro espacial + banda ε | PoC MVP 1 sobre el dataset real | ADR de fusión |
 | D3 | Formato binario del campo gaussiano (export) | depende de D1 | ADR de fusión/export |
-| D4 | Validación cruzada del ancla FDI (segmentación ↔ informe) + casos borde (ausente / implante / supernumerario) | análisis de fallo clínico silencioso (swap OCR "36/46") | abierto (explora ADR 003) |
+| D4 | Validación cruzada del ancla FDI (segmentación ↔ informe) + casos borde (ausente / implante / supernumerario) | análisis de fallo clínico silencioso (swap OCR "36/46") | **cerrada**: [ADR 008](008-contradicciones.md) |
 | D5 | Inmutabilidad vs. «enriquecimiento» del snapshot (mutar vs. evento append-only) | tensión reversibilidad ↔ análisis que enriquece | abierto (explora ADR 003) |
 
-Estas decisiones se dejan **nombradas y acotadas** a propósito, todas **abiertas**.
-Dos naturalezas distintas: **D1–D3** las informará un **spike** (medir sobre el
-dataset real — escribir el ADR antes sería adivinar); **D4–D5** son decisiones de
-**diseño**. El borrador especulativo **ADR 003** las *explora*, pero **no las cierra**
-—razona sobre fallos hipotéticos de un pipeline de fusión que aún no está asentado—,
-así que aquí figuran como abiertas, no delegadas a una solución ya escrita.
+**D4 se cerró el 2026-12-30**: el [ADR 008](008-contradicciones.md) compara entre sí todas
+las fuentes de un caso, y dice qué sigue sin verse. Las demás se dejan **nombradas y
+acotadas** a propósito, y siguen **abiertas**. Son de dos naturalezas: **D1–D3** las
+informará un **spike** (medir sobre el dataset real — escribir el ADR antes sería
+adivinar); **D5** es una decisión de **diseño**. El borrador especulativo **ADR 003** la
+*explora*, pero **no la cierra** —razona sobre fallos hipotéticos de un pipeline de fusión
+que aún no está asentado—, así que aquí figura como abierta, no delegada a una solución ya
+escrita.
 
 ---
 
@@ -439,6 +441,7 @@ así que aquí figuran como abiertas, no delegadas a una solución ya escrita.
 
 - [ADR 001 — Contrato de datos del Digital Twin](001-digital-twin-core-schemas.md).
 - [ADR 003 — Verificación y tolerancia a fallos](003-verification-fault-tolerance.md) (borrador especulativo · explora D4–D5, no las cierra).
+- [ADR 008 — Contradicciones entre las fuentes de un caso](008-contradicciones.md) (cierra D4).
 - [Extensión clínica del formato 3DGS](../research/3dgs-clinical-extension.md).
 - [`AGENTS.md`](../../AGENTS.md) — registro y principios de los agentes.
 - Estándares: ISO 3950 (numeración dental FDI), DICOM; mallas 3D (OBJ/PLY).

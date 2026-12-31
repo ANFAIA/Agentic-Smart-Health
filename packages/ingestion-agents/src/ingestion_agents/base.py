@@ -89,6 +89,17 @@ class IngestionOutput(BaseModel):
         description="Valores del informe que el contrato NO interpreta y que no son por "
         "diente (índices de oclusión, cargas por lado). Ver `core_schemas.Medida`.",
     )
+    para_revisar: list[str] = Field(
+        default_factory=list, exclude=True, repr=False,
+        description="Lo que una persona compara con el original, con la frase de la que sale. "
+        "Es para enseñarlo y no se guarda: la frase puede llevar el nombre del paciente.",
+    )
+
+    patient_pseudonym: str | None = Field(
+        default=None,
+        description="Seudónimo del paciente que declara el propio fichero, si declara uno. "
+        "Nunca su identificador. Hoy solo lo trae el CBCT, de `PatientID`.",
+    )
 
     # --- trazabilidad y métrica ------------------------------------------ #
     provenance: Provenance | None = Field(

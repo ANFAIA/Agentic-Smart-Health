@@ -23,6 +23,9 @@ import json
 from pathlib import Path
 from typing import Any
 
+from uos.ficha import Record
+from uos.ficha.catalogo import CATALOG
+from uos.identificadores import ESQUEMA_RECORD
 from uos.manifiesto import UOS_VERSION, Manifest
 
 # Dónde se publica dentro del repositorio. Va versionado por `uos_version` porque el §12
@@ -114,6 +117,14 @@ DESCRIPCIONES_EN: dict[str, str] = {
     "AnatomicalConvention": (
         "Axis convention of a frame. Handedness fixes chirality, not orientation."
     ),
+    # Los de la ficha.
+    "RecordEntry": "One datum of the dental record.",
+    "RecordTarget": "What an entry refers to. Empty is the whole case.",
+    "EntryStatus": "What is known of the datum.",
+    "AuthorRole": "Who entered the datum, by role.",
+    "Notice": "Something that is missing, or that could not be checked.",
+    "Vocabulary": "The codes of the values in this file, proposed and not reviewed.",
+    "VocabularyCode": "The code of one value.",
 }
 
 
@@ -148,6 +159,24 @@ def esquema_del_manifiesto() -> dict[str, Any]:
         "implementation's contract rather than written by hand: a schema copied by hand "
         "diverges from the code at the first field somebody adds."
     )
+    return esquema
+
+
+def esquema_de_la_ficha() -> dict[str, Any]:
+    """El JSON Schema de `clinical/record.json`, con los campos que hay en el catálogo.
+
+    ⚠️ **Sin publicar.** El tag que sirve los esquemas publicados no se mueve por esto, y un
+    fichero en `schemas/` que el tag no tenga es lo que `docs_sync.py` prohíbe. Se publica con
+    la próxima versión. Comprueba la forma; qué valor va en cada campo, `uos.ficha.problems`.
+    """
+    esquema = _a_ingles(Record.model_json_schema(mode="serialization"))
+    esquema["$schema"] = "https://json-schema.org/draft/2020-12/schema"
+    esquema["$id"] = ESQUEMA_RECORD
+    esquema["title"] = "UOS dental record v1.0"
+    esquema["description"] = "clinical/record.json: what a person writes down about a case."
+    esquema["$defs"]["RecordEntry"]["properties"]["field"]["enum"] = [
+        c.name for c in CATALOG.values() if c.type not in ("attribute", "manifest")
+    ]
     return esquema
 
 

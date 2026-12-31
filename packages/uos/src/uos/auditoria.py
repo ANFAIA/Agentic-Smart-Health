@@ -7,9 +7,12 @@ import json
 import platform
 import zipfile
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
+
+from pydantic import ValidationError
 
 from uos.contenedor import asset_de_bytes, read_manifest_from
+from uos.ficha import shape_errors
 from uos.fidelidad import (
     ASSET_ID,
     EXTENSION,
@@ -48,19 +51,11 @@ def read_fidelity(path: Path) -> Audit:
         return Audit.model_validate_json(z.read(extension.uri))
 
 
-def remove_inference(source: Path, destination: Path) -> Path:
-    """Create a successor without inferred payloads, preserving lineage and integrity.
-
-    Saved views are cleared because their framing may have used inferred tooth labels.
-    This operates on one container; it makes no claim about deleting older copies.
-    """
-    from uos.procedencia import CHAIN, encadena, lee_version_previa
+def open_for_rewrite(source: Path) -> tuple[Manifest, dict[str, bytes]]:
+    """The manifest of a valid container and the rest of its entries, to write a successor."""
     from uos.validador import validate
     from uos.version import puede_reemitir
-    from uos.vistas import VIEWS
 
-    if source.resolve() == destination.resolve():
-        raise ValueError("inference removal must create a separate successor")
     report = validate(source)
     if not report.valid:
         raise ValueError(f"cannot transform an invalid container: {report.errors}")
@@ -68,16 +63,62 @@ def remove_inference(source: Path, destination: Path) -> Path:
         manifest, ignored = read_manifest_from(z.read("manifest.json"))
         if ignored or not puede_reemitir(manifest.uos_version):
             raise ValueError("cannot rewrite a newer container while ignoring unknown fields")
-        old_hash, chain, warning = lee_version_previa(source)
-        if warning:
-            raise ValueError(warning)
-        retained = [a for a in manifest.assets if a.regulatory.layer != 3]
-        ids = {a.id for a in retained}
-        removed = [a for a in manifest.assets if a.id not in ids]
-        excluded = {a.uri for a in removed} | {a.sidecar_uri for a in removed if a.sidecar_uri}
-        content = {name: z.read(name) for name in z.namelist()
-                   if name != "manifest.json" and name not in excluded
-                   and not name.startswith("derived/")}
+        content = {name: z.read(name) for name in z.namelist() if name != "manifest.json"}
+    return manifest, content
+
+
+def write_successor(
+    source: Path, destination: Path, manifest: Manifest, content: dict[str, bytes], *, note: str,
+) -> Path:
+    """Write the version that follows `source`, chained to it. It is validated before it exists."""
+    from uos.procedencia import CHAIN, encadena, lee_version_previa
+    from uos.validador import validate
+
+    old_hash, chain, warning = lee_version_previa(source)
+    if warning:
+        raise ValueError(warning)
+    manifest.provenance.prev_manifest_sha256 = old_hash
+    manifest.provenance.chain = CHAIN
+    raw_manifest = manifest.json_canonico()
+    content[CHAIN] = encadena(
+        case_id=manifest.case_id, manifiesto_json=raw_manifest,
+        previo_sha256=old_hash, cadena_previa=chain, generator=manifest.generator,
+        assets=len(manifest.assets), note=note,
+    ).model_dump_json().encode()
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_suffix(destination.suffix + ".tmp")
+    try:
+        with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_STORED) as z:
+            z.writestr("manifest.json", raw_manifest)
+            for name, payload in sorted(content.items()):
+                z.writestr(name, payload)
+        successor_report = validate(temporary)
+        if not successor_report.valid:
+            raise ValueError(f"invalid successor: {successor_report.errors}")
+        temporary.replace(destination)
+    finally:
+        if temporary.exists():
+            temporary.unlink()
+    return destination
+
+
+def remove_inference(source: Path, destination: Path) -> Path:
+    """Create a successor without inferred payloads, preserving lineage and integrity.
+
+    Saved views are cleared because their framing may have used inferred tooth labels.
+    This operates on one container; it makes no claim about deleting older copies.
+    """
+    from uos.vistas import VIEWS
+
+    if source.resolve() == destination.resolve():
+        raise ValueError("inference removal must create a separate successor")
+    manifest, content = open_for_rewrite(source)
+    retained = [a for a in manifest.assets if a.regulatory.layer != 3]
+    ids = {a.id for a in retained}
+    removed = [a for a in manifest.assets if a.id not in ids]
+    excluded = {a.uri for a in removed} | {a.sidecar_uri for a in removed if a.sidecar_uri}
+    content = {name: payload for name, payload in content.items()
+               if name not in excluded and not name.startswith("derived/")}
     manifest.assets = retained
     manifest.fhir_map = {key: item for key, item in manifest.fhir_map.items()
                          if key == "case" or key in ids}
@@ -91,38 +132,22 @@ def remove_inference(source: Path, destination: Path) -> Path:
     if EXTENSION in manifest.extensions:
         audit = read_fidelity(source)
         audit.assets = {key: record for key, record in audit.assets.items() if key in ids}
-        inherit(audit.assets)
-        raw_audit = audit.model_dump_json(by_alias=True, indent=2).encode()
-        content[URI] = raw_audit
-        for asset in retained:
-            if asset.id == ASSET_ID:
-                asset.sha256 = hashlib.sha256(raw_audit).hexdigest()
-                asset.bytes = len(raw_audit)
+        rewrite_audit(audit, manifest, content)
     if VIEWS in content:
         content[VIEWS] = b'{"views": []}'
-    manifest.provenance.prev_manifest_sha256 = old_hash
-    manifest.provenance.chain = CHAIN
-    raw_manifest = manifest.json_canonico()
-    content[CHAIN] = encadena(
-        case_id=manifest.case_id, manifiesto_json=raw_manifest,
-        previo_sha256=old_hash, cadena_previa=chain, generator=manifest.generator,
-        assets=len(retained), note="inference removed; label-dependent saved views cleared",
-    ).model_dump_json().encode()
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    temporary = destination.with_suffix(destination.suffix + ".tmp")
-    try:
-        with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_STORED) as z:
-            z.writestr("manifest.json", raw_manifest)
-            for name, payload in sorted(content.items()):
-                z.writestr(name, payload)
-        successor_report = validate(temporary)
-        if not successor_report.valid:
-            raise ValueError(f"invalid inference-free successor: {successor_report.errors}")
-        temporary.replace(destination)
-    finally:
-        if temporary.exists():
-            temporary.unlink()
-    return destination
+    return write_successor(
+        source, destination, manifest, content,
+        note="inference removed; label-dependent saved views cleared")
+
+
+def rewrite_audit(audit: Audit, manifest: Manifest, content: dict[str, bytes]) -> None:
+    """Put an edited fidelity record back, with its asset describing the new bytes."""
+    inherit(audit.assets)
+    raw = audit.model_dump_json(by_alias=True, indent=2).encode()
+    content[URI] = raw
+    for asset in manifest.assets:
+        if asset.id == ASSET_ID:
+            asset.sha256, asset.bytes = hashlib.sha256(raw).hexdigest(), len(raw)
 
 
 def append_audit(
@@ -146,11 +171,12 @@ def append_audit(
 
 def record_for(asset: Asset, *, agent: str) -> AssetRecord:
     """Base record, supplemented with process information known to the writer."""
-    acquired = asset.external and asset.regulatory.layer == 1
+    # Layer 1 that names its documents was copied from them; without any, it is an original.
+    acquired = asset.regulatory.layer == 1 and not asset.derived_from
+    origins: dict[int, Literal["transcribed", "computed", "inferred"]] = {
+        1: "transcribed", 2: "computed", 3: "inferred"}
     return AssetRecord(
-        origin="acquired" if acquired else (
-            "inferred" if asset.regulatory.layer == 3 else "computed"
-        ),
+        origin="acquired" if acquired else origins[asset.regulatory.layer],
         sources=list(asset.derived_from),
         source_status="not_applicable" if acquired else (
             "resolved" if asset.derived_from else "unresolved"
@@ -174,12 +200,13 @@ def build_records(
         "asset.gs": ["asset.ios"],
     }
     for asset in assets:
-        if not asset.external and asset.regulatory.layer != 3:
+        # The dental record is what a person wrote, so packing it does not make it computed.
+        if not asset.external and asset.regulatory.layer != 3 and asset.id != "asset.record":
             asset.regulatory = Regulatory(**{**asset.regulatory.model_dump(), "layer": 2})
         if asset.id in sources_by_role and not asset.derived_from:
             asset.derived_from = [s for s in sources_by_role[asset.id] if s in ids]
         clinical_unresolved = False
-        if asset.id == "asset.clinical":
+        if asset.id in ("asset.clinical", "asset.record"):
             references: set[str] = set()
 
             def collect(node, references=references) -> None:
@@ -236,8 +263,10 @@ def build_records(
             "asset.composite": "CBCT-IOS-composition",
             "asset.gs": "Gaussian-appearance-optimization",
             "asset.clinical": "report-transcription-and-regional-colour",
+            "asset.record": "case-record-transcription",
         }.get(asset.id, "model-inference" if record.origin == "inferred" else "conversion")
-        if asset.id in ("asset.scene", "asset.field", "asset.composite", "asset.clinical"):
+        if asset.id in ("asset.scene", "asset.field", "asset.composite", "asset.clinical",
+                        "asset.record"):
             process.reproducibility = "deterministic"
         if asset.id in ("asset.gs", "asset.field_fit", "asset.appearance"):
             process.reproducibility = "unknown" if asset.id == "asset.field_fit" else "stochastic"
@@ -395,8 +424,8 @@ def validate_audit(z: zipfile.ZipFile, manifest: Manifest, report: Report) -> No
         return
     try:
         audit = Audit.model_validate_json(z.read(target.uri))
-    except (ValueError, KeyError) as exc:
-        report.error("20", f"invalid fidelity/provenance contract: {exc}")
+    except ValidationError as exc:
+        report.error("20", f"invalid fidelity/provenance contract: {shape_errors(exc)}")
         return
     assets = {a.id: a for a in manifest.assets if a.id != ASSET_ID}
     records = audit.assets
