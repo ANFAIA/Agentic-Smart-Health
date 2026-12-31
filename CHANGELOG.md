@@ -54,7 +54,9 @@ human-readable and linked to the relevant pull request or issue where applicable
   exits with 1 if something blocks; the writer sends them to the review gate, except the ones other
   agents already gave in full. An implant, a bridge, a dated extraction, a primary tooth or, in a
   child, the year of birth noted in the record explains the difference and silences it. It closes
-  architecture decision D4. No format change. No dentist has reviewed the tables. See
+  architecture decision D4. No format change. On invented mouths it finds the 1,975 seeded
+  contradictions and stays silent on 2,000 consistent cases. No real case was used and no dentist has
+  reviewed the tables. See
   [ADR 008](docs/architecture/008-contradicciones.md) and
   [how it was checked](docs/research/contradicciones-entre-fuentes.md).
 

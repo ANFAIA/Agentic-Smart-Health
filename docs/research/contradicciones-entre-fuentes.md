@@ -1,7 +1,8 @@
 # Contradicciones entre las fuentes de un caso
 
-> **Estado (2026-12-31): criterios fijados el 30-12, sin medir.** Los límites de §5 entraron en el
-> historial antes de ejecutar la parte que decide. El resultado se escribe en §8, salga como salga.
+> **Estado (2026-12-31): medido una vez, se cumplen los siete criterios (§8).** Los límites de §5
+> entraron en el historial el 30-12, antes de ejecutar la parte que decide, y no se han tocado. Las
+> bocas son inventadas: no se ha usado ningún caso real.
 
 ## 1. El problema
 
@@ -156,4 +157,23 @@ casos, no falla ninguno.
 
 ## 8. Resultado
 
-Sin ejecutar.
+**Se cumplen los siete.** Se ejecutó una sola vez, el 31-12-2026, desde el commit `80e8e11` y con el
+árbol limpio: `uv run python scripts/benchmark_contradicciones.py medida`.
+
+| | Qué se mira | Resultado | Límite |
+|---|---|---|---|
+| C1 | Sembradas que salen como deben | **1.975 de 1.975**, 25 de 25 en cada una de las 79 variantes | 1.975 |
+| C2 | Casos limpios con algún aviso | **0 de 2.000** | 0 |
+| C3 | Sembrados con un aviso de más | **0 de 1.975** | 0 |
+| C4 | Afirmaciones con mala ruta o mala capa | **0 de 7.198** | 0 |
+| C5 | Repetidas o perdidas en la compuerta | **0**. Otras 160 se callaron porque otro agente ya las había dicho enteras | 0 |
+| C6 | Contenedores de `fixtures/` mal tratados | **0 de 16** | 0 |
+| C7 | Casos limpios que avisarían sin cada excepción | Implantes, prótesis y demás: **912**. Fechas y visitas: **1.228**. Dientes de leche: **255**. Motas: **469** | 100 con cada una |
+
+En los casos limpios había de todo lo que se presta a confusión: un implante en 1.046, un puente en 911,
+un diente de leche en su sitio en 635, una pieza que le acaba de salir a un niño en 127 y una que se
+quitó entre dos visitas en 100.
+
+**Lo que se puede decir con esto** es que el programa hace lo que se pensó en las bocas que inventa este
+banco, y que no dependía de las semillas con las que se trabajó. Lo de §7 sigue igual: falta que un
+dentista mire las tablas y probarlo con casos de verdad.
