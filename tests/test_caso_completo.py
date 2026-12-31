@@ -441,9 +441,10 @@ def test_se_puede_elegir_el_escaneo_y_si_nadie_lo_elige_lo_sabe_quien_revisa(
     assert usado == huella(MODELO) and "Escáner:" not in dicho and "podría ser" not in dicho
     assert dia == "2025-03-04" and "Fecha:" not in dicho
 
-    for no_vale in (caso / "no.stl", next(caso.glob("*.obj"))):
+    for no_vale in (("--escaneo", str(caso / "no.stl")), ("--fecha-visita", "2999-06-15"),
+                    ("--escaneo", str(next(caso.glob("*.obj"))))):
         monkeypatch.setattr(sys, "argv", ["caso_completo.py", "--caso", str(caso), "--salida",
-                                          str(tmp_path / "x"), "--escaneo", str(no_vale)])
+                                          str(tmp_path / "x"), *no_vale])
         with pytest.raises(SystemExit) as fallo:
             cc.main()
         assert fallo.value.code == 2

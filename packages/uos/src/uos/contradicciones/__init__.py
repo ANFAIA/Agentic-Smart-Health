@@ -18,7 +18,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
-from datetime import date, timedelta
+from datetime import timedelta
 from itertools import combinations, permutations
 from pathlib import Path
 
@@ -389,14 +389,6 @@ def _zonas(f: Fuentes) -> Iterator[Contradiction]:
 
 
 # ── Las fechas ─────────────────────────────────────────────────────────────────────────
-def _el_siguiente(dia: str) -> str:
-    """El día después. Un mes o un año sueltos se quedan como están."""
-    try:
-        return str(date.fromisoformat(dia) + timedelta(days=1))
-    except ValueError:
-        return dia
-
-
 def _fechas(f: Fuentes) -> Iterator[Contradiction]:
     if f.ficha is None and not f.fechados:
         return
@@ -407,12 +399,16 @@ def _fechas(f: Fuentes) -> Iterator[Contradiction]:
     def caso(texto: str, ruta: str) -> Statement:
         return Statement("manifest", "el caso", "", "", texto, f"manifest.json#/{ruta}", None)
 
+    un_dia = timedelta(days=1)
     escrito = f.m.created.date()
-    # Cuándo se tomó cada imagen según el caso: su hora o, si no la trae, el día de su visita.
-    visitas = {v.id: (dia_de(v.date), f"visits/{k}/date") for k, v in enumerate(f.m.visits)}
-    tomada = {a.uri: (str(a.acquisition.time.date()), f"assets/{k}/acquisition/time")
-              if a.acquisition.time else visitas.get(a.visit, ("", ""))
-              for k, a in enumerate(f.m.assets)}
+    se_escribio = caso(f"se escribió el {escrito}", "created")
+    # La imagen que no dice cuándo se tomó es, como tarde, del día en que se escribió el caso. El de
+    # su visita no vale: suele ser el del CBCT, y el escaneo puede ser de unos días después.
+    tomada = {a.uri: (escrito, se_escribio) for a in f.m.assets}
+    for k, a in enumerate(f.m.assets):
+        if a.acquisition.time:
+            dia = a.acquisition.time.date()
+            tomada[a.uri] = dia, caso(f"la da por tomada el {dia}", f"assets/{k}/acquisition/time")
     tarde = [s for fecha, s in f.fechados.values() if antes(f.hoy, fecha)]
     for i, e in enumerate(f.ficha.entries if f.ficha else ()):
         nombre = CATALOG[e.field].es
@@ -420,16 +416,14 @@ def _fechas(f: Fuentes) -> Iterator[Contradiction]:
             tarde.append(f.apunte(i, f"fecha «{nombre}» el {e.observed}", "observed"))
         if e.field not in _YA_PASO or e.value is None:
             continue
-        dia, ruta = tomada.get(e.target.image or "", ("", ""))
-        if e.field == "image_date" and dia:
-            if antes(_el_siguiente(dia), str(e.value)):
+        if e.field == "image_date" and e.target.image in tomada:
+            dia, dicho = tomada[e.target.image]
+            if antes((dia + un_dia).isoformat(), str(e.value)):
                 yield _hallada(["date-image"], [], [(
-                    f.apunte(i, f"la imagen es del {e.value}"),
-                    caso(f"la da por tomada el {dia}", ruta))])
+                    f.apunte(i, f"la imagen es del {e.value}"), dicho)])
         elif antes(f.hoy, str(e.value)):
             tarde.append(f.apunte(i, f"«{nombre}»: {e.value}"))
     if tarde:
-        se_escribio = caso(f"se escribió el {escrito}", "created")
         yield _hallada(["date-future"], [], [(s, se_escribio) for s in tarde])
 
     previos = [*f.fechados.values(), *(

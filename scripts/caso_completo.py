@@ -742,6 +742,8 @@ def main() -> int:
     ap.add_argument("--reusa-apariencia-artefacto", type=Path,
                     help="NPZ archivado que debe coincidir con la apariencia de ese UOS.")
     args = ap.parse_args()
+    if args.fecha_visita and args.fecha_visita > date.today():
+        ap.error(f"--fecha-visita {args.fecha_visita}: ese día aún no ha llegado")
     # «.» y «..» no tienen nombre propio, y con él se busca lo que ya había de este caso.
     if args.caso.name in ("", ".."):
         args.caso = args.caso.resolve()

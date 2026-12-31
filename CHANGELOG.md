@@ -154,9 +154,12 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 - **The visit no longer carries the date of the export.** `visits[].date` and the capture time of the scan
   and the CBCT were always the day the program ran. The date now comes from `--fecha-visita` or from the
-  CBCT's `StudyDate`, and if nobody knows it the review gate says so. An intraoral scan does not record
-  when it was taken, so its time is `null`. `registrations[].computed` is when it was computed. The
-  record's date for an image is now checked against the date of its visit when the image has no time.
+  CBCT's `StudyDate`, and if nobody knows it the review gate says so. A `StudyDate` that the header
+  declares as modified, or that falls on 1 January, does not count: tools that remove patient data leave
+  those. An intraoral scan does not record when it was taken, so its time is `null`.
+  `registrations[].computed` is when it was computed. The container now declares that its dates are exact
+  (`RetainLongitudinalTemporalInformationFullDates`). The record's date for an image without a time is
+  checked against the day the case was written: the visit carries the CBCT's day, and a scan can be later.
 - **The trained colours of a case can be reused again.** `--reusa-apariencia-uos` stopped with an error on
   every container written since October: it looked for the colours where they used to be.
 - **Teeth of an earlier run no longer stay in the output folder.** If the new scan lacked a tooth, its

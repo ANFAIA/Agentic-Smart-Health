@@ -1292,7 +1292,7 @@ class UOSExportAgent(BaseExportAgent):
             # ⚠️ Lo que este pipeline hace HOY, y nada mas. Anadir aqui una opcion que no
             # se ejecuta seria la peor clase de mentira: la que un auditor lee como
             # garantia. El defacing NO esta implementado.
-            options=[],
+            options=[Deidentification.FECHAS_EXACTAS],
             applied_to=[a.id for a in assets
                         if a.kind in (AssetKind.VOLUME, AssetKind.IMAGE2D)],
             tool=Tool(name="agentic-smart-health", version=self.version),
@@ -1301,8 +1301,8 @@ class UOSExportAgent(BaseExportAgent):
                      "pacientes puede comprobar cual es" if sal_publica else
                      "con sal por emisor (`ASH_PSEUDONYM_SALT`), estable entre adquisiciones "
                      "y no invertible sin la sal")
-                  + ". NO se limpian descriptores ni rasgos visuales reconocibles"
-                  + (", y las fechas de la ficha van exactas, sin desplazar" if ficha else "")),
+                  + ". NO se limpian descriptores ni rasgos visuales reconocibles, y las fechas "
+                  "van exactas, sin desplazar"),
         )
         if sal_publica:
             motivos = list(motivos or []) + [

@@ -327,6 +327,8 @@ def fecha_del_estudio(carpeta: Path) -> date | None:
     """El día en que se hizo el estudio, si alguna cabecera lo dice (`StudyDate`).
 
     Los que borran datos suelen dejar una fecha imposible: antes de que hubiera CBCT, o futura.
+    Otros ponen una creíble. No cuenta si la cabecera dice que las fechas están cambiadas, ni la del
+    1 de enero: es la que queda al guardar solo el año, y la que DicomCleaner trae puesta.
     """
     import pydicom
 
@@ -336,7 +338,9 @@ def fecha_del_estudio(carpeta: Path) -> date | None:
             dia = datetime.strptime(str(ds.get("StudyDate") or ""), "%Y%m%d").date()
         except Exception:  # noqa: BLE001 — no es DICOM, o no trae una fecha
             continue
-        if date(1995, 1, 1) <= dia <= date.today():
+        cambiada = ds.get("LongitudinalTemporalInformationModified") in ("MODIFIED", "REMOVED")
+        if (not cambiada and date(1995, 1, 1) <= dia <= date.today()
+                and (dia.month, dia.day) != (1, 1)):
             return dia
     return None
 

@@ -110,14 +110,15 @@ def test_la_fecha_del_estudio_se_LEE_y_la_del_escaneo_no_se_inventa(serie, malla
 
     serie = Path(shutil.copytree(serie, tmp_path / "serie"))
 
-    def pon(fecha: str) -> None:
+    def pon(fecha: str, cambiada: str = "UNMODIFIED") -> None:
         for f in serie.glob("*.dcm"):
             ds = pydicom.dcmread(str(f))
-            ds.StudyDate = fecha
+            ds.StudyDate, ds.LongitudinalTemporalInformationModified = fecha, cambiada
             ds.save_as(f)
 
-    for imposible in ("", "19000101", "29990101"):
-        pon(imposible)
+    # La del 2000 es la que pone DicomCleaner, y la última la ha movido alguien que lo dice.
+    for falsa in (("",), ("19000101",), ("29990101",), ("20000101",), ("20180722", "MODIFIED")):
+        pon(*falsa)
         assert fecha_del_estudio(serie) is None
     pon("20250304")
     assert fecha_del_estudio(serie) == date(2025, 3, 4)
@@ -131,6 +132,8 @@ def test_la_fecha_del_estudio_se_LEE_y_la_del_escaneo_no_se_inventa(serie, malla
     tomado = {x["id"]: x["acquisition"]["time"] for x in m["assets"] if "acquisition" in x}
     assert tomado["asset.ct_001"].startswith("2025-03-04") and tomado["asset.ios"] is None
     assert m["visits"][0]["date"] == "2025-03-04"
+    # El perfil que declara quita las fechas. Si van exactas, tiene que decirlo.
+    assert "RetainLongitudinalTemporalInformationFullDates" in m["deidentification"]["options"]
     # El registro se ha calculado hoy, no el día de la visita.
     assert not m["registrations"][0]["computed"].startswith("2025")
 
