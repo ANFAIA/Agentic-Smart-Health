@@ -323,6 +323,7 @@ def run_demo(workdir: Path, spacing: float) -> tuple[list[Stage], dict[str, Any]
     derived_entries = sum(name.startswith("derived/") for name in zip_names)
     clinical_entries = sum(name.startswith("clinical/") for name in zip_names)
     provenance_entries = sum(name.startswith("provenance/") for name in zip_names)
+    metadata_entries = sum(name.startswith("metadata/") for name in zip_names)
     manifest_size = next(info.file_size for info in zip_infos if info.filename == MANIFIESTO)
     views_size = next(info.file_size for info in zip_infos if info.filename == "views.json")
     manifest_path = uos_dir / "manifest.json"
@@ -352,6 +353,7 @@ def run_demo(workdir: Path, spacing: float) -> tuple[list[Stage], dict[str, Any]
                 "acq-README.uos/clinical/",
                 "acq-README.uos/derived/",
                 "acq-README.uos/manifest.json",
+                "acq-README.uos/metadata/",
                 "acq-README.uos/provenance/",
                 "acq-README.uos/scene/",
                 "acq-README.uos/views.json",
@@ -360,6 +362,7 @@ def run_demo(workdir: Path, spacing: float) -> tuple[list[Stage], dict[str, Any]
                 "levels " + ", ".join(validation.levels),
                 f"errors {len(validation.errors)}",
                 f"views {validation.views}",
+                f"uos_version {manifest['uos_version']}",
                 f"external acquired assets {validation.external_count}",
                 f"assets {len(manifest['assets'])}",
                 f"zip_entries {len(zip_infos)}",
@@ -370,6 +373,7 @@ def run_demo(workdir: Path, spacing: float) -> tuple[list[Stage], dict[str, Any]
                 f"derived_entries {derived_entries}",
                 f"clinical_entries {clinical_entries}",
                 f"provenance_entries {provenance_entries}",
+                f"metadata_entries {metadata_entries}",
             ],
         )
     )
@@ -537,6 +541,7 @@ def render_svg(stages: list[Stage]) -> str:
     )
     segmentation = _metric_tail(fusion, "segmentation-agent", "-")
     levels = _metric_tail(uos, "levels", "UOS-Core")
+    version = _metric_tail(uos, "uos_version", "-")
     errors = _metric_tail(uos, "errors", "0")
     views = _metric_tail(uos, "views", "8")
     external_assets = _metric_tail(uos, "external acquired assets", "3")
@@ -549,6 +554,7 @@ def render_svg(stages: list[Stage]) -> str:
     derived_entries = _metric_tail(uos, "derived_entries", "-")
     clinical_entries = _metric_tail(uos, "clinical_entries", "-")
     provenance_entries = _metric_tail(uos, "provenance_entries", "-")
+    metadata_entries = _metric_tail(uos, "metadata_entries", "-")
     cards = [
         _flow_card(
             54,
@@ -624,19 +630,21 @@ def render_svg(stages: list[Stage]) -> str:
     </g>
     {_dir_row(276, "clinical/", f"{clinical_entries} entry", begin=starts[4] + 0.8,
               total=total)}
-    {_dir_row(328, "derived/", f"{derived_entries} entries", begin=starts[4] + 1.0,
+    {_dir_row(321, "derived/", f"{derived_entries} entries", begin=starts[4] + 1.0,
               total=total)}
-    {_dir_row(380, "manifest.json", manifest_size, begin=starts[4] + 1.2, total=total)}
-    {_dir_row(432, "provenance/", f"{provenance_entries} entry", begin=starts[4] + 1.4,
+    {_dir_row(366, "manifest.json", manifest_size, begin=starts[4] + 1.2, total=total)}
+    {_dir_row(411, "metadata/", f"{metadata_entries} entry", begin=starts[4] + 1.4,
               total=total)}
-    {_dir_row(484, "scene/", f"{scene_entries} entries", begin=starts[4] + 1.6,
+    {_dir_row(456, "provenance/", f"{provenance_entries} entry", begin=starts[4] + 1.6,
               total=total)}
-    {_dir_row(536, "views.json", views_size, begin=starts[4] + 1.8, total=total)}
+    {_dir_row(501, "scene/", f"{scene_entries} entries", begin=starts[4] + 1.8,
+              total=total)}
+    {_dir_row(546, "views.json", views_size, begin=starts[4] + 2.0, total=total)}
     <g opacity="0">
       {_reveal(starts[4] + 2.2, total)}
       <rect x="730" y="588" width="326" height="48" rx="8" fill="#052e2b"
         stroke="#0f766e"/>
-      {_svg_text(754, 617, f"{levels} · v0.3 · {external_assets} external refs",
+      {_svg_text(754, 617, f"{levels} · v{version} · {external_assets} external refs",
                  size=13, fill="#99f6e4")}
     </g>
   </g>"""
