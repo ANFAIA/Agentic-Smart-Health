@@ -46,10 +46,12 @@ _LETRAS = {
     "D": rf"{_SEMANA}(?P<dia>{_DIA}){_HORA}",
     "_": ":",
     # Las que no son la del informe: la de nacer, la de caducar, la de imprimirlo y la del impreso,
-    # «Versión: 3  Fecha: 15/01/2022» o «Rev. 3 - 15/01/2022».
+    # «Versión: 3  Fecha: 15/01/2022» o «Rev. 3 - 15/01/2022  Pág. 1». «Rev. 3: 11/03/2024», sin la
+    # página, es una revisión.
     "b": r"nac(?!ional)\w*|f[./]? ?n|d\.?o\.?b|birth|born|nto|naix\w*|nasc\w*|jaio\w*",
-    "n": r"caduc\w*|cad|venc\w*|valid\w*|vigencia|impres\w*|generad\w*|printed"
-         r"|(?:version|edicion|rev)\W{1,3}\d[\w.]*\W{1,5}(?:fecha|(?=\d))",
+    "n": r"caduc\w*|cad|venc\w*|valid(?!a[cd])\w*|vigencia|impres\w*|generad\w*|printed"
+         r"|(?:version|edicion|rev(?=\W.*\bpag))\W{1,3}(?!\d\d?[-/.]\d\d?[-/.]\d\d)\d[\w.]*\W{1,5}"
+         r"(?:fecha|(?=\d))",
     "F": r"fecha|date|f(?=\. ?(?:de |del |de la )?(?:nac|inf|emi|est|exp|exa|adq|rea|con|vis))",
     # De qué puede ser la suya: de cuando se miró al paciente, de cuando se escribió o de la imagen.
     # «Fecha de prueba», sin el «la», es la de probar una corona.
@@ -94,7 +96,10 @@ _PALABRA = re.compile("|".join(
 _APARTE = re.compile(  # la de nacer, la de imprimirlo y lo que está por venir
     rf"\b(?:{_LETRAS['b']}|{_LETRAS['n']}|prox(?:im[oa]s?)?|siguientes?|next|previst[oa]s?|parto)\b",
     re.IGNORECASE)
-_TRATAMIENTO = re.compile(rf"\b(?:{_TRATAR})\b", re.IGNORECASE)
+_TRATAMIENTO = re.compile(  # si es de lo primero que habla: «Revisión del implante» es otra visita
+    r"(?:(?!\b(?:visita|consulta|cita|sesion|revision|control|seguimiento|evolucion|medi(?:cion|da)"
+    r"|exploracion|examen|evaluacion|valoracion|hoy|acude|fecha\W+\d)).)*"
+    rf"\b(?:{_TRATAR})\b", re.IGNORECASE)
 _CIUDAD = r"[A-Z][\w'-]*(?: (?:de|del|la|las|los|el|[A-Z][\w'-]*))*"
 _NOMBRE = re.compile(r"\W*[A-Z][a-z]+(?:,? (?:de|del|la|las|los|y|[A-Z][a-z]+))*,? [A-Z][a-z]+\W*")
 _LUGAR = re.compile(rf"\W*(?:A |(?:E[nN] )?{_CIUDAD},? [aA] |E[nN] {_CIUDAD},? )")
@@ -367,11 +372,12 @@ def _de_otro_dia(texto: str, dia: date) -> bool:
     datos = False
     for arriba, x in pairwise(_renglones(texto)):
         for k, m in enumerate(x.fechas):
-            # No abren otra visita la de un tratamiento ni la de un diente: «Diente 36, roto el…».
-            if not (_es_otra(x, k, arriba, False) or _TRATAMIENTO.search(x.texto)
-                    or x.letras[:2] == "tx"):
-                de_hoy = _dias(m["dia"], False,
-                               "F" in x.letras or not _TRES_PIEZAS.fullmatch(m["dia"]))
+            de_hoy = _dias(m["dia"], False, "F" in x.letras or not _TRES_PIEZAS.fullmatch(m["dia"]))
+            # No abren otra visita la de un tratamiento ni la de un diente, «Diente 36, roto el…»,
+            # si no son de después del informe.
+            hecho = not any(d and d > dia for d in de_hoy) and (
+                x.letras[:2] == "tx" or _TRATAMIENTO.match(x.texto))
+            if not (hecho or _es_otra(x, k, arriba, False)):
                 if datos:
                     suyo = de_hoy or suyo
                 else:
@@ -401,15 +407,17 @@ def report_date(text: str) -> datetime | None:
         de["fecha"] and de["fecha"] | de["otra fecha"] | de["lugar"] | de["otro estudio"],
         de["aparte"],
         de["lugar"] and de["lugar"] | de["titulo"],
-        de["titulo"] and de["titulo"] | de["dudosa"] | de["otro estudio"],
-        de["imagen"] | de["otro estudio"] | de["en el aire"])), set())
+        de["titulo"] and de["titulo"] | de["dudosa"] | de["otro estudio"])), set())
+    margen = _DIAS_EN_ESCRIBIRLO if suyos else 0
+    suyos = suyos or de["imagen"] | de["otro estudio"] | de["en el aire"]
     dia = suyos.pop() if len(suyos) == 1 else None
     if dia is None or any(n and n >= dia for n in de["nacer"]):
         return None  # nadie nace después de su informe: si sale así, están cruzadas
     # Un informe se escribe a los pocos días del estudio. Si lleva otra fecha de meses después, el
     # estudio puede ser uno que se cita: «Fecha: 11/03/2024», o «Emitido el 11/03/2024», y más abajo
-    # «CBCT. Fecha del estudio: 05/06/2021».
-    if any(d is None or (d - dia).days > _DIAS_EN_ESCRIBIRLO
+    # «CBCT. Fecha del estudio: 05/06/2021». Y tras la de una imagen, basta con que sea del día
+    # siguiente: «Emitido el 14/03/2024» y «CBCT del 20/02/2024».
+    if any(d is None or (d - dia).days > margen
            for d in de["informe"] | de["fecha"] | de["lugar"] | de["sin saber"]):
         return None
     if _de_otro_dia(text, dia):

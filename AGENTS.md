@@ -547,7 +547,8 @@ ZIP preparation preserves same-named instances in separate series directories. T
   an English report or in one that writes the month first elsewhere. Teeth from two days ("Evolución
   25/03/2024", and more teeth). Or another date more than a month later, because the labelled one may
   belong to a study it cites: "Fecha de la revisión: 11/03/2024" and further down "Fecha del estudio:
-  05/06/2021". Only the day it was printed, or one still to come, "Próxima cita", may be later. The
+  05/06/2021". Only the day it was printed, or one still to come, "Próxima cita", may be later. After a
+  CBCT's date, any other later one is enough: "Emitido: 14/03/2024" may be the report's. The
   values then go without a date (`timestamp` is `None`, and `observed` is `null` in the container) and
   the gate says which report it is. The file's date is not used: it is often the day somebody copied it.
   It asks more than a person would: a report that says "Volver el 15/05/2024", or with the day of a

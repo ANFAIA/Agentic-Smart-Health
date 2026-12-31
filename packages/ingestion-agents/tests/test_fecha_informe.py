@@ -409,6 +409,10 @@ TRAMPAS = {
     "otro estudio, y la suya en la firma":
         "Fecha del estudio: 05/06/2021" + DATO + "\nImplante 36\nEn Vigo, a 11 de marzo de 2024",
     "otro informe, y la suya": "Fecha: 11/03/2024\nFecha del informe radiológico: 05/06/2021",
+    "otro estudio, y «Rev.»": "Rev. 11/03/2024\nFecha del estudio: 05/06/2021",
+    "otro estudio, y «Rev. 3»": "Rev. 3: 11/03/2024\nFecha del estudio: 05/06/2021",
+    "otro estudio, y la de validarlo": "Validado: 11/03/2024\nFecha del estudio: 05/06/2021",
+    "otro estudio, y la de una versión": "Versión 11/03/2024\nFecha del estudio: 05/06/2021",
     # Lo que cuesta no dejar pasar ninguna que sea de meses después.
     "una cita, sin decirlo": "Fecha: 11/03/2024" + DATO + "\nVolver el 11/09/2024",
     "una reimpresión, sin decirlo": "Fecha: 11/03/2024" + DATO + "\nClínica Robles - 03/09/2024",
@@ -477,10 +481,12 @@ def test_tres_piezas_seguidas_solo_son_una_fecha_si_lo_dice_su_etiqueta() -> Non
     "Implante 36: 12/05/2019   Fecha: 11 03 2024",
     "Fecha:", "Fecha: ____", "Fecha:   Hora: 10:35", "Fecha:\nPaciente: Ana López",
     "Fecha   Observaciones", "Fecha de atención: 11/03/2024",
-    "Revisión semestral\nFecha: 11/03/2024",
+    "Revisión semestral\nFecha: 11/03/2024", "Emitido: 11/03/2024", "Atendido el 11/03/2024",
+    "Revisión: 11/03/2024",
 ])
 def test_si_la_suya_no_se_ha_leido_no_vale_la_de_una_imagen(suya: str) -> None:
-    assert dia(f"INFORME DE CBCT\n{suya}\nFecha del CBCT: 05/06/2021{RAICES}") is None
+    for imagen in ("05/06/2021", "20/02/2024"):
+        assert dia(f"INFORME DE CBCT\n{suya}\nFecha del CBCT: {imagen}{RAICES}") is None
 
 
 @pytest.mark.parametrize("otra", [
@@ -504,6 +510,31 @@ def test_con_datos_de_dos_dias_no_se_pone_la_de_uno(otra: str) -> None:
     informe = f"INFORME\nFecha: 11/03/2024{DATO}\n{otra}"
     assert dia(informe) in (SUYA, None)
     assert dia(f"{informe}\nDiente 26: pH 6,1") is None
+
+
+@pytest.mark.parametrize("otra", [
+    "Revisión del implante, {}", "Control de la endodoncia: {}", "Sesión 2 de tratamiento - {}",
+    "Fecha de la revisión del implante: {}", "Visita 2, tras la extracción: {}",
+    "Consulta de implantes {}", "Cita de implantes: {}", "Seguimiento del implante: {}",
+    "Evolución del tratamiento: {}", "Medición tras el tratamiento, {}", "Segunda medida, {}",
+    "Exploración {}, previa a la extracción", "Examen del implante, {}",
+    "Evaluación del implante {}", "Valoración para implante, {}", "Hoy, {}, se mira el implante",
+    "Acude el {} tras la cirugía", "Fecha: {}   Tratamiento: revisión", "Rev. {}", "Rev. 2: {}",
+])
+def test_una_visita_puede_nombrar_un_tratamiento(otra: str) -> None:
+    for segunda in ("25/03/2024", "26/02/2024"):  # el fichero también puede ir hacia atrás
+        texto = f"Fecha: 11/03/2024{DATO}\n{otra.format(segunda)}\nDiente 26: pH 6,1"
+        assert dia(texto) is None
+
+
+@pytest.mark.parametrize("otra", [
+    "Implante 36: {}", "Implante 36 puesto el {}. Revisión en 6 meses", "Fecha de la cirugía: {}",
+    "Curas de la extracción, {}", "Diente 36, visto el {}",
+])
+def test_un_tratamiento_solo_es_de_otro_dia_si_es_de_despues(otra: str) -> None:
+    informe = f"Fecha: 11/03/2024{DATO}\n{otra}\nDiente 26: pH 6,1"
+    assert dia(informe.format("12/05/2019")) == dia(informe.format("31/02/2019")) == SUYA
+    assert dia(informe.format("25/03/2024")) is None
 
 
 @pytest.mark.parametrize("suya", ["INFORME 11/03/2024", "INFORME\n11/03/2024"])
