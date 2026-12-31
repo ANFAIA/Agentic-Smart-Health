@@ -105,8 +105,10 @@ def test_null_es_no_declarado(tmp_path: Path) -> None:
     """Un valor sin marcas sale igual, y dice cuáles le faltan. Nada se da por determinista."""
     ruta = _variante(tmp_path, informe=lambda c: c["teeth"][1].update(ph={"value": 5.2}))
     [ph] = Caso(ruta).pieza("16").bloques["informe"].datos
-    assert (ph.valor, ph.capa, ph.derivation, ph.confidence) == (5.2, 1, None, None)
-    assert ph.no_declarado == ["derivation", "confidence", "originales"]
+    assert (ph.valor, ph.capa, ph.derivation) == (5.2, 1, None)
+    assert ph.seguridad_de_que_es_de_esta_pieza_o_medida is None
+    assert ph.no_declarado == [
+        "derivation", "seguridad_de_que_es_de_esta_pieza_o_medida", "originales"]
 
 
 def test_un_caso_sin_informe_ni_segmentacion_contesta_no_consta() -> None:
@@ -141,7 +143,8 @@ def test_se_leen_los_hallazgos_de_los_primeros_contenedores(tmp_path: Path) -> N
 
     [dato] = Caso(_variante(tmp_path, informe=informe)).busca(Hallazgo.CARIES, "16").bloques[
         "informe"].datos
-    assert (dato.valor, dato.derivation, dato.confidence) == ("caries", "deterministic", 0.7)
+    assert (dato.valor, dato.derivation) == ("caries", "deterministic")
+    assert dato.seguridad_de_que_es_de_esta_pieza_o_medida == 0.7
 
 
 def test_lo_que_no_se_interpreta_se_dice(tmp_path: Path) -> None:

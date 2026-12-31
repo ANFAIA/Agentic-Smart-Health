@@ -1918,7 +1918,8 @@ def test_una_medida_de_dos_escaneos_conserva_su_confianza_y_los_dos_origenes(tmp
     assert outcome.ok, outcome.detail
     bloques = Caso(outcome.path, permitir_identificado=True).resumen().bloques
     [dato] = [d for b in bloques.values() for d in b.datos if d.campo == "medida"]
-    assert dato.confidence == 0.812 and dato.no_declarado == []
+    assert dato.seguridad_de_que_es_de_esta_pieza_o_medida == 0.812
+    assert dato.no_declarado == []
     assert dato.fuente.originales == escaneos
 
 

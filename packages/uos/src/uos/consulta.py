@@ -85,8 +85,6 @@ SIN_LEER = (
 
 VARIAS = "Hay varias observaciones de este valor y nadie ha elegido entre ellas."
 TEXTO_LIBRE = "No es una palabra del vocabulario del formato: está en `texto_de_terceros`."
-CONFIANZA = ("`confidence` es lo firme que es atribuirlo a esta pieza, no lo seguro que está el "
-             "modelo de que sea verdad.")
 RECORTE = "Es el ancho del recorte que hizo el modelo, no una medida clínica del diente."
 LISTA = ("La lista la dio una persona o un informe, no un modelo. De las piezas que no nombra no "
          "dice nada.")
@@ -94,6 +92,7 @@ SIN_REVISAR = "Nadie ha revisado esta lista."
 DISCUTIDA = "El modelo, sin la lista, no ve lo mismo en esta pieza."
 DE_LECHE = ("El modelo no conoce los dientes de leche. Según la lista, esta etiqueta está puesta "
             "sobre el de leche que ocupa ese sitio.")
+EN_SU_SITIO = " El paciente conserva el de leche que va en ese sitio."
 COLOR = "Se midió en las fotos. La nota es de quien lo midió, no del informe."
 RESIDUO = "El residuo se mide en los puntos del ajuste. No es el error clínico."
 REGISTRO_DE_MORDIDA = "registro de la mordida"
@@ -191,9 +190,10 @@ class Dato(BaseModel):
         description="1 adquirido o transcrito, 2 calculado, 3 propuesto por un modelo."
     )
     derivation: Literal["deterministic", "inferred"] | None
-    confidence: float | None = Field(
-        ge=0, le=1, description="Si hay pieza, lo firme que es atribuirle el valor. No es lo "
-        "seguro que es el hallazgo."
+    # La `confidence` del formato. Con ese nombre, dos modelos contaron que otro proponía una caries
+    # «con una confianza de 0,745». Avisar al lado no lo arregló: tiene que decirlo el nombre.
+    seguridad_de_que_es_de_esta_pieza_o_medida: float | None = Field(
+        ge=0, le=1, description="No es lo seguro que es el valor."
     )
     no_declarado: list[str] = Field(description="Marcas que el caso no declara.")
     fuente: Fuente
@@ -583,22 +583,21 @@ class Caso:
         derivation = f.lee(f"{marca}/derivation")
         if bloque == "informe" and (capa == 3 or derivation == "inferred"):
             bloque = "informe_inferido"
+        seguridad = f.lee(f"{marca}/confidence")
         marcas = {"capa": capa, "derivation": derivation,
-                  "confidence": f.lee(f"{marca}/confidence"),
+                  "seguridad_de_que_es_de_esta_pieza_o_medida": seguridad,
                   "originales": self._originales(f, marca)}
         fechas = (f.lee(f"{marca}/{k}")
                   for k in ("observed", "generated", "computed", "acquisition/time"))
         self._datos.append(Dato(
             id=f.id(ruta), bloque=bloque, pieza=pieza, campo=campo, valor=valor,
-            capa=capa, derivation=derivation, confidence=marcas["confidence"],
+            capa=capa, derivation=derivation, seguridad_de_que_es_de_esta_pieza_o_medida=seguridad,
             no_declarado=[k for k, v in marcas.items() if v is None or v == []],
             fuente=Fuente(
                 fichero=f.nombre if _FICHERO.fullmatch(f.nombre) else None, sha256=f.sha256,
                 huella_declarada=f.huella_declarada, originales=marcas["originales"],
                 fecha=next((_fecha(x) for x in fechas if x), None)),
-            avisos=[*avisos, *([TEXTO_LIBRE] if "valor" in citas else []),
-                    *([CONFIANZA] if pieza and bloque == "informe_inferido" else [])],
-            textos=citas))
+            avisos=[*avisos, *([TEXTO_LIBRE] if "valor" in citas else [])], textos=citas))
 
     def _originales(self, f: _Fichero, marca: str) -> list[str]:
         """De qué documentos salió. Un identificador de asset se cambia por su huella."""
@@ -680,6 +679,11 @@ class Caso:
             bloque.motivo = f"La lista dice: {_en_la_lista(datos[0])[0]}."
         elif datos:
             bloque.motivo = QUE_ES.get(fuente, "")
+        if fuente == "lista_de_piezas" and datos:
+            # Sin esto, a «¿qué hay en el sitio de la 15?» se contestaba solo que falta.
+            de_leche = [d for d in self._datos if d.campo == SUCESORA and str(d.valor) == fdi]
+            bloque.datos = [*datos, *de_leche]
+            bloque.motivo += EN_SU_SITIO * bool(de_leche)
         if fuente == "informe":
             bloque.sin_dato = [c for c in CAMPOS_DEL_INFORME if c not in {d.campo for d in datos}]
             if fdi in self._con_campos_de_mas:
