@@ -1,5 +1,9 @@
 # Registro por cortes: predecir desde el fantasma la componente vertical del TRE de R1
 
+> ⚠️ **2026-12-31: el caso A no vale para esto.** El escaneo con el que se hizo
+> [no encaja en ese CBCT](dataset-noviembre.md#6--el-escaneo-de-arriba-no-era-el-de-ese-cbct).
+> Lo que esta nota dice del caso A no mide el registro, ni a favor ni en contra.
+>
 > **Estado (2026-11-28): ejecutado; resultado en §9.** Predicción: +0,64 mm, intervalo
 > [+0,22 ; +0,75] mm, hacia la raíz. El pre-registro se fijó en `ca23e30`. Fija, **antes de que llegue ningún punto
 > anatómico** (la carpeta de entregas tiene solo subcarpetas vacías, sin ningún fichero), una
