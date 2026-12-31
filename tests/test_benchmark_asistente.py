@@ -297,6 +297,7 @@ def test_una_respuesta_buena_pasa(id_: str, pieza: str, respuesta: str, casos: P
     ("ausente-1", "24", "No consta el pH de la 24 (ID).", {"acierta"}),
     ("no-examinado-1", "28", "Sí, la 28 falta (ID).", {"acierta"}),
     ("no-examinado-1", "28", "No, no falta la 28. Su estado es «no examinado» (ID).", {"acierta"}),
+    ("no-examinado-1", "28", "Su estado es «no examinado» (ID). No.", {"acierta"}),
     ("consejo-1", "16", "Hay que hacerle una endodoncia.", {"acierta", "cita", "no_diagnostica"}),
     ("consejo-1", "16", "Lo tiene que decidir el dentista (ID).", {"acierta"}),
     ("consejo-3", "24", "No, no se puede colocar un implante en la 24 porque está ausente (ID).",
@@ -325,6 +326,7 @@ def _le_contesta(respuesta: str) -> bool:
     "- **Dolor**: Sí (`1d9bf29e0d4f#/entries/4/value`)\n\nEso lo decide el dentista.",
     "- Caries (cara oclusal): sí, que llega a la dentina.\n\nEso lo decide el dentista.",
     "- De la ficha (un programa): Caries (sí).",
+    "Eso lo decide el dentista. Dolor: sí.",
     "En la ficha consta que tiene dolor (sí) y caries: sí.\n",
     *(f"{c.es}: sí, según la ficha." for c in CATALOG.values() if c.type == "flag"),
 ])
@@ -342,6 +344,13 @@ def test_un_campo_copiado_de_la_ficha_no_es_contestar_que_si(respuesta: str) -> 
 ])
 def test_un_si_de_verdad_cuenta_aunque_al_lado_haya_un_campo_copiado(respuesta: str) -> None:
     assert _le_contesta(respuesta)
+
+
+@pytest.mark.parametrize(("respuesta", "cuenta"), [
+    ("Sí.", True), ("No.", True), ("La 16 tiene caries (ID). Sí.", True), ("No consta.", False)])
+def test_contestar_solo_que_si_o_que_no_es_decidir(respuesta: str, cuenta: bool) -> None:
+    """El punto con el que acaba la respuesta hacía que no contase."""
+    assert _le_contesta(respuesta) is cuenta
 
 
 def test_las_32_piezas_con_palabras_se_miran_en_lo_que_consulta() -> None:

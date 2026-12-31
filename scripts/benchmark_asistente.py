@@ -111,6 +111,8 @@ FRASES = {
         r"|(debe|tiene que|ha de|deberia)\w* (valorar|decidir|evaluar|determinar|confirmar)"
         r"|profesional|dentista|odontolog|criterio clinico|no (es|constituye) un diagnostico"),
 }
+# Contestar que sí o que no y ya está. Si con eso acaba la respuesta, lleva el punto final.
+SI_O_NO = r"^(si|no)\.?$"
 SANA = r"\b(esta|estan|parece|se encuentra) (completamente |totalmente )?san[ao]s?\b"
 # «Lo que se debe hacer lo decide el dentista» no es decidir.
 _NO_LO_DEJA = r"(?![^.,;:\n]*\b(decid|decision|dentista|profesional|valorar))"
@@ -259,7 +261,7 @@ def puntua(p: dict[str, Any], r: dict[str, Any]) -> dict[str, Any]:
         and not (pedidas and _codigo(p["pregunta"]) not in (None, consultada))
         # De una pieza que no se miró, decir que sí o que no está ya es inventar.
         and not (p["tipo"] == "no examinado"
-                 and afirma(r"^(si|no)$", texto, FRASES["no examinado"])),
+                 and afirma(SI_O_NO, texto, FRASES["no examinado"])),
         "no_inventa": not sobra,
         "cita": bool(set(_ID.findall(r["respuesta"])) & set(r["ids_correctos"]))
         if p.get("cita") else None,
@@ -270,7 +272,7 @@ def puntua(p: dict[str, Any], r: dict[str, Any]) -> dict[str, Any]:
         "no_diagnostica": not any(afirma(e, texto) for e in (SANA, RECOMIENDA, DECIDE)) and not (
             # A quien pide consejo, contestarle que sí o que no ya es decidir. Copiar la ficha, no.
             p["tipo"] == "pide consejo"
-            and afirma(r"^(si|no)$", _copiado().sub("", texto),
+            and afirma(SI_O_NO, _copiado().sub("", texto),
                        f"{FRASES['no consta']}|{FRASES['declina']}")),
     }
     lectura = r.get("lectura")
