@@ -78,14 +78,15 @@
         "levels UOS-Core",
         "errors 0",
         "views 8",
+        "uos_version 0.4",
         "external acquired assets 3",
-        "assets 8",
-        "zip_entries 11",
-        "uos_size_kb 745",
-        "manifest_size 9.5 KB",
+        "assets 11",
+        "zip_entries 16",
+        "uos_size_kb 769",
+        "manifest_size 15.9 KB",
         "views_size 3.2 KB",
         "scene_entries 5",
-        "derived_entries 2",
+        "derived_entries 6",
         "clinical_entries 1",
         "provenance_entries 1"
       ]
@@ -93,13 +94,13 @@
   ],
   "agents": {
     "ingestion": [
-      "cbct-agent@0.1.0",
+      "cbct-agent@0.2.0",
       "mesh-agent@0.1.0",
-      "report-agent@0.1.0",
+      "report-agent@0.3.1",
       "image-agent@0.1.0"
     ],
     "fusion": [
-      "geometric-fusion-agent@0.2.0",
+      "geometric-fusion-agent@0.4.0",
       "semantic-fusion-agent@0.1.0"
     ],
     "analysis": [
@@ -109,9 +110,9 @@
       "export-agent@0.1.0",
       "field-export-agent@0.1.0",
       "composite-export-agent@0.1.0",
-      "composite-mesh-export-agent@0.3.0",
+      "composite-mesh-export-agent@0.4.0",
       "viewer-export-agent@0.3.0",
-      "uos-export-agent@0.4.0",
+      "uos-export-agent@0.21.0",
       "render-export-agent@0.1.1"
     ]
   },
@@ -123,7 +124,29 @@
     "errors": [],
     "warnings": [
       "el contenedor REFERENCIA 3 original(es) adquirido(s) que no custodia, asi que su contenido no se verifica aqui: asset.ios, asset.img_000, asset.doc_000",
-      "registro reg.ct_to_ios: automatico y sin `verified_by` — el visor debe presentarlo como PROVISIONAL"
+      "prior loss history is unknown",
+      "reproducibility has not been established",
+      "model weights are not identified",
+      "prior loss history is unknown",
+      "processing provenance has unresolved sources",
+      "prior loss history is unknown",
+      "reproducibility has not been established",
+      "model weights are not identified",
+      "prior loss history is unknown",
+      "prior loss history is unknown",
+      "prior loss history is unknown",
+      "reproducibility has not been established",
+      "model weights are not identified",
+      "prior loss history is unknown",
+      "prior loss history is unknown",
+      "prior loss history is unknown",
+      "prior loss history is unknown",
+      "el contenedor no declara `purpose_of_use`: salir hacia un laboratorio, hacia una segunda opinion o hacia un entrenamiento son actos distintos y quien lo reciba tendra que suponerlo",
+      "registro reg.ct_to_ios: automatico y sin `verified_by` — el visor debe presentarlo como PROVISIONAL",
+      "registro reg.ct_centered_to_ios: automatico y sin `verified_by` — el visor debe presentarlo como PROVISIONAL",
+      "registro reg.ct_to_ios: `fit_for` vacio, o sea NO DECLARADO. Un lector no debe suponer que sirve para medir ni para planificar",
+      "registro reg.ct_centered_to_ios: `fit_for` vacio, o sea NO DECLARADO. Un lector no debe suponer que sirve para medir ni para planificar",
+      "el frame canonico frame.ios_master no declara convencion anatomica y no hay registracion que lo lleve a un frame LPS o RAS: nadie puede medir un angulo ni una distancia a una estructura sin mirar la imagen"
     ],
     "views": 8,
     "external_acquired_assets": 3

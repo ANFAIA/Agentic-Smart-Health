@@ -360,6 +360,7 @@ def run_demo(workdir: Path, spacing: float) -> tuple[list[Stage], dict[str, Any]
                 "levels " + ", ".join(validation.levels),
                 f"errors {len(validation.errors)}",
                 f"views {validation.views}",
+                f"uos_version {manifest['uos_version']}",
                 f"external acquired assets {validation.external_count}",
                 f"assets {len(manifest['assets'])}",
                 f"zip_entries {len(zip_infos)}",
@@ -537,6 +538,7 @@ def render_svg(stages: list[Stage]) -> str:
     )
     segmentation = _metric_tail(fusion, "segmentation-agent", "-")
     levels = _metric_tail(uos, "levels", "UOS-Core")
+    version = _metric_tail(uos, "uos_version", "-")
     errors = _metric_tail(uos, "errors", "0")
     views = _metric_tail(uos, "views", "8")
     external_assets = _metric_tail(uos, "external acquired assets", "3")
@@ -636,7 +638,7 @@ def render_svg(stages: list[Stage]) -> str:
       {_reveal(starts[4] + 2.2, total)}
       <rect x="730" y="588" width="326" height="48" rx="8" fill="#052e2b"
         stroke="#0f766e"/>
-      {_svg_text(754, 617, f"{levels} · v0.3 · {external_assets} external refs",
+      {_svg_text(754, 617, f"{levels} · v{version} · {external_assets} external refs",
                  size=13, fill="#99f6e4")}
     </g>
   </g>"""

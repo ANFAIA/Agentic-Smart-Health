@@ -162,6 +162,9 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **The README's animation showed an old format.** It said UOS v0.2, with the format at 0.4, and the file
+  counts of September. It is generated again from a run of today's code, takes the version from the
+  container it opens, and `docs_sync.py` fails if it falls behind.
 - **The colour of a photo no longer ends up on another tooth.** What had no tone of its own was painted
   through a computed camera position that also accepted mirrored and upside-down photos: that code is gone
   (`pose_foto`, `pose_refina`). The tones of a side photo were handed out by counting along fourteen teeth,

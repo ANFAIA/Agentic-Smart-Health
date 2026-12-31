@@ -1290,7 +1290,8 @@ def revisar_version_uos(ficheros: set[str]) -> list[str]:
     publicado exigia `"0.2"` mientras el validador emitia `"0.3"`, asi que un informe de la
     implementacion de referencia no validaba contra su propio esquema.
 
-    La version del formato es **una**; lo que hay son siete copias de ella. Esto las ata.
+    La version del formato es **una**; lo que hay son ocho copias de ella. Esto las ata. La
+    octava es la animacion de la portada, que siguio diciendo `v0.2` con el formato en 0.4.
     """
     v = _uos_version()
     if v is None:
@@ -1351,6 +1352,16 @@ def revisar_version_uos(ficheros: set[str]) -> list[str]:
             )
         else:
             exige(f"docs/spec/uos-format-spec-v{v}.tex", macro.group(1), v, "`\\uosver`")
+
+    animacion = REPO / "docs" / "assets" / "pipeline-demo.svg"
+    if animacion.exists():
+        dicha = re.search(r" · v(\d+\.\d+) · ", animacion.read_text(encoding="utf-8"))
+        ensenada = dicha.group(1) if dicha else None
+        if ensenada != v:
+            problemas.append(
+                f"`docs/assets/pipeline-demo.svg` ensena la version {ensenada!r} y el contrato va "
+                f"por {v!r}. Se regenera con `uv run python scripts/demo_pipeline_readme.py`."
+            )
 
     return problemas
 
