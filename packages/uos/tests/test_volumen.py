@@ -410,6 +410,72 @@ def test_una_serie_CON_nombre_de_paciente_no_viaja_y_se_dice_que_tag(serie, mall
     assert "APELLIDO" not in motivo and "Ejemplo" not in motivo
 
 
+@pytest.mark.parametrize("vacio", [True, False], ids=["vacio", "ausente"])
+def test_una_serie_SIN_marco_de_referencia_no_tumba_el_caso(serie, malla, tmp_path, vacio):
+    """⚠️ El manifiesto no validaba y no se escribía nada: por una etiqueta de la serie se
+    perdían la malla, las fotos, el informe y el campo de densidad."""
+    import pydicom
+
+    (sin := tmp_path / "sin-marco").mkdir()
+    for f in serie.glob("*.dcm"):
+        ds = pydicom.dcmread(f)
+        if vacio:
+            ds.FrameOfReferenceUID = ""
+        else:
+            del ds.FrameOfReferenceUID
+        ds.save_as(sin / f.name)
+    campo = tmp_path / "campo.ply"
+    campo.write_bytes(b"ply\nformat binary_little_endian 1.0\nelement vertex 1\n"
+                      b"property double x\nend_header\n" + bytes(8))
+    salida = UOSExportAgent(None).export(
+        _snapshot(), tmp_path / "caso", pseudonimo="P-1", malla=malla, cbct=sin, campo=campo)
+
+    assert salida.ok, salida.detail
+    assert validate(salida.path).valid
+    dentro = {a.id for a in read_manifest(salida.path).assets}
+    assert "asset.ct_001" not in dentro and {"asset.scene", "asset.field"} <= dentro
+    assert any("FrameOfReferenceUID" in m and "NO viaja" in m for m in salida.hitl_reasons)
+    with zipfile.ZipFile(salida.path) as z:
+        assert "FrameOfReferenceUID" in z.read("provenance/chain.json").decode()
+
+
+def test_el_marco_de_referencia_vale_aunque_le_falte_al_primer_corte(serie, tmp_path):
+    import pydicom
+
+    (copia := tmp_path / "coja").mkdir()
+    primero = min(serie.glob("*.dcm"),
+                  key=lambda f: float(pydicom.dcmread(f).ImagePositionPatient[2]))
+    for f in serie.glob("*.dcm"):
+        ds = pydicom.dcmread(f)
+        if f == primero:
+            del ds.FrameOfReferenceUID
+        ds.save_as(copia / f.name)
+    de_la_serie = str(pydicom.dcmread(primero).FrameOfReferenceUID)
+    assert describe_series(copia, frame="x")[0]["dicom_frame_of_reference_uid"] == de_la_serie
+
+
+@pytest.mark.parametrize(("nombre", "avisa"), [
+    ("3DSlice{}.dcm", False), ("I{}", False), ("IM-0001-{}.dcm", False), ("CBCT_axial_{}", False),
+    ("anonymized-image{}.dcm", False), ("1.3.12.2.1107.{}.dcm", False),
+    ("QUINTILIANA_{}.dcm", True), ("Ana {}.dcm", True), ("Núñez/IM{}.dcm", True),
+])
+def test_los_nombres_de_los_cortes_que_llevan_palabras_se_avisan(
+    serie, malla, tmp_path, nombre, avisa
+):
+    """Viajan en el manifiesto, y borrar el nombre del paciente de las cabeceras no lo quita."""
+    import shutil
+
+    for i, f in enumerate(sorted(serie.glob("*.dcm"))):
+        (d := tmp_path / "s" / nombre.format(i)).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(f, d)
+    salida = UOSExportAgent(None).export(
+        _snapshot(), tmp_path / "caso", pseudonimo="P-1", malla=malla, cbct=tmp_path / "s")
+    assert salida.ok, salida.detail
+    dichos = [m for m in salida.hitl_reasons if "palabras en el nombre" in m]
+    assert bool(dichos) is avisa
+    assert not any(x in m for m in dichos for x in ("QUINTILIANA", "Ana ", "Núñez")), "ni ahí"
+
+
 def test_un_identificador_OPACO_no_cuenta_como_dato_identificable(serie, malla, tmp_path):
     """Un export anonimizado rellena `PatientID` con un UUID y `PatientName` con un
     marcador. Exigir que estén vacíos rechazaría series perfectamente anónimas."""

@@ -19,6 +19,7 @@ volumen al que se le supone la orientacion se renderiza igual de bien y espejado
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -54,6 +55,11 @@ TAGS_IDENTIFICABLES = (
 # Valores que un anonimizador deja como marcador y que NO son un nombre. Se comparan en
 # minusculas y sin espacios: `Anonymized3`, `ANONYMOUS`, `Patient^^^^`.
 _MARCADORES = ("anonymous", "anonymized", "anonimo", "removed", "none", "unknown", "test")
+
+# Lo que un equipo o un programa pone en el nombre de un corte (`3DSlice100.dcm`).
+_DE_LA_MAQUINA = re.compile(
+    "anonymized|anonymous|anon|axial|cbct|corte|dicom|export|frame|imagen|image|scan|series|serie"
+    "|slice|study|volume", re.IGNORECASE)
 
 # Presets de funcion de transferencia que el spec nombra (§5.2). Se declaran porque el
 # visor los ofrece, no porque este fichero los traiga: son nombres, no datos.
@@ -162,7 +168,7 @@ def describe_series(
     # D-1 · el identificador que DICOM ya define para este sistema de coordenadas. Se LEE,
     # nunca se inventa: es lo unico que permite a un lector que reciba la serie por otro
     # canal saber que es ESA serie, en vez de fiarse de que `frame.ct_001` signifique algo.
-    for_uid = getattr(primera, "FrameOfReferenceUID", None)
+    for_uid = next((u for ds in cabeceras if (u := getattr(ds, "FrameOfReferenceUID", None))), None)
     if for_uid is None:
         avisos.append(
             f"la serie de {frame} no trae `FrameOfReferenceUID` (0020,0052): el sidecar lo "
@@ -293,6 +299,31 @@ def identificables_en(carpeta: Path, *, muestra: int = 8) -> list[str]:
             continue
         poblados.update(tags_identificables_de(ds))
     return sorted(poblados)
+
+
+def marco_de_referencia(carpeta: Path) -> str | None:
+    """El `FrameOfReferenceUID` de la serie, que es como DICOM llama a su sistema de coordenadas."""
+    import pydicom
+
+    for f in sorted(p for p in carpeta.rglob("*") if p.is_file()):
+        try:
+            ds = pydicom.dcmread(str(f), stop_before_pixels=True)
+        except Exception:  # noqa: BLE001
+            continue
+        if uid := str(getattr(ds, "FrameOfReferenceUID", "") or "").strip():
+            return uid
+    return None
+
+
+def cortes_con_palabras(carpeta: Path) -> int:
+    """Cuantos cortes llevan en el nombre del fichero una palabra que puede ser de una persona.
+
+    Ese nombre viaja en `parts[]`, y no es una etiqueta DICOM: borrar el del paciente de las
+    cabeceras no lo quita de ahi.
+    """
+    nombres = (str(f.relative_to(carpeta).with_suffix("")) for f in carpeta.rglob("*")
+               if f.is_file())
+    return sum(bool(re.search(r"[^\W\d_]{3}", _DE_LA_MAQUINA.sub("", n))) for n in nombres)
 
 
 def es_identificable(valor: object) -> bool:

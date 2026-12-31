@@ -53,7 +53,8 @@ human-readable and linked to the relevant pull request or issue where applicable
   after the folder: they are now named after the case's code. Exporting over a container with a
   broken provenance chain quoted its file name inside the new one. And the improved mesh quoted the
   container it came from: it now quotes its `case_id`. **The names of the DICOM slices still travel**,
-  as the format says: look at them before sharing a case that carries the series.
+  as the format says: if they have words that no device writes, the review gate asks to look at them
+  before sharing the case.
 - **A public salt is declared.** With `ASH_PSEUDONYM_SALT` undefined or empty the salt is the
   development one, which is in this repository. The container said the pseudonym could not be undone
   anyway. Now its `deidentification.note` says the salt is public and the review gate asks to set
@@ -61,6 +62,9 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **A scan without `FrameOfReferenceUID` no longer costs the whole case.** The manifest did not
+  validate without it, so the mesh, the photographs, the report and the density field were lost with
+  the series. Now only the series stays out, and the gate and the container say why.
 - **A case with a scan and a CBCT nobody has registered writes its container.** The DICOM series
   stayed out, as documented, but the density field went in with a frame that connects to nothing:
   the manifest did not validate and the whole case was lost. Now nothing from the CBCT travels, the
