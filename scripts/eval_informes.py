@@ -2,6 +2,7 @@
 """eval_informes.py — ¿Cuánto de lo que dice un informe acaba en el contrato?
 
     uv run python scripts/eval_informes.py                    # backend determinista
+    uv run python scripts/eval_informes.py --backend local    # requiere Ollama en esta máquina
     uv run python scripts/eval_informes.py --backend llm      # requiere ANTHROPIC_API_KEY
     uv run python scripts/eval_informes.py --detalle          # caso a caso
 
@@ -46,9 +47,8 @@ sys.path.insert(0, str(RAIZ / "packages/ingestion-agents/src"))
 
 from ingestion_agents import report_corpus  # noqa: E402
 from ingestion_agents.report_agent import (  # noqa: E402
-    extract_hallazgos_by_rules,
+    ReportAgent,
     extract_medidas_by_rules,
-    extract_ph_by_rules,
 )
 from ingestion_agents.report_corpus import (  # noqa: E402
     CASES,
@@ -78,18 +78,20 @@ def puntua_medidas(caso: ReportCase) -> Puntuacion:
     )
 
 
-def extrae(caso: ReportCase, backend: str) -> tuple[dict, dict]:
-    """`(pH, clínicos)` de un informe con el backend pedido."""
-    if backend == "rules":
-        return extract_ph_by_rules(caso.text).findings, extract_hallazgos_by_rules(caso.text)
-
-    from ingestion_agents.report_agent import extract_by_llm
-
-    extraccion = extract_by_llm(caso.text)
-    return (
-        {code: valor for code, (valor, _) in extraccion.findings.items()},
-        extraccion.clinicos,
-    )
+def extrae(caso: ReportCase, agente: ReportAgent) -> tuple[dict, dict]:
+    """`(pH, clínicos)` de un informe, venga cada valor de quien venga."""
+    ph: dict = {}
+    clinicos: dict = {}
+    for leido in agente._lee(caso.text)[0]:
+        for pieza, campos in leido.piezas.items():
+            for campo, valor in campos.items():
+                if campo == "ph":
+                    ph |= {pieza: valor} if valor is not None else {}
+                elif campo == "hallazgos":
+                    clinicos.setdefault(pieza, {}).setdefault(campo, []).extend(valor)
+                else:
+                    clinicos.setdefault(pieza, {})[campo] = valor
+    return ph, clinicos
 
 
 def _fila(nombre: str, ph: Puntuacion, clinicos: Puntuacion, ancho: int = 38) -> str:
@@ -105,7 +107,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    ap.add_argument("--backend", choices=("rules", "llm"), default="rules")
+    ap.add_argument("--backend", choices=("rules", "local", "llm"), default="rules")
+    ap.add_argument("--modelo", default=None, help="El modelo, si el backend usa uno.")
     ap.add_argument("--detalle", action="store_true", help="Una línea por caso.")
     ap.add_argument(
         "--volcar", type=Path, default=None, help="Escribe el corpus como .txt en este directorio."
@@ -121,11 +124,12 @@ def main() -> int:
         print("Falta ANTHROPIC_API_KEY para el backend `llm`.", file=sys.stderr)
         return 2
 
+    agente = ReportAgent(backend=args.backend, model=args.modelo)
     valores_ph, valores_clinicos = report_corpus.total_verdad()
     valores_medidas = sum(caso.medidas for caso in CASES)
     print(f"\nCorpus: {len(CASES)} informes · {valores_ph} valores de pH · "
           f"{valores_clinicos} clínicos · {valores_medidas} índices · "
-          f"backend `{args.backend}`")
+          f"backend `{args.backend}`" + (f" · {agente.model}" if agente.model else ""))
 
     cabecera = f"\n{'':<38} {'ok':>3} {'err':>4} {'falt':>4} {'sobr':>4}   {'cobert':>6}"
     total_ph = total_clinicos = CERO
@@ -135,7 +139,7 @@ def main() -> int:
         acum_ph = acum_clinicos = CERO
         detalle: list[str] = []
         for caso in casos:
-            ph_extraido, clinicos_extraidos = extrae(caso, args.backend)
+            ph_extraido, clinicos_extraidos = extrae(caso, agente)
             p_ph = puntua(ph_extraido, caso.ph)
             p_cl = puntua(normaliza(clinicos_extraidos), normaliza(caso.clinicos))
             p_cl = p_cl + puntua_medidas(caso)

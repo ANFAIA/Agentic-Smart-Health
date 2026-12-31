@@ -143,7 +143,7 @@ flowchart LR
   subgraph REP["report-agent · Support.REGIONAL"]
     direction TB
     R1["extract_text()<br/>.txt/.md directly · .pdf via pypdf"]
-    R2["rules backend (line-by-line regex)<br/>or llm (Claude, forced tool)"]
+    R2["rules backend (line-by-line regex)<br/>or local (model on this machine) · llm (Claude)"]
     R3["validation against ontology.py<br/>existing FDI · pH 3–9"]
     R4["whatever is rejected → Discard<br/>with a reason, never in silence"]
     R1 --> R2 --> R3 --> R4
@@ -167,9 +167,11 @@ Details the diagram compresses and that are worth not losing:
   volume **silently**.
 - **CBCT subsampling** uses a uniform stride, not randomness: ingestion has to be
   reproducible for reliability to be measurable.
-- The `report-agent` processes **line by line** because a dental report lists one finding
-  per line; pairing a pH with the tooth on *its* line avoids hanging the value off the
-  wrong tooth.
+- The `report-agent` never looks for a pH's tooth on **another line**, because a dental report
+  lists one finding per line. It pairs a pH with the tooth of its own sentence, or of the
+  one before on the same line, and only if they name a single one: that avoids hanging the
+  value off the wrong tooth. Lines a PDF broke in mid-sentence are joined first, but a line that
+  starts with "pH" is never joined to the one above: it is often the mouth's.
 - The **CBCT Gaussian field is a seed**, not an RGS reconstruction: it is the
   initialisation an optimiser would refine afterwards.
 
@@ -296,18 +298,74 @@ anonymiser erased (`ANONYMOUS`, `0`) gives no pseudonym: it would make every suc
 Quarantine stores **path + traceback**, never the content: moving a DICOM into a
 quarantine directory would duplicate patient data outside the authorised storage.
 
-### 7. LLM only where the input has no schema
+### 7. A language model only where the input has no schema
 
 A DICOM and an OBJ are formats: parsing them is typed code. A report is prose. That is
-why the `report-agent` is the only one with an LLM backend — and it is **disabled by
-default**: `rules` (line-by-line regex) is deterministic, runs in CI with no network and
-no key, and gives the measurable floor to compare the LLM against.
+why the `report-agent` is the only one that can use a language model — and only if asked:
 
-> ⚠ **Open point.** The `add-ingestion-agent` skill §5 says "do not put LLM logic in:
-> ingestion is deterministic". The `llm` backend exists because a real free-prose report
-> cannot be parsed with regex, but it is opt-in and does not affect the default path.
-> **Pending team decision**: keep it here or move it out into a separate extraction
-> agent.
+| backend | who reads | does the report leave the machine? |
+|---|---|---|
+| `rules` (default) | patterns, line by line | no |
+| `local` | patterns for the numbers, a model on this machine for the findings | no: with a server anywhere else, or a model that Ollama runs in its cloud, it fails before sending |
+| `llm` | Claude | yes |
+
+`rules` is deterministic, runs in CI with no network and no key, and gives the floor to
+measure the others against.
+
+With `local` (`--informes-en-prosa` in `caso_completo.py` and `denticion.py`) the code
+finds which teeth each piece of the report names, and the model fills in one box per group
+of teeth from a closed list: missing, restored, caries, pulp calcification, bone loss,
+fixed appliance, or nothing. It cannot mention a tooth the report does not name, or skip
+one it does. How it was chosen and measured:
+[`informes-en-prosa-local.md`](../../docs/research/informes-en-prosa-local.md).
+
+| What the report says | With `rules` | With `local` |
+|---|---|---|
+| A number in its usual place: "Diente 16 Diente, 3 raíces", "Diente 16: pH 5,2" | enters, 0.9 | the same: the patterns read it |
+| A number written any other way: "Raíces: 3", "tres raíces", "pH de 5,2", "lesión en dos raíces" | discarded | discarded |
+| A finding in the row of its tooth: "Diente 16 Diente, Signos de caries" | enters, 0.9 | enters, 0.9, if the model reads it too |
+| A finding written any other way: "Diente 16, caries", "antecedente de caries" | discarded | enters as inferred, 0.6, if the model reads it |
+| A finding the report denies: "sin caries" | nothing to enter | nothing to enter |
+
+**A value enters only if two readings agree.** The simple one is one pattern per row and knows
+two forms: a row that starts with "Diente 16", and a line with a pH and its tooth. The strict
+one also asks that what surrounds the value is understood. It can only take away: whenever it
+was allowed to read a form the simple one does not know, the next independent review found a
+credible report where that let a false value in.
+
+**Understood means every word.** The list of words that change what a value means never ends,
+so the strict reading looks at it the other way round. It knows a list of words that change
+nothing, and one word outside it sends the value to a person:
+
+- **Before it**, everything between the tooth and the value. Before "ausente", nothing but the
+  tooth: in "bracket ausente" the tooth is not missing.
+- **After it**, up to the comma. After a finding, the next cell too: "caries, descartada",
+  "Restauración | 60 €", an empty box. After a number, the next cell only has to be free of
+  words that void it ("pH 5,4, descartado"), because it often holds a finding the patterns do
+  not know.
+- **Above it**, the whole heading. "Plan de tratamiento", "Antecedentes" and any heading with a
+  word the patterns do not know put what follows in doubt until another section starts, such as
+  "Exploración". After an earlier visit it has to say "actual", because that day there was an
+  examination too. A heading that only says where ("Cuadrante 1"), what each column holds or which
+  page it is ends nothing: a plan split by quadrant is still a plan.
+- **In the rest of the row**, a status: "Pendiente", "Resuelta", "No confirmada".
+- **In the rest of the report**, a sentence that denies the finding: "En la 36 no se confirma la
+  caries", "No hay caries".
+
+A report whose rows carry different dates, that is about two patients, or whose teeth all list
+the same findings (a blank form) goes to a person as well.
+
+**It can still get one wrong**: when what changes the value is in a sentence above the table
+("lo que sigue es de su hermano") or below it ("Pendiente de realizar."), or in a word that also
+means nothing, such as "Odontograma" under "Presupuesto". And with `rules` a finding written
+outside the "Diente NN" rows is not read and not announced, unless it says that a tooth is
+missing.
+
+Below 0.7 a value goes to a person, and so does everything discarded. They see each one
+next to its sentence, on the terminal. The sentence is never stored, because it can carry
+the patient's name. `denticion.py` goes one step further: while a person has not decided
+about what a model read, about a tooth that may be missing or about a report that could not be
+read, it does not write the tooth list. It prints what is missing from the command.
 
 ### 8. No agent framework (yet), and on purpose
 
@@ -353,37 +411,45 @@ regex would score 100% by definition and there would be no floor to compare an L
 against.
 
 ```bash
-uv run python scripts/eval_informes.py --detalle     # deterministic backend
-uv run python scripts/eval_informes.py --backend llm # requires ANTHROPIC_API_KEY
+uv run python scripts/eval_informes.py --detalle       # deterministic backend
+uv run python scripts/eval_informes.py --backend local # a model on this machine (Ollama)
+uv run python scripts/eval_informes.py --backend llm   # requires ANTHROPIC_API_KEY
 ```
 
 Measured over the corpus (22 reports · 19 pH values · 47 clinical · 5 indices):
 
-| family | `rules` coverage | false values |
-|---|---|---|
-| tabular (8 reports) | **97.8%** | 0 |
-| prose (7 reports) | **43.5%** | 2 |
-| abstention (7 reports) | 100% | 1 |
-| **total** | **80.3%** | **3** |
+| family | `rules` coverage | false values | `local` coverage | false values |
+|---|---|---|---|---|
+| tabular (8 reports) | **97.8%** | 0 | 97.8% | 0 |
+| prose (7 reports) | **43.5%** | 0 | **78.3%** | 0 |
+| abstention (7 reports) | 100% | 0 | 100% | 0 |
+| **total** | **80.3%** | **0** | **91.5%** | **0** |
 
-Two readings, and the second matters more than the first:
+`local` was tuned with this corpus in sight, so its column is a regression check, not a
+proof. The proof is on reports nobody here wrote:
+[`informes-en-prosa-local.md`](../../docs/research/informes-en-prosa-local.md).
+
+Two readings of the `rules` columns, and the second matters more than the first:
 
 1. The deterministic backend **meets the brief's >95% on the ground it was written for**
-   (tabular) and drops to 43% on prose. The global 78.8% figure is not a verdict on the
+   (tabular) and drops to 44% on prose. The global 80.3% figure is not a verdict on the
    extractor: it is the proportion of each format in the corpus. That is why it is
    reported per family.
-2. There are **3 false values** inside the contract, and they are a different failure
-   from the gap. The worst: `Tooth #14` (Universal notation, which is 26 in FDI) is
-   ingested as FDI 14 — a different tooth — with confidence 0.9 and no discard to give it
-   away. All three are pinned in
-   `test_corpus_informes.py::FALSOS_POSITIVOS_RULES`, a number that can only go down.
+2. There is **no false value** inside the contract, and that is a different thing from the
+   gap. There used to be three, next to the same right values as today: the patterns read both
+   findings in "sin signos de caries ni de restauración", caries in "antecedente de caries
+   tratada", and hung the pH of "Tooth #14" off tooth 14, which in that numbering is the 26. The
+   count is pinned in `test_corpus_informes.py::FALSOS_POSITIVOS_RULES`, a number that can only
+   go down.
+
+What `local` misses in prose is mostly numbers: "tres raíces", "pH de 5,2". The patterns read the
+numbers there too, and those go to a person.
 
 The corpus was not written to give the current extractor a pass, but to give the `llm`
 backend something to measure itself against. And it already served for that: measuring
 this table is what exposed that the LLM only produced pH — the field the regex already
-covers at 98% — while the prose fields came out of the regex even with `backend="llm"`.
-Both backends cover the same fields today, so `--backend llm` is comparable value by
-value.
+covers — while the prose fields came out of the regex even with `backend="llm"`.
+The three backends cover the same fields today, so they are comparable value by value.
 
 ## Tests
 
@@ -391,6 +457,6 @@ value.
 uv run pytest -q --cov=ingestion_agents --cov=agent_orchestrator
 ```
 
-Current coverage **96%** (brief target: >80%). What is not covered is the LLM backend and
+Current coverage **96%** (brief target: >80%). What is not covered is the `llm` backend and
 PDF reading, both optional extras that require network or dependencies outside the CI
-environment.
+environment. The `local` backend is tested with canned answers, without any model.

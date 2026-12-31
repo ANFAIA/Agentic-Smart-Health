@@ -73,7 +73,8 @@ que TODOS deben cumplir.
 
 ## 5. Qué NO hacer
 
-- No metas lógica de LLM: la ingesta es determinista.
+- No metas lógica de LLM: la ingesta es determinista. La única excepción es leer informes en prosa
+  en el `report-agent`, y solo si se pide.
 - No embebas el campo gaussiano en el modelo Pydantic (millones de puntos).
 - No añadas campos «por si acaso» al contrato: solo si hay fuente/requisito real.
 - No dejes la ficha en `AGENTS.md` desincronizada del código.

@@ -26,6 +26,9 @@ if TYPE_CHECKING:
 TOLERANCIA_COEFICIENTES = 1e-3
 # Alias conservado para consumidores existentes; el nombre antiguo era incorrecto.
 TOLERANCIA_MM = TOLERANCIA_COEFICIENTES
+#: Cuanto se puede apartar de un giro la parte rotacional de una matriz. Un giro escrito con tres
+#: decimales se queda en 1,73e-3; una escala del 0,1 %, que son 0,1 mm en una arcada, llega a 2e-3.
+TOLERANCIA_RIGIDEZ = 2e-3
 
 
 def _aristas(m: Manifest) -> list[tuple[str, str, Registration]]:

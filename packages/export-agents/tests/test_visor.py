@@ -311,6 +311,28 @@ def test_una_medida_inferida_no_sale_como_si_fuera_del_informe(almacen, tmp_path
     assert "Va solo en el `.uos`" in aviso and "del informe" not in aviso
 
 
+def test_lo_que_un_modelo_leyo_del_informe_no_sale_como_si_lo_dijera(almacen, tmp_path):
+    """Con `--informes-en-prosa`, un hallazgo que el modelo entendió de una frase salía en el visor
+    al lado de los transcritos, con la misma cara."""
+    def lee(fdi: str, hallazgo: Hallazgo, derivation: Derivation) -> RegionalObservation:
+        return RegionalObservation(
+            region_id=fdi, attributes=ClinicalAttributes(hallazgos=[hallazgo]),
+            timestamp="2026-08-21T00:00:00Z", provenance=Provenance(
+                source_file="x", modality=Modality.REPORT, agent="a@0", derivation=derivation,
+                model="m" if derivation is Derivation.INFERRED else None))
+
+    caso = _snapshot().model_copy(update={"regional": [
+        lee("16", Hallazgo.RESTAURACION, Derivation.DETERMINISTIC),
+        lee("16", Hallazgo.CARIES, Derivation.INFERRED),
+        lee("11", Hallazgo.CARIES, Derivation.INFERRED)]})
+    salida = ViewerExportAgent(almacen).export(caso, tmp_path / "v")
+    dientes = _lado(salida.path)["dientes"]
+    assert dientes["16"]["hallazgos"] == ["restauracion"]
+    assert not dientes.get("11", {}).get("en_informe")
+    [aviso] = [m for m in salida.hitl_reasons if "por inferido" in m]
+    assert "lo que un modelo leyó de 11, 16." in aviso
+
+
 def test_sin_registro_va_solo_el_campo_y_lo_dice(almacen, tmp_path):
     """Sin la rígida la encía no se puede poner en el mismo sistema. Se declara."""
     salida = ViewerExportAgent(almacen).export(
@@ -563,6 +585,13 @@ def test_el_eje_de_ORBITA_es_el_oclusal_medido_y_no_un_eje_del_fichero(tmp_path)
     assert enc["arcada"] == "upper"
     assert np.asarray(enc["arriba"]) @ oclusal_real < -0.9
     assert np.allclose(enc["arriba"], -np.asarray(enc["ejes"]["oclusal"]))
+
+
+def test_el_nombre_del_caso_puede_llevar_un_punto(almacen, tmp_path):
+    """«caso.1» y «caso.2» escribían el mismo `caso.json`."""
+    for nombre in ("caso.1-visor", "caso.2-visor"):
+        assert ViewerExportAgent(almacen).export(_snapshot(), tmp_path / nombre).ok
+    assert {p.name for p in tmp_path.glob("*.json")} == {"caso.1-visor.json", "caso.2-visor.json"}
 
 
 def test_la_direccion_de_vista_no_es_paralela_al_eje_de_orbita(tmp_path):

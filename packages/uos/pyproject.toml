@@ -11,6 +11,8 @@ dependencies = [
     # El agente hereda el contrato comun de exportacion y necesita la rigida del registro.
     "export-agents",
     "fusion-agents",
+    # El control del CBCT lee la serie con las mismas reglas que la ingesta.
+    "ingestion-agents",
     "numpy>=2.0",
     # Solo para el sidecar del volumen (§5.2): se leen CABECERAS, nunca pixeles. El
     # DICOM viaja intacto y quien lo abra usara su propio parser; esto existe para que
@@ -34,3 +36,4 @@ packages = ["src/uos"]
 core-schemas = { workspace = true }
 export-agents = { workspace = true }
 fusion-agents = { workspace = true }
+ingestion-agents = { workspace = true }

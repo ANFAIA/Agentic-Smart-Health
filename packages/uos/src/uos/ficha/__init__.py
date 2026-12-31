@@ -195,7 +195,7 @@ def problems(record: Record, assets: Collection[str] | None = None) -> list[str]
     fallos: list[str] = []
     for e in record.entries:
         fallos += [f"`{e.field}`{_en(e.target)}: {f}" for f in _fallos(e, assets)]
-    veces = Counter((e.field, mismo_sitio(e.target)) for e in record.entries)
+    veces = _veces(record.entries)
     fallos += [f"`{campo}`{_en(sitio)}: está dos veces; si son dos cosas distintas, numéralas "
                "con `item`" for (campo, sitio), n in veces.items() if n > 1]
     fallos += _ninguno_y_alguno(record)
@@ -215,6 +215,11 @@ def problems(record: Record, assets: Collection[str] | None = None) -> list[str]
         if ajenos := {n for x in record.notices for n in x.fields} - CATALOG.keys():
             fallos.append(f"`notices` habla de {len(ajenos)} campo(s) que no están en el catálogo")
     return fallos
+
+
+def _veces(entradas: Iterable[RecordEntry]) -> Counter[tuple[str, RecordTarget]]:
+    """Cuántas respuestas hay a cada cosa. Una nota personal no es una respuesta."""
+    return Counter((e.field, mismo_sitio(e.target)) for e in entradas if not e.personal)
 
 
 def sextante(fdi: str) -> str:
@@ -254,8 +259,9 @@ def _ninguno_y_alguno(record: Record) -> Iterable[str]:
     def cosa(e: RecordEntry) -> tuple[str, RecordTarget]:
         return e.field, e.target.model_copy(update={"item": None})
 
-    alguno = {cosa(e) for e in record.entries if e.status is EntryStatus.KNOWN}
-    for e in record.entries:
+    suyas = [e for e in record.entries if not e.personal]
+    alguno = {cosa(e) for e in suyas if e.status is EntryStatus.KNOWN}
+    for e in suyas:
         c = CATALOG.get(e.field)
         if c and c.repeat and c.type == "text" and e.status is EntryStatus.ABSENT and (
                 cosa(e) in alguno):
@@ -569,7 +575,7 @@ def name_files(record: Record, names: Mapping[str, str]) -> Record:
             "value": names.get(f, f) if (f := _fichero(e)) else e.value,
         }) for e in record.entries
     ]
-    veces = Counter((e.field, mismo_sitio(e.target)) for e in entradas)
+    veces = _veces(entradas)
     if dobles := sorted({f"`{e.field}`" for e in entradas
                          if veces[e.field, mismo_sitio(e.target)] > 1}):
         raise ValueError("dos ficheros del caso tienen el mismo contenido, y la ficha contesta "
