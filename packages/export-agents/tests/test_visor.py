@@ -15,7 +15,9 @@ import numpy as np
 import pytest
 from core_schemas import (
     ClinicalAttributes,
+    Derivation,
     Hallazgo,
+    Medida,
     Modality,
     Provenance,
     RegionalObservation,
@@ -289,6 +291,24 @@ def test_el_sidecar_lleva_la_capa_clinica_y_el_gate(almacen, tmp_path):
     assert "caries" in lado["dientes"]["36"]["hallazgos"]
     assert lado["gate"] == ["el registro no convergió"]
     assert "NO es reversible" in lado["reversibilidad"]["aviso"]
+
+
+def test_una_medida_inferida_no_sale_como_si_fuera_del_informe(almacen, tmp_path):
+    """⚠️ El visor enseña el número a secas: el resalte que calculó un modelo salía junto a lo que
+    escribió el clínico, sin nada que los distinguiera."""
+    def medida(nombre: str, derivation: Derivation | None) -> Medida:
+        return Medida(nombre=nombre, valor=2.5, unidad="mm", provenance=Provenance(
+            source_file="x", modality=Modality.REPORT, agent="a@0", derivation=derivation,
+            model="c3" if derivation is Derivation.INFERRED else None))
+
+    caso = _snapshot().model_copy(update={"medidas": [
+        medida("del informe", Derivation.DETERMINISTIC), medida("sin declarar", None),
+        medida("resalte (overjet)", Derivation.INFERRED)]})
+    salida = ViewerExportAgent(almacen).export(caso, tmp_path / "v")
+    assert [m["nombre"] for m in _lado(salida.path)["medidas"]] == ["del informe", "sin declarar"]
+    # Lo que se queda fuera se dice, y dónde está.
+    [aviso] = [m for m in salida.hitl_reasons if "resalte" in m]
+    assert "Va solo en el `.uos`" in aviso and "del informe" not in aviso
 
 
 def test_sin_registro_va_solo_el_campo_y_lo_dice(almacen, tmp_path):

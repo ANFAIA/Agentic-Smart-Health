@@ -23,6 +23,18 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Added
 
+- **Overjet, measured from the scan** ([`scripts/mordida.py`](scripts/mordida.py)). How far the upper
+  incisors stick out in front of the lower ones, in millimetres, from a patient's two arches scanned
+  in occlusion and numbered by `segmentar_fdi.py`. It comes with its error, what each central incisor
+  gives and the model it depends on; `caso_completo.py --mordida` adds it to the case as an inferred
+  value. When it cannot measure it says why, and it asks for a person when the numbering is doubtful,
+  only one incisor could be measured or the two differ by more than 1.5 mm. On 376 cases that played no
+  part in designing it, judged once with the criterion fixed beforehand, its "reduced", "normal" or
+  "increased" agrees with two clinicians as much as they agree with each other (κ 0.72 and 0.74;
+  between them, 0.71). **Overbite, measured the same way, failed that test** (0.63 and 0.67; between
+  them, 0.75) and is not given. The data have words and not millimetres, so nobody has checked its
+  accuracy. See [the note](docs/research/mordida.md) and the
+  [draft intended-use sheet](docs/spec/uos-uso-previsto-v0.2.md).
 - **Ask a case** ([`apps/uos-query-server`](apps/uos-query-server/README.md)). A local, read-only
   MCP server that opens one `.uos` so an assistant can answer questions about it. The model chooses
   what to look up; the code (`uos.consulta`) copies the values and gives each one its layer,
@@ -93,6 +105,12 @@ human-readable and linked to the relevant pull request or issue where applicable
 - **Two cases could write the same container.** What follows a dot in the case folder's name was taken
   for an extension, so `Case.1` and `Case.2` both wrote `Case.uos`, and the second continued the
   version chain of the first, which is another patient. The viewer's JSON did the same.
+- **A value that belongs to no tooth keeps its confidence and its source.** Occlusion indices and the
+  other measurements of the whole mouth reached the `.uos` without `confidence`, and without their
+  source when it was more than one file. Both now travel with the value.
+- **The viewer package no longer passes a model's measurement off as the report's.** Its sidecar listed
+  every measurement of the whole mouth as a bare number, inferred or not. The inferred ones now travel
+  only in the `.uos`, and the review gate says so.
 - **A scan without `FrameOfReferenceUID` no longer costs the whole case.** The manifest did not
   validate without it, so the mesh, the photographs, the report and the density field were lost with
   the series. Now only the series stays out, and the gate and the container say why. A `DICOMDIR`

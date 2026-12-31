@@ -924,6 +924,66 @@ SegmentationOutput
 
 ---
 
+### Bite measurement — `analysis_agents.mordida` (a function, not an agent)
+
+| Field | Value |
+|---|---|
+| **Location** | `packages/analysis-agents/src/analysis_agents/mordida.py` · [`scripts/mordida.py`](scripts/mordida.py) |
+| **Status** | Overjet in use. Overbite is computed but **not given**: it did not meet its criterion |
+| **Pipeline phase** | 3 · Analysis. It runs apart, on the two numbered arches; `caso_completo.py --mordida` adds the result to the case |
+| **Intended use** | [draft 0.2](docs/spec/uos-uso-previsto-v0.2.md) of the intended-use sheet |
+
+> **Overjet**, how far the upper incisors stick out in front of the lower ones, in millimetres, from a
+> patient's two arches scanned in occlusion.
+
+- **Everything comes from the numbered teeth**, never from the file's axes, which each scanner
+  writes its own way: the occlusal plane from the tooth tips of both arches, the right side from the
+  16-26, 46-36 pairs. 11 and 21 are cut into half-millimetre slices and each is measured against
+  whatever lower tooth is in front of it, whatever its number.
+- **Output:** one `core_schemas.Medida` in `TwinSnapshot.medidas`, `inferred`, with the numbering
+  checkpoint as model and the weakest of the four central incisors as confidence. `normal_min` and
+  `normal_max` stay empty: in the contract they are the range a report prints, and here there is no
+  report. In a `.uos` it lands in `derived/`, layer 3, and it stays out of the viewer package, which
+  cannot say it is inferred. `caso_completo.py` refuses a file that was not measured on the case's own
+  scan.
+- **It does not measure, and says why**, when both upper central incisors are missing, an arch has
+  fewer than six teeth, the numbering of either arch has its sides swapped, the arches do not touch or
+  the molars of one sink more than 1.5 mm into the other. <!--const:ATRAVIESAN_MAXIMO_MM-->
+- **It asks for review** when the numbering confidence is below 0.7, only one incisor could be measured <!--const:DEFAULT_HITL_THRESHOLD-->
+  or 11 and 21 differ by more than 1.5 mm. <!--const:DISTINTOS_MM-->
+- ⚠️ **The declared error is precision, not accuracy**: the furthest the value moves when only one
+  incisor or one arch's plane is used. With a single incisor it is unknown, and it says so. No
+  clinician's millimetres exist to compare with.
+- ⚠️ **It needs the arches seated as the patient bites.** With the lower one 2 mm forward or back it
+  always gives a number, 2 mm wrong, and nothing warns.
+- ⚠️ **It cannot tell primary incisors from permanent ones**: not for use while a patient still has
+  them.
+- **It does not diagnose.** Molar class, crossbite, midline, curve of Spee and Bolton are out of
+  scope.
+
+**How it was judged.** [Bite2Text](docs/research/dataset-bite2text.md) has no millimetres, only what two
+clinicians wrote: reduced, normal or increased. Method, word limits and criterion were fixed before
+measuring 376 cases that played no part in designing it, run once: the program had to agree with the
+clinicians (κ) no more than 0.10 below what they agree with each other, at the lower limit of the
+difference. Full result in [the note](docs/research/mordida.md).
+
+| | κ with each clinician | κ between them | Lower limit | Above −0.10? |
+|---|---|---:|---:|---|
+| Overjet | 0.72 and 0.74 | 0.71 | −0.027 | **Yes** |
+| Overbite | 0.63 and 0.67 | 0.75 | −0.155 | **No** |
+
+Overbite misses one way: in 128 of its 150 disagreements it says more than the clinician. That points to
+word limits set on only 80 cases. Moving them now would be choosing them after seeing the result, so it
+stays off until it meets the criterion on new cases.
+
+**Change history**
+
+| Date | Change |
+|---|---|
+| 2026-12-31 | Initial registration: overjet and overbite from the two numbered arches, judged once with the criterion fixed in `fd1c743` and the method in `b2972a7`. Overjet passes and is given; overbite fails and is not. |
+
+---
+
 ### Analysis agents (`planned` stubs)
 
 Clinical pipeline agents **not yet implemented**. They are registered here as design
@@ -1370,8 +1430,8 @@ canine, a teaching model — and rests on the crown.
 
 > It emits what a splat viewer needs to show the case: **N PLY files in the INRIA
 > profile**, one per switchable layer, and a **JSON sidecar** with the clinical layer —
-> teeth, findings, non-regional measurements, gate reasons — the per-Gaussian `region_id`
-> and the measured framing.
+> teeth, findings, transcribed non-regional measurements, gate reasons — the per-Gaussian
+> `region_id` and the measured framing.
 
 **Why not our own viewer.** One was written, in raw WebGL, and withdrawn: it drew round
 `gl.POINTS` of uniform size, which is not splatting but a point cloud with good
@@ -1420,6 +1480,9 @@ dimensions over the model and per-case framing.
   reasons have their paths stripped, the package's own files are named after the case's code and
   not after its folder, and a finding names its report by a hash, which identifies the file
   without identifying anyone.
+- ⚠️ **A measurement a model proposed does not go in the sidecar.** The viewer shows the bare
+  number, so it would read as if a clinician had written it. It travels only in the `.uos`, with its
+  layer, confidence and source, and the gate says so.
 - **The package is NOT reversible and declares it.** It is decimated on purpose, and its
   opacity and colour are interpretation. The reversible files are the twin's STL and PLY,
   with their measured deviation.
@@ -1429,6 +1492,7 @@ dimensions over the model and per-case framing.
 | Date | Version | Change |
 |---|---|---|
 | 2026-08-21 | 0.2.0 | Initial registration of the channel: layers switchable by provenance and anatomy, INRIA-profile PLY derived from the field, and a sidecar with the clinical layer and the per-Gaussian `region_id`. |
+| 2026-12-31 | 0.3.0 | Inferred measurements of the whole mouth stay out of the sidecar, where they looked like the report's own. |
 | 2026-08-24 | 0.3.0 | Splat size and opacity tuned to the **measured 3DGS regime** — the previous α leaned on the viewer's discard threshold and threw away 46% of root and background — per-tooth colour stable across cases, and an `encuadre` block with the anatomical orbit axis. |
 
 ---
@@ -1674,6 +1738,7 @@ wrote.
 | Date | Version | Change |
 |---|---|---|
 | 2026-12-31 | 0.20.0 | **A broken container is reported, and the manifest agrees with the record.** The validator ended in an exception on a cut file, a changed byte or a JSON of another shape, and skipped without a word a clinical layer or a GLB it could not read. Each is now an error of the check that could not run, and it never quotes the content. Check 8 also runs when the originals are only referenced. What the dental record says of an image goes into its `projection`, which called everything an intraoral photograph. No contract change. |
+| 2026-12-31 | 0.20.0 | **Measurements lost their confidence and their source.** A value that belongs to no tooth (occlusion indices, the bite) travelled without `confidence`, and without `source_ref` when it came from more than one file. The clinical layer now writes both: `confidence`, and `source_refs` with every hash when there are several, which is what `uos.consulta` already read. No contract change. |
 | 2026-12-31 | 0.20.0 | **The dental record.** `clinical/record.json` (`uos-record/1.0`, extension `uos_record`, not required) holds why the patient came, health, teeth, gum, diagnoses, treatments and the laboratory order. The fields, codes, rules and sources are CSV tables in `ficha/`; `uos.ficha.falta` says what blocks and what warns for each `purpose_of_use`; both travel in `notices`, and a blocking one, or unreviewed free text, takes the container out of `UOS-Distributable`. Validator check `17p` rejects a record that does not fit the catalogue, and one with an implant's serial number in a container that is not `identified`. `scripts/ficha.py` writes a template and lists what is missing; `caso_completo.py --ficha` exports it. `purpose_of_use` is declared only when the patient's consent covers it. The record's JSON Schema is generated by code and not published, because the tag that serves the published ones cannot move. The lists are a proposal nobody clinical has reviewed. Contract 1.7.0 → 1.8.0; format version unchanged. |
 | 2026-12-31 | 0.19.0 | **One missing DICOM tag left a case without its container.** A series without `FrameOfReferenceUID` made the manifest fail its own validation, and the mesh, the photographs, the report and the density field were lost with it. The series now stays out, and the gate and the note of the chain say why. It is read from any slice that has it, not only from the first. File names in the DICOM folder with words that no device writes are now sent to the gate: they travel in `parts[]`, and a de-identified header says nothing about them. The path of the artifact store is also stripped from the reasons that travel. A `DICOMDIR` in the folder is no longer taken for a slice: it left the case without a container too. No contract change. |
 | 2026-12-30 | 0.19.0 | **A case with a scan and a CBCT nobody had registered wrote no container.** The series stayed out, as this card says, but the density field went in with a frame that connects to nothing and the manifest did not validate. Now nothing from the CBCT travels without a registration, and both the gate and the container say what stayed out; if that leaves neither a mesh nor Gaussians, there is no container and the agent answers `MISSING`. An export that does not validate no longer overwrites the previous container. Each layer's descriptor now comes from its own file: the fitted field declares the `region_id` column a segmented case carries, the composite declares the occupancy threshold its profile requires (§5.3), an INRIA PLY is described as appearance and not as a density field, the appearance is described as the glTF stores it, its colour is what the file says it is, and a layer whose file says it is not in millimetres stays out. The two real containers were missing one or both of the first two. **And the patient's name could still travel**: a review reason cites the file that failed, with its path, and those reasons go inside. An unreadable photograph put the case folder's name into a container that declared itself pseudonymised, and so did a broken chain in the previous one. Paths and file names are now stripped from the reasons that travel. No contract change. |

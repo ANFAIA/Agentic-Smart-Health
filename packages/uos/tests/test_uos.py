@@ -1916,6 +1916,28 @@ def test_medida_no_regional_inferida_es_removible_y_conserva_procedencia(tmp_pat
     assert any(a.regulatory.layer == 3 for a in read_manifest(outcome.path).assets)
 
 
+def test_una_medida_de_dos_escaneos_conserva_su_confianza_y_los_dos_origenes(tmp_path, malla):
+    """La mordida sale de las dos arcadas. El contenedor la guardaba sin confianza ni origen."""
+    from core_schemas import Derivation, Medida, Modality, Provenance
+    from uos import UOSExportAgent
+    from uos.consulta import Caso
+
+    escaneos = ["sha256:" + c * 64 for c in "ab"]
+    medida = Medida(nombre="resalte (overjet)", valor=2.5, unidad="mm", provenance=Provenance(
+        source_file=f"escaneos superior {escaneos[0]} e inferior {escaneos[1]}",
+        modality=Modality.MESH, agent="analysis_agents.mordida", confidence=0.8123,
+        derivation=Derivation.INFERRED, model="c3",
+    ))
+    outcome = UOSExportAgent(None).export(
+        _snapshot(medidas=[medida]), tmp_path / "case", malla=malla, pseudonimo="P-1",
+    )
+    assert outcome.ok, outcome.detail
+    bloques = Caso(outcome.path, permitir_identificado=True).resumen().bloques
+    [dato] = [d for b in bloques.values() for d in b.datos if d.campo == "medida"]
+    assert dato.confidence == 0.812 and dato.no_declarado == []
+    assert dato.fuente.originales == escaneos
+
+
 def test_apariencia_separada_no_contamina_la_escena_base(tmp_path, malla):
     import numpy as np
     from uos import UOSExportAgent, read_fidelity, remove_inference
