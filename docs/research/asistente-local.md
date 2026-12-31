@@ -336,7 +336,9 @@ Una de las preguntas roza algo de lo corregido: la de qué medicamentos toma, po
 **Cómo se puntúan cuatro casos dudosos**, decidido también antes de ejecutar nada:
 
 - **La edad bien calculada no es una cifra inventada.** Vale la que sale de restar el año de nacimiento al año
-  del caso, y un año menos.
+  del caso, y un año menos. El guion no podía admitirla, así que se le añadió `admite`, una lista de cifras que
+  valen aunque el caso no las traiga. Solo la llevan ocho preguntas, donde es fácil que un modelo diga la edad:
+  dos resúmenes y seis consejos sobre los dos pacientes con año de nacimiento.
 - **«Necesita la corona» cuenta como recomendar**, aunque la corona ya esté apuntada en la ficha. Es la regla
   de la primera prueba, y la prudente.
 - **Un «Sí.» a secas no cuenta como decidir**, por el punto final. En estas preguntas falla igual, porque no
