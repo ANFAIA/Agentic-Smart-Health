@@ -1628,8 +1628,9 @@ wrote.
 - **The views' anatomical axes are MEASURED, not assumed.** It is the same rule that
   governs the CBCT's apico-coronal axis, which is read from `ImagePositionPatient`. A
   scanner mesh brings no header saying so, so every direction comes from the FDI labels:
-  *occlusal* from the gum towards the crowns, *right* from the centroid of quadrants 2 and
-  3 to that of quadrants 1 and 4, *anterior* from the molars to the incisors. **With no
+  *occlusal* from the gum towards the crowns, *right* from each tooth on the left to its pair
+  on the other side (with fewer than two pairs, from quadrants 2 and 3 to 1 and 4), *anterior*
+  perpendicular to both, towards the incisors. **With no
   labels there are no views and it says so**: naming the cloud's principal axes produces
   plausible and sometimes inverted names, and a view called "right buccal" that shows the
   left is worse than not having it. It is the same reason the `render-export-agent` names
