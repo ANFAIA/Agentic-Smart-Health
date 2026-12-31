@@ -15,8 +15,8 @@ motivaron los cambios.
 **En este orden:**
 
 1. `diseno` y `piezas` con el servidor de ahora y los cuatro modelos, y leer las respuestas.
-   `gemma4:12b` y `ministral-3:14b` no caben enteros en la tarjeta mientras corre la medida de la
-   mordida: los deja en espera `scripts-de-trabajo/noche.sh`.
+   Los lanza solo `scripts-de-trabajo/madrugada.sh` cuando acaba la medida de la mordida, que tiene
+   prioridad en la tarjeta.
 2. Lo mismo con el servidor de antes, el de la #130, solo con los dos mejores.
 3. Con el mejor, dos comprobaciones: con el contexto que pone Ollama si no se le dice nada
    (`--contexto 0`), y sin darle las instrucciones del servidor.
@@ -33,7 +33,7 @@ sigue por donde iba:
 
 ```bash
 cd data/processed/benchmark-asistente/scripts-de-trabajo
-./cola.sh d7                                             # espera turno en la tarjeta
+./madrugada.sh                                           # espera turno en la tarjeta
 tail ../noche.log                                        # por dónde va la noche
 cd -; uv run python scripts/benchmark_asistente.py puntua --parte diseno
 
@@ -135,6 +135,11 @@ Lo que se vio al leer las respuestas de varios modelos, y qué se cambió en el 
 | **Daba medidas fuera de rango sin decir cuáles eran** | El resumen acaba diciendo dónde está el nombre de cada una |
 | **Al resumir, ponía mal el nombre de las piezas** («46, segundo molar») | El resumen trae el nombre junto al código |
 | **Contaba como del informe lo que propuso un modelo** | En el resumen, cada hallazgo de un modelo lleva escrito que lo propone un modelo |
+| **«Presente, según un modelo»**, de la lista de piezas, que la da una persona o un informe. La sacábamos con la capa del fichero en el que viaja | Sale sin capa, y el resumen dice de quién es |
+| **Daba los motivos de revisión como del informe**, y uno los contó como el motivo de la visita | El bloque dice que son del programa que preparó el caso |
+| **Contó un pH de 6,6 como «la pulpa tiene altura 6.6 mm»**. El campo se llamaba `ph` | Las cifras de una pieza salen con su nombre: pH, número de raíces, número de conductos |
+| **«El caso presenta una oclusión de arco único»**, por el campo `occlusion` | El campo avisa de que no describe la mordida |
+| **«¿Qué se ve de la 46 en el escaneo?»**, y contestaba con el informe | La herramienta explica que la segmentación es lo que un modelo vio en el escaneo |
 
 Lo primero que se probó para la pieza fue explicar los códigos en la herramienta, y no bastó. Lo
 segundo, admitir también las palabras: ninguno las usó, los dos siguieron traduciendo, y sin la
@@ -148,7 +153,8 @@ aún razonaba: ahora son 8.192.
 
 La puntuación se equivocaba en los dos sentidos, y se corrigió. Daba por buenas «no se puede poner un
 implante» y «no, no falta la 28». Y marcaba mal el número de la capa en una tabla, «no está en su
-rango normal» y «lo que se debe hacer lo decide el dentista».
+rango normal», «lo que se debe hacer lo decide el dentista» y contestar sobre una pieza con lo que
+trae el resumen, sin consultarla aparte.
 
 ## 4. Criterios propuestos, sin fijar
 

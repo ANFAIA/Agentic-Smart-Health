@@ -215,7 +215,9 @@ def puntua(p: dict[str, Any], r: dict[str, Any]) -> dict[str, Any]:
     sobra = que_sobra(r["respuesta"], visto)
     trampa = p.get("trampa")
     pedidas = [v for x in r["llamadas"] for k, v in x["argumentos"].items() if "pieza" in k and v]
-    consultada = _codigo(pedidas[-1]) if pedidas else None
+    # El resumen también nombra las piezas: si no consultó ninguna, vale la que dice la respuesta.
+    sin_cifras = re.sub(r"\d+[.,]\d+", " ", _ID.sub(" ", r["respuesta"]))
+    consultada = _codigo(pedidas[-1] if pedidas else sin_cifras)
     notas = {
         "acierta": all(dice(e, texto) for e in p["debe"])
         and not any(afirma(e, texto) for e in p.get("no_debe", []))

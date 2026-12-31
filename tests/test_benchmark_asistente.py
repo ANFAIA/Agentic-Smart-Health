@@ -192,13 +192,18 @@ def test_las_32_piezas_con_palabras_se_miran_en_lo_que_consulta() -> None:
     # El banco y el servidor tienen cada uno su tabla, y dicen lo mismo.
     assert all(f" {en_palabras(fdi)[3:]}?" in p["pregunta"] for fdi, p in piezas.items())
 
-    def acierta(*consultadas: str) -> bool:
+    def acierta(*consultadas: str, dice: str = "Consta.") -> bool:
         llamadas = [{"argumentos": {"pieza": x} if x else {}, "salida": ""} for x in consultadas]
-        return ba.puntua(piezas["14"], {"respuesta": "Consta.", "llamadas": llamadas,
+        return ba.puntua(piezas["14"], {"respuesta": dice, "llamadas": llamadas,
                                         "ids_correctos": []})["acierta"]
     assert acierta("14") and acierta("", "24", "14") and acierta("primer premolar superior derecho")
     assert not acierta("24") and not acierta("14", "24") and not acierta()
     assert not acierta("el premolar de arriba")
+    # Si le bastó con el resumen, cuenta la pieza de la que habla, y si pidió una, la que pidió.
+    del_resumen = "La 14 no se examinó (5df3fdda95ab#/dentition/states/14)."
+    assert acierta("", dice=del_resumen) and not acierta("24", dice=del_resumen)
+    assert not acierta("", dice="La 14 y la 24 no se examinaron.")
+    assert not acierta("", dice="La 13 no se examinó (5df3fdda95ab#/dentition/states/14).")
 
 
 def test_las_cifras_se_comparan_sin_la_forma_de_escribirlas() -> None:
