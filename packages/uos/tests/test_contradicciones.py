@@ -44,6 +44,7 @@ from uos.ficha import RECORD, ready, to_json
 from uos.ficha.catalogo import CATALOG
 from uos.ficha.falta import ARCO
 from uos.manifiesto import (
+    Acquisition,
     AssetKind,
     Deidentification,
     Extension,
@@ -100,7 +101,8 @@ class Toma(NamedTuple):
 def caso(carpeta: Path, *, informe: Iterable[dict[str, Any]] = (),
          modelo: Iterable[dict[str, Any]] = (), ficha: Iterable[RecordEntry] | None = None,
          denticion: dict[str, Any] | None = None, escaneos: Iterable[dict[str, int] | Toma] = (),
-         cbct: dict[str, int] | None = None, visitas: tuple[str, ...] = ("2026-12-20",),
+         cbct: dict[str, int] | None = None, cbct_el: str | None = None,
+         visitas: tuple[str, ...] = ("2026-12-20",),
          ficha_en: str = "v1", informe_en: str = "v1", destino: PurposeOfUse | None = None,
          foto: bool = False, esquema: str = "uos-clinical/2.0", **manifiesto: Any) -> Path:
     """Un `.uos` con lo que dice cada fuente. De un escaneo bastan sus `{código: vértices}`."""
@@ -108,10 +110,10 @@ def caso(carpeta: Path, *, informe: Iterable[dict[str, Any]] = (),
     assets: list[Asset] = []
 
     def fuera(uri: str, id_: str, media: str, kind: AssetKind = AssetKind.DOCUMENT,
-              frame: str = IOS, visit: str = "v1", capa: int = 1) -> None:
+              frame: str = IOS, visit: str = "v1", capa: int = 1, el: str | None = None) -> None:
         assets.append(Asset(id=id_, kind=kind, visit=visit, uri=uri, media_type=media, bytes=1,
                             sha256=uri.removeprefix("sha256:"), frame=frame, external=True,
-                            regulatory=Regulatory(layer=capa),
+                            acquisition=Acquisition(time=el), regulatory=Regulatory(layer=capa),
                             derived_from=[] if capa == 1 else ["asset.ios"]))
 
     def dentro(uri: str, crudo: str | bytes, id_: str, visit: str = "v1", frame: str = IOS,
@@ -130,7 +132,7 @@ def caso(carpeta: Path, *, informe: Iterable[dict[str, Any]] = (),
     if foto:
         fuera(f"sha256:{'d' * 64}", "asset.img_000", "image/jpeg", AssetKind.IMAGE2D)
     if cbct:
-        fuera(TAC, "asset.ct_001", "application/dicom", AssetKind.VOLUME, CBCT)
+        fuera(TAC, "asset.ct_001", "application/dicom", AssetKind.VOLUME, CBCT, el=cbct_el)
     doc = {"schema": esquema, "regulatory": {"layer": 1}}
     if informe := list(informe):
         dentro("clinical/observations.json", json_de({**doc, "teeth": informe}), "asset.clinical",
@@ -516,6 +518,10 @@ def test_de_un_escaneo_sin_numerar_no_se_sabe_la_zona(tmp_path: Path) -> None:
         dice("36", "caries", el="2019-05-02"), dice("37", "caries", el="2021-05-02")]}),
     ("date-birth", {"ficha": [dato("birth_year", 2027)]}),
     ("date-future", {"informe": [dice("36", "caries", el="2027-05-02")]}),
+    ("date-image", {"cbct": ABAJO, "cbct_el": "2026-11-30T00:00:00Z",
+                    "ficha": [dato("image_date", "2026-12-05", image=TAC)]}),
+    # El escaneo no trae cuándo se tomó, pero no pudo ser después de escribir el caso.
+    ("date-image", {"ficha": [dato("image_date", "2026-12-25", image=ESCANEO)]}),
 ])
 def test_fechas_que_no_pueden_ser(tmp_path: Path, regla: str, que: dict[str, Any]) -> None:
     [c] = halla(tmp_path, **que)
@@ -608,6 +614,9 @@ CON_LA_75 = {"75" if c == "35" else c: n for c, n in ABAJO.items()}
         dato("tooth_status", "present", tooth="36", supernumerary=True)]}, id="supernumerario"),
     pytest.param({**AUSENTE, "ficha": [RecordEntry(
         field="caries", status="absent", target=RecordTarget(tooth="36"))]}, id="sin caries"),
+    pytest.param({"cbct": ABAJO, "cbct_el": "2026-11-30T00:00:00Z", "visitas": ("2026-11-30",),
+                  "ficha": [dato("image_date", "2026-12-05", image=ESCANEO)]},
+                 id="un escaneo de días después del CBCT, que es el que fecha la visita"),
     pytest.param({"ficha": [dato("allergy", "Látex", observed=date(2026, 12, 21))]},
                  id="apuntado pasada la medianoche"),
     pytest.param({"informe": [dice("36", ph=6.1)], "ficha": [

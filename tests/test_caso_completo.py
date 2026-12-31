@@ -392,49 +392,59 @@ def test_si_hay_varios_escaneos_se_sabe_cuales_podrian_ser(
 def test_se_puede_elegir_el_escaneo_y_si_nadie_lo_elige_lo_sabe_quien_revisa(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Se usaba el primero por orden de nombre, y nada decía que había otro."""
+    """Se usaba el primero por orden de nombre, y nada decía que había otro. Y la visita salía
+    siempre con la fecha del día en que se exporta."""
     import hashlib
     import struct
     import zipfile
 
     import numpy as np
+    import pydicom
     from ingestion_agents.mesh_agent import read_mesh
 
     caso = tmp_path / "caso"
     synthetic.write_case(caso, spacing=1.2)
     (caso / "cbct").rename(caso / "cbct_files")
+    for corte in (caso / "cbct_files").iterdir():  # como los deja quien borra los datos
+        ds = pydicom.dcmread(corte)
+        ds.StudyDate = ""
+        ds.save_as(corte)
     malla = read_mesh(next(caso.rglob("*.obj")))
     t = np.zeros(len(malla["faces"]), dtype=[("n", "<3f4"), ("v", "<3,3f4"), ("a", "<u2")])
     for nombre, escala in (("Pérez UpperJawScan.stl", 1.1), (MODELO, 1.0)):
         t["v"] = malla["positions"][malla["faces"]] * escala
         (caso / nombre).write_bytes(bytes(80) + struct.pack("<I", len(t)) + t.tobytes())
 
-    def corre(*extra: str) -> tuple[str, str, bool]:
+    def corre(*extra: str) -> tuple[str, str, bool, str]:
         salida = tmp_path / f"salida{len(extra)}"
         monkeypatch.setattr(sys, "argv", ["caso_completo.py", "--caso", str(caso), "--salida",
                                           str(salida), *extra])
         assert cc.main() == 0
         with zipfile.ZipFile(next((salida / "export").glob("*.uos"))) as z:
-            escaner = next(a for a in json.loads(z.read("manifest.json"))["assets"]
-                           if a["id"] == "asset.ios")
+            manifiesto = json.loads(z.read("manifest.json"))
+            escaner = next(a for a in manifiesto["assets"] if a["id"] == "asset.ios")
             dentro = b"".join(z.read(n) for n in z.namelist() if n.endswith(".json"))
-        return capsys.readouterr().out, escaner["sha256"], "Pérez".encode() in dentro
+        return (capsys.readouterr().out, escaner["sha256"], "Pérez".encode() in dentro,
+                manifiesto["visits"][0]["date"])
 
     def huella(nombre: str) -> str:
         return hashlib.sha256((caso / nombre).read_bytes()).hexdigest()
 
-    dicho, usado, lleva_el_nombre = corre()
+    dicho, usado, lleva_el_nombre, _ = corre()
     assert usado == huella("Pérez UpperJawScan.stl")
     assert f"⚠ Se usa Pérez UpperJawScan.stl, y también podría ser {MODELO}" in dicho
     assert "· Escáner: en la carpeta hay 2 escaneos que podrían ser el del caso" in dicho
     assert not lleva_el_nombre
+    assert "· Fecha: nadie ha dicho cuándo fue la visita" in dicho
 
-    dicho, usado, _ = corre("--escaneo", str(caso / MODELO))
+    dicho, usado, _, dia = corre("--escaneo", str(caso / MODELO), "--fecha-visita", "2025-03-04")
     assert usado == huella(MODELO) and "Escáner:" not in dicho and "podría ser" not in dicho
+    assert dia == "2025-03-04" and "Fecha:" not in dicho
 
-    for no_vale in (caso / "no.stl", next(caso.glob("*.obj"))):
+    for no_vale in (("--escaneo", str(caso / "no.stl")), ("--fecha-visita", "2999-06-15"),
+                    ("--escaneo", str(next(caso.glob("*.obj"))))):
         monkeypatch.setattr(sys, "argv", ["caso_completo.py", "--caso", str(caso), "--salida",
-                                          str(tmp_path / "x"), "--escaneo", str(no_vale)])
+                                          str(tmp_path / "x"), *no_vale])
         with pytest.raises(SystemExit) as fallo:
             cc.main()
         assert fallo.value.code == 2

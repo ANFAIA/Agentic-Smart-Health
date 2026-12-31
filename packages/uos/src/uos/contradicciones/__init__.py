@@ -401,8 +401,14 @@ def _fechas(f: Fuentes) -> Iterator[Contradiction]:
 
     un_dia = timedelta(days=1)
     escrito = f.m.created.date()
-    tomada = {a.uri: (k, a.acquisition.time.date()) for k, a in enumerate(f.m.assets)
-              if a.acquisition.time}
+    se_escribio = caso(f"se escribió el {escrito}", "created")
+    # La imagen que no dice cuándo se tomó es, como tarde, del día en que se escribió el caso. El de
+    # su visita no vale: suele ser el del CBCT, y el escaneo puede ser de unos días después.
+    tomada = {a.uri: (escrito, se_escribio) for a in f.m.assets}
+    for k, a in enumerate(f.m.assets):
+        if a.acquisition.time:
+            dia = a.acquisition.time.date()
+            tomada[a.uri] = dia, caso(f"la da por tomada el {dia}", f"assets/{k}/acquisition/time")
     tarde = [s for fecha, s in f.fechados.values() if antes(f.hoy, fecha)]
     for i, e in enumerate(f.ficha.entries if f.ficha else ()):
         nombre = CATALOG[e.field].es
@@ -411,15 +417,13 @@ def _fechas(f: Fuentes) -> Iterator[Contradiction]:
         if e.field not in _YA_PASO or e.value is None:
             continue
         if e.field == "image_date" and e.target.image in tomada:
-            k, dia = tomada[e.target.image]
+            dia, dicho = tomada[e.target.image]
             if antes((dia + un_dia).isoformat(), str(e.value)):
                 yield _hallada(["date-image"], [], [(
-                    f.apunte(i, f"la imagen es del {e.value}"),
-                    caso(f"la da por tomada el {dia}", f"assets/{k}/acquisition/time"))])
+                    f.apunte(i, f"la imagen es del {e.value}"), dicho)])
         elif antes(f.hoy, str(e.value)):
             tarde.append(f.apunte(i, f"«{nombre}»: {e.value}"))
     if tarde:
-        se_escribio = caso(f"se escribió el {escrito}", "created")
         yield _hallada(["date-future"], [], [(s, se_escribio) for s in tarde])
 
     previos = [*f.fechados.values(), *(

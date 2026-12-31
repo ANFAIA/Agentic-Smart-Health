@@ -20,6 +20,7 @@ import hashlib
 import json
 import uuid
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -99,6 +100,7 @@ from uos.vistas import VIEWS, View, build_views
 from uos.volumen import (
     SIDECAR,
     describe_series,
+    fecha_del_estudio,
     identificables_en,
     marco_de_referencia,
     nombres_con_palabras,
@@ -426,7 +428,8 @@ class UOSExportAgent(BaseExportAgent):
         assets.append(asset_de(
             malla, uri, id_="asset.ios", kind=AssetKind.DOCUMENT, visit=visita.id,
             frame=FRAME_IOS, media_type=_MEDIA.get(malla.suffix.lower(), "model/stl"),
-            acquisition=Acquisition(time=snapshot.timestamp),
+            # Una malla no dice cuándo se escaneó, y puede ser de otro día que el CBCT.
+            acquisition=Acquisition(),
             external=True,
         ))
         # ⚠️ **La ESCENA, ademas del STL.** El §3.1 dibuja `scene/scene.glb` como «STL
@@ -1190,11 +1193,13 @@ class UOSExportAgent(BaseExportAgent):
             # referenciado: dice dimensiones, espaciado y orientacion sin parsear DICOM
             # (§5.2). Sin el, el contenedor no podria ni situar el volumen que referencia.
             extras[sidecar_uri] = json_de(sidecar)
+            estudio = fecha_del_estudio(cbct)
             assets.append(asset_de_directorio(
                 cbct, uri, id_="asset.ct_001", kind=AssetKind.VOLUME, visit=visita.id,
                 partes=partes_cbct,
                 frame=FRAME_CBCT, media_type="application/dicom",
-                acquisition=Acquisition(time=snapshot.timestamp),
+                acquisition=Acquisition(time=None if estudio is None else datetime(
+                    estudio.year, estudio.month, estudio.day, tzinfo=UTC)),
                 sidecar_uri=sidecar_uri,
                 external=True,
             ))
@@ -1287,7 +1292,7 @@ class UOSExportAgent(BaseExportAgent):
             # ⚠️ Lo que este pipeline hace HOY, y nada mas. Anadir aqui una opcion que no
             # se ejecuta seria la peor clase de mentira: la que un auditor lee como
             # garantia. El defacing NO esta implementado.
-            options=[],
+            options=[Deidentification.FECHAS_EXACTAS],
             applied_to=[a.id for a in assets
                         if a.kind in (AssetKind.VOLUME, AssetKind.IMAGE2D)],
             tool=Tool(name="agentic-smart-health", version=self.version),
@@ -1296,8 +1301,8 @@ class UOSExportAgent(BaseExportAgent):
                      "pacientes puede comprobar cual es" if sal_publica else
                      "con sal por emisor (`ASH_PSEUDONYM_SALT`), estable entre adquisiciones "
                      "y no invertible sin la sal")
-                  + ". NO se limpian descriptores ni rasgos visuales reconocibles"
-                  + (", y las fechas de la ficha van exactas, sin desplazar" if ficha else "")),
+                  + ". NO se limpian descriptores ni rasgos visuales reconocibles, y las fechas "
+                  "van exactas, sin desplazar"),
         )
         if sal_publica:
             motivos = list(motivos or []) + [
@@ -1598,6 +1603,7 @@ class UOSExportAgent(BaseExportAgent):
             return []
         from fusion_agents.registration import quaternion_to_matrix
 
+        ahora = datetime.now(UTC)
         m = np.eye(4)
         m[:3, :3] = np.asarray(quaternion_to_matrix(t.rotation), dtype=np.float64)
         m[:3, 3] = np.asarray(t.translation, dtype=np.float64)
@@ -1618,7 +1624,7 @@ class UOSExportAgent(BaseExportAgent):
             # 0,666 mm y 6 mm no permiten lo mismo. Se lee como atributo, no con `getattr`,
             # para que el dia que alguien lo renombre falle en vez de escribir null.
             rms_error_mm=t.rms_mm,
-            computed=snapshot.timestamp,
+            computed=ahora,
             operator=operador,
             # ⚠️ **La capa se DECLARA, no se hereda de un defecto (B-5).** Un ICP es
             # computo determinista sobre dos nubes de capa 1: capa 2. Antes el campo
@@ -1645,7 +1651,7 @@ class UOSExportAgent(BaseExportAgent):
                     id="reg.ct_centered_to_ios", source_frame=f"{FRAME_CBCT}.centered",
                     target_frame=FRAME_IOS,
                     transform_4x4_row_major=(np.linalg.inv(m) @ shift).ravel().tolist(),
-                    method=f"recorded_origin_then_{metodo}", computed=snapshot.timestamp,
+                    method=f"recorded_origin_then_{metodo}", computed=ahora,
                     rms_error_mm=t.rms_mm,
                     operator=f"auto:{self.name}@{self.version}",
                     regulatory=Regulatory(layer=2),
