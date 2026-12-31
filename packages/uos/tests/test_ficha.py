@@ -308,6 +308,9 @@ def test_dos_respuestas_a_lo_mismo_no_valen_y_dos_alergias_si() -> None:
     assert "está dos veces" in problems(ficha(a, primera))[0]
     caso = "5f0c3f0e-0f3b-4b52-9d0e-2f3f0a7f2c11"
     assert ready(ficha(a), caso).entries[0].id == ready(ficha(primera), caso).entries[0].id
+    # Dos cosas distintas no comparten `id`, y se dice al leer y no al acabar la ejecución.
+    assert problems(ficha(dato("sex", "female", id=caso), dato("symptoms", "Dolor", id=caso))) == [
+        "hay dos entradas con el mismo `id`"]
 
 
 def test_ninguna_alergia_y_una_alergia_a_la_vez_no_vale() -> None:
@@ -1160,6 +1163,18 @@ def test_sin_caries_choca_con_la_del_informe_si_habla_de_esa_pieza(
     # Donde chocan viaja lo de la persona, y no las dos cosas.
     caries = [e["status"] for e in _lee(salida.path)["entries"] if e["field"] == "caries"]
     assert caries == (["absent"] if choca else ["absent", "known"])
+
+
+def test_una_nota_personal_no_calla_lo_que_dice_el_caso(
+        tmp_path: Path, caso: dict[str, Any]) -> None:
+    """No viaja, así que para quien recibe el caso no está: no contesta por el informe."""
+    snapshot = _snapshot(_obs(caso["informes"][0], "16", Hallazgo.CARIES))
+    f = ficha(dato("caries", status="absent", personal=True, source_ref="cbct"),
+              dato("caries", status="absent", personal=True, tooth="16"))
+    salida = _exporta(tmp_path / "caso", caso, f, snapshot=snapshot)
+    [caries] = _lee(salida.path)["entries"]
+    assert (caries["value"], caries["author"]) == (True, "software")
+    assert not any("`caries`" in m for m in salida.hitl_reasons)
 
 
 def test_quitar_la_inferencia_conserva_la_ficha(tmp_path: Path, caso: dict[str, Any]) -> None:

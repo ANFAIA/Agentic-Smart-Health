@@ -199,6 +199,9 @@ def problems(record: Record, assets: Collection[str] | None = None) -> list[str]
     fallos += [f"`{campo}`{_en(sitio)}: está dos veces; si son dos cosas distintas, numéralas "
                "con `item`" for (campo, sitio), n in veces.items() if n > 1]
     fallos += _ninguno_y_alguno(record)
+    ids = [e.id for e in record.entries if e.id]
+    if len(set(ids)) != len(ids):
+        fallos.append("hay dos entradas con el mismo `id`")
     # ⚠️ También en una ficha a mano: con otro convenio, los valores que trae dicen otra cosa.
     suyos, manda = record.conventions.items(), CONVENTIONS.items()
     if mal := {k for k, _ in (suyos - manda if assets is None else suyos ^ manda)}:
@@ -207,9 +210,6 @@ def problems(record: Record, assets: Collection[str] | None = None) -> list[str]
                       f"{', '.join(cuales)}: con otro convenio los valores dicen otra cosa, así "
                       "que hay que pasarlos antes al de la norma")
     if assets is not None:
-        ids = [e.id for e in record.entries]
-        if len(set(ids)) != len(ids):
-            fallos.append("hay dos entradas con el mismo `id`, o alguna sin él")
         if record.consent is not None:
             fallos.append("`consent` no viaja aquí: su sitio es `subject.consent` del manifiesto")
         if ajenos := {n for x in record.notices for n in x.fields} - CATALOG.keys():
@@ -483,7 +483,8 @@ def prefill(
     `cbct` son las `uri` de los volúmenes. De un JPG no se dice nada: puede ser una foto o una
     radiografía. De los informes salen las piezas ausentes y las caries que transcribió un
     patrón; lo que propuso un modelo se queda en `derived/`. Todo va con `author: software` y
-    sin fecha: nadie ha leído la del documento, y la del caso es la de esta ejecución.
+    sin fecha: nadie ha leído la del documento, y la del caso es la de esta ejecución. Lo personal
+    se cae aquí: no viaja, así que no contesta por nada.
     """
     propuestas: list[RecordEntry] = []
 
@@ -508,12 +509,13 @@ def prefill(
         if Hallazgo.CARIES in obs.attributes.hallazgos:
             propone("caries", sitio, ref, status="known", value=True)
 
-    puestas = {(e.field, e.target): e for e in record.entries}
+    suyas = [e for e in record.entries if not e.personal]
+    puestas = {(e.field, e.target): e for e in suyas}
     avisos = []
     for nueva in propuestas:
         # «Sin caries» dicho de toda la boca también habla de la 16.
         entero = sitio_entero(nueva.target).items()
-        niega = next((e for e in record.entries if (e.field, e.status) == (
+        niega = next((e for e in suyas if (e.field, e.status) == (
             nueva.field, EntryStatus.ABSENT) and sitio_entero(e.target).items() <= entero), None)
         vieja = niega or puestas.setdefault((nueva.field, nueva.target), nueva)
         # Si la pieza está o no lo compara `uos.contradicciones`, que sabe cuándo no chocan.
