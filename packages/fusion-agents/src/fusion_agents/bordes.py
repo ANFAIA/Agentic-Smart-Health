@@ -132,6 +132,11 @@ class Rejilla:
         pegado = np.minimum(np.abs(z - a), np.abs(z - b)) <= PEGADO_MM
         return np.where(pegado | ((b - a <= HUECO_MM) & (z >= a) & (z <= b)), gris, np.nan)
 
+    def abarca(self, q: np.ndarray) -> np.ndarray:
+        """Qué puntos caen, en planta, dentro de lo que el CBCT tiene."""
+        yx = (q[..., 1::-1] - self.origen) / self.paso
+        return ((yx >= 0) & (yx <= np.array(self.gris.shape[1:]) - 1)).all(-1)
+
     def gradiente(self) -> tuple[np.ndarray, np.ndarray]:
         """`(gradiente (3, z, y, x), dónde está la primera celda)`, emborronado y en celdas de
         `CELDA_MM`. Aquí sí se rellenan los huecos entre cortes: solo sirve para empezar."""
@@ -239,6 +244,16 @@ def afina(
     return Pose(rot, tras, -float(r.fun), veces, bien)
 
 
+def otro_sitio(rejilla: Rejilla, P: np.ndarray, N: np.ndarray, pose: Pose) -> Pose:
+    """La mejor pose a más de `OTRA_POSE_MM` de `pose`, con su mismo giro y a 8 mm como mucho. Las
+    candidatas de `busca` suelen ser ocho giros del mismo sitio, y entre ellas no hay ninguna."""
+    p, n = pose.lleva(P)[::3], (N @ pose.rot.T)[::3]
+    lejos = [np.array(d) for d in product(np.arange(-8.0, 9.0), repeat=3)
+             if OTRA_POSE_MM < np.linalg.norm(d) <= 8]
+    d = max(lejos, key=lambda d: caida(rejilla, p + d, n, SALTOS[1][0], True)[0])
+    return afina(rejilla, P, N, pose.rot, pose.tras + d, SALTOS[1:])
+
+
 def busca_borde(
     rejilla: Rejilla, p: np.ndarray, n: np.ndarray, alcance: float = DEFAULT_OVERLAP_MM
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -265,8 +280,9 @@ def busca_borde(
 def suelta_cada_diente(
     rejilla: Rejilla, P: np.ndarray, N: np.ndarray, fdi: np.ndarray
 ) -> dict[int, float | None]:
-    """Cuántos mm se movería cada diente si buscara su sitio él solo, sin girar. `None` si no se le
-    ve el borde: o cae donde faltan cortes, o no es un diente. `P` y `N`, ya en el CBCT."""
+    """Cuántos mm se movería cada diente si buscara su sitio él solo, sin girar. `inf` si no lo
+    encuentra a menos de `DIENTE_ALCANCE_MM`, y `None` si cae donde no hay imagen que mirar. `P` y
+    `N`, ya en el CBCT."""
     salto, _ = SALTOS[-1]
 
     def sube(d: np.ndarray, p: np.ndarray, n: np.ndarray) -> float:
@@ -277,7 +293,8 @@ def suelta_cada_diente(
         suyos = np.flatnonzero(fdi == diente)
         suyos = suyos[:: max(1, len(suyos) // 400)]
         p, n = P[suyos], N[suyos]
-        if caida(rejilla, p, n, salto)[1] * len(p) < MINIMO_VERTICES_DIENTE:
+        medidos = caida(rejilla, p, n, salto)[1] * rejilla.abarca(p).sum()
+        if medidos < MINIMO_VERTICES_DIENTE:
             salida[int(diente)] = None
             continue
         r = minimize(sube, np.zeros(3), args=(p, n), method="Powell",
@@ -285,7 +302,7 @@ def suelta_cada_diente(
                      options={"xtol": TOL_MM, "ftol": 1e-3})
         # Si acaba en el tope no ha encontrado su sitio: se iba hacia el borde de un vecino.
         lo_ve = -r.fun > DIENTE_SIN_BORDE and np.abs(r.x).max() < 0.95 * DIENTE_ALCANCE_MM
-        salida[int(diente)] = float(np.linalg.norm(r.x)) if lo_ve else None
+        salida[int(diente)] = float(np.linalg.norm(r.x)) if lo_ve else np.inf
     return salida
 
 
@@ -324,6 +341,11 @@ def prepara_bordes(
     poses = [afina(rejilla, P[pocos], N[pocos], *pose)
              for pose in busca(rejilla, P[pocos], N[pocos], pose_inicial(ejes))]
     mejor = max(poses, key=lambda q: q.caida)
+    while True:  # si el otro sitio es mejor, se elige ese y se busca alrededor de él
+        poses.append(otro_sitio(rejilla, P[pocos], N[pocos], mejor))
+        if poses[-1].caida <= mejor.caida:
+            break
+        mejor = poses[-1]
     final = afina(rejilla, P, N, mejor.rot, mejor.tras, SALTOS[-1:])
     p, n = final.lleva(P), N @ final.rot.T
     r, hay, medido = busca_borde(rejilla, p, n)
@@ -335,16 +357,17 @@ def prepara_bordes(
              for q in poses]
     rival = max((o for o in otras if o[0] > OTRA_POSE_MM), key=lambda o: o[1], default=None)
     sueltos = suelta_cada_diente(rejilla, p, n, fdi)
-    con_borde = [s for s in sueltos.values() if s is not None]
+    con_cortes = [s for s in sueltos.values() if s is not None]
+    con_borde = [s for s in con_cortes if np.isfinite(s)]
     if not con_borde:
         raise ValueError("no se ve el borde de ningún diente en el CBCT")
-    no_encajan = sum(s > DIENTE_SUELTO_MM for s in con_borde)
+    no_encajan = sum(s > DIENTE_SUELTO_MM for s in con_cortes)
     veto = None
     if rival is not None and rival[1] >= EMPATE:
         veto = (f"otra pose a {rival[0]:.1f} mm encaja casi igual ({rival[1]:.0%}): los datos no "
                 "dicen cuál es la buena")
-    elif no_encajan >= NO_ENCAJAN * len(con_borde):
-        veto = (f"{no_encajan} de {len(con_borde)} dientes no encajan donde los pone el registro: "
+    elif no_encajan >= NO_ENCAJAN * len(con_cortes):
+        veto = (f"{no_encajan} de {len(con_cortes)} dientes no encajan donde los pone el registro: "
                 "puede que el escaneo y el CBCT no sean de la misma boca o de la misma época")
     rms = float(np.sqrt(np.mean(r[hay] ** 2)))
     resultado = RegistrationResult(
@@ -353,12 +376,13 @@ def prepara_bordes(
         rms_mm=rms, rms_overlap_mm=rms, overlap_fraction=float(hay[medido].mean()),
         iterations=final.evaluaciones, converged=final.convergida, veto=veto,
     )
+    sueltos = {d: s if s is None or np.isfinite(s) else None for d, s in sueltos.items()}
     declara = {d: None if s is None else float(np.hypot(s, SISTEMATICO_MM))
                for d, s in sueltos.items()}
     informe = {
         "method": "fusion_agents.bordes",
         "edge_slope": final.caida, "edges": int(hay.sum()), "crown_vertices": len(P),
-        "measured_fraction": float(medido.mean()),
+        "measured_fraction": float(medido.mean()), "veto": veto,
         "runner_up": None if rival is None else {"apart_mm": rival[0], "relative_fit": rival[1]},
         "tooth_shift_mm": {str(d): s for d, s in sueltos.items()},
         "uncertainty": {"U_median_mm": float(np.hypot(np.median(con_borde), SISTEMATICO_MM)),
@@ -387,5 +411,6 @@ def motivos(informe: Mapping[str, Any]) -> list[str]:
     if sin_borde:
         salida.append(
             f"en el CBCT no se ve ningún diente donde el escáner tiene {', '.join(sin_borde)}: o "
-            "no son dientes, o no estaban cuando se hizo, o caen donde faltan cortes")
+            "se han movido más de 2 mm, o no son dientes, o no estaban cuando se hizo, o caen "
+            "donde faltan cortes")
     return salida

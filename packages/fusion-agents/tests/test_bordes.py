@@ -112,6 +112,28 @@ def test_si_otra_pose_encaja_casi_igual_hay_veto(cbct, escaneo, registrado, monk
     assert "encaja casi igual" in registra(*cbct, *escaneo)[1].veto
 
 
+def test_dos_sitios_igual_de_buenos_se_vetan_aunque_la_busqueda_solo_traiga_uno(cbct, escaneo):
+    """Un CBCT con dos copias de la boca, una 4,8 mm al lado de la otra. Las ocho candidatas son
+    giros de la misma copia, así que la otra hay que ir a buscarla."""
+    una, n = Rejilla.del_campo(*cbct), 12  # vóxeles de 0,4 mm
+    gris = 0.5 * (una.gris[:, :, n:] + una.gris[:, :, :-n])
+    k, i, j = np.nonzero(gris > bordes.FUERA)
+    centros = np.c_[una.origen[1] + j * una.paso[1], una.origen[0] + i * una.paso[0], una.z[k]]
+    _, r, informe = registra({"centers": centros}, gris[k, i, j], *escaneo)
+    assert "encaja casi igual" in r.veto and informe["veto"] == r.veto
+    assert informe["runner_up"]["apart_mm"] == pytest.approx(4.8, abs=0.3)
+
+
+def test_unos_dientes_que_no_encuentran_su_sitio_tambien_cuentan_para_vetar(cbct, escaneo):
+    """Cinco de delante, 3 mm atrás: a menos de 2 mm no encuentran su borde."""
+    W, F, fdi = escaneo
+    delante = np.isin(fdi, [12, 11, 21, 22, 23])[:, None]
+    _, r, informe = registra(*cbct, W + delante * (0.0, 3.0, 0.0), F, fdi)
+    assert "5 de 14 dientes no encajan" in r.veto
+    assert [d for d, s in informe["tooth_shift_mm"].items() if s is None] == [
+        "11", "12", "21", "22", "23"]
+
+
 def test_un_escaneo_que_no_es_de_esa_boca_se_veta(cbct, escaneo):
     """La misma arcada, un 15 % más larga de delante atrás."""
     W, F, fdi = escaneo
