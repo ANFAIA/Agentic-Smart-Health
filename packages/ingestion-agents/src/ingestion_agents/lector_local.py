@@ -54,6 +54,9 @@ LETRAS_POR_VEZ = 6000
 
 LETRAS_POR_TROZO = 400
 
+TODAS = "todas las piezas"
+"""Qué se rechaza cuando no se puede dar por leído nada del informe."""
+
 
 # --------------------------------------------------------------------------- #
 # Lo que hace el código: qué piezas nombra cada trozo del informe
@@ -460,7 +463,7 @@ def pregunta(bloque: Bloque, modelo: str) -> dict[str, Any]:
 def lee(texto: str, modelo: str) -> Lectura:
     """Los hallazgos de un informe, pieza a pieza, y lo que queda para que lo decida alguien."""
     if otra_numeracion(texto):
-        return Lectura({}, [Rechazo("todas las piezas", "el informe parece numerar a la americana "
+        return Lectura({}, [Rechazo(TODAS, "el informe parece numerar a la americana "
                                     "(«#14»), que no es FDI: no se ha leído")])
     hallazgos, rechazos = valida(
         [(b, pregunta(b, modelo)) for b in bloques(texto) if b.casillas])

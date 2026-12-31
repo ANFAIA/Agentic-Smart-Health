@@ -170,7 +170,8 @@ Details the diagram compresses and that are worth not losing:
 - The `report-agent` never looks for a pH's tooth on **another line**, because a dental report
   lists one finding per line. It pairs a pH with the tooth of its own sentence, or of the
   one before on the same line, and only if they name a single one: that avoids hanging the
-  value off the wrong tooth. Lines a PDF broke in mid-sentence are joined first.
+  value off the wrong tooth. Lines a PDF broke in mid-sentence are joined first, but a line that
+  starts with "pH" is never joined to the one above: it is often the mouth's.
 - The **CBCT Gaussian field is a seed**, not an RGS reconstruction: it is the
   initialisation an optimiser would refine afterwards.
 
@@ -326,19 +327,32 @@ one it does. How it was chosen and measured:
 | A finding inside a sentence: "antecedente de caries" | discarded | enters as inferred, 0.6, if the model reads it |
 | A finding the report denies: "sin caries" | nothing to enter | nothing to enter |
 
-**On its own means that everything before it is understood.** The list of words that change
-what a number means never ends, so the patterns look at it the other way round: they know a
-short list of words that change nothing ("diente", "presenta", "oclusal", other values), and
-one word outside it, anywhere between the tooth and the value, sends it to a person. The
-same goes for whatever follows it up to the comma, for a form's empty box ("Caries: "), and
-for a tooth listed under "Plan de tratamiento" or "Visita anterior". A report that uses a
-word the patterns do not know costs a review, never a wrong value.
+**On its own means that what surrounds it is understood.** The list of words that change what
+a value means never ends, so the patterns look at it the other way round. They know a list of
+words that change nothing, and one word outside it sends the value to a person:
+
+- **Before it**, everything between the tooth and the value. Before "ausente", nothing but the
+  tooth: in "bracket ausente" the tooth is not missing.
+- **After it**, up to the comma. After a finding, the next cell too: "caries, descartada",
+  "Restauración | 60 €", an empty box. After a number, the next cell only has to be free of
+  words that void it ("pH 5,4, descartado"), because it often holds a finding the patterns do
+  not know.
+- **Above it**, the whole heading. "Exploración" is understood; "Plan de tratamiento", "Visita
+  anterior", "Alternativa terapéutica" and a clinic's name right above the teeth are not.
+
+A report whose rows carry different dates, that says something and then denies it, or whose
+rows all list the same findings (a blank form) goes to a person as well.
+
+**It can still get one wrong**: when what changes the value is two cells away, in a sentence
+above the table ("lo que sigue es de su hermano"), or in a word that also means nothing. And
+with `rules` a finding written outside the "Diente NN" rows is not read and not announced,
+unless it says that a tooth is missing.
 
 Below 0.7 a value goes to a person, and so does everything discarded. They see each one
 next to its sentence, on the terminal. The sentence is never stored, because it can carry
 the patient's name. `denticion.py` goes one step further: while a person has not decided
-about what a model read, it does not write the tooth list. It prints what is missing from
-the command.
+about what a model read, about a tooth that may be missing or about a report that could not be
+read, it does not write the tooth list. It prints what is missing from the command.
 
 ### 8. No agent framework (yet), and on purpose
 

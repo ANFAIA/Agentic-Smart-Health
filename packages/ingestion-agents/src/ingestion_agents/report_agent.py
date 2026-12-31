@@ -47,6 +47,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -220,8 +221,8 @@ def report_date(text: str) -> datetime | None:
 # Un informe en tabla da cada dato suelto: «pH 5,2», «3 raíces». En una frase, el mismo patrón
 # encuentra «lesión en dos raíces», «no tiene dos raíces» o el pH de la saliva. La lista de lo que
 # cambia el sentido no se acaba nunca, así que se mira al revés: un dato se transcribe si se
-# reconoce TODO lo que la frase dice antes de él, y lo que lo sigue hasta la coma. Si hay una
-# palabra que no está aquí, lo decide una persona.
+# reconoce TODO lo que la frase dice antes de él, lo que lo sigue y el título bajo el que va. Si hay
+# una palabra que no está aquí, lo decide una persona.
 
 # Un número en cifra o en letra. «Una» no: en «una raíz fracturada» no cuenta raíces.
 _CARDINALES = {"dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7, "ocho": 8}
@@ -234,114 +235,246 @@ _COSA = r"(?:ra[íi](?:z|ces)|conductos?|canal(?:es)?)"
 _CUENTA_RE = re.compile(
     rf"\b(?P<campo>{_COSA})\s*[:=]\s*(?P<valor>{_NUMERO})\b"
     rf"|\b(?P<cuantos>{_NUMERO})\s+(?P<cosa>{_COSA})\b", re.IGNORECASE)
+_CUENTA = rf"\b(?:{_COSA}\s*[:=]\s*{_NUMERO}|{_NUMERO}\s+{_COSA})\b"
 
 _HALLAZGOS_RE: tuple[tuple[re.Pattern[str], Hallazgo], ...] = (
     (re.compile(r"\bausente\b", re.I), Hallazgo.AUSENTE),
     (re.compile(r"\bcaries\b", re.I), Hallazgo.CARIES),
     (re.compile(r"\brestauraci[óo]n\b", re.I), Hallazgo.RESTAURACION),
     (re.compile(r"c[áa]lculo\s+pulpar", re.I), Hallazgo.CALCULO_PULPAR),
-    (re.compile(r"p[ée]rdida\s+de\s+hueso\s+periodontal", re.I),
+    # Con lo que se ha perdido, si lo dice: «(3 mm)», «moderada, 30 %».
+    (re.compile(r"p[ée]rdida\s+de\s+hueso\s+periodontal(?:(?:[\s,]+(?:leve|moderada|severa|avanzada"
+                r"|horizontal|vertical|angular))*\s*\(?[1-9]\d?(?:[.,]\d+)?\s*(?:mm|%)\)?)?", re.I),
      Hallazgo.PERDIDA_OSEA_PERIODONTAL),
     (re.compile(r"aparato\s+de\s+ortodoncia", re.I), Hallazgo.APARATO_ORTODONCICO),
 )
 
 
-def _solo(*que: str, signos: str = r"[\s,.;:()\[\]|/#•·□–—-]|\*\s") -> re.Pattern[str]:
-    """Un patrón para un texto donde no hay más que eso, espacios y puntuación."""
+def _solo(*que: str, signos: str = r"[\s,.;:)\]|/#•·□–—-]|\*\s|\((?!\s*\))|\[(?!\s*\])"
+          ) -> re.Pattern[str]:
+    """Un patrón para un texto donde no hay más que eso, espacios y puntuación.
+
+    Una casilla vacía, «[ ]», no es puntuación: dice que lo de al lado no lo tiene.
+    """
     # `*+` no vuelve atrás: un informe largo no puede hacer que tarde una eternidad.
     return re.compile(rf"(?:{signos}|{'|'.join(que)})*+", re.IGNORECASE)
 
 
 _RELLENO = (
-    r"\b(?:el|la|un|una|su|se|ha|con|y|e|tiene|presenta|muestra|da|marca|registra|mide|midi[óo]"
-    r"|medido|registr[óo]|obtuvo|diente|pieza|elemento|primer|segundo|tercer|molar|premolar|incisivo"
-    r"|canino|central|lateral|superior|inferior|derecho|izquierdo)\b")
+    r"\b(?:el|la|un|una|su|se|ha|est[áa]|con|y|e|tiene|presenta|muestra|da|marca|registra|mide"
+    r"|midi[óo]|medido|registr[óo]|obtuvo)\b")
 _COMO_ES = (
     r"\b(?:en|del?|presente|suave|leve|ligera|incipiente|moderad[oa]|sever[oa]|grave|avanzad[oa]"
-    r"|dentina|esmalte|oclusal|mesial|distal|vestibular|lingual|palatin[oa]|cervical|interproximal"
-    r"|furca|boca|banda|brackets?|composite|amalgama)\b")
-# Alrededor de una cuenta no vale ni un «en»: «caries en dos raíces» no dice cuántas tiene.
-_CUENTAS = _solo(_RELLENO, _CUENTA_RE.pattern, _PH_RE.pattern)
+    r"|dentina|esmalte|pulpa|cara|tercio|(?:oclusal|mesial|distal|vestibular|lingual|cervical"
+    r"|proximal|interproximal|radicular)(?:es)?|palatin[oa]s?|furca|banda|brackets?|composite"
+    r"|amalgama)\b")
+# El nombre de una pieza solo vale pegado a su número. Suelto, «Tercer molar: caries» es de otra.
+_NOMBRE = (
+    r"\b(?:dientes?|piezas?|elemento|dental|primer|segundo|tercer|premolar|molar|incisivo|canino"
+    r"|central|lateral|superior|inferior|derecho|izquierdo|n[úu]mero|n\.?[º°]|n[.]|n[º°])(?!\w)")
+_CON_SU_NOMBRE = re.compile(
+    rf"(?:{_NOMBRE}[\s.(]*+)*+□+(?:[\s.,:(|/–—-]*+{_NOMBRE})*+(?:\s*[-=]>)?", re.IGNORECASE)
+# Cómo es un hallazgo: «caries secundaria bajo restauración», «restauración clase II».
+_SU_DETALLE = (
+    rf"(?:{_COMO_ES}|\b(?:la|con|y|bajo|clase\s+[iv\d]+|grado\s+[1-9]|icdas\s+[1-6]|profund[oa]"
+    r"|superficial|secundari[oa]|recurrente|extens[oa]|activ[oa]|afectaci[óo]n|pulpar|met[áa]lic[oa]"
+    r"|cer[áa]mic[oa]|est[ée]tic[oa]|resina|horizontal|vertical|angular|localizad[oa]"
+    r"|generalizad[oa]|por|extra[íi]d[oa]|extracci[óo]n|agenesia)\b)")
+_OTROS_HALLAZGOS = (
+    r"\b(?:signos\s+de\s+)?(?:" + "|".join(p.pattern for p, h in _HALLAZGOS_RE
+                                           if h is not Hallazgo.AUSENTE)
+    + rf")(?:[\s(]*{_SU_DETALLE})*+")
+# Alrededor de una cuenta no vale ni un «en»: «caries en dos raíces» no dice cuántas tiene. Detrás
+# puede venir otra celda de la tabla, pero no «2 raíces con caries».
+_CUENTAS = _solo(_RELLENO, _CUENTA, _PH_RE.pattern)
+_TRAS_CUENTA = _solo(rf"\b(?:y|e|con)\s+(?={_CUENTA})", _CUENTA, _PH_RE.pattern, _OTROS_HALLAZGOS)
 # Detrás de un hallazgo no valen los dos puntos ni una casilla: «Caries: », «Caries [ ]».
-_TRAS_HALLAZGO = _solo(_COMO_ES, r"\bla\b", signos=r"[\s.)]|\((?=\w)")
-# «Ausente» no está: una pieza que falta no tiene raíces, ni pH, ni caries.
-_CONOCIDO = _solo(
-    _RELLENO, _COMO_ES, _CUENTA_RE.pattern, _PH_RE.pattern, rf"\bfecha:?\s*{_DATE_RE.pattern}",
-    r"\b(?:san[oa]|signos)\b", r"\b(?:sin\s+(?:signos\s+de\s+)?)?(?:hallazgos|"
-    + "|".join(p.pattern for p, h in _HALLAZGOS_RE if h is not Hallazgo.AUSENTE) + r")\b")
+_TRAS_HALLAZGO = _solo(_SU_DETALLE, _OTROS_HALLAZGOS, signos=r"[\s.)\]]|\((?=\w)")
+# «Ausente» no está: una pieza que falta no tiene raíces, ni pH, ni caries. Y antes de «ausente»
+# no vale nada más que la pieza: de «bracket ausente» o «caries: ausente», el diente no falta.
+_NO_CAMBIAN = (
+    _RELLENO, _COMO_ES, _CUENTA, _PH_RE.pattern, _OTROS_HALLAZGOS,
+    r"\b(?:san[oa]|signos|sin\s+(?:signos\s+de\s+)?(?:hallazgos|caries)|endodoncia"
+    r"|tratamiento\s+endod[óo]ntico|lesi[óo]n\s+periapical|corona|obturaci[óo]n|perno|incluido"
+    r"|impactado)\b",
+    rf"\bfecha:?\s*{_DATE_RE.pattern}")
+_CONOCIDO = _solo(*_NO_CAMBIAN)
+_SOLO_LA_PIEZA = _solo(_RELLENO)
+_TRAS_PH = _solo(*_NO_CAMBIAN, r"\b(?:riesgo|alto|medio|bajo|normal|[áa]cido|neutro|u|uds)\b")
 _CORTE = re.compile(
     r"(?<!\d),|,(?!\d)|[;•·|\t\n]|[.!?](?!\d)|\s[-–—]\s(?!\d)|\s/\s(?!\d)| {2,}")
 
 _EN_DUDA = re.compile(
     r"\?|\bcorrecci[óo]n|\bcorri[jg]|\brectific|\bperd[óo]n\b|\berrata|\ben realidad\b"
-    r"|\bdudos|\bsin confirmar|\bno se (?:aprecia|ve|distingue)\b|\bno valorable|\bfiable"
+    r"|\bdudos|\bconfirmar|\bno se (?:aprecia|ve|distingue)\b|\bno valorable|\bfiable"
     r"|\banulad|\baproximad", re.IGNORECASE)
 # Las raíces de un diente no cambian. Su pH y sus caries sí, y un pH puede ser el de otra cosa.
 _CAMBIA = re.compile(r"\b(?:hoy|ahora|actual\w*|tratad\w*|curad\w*|saliva\w*|gel|colutorio|enjuague"
                      r"|agua)\b", re.IGNORECASE)
 _NIEGA = re.compile(r"\b(?:sin|ni|no)\b[^.;\n]*$", re.IGNORECASE)
 _SIN_ESTO = re.compile(r"\bsin\s+(?:signos\s+de\s+)?$", re.IGNORECASE)
-# La casilla de al lado, si en vez de otro dato es la respuesta: «Caries | No», «Caries | | …».
-_RESPUESTA = re.compile(
-    r"\s*(?:\||(?:no|s[ií]|x|0)\b|negativ|ningun|[-–—]\s*(?:$|\n))", re.IGNORECASE)
+# La casilla de al lado de un hallazgo puede ser su respuesta: «Caries | No», «Caries | | …».
+_RESPUESTA = re.compile(r"\s*(?:\||(?:no|s[ií]|x|0)\b|[-–—]\s*(?:$|\n))", re.IGNORECASE)
+# Y tiene que entenderse: «caries, descartada», «restauración, 60 €».
+_AL_LADO = _solo(*_NO_CAMBIAN, _SU_DETALLE)
+# La de un número basta con que no lo anule: ahí suele venir un hallazgo que no está en la lista.
+_NO_LO_ANULA = re.compile(
+    r"(?!\W*\d*\s*(?:posible|probable|seg[úu]n|estimad|te[óo]ric|objetivo|descart|error|repet"
+    r"|promedio|media\b|calibra|lo normal|esperad|ausente|visible|extra[íi]d"
+    r"|no (?:v[áa]lid|visible|medid|confirm|concluy)))[\s\S]*", re.IGNORECASE)
+# Un dato solo en su renglón: puede ser el título de la lista que sigue.
+_RENGLON_SOLO = re.compile(r"\n[\s•*-]*(?:signos de )?$", re.IGNORECASE)
 # Y detrás de un pH, si es otro número: «pH 5,4 | 6,8» son dos medidas.
 _OTRO_NUMERO = re.compile(rf"\s*\d[\d.,]*+(?!\s*{_COSA})", re.IGNORECASE)
 
-# El título bajo el que va también cambia un dato: lo del plan de tratamiento aún no ha pasado.
-_OTRO_APARTADO = re.compile(
-    r"plan de tratamiento|^\W*(?:plan|tratamientos?)\W*$|presupuesto|recomendaci|antecedente"
-    r"|\btratamientos? (?:propuest|recomendad|previst|a realizar)|\bpendiente|\bpr[óo]xim"
-    r"|\b(?:a|por) (?:tratar|hacer)\b"
-    r"|\b(?:visita|informe|control|estudio|registro|situaci[óo]n|exploraci[óo]n) (?:anterior|previ)"
-    r"|\bde referencia\b|valores normales|\bobjetivo|\bejemplo|\bleyenda|\bsaliva", re.IGNORECASE)
-_ESTE_APARTADO = re.compile(
-    r"hallazgo|exploraci|an[áa]lisis|resultado|examen|odontograma|medici|\bactual|diagn[óo]stic"
-    r"|\binforme\b", re.IGNORECASE)
+# Con los títulos, lo mismo. Los que dicen que lo de debajo no es lo que hay hoy (un plan, una
+# sospecha, la visita de hace cinco años) no se acaban nunca: vale el que se entiende entero.
+_DE_TITULO = """
+    hallazgo estudio exploraci[óo]n an[áa]lisi resultado ex[áa]men odontograma medici[óo]n
+    medid diagn[óo]stic descripci[óo]n informe detalle registro tabla lista listado dato
+    valoraci[óo]n evaluaci[óo]n resumen conclusi[óo]n observacione estado situaci[óo]n anatom[íi]
+    numeraci[óo]n control seguimiento im[áa]gen radiograf[íi] ortopantomograf[íi] tomograf[íi]
+    cbct tac rx esc[áa]ner ph ra[íi]z ra[íi]c conducto canal diente pieza dentici[óo]n maxilar
+    mand[íi]bul arcad cuadrante sextante sector lado boc superficie oclusi[óo]n cl[íi]nic
+    radiol[óo]gic radiogr[áa]fic odontol[óo]gic dental periodontal radicular endod[óo]ntic bucal
+    oral intraoral oclusal general complet actual hoy autom[áa]tic detectad encontrad observad
+    registrad permanente temporal superior inferior anterior posterior derech izquierd primer
+    segund tercer cuart i{1,3} iv iso fdi ia inteligencia artificial caso sint[ée]tic
+    por de del l el en con y cad""".split()
+_TITULO_CLARO = _solo(rf"\b(?:{'|'.join(_DE_TITULO)})(?:e?s|[ao]s?)?\b", r"\b\d\b")
+# Lo que sigue mandando aunque haya otra cosa en medio. En una frase, solo lo que está por hacer.
+_POR_HACER = re.compile(
+    r"\btratamiento|\bplan\b|\bfases?\b|presupuest|recom|aconsej|propuest|propon|indicaci|necesi"
+    r"|precis|requier|pendient|previst|\bpr[óo]xim|\b(?:a|por) \w+[aei]r\b|sospech|posible"
+    r"|probab|descart", re.IGNORECASE)
+_DE_OTRO_DIA = re.compile(
+    r"antecedent|histori|anamnesis|inicial|\bprevi[oa]"
+    r"|(?<!sector )\banterior\b(?! superior| inferior)|\b(?:primera|[úu]ltima) visita|\bvisita \d"
+    r"|dudos|diferencial|referencia|valores normales|objetivo|ejemplo|leyenda|saliva",
+    re.IGNORECASE)
+_DICE_LA_FECHA = re.compile(r"\W*fecha\b", re.IGNORECASE)
+# Una fecha, con la hora si la lleva. A un PDF se le caen los dos puntos, y «11 26» no son piezas.
+_FECHA = re.compile(
+    r"\b(\d{4}-\d\d-\d\d|\d\d?[/.-]\d\d?[/.-](?:\d{4}|\d\d)"
+    r"|\d\d? (?:de )?[a-z]{3,10}\.? (?:de )?\d{4})\b"
+    r"(?:[\s,]+\d\d?(?:(?::\d\d){1,2}\b|\W\d\d\s*$))?", re.IGNORECASE)
+_FECHA_DELANTE = re.compile(rf"^\W*(?:fecha:?\s*)?{_FECHA.pattern}[\s:,–—-]*", re.IGNORECASE)
+_HOJA = re.compile(r"\bp[áa]g(?:ina|\.)?\s*\d", re.IGNORECASE)
+_PUNTO = re.compile(r"^\W*\d\d?[.)]\s+")  # el número del punto de una lista
 
 _ERRATAS = re.compile(r"\bfe de erratas\b|\bdonde (?:dice|pone)\b|\bdebe decir\b", re.IGNORECASE)
 
 _NO_SUELTO = "la frase no lo da como un dato suelto"
 _DE_OTRA = "puede ser de otra pieza"
-_OTRA_COSA = "va bajo un título que habla de otra cosa"
+_OTRA_COSA = "puede no ser lo que hay hoy: mira el título o la fecha que lleva encima"
 
 
-def _titulo(linea: str) -> str:
-    """La línea, si hace de título, o nada. «Antecedentes: ninguno» no lo es: ya dice lo suyo."""
-    if codigos := lector_local.codigos_de(linea):  # «Plan de tratamiento: Diente 16, corona»
-        linea = re.sub(r"(?<=:)[^:]*$", "", linea[: codigos[0][0]])
-        return linea if linea.endswith(":") else ""
-    linea = linea.strip()
-    return "" if len(linea) > 80 or linea.endswith(".") or ":" in linea[:-1] else linea
+def _tapa(frase: str, codigos: Iterable[tuple[int, int, str]]) -> str:
+    """La frase con sus piezas tapadas, cada una con su nombre: «el primer molar (16)»."""
+    frase = frase.replace("□", "☐")
+    for ini, fin, _ in codigos:
+        frase = frase[:ini] + "□" * (fin - ini) + frase[fin:]
+    return _CON_SU_NOMBRE.sub(lambda m: "□" * len(m[0]), frase)
 
 
-def _en_otro_apartado(antes: Sequence[str]) -> bool:
-    """Si el último título de esas líneas anuncia un plan, un antecedente o una referencia."""
-    for titulo in map(_titulo, reversed(antes)):
-        if _OTRO_APARTADO.search(titulo):
-            return True
-        if _ESTE_APARTADO.search(titulo):
-            return False
-    return False
+def _dudosos(renglones: Sequence[str]) -> list[bool]:
+    """De cada renglón, si lo que dice de una pieza puede no ser lo que hay hoy.
+
+    Puede no serlo bajo un título que no se conoce, si delante de la pieza hay algo que no se
+    reconoce, y en todo un informe que junta varias fechas.
+    """
+    renglones = [r.strip() for r in renglones]
+    con_texto = [r.lower() for r in renglones if r]
+    repetidos = {r for r, veces in Counter(con_texto).items() if veces > 1}
+    debajo = dict(zip(con_texto[-2::-1], con_texto[:0:-1], strict=True))  # de la primera vez
+    # La cabecera de cada hoja se repite, y la primera vez no va encima de unos dientes.
+    de_cada_hoja = {r for r in repetidos if not lector_local.codigos_de(debajo[r])}
+    fuera: list[bool] = []
+    otra = encima = ficha = False  # el apartado es otro · no se conoce el título de justo encima
+    cabecera: set[str] = set()
+    fechas: set[str] = set()  # las de cada fila de dientes
+    fecha = ""
+    for r in renglones:
+        suyas = _FECHA.findall(r)
+        limpio = _FECHA.sub("", r)
+        codigos = lector_local.codigos_de(limpio)
+        tapado = _tapa(limpio, codigos)
+        antes, pieza, _ = tapado.partition("□")
+        # Una fila es de una pieza: empieza por ella o la llama por su nombre, «Diente 16».
+        fila = bool(pieza) and (not re.search(r"\w", antes) or len(antes) < codigos[0][0]
+                                ) and not re.match(r"\d{3}", limpio[codigos[0][0]:])
+        texto = (antes if fila else limpio).strip()
+        propio = False
+        if fila:
+            fechas.add(suyas[0] if _FECHA_DELANTE.match(r) else fecha)
+            ficha = not re.search(r"[^\W\d_]{2}", tapado)
+            propio = not (_CONOCIDO.fullmatch(f"{texto} ") or texto.endswith(":"))
+        elif not r:
+            ficha = False
+        otra_cosa = _POR_HACER.search(texto) or _DE_OTRO_DIA.search(texto)
+        # Debajo de una pieza sola en su renglón va lo que tiene: se conoce, o se repite en otras.
+        hoja = not otra_cosa and bool(
+            _HOJA.search(r) or r.lower() in (repetidos if ficha else de_cada_hoja)
+            or ficha and _AL_LADO.fullmatch(texto))
+        if not texto or fila and texto[-1] != ":":
+            pass
+        elif not re.search(r"[^\W\d_]{2}", texto):
+            # Letras sueltas son los iconos de un odontograma, y el título de encima era el suyo.
+            # Una raya, no: subraya el título.
+            encima = encima and not re.search(r"[^\W\d_]", texto)
+        elif hoja:
+            pass
+        elif clave := re.match(r"([^:]+):\s*\S", texto):  # «Paciente: …», «Plan: …»
+            encima = not ficha and bool(_POR_HACER.search(clave[1])) and not re.search(
+                r":\s*(?:no|sin|ningun[oa]?)\b", texto, re.IGNORECASE)
+        elif pieza and not fila or len(texto) > 80 or (
+                texto[-1] == "." and len(texto.split()) > 3):  # una frase
+            encima = bool(_POR_HACER.search(re.sub(r"\b(?:sin|no)\b.*", "", texto)))
+        elif otra_cosa:
+            otra = encima = True
+        elif _DICE_LA_FECHA.match(texto):
+            encima = False
+        elif _TITULO_CLARO.fullmatch(texto):
+            otra = encima = False
+        else:
+            encima = True
+        if not fila and not hoja:
+            if fechas:
+                fecha = next((f for f in suyas if f not in cabecera), fecha)
+            cabecera.update(suyas)
+        fuera.append(otra or encima or propio)
+    return [True] * len(fuera) if len(fechas) > 1 else fuera
 
 
-def _es_dato_suelto(frase: str, ini: int, fin: int, antes: re.Pattern[str] = _CONOCIDO,
-                    despues: re.Pattern[str] = _CONOCIDO) -> bool:
-    """Si se reconoce lo que acompaña a `frase[ini:fin]`: antes, todo; después, hasta la coma.
+def _es_dato_suelto(frase: str, ini: int, fin: int, antes: re.Pattern[str],
+                    despues: re.Pattern[str], al_lado: re.Pattern[str] = _NO_LO_ANULA) -> bool:
+    """Si se reconoce lo que acompaña a `frase[ini:fin]`: todo lo de antes y lo que lo sigue.
 
     Antes no corta nada. En «Mancha blanca en la 36. Saliva: pH 6,8» lo que cambia el dato está al
-    otro lado del punto. `antes` y `despues` son lo que se admite en su misma parte de la frase.
+    otro lado del punto. `antes` y `despues` son lo que se admite en su misma parte de la frase, y
+    `al_lado`, en la siguiente.
     """
     cortes = [m.span() for m in _CORTE.finditer(frase)]
     desde = max((b for _, b in cortes if b <= ini), default=0)
-    hasta = min((a for a, _ in cortes if a >= fin), default=len(frase))
+    hasta, sigue = min((c for c in cortes if c[0] >= fin), default=(len(frase), len(frase)))
+    acaba = min((a for a, _ in cortes if a >= sigue), default=len(frase))
+    # El renglón de debajo ya es otra cosa, salvo si van de uno en uno.
+    otro_renglon = frase[hasta:sigue] == "\n" and not _RENGLON_SOLO.search(frase[:ini])
     return bool(_CONOCIDO.fullmatch(frase, 0, desde) and antes.fullmatch(frase, desde, ini)
-                and despues.fullmatch(frase, fin, hasta) and not _EN_DUDA.search(frase))
+                and despues.fullmatch(frase, fin, hasta) and not _EN_DUDA.search(frase)
+                and (otro_renglon or al_lado.fullmatch(frase, sigue, acaba)))
 
 
-# Lo que puede ir justo delante de un número para que sea una pieza. En «muestra 12» no lo es.
-_ANTES_DE_PIEZA = re.compile(
-    r"(?:(?:^|[^\w\s])\s*|\b(?:el|la|en|del?|diente|pieza|elemento|molar|premolar|incisivo|canino"
-    r"|superior|inferior|derecho|izquierdo)\s+)$", re.IGNORECASE)
+# Lo que puede ir delante de un número suelto para que sea una pieza. En «muestra 12» no lo es.
+_ANTES_DE_PIEZA = re.compile(r"(?:^|[^\w\s]|\b(?:el|la|en|del?))\s*$", re.IGNORECASE)
+
+
+def _prepara(text: str) -> str:
+    """El informe sin lo que estorba para leerlo por filas: la negrita, el número del punto y la
+    coma final."""
+    text = text.replace("**", "")
+    text = re.sub(r"(?mi)^([ \t]*)\d\d?[.)][ \t]+(?=(?:diente|pieza|elemento)\b)", r"\1", text)
+    return re.sub(r"(?i),[ \t]*(?=\n[ \t]*(?:diente|pieza|elemento)\b)", "", text)
 
 
 def extract_ph_by_rules(text: str) -> RuleExtraction:
@@ -360,18 +493,20 @@ def extract_ph_by_rules(text: str) -> RuleExtraction:
     discards: list[Discard] = []
     americana = lector_local.otra_numeracion(text)
 
-    lineas = lector_local.lineas(text)
+    # «pH» en mayúsculas al empezar un renglón, para que no se junte con el de encima: es otro.
+    lineas = lector_local.lineas(re.sub(r"(?m)^([ \t]*)pH", r"\1PH", _prepara(text)))
+    dudosos = _dudosos(lineas)
     for n, frase in ((n, f) for n, linea in enumerate(lineas) for f in lector_local.trozos(linea)):
+        frase = _FECHA_DELANTE.sub("", frase)  # si hay varias, todo el informe es dudoso
         codigos = lector_local.codigos_de(frase)
-        tapada = frase  # sin la pieza, para mirar qué hay alrededor
-        for ini, fin, _ in codigos:
-            tapada = tapada[:ini] + "□" * (fin - ini) + tapada[fin:]
+        tapada = _tapa(frase, codigos)
         piezas = sorted({c for *_, c in codigos})
+        con_nombre = bool(codigos) and tapada.index("□") < codigos[0][0]
         for m in _PH_RE.finditer(frase):
             value = float(m.group(1).replace(",", "."))
             de_quien = f"{piezas[0]}: " if len(piezas) == 1 else ""
             # En «pH 5,8 en la 36» la pieza va detrás, y con ella acaba el dato.
-            hasta = max([m.end(), *(fin for _, fin, _ in codigos)])
+            hasta = max(m.end(), tapada.rfind("□") + 1)
             corte = _CORTE.search(tapada, hasta)
             motivo = ""
             if not ontology.PH.accepts(value):
@@ -385,15 +520,15 @@ def extract_ph_by_rules(text: str) -> RuleExtraction:
                 motivo = "la frase nombra varias piezas"
             elif americana and frase[: codigos[0][0]].endswith("#"):
                 motivo = "la pieza puede ir en numeración americana"
-            elif _CAMBIA.search(frase) or corte and _OTRO_NUMERO.match(
+            elif _CAMBIA.search(frase) or _PUNTO.match(frase) or corte and _OTRO_NUMERO.match(
                     tapada, corte.end()) or not (
-                    _ANTES_DE_PIEZA.search(frase[: codigos[0][0]])
+                    (con_nombre or _ANTES_DE_PIEZA.search(frase[: codigos[0][0]]))
                     and _CONOCIDO.fullmatch(tapada, m.end(), hasta)
-                    and _es_dato_suelto(tapada, m.start(), hasta)):
+                    and _es_dato_suelto(tapada, m.start(), hasta, _CONOCIDO, _TRAS_PH)):
                 motivo = _NO_SUELTO
-            elif _en_otro_apartado(lineas[:n]):
+            elif dudosos[n]:
                 motivo = _OTRA_COSA
-            elif piezas[0] in found:
+            elif found.get(piezas[0], value) != value:
                 motivo = "el diente ya tenía un pH en el informe"
             if motivo:
                 discards.append(Discard(f"{de_quien}pH {value:g}", motivo, frase))
@@ -410,8 +545,12 @@ def extract_ph_by_rules(text: str) -> RuleExtraction:
 # traen, línea a línea, «Diente 16 Diente, 3 raíces, 4 canales, Signos de caries». Es
 # exactamente el soporte regional del contrato, en un formato que el extractor de pH no
 # ve. Sin esto, un informe con hallazgos de 28 piezas se ingería con 0 observaciones.
-_DIENTE_RE = re.compile(
-    r"\b(?:Diente|DIENTE)\s+(\d{2})(?!\d)(.*?)(?=\b(?:Diente|DIENTE)\s+\d{2}(?!\d)|\Z)", re.S)
+_DIENTE = r"\b(?:Diente|DIENTE)\s+(?:[Nn][.º°]+\s*)?(?=\d{2}(?!\d))"
+_DIENTE_RE = re.compile(rf"{_DIENTE}((\d\d).*?)(?={_DIENTE}|\Z)", re.S)
+# Que falta, dicho de cualquier manera: «Dientes 14 y 15 ausentes». No se lee, y hay que avisar.
+_FALTA = re.compile(
+    r"\bausen(?:te|cia)s?\b|\bfaltan?\b|\bperdid[oa]s?\b(?!\s+hueso)|\bextra[íi]d[oa]"
+    r"|\bexodoncia|\bed[ée]ntul|\bagenesia", re.IGNORECASE)
 
 
 # Un índice de instrumentación con su rango de referencia al lado. La forma la fija el
@@ -477,12 +616,14 @@ class Tabla(NamedTuple):
     """Los números que no entran."""
     dudosos: dict[tuple[str, Hallazgo], Discard]
     """Los hallazgos que el informe nombra, pero dentro de una frase."""
+    faltan: list[Discard]
+    """Las piezas de otras frases que hablan de que algo falta: «Dientes 14 y 15 ausentes»."""
 
 
-def _descarte(que: str, motivo: str, codigo: str, cuerpo: str, m: re.Match[str]) -> Discard:
+def _descarte(que: str, motivo: str, cuerpo: str, m: re.Match[str]) -> Discard:
     """El descarte de un dato de esa pieza, con lo que el informe dice de ella hasta ahí."""
-    cita = " ".join(f"Diente {codigo}{cuerpo[: m.end() + 80]}".split())[-200:]
-    return Discard(f"{codigo}: {que}", motivo, cita)
+    cita = " ".join(f"Diente {cuerpo[: m.end() + 80]}".split())[-200:]
+    return Discard(f"{cuerpo[:2]}: {que}", motivo, cita)
 
 
 def lee_tabla(text: str) -> Tabla:
@@ -493,26 +634,44 @@ def lee_tabla(text: str) -> Tabla:
     extractor por líneas perdería el resto del hallazgo sin avisar.
 
     Un número o un hallazgo entra si es de esa pieza y el informe lo da como un dato suelto. Si el
-    informe se contradice —dos números distintos, una pieza ausente con raíces—, no se elige.
+    informe se contradice —dos números distintos, una pieza ausente con raíces, un hallazgo que
+    luego se niega—, no se elige.
     """
-    text = re.sub(r"(?<!\n)\n[ \t]*(?=[a-zñáéíóú(])", " ", text)  # las líneas que corta el PDF
+    # Primero se juntan las líneas que corta el PDF.
+    text = re.sub(r"(?<!\n)\n[ \t]*(?=[a-zñáéíóú(])|(?<=[,(])[ \t]*\n[ \t]*(?=\S)", " ",
+                  _prepara(text))
+    dudosos_por_titulo = _dudosos(text.split("\n"))
     fichas: dict[str, dict[str, Any]] = {}
     discards: list[Discard] = []
     dudosos: dict[tuple[str, Hallazgo], Discard] = {}
     dichos: dict[tuple[str, str], set[int]] = {}
-    for bloque in _DIENTE_RE.finditer(text):
-        codigo, cuerpo = bloque.groups()
-        if not ontology.is_valid_fdi(codigo):
-            continue
+    negados: set[tuple[str, Hallazgo]] = set()
+    bloques = [b for b in _DIENTE_RE.finditer(text) if ontology.is_valid_fdi(b[2])]
+    filas = {" ".join(b[1][2:].split("\n")[0].split()) for b in bloques}
+    # Un formulario sin rellenar trae en todas las filas los mismos hallazgos.
+    en_blanco = len(bloques) > 1 and len(filas) == 1 and sum(
+        bool(patron.search(min(filas))) for patron, _ in _HALLAZGOS_RE) > 1
+    for n, bloque in enumerate(bloques):
+        cuerpo, codigo = bloque.groups()  # el cuerpo empieza por el número
         # Lo que dice de esta pieza: hasta un párrafo nuevo o hasta que nombra otra. El signo que
         # queda al final no se reconoce, para que en «caries en la 37» no sea de esta.
         suyo = re.split(r"\n[ \t]*\n", cuerpo, maxsplit=1)[0]
-        if otras := lector_local.codigos_de(suyo):
-            suyo = suyo[: otras[0][0]] + "¿"
-        titulo = _OTRA_COSA if _en_otro_apartado(text[: bloque.start()].splitlines()) else ""
+        otras = [ini for ini, *_ in lector_local.codigos_de(suyo) if ini > 0]
+        suyo = _tapa(suyo[: otras[0]] + "¿" if otras else suyo, [(0, 2, codigo)])
+        titulo = ""
+        if dudosos_por_titulo[text.count("\n", 0, bloque.start())]:
+            titulo = _OTRA_COSA
+        elif n and re.fullmatch(r"(?:[^\w\n]|\b(?:y|e|o|al?)\b)*", bloques[n - 1][1][2:]):
+            titulo = _DE_OTRA  # «Diente 16 | Diente 17» y debajo «Caries | Restauración»
+        elif en_blanco:
+            titulo = "todas las piezas dicen lo mismo: puede ser un formulario sin rellenar"
+        if re.search(r"\bsan[oa]\b", suyo, re.IGNORECASE):
+            negados.add((codigo, Hallazgo.CARIES))
+        en_la_fila = bool(re.search(r"[^\W\d_]{2}", suyo.split("\n")[0]))
+        siguiente = bloques[n + 1][1][2:] if n + 1 < len(bloques) else ""
         ficha = fichas.setdefault(codigo, {"n_raices": None, "n_conductos": None, "hallazgos": []})
 
-        for m in _CUENTA_RE.finditer(cuerpo):
+        for m in _CUENTA_RE.finditer(cuerpo, 2):
             cosa = (m["campo"] or m["cosa"]).lower()
             campo = "n_raices" if cosa.startswith("ra") else "n_conductos"
             valor = _entero(m["valor"] or m["cuantos"])
@@ -524,31 +683,44 @@ def lee_tabla(text: str) -> Tabla:
                 motivo = f"fuera del rango del contrato ({minimo}–{maximo})"
             elif m.start() >= len(suyo):
                 motivo = _DE_OTRA
-            elif not _es_dato_suelto(suyo, *m.span(), _CUENTAS, _CUENTAS):
+            elif not _es_dato_suelto(suyo, *m.span(), _CUENTAS, _TRAS_CUENTA):
                 motivo = _NO_SUELTO
             if motivo:
-                discards.append(_descarte(" ".join(m[0].split()), motivo, codigo, cuerpo, m))
+                discards.append(_descarte(" ".join(m[0].split()), motivo, cuerpo, m))
             else:
                 ficha[campo] = valor
 
         for patron, h in _HALLAZGOS_RE:
             for m in patron.finditer(cuerpo):
                 if _SIN_ESTO.search(cuerpo[: m.start()]):
+                    if m.start() < len(suyo):
+                        negados.add((codigo, h))
                     continue  # el informe dice que no lo hay
                 corte = _CORTE.search(suyo, m.end())
+                antes = suyo[: m.start()]
                 motivo = titulo
                 if m.start() >= len(suyo):
                     motivo = _DE_OTRA
-                elif (_NIEGA.search(cuerpo[: m.start()]) or _CAMBIA.search(suyo)
+                elif (_NIEGA.search(antes) or _CAMBIA.search(suyo)
                       or corte and _RESPUESTA.match(suyo, corte.end())
-                      or not _es_dato_suelto(suyo, *m.span(), _CONOCIDO, _TRAS_HALLAZGO)):
+                      or h is Hallazgo.AUSENTE and (not _SOLO_LA_PIEZA.fullmatch(antes)
+                                                    or "presente" in suyo.lower())
+                      or not _es_dato_suelto(suyo, *m.span(), _CONOCIDO, _TRAS_HALLAZGO,
+                                             _AL_LADO)):
                     motivo = _NO_SUELTO
+                    if _NIEGA.search(antes) or _EN_DUDA.search(suyo):
+                        negados.add((codigo, h))
+                elif _RENGLON_SOLO.search(antes) and antes.rstrip(" \t\n•*-")[-1] not in ",:;" and (
+                        en_la_fila or siguiente and not re.search(r"\w", siguiente)
+                        and not re.search(r"\w", suyo[m.end():])):
+                    motivo = _DE_OTRA
                 if motivo:
-                    dudosos.setdefault(
-                        (codigo, h), _descarte(h.value, motivo, codigo, cuerpo, m))
+                    dudosos.setdefault((codigo, h), _descarte(h.value, motivo, cuerpo, m))
                 elif h not in ficha["hallazgos"]:
                     ficha["hallazgos"].append(h)
 
+    ausentes = {c for c, h in dudosos if h is Hallazgo.AUSENTE} | {
+        c for c, f in fichas.items() if Hallazgo.AUSENTE in f["hallazgos"]}
     for codigo, ficha in fichas.items():
         for campo, cosas in (("n_raices", "raíces"), ("n_conductos", "conductos")):
             valores = sorted(dichos.get((codigo, campo), ()))
@@ -556,13 +728,29 @@ def lee_tabla(text: str) -> Tabla:
                 ficha[campo] = None
                 discards.append(Discard(f"{codigo}: {' y '.join(map(str, valores))} {cosas}",
                                         "el informe da dos números distintos"))
-        if Hallazgo.AUSENTE in ficha["hallazgos"] and (
-                len(ficha["hallazgos"]) > 1 or ficha["n_raices"] or ficha["n_conductos"]):
+        for h in [h for h in ficha["hallazgos"] if (codigo, h) in negados]:
+            ficha["hallazgos"].remove(h)
+            discards.append(Discard(f"{codigo}: {h.value}", "el informe lo dice y lo niega"))
+        falta = Hallazgo.AUSENTE in ficha["hallazgos"]
+        if falta and (len(ficha["hallazgos"]) > 1 or ficha["n_raices"] or ficha["n_conductos"]):
             ficha.update(n_raices=None, n_conductos=None, hallazgos=[])
             discards.append(Discard(f"{codigo}: ausente",
                                     "el informe la da por ausente y también dice lo que tiene"))
+        elif not falta and ficha["hallazgos"] and (codigo, Hallazgo.AUSENTE) in dudosos:
+            hallazgos, ficha["hallazgos"] = ficha["hallazgos"], []
+            discards += [Discard(f"{codigo}: {h.value}", "no está claro si la pieza está")
+                         for h in hallazgos]
     dudosos = {(c, h): d for (c, h), d in dudosos.items() if h not in fichas[c]["hallazgos"]}
-    return Tabla({c: f for c, f in fichas.items() if any(f.values())}, discards, dudosos)
+    faltan: dict[str, Discard] = {}
+    previo = ""
+    for r in filter(None, lector_local.lineas(text)):  # «Faltan:» puede llevar la lista debajo
+        for frase in lector_local.trozos(f"{previo} {r}" if previo.endswith(":") else r):
+            for *_, c in lector_local.codigos_de(frase) if _FALTA.search(frase) else ():
+                if c not in ausentes:
+                    faltan.setdefault(c, Discard(f"{c}: ausente", _NO_SUELTO, frase))
+        previo = r
+    return Tabla({c: f for c, f in fichas.items() if any(f.values())}, discards, dudosos,
+                 list(faltan.values()))
 
 
 def extract_hallazgos_by_rules(text: str) -> dict[str, dict]:
@@ -973,12 +1161,12 @@ class ReportAgent(BaseIngestionAgent):
             con_confianza, clinicos, discards, confianza = extract_by_llm(text, model=self.model)
             ph = {code: valor for code, (valor, _) in con_confianza.items()}
         elif lector_local.dice_otra_numeracion(text):
-            return [], [Discard("todas las piezas", "el informe dice que numera a la americana, "
+            return [], [Discard(lector_local.TODAS, "el informe dice que numera a la americana, "
                                 "que no es FDI: no se ha leído")], []
         else:
             ph, discards = extract_ph_by_rules(text)
-            clinicos, mas, dudosos = lee_tabla(text)
-            discards += [*mas, *dudosos.values()]
+            clinicos, mas, dudosos, faltan = lee_tabla(text)
+            discards += [*mas, *dudosos.values(), *faltan]
             confianza = dict.fromkeys(set(ph) | set(clinicos), _RULES_CONFIDENCE)
         piezas = {code: {"ph": ph.get(code), **clinicos.get(code, {})} for code in confianza}
         return [Leido(piezas, confianza, *self._derivation())], discards, []
@@ -1042,7 +1230,8 @@ class ReportAgent(BaseIngestionAgent):
         # Medido en `scripts/eval_informes.py` sobre `report_corpus.py`.
         lecturas, discards, para_revisar = self._lee(text)
         if _ERRATAS.search(text):
-            discards.append(Discard("todo el informe", "corrige algo, y puede ser cualquier dato"))
+            discards.append(Discard(lector_local.TODAS, "el informe corrige algo, y puede ser "
+                                    "cualquier dato"))
 
         # Y lo que el contrato NO interpreta. Va aparte de `findings`/`clinicos` porque no
         # es por diente y porque no está validado contra ningún rango clínico nuestro: lo

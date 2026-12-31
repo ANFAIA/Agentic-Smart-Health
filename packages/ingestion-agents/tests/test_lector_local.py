@@ -444,7 +444,8 @@ def test_lo_que_lee_en_un_plan_se_ensena_con_ese_aviso(
     (obs,) = salida.regional
     assert obs.provenance.derivation is Derivation.INFERRED
     assert salida.para_revisar == [
-        "26: restauracion — «Diente 26, restauración.» (va bajo un título que habla de otra cosa)"]
+        "26: restauracion — «Diente 26, restauración.» "
+        "(puede no ser lo que hay hoy: mira el título o la fecha que lleva encima)"]
 
 
 def test_un_informe_a_medias_entre_los_dos_da_dos_procedencias(

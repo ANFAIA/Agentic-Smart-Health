@@ -61,13 +61,19 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 - **The default report reader took values out of context.** From "Diente 14 no tiene 2 raíces" it
   read two roots; from "paciente de 45 años, pH 6,8 en saliva", the pH of tooth 45; from "sin
-  caries", caries. All with confidence 0.9. A value now enters only if the report states it on its
-  own: every word between the tooth and the value has to be one that changes nothing. The rest is
-  discarded with its reason, and a person sees the sentence. So are the teeth listed under a
-  treatment plan or an earlier visit, a form's empty boxes, and a tooth the report contradicts itself
-  about, which kept the last value and dropped the first. It also reads numbers written in words
-  ("tres raíces") and forms ("Raíces: 3"), and refuses a report that says it uses American
-  numbering. The one real report in table form we have reads exactly as before.
+  caries", caries; from "bracket ausente", a missing tooth. All with confidence 0.9. A value now
+  enters only if the report states it on its own: every word before it, what follows it and the
+  heading above it have to be ones that change nothing. The rest is discarded with its reason, and a
+  person sees the sentence. So are the teeth under a treatment plan or an earlier visit, a form's
+  empty boxes, rows with different dates, and a tooth the report contradicts itself about, which kept
+  the last value and dropped the first. **Some tables that used to enter now wait for a person**:
+  those with a percentage next to the finding, two teeth in one line, the pH on a line of its own or
+  a heading the rules do not know. It also reads numbers written in words ("tres raíces") and forms
+  ("Raíces: 3"), and refuses a report that says it uses American numbering. The one real report in
+  table form we have reads exactly as before.
+- **The tooth list could mark a missing tooth as present.** `denticion.py --resto-presentes` wrote it
+  even if a report could not be read, or said "Dientes 14 y 15 ausentes", which the rules do not
+  read. Now it writes nothing and says what a person has to decide.
 - **A discarded value no longer stores the report's sentence.** It can carry the patient's name. The
   case keeps the tooth, the value and the reason; the sentence is only printed.
 - **A segmentation's sidecar says what each regulator says.** It still wrote `status` and

@@ -165,14 +165,55 @@ def test_una_pieza_que_quiza_falta_no_se_da_por_presente(
     assert " 14" in capsys.readouterr().out.split("no se escribe la lista")[1]
 
 
+@pytest.mark.parametrize(("texto", "piezas"), [
+    ("Diente 14 ausente en el informe anterior.", "14"),
+    ("Dientes 14 y 15 ausentes.\nDiente 16 Diente, 3 raíces.", "14, 15"),
+    ("Faltan la 14 y la 15 por fractura.", "14, 15"),
+    ("Faltan:\n14, 15", "14, 15"),
+    ("Pieza 14: ausente\nPieza 16: sana", "14"),
+    ("Diente 14 ausente, 15 ausente.", "14, 15"),
+    ("Diente 23: bracket ausente.", "23"),
+    ("Diente 17 Diente, sano.\nTercer molar ausente.", "17"),
+])
 def test_lo_que_dudan_las_reglas_tampoco_se_da_por_presente(
-        monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture,
+        texto: str, piezas: str) -> None:
     informe, salida = tmp_path / "informe.txt", tmp_path / "lista.json"
-    informe.write_text("Diente 14 ausente en el informe anterior.", encoding="utf-8")
+    informe.write_text(texto, encoding="utf-8")
     monkeypatch.setattr(sys, "argv", ["denticion.py", str(informe), "--resto-presentes", "upper",
                                       "--salida", str(salida)])
     assert guion.main() == 1 and not salida.exists()
-    assert "No está claro si falta: 14" in capsys.readouterr().out
+    assert f"No está claro si falta: {piezas}.\n" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("otro", "extra"), [
+    (None, []),  # no está
+    ("Numeración universal.\nDiente 14 ausente.", []),
+    ("Diente 14 Ausente.\nFe de erratas: donde dice 14 debe decir 15.", []),
+    ("Falta la 14.", ["--informes-en-prosa"]),  # el servidor se cae a mitad
+])
+def test_si_un_informe_se_queda_sin_leer_no_se_escribe_la_lista(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture,
+        otro: str | None, extra: list[str]) -> None:
+    """Puede ser el que dice cuál falta, y con `--resto-presentes` salía «presente»."""
+    from ingestion_agents import lector_local
+
+    def pregunta(bloque: lector_local.Bloque, _: str) -> dict:
+        if "Falta la 14" in str(bloque):
+            raise RuntimeError("se ha cortado la conexión")
+        return {c.clave: ["nada"] for c in bloque.casillas}
+
+    monkeypatch.setattr(guion, "version", lambda m: f"{m}@0123")
+    monkeypatch.setattr(lector_local, "version", lambda m: f"{m}@0123")
+    monkeypatch.setattr(lector_local, "pregunta", pregunta)
+    bueno, malo, salida = (tmp_path / n for n in ("bueno.txt", "malo.txt", "lista.json"))
+    bueno.write_text("Diente 16 Diente, 3 raíces.", encoding="utf-8")
+    if otro is not None:
+        malo.write_text(otro, encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["denticion.py", str(bueno), str(malo), *extra,
+                                      "--resto-presentes", "upper", "--salida", str(salida)])
+    assert guion.main() == 1 and not salida.exists()
+    assert "Sin leer: malo.txt." in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(("escaneados", "dice"), [

@@ -16,7 +16,8 @@ elige: la pieza se queda sin examinar y se avisa.
 lenguaje de esta máquina (`--informes-en-prosa`), y uno escaneado, un OCR. Los dos se equivocan, y
 con esta lista se numera el escaneo. El script enseña lo que han leído, con su frase, y **no escribe
 la lista** hasta que una persona decida cada una: `--ausentes`, `--presentes`, `--implantes` o, si
-no se sabe, `--sin-examinar`.
+no se sabe, `--sin-examinar`. Tampoco si un informe no se ha podido leer: puede ser el que dice cuál
+falta.
 
 ⚠️ **Para recolocar los números hay que saber qué pasa con todas las piezas de la 1 a la 7 de cada
 lado.** Muchos informes solo nombran las que faltan, y que las demás estén lo tiene que decir una
@@ -47,9 +48,10 @@ from core_schemas import (  # noqa: E402
     Derivation,
     EstadoPieza,
     Hallazgo,
+    ModalityStatus,
     RegionalObservation,
 )
-from ingestion_agents.lector_local import MODELO, version  # noqa: E402
+from ingestion_agents.lector_local import MODELO, TODAS, version  # noqa: E402
 from ingestion_agents.ontology import is_valid_fdi  # noqa: E402
 from ingestion_agents.report_agent import ReportAgent  # noqa: E402
 
@@ -69,8 +71,8 @@ def de_observaciones(
             sorted(c for c, e in dicho.items() if len(e) > 1))
 
 
-def propuesta(leido: dict[str, EstadoPieza], dudosas: list[str]) -> str:
-    """Lo que ha leído un modelo, y lo que se añade a la orden si una persona lo da por bueno."""
+def propuesta(leido: dict[str, EstadoPieza], dudosas: list[str], sin_leer: list[str]) -> str:
+    """Por qué no se escribe la lista, y lo que se añade a la orden cuando una persona decida."""
     por_estado = [(e, sorted(c for c, x in leido.items() if x is e))
                   for e in (EstadoPieza.AUSENTE, EstadoPieza.PRESENTE)]
     return "\n".join([
@@ -78,6 +80,8 @@ def propuesta(leido: dict[str, EstadoPieza], dudosas: list[str]) -> str:
         *(["  Lo ha leído un modelo. Si es verdad, añade a la orden: " + " ".join(
             f"--{e.value}s {' '.join(c)}" for e, c in por_estado if c)] if leido else []),
         *([f"  No está claro si falta: {', '.join(dudosas)}."] if dudosas else []),
+        *([f"  Sin leer: {', '.join(sin_leer)}. Quita esos informes de la orden y di tú lo que "
+           "ponen."] if sin_leer else []),
         "  Lo que haya se dice con --ausentes, --presentes, --implantes o --sin-examinar."])
 
 
@@ -138,6 +142,7 @@ def main() -> int:
 
     observaciones: list[RegionalObservation] = []
     por_revisar: list[str] = []
+    sin_leer: list[str] = []
     for ruta in args.informes:
         r = (ReportAgent(backend="local", model=args.modelo_informes) if args.informes_en_prosa
              else ReportAgent()).ingest(ruta)
@@ -147,6 +152,8 @@ def main() -> int:
         for texto in r.para_revisar:
             print(f"  ✎ {texto}")
         por_revisar += r.para_revisar
+        if r.status is not ModalityStatus.OK or any(x.startswith(TODAS) for x in r.para_revisar):
+            sin_leer.append(ruta.name)
     a_mano = {c: e for e, codigos in ((EstadoPieza.AUSENTE, args.ausentes),
                                       (EstadoPieza.PRESENTE, args.presentes),
                                       (EstadoPieza.IMPLANTE, args.implantes),
@@ -173,8 +180,8 @@ def main() -> int:
     quiza_faltan = {m[1] for x in por_revisar if (m := re.match(r"(\d\d): ausente\b", x))}
     dudosas = sorted(c for c in {*contradichas, *quiza_faltan} - {*a_mano, *por_decidir}
                      if lista.estado(c) is not EstadoPieza.AUSENTE)
-    if por_decidir or dudosas:
-        print(propuesta(por_decidir, dudosas))
+    if por_decidir or dudosas or sin_leer:
+        print(propuesta(por_decidir, dudosas, sin_leer))
         return 1
     if not lista.piezas:
         ap.error("no hay nada confirmado de ninguna pieza: no se escribe ninguna lista.")

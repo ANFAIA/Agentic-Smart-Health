@@ -246,7 +246,8 @@ ver los fallos haría falta otra prueba con textos nuevos.
 ## 9. Qué ha cambiado después de la prueba
 
 El 30 y el 31 de diciembre, antes de juntar esto con el programa, otros agentes revisaron el código
-dos veces con frases inventadas para hacerlo fallar. Encontraron esto, que está corregido:
+tres veces con frases e informes inventados para hacerlo fallar. Encontraron esto, que está
+corregido:
 
 - **Un número dentro de una frase entraba sin revisión**, también con las reglas solas: «el diente 14
   no tiene dos raíces» daba dos raíces. El primer arreglo miraba solo hasta la coma o el punto más
@@ -254,7 +255,11 @@ dos veces con frases inventadas para hacerlo fallar. Encontraron esto, que está
 - **Un hallazgo entraba con las reglas solas si aparecía su palabra**, aunque fuera en «sin caries» o
   en la casilla vacía de un formulario.
 - **Lo que va bajo «Plan de tratamiento», «Antecedentes» o «Visita anterior»** entraba como lo que
-  hay hoy.
+  hay hoy. El primer arreglo tenía una lista de esos títulos, y no se acaba nunca: «Plan de
+  tratamiento.», con punto, ya no estaba. Ahora es al revés: hay que entender el título entero.
+- **Un dato era de otra cosa o de otra pieza**: «bracket ausente», «Tercer molar: caries» debajo del
+  17, una tabla con los dientes en la cabecera, el pH de la boca en un renglón suelto, el «12.» de una
+  lista.
 - **Si una pieza salía dos veces, el segundo sitio borraba el primero** sin avisar.
 - **Que coincidieran el modelo y las reglas bastaba para transcribir**, y dentro de una frase se
   equivocan en lo mismo: en «ausente en el informe anterior» los dos pueden ver un diente que falta.
@@ -263,7 +268,8 @@ dos veces con frases inventadas para hacerlo fallar. Encontraron esto, que está
 - **La frase, con el nombre del paciente, podía quedar guardada** con el caso.
 - **`denticion.py` apuntaba lo leído por el modelo** como dicho por una persona, y al proponerlo sin
   apuntarlo daba por presentes, con `--resto-presentes`, las piezas que el informe da por perdidas.
-  Ahora no escribe la lista hasta que una persona decide.
+  Ahora no escribe la lista hasta que una persona decide. Tampoco si un informe no se ha podido leer
+  o dice de otra manera que falta algo: «Dientes 14 y 15 ausentes».
 
 **La prueba del §7 sigue valiendo**, porque lo que se le pregunta al modelo es lo mismo: las
 instrucciones tienen la misma huella (`e443816105fb`), los 672 textos dan las mismas preguntas y, con
@@ -271,19 +277,38 @@ las respuestas guardadas, salen las mismas cifras. L5 no tenía respuestas guard
 leer con el modelo: ningún valor falso, y el 100 % de lo que viene en tabla.
 
 Las reglas solas, sobre el corpus sintético, leen ahora el 100 % de lo que viene en tabla y no meten
-ningún valor falso; antes metían tres. De las 84 frases con que se hizo la segunda revisión no entra
-ninguna mal sin que alguien la mire. El único informe real en tabla que hay aquí se lee igual que
+ningún valor falso; antes metían tres. El único informe real en tabla que hay aquí se lee igual que
 antes, valor por valor.
 
-**Lo que sigue pudiendo colarse** es lo que cambia un dato *después* de la coma con palabras que no
-están en la lista de dudas: de «2 conductos, y un tercero sin localizar» se leen dos. Exigir que se
-entienda también lo de detrás mandaría a revisión cualquier tabla con un comentario.
+**Informes en los que entra algún dato falso con las reglas.** Son inventados, y escritos para hacer
+fallar a la versión que había delante. No dicen cuánto falla con informes de verdad:
+
+| Textos | `develop` | Tras la segunda revisión | Ahora |
+|---|---|---|---|
+| 85 informes creíbles de la tercera revisión | 39 | 82 | 0 |
+| 129 más, escritos después para probar el arreglo | 65 | 65 | 5 |
+
+De las 84 frases de la segunda revisión entra mal una, la de una fe de erratas, y ese informe va a
+revisión.
+
+**Los cinco que quedan:** un título con dos puntos y algo detrás («Informe de seguimiento: qué
+hacer», «Observaciones: pendiente de cirugía»), dos pacientes en el mismo informe, «caries
+(restauración)», y dos pH distintos de la misma pieza: queda el primero y el informe va a revisión.
+También se cuela lo que cambia un dato dos casillas más allá («caries, 3 raíces, por comprobar») o en
+una frase encima de la tabla («lo que sigue es de su hermano»).
+
+**Lo que cuesta.** Detrás de un hallazgo hay que entender también la casilla de al lado, y en las 20
+tablas generadas 7 de 29 hallazgos dejan de entrar sin revisión. Detrás de un número solo se busca lo
+que lo anula: exigir que se entienda mandaría a revisión 47 de 115. Hay tablas que antes entraban y
+ahora mira una persona: con un porcentaje junto al hallazgo, con dos piezas en la misma línea, con el
+pH en su propio renglón o bajo un título que las reglas no conocen.
 
 **Queda sin corregir**, porque cambiaría las preguntas y haría falta otra prueba con textos nuevos:
 
 - Se pregunta por números que no son piezas: fechas («12/11/24»), teléfonos, edades. Si el modelo
   contesta algo, va a revisión.
 - «Del 13 al 23, excepto el 12» incluye la 12. Va a revisión.
-- «Cuadrante 1: 6 con caries» y «faltan los cordales» no se leen, y no se avisa.
+- «Cuadrante 1: 6 con caries» y «faltan los cordales» no se leen, y no se avisa. Con las reglas solas,
+  tampoco un hallazgo fuera de las filas «Diente NN», salvo que diga que falta una pieza.
 - Una línea con muchas piezas y cosas distintas junta más de diez casillas en una pregunta.
 - Un «#12» que no es una pieza («Informe #12») hace que no se lea nada. Se avisa.
