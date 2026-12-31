@@ -93,10 +93,10 @@ DISCUTIDA = "El modelo, sin la lista, no ve lo mismo en esta pieza."
 DE_LECHE = ("El modelo no conoce los dientes de leche. Según la lista, esta etiqueta está puesta "
             "sobre el de leche que ocupa ese sitio.")
 EN_SU_SITIO = " El paciente conserva el de leche que va en ese sitio."
-COLOR = "Se midió en las fotos. La nota es de quien lo midió, no del informe."
+COLOR = "Lo midió un programa en las fotos, y la nota es suya. No es del informe."
 RESIDUO = "El residuo se mide en los puntos del ajuste. No es el error clínico."
 REGISTRO_DE_MORDIDA = "registro de la mordida"
-MORDIDA = "Dice si el caso guarda cómo encajan las dos arcadas. No describe la mordida."
+MORDIDA = "No dice cómo muerde el paciente, solo si eso se registró."
 REVISION = (
     "Por qué hay que revisar estos datos antes de darlos por buenos. Lo dice quien preparó el "
     "fichero, un programa o una persona: no es del informe ni es el motivo de la visita."

@@ -420,7 +420,7 @@ def test_preguntas_con_respuesta_conocida(uos_sintetico: Path) -> None:
     [color] = p26["bloques"]["color"]["datos"]
     assert (color["capa"], color[FIRMEZA], color["no_declarado"]) == (2, None, [FIRMEZA])
     assert color["valor"]["cervical"] == [55.4, 9.6, 22.0]
-    assert "no del informe" in color["avisos"][0]
+    assert "No es del informe" in color["avisos"][0]
     assert color["fuente"]["originales"] == ["sha256:" + "a" * 64]
 
     # Dos observaciones del mismo valor: salen las dos y se dice que nadie ha elegido.
@@ -447,7 +447,7 @@ def test_preguntas_con_respuesta_conocida(uos_sintetico: Path) -> None:
     assert suelto["bloques"]["revision"]["motivo"] == resumen["bloques"]["revision"]["motivo"]
     [mordida] = [d for d in resumen["bloques"]["caso"]["datos"]
                  if d["campo"] == "registro de la mordida"]
-    assert mordida["valor"] == "single_arch" and "No describe la mordida" in mordida["avisos"][0]
+    assert mordida["valor"] == "single_arch" and "No dice cómo muerde" in mordida["avisos"][0]
 
 
 @pytest.mark.parametrize(("fdi", "palabras", "dicho"), [

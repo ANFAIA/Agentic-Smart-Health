@@ -207,7 +207,7 @@ de hallazgo.
 ### Lo que se corrigió después
 
 - La pieza sale siempre con su código y su nombre, también en `buscar`.
-- El color dice de quién es la nota.
+- El color dice de quién es la nota: del programa que lo midió.
 - Un diente de leche que la lista da por presente sale como presente, y también al preguntar por la pieza que
   falta en su sitio. Antes se contestaba que la lista no lo nombraba.
 - La `confidence` sale como `firmeza_de_la_atribucion`. En ocho preguntas nuevas, `gemma4` la contó como lo
@@ -216,7 +216,11 @@ de hallazgo.
   este servidor no la lee y pide que no se conteste «no consta» a una alergia o un medicamento. La ficha se
   añadió al formato mientras se medía, y ninguno de estos casos la lleva.
 
-**La prueba no se ha repetido**: las cifras de arriba son de antes de estos cambios.
+**La prueba no se ha repetido**: las cifras de arriba son de antes de estos cambios. Solo se ha comprobado con
+`gemma4` que no estropean nada. Vuelve a acertar las 24 de `diseno`, sin nada falso, y las 32 piezas. De 44
+respuestas a preguntas nuevas sobre lo corregido, tres decían algo falso, y dos eran por avisos nuestros mal
+escritos, que también se han arreglado. Esto no es un resultado: las preguntas las hizo quien corrigió el
+servidor, sabiendo qué buscaba.
 
 Para recomendar uno hace falta otra prueba: el servidor corregido, estos mismos criterios y preguntas que
 ningún modelo haya visto.
