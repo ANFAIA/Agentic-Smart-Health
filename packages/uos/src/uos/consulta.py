@@ -1050,6 +1050,11 @@ class _Ficha:
                     self._aparte.add(x.id)
                     if _quien_y_cuando(otra[0]) == _quien_y_cuando(e):
                         self._aparte.add(otra[1].id)
+            elif estado == YA_NO:  # la que ya no vale es esa nota. Suelta, se la pondrían a esta
+                otra[1].campo = f"{CATALOG[suyo].es} (lo de antes)"
+                self._aparte.add(otra[1].id)
+                if suyo != "implant_removed":  # que se quitó uno sigue siendo verdad
+                    otra[1].estado = YA_NO
         self._avisos = [(n.action, *self._aviso(i, n)) for i, n in enumerate(record.notices)]
         self._salud: dict[EntryStatus, dict[str, None]] = {}
         for e in record.entries:
@@ -1250,19 +1255,20 @@ def _hacia_fuera(t: RecordTarget) -> list[RecordTarget]:
 def _vuelta(e: RecordEntry, otra: RecordEntry, suya: Entrada,
             empieza: _Suya | None) -> tuple[str, EstadoEntrada]:
     """Cómo se dice en el nombre de una entrada lo que la cambia, y en qué estado la deja. Vacío si
-    no habla de ella."""
+    no habla de ella, y entonces el estado es el de la otra."""
     como, dicho, quien = LO_CAMBIA[e.field][1], str(suya.valor), _quien_y_cuando(otra)
     estado = "consta" if como == "{}" and otra.value not in ("refuted", "cancelled") else YA_NO
     if otra.field == "bone_drug_end":  # se apunta si lo toma o si lo tomó: dejarlo no lo borra
         estado = como.format(dicho)
-    if (empieza and _antes(dicho, str(empieza[1].valor))) or (
-            otra.field == "implant_removed" and e.field == "tooth_status" and e.value != "implant"):
-        return "", "consta"  # eso acabó con lo de antes, o ahí ya no hay implante
+    if otra.field == "implant_removed" and e.field == "tooth_status" and e.value != "implant":
+        return "", "consta"  # ahí ya no hay implante
+    if empieza and _antes(dicho, str(empieza[1].valor)):
+        return "", YA_NO  # eso acabó con lo de antes
     if otra.field.endswith("_end") and not (
             otra.observed and _antes(dicho, otra.observed.isoformat())):
         como, estado = "hasta {}", f"hasta {dicho}"  # al apuntarlo no había pasado
-    elif e.observed and otra.observed and otra.observed < e.observed:
-        estado = "consta"  # se apuntó después: puede ser otro implante, u otro medicamento
+    elif estado != "consta" and e.observed and otra.observed and otra.observed < e.observed:
+        return "", YA_NO  # se apuntó después: puede ser otro implante, u otro medicamento
     # Lo que apuntó otra persona, u otro día, no puede salir a nombre de esta.
     return como.format(dicho) + (f" · {quien}" if quien != _quien_y_cuando(e) else ""), estado
 

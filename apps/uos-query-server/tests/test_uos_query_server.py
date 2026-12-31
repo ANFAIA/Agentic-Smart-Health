@@ -1208,16 +1208,18 @@ def test_lo_que_se_apunto_despues_no_sale_como_dejado(uos_con_ficha: Path, tmp_p
         _entrada("medication", "Sintrom"), _entrada("medication_end", "2025-02") | antes)
     p36, salud = pregunta(ruta, ("leer_pieza", {"pieza": "36"}),
                           ("leer_ficha", {"apartado": "salud"}))
-    # Que hubo otro lo sigue diciendo su nombre, con quién lo apuntó y cuándo.
+    # Lo de hoy va limpio: con «lo dejó en 2025-02» en el nombre, un modelo contaba como dejado el
+    # anticoagulante que toma, aunque el estado dijera que consta.
     assert _dichas(p36["bloques"][DENTISTA]) == {
-        ("Estado de la pieza (se quitó en 2025-03 · dentista, 2025-03-10)", None): (
-            "consta", "implante")}
-    assert _dichas(salud["bloques"][DENTISTA]) == {
-        ("Medicamento (lo dejó en 2025-02 · dentista, 2025-03-10)", "n.º 1"): ("consta", EN_TEXTO)}
-    # Lo del implante de antes se apuntó el mismo día en que se quitó.
-    assert _dichas(p36["bloques"][f"ficha, dentista, 2025-03-10, {YA_NO}"]) == {
+        ("Estado de la pieza", None): ("consta", "implante")}
+    assert _dichas(salud["bloques"][DENTISTA]) == {("Medicamento", "n.º 1"): ("consta", EN_TEXTO)}
+    # Y la nota, aparte y con su nombre: suelta, se la ponía al de hoy.
+    lo_de_antes = f"ficha, dentista, 2025-03-10, {YA_NO}"
+    assert _dichas(salud["bloques"][lo_de_antes]) == {
+        ("Hasta cuándo lo toma o lo tomó (lo de antes)", "n.º 1"): (YA_NO, "2025-02")}
+    assert _dichas(p36["bloques"][lo_de_antes]) == {
         ("Longitud del implante (se quitó en 2025-03)", None): (YA_NO, "10 mm"),
-        ("Cuándo se quitó el implante", None): ("consta", "2025-03")}
+        ("Cuándo se quitó el implante (lo de antes)", None): ("consta", "2025-03")}
 
 
 @pytest.mark.parametrize("cosa", ["medication", "bone_drug"])
@@ -1226,10 +1228,11 @@ def test_lo_que_volvio_a_tomar_no_sale_como_dejado(
     ruta = _con_estas(uos_con_ficha, tmp_path, _entrada(cosa, "Sintrom"),
                       _entrada(f"{cosa}_end", "2025-02"), _entrada(f"{cosa}_start", "2026-11"))
     [salud] = pregunta(ruta, ("leer_ficha", {"apartado": "salud"}))
-    assert salud["bloques"].keys() == {DENTISTA, EN_BLANCO}
+    assert salud["bloques"].keys() == {DENTISTA, LO_DEJADO, EN_BLANCO}
     assert {campo: dicho for (campo, _), dicho in _dichas(salud["bloques"][DENTISTA]).items()} == {
-        CAMPOS[c]["es"]: ("consta", v) for c, v in (
-            (cosa, EN_TEXTO), (f"{cosa}_end", "2025-02"), (f"{cosa}_start", "2026-11"))}
+        CAMPOS[c]["es"]: ("consta", v) for c, v in ((cosa, EN_TEXTO), (f"{cosa}_start", "2026-11"))}
+    assert [*_dichas(salud["bloques"][LO_DEJADO]).items()] == [
+        ((f"{CAMPOS[f'{cosa}_end']['es']} (lo de antes)", "n.º 1"), (YA_NO, "2025-02"))]
 
 
 def test_lo_que_se_descarto_sin_decir_la_pieza(uos_con_ficha: Path, tmp_path: Path) -> None:

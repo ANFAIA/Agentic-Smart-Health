@@ -105,9 +105,10 @@ medicación, el sondaje. Se rige por lo mismo que lo demás, y además:
 - **Una fecha de fin que no había pasado al apuntarla no es que lo dejara.** Se queda con lo que toma, y su
   nombre y su estado dicen `hasta 2027-01-15`.
 - **Una nota de antes no da por acabado lo que se apuntó después.** La ficha de una visita parte de la
-  anterior, y el implante que lleva hoy salía como `ya no es así` por la fecha del que se quitó. Su nombre lo
-  sigue contando, con quién y cuándo, y su estado es `consta`. Y si volvió a empezar después de dejarlo, no
-  se dice que lo dejó.
+  anterior, y el implante que lleva hoy salía como `ya no es así` por la fecha del que se quitó. Lo de hoy
+  sale sin nada en su nombre, y la nota va con lo que ya no es así, como `(lo de antes)`. Lo mismo si volvió a
+  empezar después de dejarlo. Con «lo dejó en 2025-02» en el nombre, `gemma4` contaba como dejado el
+  anticoagulante que toma hoy, aunque el estado dijera `consta`.
 - **Lo escrito a mano sale en `texto_de_terceros` debajo de ese nombre:** dentro de
   `Medicamento (lo dejó en 2026-10)`, `Ibuprofeno`. Sueltos, los textos eran una lista de nombres sin nada al
   lado, y de ahí la copiaba `gemma4`.
