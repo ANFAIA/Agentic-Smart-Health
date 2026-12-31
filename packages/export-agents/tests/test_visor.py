@@ -587,6 +587,13 @@ def test_el_eje_de_ORBITA_es_el_oclusal_medido_y_no_un_eje_del_fichero(tmp_path)
     assert np.allclose(enc["arriba"], -np.asarray(enc["ejes"]["oclusal"]))
 
 
+def test_el_nombre_del_caso_puede_llevar_un_punto(almacen, tmp_path):
+    """«caso.1» y «caso.2» escribían el mismo `caso.json`."""
+    for nombre in ("caso.1-visor", "caso.2-visor"):
+        assert ViewerExportAgent(almacen).export(_snapshot(), tmp_path / nombre).ok
+    assert {p.name for p in tmp_path.glob("*.json")} == {"caso.1-visor.json", "caso.2-visor.json"}
+
+
 def test_la_direccion_de_vista_no_es_paralela_al_eje_de_orbita(tmp_path):
     """Una cámara mirando a lo largo de su propio `up` es una base degenerada: no se
     renderiza nada. Fue un bug real de este proyecto."""

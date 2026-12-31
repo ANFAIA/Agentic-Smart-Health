@@ -1812,6 +1812,8 @@ computed somewhere else, and it \MUST{} travel even though the series does not.
 \code{frame} & string & The frame this volume is in. \textbf{Nothing else about alignment
 appears here} --- the transform lives in \code{registrations[]}, and a system with two
 homes for one transform ends up with two different transforms.\\
+\code{dicom\_frame\_of\_reference\_uid} & string & \code{(0020,0052)} of the series, the same one
+its \code{Frame} carries (\S\ref{sec:frameid}).\\
 \code{dimensions} & int[3] & Columns, rows, slice count.\\
 \code{spacing\_mm} & number[3] & $(x, y, z)$; $z$ from the measured inter-slice distance
 when available, which overrides the declared \code{SliceThickness}.\\
@@ -2209,6 +2211,10 @@ the manifest that points at the hash of the previous one. Assets are never touch
 place. That turns ``this case has changed'' into something the recipient can verify without
 trusting the sender and without holding the intermediate versions.
 
+A new version continues the chain of the \emph{same} subject. A writer that finds a container of
+another \code{subject.pseudonym} where it is about to write \MUSTNOT{} continue its chain, and
+\SHOULD{} leave it untouched and say so: two case folders can share a name.
+
 \begin{longtable}{L{5.7cm} L{9.7cm}}
 \toprule
 \code{provenance.prev\_manifest\_sha256} & \textbf{Where the authority lives.} The SHA-256
@@ -2434,7 +2440,8 @@ all of the following hold:
 \begin{itemize}
   \item \code{phi\_state} is not \code{identified};
   \item \code{deidentification} is present and consistent with the payload
-  (\S\ref{sec:phi}) --- in particular the face rule;
+  (\S\ref{sec:phi}) --- in particular the face rule, which needs the descriptor of every
+  \code{.ply} layer to know whether its values are measured;
   \item \code{purpose\_of\_use} is declared and contained in \code{consent.scope}
   (\S\ref{sec:consent});
   \item no asset declares layer 3 outside \code{derived/} (\S\ref{sec:derived});
@@ -2499,7 +2506,7 @@ entries whole.\\
 3 & W & The manifest validates against the distributed JSON Schema. A failure here is
 a warning, not an error: what it detects is that our distributed schema has fallen behind the
 contract, which is our publication problem, not the file's.\\
-4 & E & The manifest parses against the contract (types, required fields, no unknown
+4 & E/W & The manifest parses against the contract (types, required fields, no unknown
 keys). A 0.3 container that uses the 0.3 names of \S\ref{sec:legacy03} is read with their
 0.4 names, and a warning lists each one translated.\\
 5 & E & For each non-external asset: the \code{uri} exists in the ZIP; its SHA-256 and byte
@@ -2510,7 +2517,7 @@ without parsing prose.\\
 7 & E & For each directory asset: \code{parts} is non-empty; every declared part exists and
 matches; \textbf{no undeclared file exists under the prefix}; the parts digest
 (\S\ref{sec:dirasset}) equals the asset \code{sha256}; the byte sum matches.\\
-8 & E & Every \code{sidecar\_uri} exists in the container.\\
+8 & E & Every \code{sidecar\_uri} exists in the container and is a JSON object.\\
 9 & E & Provenance: if \code{chain} is declared it equals \code{provenance/chain.json}, the
 entry exists, parses, its \code{case\_id} matches, and its links are consistent with
 \code{prev\_manifest\_sha256} and with the hash of this manifest.\\
@@ -2522,7 +2529,10 @@ references cannot be verified.\\
 check.\\
 13 & E & Views: each \code{visit} names a declared visit; ids are unique.\\
 14 & W & No \code{views.json}: no stored views.\\
-15 & E & Frame connectivity (\S\ref{sec:frames}).\\
+15 & E & Frame connectivity (\S\ref{sec:frames}), and every registration matrix is rigid: finite
+numbers, a rotation and a translation, with no scale, and no mirror unless one of its two frames
+declares the other \code{handedness}. No coefficient of $RR^{T}$ is more than $2\cdot10^{-3}$ off,
+which a rotation written with three decimals meets.\\
 15b & W & More than one path of registrations reaches the canonical frame
 from a frame an asset uses, and they disagree by more than $10^{-3}$. The reader still gets
 a defined answer; this is an algebraic check, not a physical error bound.\\
@@ -2535,9 +2545,8 @@ the \code{\_REGION\_ID} attribute on any primitive, and a \code{.ply} declares n
 \code{region\_id} property. This verifies where layer 3 \emph{is}, which is the other half
 --- and without it check 17 passes on a container whose layer-1 payloads are full of model
 output.\\
-17c & E & Layer 2 declares \code{derived\_from} (\S\ref{sec:planes}); layer-3 assets with
-an empty \code{clearances} raise a warning; a registration whose \code{operator} begins
-with \code{auto:} declares \code{regulatory}.\\
+17c & E & Layer 2 declares \code{derived\_from} (\S\ref{sec:planes}); a registration whose
+\code{operator} begins with \code{auto:} declares \code{regulatory}.\\
 17d & E & Clinical layers (\S\ref{sec:clinical}): inside \code{clinical/}, no value
 declares layer 3, no \code{inferred} value declares layer 1, and every layer-2 value
 declares \code{derived\_from}.\\
@@ -2550,12 +2559,15 @@ absent from \code{applied\_to} warns (W); a measured volume-derived layer withou
 17f & E/W & \code{derived/} self-description (\S\ref{sec:derived}): every asset there has a
 non-null \code{sidecar\_uri}; the sidecar declares \code{model.name}, a non-empty
 \code{source\_assets} and \code{encoding}; declared labels are ISO 3950 codes (permanent or
-deciduous) or 0; and \code{derived\_from} resolves to declared asset ids.
+deciduous) or 0; and \code{source\_assets} and \code{derived\_from} resolve to declared asset
+ids.
 For \code{uos-clinical-inference/1.0} only, empty sources with explicit
 \code{source\_status: unresolved} produce a warning and incomplete provenance.\\
 17g & E & Every ZIP entry is declared by the manifest (\S\ref{sec:container}). The other
 direction was checked and this one was not --- an undeclared file travels with no hash
-accrediting it and no regulatory layer, which is the shape a leak would take.\\
+accrediting it and no regulatory layer, which is the shape a leak would take. No name appears
+twice, and no entry whose name ends in \code{/} carries content: readers disagree on which one they
+open.\\
 17h & --- & An external asset's \code{uri} is a content address and equals its
 \code{sha256} (\S\ref{sec:external}, ``checked in both directions''). \textbf{This is
 enforced by the schema, not by the algorithm}: it is a model-level rule, so a manifest with
@@ -2563,15 +2575,18 @@ that inconsistency does not parse at all and check 4 reports it. Listed here bec
 rule is real and readers look for it in this table --- adding it to the algorithm as well
 would be code that can never run, which suggests a coverage that comes from somewhere
 else.\\
-17i & E & \code{KHR\_gaussian\_splatting}: \code{SCALE} $\geq 0$, \code{OPACITY} in
+17i & E/W & \code{KHR\_gaussian\_splatting}: \code{SCALE} $\geq 0$, \code{OPACITY} in
 $[0,1]$, unit \code{ROTATION}, and complete spherical-harmonic degrees --- if degree $l$ is
-present, every lower degree is present in full.\\
-17j & E & \code{derived/seg\_*} indexes what it claims: byte length matches
-\code{encoding.count}; \code{count} matches the \emph{source asset's} vertex count, not
+present, every lower degree is present in full. Splats that are compressed, sparse or stored outside
+the GLB are correct glTF; a validator that cannot read them says so (W).\\
+17j & E/W & \code{derived/seg\_*} declares no other \code{dtype} than \code{int16-le}. It, and any
+other payload that declares that one, indexes what it claims: \code{encoding.count} is present and
+the byte length matches it; \code{count} matches the \emph{source asset's} vertex count, not
 only its own sidecar; every code in the payload is an ISO 3950 code or 0, read from the
 bytes rather than from the sidecar's own list of labels; and where
 \code{source\_positions\_sha256} is declared it matches the source's \code{POSITION}
-accessor.\\
+accessor. A \code{derived\_seg} in another format, such as a labelled volume or one mesh per tooth,
+is accepted, and a warning says that what it indexes was not checked (W).\\
 
 17k & E/W & Views: \code{mpr}/\code{clip\_planes} present iff a \code{volume} asset is
 (E); \code{up} not parallel to the view direction and \code{fov} in a sane range (W).\\
@@ -2581,8 +2596,7 @@ one by one and tell a different story.\\
 17m & E & A node carrying \code{extras.uos\_gs\_uri} has a \code{matrix} equal to the
 \textbf{transpose} of the registration taking its frame to the canonical one
 (\S\ref{sec:graph}), within tolerance. glTF stores matrices column-major and the manifest
-row-major; confusing them does not fail, it places the cloud rotated and mirrored.\\18 & E & Extensions: \code{used} $\subseteq$ \code{extensions}; \code{required} $\subseteq$
-\code{used}; every non-null extension \code{uri} is a declared asset.\\
+row-major; confusing them does not fail, it places the cloud rotated and mirrored.\\
 17n & W & \textbf{Declared, not assumed}: no \code{occlusion} on a case that could
 have one; a layer-3 asset with no \code{clearance}; a registration with an empty
 \code{fit\_for}; a canonical frame with no anatomical convention. None of these invalidate
@@ -2599,14 +2613,26 @@ and a container that is
 not \code{identified} carries no field that identifies the patient (E). Free text nobody
 reviewed in a container that is not \code{identified}, or a \code{source\_ref} with the hash of
 a document no asset declares (W). A gap is not a finding.\\
-19 & E/W & Extensions declared but unused; and one warning per required extension, since a
+17q & E & Frame identity (\S\ref{sec:frameid}) and fitness (\S\ref{sec:dentistry}): the frame of a
+\code{volume} asset declares \code{LPS} and a \code{dicom\_frame\_of\_reference\_uid}, and the
+volume sidecar does not declare another; a registration declared \code{fit\_for} guided surgery carries
+\code{max\_error\_mm}.\\
+18 & E & Extensions: \code{used} $\subseteq$ \code{extensions}; \code{required} $\subseteq$
+\code{used}; every non-null extension \code{uri} is a declared asset.\\
+19 & W & Extensions declared but unused; and one warning per required extension, since a
 reader that does not implement it must not open the container.\\
-20 & E & \code{canonical\_frame.units == "mm"}.\\
-21 & --- & Report the conformance levels satisfied, whether the container is
+20 & E/W & \code{canonical\_frame.units == "mm"}. The fidelity extension (\S\ref{sec:planes})
+reports its findings on losses and evidence as 20, and those on sources and processing as 21.\\
+21 & E/W & Report the conformance levels satisfied, whether the container is
 \code{UOS-Distributable} and, when it is not, what is missing; plus the chain length and
 the view count.\\
 \bottomrule
 \end{longtable}
+
+\paragraph{What cannot be read is a finding.} An entry that is damaged, encrypted or not shaped as
+its check expects \MUST{} be reported as an error of that check. A validator \MUSTNOT{} skip it in
+silence, and \MUSTNOT{} fail instead of reporting: what reaches it is by definition a file nobody
+has verified. The message \SHOULDNOT{} quote the content, which may identify the patient.
 
 \paragraph{The order of check 4 is normative.}
 ``No unknown keys'' \MUST{} be applied \emph{after} the version branch \S\ref{sec:versioning}
@@ -3728,7 +3754,7 @@ A code somebody types matches the whole pattern of its system. A system without 
 appears in \code{vocabulary}. The last digit of a SNOMED CT identifier is its check digit
 (Verhoeff), and it has to agree. \code{icd10es} takes diagnoses, such as K02.51, and
 procedures, such as 0CDWXZ0: seven characters, never I or O. They have to include a digit or
-ZZZ, so that a surname is not taken for a code.
+end in ZZ, so that a surname is not taken for a code.
 
 % generado: ficha-sistemas — no editar a mano
 \begin{longtable}{L{1.6cm} L{7.2cm} L{6.4cm}}
@@ -3738,7 +3764,7 @@ ZZZ, so that a surname is not taken for a code.
 \endhead
 \code{snomed} & \url{http://snomed.info/sct} & \code{\textbackslash{}d\{6,18\}}\\
 \code{loinc} & \url{http://loinc.org} & \code{\textbackslash{}d\{1,7\}-\textbackslash{}d}\\
-\code{icd10es} & \url{https://www.sanidad.gob.es/estadEstudios/estadisticas/normalizacion/CIE10/2026/} & \code{[A-Z]\textbackslash{}d[0-9A-Z](\textbackslash{}.[0-9A-Z]\{1,4\})?|\allowbreak{}(?=.*(\textbackslash{}d|\allowbreak{}ZZZ))[0-9A-HJ-NP-Z]\{7\}}\\
+\code{icd10es} & \url{https://www.sanidad.gob.es/estadEstudios/estadisticas/normalizacion/CIE10/2026/} & \code{[A-Z]\textbackslash{}d[0-9A-Z](\textbackslash{}.[0-9A-Z]\{1,4\})?|\allowbreak{}(?=.*\textbackslash{}d|\allowbreak{}.\{5\}ZZ)[0-9A-HJ-NP-Z]\{7\}}\\
 \code{hl7} & \url{http://terminology.hl7.org/CodeSystem/FDI-surface} & never typed\\
 \code{atc} & \url{http://www.whocc.no/atc} & \code{[A-Z](\textbackslash{}d\textbackslash{}d([A-Z]([A-Z](\textbackslash{}d\textbackslash{}d)?)?)?)?}\\
 \code{omd} & \url{https://www.omd.pt/content/uploads/2026/05/Tabela-Nomenclatura-OMD_2026.pdf} & \code{\textbackslash{}d\textbackslash{}d\textbackslash{}.(\textbackslash{}d\textbackslash{}d|\allowbreak{}[A-Z]\textbackslash{}d)\textbackslash{}.\textbackslash{}d\textbackslash{}d\textbackslash{}.\textbackslash{}d\textbackslash{}d}\\
@@ -4125,7 +4151,7 @@ remind & Data protection impact assessment. & always\\
 \begin{itemize}
   \item SNOMED CT identifiers and names, unchanged, from the Global Patient Set, produced by SNOMED International under the Creative Commons Attribution-NoDerivatives 4.0 International License (https://www.snomed.org/gps). SNOMED CT is © and ® SNOMED International.
   \item This material contains content from LOINC (http://loinc.org). LOINC is copyright © Regenstrief Institute, Inc. and the Logical Observation Identifiers Names and Codes (LOINC) Committee and is available at no cost under the license at http://loinc.org/license. LOINC® is a registered United States trademark of Regenstrief Institute, Inc.
-  \item CIE-10-ES, edición 2026, Ministerio de Sanidad de España, consultada el 28 de diciembre de 2026. Traducción de ICD-10-CM, © National Center for Health Statistics.
+  \item CIE-10-ES, edición 2026, Ministerio de Sanidad de España, consultada el 28 de diciembre de 2026. Los diagnósticos son la traducción de ICD-10-CM, © National Center for Health Statistics; los procedimientos, la de ICD-10-PCS, de los Centers for Medicare \& Medicaid Services.
 \end{itemize}
 % /generado: ficha-licencias
 

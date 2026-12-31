@@ -42,6 +42,7 @@ from uos.contenedor import (
     asset_de_directorio,
     json_de,
     partes_y_rango,
+    ruta_uos,
     write_uos,
 )
 from uos.derivados import (
@@ -92,7 +93,7 @@ from uos.manifiesto import (
     Tool,
     Visit,
 )
-from uos.procedencia import CHAIN, encadena, lee_version_previa
+from uos.procedencia import CHAIN, de_otro_paciente, encadena, lee_version_previa
 from uos.vistas import VIEWS, View, build_views
 from uos.volumen import (
     SIDECAR,
@@ -408,7 +409,7 @@ class UOSExportAgent(BaseExportAgent):
         ficheros: dict[str, Path] = {}
         extras_escena: dict[str, bytes | str] = {}
         aviso_derivados: list[str] = []
-        rutas = [*entradas, malla, cbct, destination, destination.with_suffix(".uos"), previo,
+        rutas = [*entradas, malla, cbct, destination, ruta_uos(destination), previo,
                  escena_gs, *(imagenes or []), *(informes or []),
                  getattr(self.store, "root", None)]
         assets = []
@@ -1007,7 +1008,8 @@ class UOSExportAgent(BaseExportAgent):
                 external=True,
                 frame=FRAME_IOS,
                 media_type=_MEDIA.get(foto.suffix.lower(), "image/jpeg"),
-                # §5.3. Lo unico que se puede afirmar de estas: son fotos intraorales.
+                # §5.3. Lo que se supone de una foto suelta. Si la ficha dice qué es o qué piezas
+                # enseña, manda la ficha (`_ficha`).
                 # `fdi_targets` va vacio porque nadie anoto a que diente apunta cada una,
                 # y vacio significa «no consta» — deducirlo de los pixeles exige la fusion
                 # foto↔malla, que esta medida y no converge barata sin calibracion.
@@ -1041,9 +1043,11 @@ class UOSExportAgent(BaseExportAgent):
         # rota el aviso tiene que entrar en `motivos` ANTES de que la capa clinica los
         # congele. Un aviso de procedencia que no llega al gate de revision es un aviso que
         # nadie lee.
+        for ruta in (previo, ruta_uos(destination)):
+            if ruta is not None and (de_otro := de_otro_paciente(ruta, pseudonimo)):
+                raise ValueError(de_otro)
         _prev_sha, _prev_cadena, _aviso_cadena = lee_version_previa(
-            previo or destination.with_suffix(".uos")
-        )
+            previo or ruta_uos(destination))
         if _aviso_cadena:
             motivos = [*(motivos or []), _aviso_cadena]
 
@@ -1261,7 +1265,7 @@ class UOSExportAgent(BaseExportAgent):
             # entender que hay un plano que cortar.
             con_volumen=any(a.kind is AssetKind.VOLUME for a in assets),
         )
-        salida = destination.with_suffix(".uos")
+        salida = ruta_uos(destination)
         # La version anterior del caso, si la hay: de ella salen `prev_manifest_sha256` y
         # la cadena que este contenedor continua. Por defecto es el propio destino, que
         # es lo que hace que reexportar encima produzca una version N+1 y no un borrado.
@@ -1463,6 +1467,17 @@ class UOSExportAgent(BaseExportAgent):
         ficha = ready(ficha, case_id)
         if fallos := problems(ficha, uris.values()):
             raise ValueError("la ficha no puede viajar: " + "; ".join(fallos))
+        if fuera := {e.target.image for e in ficha.entries} - {None, *uris.values()}:
+            motivos.append(f"la ficha describe {len(fuera)} imagen(es) que no van en el caso: "
+                           "quien lo reciba sabrá que existen y no las tendrá")
+        # Lo que la ficha dice de una imagen manda sobre lo que se supone de una foto suelta.
+        dice = {(e.target.image, e.field): e.value for e in ficha.entries}
+        for a in assets:
+            if a.kind is AssetKind.IMAGE2D:
+                tipo, piezas = (dice.get((a.uri, c)) for c in ("image_kind", "image_teeth"))
+                a.projection = Projection(
+                    type="intraoral_photo" if tipo in (None, "photo") else str(tipo),
+                    fdi_targets=piezas if isinstance(piezas, list) else [])
         faltas = [] if destino is None else missing(ficha, destino, facts(
             assets, dentro.__getitem__, declared=identificado, consent=permiso, purpose=destino))
         avisos = notices(faltas)
