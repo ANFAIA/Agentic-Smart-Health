@@ -93,8 +93,8 @@ DE_LECHE = ("El modelo no conoce los dientes de leche. Según la lista, esta eti
 RESIDUO = "El residuo se mide en los puntos del ajuste. No es el error clínico."
 MORDIDA = "Dice si el caso guarda cómo encajan las dos arcadas. No describe la mordida."
 REVISION = (
-    "Por qué hay que revisar estos datos antes de darlos por buenos. Lo dice el programa que "
-    "preparó el caso: no es del informe ni es el motivo de la visita."
+    "Por qué hay que revisar estos datos antes de darlos por buenos. Lo dice quien preparó el "
+    "fichero, un programa o una persona: no es del informe ni es el motivo de la visita."
 )
 #: En el resumen, qué es lo que trae un bloque. Sin decirlo, los modelos se lo ponían al informe.
 QUE_ES = {"lista_de_piezas": LISTA, "revision": REVISION, "avisos_del_validador": AVISOS_TECNICOS}
@@ -696,7 +696,7 @@ class Caso:
         citados: list[str] = []
         for nombre, b in bloques.items():
             citados += [id_ for d in b.datos for id_ in d.textos.values()]
-            citados += [id_ for pieza in b.piezas.values() for ids in pieza.values() for id_ in ids]
+            citados += [id_ for suyas in b.piezas.values() for ids in suyas.values() for id_ in ids]
             if nombre != "avisos_del_validador":  # son muchos y técnicos
                 citados += [id_ for ids in b.indice.values() for id_ in ids]
         hay_medidas = any(d.campo == "medida" for b in bloques.values() for d in b.datos)

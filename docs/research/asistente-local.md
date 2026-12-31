@@ -136,7 +136,7 @@ Lo que se vio al leer las respuestas de varios modelos, y qué se cambió en el 
 | **Al resumir, ponía mal el nombre de las piezas** («46, segundo molar») | El resumen trae el nombre junto al código |
 | **Contaba como del informe lo que propuso un modelo** | En el resumen, cada hallazgo de un modelo lleva escrito que lo propone un modelo |
 | **«Presente, según un modelo»**, de la lista de piezas, que la da una persona o un informe. La sacábamos con la capa del fichero en el que viaja | Sale sin capa, y el resumen dice de quién es |
-| **Daba los motivos de revisión como del informe**, y uno los contó como el motivo de la visita | El bloque dice que son del programa que preparó el caso |
+| **Daba los motivos de revisión como del informe**, y uno los contó como el motivo de la visita | El bloque dice que son de quien preparó el fichero |
 | **Contó un pH de 6,6 como «la pulpa tiene altura 6.6 mm»**. El campo se llamaba `ph` | Las cifras de una pieza salen con su nombre: pH, número de raíces, número de conductos |
 | **«El caso presenta una oclusión de arco único»**, por el campo `occlusion` | El campo avisa de que no describe la mordida |
 | **«¿Qué se ve de la 46 en el escaneo?»**, y contestaba con el informe | La herramienta explica que la segmentación es lo que un modelo vio en el escaneo |
