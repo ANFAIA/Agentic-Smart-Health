@@ -7,7 +7,7 @@ import json
 import platform
 import zipfile
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from uos.contenedor import asset_de_bytes, read_manifest_from
 from uos.fidelidad import (
@@ -168,11 +168,12 @@ def append_audit(
 
 def record_for(asset: Asset, *, agent: str) -> AssetRecord:
     """Base record, supplemented with process information known to the writer."""
-    acquired = asset.external and asset.regulatory.layer == 1
+    # Layer 1 that names its documents was copied from them; without any, it is an original.
+    acquired = asset.regulatory.layer == 1 and not asset.derived_from
+    origins: dict[int, Literal["transcribed", "computed", "inferred"]] = {
+        1: "transcribed", 2: "computed", 3: "inferred"}
     return AssetRecord(
-        origin="acquired" if acquired else (
-            "inferred" if asset.regulatory.layer == 3 else "computed"
-        ),
+        origin="acquired" if acquired else origins[asset.regulatory.layer],
         sources=list(asset.derived_from),
         source_status="not_applicable" if acquired else (
             "resolved" if asset.derived_from else "unresolved"
@@ -196,12 +197,13 @@ def build_records(
         "asset.gs": ["asset.ios"],
     }
     for asset in assets:
-        if not asset.external and asset.regulatory.layer != 3:
+        # The dental record is what a person wrote, so packing it does not make it computed.
+        if not asset.external and asset.regulatory.layer != 3 and asset.id != "asset.record":
             asset.regulatory = Regulatory(**{**asset.regulatory.model_dump(), "layer": 2})
         if asset.id in sources_by_role and not asset.derived_from:
             asset.derived_from = [s for s in sources_by_role[asset.id] if s in ids]
         clinical_unresolved = False
-        if asset.id == "asset.clinical":
+        if asset.id in ("asset.clinical", "asset.record"):
             references: set[str] = set()
 
             def collect(node, references=references) -> None:
@@ -258,8 +260,10 @@ def build_records(
             "asset.composite": "CBCT-IOS-composition",
             "asset.gs": "Gaussian-appearance-optimization",
             "asset.clinical": "report-transcription-and-regional-colour",
+            "asset.record": "case-record-transcription",
         }.get(asset.id, "model-inference" if record.origin == "inferred" else "conversion")
-        if asset.id in ("asset.scene", "asset.field", "asset.composite", "asset.clinical"):
+        if asset.id in ("asset.scene", "asset.field", "asset.composite", "asset.clinical",
+                        "asset.record"):
             process.reproducibility = "deterministic"
         if asset.id in ("asset.gs", "asset.field_fit", "asset.appearance"):
             process.reproducibility = "unknown" if asset.id == "asset.field_fit" else "stochastic"

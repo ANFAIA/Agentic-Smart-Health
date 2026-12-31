@@ -9,6 +9,12 @@ from core_schemas.etapas import (
     revisa_conservacion,
     revisa_requisitos,
 )
+from core_schemas.ficha import (
+    AuthorRole,
+    EntryStatus,
+    RecordEntry,
+    RecordTarget,
+)
 from core_schemas.models import (
     SCHEMA_VERSION,
     ClinicalAttributes,
@@ -35,6 +41,10 @@ from core_schemas.models import (
 
 __all__ = [
     "SCHEMA_VERSION",
+    "AuthorRole",
+    "EntryStatus",
+    "RecordEntry",
+    "RecordTarget",
     "ClinicalAttributes",
     "ColorCorona",
     "ContratoEtapa",

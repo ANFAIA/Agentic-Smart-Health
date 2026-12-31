@@ -43,6 +43,20 @@ human-readable and linked to the relevant pull request or issue where applicable
   contract does not change. In its pre-registered test it found all 735 seeded faults and met four
   of five criteria. It fails the one on extra warnings: 2 of 10 good public series get a true note
   about three blank edge slices. See [the research note](docs/research/control-cbct.md).
+- **The dental record and what it lacks** ([`uos.ficha`](packages/uos/src/uos/ficha/__init__.py)). A
+  `.uos` can carry `clinical/record.json`: why the patient came, health, teeth, gum and bone,
+  diagnoses, treatments and the laboratory order. Every answer is an entry of the same shape
+  (`core_schemas.RecordEntry`, contract 1.8.0) with one of four states, so "has no allergies" and
+  "nobody asked" stop looking the same, and it keeps its identifier in later versions of the case.
+  Fields and rules are CSV tables with their sources: adding a field is adding a row.
+  `scripts/ficha.py` writes a template for one destination and says what blocks and what only warns;
+  `caso_completo.py --ficha` puts the record in the container. Optional, declared by the extension
+  `uos_record`: a case without it comes out as before. A gap never makes a container invalid: it
+  travels in `notices`, and while one of them blocks, or free text is unreviewed, the container is
+  not `UOS-Distributable`. An implant's serial number or UDI makes it `identified`. The program
+  stores and computes nothing. The lists are a proposal that no dentist, technician or
+  data-protection reviewer has checked. See
+  [ADR 007](docs/architecture/007-ficha-completa.md).
 
 ### Security — whose case it is, without saying who
 
