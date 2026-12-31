@@ -77,7 +77,7 @@ Para probarlo, con casos que no sean de nadie:
 | Herramienta | Para qué |
 |---|---|
 | `resumen_caso` | qué trae el caso: los hallazgos, las piezas que faltan y las medidas generales |
-| `leer_pieza` | todo lo que consta de una pieza |
+| `leer_pieza` | lo que cada fuente dice de una pieza. Las medidas generales que la nombran, como el hueso de su zona, solo salen en `resumen_caso` |
 | `leer_valor` | un valor por su identificador, para comprobar una cita |
 | `buscar` | en qué piezas consta un hallazgo, o si consta en una |
 | `leer_ficha` | un apartado de la ficha del caso (salud, encía, tratamientos…). Solo aparece si el caso la trae |

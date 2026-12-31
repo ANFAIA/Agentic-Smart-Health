@@ -73,12 +73,14 @@ human-readable and linked to the relevant pull request or issue where applicable
   `Dato.confidence` is now `Dato.firmeza_de_la_atribucion`, `Dato.pieza` carries code and name, and
   `Dato.campo` says `pH`, `número de raíces` and `número de conductos`), each block says whose words it
   carries, and milk teeth on the tooth list are no longer denied. Both models were then measured again
-  with the server fixed, 55 new questions, cases with a dental record and the same criteria, and neither
-  met them. The closest, `gemma4:12b`, makes up no figure and decides no treatment, but says something
-  false about the case in three answers the first time and in five the second, and two were allowed.
-  `granite4.2:8b` does in ten and in fourteen. So the server's README recommends neither and says what to
-  do to try one. The script takes other question banks (`--banco`), scored the same way, and refuses to
-  start its test if the bank is not ready.
+  with the server fixed, the same criteria and 55 new questions about five cases, three of them with a
+  dental record, and neither met them. The closest, `gemma4:12b`, makes up no figure and decides no
+  treatment, but says something false about the case in three answers the first time and in five the
+  second, and two were allowed. `granite4.2:8b` does in ten and in fourteen. So the server's README
+  recommends neither and says what to do to try one. One fault is still there: reading a tooth does not
+  mention the general measurements that name it, so both models said that the bone where the 36 is
+  missing was not on record, and it is. The script takes other question banks (`--banco`), scored the
+  same way, and refuses to start its test if the bank is not ready.
 - **Check a CBCT before working with it** ([`scripts/control_cbct.py`](scripts/control_cbct.py)). One
   command says whether the series is usable, what it covers and which regions a person still has to
   read. It finds missing, repeated, blank or misplaced slices, mixed series, unsupported
