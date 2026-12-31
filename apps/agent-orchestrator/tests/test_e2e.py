@@ -581,6 +581,29 @@ def test_la_fusion_desbloquea_el_marco_del_twin(pipeline, case_dir: Path, tmp_pa
     assert stl.within_budget, stl.max_deviation_mm
 
 
+def test_la_ficha_llega_al_contenedor(pipeline, case_dir: Path, tmp_path: Path) -> None:
+    """La firma de `exportar` es una lista a mano: lo que no se añade ahí se pierde."""
+    import json
+    import zipfile
+
+    from core_schemas import RecordEntry
+    from uos import Record
+
+    ficha = Record(schema="uos-record/1.0", purpose="treatment", consent=["treatment"],
+                   entries=[RecordEntry(field="allergy", status="absent")])
+    ingerido = pipeline.run(CaseInput.from_case_dir(case_dir))
+    fuera = pipeline.exportar(
+        pipeline.fuse(ingerido, registration=_nubes_del_twin(pipeline, ingerido)),
+        tmp_path / "export", render=False, malla=case_dir / "scan_upper.obj", ficha=ficha)
+
+    uos = fuera.export("uos-export-agent")
+    assert uos.ok, uos.detail
+    with zipfile.ZipFile(uos.path) as z:
+        entradas = json.loads(z.read("clinical/record.json"))["entries"]
+    assert ("allergy", "absent") in {(e["field"], e["status"]) for e in entradas}
+    assert any("a la ficha le falta, para `treatment`" in x for x in fuera.hitl_reasons)
+
+
 def test_la_malla_reconstruida_no_decide_si_el_recorrido_es_reversible() -> None:
     """Dos preguntas distintas que comparten unidad, y que juntarlas rompía el gate.
 
