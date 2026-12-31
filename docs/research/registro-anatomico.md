@@ -4,6 +4,11 @@
 > [no encaja en ese CBCT](dataset-noviembre.md#6--el-escaneo-de-arriba-no-era-el-de-ese-cbct).
 > Lo que esta nota dice del caso A no mide el registro, ni a favor ni en contra.
 >
+> **2026-12-31: medido donde se sabe la respuesta.** En 24 escaneos de
+> [pacientes simulados](registro-simulado.md) (§7) deja las coronas a 1 mm de mediana. La mitad se sale de
+> 1,5 mm, y de esos avisa en 7 de 12. El que se usa, [por el borde de cada diente](registro-por-bordes.md),
+> queda a 0,1 mm.
+>
 > **Estado (2026-11-20): implementado en `fusion_agents.anatomico` y opcional
 > (`--registro anatomico`). Funciona en el fantasma y FALLABA en el caso A (§7). La
 > corrección de §8 —solo contorno de corona, el valle solo con otra arcada de verdad, y

@@ -31,7 +31,9 @@ human-readable and linked to the relevant pull request or issue where applicable
   registration failed, and has been replaced** (see Fixed). On 24 held-out scans, with the criteria
   fixed before opening them, its median error was 23 mm with the full series and 3.7 mm with missing
   slices, and the uncertainty it declared did not cover it. The confidence did fall below the review
-  gate every time. It is a simulator: it says nothing certain about a living patient.
+  gate every time. The anatomical registration (`--registro anatomico`), measured for comparison, has
+  a median error of 1 mm, but half the scans miss the limit and it does not always say so. It is a
+  simulator: it says nothing certain about a living patient.
 - **Reports in prose, read without leaving the machine** (`--informes-en-prosa` in
   `caso_completo.py` and `denticion.py`; `--modelo-informes` picks another model). The code finds
   which teeth each sentence names and a local model answers about each one from a closed list, so it

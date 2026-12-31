@@ -7,8 +7,9 @@
 >
 > **Estado (2026-12-31):** medido una vez en doce pacientes apartados, con los criterios fijados antes
 > (§7). Con la serie completa, 23 mm de error mediano y ninguno de 24 escaneos dentro de 1,5 mm; con
-> huecos, 3,7 mm y 2 de 24. Falta el registro anatómico, que es de comparación y sigue midiéndose. La
-> causa y el arreglo, en [`registro-por-bordes.md`](registro-por-bordes.md).
+> huecos, 3,7 mm y 2 de 24. El registro anatómico, medido para comparar, queda a 1 mm, pero la mitad de
+> los escaneos se sale de 1,5 mm y no siempre avisa. La causa y el arreglo, en
+> [`registro-por-bordes.md`](registro-por-bordes.md).
 >
 > **Qué es esto y qué no.** Es un simulador. Se fabrica un paciente con dientes y encía de
 > escaneos reales, se le hace un CBCT y un escaneo intraoral en el ordenador, y se le pasan al
@@ -259,8 +260,10 @@ El segundo grupo solo se abre si hay que confirmar un arreglo, con estos mismos 
 ## 7 · Resultados
 
 Una sola ejecución con los doce pacientes de `apartados-1`, desde el commit congelado, `afb21fe`. No hubo
-fallos de la máquina, ni excepciones, ni escaneos sin pose. Se lanzó en dos tandas con el mismo código:
-primero `auto`, que es la respuesta, y después el anatómico, que es de comparación y tarda mucho más.
+excepciones ni escaneos sin pose. Se lanzó en dos tandas con el mismo código: primero `auto`, que es la
+respuesta, y después el anatómico, que es de comparación y tarda mucho más. La segunda se paró varias veces
+porque la máquina se quedaba sin memoria. Cada registro que quedó a medias se volvió a hacer entero, y los
+ya acabados se conservaron.
 
 **El simulador vale.** Se comprobó antes de medir: las ocho cifras del §3 caen dentro también en estos
 doce.
@@ -296,6 +299,30 @@ doce.
 
 S3 se cumple, pero avisa de todo: de los 48 registros solo uno llega a 0,7. Un aviso que sale siempre no
 le dice a nadie cuál mirar.
+
+**El registro anatómico queda mucho más cerca, y tampoco llega.** Es de comparación: los mismos escaneos y
+los mismos criterios.
+
+| | `anatomico`, completa | `anatomico`, con huecos |
+|---|---|---|
+| Error mediano (mm) | 1,03 (0,29–9,25) | 0,97 (0,35–9,01) |
+| Peor punto, mediana y peor caso | 1,57 y 11,72 | 1,49 y 11,39 |
+| Hacia la raíz (+) | +0,47 | +0,53 |
+| **S1** · El registro es aceptable | **no**: 12 de 24 | **no**: 12 de 24 |
+| **S2** · Lo que declara es honesto | sí: 20 de 24; declara 1,18 mm de mediana | sí: 20 de 24; declara 1,20 mm |
+| **S3** · Avisa cuando falla | **no**: 7 de los 12 que fallan | **no**: 7 de los 12 que fallan |
+
+- No da la vuelta a ninguno.
+- Dos escaneos, los mismos en las dos series, se van 8 o 9 mm, y de esos sí avisa.
+- En los demás el aviso no separa los malos de los buenos. Con la serie completa sale en 5 de los 10 que
+  fallan y en 6 de los 12 buenos; con huecos, en 5 de 10 y en 4 de 12. Los que fallan sin aviso se pasan
+  por poco: su peor punto queda entre 1,5 y 2,8 mm.
+- Esos demás se van casi todos hacia la raíz, 0,9 mm de media.
+- Tarda unos 18 minutos por escaneo, de 4 a 58, en una máquina compartida.
+
+En estos mismos 24 escaneos, el registro que se usa ahora dejó 0,11 mm con la serie completa y 0,12 con
+huecos ([`registro-por-bordes.md`](registro-por-bordes.md) §3). Ahí no contaba como prueba, porque ya
+estaban gastados.
 
 **S4 no se sostiene.** Con el plano oclusal verdadero, los 12 superiores van por cortes y quedan de media
 a **+1,01 mm** hacia la raíz. Se predijo entre +0,22 y +0,75. La predicción acertó el sentido y se quedó
