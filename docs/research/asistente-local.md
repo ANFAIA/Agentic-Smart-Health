@@ -15,7 +15,7 @@ motivaron los cambios.
 **En este orden:**
 
 1. `diseno` y `piezas` con el servidor de ahora y los cuatro modelos, y leer las respuestas.
-   Los lanza solo `scripts-de-trabajo/madrugada.sh` cuando acaba la medida de la mordida, que tiene
+   Los lanza solo `scripts-de-trabajo/cola-corta.sh` cuando acaba la medida de la mordida, que tiene
    prioridad en la tarjeta.
 2. Lo mismo con el servidor de antes, el de la #130, solo con los dos mejores.
 3. Con el mejor, dos comprobaciones: con el contexto que pone Ollama si no se le dice nada
@@ -33,7 +33,7 @@ sigue por donde iba:
 
 ```bash
 cd data/processed/benchmark-asistente/scripts-de-trabajo
-./madrugada.sh                                           # espera turno en la tarjeta
+./cola-corta.sh                                          # espera turno en la tarjeta
 tail ../noche.log                                        # por dónde va la noche
 cd -; uv run python scripts/benchmark_asistente.py puntua --parte diseno
 
