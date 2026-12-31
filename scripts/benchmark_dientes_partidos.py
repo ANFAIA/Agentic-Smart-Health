@@ -78,7 +78,8 @@ def pierden_numero(filas: list[dict[str, Any]]) -> list[tuple[str, int, int]]:
 
 
 def reparto(etq: np.ndarray, experto: np.ndarray, area: np.ndarray) -> dict[int, dict[str, Any]]:
-    """Por diente del experto: su número principal, la parte que lo lleva y la que lleva otro."""
+    """Por diente del experto: su número principal, el segundo, la parte que lleva el principal y la
+    que lleva otro."""
     salida = {}
     for q in np.unique(experto[experto > 0]).tolist():
         suyo = experto == q
@@ -86,8 +87,10 @@ def reparto(etq: np.ndarray, experto: np.ndarray, area: np.ndarray) -> dict[int,
         total = por.sum()
         por[0] = 0.0
         principal = int(por.argmax()) if por.any() else 0
-        salida[int(q)] = {"main": principal, "own": float(por[principal] / total),
-                          "other": float((por.sum() - por[principal]) / total)}
+        otros = por.sum() - por[principal]
+        propio, por[principal] = float(por[principal] / total), 0.0
+        salida[int(q)] = {"main": principal, "second": int(por.argmax()) if por.any() else 0,
+                          "own": propio, "other": float(otros / total)}
     return salida
 
 
@@ -120,17 +123,20 @@ def resume(filas: list[dict[str, Any]]) -> dict[str, Any]:
     partidas = {c: suma(c, lambda q, r: r["other"] > PARTIDA) for c in ("before", "after")}
     bien = {c: suma(c, lambda q, r: r["main"] == q) for c in ("before", "after")}
     juntas = {c: comparten(c) for c in ("before", "after")}
-    # De las que siguen partidas, en cuántas arcadas se avisa a una persona.
-    siguen = [x for x in filas if any(r["other"] > PARTIDA for r in x["after"].values())]
-    avisa = [x for x in filas if any(p["review"] for p in x["pairs"])]
+    # De las coronas que siguen partidas, cuáles señala un aviso: el que nombra sus dos números. Que
+    # en la arcada haya un aviso de otra pareja no cuenta.
+    siguen = [[sorted((r["main"], r["second"])) in [p["pair"] for p in x["pairs"] if p["review"]]
+               for r in x["after"].values() if r["other"] > PARTIDA] for x in filas]
+    siguen = [avisos for avisos in siguen if avisos]
     return {
         "arches": len(filas), "crowns": coronas, "split": partidas,
         "arches_with_split": {c: sum(any(r["other"] > PARTIDA for r in x[c].values())
                                      for x in filas) for c in ("before", "after")},
         "well_numbered": bien, "sharing_a_number": juntas, "losing": pierden,
         "losing_their_number": pierden_numero(filas),
-        "arches_still_split": len(siguen),
-        "of_those_flagged": sum(x in avisa for x in siguen), "arches_flagged": len(avisa),
+        "split_and_flagged": sum(map(sum, siguen)), "arches_still_split": len(siguen),
+        "of_those_flagged": sum(map(all, siguen)),
+        "arches_flagged": sum(any(p["review"] for p in x["pairs"]) for x in filas),
         "criteria": {
             "P1": partidas["after"] <= MITAD * partidas["before"],
             "P2": len(pierden) <= MAXIMO_QUE_PIERDEN * coronas,

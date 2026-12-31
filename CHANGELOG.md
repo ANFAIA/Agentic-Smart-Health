@@ -161,10 +161,11 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 - **A scanned crown no longer carries two numbers so often.** The model sometimes drew the line between
   two teeth across a crown, so its file came out cut and its root was shared between two numbers. The line
-  now goes to the crease between them (`analysis_agents.separacion`), and the review gate says which pairs
-  to look at. On 98 arches labelled by an expert, split crowns go from 105 to 28 of 1,293 and 8 more carry
-  their own number. The first version failed its criterion and the fixed one was measured on the same
-  arches, so this still needs confirming on others. See [the note](docs/research/dientes-partidos.md).
+  now goes to the crease between them when there is one (`analysis_agents.separacion`), and the review
+  gate names the pairs that look wrong, though it misses some. On 98 arches labelled by an expert, split
+  crowns go from 105 to 28 of 1,293 and 8 more carry their own number. The first version failed its
+  criterion and the fixed one was measured on the same arches, so this still needs confirming on others.
+  See [the note](docs/research/dientes-partidos.md).
 - **A CBCT point no longer takes the number of the tooth it bites on.** Each point took the number of the
   nearest scanned crown, and with the mouth closed the opposite cusps sit inside its grooves. The roots
   layer showed crowns of the other arch, each tooth file dragged a piece of it, and the warning about roots

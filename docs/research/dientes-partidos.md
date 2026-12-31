@@ -27,7 +27,7 @@ El programa ya repasaba esa frontera, pero solo por votación entre puntos cerca
 ## 2 · El arreglo
 
 `analysis_agents.separacion`, que corre en cada caso después de las limpiezas de siempre. No usa tarjeta
-gráfica y tarda uno o dos segundos por arcada.
+gráfica y tarda unos segundos por arcada.
 
 - **La frontera va al surco.** Entre dos coronas hay un surco que da la vuelta al contacto. De cada diente se
   deja fija la punta de fuera (el 40 %), y lo de en medio se reparte por el corte más barato, con el surco
@@ -37,11 +37,15 @@ gráfica y tarda uno o dos segundos por arcada.
 - **Y el recto.** La fisura de una muela también es un surco, pero corre a lo largo de la arcada, y la
   frontera entre dos dientes la cruza. Si el corte corre más de 2 mm, se prueba el surco más barato esté donde
   esté, y se coge si es recto y el que crece sigue siendo un solo diente.
-- **Si no hay surco, quizá no hay dos dientes.** Donde falta una pieza, el modelo le pone su número a un trozo
-  de la de al lado. Si los dos trozos juntos caben en un diente, se quedan con el número del mayor, y se
-  avisa a una persona. Si uno de los dos es una muela del juicio, manda la de delante.
-- **Lo que no se arregla, se avisa.** Si la frontera que queda mide más de 30 mm, o corre más de 5 a lo largo
-  de la arcada, va por encima de una corona. De las buenas, el 99 % mide menos de 28 y corre menos de 4.
+- **Si solo cabe un diente, es uno.** Donde falta una pieza, el modelo le pone su número a un trozo de la de al
+  lado. Si los dos trozos juntos no pasan de 1,35 veces el ancho medio de tabla de sus dos números, se quedan
+  con el número del mayor, y se avisa a una persona. En muelas y premolares da igual que haya un surco entre
+  ellos, porque es la fisura. Delante no hay fisuras, y un surco sí separa dos dientes. Si uno de los dos es
+  una muela del juicio y no hay surco, manda la de delante.
+- **Lo que queda raro, se avisa.** Si la frontera mide más de 30 mm, o corre más de 5 a lo largo de la arcada,
+  va por encima de una corona. De las buenas, el 99 % mide menos de 28 y corre menos de 4. También si no hay
+  sitio para dos dientes: los dos juntos no llegan a 1,5 veces ese ancho medio, o uno no llega a 0,6 del suyo.
+  No lo ve todo: §6 cuenta las que se le escapan.
 
 No corrige números. Si el modelo se salta una pieza y corre los demás, eso lo arregla
 [la lista de piezas del paciente](numeracion-con-huecos.md).
@@ -52,7 +56,9 @@ No corrige números. Si el modelo se salta una pieza y corre los demás, eso lo 
 [Poseidon3D](dataset-poseidon3d.md) con el número que les puso el modelo sin ayuda, les pasa las limpiezas
 de siempre, y las compara con la etiqueta del experto antes y después del paso nuevo.
 
-- **Diseño, 61 arcadas.** Con ellas se eligió todo lo de arriba.
+- **Diseño, 61 arcadas.** Con ellas se eligió todo lo de arriba. Que un surco no cuente cuando solo cabe un
+  diente, y el aviso de que no hay sitio, salen además de mirar 912 escaneos de
+  [Bite2Text](dataset-bite2text.md), que no llevan etiqueta de experto.
 - **Medida, las otras 98.** Se miran una sola vez, desde un commit limpio. Se habían usado para medir la
   numeración con huecos, y nunca para esto.
 
@@ -92,9 +98,7 @@ avisa de nada, lleva las doce fronteras a su surco y cambia el 3 % de la superfi
 - **Medir la distancia sobre la superficie** para saber qué punta dejar fija. Donde la frontera va a
   trompicones se equivoca más que la línea que une los dos centros.
 - **Juntar dos trozos hasta 1,5 veces el ancho de un diente**, y no 1,35. Arregla tres coronas más, pero deja
-  poco sitio: dos vecinos de verdad suman 1,6.
-- **Juntar siempre que quepan en un diente**, aunque haya surco. Arregla tres más y se come una muela del
-  juicio pequeña.
+  poco sitio: dos dientes de verdad, muy estrechos, bajan hasta 1,4.
 - **Otros precios por mm²** (0,02, 0,03, 0,1 y 0,2). Por debajo de 0,05 se arreglan más coronas y se pierden
   más números; por encima no se salva ninguno más.
 
@@ -160,6 +164,6 @@ avisa de más arcadas partidas (14 en vez de 12).
 - **No numera.** Un diente con el número del vecino, pero entero, se queda igual.
 - **No toca la encía.** Si la etiqueta se desborda por debajo del margen, sigue desbordada.
 - **Medido con arcadas difíciles.** Poseidon3D se eligió por tener piezas ausentes y dientes apiñados. En una
-  boca completa habrá menos coronas partidas.
+  boca completa cabe esperar menos coronas partidas, pero no se ha medido.
 - **Las mallas de Poseidon3D no son las de un escáner de la clínica.** No hay ninguna de esas con etiqueta de un
   experto.

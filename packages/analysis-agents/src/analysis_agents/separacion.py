@@ -15,12 +15,13 @@ en un surco, la frontera se queda donde estaba.
 donde cortar, y una muela tiene además su fisura. Se coge el que menos superficie cambia de número;
 si ese corre a lo largo de la arcada va por una fisura, y se prueba el otro.
 
-**Y si no hay surco, puede que no haya dos dientes.** Donde falta una pieza el modelo cuenta
-posiciones, y le pone el número que falta a un trozo de la de al lado. Si los dos trozos juntos
-caben en un solo diente, se quedan con el número del mayor.
+**Y puede que no haya dos dientes.** Donde falta una pieza el modelo cuenta posiciones, y le pone el
+número que falta a un trozo de la de al lado. Si los dos trozos juntos caben en un solo diente, lo
+son, aunque haya un surco entre ellos: es la fisura de la muela. Delante no hay fisuras, y ahí un
+surco sí separa dos dientes.
 
-No corrige la numeración: eso es de `colocacion`, con la lista de piezas del paciente. Los umbrales
-se eligieron en 61 arcadas y se midió en otras 98: `docs/research/dientes-partidos.md`.
+No corrige la numeración: eso es de `colocacion`, con la lista de piezas del paciente. De dónde sale
+cada umbral, y qué da en las arcadas con etiqueta de experto: `docs/research/dientes-partidos.md`.
 """
 
 from __future__ import annotations
@@ -53,9 +54,14 @@ RECTA_MM = 2.0
 MITAD_EN_SURCO = 0.5
 MEJORA_MINIMA = 0.15
 
-# Dos trozos sin surco entre ellos son el mismo diente si juntos no pasan de esto por el ancho de
-# tabla del que se queda. Dos vecinos de verdad suman como poco 1,6 (segunda premolar y muela).
+# Dos trozos son el mismo diente si juntos no pasan de esto por el ancho medio de tabla de sus dos
+# números. Dos vecinos de verdad miden unas dos veces ese ancho, y los más apretados, 1,4.
 CABEN_EN_UNO = 1.35
+
+# Por debajo de esto tampoco se ve sitio para dos dientes, y conviene que alguien lo mire. Ni si uno
+# de los dos no llega a esta parte de su ancho de tabla, que es lo que mide media muela.
+SITIO_PARA_DOS = 1.5
+ANCHO_DE_DIENTE = 0.6
 
 # La frontera entre dos dientes mide de 8 a 25 mm y corre a lo largo de la arcada menos de 4. Si la
 # que queda es más larga o corre más, va por encima de una corona y conviene que alguien la mire.
@@ -73,7 +79,8 @@ def separa_piezas(
 
     `parejas` dice qué ha pasado con cada dos números que se tocaban: `cut` (la frontera se ha ido
     al surco), `joined` (eran trozos de un diente y se quedan con `kept_code`) o `kept` (como
-    estaba). `review` marca las que tiene que mirar una persona.
+    estaba). `review` marca las que tiene que mirar una persona, y `narrow` aquellas en las que no
+    hay sitio para dos dientes.
     """
     pos, tri = np.asarray(pos, np.float64), np.asarray(tri, np.int64)
     salida = np.asarray(etq, np.int64).copy()
@@ -99,8 +106,8 @@ def separa_piezas(
                 hecho["crease_before"] = previo["crease_before"]
             parejas[a, b] = hecho
     for (a, b), hecho in parejas.items():
-        hecho["review"] = hecho["action"] == "joined" or _por_encima_de_una_corona(
-            pos, salida, aristas, dual, en_surco, a, b)
+        hecho["narrow"], mala = _como_queda(pos, salida, aristas, dual, en_surco, a, b)
+        hecho["review"] = hecho["action"] == "joined" or hecho["narrow"] or mala
     return salida, list(parejas.values())
 
 
@@ -134,9 +141,6 @@ def _una_pareja(
     def mide(lado: np.ndarray) -> tuple[float, float, float]:
         return _como_es(lado[i] != lado[j], dual[dentro], en_surco[dentro], (x[i] + x[j]) / 2)
 
-    def ancho(quien: np.ndarray) -> float:
-        return float(np.ptp(np.quantile(x[quien], [0.02, 0.98])))
-
     def vale(surco: float, parte: float) -> bool:
         return surco >= frontera.UMBRAL_PLIEGUE and parte >= MITAD_EN_SURCO
 
@@ -145,30 +149,41 @@ def _una_pareja(
     surco, parte, corre = mide(lado)
     if corre > RECTA_MM:
         # Va a lo largo de una muela. Se prueba el surco más barato, esté donde esté, y se coge si
-        # es recto y el que crece sigue siendo un solo diente.
-        otro = corta(np.zeros_like(area))
+        # es recto y el que crece sigue siendo un solo diente. El precio no es cero para que un
+        # trozo suelto, que no toca ninguna punta, se quede con su número.
+        otro = corta(np.ones_like(area))
         s, p, r = mide(otro)
         crece, n = (otro, a) if area[otro].sum() > area[es_a].sum() else (~otro, b)
-        if vale(s, p) and r <= RECTA_MM and ancho(crece) <= CABEN_EN_UNO * (ancho_admitido(n) or 0):
+        if vale(s, p) and r <= RECTA_MM and _dientes(x[crece], n) <= CABEN_EN_UNO:
             lado, surco, parte = otro, s, p
 
     hecho: dict[str, Any] = {
         "pair": [a, b], "action": "kept", "crease_before": round(antes, 2), "crease_after": None,
         "moved": 0,
     }
+    sin_surco = max(antes, surco) < frontera.UMBRAL_PLIEGUE
     queda = a if area[es_a].sum() >= area[~es_a].sum() else b
-    if a // 10 == b // 10 and b % 10 == 8:
+    if a // 10 == b // 10 and b % 10 == 8 and sin_surco:
         queda = a  # una muela del juicio sin surco que la separe es un trozo de la de delante
+    # En una muela o una premolar, el surco entre los dos trozos puede ser su fisura.
+    con_fisura = max(a % 10, b % 10) >= 4
+    if _dientes(x, a, b) <= CABEN_EN_UNO and (con_fisura or sin_surco):
+        salida[suyos] = queda
+        return hecho | {"action": "joined", "kept_code": queda,
+                        "moved": min(int(es_a.sum()), int((~es_a).sum()))}
     if vale(surco, parte) and surco > antes + MEJORA_MINIMA:
         salida[suyos] = np.where(lado, a, b)
-        hecho |= {"action": "cut", "crease_after": round(surco, 2),
-                  "moved": int((lado != es_a).sum())}
-    elif (max(antes, surco) < frontera.UMBRAL_PLIEGUE
-          and ancho(np.ones_like(es_a)) <= CABEN_EN_UNO * (ancho_admitido(queda) or 0)):
-        salida[suyos] = queda
-        hecho |= {"action": "joined", "kept_code": queda,
-                  "moved": min(int(es_a.sum()), int((~es_a).sum()))}
+        return hecho | {"action": "cut", "crease_after": round(surco, 2),
+                        "moved": int((lado != es_a).sum())}
     return hecho
+
+
+def _dientes(x: np.ndarray, *numeros: int) -> float:
+    """Cuántos dientes de ancho ocupa `x`, sin sus puntos más sueltos: en veces el ancho medio de
+    tabla de esos números."""
+    tabla = sum(ancho_admitido(q) or 0.0 for q in numeros) / len(numeros)
+    ancho = float(np.ptp(np.quantile(x, [0.02, 0.98]))) if len(x) else 0.0
+    return ancho / tabla if tabla else float("inf")
 
 
 def _como_es(
@@ -188,18 +203,22 @@ def _como_es(
     return float(np.average(en_surco, weights=largo)), float(parte), float(fin - desde)
 
 
-def _por_encima_de_una_corona(
+def _como_queda(
     pos: np.ndarray, etq: np.ndarray, aristas: np.ndarray, dual: np.ndarray, en_surco: np.ndarray,
     a: int, b: int,
-) -> bool:
-    """¿La frontera que ha quedado entre `a` y `b` es demasiado larga o corre por la arcada?"""
+) -> tuple[bool, bool]:
+    """Al final, entre `a` y `b`: si no hay sitio para dos dientes, y si la frontera que queda es
+    demasiado larga o corre por la arcada, que es ir por encima de una corona."""
     cruza = (np.sort(etq[aristas], axis=1) == (a, b)).all(axis=1)
-    if not cruza.any():
-        return False
-    rumbo = pos[etq == b].mean(axis=0) - pos[etq == a].mean(axis=0)
-    x = pos[aristas].mean(axis=1) @ (rumbo / max(float(np.linalg.norm(rumbo)), 1e-12))
-    corre = _como_es(cruza, dual, en_surco, x)[2]
-    return float(dual[cruza].sum()) > FRONTERA_LARGA_MM or corre > CORRE_MUCHO_MM
+    if dual[cruza].sum() < CONTACTO_MINIMO_MM:
+        return False, False
+    de_a, de_b = etq == a, etq == b
+    rumbo = pos[de_b].mean(axis=0) - pos[de_a].mean(axis=0)
+    x = pos @ (rumbo / max(float(np.linalg.norm(rumbo)), 1e-12))
+    corre = _como_es(cruza, dual, en_surco, x[aristas].mean(axis=1))[2]
+    justo = (_dientes(x[de_a | de_b], a, b) < SITIO_PARA_DOS
+             or min(_dientes(x[de_a], a), _dientes(x[de_b], b)) < ANCHO_DE_DIENTE)
+    return justo, float(dual[cruza].sum()) > FRONTERA_LARGA_MM or corre > CORRE_MUCHO_MM
 
 
 def _se_tocan(etq: np.ndarray, aristas: np.ndarray) -> list[tuple[int, int]]:

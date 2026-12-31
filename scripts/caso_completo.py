@@ -969,12 +969,18 @@ def main() -> int:
             _a, _b = _p["pair"]
             if _p["action"] == "joined":
                 motivos_piezas.append(
-                    f"FDI {_a} y {_b}: el modelo les puso dos números y no hay surco entre ellos. "
-                    f"Se quedan en un solo diente, el {_p['kept_code']}: comprobar su número")
+                    f"FDI {_a} y {_b}: el modelo puso dos números donde solo cabe un diente. Se "
+                    f"queda entero con el {_p['kept_code']}: comprobar en el escaneo que es uno y "
+                    "que ese es su número")
+            elif _p["narrow"]:
+                motivos_piezas.append(
+                    f"FDI {_a} y {_b}: entre los dos no hay sitio para dos dientes. Uno puede ser "
+                    "un trozo del otro o de la encía: comprobarlo en el escaneo")
             elif _p["review"]:
                 motivos_piezas.append(
-                    f"FDI {_a} y {_b}: la frontera entre los dos no sigue ningún surco. Uno "
-                    "puede llevar un trozo del otro: comprobarlo en el escaneo")
+                    f"FDI {_a} y {_b}: la frontera entre los dos es demasiado larga o corre a lo "
+                    "largo de la arcada. Uno puede llevar un trozo del otro: comprobarlo en el "
+                    "escaneo")
         for _m in motivos_piezas:
             print(f"  ⚠ {_m}")
         # ⚠️ **El recorte al cuello (`recorta_al_cuello`) NO se aplica, y está medido.**
