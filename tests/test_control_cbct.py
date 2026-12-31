@@ -1009,7 +1009,7 @@ def test_un_caso_que_no_vale_da_una_frase_y_no_un_volcado(serie, caso, tmp_path,
     cortado.write_bytes(caso.read_bytes()[:5000])
     for uos, dice in ((RAIZ / "fixtures/uos-0.4/valid.uos", "no lleva constancia de ningún CBCT"),
                       (RAIZ / "fixtures/uos-0.4/hash-mismatch.uos", "invalid container"),
-                      (cortado, "zip"), (tmp_path / "no-existe.uos", "No such file")):
+                      (cortado, "no es un ZIP"), (tmp_path / "no-existe.uos", "No such file")):
         assert orden.main([str(serie), "--caso", str(uos)]) == 1
         error = capsys.readouterr().err
         assert error.startswith("No se puede hacer el control: ") and dice in error
@@ -1109,6 +1109,7 @@ class _Recorrido:
     def __init__(self, raiz: Path, monkeypatch, capsys) -> None:
         self.raiz, self.salida = raiz, raiz / "salida"
         self.monkeypatch, self.capsys, self.mueve = monkeypatch, capsys, 0.0
+        self.paciente = "P-1"
         recorrido = self
 
         class Tuberia:
@@ -1116,7 +1117,7 @@ class _Recorrido:
                 pass
 
             def run(self, _caso) -> PipelineResult:
-                return PipelineResult(_snapshot(), patient_pseudonym="P-1")
+                return PipelineResult(_snapshot(), patient_pseudonym=recorrido.paciente)
 
             def exportar(self, r, destino, *, nombre, cbct, **_: object) -> PipelineResult:
                 destino.mkdir(parents=True, exist_ok=True)
@@ -1180,28 +1181,39 @@ def test_no_se_para_por_un_corte_suelto_que_la_ingesta_acepta(
     assert termina == 0 and len(compuerta) == 1 and compuerta[0].startswith("1 corte ")
 
 
-def test_cada_caso_conserva_lo_suyo_aunque_compartan_la_salida(serie, recorre, tmp_path):
+# Con un punto en el nombre, el que lee buscaba «A.uos» y el que escribe deja «A.1.uos».
+@pytest.mark.parametrize("a, b", [("A", "B"), ("A.1", "A.2")])
+def test_cada_caso_conserva_lo_suyo_aunque_compartan_la_salida(serie, recorre, a, b, tmp_path):
     """Con la salida por defecto van todos a la misma carpeta, y B dejaba a A sin sus marcas."""
     otra = banco.escribe(tmp_path / "otra", banco.EQUIPOS[0], 4)
-    assert recorre("A", serie)[0] == 0
-    assert orden.main([str(serie), "--caso", str(recorre.uos("A")), "--soy", "dentista",
+    assert recorre(a, serie)[0] == 0
+    assert orden.main([str(serie), "--caso", str(recorre.uos(a)), "--soy", "dentista",
                        "--encaja", "si", "--marca", "teeth=reviewed",
-                       "--escribe-caso", str(recorre.uos("A"))]) == 0
+                       "--escribe-caso", str(recorre.uos(a))]) == 0
     recorre.capsys.readouterr()
-    assert recorre("B", otra)[::2] == (0, [])
-    termina, dicho, compuerta = recorre("A", serie)
+    assert recorre(b, otra)[::2] == (0, [])
+    termina, dicho, compuerta = recorre(a, serie)
     assert (termina, compuerta) == (0, []) and "una persona: no ha cambiado" in dicho
-    lectura, aviso, encajes = control.lo_anterior(recorre.uos("A"), revisa(serie))
+    lectura, aviso, encajes = control.lo_anterior(recorre.uos(a), revisa(serie))
     assert [(k, m.estado) for k, m in lectura.items()] == [("teeth", "reviewed")] and not aviso
     assert set(encajes.values()) == {"dentist"}
-    assert control.lo_anterior(recorre.uos("B"), revisa(otra)) == ({}, None, {})
-    assert EXT_VOLUME_CHECK in read_manifest(recorre.uos("B")).extensions_used
+    assert control.lo_anterior(recorre.uos(b), revisa(otra)) == ({}, None, {})
+    assert EXT_VOLUME_CHECK in read_manifest(recorre.uos(b)).extensions_used
 
     # Si el escaneo se encaja en otro sitio, que alguien mirara el de antes ya no cuenta.
     recorre.mueve = 0.5
-    termina, dicho, _ = recorre("A", serie)
+    termina, dicho, _ = recorre(a, serie)
     assert termina == 0 and "ha cambiado, y hay que volver a comprobarlo" in dicho
-    assert control.lo_anterior(recorre.uos("A"), revisa(serie))[2] == {}
+    assert control.lo_anterior(recorre.uos(a), revisa(serie))[2] == {}
+
+
+def test_si_ese_nombre_ya_es_de_otro_paciente_se_para_antes_de_trabajar(serie, recorre):
+    assert recorre("A", serie)[0] == 0
+    antes = recorre.uos("A").read_bytes()
+    recorre.paciente = "P-2"
+    termina, dicho, _ = recorre("A", serie)
+    assert termina == 1 and "es de otro paciente" in dicho and "FUSIÓN" not in dicho
+    assert recorre.uos("A").read_bytes() == antes
 
 
 @pytest.mark.parametrize("desde, caso", [(".", "."), ("fotos", "..")])

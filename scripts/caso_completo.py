@@ -765,6 +765,12 @@ def main() -> int:
     # Se pasa una FÁBRICA, no un `Segmenter`: la segmentación necesita las coronas ya
     # movidas al marco del CBCT, y esa pose no existe hasta que `fuse()` registra.
     almacen = ArtifactStore(args.salida / "artifacts")
+    # El `.uos` de ESTE caso, y no otro que haya en la carpeta: en la salida por defecto se juntan
+    # los de todos.
+    from uos.contenedor import ruta_uos
+    from uos.procedencia import de_otro_paciente
+
+    anterior = ruta_uos(args.salida / "export" / args.caso.name)
     # El CBCT se revisa antes de empezar: en un caso real faltaban cortes y no se supo hasta que
     # falló la segmentación, media hora después. Con una serie que no se puede cargar, o que
     # daría medidas falsas, solo se sigue si alguien lo pide, y queda escrito en la compuerta.
@@ -786,9 +792,7 @@ def main() -> int:
             motivos_cbct.append("CBCT: el control dice que la serie no sirve, y se ha seguido a "
                                 "sabiendas con `--seguir-igual`.")
         motivos_cbct += [f"CBCT: {p.message}" for p in revision.problemas if p.level != "note"]
-        # El `.uos` de ESTE caso, y no otro que haya en la carpeta: en la salida por defecto se
-        # juntan los de todos. Lo que una persona dejó dicho en él pasa a la versión nueva.
-        anterior = (args.salida / "export" / args.caso.name).with_suffix(".uos")
+        # Lo que una persona dejó dicho en el `.uos` anterior pasa a la versión nueva.
         no_valen = None
         if anterior.is_file():
             try:
@@ -971,6 +975,9 @@ def main() -> int:
     if not r.patient_pseudonym:
         print("\n✗ No se sabe de qué paciente es: el CBCT no trae su identificador, o lo trae "
               "borrado. Repetir con `--paciente ID`.")
+        return 1
+    if motivo := de_otro_paciente(anterior, r.patient_pseudonym):
+        print(f"\n✗ En {anterior}: {motivo}.")
         return 1
     print(f"  → {r.snapshot.n_primitives:,} primitivas · "
           f"{len(r.snapshot.regional)} observación(es) regional(es) · "
