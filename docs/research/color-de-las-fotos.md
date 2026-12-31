@@ -123,7 +123,8 @@ píxeles suyos tiene llega al 74,5 %.
 
 **Guardar solo con la lista hace falta.** Con los números del modelo y sin ella no se ha guardado ninguno. De
 haberlos guardado, 4 de 123 llevarían el número de otro diente, en 2 de las 24 bocas. Con la lista, ninguno
-de 133. Esta cuenta no estaba prevista: se hizo después, con las mismas lecturas.
+de 133. Esta cuenta no estaba prevista: se hizo después, con las mismas lecturas. Los dientes sin color
+guardado salen en gris en la malla con color que se saca de un `.uos` (`scripts/malla_mejorada.py`).
 
 Cuántas fotos dan color si la persona dice el primer diente entero:
 
