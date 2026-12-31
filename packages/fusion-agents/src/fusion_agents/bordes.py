@@ -91,8 +91,8 @@ DIENTE_ALCANCE_MM, DIENTE_SUELTO_MM = 2.0, 1.0
 DIENTE_SIN_BORDE = 250.0
 # Dos poses a más de `OTRA_POSE_MM` que encajan casi igual: los datos no deciden cuál es.
 OTRA_POSE_MM, EMPATE = 2.0, 0.9
-# Si no encaja al menos uno de cada tres dientes, puede que el escaneo no sea de esa boca. Con el
-# escaneo de otra persona pasa siempre; con el suyo, como mucho dos de catorce.
+# Si no encaja al menos uno de cada tres dientes, puede que el escaneo no sea de esa boca. En los
+# pacientes de diseño pasa siempre con el escaneo de otra persona, y nunca con el suyo.
 NO_ENCAJAN = 1 / 3
 
 
