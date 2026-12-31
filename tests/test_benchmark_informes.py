@@ -1,0 +1,89 @@
+"""El banco de informes en prosa: el reparto, la anotación y la puntuación, sin ningún modelo."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+from pathlib import Path
+
+import pytest
+
+RAIZ = Path(__file__).resolve().parents[1]
+
+
+def _carga():
+    spec = importlib.util.spec_from_file_location(
+        "benchmark_informes", RAIZ / "scripts/benchmark_informes.py")
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    return modulo
+
+
+b = _carga()
+
+
+def test_el_reparto_es_por_paciente_y_uno_de_cada_cinco_es_de_diseno() -> None:
+    partes = [b.parte_de(f"caso-{i}") for i in range(2000)]
+    assert 0.17 < partes.count("diseno") / 2000 < 0.23
+    assert b.parte_de("caso-7") == partes[7]
+
+
+def test_cada_cosa_puntua_donde_toca() -> None:
+    texto = "Caries en el 16. Posible caries en el 26. Implante en el 36. Falta el 46. Sano el 11."
+    verdad = {"afirmado": [["16", "caries"], ["46", "ausente"]], "dudoso": [["26", "caries"]],
+              "no_puntua": [["36", "ausente"]]}
+    lectura = {"respuestas": [{
+        "T1: 16": ["caries"], "T2: 26": ["caries"], "T3: 36": ["falta"], "T4: 46": ["nada"],
+        "T5: 11": ["restaurada"]}]}
+    r = b.compara(texto, verdad, lectura)
+    assert r["aciertos"] == {("16", "caries")}
+    assert r["dudosos_como_hechos"] == {("26", "caries")}
+    assert r["inventados"] == {("11", "restauracion")}
+    assert r["perdidos"] == {("46", "ausente")}
+    assert ("36", "ausente") not in r["leidos"]
+
+
+def test_un_informe_que_no_se_pudo_leer_cuenta_como_perdido() -> None:
+    r = b.compara("Caries en el 16.", {"afirmado": [["16", "caries"]]}, {"error": "x"})
+    assert r["perdidos"] == {("16", "caries")} and not r["leidos"]
+
+
+def test_lo_que_un_anotador_ve_discutible_no_puntua(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(b, "SALIDA", tmp_path)
+    a_dice = {"afirmado": [["16", "caries"], ["26", "ausente"], ["36", "caries"]]}
+    b_dice = {"afirmado": [["16", "caries"]], "no_puntua": [["26", "ausente"]],
+              "dudoso": [["36", "caries"]]}
+    b.guarda("textos-x", [{"id": "r", "texto": "…"}])
+    b.guarda("anotacion-x-a", {"r": a_dice})
+    b.guarda("anotacion-x-b", {"r": b_dice})
+    assert b.acuerdo("x") == 1  # del 36 uno afirma y el otro duda: lo decide un tercero
+    b.guarda("arbitraje-x", {"r": {"36 caries": "dudoso"}})
+    assert b.acuerdo("x") == 0
+    assert b.carga("verdad-x")["r"] == {
+        "afirmado": [["16", "caries"]], "dudoso": [["36", "caries"]],
+        "no_puntua": [["26", "ausente"]]}
+
+
+@pytest.mark.parametrize("parte", ["diseno", "prueba"])
+def test_en_las_tablas_todas_las_piezas_llegan_a_una_casilla(parte: str) -> None:
+    filas, verdad = b.de_tablas(parte)
+    assert set(verdad) == {f["id"] for f in filas}
+    for fila in filas:
+        piezas = {p for q in b._preguntas(fila["texto"]) for c in q.casillas for p in c.piezas}
+        assert len(piezas) == 32
+
+
+@pytest.mark.parametrize("parte", ["diseno", "prueba"])
+def test_las_frases_traen_una_respuesta_posible(parte: str) -> None:
+    """Cada pieza de la respuesta está escrita en el texto, y ningún valor en dos listas."""
+    filas = json.loads((RAIZ / f"fixtures/informes/frases-{parte}.json").read_text("utf-8"))
+    assert len({f["id"] for f in filas}) == len(filas)
+    for fila in filas:
+        valores = [v for e in b.ETIQUETAS for v in fila.get(e, [])]
+        assert len(valores) == len(set(valores)), fila["id"]
+        piezas = {p for q in b._preguntas(fila["texto"]) for c in q.casillas
+                  for p in (*c.piezas, *c.quiza)}
+        assert {v.split()[0] for v in valores} <= piezas, fila["id"]
+        assert {v.split()[1] for v in valores} <= {h.value for h in b.lector_local.Hallazgo}

@@ -36,7 +36,9 @@ CASOS = [pytest.param(caso, id=caso.name) for caso in CASES]
 # que llegan al contrato sin que el informe los diga, o diciéndolos de otra forma.
 # El número está aquí y no calculado sobre la marcha a propósito — es una cifra que
 # solo debe moverse hacia abajo, y moverla exige tocar esta línea y explicar por qué.
-FALSOS_POSITIVOS_RULES = 3
+# Eran tres. El pH de «Tooth #14» ya no se cuelga de la 14, que en esa numeración es la 26. Y un
+# hallazgo ya no entra con que aparezca su palabra, que también está en «sin caries».
+FALSOS_POSITIVOS_RULES = 0
 
 
 # --- el suelo, caso a caso -------------------------------------------------- #
@@ -85,9 +87,7 @@ def test_los_falsos_positivos_del_determinista_estan_contados() -> None:
 def test_abstenerse_es_no_extraer_nada_de_mas(caso: ReportCase) -> None:
     """En estos casos lo correcto es callarse; extraer de más es el fallo."""
     esperado_ph, _ = caso.esperado_rules()
-    assert set(esperado_ph) - set(caso.ph) == (
-        {"14"} if caso.name == "notacion-universal" else set()
-    ), "un caso de abstención inventó un diente que no estaba documentado"
+    assert set(esperado_ph) <= set(caso.ph), "un caso de abstención inventó un diente"
 
 
 # --- el agente completo, extremo a extremo ---------------------------------- #
