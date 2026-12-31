@@ -61,6 +61,8 @@ def test_sin_contradicciones_no_dice_que_el_caso_este_bien(
     # De un pH no se deduce que haya un diente: el informe está, y no dice nada comparable.
     assert "No están, o no dicen nada comparable de ninguna pieza: el informe, " in sale
     assert "no se contradicen en lo que miran las reglas" in sale
+    assert "\nSin comparar: algo\n" in contradicciones.dibuja(
+        contradicciones.Comparison({}, [], ["algo"]))
 
 
 @pytest.mark.parametrize("nombre", ["hash-mismatch.uos", "no-existe.uos"])
@@ -122,3 +124,5 @@ def test_un_texto_ajeno_no_llega_a_la_pantalla(tmp_path: Path, monkeypatch: pyte
     corre(monkeypatch, uos)
     sale = capsys.readouterr().out
     assert "(endodoncia)" in sale and "Ana" not in sale and "\x1b" not in sale
+    # Tampoco por otro camino, como el nombre de un fichero de dentro.
+    assert contradicciones._visible("x\x1b[2J\n") == "x?[2J\n"

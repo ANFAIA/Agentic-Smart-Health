@@ -161,7 +161,7 @@ def caso(carpeta: Path, *, informe: Iterable[dict[str, Any]] = (),
     otros = sorted({x.marco for x in tomas} - {IOS, CBCT})
     extensiones = {}
     if ficha is not None:
-        r = ready(Record(schema="uos-record/1.0", entries=list(ficha)),
+        r = ready(Record(schema="uos-record/1.0", purpose=destino, entries=list(ficha)),
                   CASO.removeprefix("urn:uuid:"))
         dentro(RECORD, to_json(r, []), "asset.record", visit=ficha_en, kind=AssetKind.DOCUMENT)
         extensiones["uos_record"] = Extension(name="uos_record", version="1.0", uri=RECORD)
@@ -267,6 +267,10 @@ def test_el_caso_del_encargo(tmp_path: Path) -> None:
         ("SÍ", "el escaneo: la muestra", "derived/seg_0.meta.json#/labels/present/5", 3)]
     # De lo que alguien escribió a mano solo sale la palabra de la tabla.
     assert "Ana" not in str(c)
+    # Una línea por fuente, aunque diga más cosas.
+    [c] = halla(tmp_path, informe=[dice("36", "ausente")], ficha=[
+        dato("caries", True, tooth="36"), dato("percussion_pain", True, tooth="36")])
+    assert c.statements[1].text.endswith("», y 1 más")
     # En la compuerta, en una línea, y con lo mismo: quién lo dice, dónde y con qué capa.
     [aviso] = review_reasons(hallado, [])
     assert aviso.startswith("contradicción que hay que aclarar antes de enviar el caso: 36 · ")
@@ -291,13 +295,24 @@ SIN_36 = {c: n for c, n in ABAJO.items() if c != "36"}
     ("needs-model", "warn", {"model": "SÍ", "record": "NO"},
      {"modelo": [dice("36", modelo=True, n_roots=2)],
       "ficha": [dato("tooth_status", "missing", tooth="36")]}),
+    # Lo que el modelo ve sin la lista solo choca con ella, aunque un informe diga lo mismo.
     ("presence-seen", "warn", {"list": "NO", "scan": "SÍ"},
-     {"denticion": NO_EN_LA_LISTA, "escaneos": [SIN_36]}),
+     {"informe": [dice("36", "ausente")], "denticion": NO_EN_LA_LISTA, "escaneos": [SIN_36]}),
     ("presence-seen", "warn", {"list": "SÍ", "scan": "NO"},
      {"denticion": lista(p36="present", conflicts=[(36, "present_but_not_found")]),
       "escaneos": [SIN_36]}),
     ("presence-seen", "warn", {"record": "NO", "scan": "SÍ"},
      {"ficha": [dato("tooth_status", "unerupted", tooth="36")], "escaneos": [ABAJO]}),
+    ("presence-seen", "warn", {"report": "SÍ", "scan": "NO"},
+     {"informe": [dice("36", "restauracion")], "escaneos": [SIN_36]}),
+    # Lo que se dedujo es de un modelo, aunque venga en el fichero del informe.
+    ("presence-seen", "warn", {"model": "NO", "record": "SÍ"},
+     {"informe": [dice("36", "ausente", modelo=True)],
+      "ficha": [dato("tooth_status", "present", tooth="36")]}),
+    # El implante que se quitó ya no explica que se vea algo.
+    ("presence-seen", "warn", {"record": "NO", "scan": "SÍ"},
+     {"escaneos": [ABAJO], "ficha": [dato("implant_diameter", 4.1, tooth="36"),
+                                     dato("implant_removed", "2025-05-10", tooth="36")]}),
     ("presence-models", "warn", {"scan": "SÍ", "cbct": "NO"},
      {"escaneos": [ABAJO], "cbct": SIN_36}),
     ("needs-people", "block", {"report": "SÍ", "record": "NO"},
@@ -311,6 +326,10 @@ SIN_36 = {c: n for c, n in ABAJO.items() if c != "36"}
     ("implant-people", "block", {"report": "DIENTE", "record": "IMPLANTE"},
      {"informe": [dice("36", n_roots=2, el=str(HOY))], "escaneos": [ABAJO],
       "ficha": [dato("implant_diameter", 4.1, tooth="36")]}),
+    *(("implant-people", "block", {"list": "IMPLANTE", "record": "DIENTE"},
+       {"denticion": lista(p36="implant"), "escaneos": [ABAJO],
+        "ficha": [dato("tooth_status", estado, tooth="36")]})
+      for estado in ("retained_root", "unerupted")),
     ("implant-model", "warn", {"model": "DIENTE", "list": "IMPLANTE"},
      {"modelo": [dice("36", "caries", modelo=True)], "denticion": lista(p36="implant"),
       "escaneos": [ABAJO]}),
@@ -321,6 +340,12 @@ SIN_36 = {c: n for c, n in ABAJO.items() if c != "36"}
      {"escaneos": [ABAJO], "cbct": SIN_36,
       "ficha": [dato("procedure", "Exodoncia", tooth="36"),
                 dato("procedure_date", "2026-12-10", tooth="36")]}),
+    # De una extracción y un implante, el diente falta desde la primera.
+    ("presence-removed", "warn", {"report": "DIENTE", "record": "IMPLANTE"},
+     {"informe": [dice("36", "caries", el="2020-12-01")], "ficha": [
+         dato("procedure", "Exodoncia", tooth="36"),
+         dato("procedure_date", "2020-05", tooth="36"),
+         dato("implant_placed", "2021-03", tooth="36")]}),
     # Tampoco a un niño: la que se quitó no vuelve a salir.
     ("presence-removed", "warn", {"report": "SÍ", "record": "NO"},
      {"informe": [dice("36", "caries")], "ficha": [
@@ -343,16 +368,20 @@ SIN_36 = {c: n for c, n in ABAJO.items() if c != "36"}
      {"informe": [dice("36", "ausente")], "ficha": [
          dato("tooth_status", "present", tooth="36"),
          dato("restoration_type", "bridge_unit", tooth="36")]}),
-    # A los 17 ya había salido, y a un niño no le sale el mismo día.
+    # A los 15 ya había salido, y a un niño no le sale el mismo día.
     ("presence-people", "block", {"report": "NO", "record": "SÍ"},
      {"informe": [dice("36", "ausente", el="2020-10-01")], "ficha": [
-         dato("tooth_status", "present", tooth="36"), dato("birth_year", 2003)]}),
+         dato("tooth_status", "present", tooth="36"), dato("birth_year", 2005)]}),
     ("presence-people", "block", {"report": "NO", "record": "SÍ"},
      {"informe": [dice("36", "ausente", el=str(HOY))], "ficha": [
          dato("tooth_status", "present", tooth="36"), dato("birth_year", 2020)]}),
+    *(("roots-people", "warn", {"report": "", "record": ""},
+       {"informe": [dice("36", **cuenta)],
+        "ficha": [dato("furcation", "II", tooth="36", entrance="B", scale="Glickman")]})
+      for cuenta in ({"n_roots": 1}, {"n_canals": 1})),
     ("roots-people", "warn", {"report": "", "record": ""},
-     {"informe": [dice("36", n_roots=1)],
-      "ficha": [dato("furcation", "II", tooth="36", entrance="B", scale="Glickman")]}),
+     {"informe": [dice("36", n_roots=2)],
+      "ficha": [dato("apical_status", "normal", tooth="36", root="single")]}),
     ("roots-model", "warn", {"report": "", "model": ""},
      {"informe": [dice("36", n_canals=2)], "modelo": [dice("36", modelo=True, n_roots=3)]}),
 ])
@@ -375,11 +404,16 @@ def test_cada_regla_de_una_pieza(tmp_path: Path, regla: str, accion: str, dicen:
     # La ficha apunta algo y no dice cómo está la pieza: eso sí se puede apuntar.
     ("48", "needs-people", {"ficha": [dato("planned_procedure", "Extracción", tooth="48")]}),
     ("13", "needs-people", {"ficha": [dato("caries", True, tooth="13")]}),
-    # El mismo día no ha salido. Un canino de leche tampoco sale tarde, ni una 36.
+    # El mismo día no ha salido. Un canino de leche tampoco sale tarde, ni las demás.
     ("13", "presence-people", {"informe": [dice("13", "ausente", el=str(HOY))],
                                "ficha": [dato("tooth_status", "present", tooth="13")]}),
     ("53", "presence-people", {"ficha": [dato("tooth_status", "present", tooth="53")]}),
-    ("36", "presence-people", {"ficha": [dato("tooth_status", "present", tooth="36")]}),
+    *((p, "presence-people", {"ficha": [dato("tooth_status", "present", tooth=p)]})
+      for p in ("11", "12", "14", "15", "16", "17")),
+    # La lista de piezas no es un informe viejo: es de ahora.
+    ("13", "presence-people", {"informe": [], "denticion": lista(p13="absent"), "escaneos": [
+        {c: n for c, n in ARRIBA.items() if c != "13"}], "ficha": [
+            dato("tooth_status", "present", tooth="13")]}),
 ])
 def test_un_canino_o_una_muela_del_juicio_pueden_salir_tarde(
         tmp_path: Path, pieza: str, regla: str, que: dict[str, Any]) -> None:
@@ -429,8 +463,9 @@ def test_el_lado_puede_estar_cambiado_aunque_la_ficha_calle_de_la_otra(
         dato("work_type", "crown", order=1), dato("work_teeth", ["16"], order=1)]}),
     ("area-order", (), {"ficha": [dato("splint_arch", "upper", order=1)]}),
     ("area-order", (), {"ficha": [dato("splint_arch", "both", order=1)]}),
-    ("area-order", ("36",), {"ficha": [dato("work_teeth", ["36", "45"], order=1)],
-                             "escaneos": [{c: 20 for c in ("47", "46", "45", "44", "43")}]}),
+    # El 38 suele ser encía: no dice que ese lado esté.
+    ("area-order", ("36",), {"ficha": [dato("work_teeth", ["36", "45"], order=1)], "escaneos": [
+        {c: 20 for c in ("47", "46", "45", "44", "43", "38")}]}),
     # Una prótesis va donde no hay dientes, pero la arcada tiene que estar.
     ("area-order", ("16", "17"), {"ficha": [dato("work_type", "partial_denture", order=1),
                                             dato("work_teeth", ["16", "17"], order=1)]}),
@@ -446,6 +481,9 @@ def test_el_lado_puede_estar_cambiado_aunque_la_ficha_calle_de_la_otra(
     ("area-order", ("36",), {"ficha": [dato("work_teeth", ["36", "45"], order=1),
                                        dato("enclosure", ["lower_arch"], order=1)],
                              "escaneos": [{c: 20 for c in ("47", "46", "45", "44", "43")}]}),
+    ("area-order", ("16", "36"), {"ficha": [dato("work_teeth", ["16", "36"], order=1),
+                                            dato("enclosure", ["upper_arch"], order=1)],
+                                  "escaneos": [{c: 20 for c in ("47", "46", "45", "44", "43")}]}),
 ])
 def test_lo_que_se_pide_y_no_esta_en_el_escaneo(tmp_path: Path, regla: str, teeth: tuple[str, ...],
                                                 que: dict[str, Any]) -> None:
@@ -494,8 +532,17 @@ CON_LA_75 = {"75" if c == "35" else c: n for c, n in ABAJO.items()}
     pytest.param({**AUSENTE, "escaneos": [ABAJO], "cbct": SIN_36, "denticion": NO_EN_LA_LISTA,
                   "ficha": [dato("tooth_status", "missing", tooth="36"),
                             dato("restoration_type", "bridge_unit", tooth="36")]}, id="póntico"),
+    pytest.param({"escaneos": [ABAJO], "ficha": [
+        dato("tooth_status", "missing", tooth="36"), dato("implant_diameter", 4.1, tooth="36")]},
+                 id="falta, y hay un implante"),
+    pytest.param({"escaneos": [ABAJO], "ficha": [
+        dato("procedure", "Exodoncia", tooth="36"), dato("procedure_date", "2020", tooth="36"),
+        dato("implant_placed", "2021", tooth="36")]}, id="extraída, y luego un implante"),
     pytest.param({**AUSENTE, "escaneos": [ABAJO], "denticion": SI_EN_LA_LISTA, "ficha": [
         dato("restoration_type", "partial_denture", tooth="36")]}, id="presente, pero postizo"),
+    pytest.param({"informe": [dice("36", "restauracion")], "escaneos": [SIN_36], "ficha": [
+        dato("restoration_type", "partial_denture", tooth="36")]},
+                 id="una prótesis, quitada para escanear"),
     pytest.param({"informe": [dice("36", "caries")], "ficha": [
         dato("tooth_status", "missing", tooth="36"), dato("procedure", "Exodoncia", tooth="36"),
         dato("procedure_date", "2026-12-10", tooth="36")]}, id="extraída después del informe"),
@@ -523,9 +570,9 @@ CON_LA_75 = {"75" if c == "35" else c: n for c, n in ABAJO.items()}
                   "ficha": [dato("tooth_status", "missing", tooth="75")]},
                  id="diente de leche que se cayó"),
     pytest.param({"informe": [dice("35", "ausente", el="2025-10-01")], "escaneos": [ABAJO],
-                  "ficha": [dato("tooth_status", "present", tooth="35"), dato("birth_year", 2015),
+                  "ficha": [dato("tooth_status", "present", tooth="35"), dato("birth_year", 2011),
                             dato("image_date", "2026-12-01", image=ESCANEO)]},
-                 id="un niño, y ya ha salido"),
+                 id="tenía 14 años, y ya ha salido"),
     pytest.param({"informe": [dice("18", "ausente", el="2020-10-01")], "ficha": [
         dato("tooth_status", "present", tooth="18"), dato("birth_year", 2003)]},
                  id="una muela del juicio, después"),
@@ -543,6 +590,8 @@ CON_LA_75 = {"75" if c == "35" else c: n for c, n in ABAJO.items()}
         dato("planned_procedure", "Endodoncia", tooth="36"),
         dato("planned_procedure_status", "cancelled", tooth="36")]},
                  id="lo que se iba a hacer y se canceló"),
+    pytest.param({"escaneos": [ABAJO], "ficha": [dato("tooth_status", "unerupted", tooth="35")]},
+                 id="sin salir, y se ve algo: puede ser el de leche"),
     pytest.param({"informe": [dice("33", "ausente")], "cbct": ABAJO, "escaneos": [
         {c: n for c, n in ABAJO.items() if c != "33"}], "ficha": [
             dato("tooth_status", "impacted", tooth="33")]}, id="canino sin salir"),
@@ -551,6 +600,10 @@ CON_LA_75 = {"75" if c == "35" else c: n for c, n in ABAJO.items()}
                  id="resto de raíz"),
     pytest.param({**AUSENTE, "ficha": [
         dato("tooth_status", "present", tooth="36", supernumerary=True)]}, id="supernumerario"),
+    pytest.param({**AUSENTE, "ficha": [RecordEntry(
+        field="caries", status="absent", target=RecordTarget(tooth="36"))]}, id="sin caries"),
+    pytest.param({"ficha": [dato("allergy", "Látex", observed=date(2026, 12, 21))]},
+                 id="apuntado pasada la medianoche"),
     pytest.param({"informe": [dice("36", ph=6.1)], "ficha": [
         dato("tooth_status", "missing", tooth="36")]}, id="pH donde falta la pieza"),
     pytest.param({**AUSENTE, "escaneos": [{**ABAJO, "36": 1}]}, id="mota"),
@@ -571,7 +624,8 @@ CON_LA_75 = {"75" if c == "35" else c: n for c, n in ABAJO.items()}
     pytest.param({"informe": [dice("36", n_roots=2, n_canals=3)], "ficha": [
         dato("apical_status", "normal", tooth="36", root="distal")]}, id="tres conductos"),
     pytest.param({"escaneos": [ABAJO, {c: 20 for c in ARCO["upper"]}],
-                  "ficha": [dato("work_teeth", ["16", "36"], order=1)]}, id="las dos arcadas"),
+                  "ficha": [dato("work_teeth", ["16", "36", "75"], order=1)]},
+                 id="las dos arcadas"),
     pytest.param({"escaneos": [ABAJO], "ficha": [
         dato("upper_arch_file", OTRO), dato("work_teeth", ["16"], order=1)]},
                  id="la otra arcada, adjunta"),
@@ -635,7 +689,8 @@ def test_una_copia_del_programa_no_es_otra_fuente(tmp_path: Path) -> None:
     assert quien(c) == {"report": "SÍ", "list": "NO"}
     assert halla(tmp_path, informe=caries, ficha=[copia], escaneos=[ABAJO],
                  denticion=lista(p35="present")) == []
-    assert halla(tmp_path, **AUSENTE, ficha=[copia]) == []
+    [c] = halla(tmp_path, **AUSENTE, ficha=[copia], escaneos=[ABAJO])
+    assert quien(c) == {"report": "NO", "scan": "SÍ"}
 
 
 def test_cada_toma_va_en_su_marco_y_el_escaner_es_el_escaner(tmp_path: Path) -> None:
@@ -700,6 +755,10 @@ def test_un_caso_urgente_no_se_bloquea(tmp_path: Path) -> None:
                             (PurposeOfUse.FABRICACION, "block"), (None, "block")):
         [c] = halla(tmp_path, **AUSENTE, ficha=choca, destino=destino)
         assert c.action == accion
+    # Sin permiso para ese uso, el destino solo consta en la ficha.
+    [c] = halla(tmp_path, **AUSENTE, ficha=choca, destino=PurposeOfUse.TRATAMIENTO,
+                purpose_of_use=None)
+    assert c.action == "warn"
 
 
 def test_la_compuerta_no_repite_lo_que_otro_agente_ya_dijo(tmp_path: Path) -> None:
@@ -711,6 +770,11 @@ def test_la_compuerta_no_repite_lo_que_otro_agente_ya_dijo(tmp_path: Path) -> No
     assert len(review_reasons(hallado, ["FDI 36: confianza 0.50 bajo el umbral", numerar])) == 1
     hallado = compare_sources(caso(tmp_path, escaneos=[SIN_36], denticion=NO_EN_LA_LISTA))
     assert review_reasons(hallado, [numerar]) == []
+    # Con el lado cambiado son dos piezas, y tiene que estar dicho de las dos.
+    hallado = compare_sources(caso(tmp_path, informe=[dice("46", "ausente"), dice("36", "caries")],
+                                   escaneos=[SIN_36]))
+    otra = fusion.replace("36", "46")
+    assert [len(review_reasons(hallado, x)) for x in ([fusion], [fusion, otra])] == [1, 0]
     # Si choca otra fuente más, el aviso va entero.
     hallado = compare_sources(caso(tmp_path, **AUSENTE, escaneos=[ABAJO], ficha=[
         dato("tooth_status", "present", tooth="36")]))
@@ -748,6 +812,8 @@ SIN_CAPA["findings"]["value"][0]["provenance"]["regulatory"] = {"layer": "Garcia
         pGarcia="absent", conflicts=[("Garcia", "absent_but_found")])}, id="una pieza de la lista"),
     pytest.param(0, {"visitas": ("1574 Garcia",), "ficha": [dato("birth_year", 2000)]},
                  id="la fecha de una visita"),
+    pytest.param(0, {"informe": [dice("Garcia", "ausente")], "modelo": [
+        dice("Garcia", "caries", modelo=True)]}, id="una pieza del informe"),
 ])
 def test_un_texto_donde_va_otra_cosa_no_sale(
         tmp_path: Path, salen: int, que: dict[str, Any]) -> None:
