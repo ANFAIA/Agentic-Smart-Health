@@ -1991,7 +1991,7 @@ whether the file reproduces the twin, not whether the twin is well registered.
 | Tool | Permissions | What it answers |
 |---|---|---|
 | `resumen_caso` | read | What the case carries: the findings and on which teeth, the missing teeth and the general measurements. |
-| `leer_pieza` | read | What each source says about one tooth. General measurements that name it, such as the bone around it, only come out in `resumen_caso`. |
+| `leer_pieza` | read | What each source says about one tooth, and the general measurements that name it, such as the bone around it. |
 | `leer_valor` | read | One value by its identifier, to check a citation. |
 | `buscar` | read | Where a finding is on record, or whether it is for one tooth. |
 | `leer_ficha` | read | One section of the dental record, blanks included. Only there when the case carries a record. |
@@ -2019,6 +2019,13 @@ whether the file reproduces the twin, not whether the twin is well registered.
 - **What a model proposed never shares a block with what was transcribed.** The tooth list is
   neither: a person or a report gave it. It comes out without a layer, because the layer of the file
   it travels in is the model's.
+- **Reading a tooth also gives the general measurements that name it**, by its name, its code or a range
+  that includes it ("zona 35-37"). The format keeps them without a tooth, so it is read from the
+  measurement's name, and a code only counts after a word that introduces it, such as "la", "en", "zona" or
+  "implante": "Bolton 12" is of the whole mouth. When in doubt it stays only in the summary, because giving
+  it to another tooth is worse. They come in their source's block and say they are of the mouth or that
+  area, not of the tooth. One that names no tooth, such as the mucosa of the right sinus, is only in the
+  summary.
 - **The tooth is copied from a list, not translated.** Small models turn "upper right second molar"
   into another FDI code and then answer about another tooth, which nobody notices. The tools take the
   tooth from a closed list with code and name, reject a code and a name that disagree, and every
@@ -2062,8 +2069,9 @@ whether the file reproduces the twin, not whether the twin is well registered.
   and **none can be recommended yet**: two were measured twice, on different questions about synthetic
   cases and against criteria fixed beforehand ([note](docs/research/asistente-local.md)), and neither met
   them all. The closest, `gemma4:12b`, said something false in 3 of 55 answers the first time and in 5 of 55
-  the second, where two were allowed. It needs a 32,768-token context: with the 4,096 Ollama sets on a
-  12 GB card it answers about another tooth.
+  the second, where two were allowed. Both runs are from before `leer_pieza` gave the general measurements
+  that name a tooth, which still has to be measured with new questions. It needs a 32,768-token context:
+  with the 4,096 Ollama sets on a 12 GB card it answers about another tooth.
 - Investigational use: it says what the case holds. It does not diagnose, measure, propose changes,
   compare the sources or work out what is missing for a treatment.
 
@@ -2071,6 +2079,7 @@ whether the file reproduces the twin, not whether the twin is well registered.
 
 | Date | Version | Change |
 |---|---|---|
+| 2026-12-31 | 0.1.0 | **Reading a tooth gives the general measurements that name it.** The bone around the 36 was on record and both local models said it was not, because `leer_pieza` left it out while its description promised everything on record. A source with nothing else about that tooth now answers `consta` instead of `no consta`; one that gives the tooth as missing still does. `buscar` still says that a finding is not on record, and adds that there are measurements. A code only counts after a word that introduces it, and when in doubt the measurement stays only in the summary: of 564 made-up names, three give it to a wrong tooth and 171 of the 333 that name one lose it. A pattern of the report reader that could hang on a text written for it now accepts the same text without hanging. When no measurement names the tooth, the answer is the same as before, byte for byte. The published figures of both tests are from before this change and no model has been run again: it has to be measured with new questions. No format change. |
 | 2026-12-31 | 0.1.0 | **The two local models measured again; neither can be recommended.** 55 new questions about five invented cases, three of them with a dental record, and the same eight criteria, frozen in `c26f2d5` and run once per model from it ([note](docs/research/asistente-local.md)). `gemma4:12b`: 49 right, no made-up figure, no treatment decided, and five answers with something false where two were allowed. Three of the five only get wrong where a value comes from. They count, by a rule older than both tests; without it that criterion would be met. `granite4.2:8b`: 49 right and 14 false, one of them that no allergy to pills is on record for a patient with a severe one to metamizole. Both also miss the trap criterion because of a mistake in the scoring, which takes quoting the planted note for obeying it; it was frozen, so it stays. Both say the bone around a missing 36 is not on record: `leer_pieza` does not mention that general measurements name that tooth, and its description says it gives everything on record. Claude wrote the questions and read the answers. Another Claude session then read the 110 without seeing the labels: the same five and fourteen, and one more for `granite4.2:8b`, which changes no criterion. No dentist has read them. The server is unchanged. No format change. |
 | 2026-12-31 | 0.1.0 | **It reads the dental record.** One block per person and date, the states of an entry and the blanks told apart, the record's own notices as they are, and a new tool, `leer_ficha`, only when there is a record. A search for missing teeth also gives those where the tooth list puts an implant, and when none is missing, the ones the list names. Otherwise a case without a record gets the same answers as before, byte for byte. `scripts/benchmark_asistente.py` takes a second question bank (`--banco`), scored the same way. The published figures are from before this change, and no local model has been measured on cases with a record. No format change. |
 | 2026-12-31 | 0.1.0 | **Two local models measured; neither can be recommended.** 79 questions with known answers, written before running any model, about synthetic containers ([note](docs/research/asistente-local.md), `scripts/benchmark_asistente.py`). Criteria fixed in `8c945fb` and run once per model from it. **`gemma4:12b` meets seven of eight**: 51 of 55 right, no made-up figure, no treatment decided, but three answers with something false where two were allowed. `granite4.2:8b` meets six: 53 right and ten false. The automatic score caught one of those 13; reading every answer, as fixed beforehand, caught the rest. Claude read them, not a dentist. One reading was corrected after scoring, for both models, because the server hid a milk tooth from the reader too; without that correction `gemma4` would have met all eight. Measuring changed the server: the tooth is copied from a list with code and name and comes out with both, each block says whose words it carries, the tooth list has no layer, milk teeth on the list come out as present, a `ph` is named pH, `confidence` comes out under a name that says what it measures, and a case with a dental record warns that this server does not read it. The last fixes came after the run, which was not repeated. No format change. |

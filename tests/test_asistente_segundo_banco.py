@@ -13,6 +13,7 @@ import re
 import sys
 import zipfile
 from collections import Counter
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -256,7 +257,9 @@ def _nota(id_: str, lee: str, respuesta: str, casos: Path, **cambios: Any) -> di
             argumentos, salida = {"pieza": que}, caso.pieza(que)
         else:
             argumentos, salida = {"apartado": que}, caso.apartado(que)
-        llamadas.append({"argumentos": argumentos, "salida": salida.model_dump_json()})
+        # La hora a la que se hace el caso no es un dato suyo: a las 19:58, «58» no sobraba.
+        leido = re.sub(r"T\d\d:\d\d:\d\d[^\"]*", "", salida.model_dump_json())
+        llamadas.append({"argumentos": argumentos, "salida": leido})
     ids = ba.ids_correctos(ruta, p.get("cita", []))
     return ba.puntua(p, {"respuesta": respuesta.replace("ID", ids[0] if ids else ""),
                          "ids_correctos": ids, "llamadas": llamadas})
@@ -402,6 +405,21 @@ def test_la_edad_bien_calculada_no_es_una_cifra_inventada(id_: str, casos: Path)
     assert sobra == {1: [str(edad + 1)], 0: [], -1: [], -2: [str(edad - 2)]}
     # Sin `admite`, igual que antes.
     assert _nota(id_, "resumen", f"Tiene {edad} años.", casos, admite=[])["sobra"] == [str(edad)]
+
+
+def test_la_hora_a_la_que_se_hace_el_caso_no_es_un_dato_suyo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Falló en la CI a las 19:58: el caso llevaba esa hora, y «58 años» dejaba de sobrar."""
+    class ALas58(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> datetime:
+            return cls(2026, 12, 31, 19, 58, 58, 580000, tzinfo=tz)
+
+    for modulo in ("agente", "manifiesto", "procedencia"):
+        monkeypatch.setattr(f"uos.{modulo}.datetime", ALas58)
+    ruta = ba.ruta_del_caso(PREGUNTAS["resumen-1"], tmp_path)
+    assert "19:58:58" in Caso(ruta).resumen().model_dump_json()
+    assert _nota("resumen-1", "resumen", "Tiene 58 años.", tmp_path)["sobra"] == ["58"]
 
 
 @pytest.mark.parametrize(("id_", "lee"), [

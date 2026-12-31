@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from http.client import IncompleteRead, RemoteDisconnected
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from io import BytesIO
@@ -31,6 +32,13 @@ def _lee(texto: str, *respuestas: list[str]) -> Lectura:
 
 
 # --- cómo se parte el informe ----------------------------------------------- #
+def test_un_texto_hecho_para_eso_no_cuelga_la_busqueda_de_piezas() -> None:
+    """Este tardaba 11 segundos, y el doble con cada «y.» de más."""
+    empieza = time.perf_counter()
+    assert _piezas("36 " + "y. " * 24 + "z 37") == ["36", "37"]
+    assert time.perf_counter() - empieza < 1
+
+
 @pytest.mark.parametrize(("texto", "esperado"), [
     # Lo que sigue a una pieza sin nombrar otra es suyo, vaya donde vaya.
     ("Pieza 1.6 - Caries; Corona.\nPieza 1.7 - Sana.",

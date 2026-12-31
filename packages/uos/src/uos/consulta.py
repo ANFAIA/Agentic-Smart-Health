@@ -39,6 +39,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from core_schemas import AuthorRole, EntryStatus, Hallazgo, RecordEntry, RecordTarget
+from ingestion_agents.lector_local import otra_numeracion
 from pydantic import (
     BaseModel,
     Field,
@@ -134,6 +135,12 @@ REVISION = (
 INFERIDO = ("Lo propone un modelo, que lo leyó en un informe o lo midió en el escaneo. No está "
             "transcrito: no digas que lo dice el informe, ni que no lo dice.")
 VISTAS = "Son encuadres guardados para ver el caso en tres dimensiones. No son del informe."
+#: El caso guarda «Altura de hueso en la zona de la 36» como medida general, sin pieza. Preguntados
+#: por ese hueso, dos modelos leyeron la 36 y contestaron que no constaba.
+DE_SU_ZONA = "Trae medidas generales que nombran la pieza o su zona."
+MEDIDA_GENERAL = "El caso la da como medida general: de la boca o de esa zona, no del diente."
+DEL_DIENTE_NADA = "Del diente no hay nada transcrito: no dice si está ni cómo está."
+PIDE_SU_ZONA = f"{DE_SU_ZONA} Salen con `leer_pieza`."
 #: Qué es lo que trae un bloque. Sin decirlo, los modelos se lo ponían al informe.
 QUE_ES = {"informe_inferido": INFERIDO, "lista_de_piezas": LISTA, "vistas": VISTAS,
           "revision": REVISION, "avisos_del_validador": AVISOS_TECNICOS}
@@ -198,6 +205,21 @@ _VISTA = re.compile(
     r"view\.(?:oclusal|frontal|vestibular_derecha|vestibular_izquierda"
     r"|pieza_([1-4][1-8]|[5-8][1-5]))"
 )
+#: Las piezas que nombra una medida. Un código suelto puede ser otra cosa («Bolton 12», «ISQ 72»):
+#: solo cuenta detrás de una palabra que lo presente, o si el nombre empieza por él. Y si lo que
+#: sigue no es lo que se cuenta: «en 12 cortes», «la 12ª semana», «implante 12 mm».
+_CODIGO = r"[1-8]\.?[1-8](?![.,]?\d)"
+_TRAMO = rf"{_CODIGO}(?:(?:\s?[–-]\s?|\sal?\s(?:la\s|el\s)?){_CODIGO})?"
+_PIEZAS = rf"(?>{_TRAMO}(?:(?:,\s|\sy\s)(?:la\s|el\s)?{_TRAMO})*)"
+_NOMBRA = re.compile(
+    rf"(?:^\(?(?={_PIEZAS}\)?(?::\D|$))|\bimplante\s(?=[1-4]\d)|\b(?:la|el|en|posici[oó]n"
+    r"|(?:pieza|diente)(?:\sn\.?º)?|(?:zona|regi[oó]n|tramo)(?:\sed[eé]ntul[oa])?(?:\sde)?):?\s)"
+    rf"({_PIEZAS})(?=\)?\s*(?:\.?$|[(,;]|:(?!\d)|[–-]\s|(?:a|al|el|en|con|y|respecto|incluid[oa]"
+    r"|mesial|distal|vestibular|lingual|palatin[oa]|bucal|apical)\b))"
+)
+#: Lo que se quita antes: «no en la 37», «salvo la 38».
+_NO_CUENTA = re.compile(r"\b(?:no|ni|sin|salvo|excepto|menos)\b[^,;:()]*")
+_ENTRE = re.compile(r"\bentre (?:la |el )?(\d\d) y (?:la |el )?(\d\d)\b")
 _FICHERO = re.compile(
     r"manifest\.json|views\.json|clinical/observations\.json|derived/clinical_\d+\.json"
     r"|derived/seg_(teeth|gaussians\.(field|composite|appearance))\.meta\.json"
@@ -397,10 +419,38 @@ def en_palabras(fdi: str) -> str:
     return f"{fdi} {SITIOS[sitio + 2 * (sitio > 2)]} {CUADRANTES[cuadrante - 4]} de leche"
 
 
+def _como_se_llaman(texto: str) -> str:
+    """El texto, con las piezas dichas como en `en_palabras`."""
+    dicho = re.sub(r"\b(derech|izquierd)a\b", r"\1o", texto.lower())
+    return re.sub("muela del juicio|cordal", "tercer molar", dicho)
+
+
+def nombradas(medida: str) -> set[str]:
+    """Las piezas que nombra una medida general: «la 36», «zona 35-37», «primer molar inferior
+    izquierdo». En la duda, ninguna: la medida sigue en el resumen."""
+    if otra_numeracion(medida):  # «#14» es la 26, y la 14 también existe
+        return set()
+    dicho = _NO_CUENTA.sub(" … ", _como_se_llaman(medida))
+    dicho = re.sub(r"\b(?:temporal|decidu\w+|primari[oa])\b", "de leche", dicho)
+    son: set[str] = set()
+    for dichas in _NOMBRA.findall(_ENTRE.sub(r"la \1-\2", dicho)):
+        codigos = re.findall(r"\d\d|[–-]|\ba", dichas.replace(".", ""))
+        son |= {*codigos}
+        for a, une, b in zip(codigos, codigos[1:], codigos[2:], strict=False):
+            if not une.isdigit() and a[0] == b[0]:  # de un lado al otro, solo las dos que nombra
+                desde, hasta = sorted((int(a), int(b)))
+                son |= {str(fdi) for fdi in range(desde, hasta)}
+    son &= {*CODIGOS}
+    for fdi in CODIGOS:  # el nombre de uno de leche lleva dentro el de otro que no lo es
+        if (nombre := en_palabras(fdi)[3:]) in dicho:
+            son.add(fdi)
+            dicho = dicho.replace(nombre, " ")
+    return son
+
+
 def codigo(pieza: str) -> str:
     """El código de una pieza, dicha con él, con su nombre o con los dos, si son de la misma."""
-    dicho = re.sub(r"\b(derech|izquierd)a\b", r"\1o", pieza.lower())
-    palabras = set(re.findall(r"\w+", re.sub("muela del juicio|cordal", "tercer molar", dicho)))
+    palabras = set(re.findall(r"\w+", _como_se_llaman(pieza)))
     son = {fdi for fdi in CODIGOS if fdi in palabras}
     for fdi in CODIGOS:
         if palabras.issuperset(en_palabras(fdi).split()[1:]):
@@ -456,6 +506,7 @@ class Caso:
             "revision": {}, "avisos_del_validador": {}, "sin_leer": {},
         }
         self._con_campos_de_mas: set[str] = set()
+        self._nombra: dict[str, set[str]] = {}  # medida general → las piezas que nombra
         self._arcada: str | None = None  # la única escaneada, si es que solo hay una
         self._ficha: _Ficha | None = None  # si la trae y se entiende
         try:
@@ -626,6 +677,7 @@ class Caso:
             textos = {"name", "unit", "side", "text"} - set(_medida(medida))
             self._anota(f, ruta, _medida, "informe", "medida", marca=f"{ruta}/provenance",
                         textos=_en(ruta, *sorted(textos)))
+            self._nombra[f.id(ruta)] = nombradas(self._textos.get(f.id(f"{ruta}/name"), ""))
         for i in range(len(f.lee("/review/reasons") or [])):
             self._apunta("revision", "motivos", self._texto(f, f"/review/reasons/{i}"))
 
@@ -781,7 +833,7 @@ class Caso:
                 piezas.append(d.pieza)
 
     def pieza(self, fdi: str) -> Respuesta:
-        """Todo lo que consta de una pieza. Cada fuente contesta por separado."""
+        """Lo que dice cada fuente de una pieza, y sus medidas generales que la nombran."""
         bloques = {fuente: self._de_pieza(fuente, fdi) for fuente in FUENTES}
         return self._responde(bloques | (self._ficha.pieza(fdi) if self._ficha else {}), fdi)
 
@@ -790,6 +842,11 @@ class Caso:
         if self._ficha is None:
             raise ValueError("Este caso no trae una ficha que se pueda leer.")
         return self._responde(self._ficha.apartado(nombre), con_salud=nombre == "salud")
+
+    def _de_su_zona(self, fuente: str, fdi: str) -> list[Dato]:
+        """Las medidas generales de esa fuente que nombran la pieza o su zona."""
+        return [d.model_copy(update={"avisos": [*d.avisos, MEDIDA_GENERAL]})
+                for d in self._datos if d.bloque == fuente and fdi in self._nombra.get(d.id, ())]
 
     def _de_pieza(self, fuente: str, fdi: str) -> Bloque:
         datos = [d for d in self._datos if d.bloque == fuente and d.pieza == fdi]
@@ -817,6 +874,11 @@ class Caso:
             bloque.sin_dato = [c for c in CAMPOS_DEL_INFORME if c not in {d.campo for d in datos}]
             if fdi in self._con_campos_de_mas:
                 bloque.motivo = f"{bloque.motivo} {CAMPOS_DE_MAS}".strip()
+        if de_su_zona := self._de_su_zona(fuente, fdi):
+            if bloque.estado == "no consta":
+                bloque.estado, bloque.motivo = "consta", QUE_ES.get(fuente, DEL_DIENTE_NADA)
+            bloque.datos = [*datos, *de_su_zona]
+            bloque.motivo = f"{bloque.motivo} {DE_SU_ZONA}".strip()
         return bloque
 
     def valor(self, id_: str) -> Respuesta:
@@ -852,6 +914,8 @@ class Caso:
             bloques[fuente].estado, bloques[fuente].motivo = "no consta", HALLAZGO_NO_CONSTA
             if pieza and self._de_pieza(fuente, pieza).estado == "ausente":
                 bloques[fuente].estado, bloques[fuente].motivo = "ausente", AUSENTE
+            if pieza and self._de_su_zona(fuente, pieza):
+                bloques[fuente].motivo += f" {PIDE_SU_ZONA}"
         # De hallazgos la lista no sabe nada, pero sí de qué piezas faltan o no se miraron.
         if pieza:
             bloques["lista_de_piezas"] = self._de_pieza("lista_de_piezas", pieza)

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 import zipfile
 from collections.abc import Callable
 from pathlib import Path
@@ -17,7 +18,7 @@ from typing import Any
 import pytest
 from core_schemas import Hallazgo
 from uos.clinico import OBSERVATIONS
-from uos.consulta import LARGO_MAXIMO, Caso, CasoRechazado
+from uos.consulta import LARGO_MAXIMO, Caso, CasoRechazado, nombradas
 
 BANCO = Path(__file__).parents[3] / "fixtures" / "uos-0.4"
 CASOS = json.loads((BANCO / "expected.json").read_text(encoding="utf-8"))["cases"]
@@ -167,3 +168,64 @@ def test_el_texto_ajeno_sale_sin_trucos_y_con_tope(tmp_path: Path) -> None:
                         for i in resumen.bloques["revision"].indice["motivos"])
     assert escondido == "nor\ufffdmal\ufffd \ufffd fin"
     assert largo == "x" * LARGO_MAXIMO + " […]"
+
+
+@pytest.mark.parametrize(("medida", "piezas"), [
+    ("Altura de hueso en la zona de la 36", "36"),
+    ("Hueso en 35, 36 y 46", "35 36 46"),
+    ("Hueso disponible, zona 35-37", "35 36 37"),
+    ("Zona edéntula 35 a 37", "35 36 37"),
+    ("Altura de la 35 a la 37", "35 36 37"),
+    ("Altura entre la 35 y la 37", "35 36 37"),
+    ("Hueso en la 3.6, por vestibular", "36"),
+    ("Pérdida ósea del implante 36 al año", "36"),
+    ("Altura en posición 36", "36"),
+    ("36: altura de hueso", "36"),
+    ("Altura en el primer molar inferior izquierdo", "36"),
+    ("Hueso sobre la muela del juicio inferior derecha", "48"),
+    ("Raíz del segundo molar inferior izquierdo de leche", "75"),
+    ("Raíz del segundo molar inferior izquierdo temporal", "75"),
+    # De lado a lado se miden los dos extremos, no lo que hay en medio.
+    ("Distancia de la 16 a la 26", "16 26"),
+    ("Distancia entre la 33 y la 43", "33 43"),
+    # Un número suelto no nombra ninguna pieza.
+    ("Bolton 12", ""),
+    ("Percentil 75", ""),
+    ("Dientes: 28", ""),
+    ("12. Curva de Spee", ""),
+    ("11:45 h", ""),
+    ("ISQ del implante 72", ""),
+    ("Distancia al nervio en la 46 (corte 34)", "46"),
+    # Tampoco si lo que sigue es lo que cuenta.
+    ("ISQ a las 12 semanas en la 36", "36"),
+    ("Estabilidad en la 12ª semana", ""),
+    ("Altura media en 12 cortes", ""),
+    ("Pérdida ósea en 12 y 24 meses", ""),
+    ("Placa en 14 de 28 dientes", ""),
+    ("Torque del implante 35 Ncm", ""),
+    ("Hueso para un implante de 4.1 x 12 en la 36", "36"),
+    ("Hueso en la 36, a 12 mm del reborde y a 12,5 del nervio", "36"),
+    ("Hueso en la 36 el 12/11/2024", "36"),
+    ("Hueso en la 36 el 12-11-24", "36"),
+    ("Hueso en la 36, no en la 37", "36"),
+    ("Sondaje medio salvo la 48", ""),
+    # Con la numeración americana, la 14 es la 26.
+    ("Altura de hueso #14", ""),
+    ("Altura de hueso, diente 14 (sistema universal)", ""),
+    # Estas se pierden: siguen en el resumen.
+    ("Altura 36", ""),
+    ("Distancia del 48 al nervio", ""),
+    ("Distancia intercanina 13-23", ""),
+    ("Grosor de la mucosa del seno derecho", ""),
+    ("POC TA", ""),
+])
+def test_que_piezas_nombra_una_medida_general(medida: str, piezas: str) -> None:
+    assert sorted(nombradas(medida)) == piezas.split()
+
+
+def test_el_nombre_de_una_medida_no_cuelga_el_lector() -> None:
+    """El caso viene de fuera, y sus medidas se leen al abrirlo."""
+    empieza = time.perf_counter()
+    for trozo in ("y. ", "36 a ", "11,", "1", " ", "1.1", "inter", "ene ", "12-", "("):
+        nombradas(("en la 36 " + trozo * LARGO_MAXIMO)[:LARGO_MAXIMO] + "z 37")
+    assert time.perf_counter() - empieza < 1
