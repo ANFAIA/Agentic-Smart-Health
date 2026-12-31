@@ -165,6 +165,16 @@ def test_los_pesos_de_las_etiquetas_salen_de_su_sidecar(tmp_path: Path) -> None:
     assert cc.pesos_de_etiquetas(etq) == sha
 
 
+def test_la_apariencia_se_queda_solo_con_la_huella_de_las_etiquetas_que_lleva(
+        tmp_path: Path) -> None:
+    """Si se renumera con unas etiquetas que no dicen de quién son, la huella vieja sobra."""
+    (tmp_path / "fdi_upper.json").write_text(json.dumps({"checkpoint": {"sha256": "a" * 64}}))
+    nueva = cc.con_pesos_de_etiquetas({"means": 1}, tmp_path / "etiquetas_upper.npy")
+    assert bytes(nueva["labels_weights_sha256"]).decode() == "a" * 64 and nueva["means"] == 1
+    for sin_dato in (tmp_path / "otras.npy", None):
+        assert cc.con_pesos_de_etiquetas(nueva, sin_dato) == {"means": 1}
+
+
 def test_la_lista_de_piezas_se_lee_del_mismo_sidecar(tmp_path: Path) -> None:
     import json
 

@@ -967,9 +967,16 @@ class UOSExportAgent(BaseExportAgent):
                 meta_etq = "derived/seg_gaussians.appearance.meta.json"
                 raw_etq = codifica_etiquetas(etiquetas_apariencia)
                 extras_escena[uri_etq] = raw_etq
+                # ⚠️ La apariencia no numera: copia el codigo de la corona mas cercana. Si con ella
+                # viaja la huella del modelo que numero el escaner, se dice ese y no este.
+                pesos_ap = datos_ap.get("labels_weights_sha256")
                 extras_escena[meta_etq] = json_de(meta_segmentacion(
                     etiquetas_apariencia, asset_origen="asset.appearance",
-                    modelo="gaussian-engine.apariencia", version=None, unidad="gaussian",
+                    modelo=("gaussian-engine.apariencia" if pesos_ap is None
+                            else "ash-seg-teeth"),
+                    version=None, unidad="gaussian",
+                    pesos_sha256=(None if pesos_ap is None
+                                  else np.asarray(pesos_ap, dtype=np.uint8).tobytes().decode()),
                 ))
                 assets.append(asset_de_bytes(
                     raw_etq, uri_etq, id_="asset.seg_appearance", kind=AssetKind.DERIVED_SEG,
