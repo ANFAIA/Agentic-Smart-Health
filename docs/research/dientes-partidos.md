@@ -12,7 +12,8 @@ vecina.
 ![El mismo escaneo antes y ahora: un incisivo repartido entre dos números, y entero](../assets/dientes-partidos.jpg)
 
 *Cada color es un número. Antes, el incisivo lateral era casi todo del color del canino. Arcada `000013` de
-[Poseidon3D](dataset-poseidon3d.md) (CC BY 4.0), coloreada.*
+[Poseidon3D](dataset-poseidon3d.md), de T. Kubík y M. Španěl
+([2024](https://doi.org/10.3390/bioengineering11101014), CC BY 4.0), coloreada aquí.*
 
 No es raro. En las 61 arcadas de diseño pasa en 75 coronas de 807, y 40 arcadas tienen alguna. Lo que viene
 detrás lo hereda:
