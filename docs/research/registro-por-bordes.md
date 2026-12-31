@@ -81,9 +81,23 @@ etiquetas se usa el registro de siempre, y se dice.
 Nada de esto decide: son pacientes con los que se ha construido o que ya estaban gastados, y los dos casos
 reales.
 
-**Los simulados**, con el método ya congelado:
+**Los simulados**, con el método y los criterios de esta nota. Los de diseño son 12 escaneos, y los
+apartados ya gastados, los 24 con los que se midió `auto`:
 
-@@VISTO@@
+| | Diseño, completa | Diseño, con huecos | Gastados, completa | Gastados, con huecos |
+|---|---|---|---|---|
+| Dentro de 1,5 mm en toda la corona | 12 | 12 | 24 | 24 |
+| Error mediano en la corona (mm) | 0,15 (0,09–0,28) | 0,14 (0,08–0,29) | 0,11 (0,04–0,21) | 0,12 (0,07–0,21) |
+| Peor punto de todos (mm) | 0,66 | 0,63 | 0,65 | 0,67 |
+| Lo que declara, mediana (mm) | 0,27 | 0,28 | 0,27 | 0,28 |
+| Lo que declara cubre el error mediano | 12 | 12 | 24 | 24 |
+| Llegan a 0,7 de confianza | 12 | 11 | 24 | 24 |
+| Buenos que veta | 0 | 0 | 0 | 0 |
+| Escaneos de otra persona que veta | 12 | 12 | 24 | 24 |
+
+Con un reparto de huecos peor, en el que solo queda un tercio de los cortes de toda la serie y faltan
+hasta 4,8 mm seguidos junto a las coronas, los doce de diseño quedan también dentro: 0,16 mm
+(0,06–0,32), y 0,69 el peor punto. Eso se midió con la versión anterior a la revisión.
 
 La primera versión emparejaba cada vértice con su borde, como un ICP. Con huecos grandes fallaba dos
 de doce, una de ellas 4 mm hacia la raíz. De ahí salió buscar directamente dónde baja más el gris.
@@ -95,7 +109,7 @@ de doce, una de ellas 4 mm hacia la raíz. De ahí salió buscar directamente d�
 | Lo que baja el gris al cruzar la corona, por mm | 78 | 748 |
 | De la corona al esmalte (≥ 1800), mediana | 1,21 mm | 0,69 |
 | De la corona al diente (≥ 1400), mediana | 0,78 mm | 0,46 |
-| Dientes que no encajan | | ninguno de 12 |
+| Dientes que no encajan | | 1 de 13 |
 
 Entre las dos hay 3,0 mm. En el otro caso real, el A, el registro se veta a sí mismo; está por aclarar por
 qué, y hasta saberlo no se dan aquí sus cifras. Si `auto` pasa a usar este registro, ese caso saldrá vetado,

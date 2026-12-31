@@ -232,7 +232,7 @@ persona, que solo ha mirado los pacientes de diseño. Los límites no cambian. C
 
 | | Antes | Ahora | Por qué |
 |---|---|---|---|
-| Cortes que faltan | un tercio al azar en toda la serie | uno de cada tres solo en las coronas | con lo de antes, `auto` iba por cortes en el 46 % de los sorteos; en el caso clínico sí va |
+| Cortes que quedan en la serie con huecos | un tercio, al azar en toda la serie | uno de cada tres en las coronas, y fuera de ellas todos | con lo de antes, `auto` iba por cortes en el 46 % de los sorteos; en el caso clínico sí va |
 | Qué cortes pierde cada uno | los mismos en el paciente 3 de cada grupo | distintos en cada paciente | los grupos no eran independientes |
 | S4 | `auto` con huecos | con el plano oclusal verdadero, y solo los que van por cortes | el producto se equivoca al buscar el plano (de +0,9 a +4,6 mm en los de diseño), y eso no estaba en la predicción |
 | S3 sin fallos | «sí» | «no evaluable» | no hay nada que mirar |
