@@ -842,10 +842,8 @@ def main() -> int:
     for par in args.lado_foto:
         nombre, _, codigo = par.partition("=")
         elegidas = [f for f in caso.images if nombre in f.name]
-        # `no` declara que esa foto NO es una tira vestibular de esta arcada — la
-        # contraria, una oclusal, un primer plano de una pieza. Ver
-        # `gaussian_engine.tono_foto.NO_ES_TIRA`. Darle un lado sería PEOR que no dárselo:
-        # a un primer plano le repartiría códigos FDI entre las cúspides de un molar.
+        # `no` dice que esa foto no es una vista de lado de la arcada de arriba. Ver
+        # `gaussian_engine.tono_foto.NO_ES_TIRA`.
         if codigo.strip().lower() == "no":
             codigo = "0"
         if len(elegidas) != 1 or not codigo.isdigit():

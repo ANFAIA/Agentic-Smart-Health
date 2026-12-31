@@ -58,9 +58,11 @@ def mascara_diente(ruta: Path, lado: int = 1400) -> tuple[np.ndarray, np.ndarray
     Solo `a*` deja pasar el metal de los separadores y las sombras oscuras del fondo, así
     que se cruza con un suelo de luminancia.
     """
-    from PIL import Image
+    from PIL import Image, ImageOps
 
-    im = Image.open(ruta).convert("RGB")
+    # Un móvil guarda la foto como sale y apunta aparte cuánto hay que girarla. Aquí va derecha,
+    # que es como la ve quien dice qué diente es el primero.
+    im = ImageOps.exif_transpose(Image.open(ruta)).convert("RGB")
     im.thumbnail((lado, lado))
     rgb = np.asarray(im)
     a = _lab_a(rgb)

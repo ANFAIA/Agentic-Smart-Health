@@ -1,7 +1,8 @@
 # De qué diente es el color que sale de una foto
 
 > **Estado (2026-12-31):** el primer intento se midió una vez, desde `ffeb1fd`, y no cumplió ninguno de
-> sus cuatro criterios (apartado 2). El segundo está sin medir: los apartados 3 y 4 se escriben antes.
+> sus cuatro criterios (apartado 2). El segundo, que es el que hay, se midió una vez con otras bocas, desde
+> `ba7c140`, y **cumple los tres suyos** (apartado 5). Los apartados 3 y 4 se escribieron antes de medir.
 
 El modelo del paciente se pinta con el color de sus fotos, y el de cada corona va además a
 `clinical/observations.json`. Ese dato solo vale si es de ese diente. Cómo se mide el tono está en
@@ -109,10 +110,39 @@ menos de la mitad son del diente cuyo número lleva.
 Se dan también, sin criterio, cuántas fotos dan color en cada caso y qué parte de sus píxeles tiene la
 corona que menos tiene.
 
-## 5 · Lo que esto no dice
+## 5 · Resultado
+
+| | Lo que ha salido | Límite | |
+|---|---|---|---|
+| **C1** | 0 coronas mal pintadas de 1.016, y 0 mal guardadas de 893 | 0 | Cumple |
+| **C2** | 0 lecturas con color de 1.296 | 0 | Cumple |
+| **C3** | 33 de 48 fotos de lado dan color | 24 | Cumple |
+
+Cada foto se lee seis veces, una por numeración: con los números del experto son 230 coronas. La que menos
+píxeles suyos tiene llega al 74,5 %. Sin la lista no se ha guardado ningún color, como tiene que ser.
+
+Cuántas fotos dan color si la persona dice el primer diente entero:
+
+| Números del escaneo | De lado | De frente | Dientes con color en una boca (mediana) | Bocas sin ninguno |
+|---|---:|---:|---:|---:|
+| Del experto | 33 de 48 | 13 de 24 | 9 | 2 de 24 |
+| Del experto, desbordados (tres veces) | 81 de 144 | 29 de 72 | | |
+| Del modelo, con la lista | 21 de 48 | 7 de 24 | 5 | 6 de 24 |
+| Del modelo, sin ella | 19 de 48 | 6 de 24 | 5 | 7 de 24 |
+
+**Un caso de verdad es la fila «del modelo, con la lista».** Ahí menos de la mitad de las fotos sirven, y en
+una boca de cada cuatro no hay color de ningún diente. El modelo llama diente a parte de la encía, el
+contorno del escaneo sale peor, y una foto que no se distingue bien no da color.
+
+Después de medir ha cambiado una cosa: si el fichero de la foto dice que está girada, como hacen los
+móviles, se endereza antes de leerla. Ninguna de las fotos de la medida lo dice, así que no les afecta.
+
+## 6 · Lo que esto no dice
 
 - **Las fotos son simuladas.** No tienen saliva, ni brackets, ni un labio delante, ni un espejo sucio. No
   se ha probado con fotos de pacientes.
+- **Que no falle en 24 bocas no quiere decir que no falle nunca.** Con ese número todavía podría fallar en
+  una de cada ocho (límite del 95 %).
 - **Si los dos lados de la boca son iguales, no hay color.** Una foto en espejo cuadraría tan bien como la
   buena.
 - **El número que se guarda es tan bueno como la lista de dientes.** Si la lista está mal y el escaneo no la

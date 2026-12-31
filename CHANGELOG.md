@@ -159,6 +159,19 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **The colour of a photo no longer ends up on another tooth.** What had no tone of its own was painted
+  through a computed camera position that also accepted mirrored and upside-down photos: that code is gone
+  (`pose_foto`, `pose_refina`). The tones of a side photo were handed out by counting along fourteen teeth,
+  so next to a missing one the colour was stored under its number. Now a person says which tooth comes first
+  (`--lado-foto`), and the outline of the upper teeth has to match the scan clearly better than read any
+  other way or mirrored. Otherwise the photo gives no colour, and the gate says so. The model is painted with
+  those colours, but one is stored in the clinical layer only if the scan was numbered with the patient's
+  tooth list and the two agree: without the list, none is. Measured once on 24 simulated mouths, with the
+  criteria fixed beforehand: no wrong tooth in 1,016 crowns read, and no colour in 1,296 readings of
+  mirrored, upside-down or somebody else's photos. The price is coverage: with the model's numbers and the
+  list, 21 of 48 side photos give colour. An appearance exported before this loses its colours per tooth when it is reused, and
+  has to be trained again. OpenCV, scikit-image and the `vision` extra are no longer needed. See
+  [the note](docs/research/color-de-las-fotos.md).
 - **The arch to print comes out closed, and with its base facing outwards.** In 99 arches from three
   sources, 44 stayed open: a hole that touches another one, or a face without surface, was enough. The
   export said so, but the file was not ready to print. In the ones it did close, the walls and the base

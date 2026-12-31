@@ -297,6 +297,22 @@ def test_cada_tono_es_el_de_su_diente(sin_el_15: tuple[Path, Vistas]) -> None:
     assert "15" not in sin_color and "14" not in sin_color
 
 
+def test_una_foto_girada_se_lee_como_la_ve_una_persona(
+    sin_el_15: tuple[Path, Vistas], tmp_path: Path
+) -> None:
+    """Un móvil guarda la foto tumbada y apunta al lado que hay que girarla."""
+    from PIL import Image
+
+    foto, vistas = sin_el_15
+    girada, exif = tmp_path / "girada.jpg", Image.Exif()
+    exif[0x0112] = 6  # se ve derecha girándola un cuarto de vuelta a la derecha
+    with Image.open(foto) as im:
+        im.transpose(Image.Transpose.ROTATE_90).save(girada, quality=95, exif=exif)
+    tonos, _ = tonos_de_fotos([girada], vistas, lado_conocido={girada: 17})
+    assert {17, 16, 14, 13, 12} <= {t.fdi for t in tonos}
+    assert [_de_quien(t.lab[1]) for t in tonos] == [t.fdi for t in tonos]
+
+
 def test_sin_una_persona_que_diga_que_diente_es_no_hay_color(
     sin_el_15: tuple[Path, Vistas],
 ) -> None:

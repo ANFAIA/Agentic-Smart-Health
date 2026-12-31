@@ -234,10 +234,9 @@ def anchos_de_corona(
     # ⚠️ **Una esquirla no es una pieza, y contarla falsea las dos cifras.** El umbral es
     # RELATIVO a la propia arcada y no un numero absoluto. En el caso real el FDI 28 traia
     # 275 vertices frente a los 1.200-9.500 de las piezas de verdad; el exportador lo absorbe
-    # en el 27 y declara
-    # que la arcada tiene 14 dientes, pero esta medida lo contaba aparte. Salia «9 de 15»
-    # cuando son **9 de 14**, y ademas el 28 figuraba como corona ESTRECHA (4,2 mm contra
-    # 8,5 de tabla), que de una esquirla no significa nada.
+    # en el 27 y declara que la arcada tiene 14 dientes, pero esta medida lo contaba aparte.
+    # Salia «9 de 15» cuando son **9 de 14**, y ademas el 28 figuraba como corona ESTRECHA
+    # (4,2 mm contra 8,5 de tabla), que de una esquirla no significa nada.
     cuenta = {int(f): int((etq == f).sum()) for f in np.unique(etq) if f > 0}
     if not cuenta:
         return {}
