@@ -1,5 +1,9 @@
 # Dataset — noviembre (caso clínico propio: el segundo paciente)
 
+> ⚠️ **En revisión desde el 2026-12-31.** El registro nuevo (PR #147) veta este caso con el escaneo que se
+> venía usando. Mientras se revisa, no se publica nada que salga de él: se han retirado sus capturas y el
+> vídeo de `docs/assets/`, y sus cifras de registro no se deben usar.
+>
 > **Estado (2026-11-26):** dato **clínico propio**, no una cohorte pública. Un solo
 > paciente, distinto del de [`dataset-histora.md`](dataset-histora.md). El equipo clínico
 > confirmó el **consentimiento para uso y publicación**; lo comunicó el responsable del
@@ -22,9 +26,9 @@ En el repositorio se le llama **segundo paciente** y, en el visor, **caso de nov
 
 ## 3 · Qué se puede publicar
 
-Los derivados sí se publican: renders, GIF y vídeo del visor, gráficas y cifras
-agregadas. Esta ficha los autoriza ante el `data-guard`. Hay tres salvedades
-operativas, las mismas que en `histora`:
+Ahora, nada nuevo: ver el aviso de arriba. Hasta entonces se publicaban los derivados (renders,
+GIF y vídeo del visor, gráficas y cifras agregadas), con tres salvedades operativas, las mismas que
+en `histora`:
 
 - **Los ficheros crudos no se versionan**: ni DICOM, ni STL, ni el contenedor `.uos`.
   Viven fuera del repositorio o en `data/processed/`, que está ignorado.
@@ -37,7 +41,6 @@ operativas, las mismas que en `histora`:
 
 | Fichero | Para qué |
 |---|---|
-| [`docs/assets/visor/`](../assets/visor/) | Cómo se ve el caso en `uos-viewer`: órbita, capas, capturas y un vídeo de 20 s. Contenedor emitido con la segmentación FDI C3. |
 | [`segmentacion-diente-cbct.md` §6](segmentacion-diente-cbct.md#6--lo-que-no-se-puede-concluir) | Una ejecución de la segmentación por diente sobre este caso, sin validez y anotada como tal. |
 
 ## 5 · Lo que este caso NO puede responder

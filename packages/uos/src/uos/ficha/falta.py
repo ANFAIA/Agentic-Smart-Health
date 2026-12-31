@@ -29,8 +29,8 @@ _URGENTE = ("urgent", "asap", "stat")
 _SIN_BLOQUEO_SI_URGE = (PurposeOfUse.TRATAMIENTO, PurposeOfUse.SEGUNDA_OPINION)
 _GRAVEDAD = ("block", "warn", "remind", "unchecked")
 
-_ARCO = {"upper": ("18 17 16 15 14 13 12 11 21 22 23 24 25 26 27 28").split(),
-         "lower": ("48 47 46 45 44 43 42 41 31 32 33 34 35 36 37 38").split()}
+ARCO = {"upper": ("18 17 16 15 14 13 12 11 21 22 23 24 25 26 27 28").split(),
+        "lower": ("48 47 46 45 44 43 42 41 31 32 33 34 35 36 37 38").split()}
 _PUNTOS = ("MB", "B", "DB", "ML", "L", "DL")
 
 # ── Cómo se dice en español ────────────────────────────────────────────────────────────
@@ -111,7 +111,7 @@ def _sitio(t: RecordTarget) -> str:
     return " ".join(boca) or ", ".join(numerados)
 
 
-_SEXTANTES = tuple(dict.fromkeys(sextante(p) for p in _ARCO["upper"] + _ARCO["lower"][::-1]))
+_SEXTANTES = tuple(dict.fromkeys(sextante(p) for p in ARCO["upper"] + ARCO["lower"][::-1]))
 
 
 def _casan(a: Mapping[str, object], b: Mapping[str, object]) -> bool:
@@ -216,7 +216,7 @@ class _Caso:
             case ("position",):
                 dichas = {str(suyas.get("tooth")): e for e, suyas in self.entradas
                           if e.field == "tooth_status"}
-                return en(q for p in _ARCO["upper"] + _ARCO["lower"]
+                return en(q for p in ARCO["upper"] + ARCO["lower"]
                           if (q := _por_cual(p, dichas)))
             case ("sextant",):
                 return [RecordTarget.model_validate({"sextant": x}) for x in _SEXTANTES]
@@ -299,7 +299,7 @@ class _Caso:
         return [e for e, _ in self.entradas if falta(e)]
 
 
-def _de_leche(fdi: str) -> str:
+def de_leche(fdi: str) -> str:
     """La pieza de leche que ocupa el sitio de una definitiva; `-` si no hay."""
     return f"{int(fdi[0]) + 4}{fdi[1]}" if fdi[1] <= "5" else "-"
 
@@ -310,16 +310,22 @@ def _por_cual(fdi: str, dichas: Mapping[str, RecordEntry]) -> str | None:
     ⚠️ La de leche solo contesta por la definitiva si consta que está. Decir de ella que nadie la
     miró no dice qué hay en el sitio, y si se cayó falta saber si salió la otra.
     """
-    leche = dichas.get(_de_leche(fdi))
+    leche = dichas.get(de_leche(fdi))
     if fdi in dichas or leche is None or dice(leche, "missing"):
         return fdi
     return None if leche.status is EntryStatus.KNOWN else leche.target.tooth
 
 
 def _con_vecinas(fdi: str) -> list[str]:
-    arco = next((a for a in _ARCO.values() if fdi in a), [fdi])
+    arco = next((a for a in ARCO.values() if fdi in a), [fdi])
     i = arco.index(fdi)
     return arco[max(0, i - 1):i + 2]
+
+
+def urgent(record: Record, purpose: PurposeOfUse | None) -> bool:
+    """Si urge y es para tratar u opinar: entonces nada lo bloquea."""
+    return purpose in _SIN_BLOQUEO_SI_URGE and any(
+        e.field == "priority" and e.value in _URGENTE and not e.personal for e in record.entries)
 
 
 def missing(
@@ -332,8 +338,7 @@ def missing(
     dependa de eso sale como `unchecked`.
     """
     caso = _Caso(record, facts or {}, today or date.today())
-    urge = purpose in _SIN_BLOQUEO_SI_URGE and any(
-        v in _URGENTE for v in caso.valores("priority"))
+    urge = urgent(record, purpose)
     laboratorio = purpose is PurposeOfUse.FABRICACION
     vistas: dict[tuple[str, RecordTarget, tuple[str, ...]], Falta] = {}
     sin_comprobar: dict[str, Falta] = {}
@@ -361,10 +366,12 @@ def missing(
         if purpose not in r.purposes:
             continue
         sitios, pendientes = caso.donde(r)
+        if not r.fields:  # es solo una frase: no pide nada que pueda quedar sin comprobar
+            if sitios:
+                apunta(r, "", CASO, "unusual")
+            continue
         for campo in pendientes:
             pendiente(r, campo)
-        if not r.fields and sitios:
-            apunta(r, "", CASO, "unusual")
         for campos in r.fields:
             if _primero(campos).type == "attribute":
                 sin = tuple(dict.fromkeys(e.field for e in caso.sin_marca(campos)))

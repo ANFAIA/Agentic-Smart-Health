@@ -28,10 +28,10 @@ human-readable and linked to the relevant pull request or issue where applicable
   a residual, which does not say. Three programs make patients in the computer: real crowns and gums
   over made-up roots and bone, a simulated cone-beam CBCT and a simulated scan. The pipeline registers
   them as it would a real case, and the error is exact because the answer is known. ⚠️ **The default
-  registration fails.** On 24 held-out scans, with the criteria fixed before opening them, the median
-  error is 23 mm with the full series and 3.7 mm with missing slices, and the uncertainty it declares
-  does not cover it. The confidence does fall below the review gate every time. It is a simulator: it
-  says nothing certain about a living patient.
+  registration failed, and has been replaced** (see Fixed). On 24 held-out scans, with the criteria
+  fixed before opening them, its median error was 23 mm with the full series and 3.7 mm with missing
+  slices, and the uncertainty it declared did not cover it. The confidence did fall below the review
+  gate every time. It is a simulator: it says nothing certain about a living patient.
 - **Reports in prose, read without leaving the machine** (`--informes-en-prosa` in
   `caso_completo.py` and `denticion.py`; `--modelo-informes` picks another model). The code finds
   which teeth each sentence names and a local model answers about each one from a closed list, so it
@@ -107,6 +107,22 @@ human-readable and linked to the relevant pull request or issue where applicable
   stores and computes nothing. The lists are a proposal that no dentist, technician or
   data-protection reviewer has checked. See
   [ADR 007](docs/architecture/007-ficha-completa.md).
+- **Contradictions between the sources of a case**
+  ([`uos.contradicciones`](packages/uos/src/uos/contradicciones/__init__.py)). A report says tooth 36
+  is absent, the record notes a root canal on it and the scan shows it. Twenty-two rules in a CSV table
+  compare the reports, what a model read in them, the record, the tooth list, the scan and the CBCT:
+  presence, implants, things that need the tooth, a swapped side, roots and canals, the area scanned
+  and dates. Each notice says what every source states, its path in the container and its layer, and
+  picks no winner. `scripts/contradicciones.py caso.uos` prints them for whoever receives the case and
+  exits with 1 if something blocks; the writer sends them to the review gate, except the ones other
+  agents already gave in full. An implant, a bridge, a dated extraction, a primary tooth or, in a
+  child, the year of birth noted in the record explains the difference and silences it. It closes
+  architecture decision D4. No format change. On invented mouths it finds the 2,225 seeded
+  contradictions and stays silent on 2,000 consistent cases. That is the second measurement: after
+  the first, a review found clean cases that it blocked. No real case was used and no dentist has
+  reviewed the tables. See
+  [ADR 008](docs/architecture/008-contradicciones.md) and
+  [how it was checked](docs/research/contradicciones-entre-fuentes.md).
 
 ### Security — whose case it is, without saying who
 
@@ -141,6 +157,20 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **The default CBCT ↔ scanner registration left the crowns millimetres from their place.** `auto` now
+  registers by the edge of each tooth (`fusion_agents.bordes`): the pose where the grey drops most when
+  crossing the crown surface, over every orientation and position. No starting pose, no seed, no HU
+  threshold. On 24 held-out simulated scans, once and with the criteria fixed beforehand, the median
+  error goes from 12.4 mm (full series) and 2.3 mm (missing slices) to 0.14 mm in both, and the worst
+  crown point is 0.76 mm off. It sets the confidence to 0 when the scan does not seem to belong to that
+  CBCT; it does the same when the teeth have moved between the two, even if the pose is right. It needs
+  the scan's FDI labels: without them the old ICP runs, and the gate says so. `--registro cortes` is what
+  `auto` did before. Not measured on a living patient. See
+  [the note](docs/research/registro-por-bordes.md).
+- **A registration nobody should trust no longer looks like a good one in the container.** With zero
+  confidence `fit_for` is empty and the chain note says so, also when there is no report.
+- **The container said `icp_surface` whatever had registered the scan.** `registrations[].method` now
+  says which registration it was: `icp_surface`, `icp_slices`, `icp_anatomical` or `crown_edge`.
 - **The validator reports a broken container instead of failing on it.** A cut download, one changed
   byte, an encrypted entry or a JSON of another shape ended in an exception, and a clinical layer, a
   volume sidecar or a GLB that is not JSON was skipped without a word. Each is now an error of the

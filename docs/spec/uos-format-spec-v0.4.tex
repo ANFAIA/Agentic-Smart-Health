@@ -2084,7 +2084,9 @@ the purpose they were computed for, and \MUST{} match the manifest's when both a
   \item When a rule depends on a question nobody answered, it is not known whether something
   is missing, and that travels too: a warning with \code{state: "unchecked"}, the question in
   \code{fields} and what depends on it in \code{values}. A list of medicines that says
-  ``Sintrom'' while \code{bleeding\_drug} is blank is not a complete case.
+  ``Sintrom'' while \code{bleeding\_drug} is blank is not a complete case. Only a rule that
+  asks for fields leaves something \code{unchecked}: a reminder, or a rule that is just a
+  message, asks for none. So \code{values} is never empty there, and there is no \code{note}.
 \end{itemize}
 
 The rules are a proposal. Each row cites the law, form, guideline or study behind it, but no

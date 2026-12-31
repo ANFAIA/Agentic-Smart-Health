@@ -673,12 +673,12 @@ def main() -> int:
              "maxilar: en la mandíbula dañó coronas y se usan los umbrales de siempre.",
     )
     ap.add_argument(
-        "--registro", choices=("auto", "anatomico", "clasico"), default="auto",
-        help="Registrador escáner↔CBCT. `auto` (por defecto): por cortes si la serie es "
-             "dispersa, el ICP de siempre si es densa. `anatomico`: "
-             "`fusion_agents.anatomico` para las dos, sin azar y con las vueltas vetadas; "
-             "necesita `--fdi`. Con él se escribe `registro.json` con sus cuencas, "
-             "márgenes de vuelta e incertidumbre por diente. `clasico`: el de siempre.",
+        "--registro", choices=("auto", "cortes", "anatomico", "clasico"), default="auto",
+        help="Registrador escáner↔CBCT. `auto` (por defecto): `fusion_agents.bordes`, que busca "
+             "el borde de cada diente. Necesita `--fdi`; sin él usa el ICP de siempre y lo dice. "
+             "`cortes`: lo que hacía `auto` antes, por cortes si la serie es dispersa y el ICP "
+             "de siempre si es densa. `anatomico`: `fusion_agents.anatomico`, también con "
+             "`--fdi`. `clasico`: el ICP de siempre.",
     )
     ap.add_argument("--mordida", type=Path, metavar="JSON",
                     help="El `mordida.json` de `scripts/mordida.py`: añade al caso el resalte. "
@@ -1011,9 +1011,8 @@ def main() -> int:
         # FOV completo trae maxilar y mandíbula, y el escaneo intraoral es de una sola.
         # El dato no puede deducirlo —en oclusión no hay valle que encontrar—, así que lo
         # dice quien tiene el contexto. Ver `fusion_agents.preparacion`.
-        # Con `--fdi`, las etiquetas del escáner dan su base anatómica y el registro va
-        # por cortes: pose inicial medida en las dos modalidades y ajuste solo por encima
-        # de la mordida. Ver `fusion_agents.por_cortes`.
+        # Con `--fdi`, las etiquetas del escáner dicen qué es corona y hacia dónde mira el
+        # paciente, y el registro va por el borde de cada diente. Ver `fusion_agents.bordes`.
         fus = pipe.fuse(r, malla=caso.mesh, dos_arcadas=True, etiquetas_origen=etq_ios,
                         registro=args.registro)
         if fus.registration_report is not None:

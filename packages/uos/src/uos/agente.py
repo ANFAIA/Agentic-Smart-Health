@@ -45,6 +45,7 @@ from uos.contenedor import (
     ruta_uos,
     write_uos,
 )
+from uos.contradicciones import compare_sources, review_reasons
 from uos.derivados import (
     INVESTIGACIONAL,
     SEG_GAUSSIANAS,
@@ -277,7 +278,7 @@ class UOSExportAgent(BaseExportAgent):
     """
 
     name = "uos-export-agent"
-    version = "0.20.0"
+    version = "0.21.0"
 
     def __init__(self, store: Any, **kwargs: Any) -> None:
         super().__init__(**kwargs)
@@ -360,6 +361,8 @@ class UOSExportAgent(BaseExportAgent):
         # Quien calculo la registracion, para el `operator` de §6. Lo sabe el orquestador
         # —tiene la salida de la fusion geometrica— y este agente no puede deducirlo.
         registrador: str | None = None,
+        # Y como la calculo, para el `method`.
+        metodo_registro: str = "icp_surface",
         # El campo ajustado (gaussian-engine) y su informe de ajuste. Va APARTE en el
         # `.uos` como `asset.field_fit`, sin sustituir la semilla del snapshot.
         # `campo_ajustado` es un ref (hash/URI del almacén); `ajuste` es un dataclass
@@ -436,7 +439,7 @@ class UOSExportAgent(BaseExportAgent):
         # orden: el §5.1 pide que la relacion GS→malla vaya codificada como `matrix` del
         # nodo de gaussianas colgado bajo el de la malla. Sin la transformada no se puede
         # construir la escena, solo un `.glb` con la malla suelta.
-        registros = self._registros(snapshot, registrador)
+        registros = self._registros(snapshot, registrador, metodo_registro)
         al_canonico = registros[0].transform_4x4_row_major if registros else None
         # ⚠️ **Sin registracion, del CBCT no entra NADA: ni la serie ni el campo.** Un asset
         # cuyo frame no conecta con el canonico invalida el manifiesto, y con razon: un visor
@@ -1114,7 +1117,7 @@ class UOSExportAgent(BaseExportAgent):
                 visit=visita.id, frame=FRAME_IOS, media_type="application/json",
                 regulatory=Regulatory(layer=3), sidecar_uri=meta_uri, derived_from=fuentes,
             ))
-        registros = self._registros(snapshot, registrador)
+        registros = self._registros(snapshot, registrador, metodo_registro)
         frame_cbct = Frame(id=FRAME_CBCT, description="Volumen CBCT, centrado")
         directorios: dict[str, Path] = {}
         extras: dict[str, str] = {}
@@ -1216,6 +1219,8 @@ class UOSExportAgent(BaseExportAgent):
         # afirmar un acto juridico que nadie ha consentido.
         proposito: PurposeOfUse | None = None
         consentimiento: Consent | None = None
+        # Dónde no coincide la ficha con lo demás, por si luego no se pueden comparar las fuentes.
+        sin_comparar: list[str] = []
         # El número de serie de un implante lleva hasta el paciente, así que con él dentro el
         # caso no se puede declarar seudonimizado.
         identifican = identifying(ficha) if ficha is not None else []
@@ -1225,7 +1230,7 @@ class UOSExportAgent(BaseExportAgent):
                 *((f.name, f"asset.img_{i:03d}") for i, f in enumerate(imagenes or [])),
                 *((d.name, f"asset.doc_{i:03d}") for i, d in enumerate(informes or [])),
             ]
-            crudo_ficha, proposito, consentimiento, _motivos_ficha = self._ficha(
+            crudo_ficha, proposito, consentimiento, _motivos_ficha, sin_comparar = self._ficha(
                 ficha, snapshot, assets, {**extras_escena, **extras}, originales=originales,
                 denticion=denticion, case_id=case_id,
                 identificado=bool(_medidas_de_volumen or identifican),
@@ -1375,6 +1380,8 @@ class UOSExportAgent(BaseExportAgent):
             assets=len(assets),
             # Tambien aqui: la capa clinica, que lleva los motivos, solo existe si hay informe.
             note=f"{len(vistas)} vista(s), {len(registros)} registracion(es)"
+                 + ("; el registro no se da por bueno (confianza 0)"
+                    if registros and not registros[0].fit_for else "")
                  + (f"; se queda fuera: {', '.join(fuera)}" if fuera else ""),
         )
         # ⚠️ **Se valida antes de ocupar el sitio.** Se escribia encima y se validaba despues:
@@ -1406,8 +1413,15 @@ class UOSExportAgent(BaseExportAgent):
         finally:
             provisional.unlink(missing_ok=True)
 
+        # Se comparan las fuentes en el contenedor escrito, como hará quien lo reciba. ⚠️ Ya es
+        # válido y está en su sitio: si esto falla se dice, y el caso no se pierde.
+        try:
+            choques = review_reasons(compare_sources(salida), motivos or [])
+        except Exception as e:
+            choques = ["no se han podido comparar las fuentes del caso, así que nadie ha mirado si "
+                       f"se contradicen ({type(e).__name__})", *sin_comparar]
         avisos = (list(motivos or []) + aviso_vistas + aviso_volumen
-                  + aviso_derivados + list(informe.warnings))
+                  + aviso_derivados + list(informe.warnings) + choques)
         if not informe.distributable:
             avisos.append(
                 "NO es UOS-Distributable, asi que no debe salir de la organizacion que lo "
@@ -1441,8 +1455,9 @@ class UOSExportAgent(BaseExportAgent):
         self, ficha: Record, snapshot: TwinSnapshot, assets: list, dentro: dict, *,
         originales: list[tuple[str, str]], denticion: dict[str, Any] | None, case_id: str,
         identificado: bool,
-    ) -> tuple[str, PurposeOfUse | None, Consent | None, list[str]]:
-        """El `record.json`, para qué se envía el caso, con qué permiso y qué hay que mirar.
+    ) -> tuple[str, PurposeOfUse | None, Consent | None, list[str], list[str]]:
+        """El `record.json`, para qué se envía el caso, con qué permiso y qué hay que mirar. Lo
+        último, solo si no se pueden comparar las fuentes.
 
         ⚠️ Lo que falta viaja dentro del fichero, para que lo lea quien lo recibe, y sale además
         por la compuerta. Un bloqueo no impide escribir el `.uos`, que es también el registro de
@@ -1457,8 +1472,10 @@ class UOSExportAgent(BaseExportAgent):
         permiso, destino = ficha.consent or [], ficha.purpose
         del_cbct = sorted({f"`{e.field}`" for e in ficha.entries
                            if e.source_ref == "cbct" and not e.personal})
-        ficha, motivos = prefill(name_files(ficha, unicos), snapshot, denticion,
-                                 [a.uri for a in assets if a.kind is AssetKind.VOLUME])
+        ficha, motivos, sin_comparar = prefill(
+            name_files(ficha, unicos), snapshot, denticion,
+            [a.uri for a in assets if a.kind is AssetKind.VOLUME],
+            lista_dentro=SEGMENTACION_META in dentro)
         if del_cbct and "cbct" not in unicos:
             motivos.append(f"la ficha saca del CBCT {', '.join(del_cbct)}, y su serie no va en el "
                            "`.uos`: viaja sin decir de dónde sale")
@@ -1493,7 +1510,7 @@ class UOSExportAgent(BaseExportAgent):
             motivos.append(f"la ficha viaja con {len(avisos)} aviso(s) de lo que falta para "
                            f"`{destino}` (`notices` en {RECORD})")
         return (to_json(ficha, avisos), destino if destino in permiso else None,
-                Consent(scope=permiso) if permiso else None, motivos)
+                Consent(scope=permiso) if permiso else None, motivos, sin_comparar)
 
     def _escribe_ply(self, destino: Path, datos: dict) -> Path:
         """PLY binario little-endian desde los arrays de un campo gaussiano.
@@ -1554,7 +1571,9 @@ class UOSExportAgent(BaseExportAgent):
             fh.write(filas.tobytes())
         return destino
 
-    def _registros(self, snapshot: TwinSnapshot, operador: str | None) -> list[Registration]:
+    def _registros(
+        self, snapshot: TwinSnapshot, operador: str | None, metodo: str,
+    ) -> list[Registration]:
         """La relacion CBCT ↔ escaner, INVERTIDA al canonico y declarada.
 
         La fusion geometrica registra el escaner SOBRE el CBCT, asi que su transformada va
@@ -1575,12 +1594,15 @@ class UOSExportAgent(BaseExportAgent):
         m = np.eye(4)
         m[:3, :3] = np.asarray(quaternion_to_matrix(t.rotation), dtype=np.float64)
         m[:3, 3] = np.asarray(t.translation, dtype=np.float64)
+        # Con confianza cero —el registro se ha vetado, o casi no habia con que emparejar— no se
+        # declara apto ni para mirar. Vacia, la lista dice «no evaluado».
+        apto = [RegistrationFitness.VISUALIZACION] if snapshot.provenance.confidence > 0 else []
         result = [Registration(
             id="reg.ct_to_ios",
             source_frame=FRAME_CBCT,
             target_frame=FRAME_IOS,
             transform_4x4_row_major=[float(x) for x in np.linalg.inv(m).ravel()],
-            method="icp_surface",
+            method=metodo,
             # ⚠️ El campo del contrato se llama `rms_mm`; aqui se leia `rms_error_mm` con
             # un `getattr(..., None)` que tapaba el fallo de nombre en silencio, asi que
             # TODOS los contenedores salian con `rms_error_mm: null` teniendo el numero
@@ -1602,7 +1624,7 @@ class UOSExportAgent(BaseExportAgent):
             # local, y sin ellos no se puede declarar apto para medir ni para planificar
             # una cirugia. Declarar la lista corta es lo que impide que un lector suponga
             # el resto — vacia significaria «no declarado» y seria peor.
-            fit_for=[RegistrationFitness.VISUALIZACION],
+            fit_for=apto,
         )]
         if self.store is not None:
             try:
@@ -1616,11 +1638,11 @@ class UOSExportAgent(BaseExportAgent):
                     id="reg.ct_centered_to_ios", source_frame=f"{FRAME_CBCT}.centered",
                     target_frame=FRAME_IOS,
                     transform_4x4_row_major=(np.linalg.inv(m) @ shift).ravel().tolist(),
-                    method="recorded_origin_then_icp", computed=snapshot.timestamp,
+                    method=f"recorded_origin_then_{metodo}", computed=snapshot.timestamp,
                     rms_error_mm=t.rms_mm,
                     operator=f"auto:{self.name}@{self.version}",
                     regulatory=Regulatory(layer=2),
-                    fit_for=[RegistrationFitness.VISUALIZACION],
+                    fit_for=apto,
                 ))
         return result
 
