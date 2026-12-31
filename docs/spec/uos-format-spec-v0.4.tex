@@ -943,7 +943,7 @@ What \emph{one} jurisdiction says about one asset under one regime. A status wit
 \endhead
 \code{jurisdiction} & string & \MUST{} & Regulator the statement is made before, e.g. \code{EU} or \code{US}. A status without a jurisdiction means nothing.\\
 \code{regime} & string & \MUST{} & Regulatory framework under that jurisdiction, e.g. \code{MDR} or \code{FDA-510k}.\\
-\code{status} & string & \MUST{} & What this jurisdiction says about the asset under that regime.\\
+\code{status} & enum & \MUST{} & What this jurisdiction says about the asset under that regime.\\
 \code{reference} & string & --- & Dossier or clearance number when one exists. \code{null} is 'not recorded here', never 'there is none'.\\
 \bottomrule
 \end{longtable}
@@ -1259,7 +1259,7 @@ them.
 
 A frame id such as \code{frame.ct\_001} is a string the writer invented. DICOM already
 identifies a coordinate system globally and uniquely --- the
-\textbf{Frame of Reference UID}, tag \code{(0020,0052)}, which every CBCT series carries --- and a reader that
+\textbf{Frame of Reference UID}, tag \code{(0020,0052)}, which every conformant CBCT series carries --- and a reader that
 receives the series through another channel has no way to know that \code{frame.ct\_001}
 is \emph{that} series except by trust.
 
@@ -1782,9 +1782,9 @@ expecting three distinct errors.
 \newpage
 Slice names travel verbatim in \code{parts[]}. Renaming them to \code{IM0001.dcm} would
 change the digest and describe a series nobody has, and the ordering of a series is clinical
-data. Names produced by CBCT exports are equipment-generated (\code{3DSlice100.dcm}); a
-vendor emitting patient identifiers in filenames is an ingestion problem, not a container
-problem, by then the DICOM carries them in its tags anyway.
+data. Names produced by CBCT exports are usually equipment-generated (\code{3DSlice100.dcm}),
+but erasing a patient from the headers does not erase them from a filename. Whoever exports
+the container has to look at the names before sharing it.
 
 \subsection{The volume sidecar}
 

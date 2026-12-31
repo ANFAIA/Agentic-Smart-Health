@@ -182,3 +182,49 @@ def test_avisa_si_el_informe_da_ausentes_y_se_numero_sin_lista() -> None:
     # De otra arcada, o un tercer molar, no dice nada de esta numeración.
     assert cc.aviso_sin_lista(["36", "18"], puestas) is None
     assert cc.aviso_sin_lista([], puestas) is None
+
+
+def test_la_malla_mejorada_no_sale_del_contenedor_de_OTRA_vuelta(tmp_path: Path) -> None:
+    """⚠️ Se cogía el primer `.uos` de la carpeta. Si esta vuelta no escribía ninguno, la malla
+    salía del de la anterior y se daba por nueva, con código 0."""
+    from agent_orchestrator import PipelineResult
+    from core_schemas import ModalityStatus
+    from export_agents import ExportOutput
+
+    (tmp_path / "export").mkdir()
+    (viejo := tmp_path / "export" / "caso.uos").write_bytes(b"el de ayer")
+
+    def vuelta(estado: ModalityStatus, ruta: Path | None) -> PipelineResult:
+        return PipelineResult(snapshot=None, exports=[
+            ExportOutput(agent="uos-export-agent@0", status=estado, path=ruta)])
+
+    assert cc.contenedor_escrito(vuelta(ModalityStatus.MISSING, None)) is None
+    assert cc.contenedor_escrito(vuelta(ModalityStatus.FAILED, None)) is None
+    assert cc.contenedor_escrito(PipelineResult(snapshot=None)) is None
+    assert cc.contenedor_escrito(vuelta(ModalityStatus.OK, viejo)) == viejo
+
+
+def test_un_canal_que_falta_dice_por_que_en_la_consola() -> None:
+    """Un canal que falta no llega a la compuerta: o se dice aquí, o no se dice."""
+    from core_schemas import ModalityStatus
+    from export_agents import ExportOutput
+
+    def linea(estado: ModalityStatus, **mas) -> str:
+        return cc.linea_de_canal(ExportOutput(agent="uos-export-agent@0", status=estado, **mas))
+
+    falta = linea(ModalityStatus.MISSING, detail="no hay registro")
+    assert falta.split() == ["uos-export-agent", "missing", "no", "hay", "registro"]
+    assert linea(ModalityStatus.OK, max_deviation_mm=0.0, detail="x").endswith("0.000000 mm")
+    # El que falla ya lo cuenta la compuerta: aquí se repetiría.
+    assert "se rompió" not in linea(ModalityStatus.FAILED, detail="se rompió")
+
+
+def test_si_la_malla_mejorada_no_se_escribe_se_ve_el_error() -> None:
+    import subprocess
+
+    def dicho(codigo: int, sale: str, error: str) -> str:
+        return cc.di_malla_mejorada(subprocess.CompletedProcess([], codigo, sale, error))
+
+    mal = dicho(1, "leyendo\n", "Traceback\n  …\nValueError: no hay campo\n")
+    assert mal.endswith("no se ha escrito: ValueError: no hay campo") and "Traceback" not in mal
+    assert "no se ha escrito" not in dicho(0, "hecho\n", "un aviso cualquiera\n")

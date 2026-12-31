@@ -305,6 +305,21 @@ def test_sin_seudonimo_NO_se_cae_al_identificador_del_caso(tmp_path, malla):
     assert "perez_garcia_juan" not in (salida.detail or "")
 
 
+def test_un_seudonimo_hecho_con_una_sal_publica_se_declara(tmp_path, malla):
+    """Decir «no invertible sin la sal» cuando la sal esta en un repositorio publico es falso."""
+    from uos import UOSExportAgent, read_manifest
+
+    con = {publica: UOSExportAgent(None).export(
+        _snapshot(), tmp_path / f"c{publica}", pseudonimo="P-1", malla=malla, sal_publica=publica)
+        for publica in (False, True)}
+    nota = {publica: read_manifest(s.path).deidentification.note for publica, s in con.items()}
+
+    assert "no invertible sin la sal" in nota[False] and "PUBLICA" not in nota[False]
+    assert "PUBLICA" in nota[True] and "no invertible" not in nota[True]
+    assert not any("sal de desarrollo" in m for m in con[False].hitl_reasons)
+    assert any("ASH_PSEUDONYM_SALT" in m for m in con[True].hitl_reasons)
+
+
 def test_sin_malla_no_hay_frame_canonico_y_se_declara(tmp_path):
     """En UOS el hub geometrico ES el escaner (§2.2). Sin el, todo lo demas queda sin
     ancla y no hay escena que empaquetar — se dice, no se empaqueta a medias."""
@@ -518,6 +533,37 @@ def test_reexportar_encima_produce_la_version_2_y_no_un_borrado(tmp_path, malla)
     assert [e.version for e in cadena.links] == [1, 2]
     assert cadena.links[1].prev_manifest_sha256 == cadena.links[0].manifest_sha256
     assert validate(segunda.path).version == 2
+
+
+def test_una_exportacion_que_no_valida_no_PISA_la_buena(tmp_path, malla, monkeypatch):
+    """Se escribía encima y se validaba después: una exportación fallida dejaba el contenedor
+    malo donde estaba el bueno, y la siguiente se encadenaba a él."""
+    from types import SimpleNamespace
+
+    from uos import UOSExportAgent
+
+    def exporta():
+        return UOSExportAgent(None).export(
+            _snapshot(), tmp_path / "caso", pseudonimo="P-1", malla=malla)
+
+    buena = exporta()
+    assert buena.ok, buena.detail
+    antes = buena.path.read_bytes()
+    monkeypatch.setattr("uos.validador.validate", lambda _r: SimpleNamespace(
+        valid=False, errors=["un error a proposito"], warnings=[]))
+
+    mala = exporta()
+    assert not mala.ok and "un error a proposito" in mala.detail
+    assert buena.path.read_bytes() == antes
+    assert [x.name for x in buena.path.parent.glob("*.uos*")] == [buena.path.name]
+
+    # Y si lo que falla es el propio validador, tampoco queda el provisional por medio.
+    def revienta(_ruta):
+        raise OSError("disco lleno")
+
+    monkeypatch.setattr("uos.validador.validate", revienta)
+    assert "disco lleno" in exporta().detail
+    assert [x.name for x in buena.path.parent.glob("*.uos*")] == [buena.path.name]
 
 
 def test_una_vista_que_apunta_a_una_visita_inexistente_invalida(tmp_path, malla):
@@ -1025,31 +1071,34 @@ def test_la_direccion_tiene_que_ser_el_MISMO_hash_que_el_campo_del_contrato():
 
 
 # --- el descriptor describe el FICHERO, no lo que alguien cree ---------------- #
-def _ply_apariencia(ruta, *, unidades: str | None, n: int = 7) -> None:
+def _ply_apariencia(ruta, *, unidades: str | None, n: int = 7, palabra: str = "units") -> None:
     """Un PLY de apariencia mínimo, con o sin la línea de unidades."""
     import struct
 
     cab = ["ply", "format binary_little_endian 1.0",
            "comment perfil INRIA 3DGS grado 0 - APARIENCIA, no medida"]
     if unidades is not None:
-        cab.append(f"comment unidades {unidades}")
+        cab.append(f"comment {palabra} {unidades}")
     cab += [f"element vertex {n}", "property float x", "end_header"]
     ruta.write_bytes(("\n".join(cab) + "\n").encode("ascii") + struct.pack(f"<{n}f", *range(n)))
 
 
-def test_el_descriptor_lee_las_unidades_DEL_FICHERO(tmp_path):
+@pytest.mark.parametrize("palabra", ["units", "unidades"])
+def test_el_descriptor_lee_las_unidades_DEL_FICHERO(tmp_path, palabra):
     """⚠️ El fallo que esto guarda: el sidecar afirmaba `units: "mm"` con un literal y el
     PLY de apariencia estaba en el espacio normalizado de Blender —32 veces más pequeño—.
     Nada contrastaba una cosa con la otra, así que la contradicción no podía fallar: solo
     verse, y solo comparando la nube con la malla.
+
+    ⚠️ Y volvió: el escritor pasó a decir `units` y aquí se seguía buscando `unidades`.
     """
     from uos import UOSExportAgent
 
     p = tmp_path / "a.ply"
-    _ply_apariencia(p, unidades="normalizado", n=11)
+    _ply_apariencia(p, unidades="normalizado", n=11, palabra=palabra)
     assert UOSExportAgent(None)._cabecera_ply(p) == ("normalizado", 11, ["x"])
 
-    _ply_apariencia(p, unidades="mm", n=11)
+    _ply_apariencia(p, unidades="mm", n=11, palabra=palabra)
     assert UOSExportAgent(None)._cabecera_ply(p) == ("mm", 11, ["x"])
 
 
@@ -1907,3 +1956,260 @@ def test_apariencia_separada_no_contamina_la_escena_base(tmp_path, malla):
         assert z.read("scene/scene.glb") == base
         assert appearance.uri not in z.namelist()
         assert labels.uri not in z.namelist()
+
+
+def _apariencia(**mas) -> dict:
+    """Dos gaussianas de apariencia como las deja el optimizador."""
+    import numpy as np
+
+    return {
+        "means": np.array([[0, 0, 0], [1, 1, 1]], dtype=np.float32),
+        "quats": np.array([[1, 0, 0, 0]] * 2, dtype=np.float32),
+        "scales": np.full((2, 3), -1, dtype=np.float32),
+        "opacities": np.zeros(2, dtype=np.float32),
+        "colors": np.full((2, 3), 0.5, dtype=np.float32), **mas,
+    }
+
+
+def test_una_apariencia_que_no_esta_en_mm_NO_viaja(tmp_path, malla):
+    """Sin la escala del escáner el PLY sale en el espacio de Blender. Meterlo tal cual pinta
+    una mota en el origen, y convertirlo exige una escala que el fichero no trae."""
+    from uos import UOSExportAgent
+
+    class Almacen:
+        def load(self, _ref):
+            return _apariencia()
+
+    salida = UOSExportAgent(Almacen()).export(
+        _snapshot(apariencia_ref="sha256:test"), tmp_path / "caso", malla=malla,
+        pseudonimo="P-1",
+    )
+    assert salida.ok, salida.detail
+    assert not [a.id for a in read_manifest(salida.path).assets if "appearance" in a.id]
+    assert any("'normalizado'" in x and "NO viaja" in x for x in salida.hitl_reasons)
+    assert "la apariencia entrenada" in _nota_de_la_cadena(salida.path)
+
+
+def _nota_de_la_cadena(ruta) -> str:
+    with zipfile.ZipFile(ruta) as z:
+        return json.loads(z.read("provenance/chain.json"))["links"][-1]["note"]
+
+
+@pytest.mark.parametrize("entra", [True, False], ids=["la_entrenada_entra", "no_entra"])
+def test_la_otra_apariencia_solo_entra_si_la_entrenada_no(tmp_path, malla, entra):
+    """La entrenada sustituye a la de `--gs-apariencia`. Si se quedaba fuera, se perdían las
+    dos, y la segunda estaba bien."""
+    import numpy as np
+    from gaussian_engine.apariencia import escribe_inria
+    from uos import UOSExportAgent
+
+    en_mm = _apariencia(scan_scale=np.array(1.0), scan_offset=np.zeros(3))
+
+    class Almacen:
+        def load(self, _ref):
+            return en_mm if entra else _apariencia()
+
+    ply = tmp_path / "gs.ply"
+    escribe_inria(ply, en_mm)
+    salida = UOSExportAgent(Almacen()).export(
+        _snapshot(apariencia_ref="sha256:test"), tmp_path / "caso", malla=malla,
+        pseudonimo="P-1", escena_gs=ply)
+    assert salida.ok, salida.detail
+    dentro = {a.id for a in read_manifest(salida.path).assets}
+    assert dentro & {"asset.appearance", "asset.gs"} == {
+        "asset.appearance" if entra else "asset.gs"}
+
+
+def test_una_capa_que_no_esta_en_mm_se_queda_fuera_Y_EL_CONTENEDOR_LO_DICE(tmp_path, malla):
+    """Quien recibe el caso no ve la consola de quien lo hizo: los motivos de la capa clínica y
+    la nota de la cadena son lo único que tiene."""
+    from core_schemas import ClinicalAttributes, Modality, Provenance, RegionalObservation
+    from uos import UOSExportAgent
+
+    ply = tmp_path / "gs.ply"
+    _ply_apariencia(ply, unidades="normalizado")
+    del_informe = RegionalObservation(
+        region_id="16", attributes=ClinicalAttributes(ph=5.2), timestamp=datetime.now(UTC),
+        provenance=Provenance(source_file="sha256:0", modality=Modality.REPORT, agent="r@0"))
+    salida = UOSExportAgent(None).export(
+        _snapshot(regional=[del_informe]), tmp_path / "caso", malla=malla, pseudonimo="P-1",
+        escena_gs=ply)
+    assert salida.ok, salida.detail
+    assert "asset.gs" not in {a.id for a in read_manifest(salida.path).assets}
+    with zipfile.ZipFile(salida.path) as z:
+        motivos = json.loads(z.read("clinical/observations.json"))["review"]["reasons"]
+    assert any("«scanner appearance» NO viaja" in x and "'normalizado'" in x for x in motivos)
+    assert "«scanner appearance»" in _nota_de_la_cadena(salida.path)
+
+
+def test_si_no_se_escribe_el_uos_se_dice_POR_QUE(tmp_path):
+    """Con el STL cortado y el CBCT sin registrar salía un `missing` a secas. El motivo de verdad
+    se perdía, y el detalle decía que se había pedido sin malla."""
+    from core_schemas import ModalityStatus
+    from uos import UOSExportAgent
+
+    roto = tmp_path / "scan.stl"
+    roto.write_bytes(_stl_binario()[:-20])
+    (tmp_path / "cbct").mkdir()
+    salida = UOSExportAgent(None).export(
+        _snapshot(), tmp_path / "caso", malla=roto, cbct=tmp_path / "cbct", pseudonimo="P-1")
+    assert salida.status is ModalityStatus.MISSING
+    todo = "\n".join(salida.hitl_reasons)
+    assert "no se escribe el .uos" in todo and "así se pidió" not in salida.detail
+    assert "la malla del escaner no se ha podido convertir" in todo and "trunc" in todo.lower()
+    assert "el CBCT NO viaja" in todo and "asi se pidio" not in todo
+
+
+def test_la_apariencia_que_se_pierde_con_la_malla_tambien_se_dice(tmp_path):
+    """Si el escaneo no se puede leer, la apariencia no tiene dónde ir. Desaparecía callada."""
+    import numpy as np
+    from uos import UOSExportAgent
+
+    class Almacen:
+        def load(self, _ref):
+            return _apariencia(scan_scale=np.array(1.0), scan_offset=np.zeros(3))
+
+    roto = tmp_path / "scan.stl"
+    roto.write_bytes(_stl_binario()[:-20])
+    salida = UOSExportAgent(Almacen()).export(
+        _snapshot(apariencia_ref="sha256:test"), tmp_path / "caso", malla=roto, pseudonimo="P-1")
+    assert any("la apariencia entrenada NO viaja" in x for x in salida.hitl_reasons)
+
+
+def test_una_cadena_ROTA_no_dice_como_se_llama_el_fichero(tmp_path, malla):
+    """⚠️ El `.uos` se llama como la carpeta, que en una clínica es el paciente. Encadenar sobre
+    uno estropeado metía su nombre dentro del siguiente."""
+    from core_schemas import ClinicalAttributes, Modality, Provenance, RegionalObservation
+    from uos import UOSExportAgent
+
+    del_informe = RegionalObservation(
+        region_id="16", attributes=ClinicalAttributes(ph=5.2), timestamp=datetime.now(UTC),
+        provenance=Provenance(source_file="sha256:0", modality=Modality.REPORT, agent="r@0"))
+
+    def exporta():
+        return UOSExportAgent(None).export(
+            _snapshot(regional=[del_informe]), tmp_path / "Ana Ejemplo", malla=malla,
+            pseudonimo="P-1")
+
+    primera = exporta()
+    assert primera.ok, primera.detail
+    with zipfile.ZipFile(primera.path) as z:
+        dentro = {n: z.read(n) for n in z.namelist()}
+    cadena = json.loads(dentro["provenance/chain.json"])
+    cadena["links"][-1]["manifest_sha256"] = "0" * 64
+    dentro["provenance/chain.json"] = json.dumps(cadena).encode()
+    with zipfile.ZipFile(primera.path, "w") as z:
+        for nombre, crudo in dentro.items():
+            z.writestr(nombre, crudo)
+
+    segunda = exporta()
+    assert segunda.ok, segunda.detail
+    with zipfile.ZipFile(segunda.path) as z:
+        motivos = json.loads(z.read("clinical/observations.json"))["review"]["reasons"]
+        assert not [n for n in z.namelist() if b"Ana Ejemplo" in z.read(n)]
+    assert any("cadena de procedencia ROTA" in x for x in motivos), motivos
+
+
+def test_lo_procesado_del_CBCT_no_tumba_un_caso_sin_registrar(tmp_path, malla):
+    """`process_records` habla de `asset.field`, que sin registro no viaja."""
+    from uos import UOSExportAgent
+    from uos.fidelidad import Process
+
+    salida = UOSExportAgent(None).export(
+        _snapshot(), tmp_path / "caso", malla=malla, cbct=tmp_path, pseudonimo="P-1",
+        process_records={"asset.field": Process(operation="test", agent="t@0")})
+    assert salida.ok, salida.detail
+
+
+def test_un_PLY_de_apariencia_se_describe_como_apariencia(tmp_path, malla):
+    """⚠️ Salía con el perfil del campo de densidad: la escala, que va en logaritmo, declarada
+    en milímetros, y el color sin nombrar. Las columnas se llaman igual y dicen otra cosa."""
+    import numpy as np
+    from gaussian_engine.apariencia import escribe_inria
+    from uos import UOSExportAgent
+
+    ply = tmp_path / "gs.ply"
+    escribe_inria(ply, _apariencia(scan_scale=np.array(1.0), scan_offset=np.zeros(3)))
+    salida = UOSExportAgent(None).export(
+        _snapshot(), tmp_path / "caso", malla=malla, pseudonimo="P-1", escena_gs=ply)
+    assert salida.ok, salida.detail
+    with zipfile.ZipFile(salida.path) as z:
+        d = json.loads(z.read("derived/appearance.gs.json"))
+    columnas = {c["name"]: c for c in d["columns"]}
+    assert d["profile"] == "uos-gs-appearance/1.0" and d["measured"] is False
+    assert columnas["scale_0"]["unit"] == "log(mm)" and columnas["scale_0"]["scale"] == "log"
+    assert columnas["opacity"]["unit"] == "logit"
+    # El color lo cuenta el fichero. Aquí se decía siempre que era el de la fotografía.
+    assert "photograph" not in columnas["f_dc_0"]["meaning"]
+
+
+def test_el_falso_color_se_declara_como_falso_color(tmp_path, malla):
+    """⚠️ El PLY de `entrena_gs_escaner.py` pinta cada diente de un color inventado y lo dice en
+    su cabecera. El descriptor decía que ese color salía de la fotografía del paciente."""
+    from uos import UOSExportAgent
+
+    columnas = ["x", "y", "z", "nx", "ny", "nz", "opacity", "f_dc_0", "f_dc_1", "f_dc_2",
+                "scale_0", "scale_1", "scale_2", "rot_0", "rot_1", "rot_2", "rot_3"]
+    cabecera = ["ply", "format binary_little_endian 1.0",
+                "comment f_dc_* = falso color por FDI - un escaner intraoral no da este color",
+                "comment coordenadas en mm del escaner; scan_scale/offset en transforms.json",
+                "element vertex 1", *(f"property float {c}" for c in columnas), "end_header"]
+    ply = tmp_path / "gs.ply"
+    ply.write_bytes(("\n".join(cabecera) + "\n").encode("ascii") + bytes(4 * len(columnas)))
+    salida = UOSExportAgent(None).export(
+        _snapshot(), tmp_path / "caso", malla=malla, pseudonimo="P-1", escena_gs=ply)
+    assert salida.ok, salida.detail
+    with zipfile.ZipFile(salida.path) as z:
+        assert "falso color por FDI" in json.loads(z.read("derived/appearance.gs.json"))["note"]
+
+
+def test_la_apariencia_se_describe_como_va_en_el_glTF(tmp_path, malla):
+    """⚠️ El descriptor venía del PLY —logaritmo, logit, cuaternión (w, x, y, z)— y los números
+    que viajan son los del glTF: lineales y en otro orden. Quien le hiciera caso deshacía dos
+    veces una conversión que ya estaba deshecha."""
+    import numpy as np
+    from uos import UOSExportAgent
+
+    class Almacen:
+        def load(self, _ref):
+            return _apariencia(scan_scale=np.array(1.0), scan_offset=np.zeros(3))
+
+    salida = UOSExportAgent(Almacen()).export(
+        _snapshot(apariencia_ref="sha256:test"), tmp_path / "caso", malla=malla,
+        pseudonimo="P-1")
+    assert salida.ok, salida.detail
+    with zipfile.ZipFile(salida.path) as z:
+        d = json.loads(z.read("derived/appearance.meta.json"))
+    columnas = {c["name"]: c for c in d["columns"]}
+    assert columnas["scale_0"]["unit"] == "mm" and columnas["scale_0"]["scale"] == "linear"
+    assert columnas["opacity"]["unit"] == "" and "[0, 1]" in columnas["opacity"]["meaning"]
+    assert "(x, y, z, w)" in columnas["rot_0"]["meaning"]
+    # Y sigue diciendo de dónde sale el color, que se leyó de la cabecera del PLY.
+    assert "f_dc_*" in d["note"] and "Per-case appearance model" in d["note"]
+
+
+@pytest.mark.parametrize("relativa", [False, True], ids=["ruta_absoluta", "ruta_relativa"])
+def test_el_almacen_dentro_de_la_carpeta_del_paciente_no_lo_nombra(
+    tmp_path, malla, monkeypatch, relativa
+):
+    """Una referencia que no está en el almacén se cita con la ruta del almacén, y con la salida
+    dentro de la carpeta del caso esa ruta lleva el nombre."""
+    from datetime import datetime
+
+    from core_schemas import ClinicalAttributes, Modality, Provenance, RegionalObservation
+    from ingestion_agents import ArtifactStore
+    from uos import UOSExportAgent
+
+    monkeypatch.chdir(tmp_path)
+    raiz = Path("Ana Ejemplo/sal/artifacts")
+    del_informe = RegionalObservation(  # sin capa clínica los motivos no viajan
+        region_id="16", attributes=ClinicalAttributes(ph=5.2), timestamp=datetime.now(UTC),
+        provenance=Provenance(source_file="sha256:0", modality=Modality.REPORT, agent="r@0"))
+    salida = UOSExportAgent(ArtifactStore(raiz if relativa else tmp_path / raiz)).export(
+        _snapshot(apariencia_ref="sha256:" + "0" * 64, regional=[del_informe]),
+        tmp_path / "caso", malla=malla, pseudonimo="P-1")
+    assert salida.ok, salida.detail
+    with zipfile.ZipFile(salida.path) as z:
+        motivos = json.loads(z.read("clinical/observations.json"))["review"]["reasons"]
+        assert not [n for n in z.namelist() if b"Ejemplo" in z.read(n)]
+    assert any("Referencia colgante" in m and "(ruta omitida)" in m for m in motivos), motivos

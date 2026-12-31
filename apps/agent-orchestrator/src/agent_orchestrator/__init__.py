@@ -11,6 +11,7 @@ from agent_orchestrator.pipeline import (
     CaseInput,
     IngestionPipeline,
     PipelineResult,
+    codigo_de_carpeta,
 )
 
 __all__ = [
@@ -19,4 +20,5 @@ __all__ = [
     "CaseInput",
     "IngestionPipeline",
     "PipelineResult",
+    "codigo_de_carpeta",
 ]

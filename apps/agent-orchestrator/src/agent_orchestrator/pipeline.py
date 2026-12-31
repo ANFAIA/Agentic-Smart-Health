@@ -55,6 +55,7 @@ from export_agents import (
     RenderExportAgent,
     ViewerExportAgent,
     esquema_del_campo,
+    sin_rutas,
 )
 from fusion_agents import (
     EPSILON_IOS_CBCT_MM,
@@ -75,6 +76,7 @@ from ingestion_agents import (
     MeshAgent,
     ReportAgent,
     pseudonymize,
+    sal_publica,
 )
 from ingestion_agents.base import BaseIngestionAgent
 from uos import UOSExportAgent
@@ -169,12 +171,25 @@ CONTRATOS: dict[str, ContratoEtapa] = {
 }
 
 
+def codigo_de_carpeta(nombre: str) -> str:
+    """Un identificador de adquisición a partir del nombre de la carpeta del caso.
+
+    ⚠️ **El nombre no puede salir de aquí.** `acquisition_id` se escribe en las cabeceras de
+    los PLY y los STL y de él sale el `case_id` del `.uos`, y la carpeta de una clínica se
+    suele llamar como el paciente. Es estable: la misma carpeta da siempre el mismo código.
+    """
+    return f"acq-{pseudonymize(nombre)}"
+
+
 @dataclass
 class CaseInput:
     """Los ficheros crudos de una adquisición. Cualquier modalidad puede faltar."""
 
     acquisition_id: str
-    patient_id: str = "SYNTH-0001"
+    # El identificador del paciente en la clínica. Sin él se usa el que traiga el CBCT.
+    # ⚠️ **No tiene valor por defecto.** Lo tuvo, y como nadie lo pasaba, todos los casos
+    # salían con el mismo seudónimo: dos pacientes distintos declarados el mismo.
+    patient_id: str | None = None
     mesh: Path | None = None
     cbct: Path | None = None
     # **Varios informes por adquisición, 0..N.** Igual que las fotos, y por el mismo
@@ -204,7 +219,9 @@ class CaseInput:
             photos += [p for p in sorted(root.glob(pattern)) if p.suffix.lower() in
                        {".jpg", ".jpeg", ".png"}]
         return cls(
-            acquisition_id=kwargs.pop("acquisition_id", root.name),  # type: ignore[arg-type]
+            acquisition_id=kwargs.pop(  # type: ignore[arg-type]
+                "acquisition_id", codigo_de_carpeta(root.name)
+            ),
             mesh=objs[0] if objs else None,
             cbct=cbct if cbct.is_dir() else None,
             reports=reports,
@@ -230,7 +247,11 @@ class PipelineResult:
     exports: list[ExportOutput] = field(default_factory=list)
     hitl_reasons: list[str] = field(default_factory=list)
     latency_s: float = 0.0
+    # Vacío si no se sabe de qué paciente es el caso. Nunca uno por defecto.
     patient_pseudonym: str = ""
+    # Los ficheros del caso. Los motivos los citan, y para quitarlos de lo que viaja hay que
+    # saber cuáles son.
+    entradas: tuple[Path, ...] = ()
     # Lo que la preparación del registro escáner↔CBCT midió y tuvo que dar por bueno, tal
     # cual (sin el registrador). Sirve para guardarlo junto a la ejecución: el registro
     # anatómico deja aquí sus cuencas, márgenes de vuelta e incertidumbre por diente.
@@ -459,7 +480,11 @@ class IngestionPipeline:
             by_mod[Modality.CBCT], by_mod[Modality.MESH],
             *report_outcomes, *image_outcomes,
         ]
-        pseudonym = pseudonymize(case.patient_id)
+        # El que da quien ejecuta gana sobre el del CBCT: a veces el del CBCT está borrado.
+        pseudonym = (
+            pseudonymize(case.patient_id) if case.patient_id
+            else by_mod[Modality.CBCT].patient_pseudonym or ""
+        )
         snapshot = self._assemble(case, ordered, pseudonym)
 
         return PipelineResult(
@@ -468,6 +493,7 @@ class IngestionPipeline:
             hitl_reasons=self._hitl_reasons(ordered, snapshot),
             latency_s=time.perf_counter() - started,
             patient_pseudonym=pseudonym,
+            entradas=tuple(p for _, p in tasks),
         )
 
     # --- preparación del registro ---------------------------------------- #
@@ -825,6 +851,9 @@ class IngestionPipeline:
         result: PipelineResult,
         destino: str | Path,
         *,
+        # Cómo se llaman los ficheros en `destino`, menos los del visor. Solo eso: dentro, y en el
+        # paquete del visor, va el `acquisition_id`.
+        nombre: str | None = None,
         marco_malla: str = "source",
         etiquetas_ios: Any | None = None,
         gs_apariencia: Any | None = None,
@@ -900,6 +929,7 @@ class IngestionPipeline:
 
         destino = Path(destino)
         snapshot = result.snapshot
+        nombre = nombre or snapshot.acquisition_id
         arrays = self.store.load(snapshot.gaussian_field_ref)
 
         # Cada canal declara qué necesita ANTES de correr. Sin esto, pedir el marco del
@@ -920,20 +950,20 @@ class IngestionPipeline:
         # siendo el correcto, pero sus rutas no estarían disponibles para pasárselas, y la
         # dependencia quedaría escrita sólo en un comentario.
         malla_stl = ExportAgent(self.store, frame=marco_malla).export(  # type: ignore[arg-type]
-            snapshot, destino / f"{snapshot.acquisition_id}.stl"
+            snapshot, destino / f"{nombre}.stl"
         )
         campo = FieldExportAgent(self.store).export(
-            snapshot, destino / f"{snapshot.acquisition_id}.ply"
+            snapshot, destino / f"{nombre}.ply"
         )
         compuesto = CompositeExportAgent(self.store).export(
-            snapshot, destino / f"{snapshot.acquisition_id}-compuesto.ply"
+            snapshot, destino / f"{nombre}-compuesto.ply"
         )
         # La arcada imprimible (sin raíces) y un STL por pieza con corona medida + raíz
         # reconstruida: los únicos ficheros de esta lista que un clínico no podía tener ya
         # sin el twin. Va a variable como los tres anteriores porque entra en el `.uos`.
         malla_compuesta = CompositeMeshExportAgent(self.store).export(
             snapshot,
-            destino / f"{snapshot.acquisition_id}-compuesto.stl",
+            destino / f"{nombre}-compuesto.stl",
             # Las etiquetas del escáner son lo que permite recortar la corona MEDIDA por
             # pieza. Sin ellas cada diente sale con la raíz sola y el agente lo declara:
             # rellenar el hueco con la corona del CBCT haría pasar por medido algo que a
@@ -951,7 +981,11 @@ class IngestionPipeline:
             ViewerExportAgent(self.store).export(
                 snapshot,
                 destino / f"{snapshot.acquisition_id}-visor",
-                motivos=list(result.hitl_reasons),
+                # Sin rutas: el paquete se comparte, y la carpeta de un caso lleva el nombre
+                # del paciente. El de UOS las quita él.
+                motivos=[sin_rutas(m, [*result.entradas, malla, cbct, *(imagenes or []),
+                                       *(informes or []), getattr(self.store, "root", None)])
+                         for m in result.hitl_reasons],
                 # Las etiquetas del escáner, si el llamante las tiene: son lo que permite
                 # enseñar las coronas COMPLETAS y separadas en vez del compuesto parcial
                 # del CBCT. Ver `viewer-export-agent`.
@@ -964,10 +998,9 @@ class IngestionPipeline:
             # del visor porque puede referenciar lo que aquel escribio.
             UOSExportAgent(self.store).export(
                 snapshot,
-                destino / snapshot.acquisition_id,
-                # El seudonimo sale del pipeline, NO del identificador de adquisicion:
-                # aquel es un hash y este el nombre del directorio del caso.
+                destino / nombre,
                 pseudonimo=result.patient_pseudonym,
+                sal_publica=sal_publica(),
                 # Quién calculó la ICP, para el `operator` de §6. Sale de la salida de la
                 # FUSIÓN GEOMÉTRICA y no del snapshot: la procedencia del snapshot nombra
                 # al último agente que la tocó —la fusión semántica—, así que deducirlo de
@@ -984,6 +1017,7 @@ class IngestionPipeline:
                 escena_gs=escena_gs,
                 imagenes=list(imagenes or []),
                 informes=list(informes or []),
+                entradas=result.entradas,
                 # La serie DICOM entera, si el llamante la pide: sube el contenedor a
                 # UOS-Vol. Sin ella el `.uos` es UOS-Core y lo declara.
                 cbct=cbct,
@@ -1170,6 +1204,8 @@ class IngestionPipeline:
     ) -> tuple[PatientDigitalTwin, PipelineResult]:
         """Ingiere, fusiona/segmenta si hay con qué, y encaja el snapshot en la serie."""
         result = self.run(case)
+        if not result.patient_pseudonym:
+            raise ValueError("No se sabe de qué paciente es el caso: no entra en ninguna serie")
         if registration is not None or detected is not None or self.segmentation is not None:
             result = self.fuse(result, registration=registration, detected=detected)
         if twin is None:

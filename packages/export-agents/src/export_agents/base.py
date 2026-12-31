@@ -27,9 +27,11 @@ round-trip.
 from __future__ import annotations
 
 import json
+import re
 import time
 import traceback
 from abc import ABC, abstractmethod
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, ClassVar, Protocol, runtime_checkable
@@ -58,6 +60,32 @@ REVERSIBILITY_BUDGET_MM = 0.1
 # un bug — un stride mal calculado, un eje intercambiado, una vista no reproducible.
 RENDER_PSNR_BUDGET_DB = 40.0
 RENDER_SSIM_BUDGET = 0.99
+
+_TROZO = r"[^/\s'\"«»`:;,)][^/\n'\"«»`:;,)]*"
+#: Una ruta absoluta dentro de un texto, aunque lleve espacios. `derived/seg_teeth` no lo es: la
+#: barra va detrás de una letra.
+_RUTA = re.compile(rf"(?<![\w`.])/{_TROZO}(?:/{_TROZO})+")
+
+
+def sin_rutas(texto: str, conocidas: Iterable[Path | None] = ()) -> str:
+    """El texto sin rutas ni nombres de fichero, que en una clínica llevan el del paciente.
+
+    ⚠️ **Los motivos de revisión citan el fichero que falló, y viajan con el caso.** Una foto que
+    no se podía abrir metía la carpeta del paciente dentro de un `.uos` que se declaraba
+    seudonimizado. Quien exporta ve la ruta entera en su consola; quien lo recibe, no.
+
+    `conocidas` son las del caso. Hacen falta porque una ruta relativa no se distingue de un
+    texto con barras.
+    """
+    formas = set()
+    for ruta in map(Path, filter(None, conocidas)):
+        formas |= {f for f in (str(ruta), str(ruta.parent)) if "/" in f}
+        formas |= {ruta.name} if ruta.suffix else set()
+    # Un error cita la ruta con `repr`, que escapa comillas y espacios raros.
+    formas |= {repr(f)[1:-1] for f in formas}
+    for forma in sorted(formas - {"/"}, key=len, reverse=True):
+        texto = re.sub(rf"{re.escape(forma)}(?:/{_TROZO})*", "(ruta omitida)", texto)
+    return _RUTA.sub("(ruta omitida)", texto)
 
 
 @runtime_checkable
