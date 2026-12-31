@@ -21,7 +21,8 @@ dos hechos medidos sobre el camino que se usaba para series densas (`preparacion
 desde la identidad sobre una submuestra aleatoria de 4.000 vértices + árbitro de umbral):
 
 - la pose del caso B cambia **1–3 mm** con la semilla de la submuestra y con el orden de los
-  vértices del fichero, sin que cambie ningún dato;
+  vértices del fichero, sin que cambie ningún dato (con el escaneo que sí corresponde a ese CBCT,
+  la semilla la mueve 0,3–2,1 mm: §6 de esa nota);
 - en ~30 % de semillas da la **vuelta** (≈180°), con el mismo rms que una pose buena
   (0,679 frente a 0,664–0,680 mm).
 

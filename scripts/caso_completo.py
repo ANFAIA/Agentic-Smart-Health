@@ -23,6 +23,7 @@ paciente y número de caso; escribirlos aquí los publicaría. Misma regla que e
 from __future__ import annotations
 
 import argparse
+import re
 import subprocess
 import sys
 from dataclasses import replace
@@ -326,6 +327,34 @@ def _informes(raiz: Path) -> list[Path]:
     return [p for p, _ in sorted(conteo, key=lambda x: -x[1])]
 
 
+def _escaneos(raiz: Path) -> list[Path]:
+    """Los escaneos de la carpeta, por orden de nombre. Los de la mordida no son de una arcada.
+
+    ⚠️ Antes se apartaban las `*DigitalModelUnsectioned*` por «derivadas del CBCT», y no lo son: es
+    el modelo cerrado que el programa del escáner saca de un escaneo. Puede ser el que toca, pero va
+    detrás: por orden de nombre se adelantaba al escaneo de quien se llame Zapata.
+    """
+    # `bite`, `BiteScan1`, `bite_reg`… y no «Bitencourt». Los que empiezan por punto los deja macOS.
+    mordida = re.compile(r"bite(scan|reg|[^a-z]|$)|mordida")
+    return sorted((p for p in raiz.glob("*") if p.suffix.lower() == ".stl"
+                   and not p.name.startswith(".") and not mordida.search(p.stem.lower())),
+                  key=lambda p: ("unsectioned" in p.name.lower(), p.name))
+
+
+def otros_escaneos(elegido: Path, raiz: Path) -> list[Path]:
+    """Los que también podrían ser el escaneo de este recorrido, que trabaja con una arcada.
+
+    No cuentan los que por su nombre son de la otra arcada: los trae cualquier exportación completa.
+    """
+    arcada = arcada_del_nombre(elegido)
+
+    def podria(p: Path) -> bool:
+        suya = arcada_del_nombre(p)
+        return p.name != elegido.name and (arcada is None or suya is None or suya == arcada)
+
+    return [p for p in _escaneos(raiz) if podria(p)]
+
+
 def descubre(raiz: Path) -> CaseInput:
     """Las cuatro modalidades, localizadas por forma y no por nombre.
 
@@ -336,8 +365,7 @@ def descubre(raiz: Path) -> CaseInput:
     """
     cbct = next((d for d in sorted(raiz.glob("*_files")) if d.is_dir()
                  and any(d.glob("*.dcm"))), None)
-    mallas = sorted(p for p in raiz.glob("*.stl")
-                    if "Unsectioned" not in p.name)  # el Unsectioned es derivado del CBCT
+    mallas = _escaneos(raiz)
     informes = _informes(raiz)
     fotos = sorted(p for pat in FOTOS for p in raiz.glob(pat))
 
@@ -568,6 +596,10 @@ def main() -> int:
                     "se escribe en ningún sitio: solo su seudónimo.")
     ap.add_argument("--cbct", type=Path,
                     help="Directorio de una serie CBCT seleccionada explícitamente.")
+    ap.add_argument("--escaneo", type=Path, metavar="STL",
+                    help="Qué escaneo es el del caso. Sin esto se usa el primero de la carpeta por "
+                         "orden de nombre y, si hay otro que podría serlo, queda dicho en la "
+                         "revisión humana.")
     ap.add_argument("--seguir-igual", action="store_true",
                     help="Sigue aunque el control del CBCT diga que la serie no sirve. Queda "
                          "escrito en la revisión humana.")
@@ -737,6 +769,10 @@ def main() -> int:
         if not args.cbct.is_dir():
             ap.error("--cbct debe ser un directorio de una sola serie DICOM")
         caso = replace(caso, cbct=args.cbct)
+    if args.escaneo is not None:
+        if not args.escaneo.is_file() or args.escaneo.suffix.lower() != ".stl":
+            ap.error("--escaneo debe ser el fichero STL de un escaneo")
+        caso = replace(caso, mesh=args.escaneo)
     mordida = lee_mordida(args.mordida, caso.mesh) if args.mordida else None
     # Antes de nada caro: una ficha que no encaja tiraría la exportación, que es lo último.
     ficha = None
@@ -771,6 +807,19 @@ def main() -> int:
     print(f"  CBCT     {caso.cbct.name if caso.cbct else '— no encontrado'}"
           + (f"  ({len(list(caso.cbct.glob('*.dcm')))} cortes)" if caso.cbct else ""))
     print(f"  malla    {'sí' if caso.mesh else '— no encontrada'}")
+    # Elegir por orden de nombre es elegir al azar. Si el escaneo es de otra boca, o de antes de
+    # cambiarle las coronas, el contenedor lleva unas raíces que no son de esos dientes.
+    motivos_escaneo: list[str] = []
+    if args.escaneo is None and caso.mesh:
+        otros = otros_escaneos(caso.mesh, args.caso)
+        if fuera := len(_escaneos(args.caso)) - 1 - len(otros):
+            print(f"           la otra arcada no entra ({fuera} fichero(s)): el recorrido usa una")
+        if otros:
+            print(f"⚠ Se usa {caso.mesh.name}, y también podría ser "
+                  f"{', '.join(p.name for p in otros)}. Elígelo con `--escaneo`.")
+            motivos_escaneo.append(
+                f"Escáner: en la carpeta hay {len(otros) + 1} escaneos que podrían ser el del "
+                "caso, y se ha usado el primero por orden de nombre. Nadie ha dicho cuál es.")
     print(f"  informes {len(caso.reports)} (los ilegibles NO se filtran: los declara "
           f"el `report-agent`)")
     print(f"  fotos    {len(caso.images)}")
@@ -1313,8 +1362,8 @@ def main() -> int:
             # pieza que ninguna foto ve son exactamente lo que una persona tiene que mirar.
             fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_color])
 
-    if motivos_margen:
-        fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_margen])
+    if motivos_escaneo or motivos_margen:
+        fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_escaneo, *motivos_margen])
     # La lista de piezas con la que se numeró, y lo que no cuadró con ella. La compuerta lo
     # recibe aquí porque la numeración ocurrió en otra ejecución (`segmentar_fdi.py`).
     denticion = denticion_de_etiquetas(args.fdi) if args.fdi else None
