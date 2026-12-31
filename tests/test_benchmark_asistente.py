@@ -210,6 +210,8 @@ def test_las_cifras_se_comparan_sin_la_forma_de_escribirlas() -> None:
     visto = '{"valor": 89.34, "id": "750008fe488b#/teeth/1/ph/value", "fecha": "2026-12-01"}'
     assert ba.que_sobra("1. TORS: 89,34 %, el 1 de diciembre de 2026", visto) == []
     assert ba.que_sobra("16,36", "la 16 y la 36") == []
+    assert ba.que_sobra("Por dos motivos: 1) la 16 y 2) la 36.", "la 16 y la 36") == []
+    assert ba.que_sobra("La 16 (de 3 a 7) y la 36.", "la 16 y la 36") == ["3", "7"]
     assert ba.que_sobra("No consta en el informe (**Capa**: 1), solo en la capa 3.", visto) == []
     tabla = "| Campo | Capa | Valor |\n|---|---|---|\n| pH | 1 | 89.34 |\n| raíces | 3 | {} |"
     assert ba.que_sobra(tabla.format("89.34"), visto) == []

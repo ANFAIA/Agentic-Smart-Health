@@ -152,7 +152,11 @@ def cifras(texto: str) -> list[str]:
     """Las cifras de un texto, sin las de los identificadores, la numeración de una lista ni la de
     la capa."""
     texto = _sin_capa(_HUELLA.sub(" ", _ID.sub(" ", texto)))
-    return _NUMERO.findall(re.sub(r"(?m)^\s*\d+[.)]\s", " ", texto))
+    texto, n = re.sub(r"(?m)^\s*\d+[.)]\s", " ", texto), 1
+    # También la que va dentro de una frase: «por 1) esto y 2) lo otro».
+    while (sin := re.sub(rf"\s{n}\)\s", " ", texto, count=1)) != texto:
+        texto, n = sin, n + 1
+    return _NUMERO.findall(texto)
 
 
 def _valor(cifra: str) -> float:
