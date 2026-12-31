@@ -69,8 +69,11 @@ Estado = Literal["consta", "ausente", "no examinado", "no consta"]
 Huella = Annotated[str, Field(pattern=r"^sha256:[0-9a-f]{64}$")]
 #: Lo que se sabe de cada cosa de la ficha. En blanco es que no hay entrada, y sale en `sin_dato`.
 #: ⚠️ Los estados de arriba no valen para esto: son de una fuente, y «ausente» es que falta la pieza.
+#: Los que llevan una fecha son los de lo que tiene fin: `hasta 2026-12-04`.
 EstadoEntrada = Literal[
-    "consta", "no tiene", "se preguntó y no se sabe", "no se preguntó ni miró"]
+    "consta", "ya no es así", "no tiene", "se preguntó y no se sabe", "no se preguntó ni miró"
+] | Annotated[str, Field(pattern=r"^(hasta|lo dejó en) \d{4}(-\d\d){0,2}$")]
+YA_NO = "ya no es así"
 #: Los apartados de la ficha, y el de los avisos que lleva dentro.
 Apartado = Literal[
     "visita", "salud", "hábitos", "dientes", "implantes", "encía y hueso",
@@ -155,16 +158,17 @@ FICHA = (
     "no consta ni des una lista por completa: di que hay que mirarlo en la ficha."
 )
 FICHA_LEIDA = (
-    " De la ficha, di también quién lo apuntó y cuándo: está en el nombre del bloque. «No tiene», "
-    "«se preguntó y no se sabe» y «no se preguntó ni miró» llevan `id`, y lo que está en blanco "
-    "(`sin_dato`), no. Son respuestas distintas: di cuál es."
+    " De la ficha, además del `id`, copia del nombre del bloque quién lo apuntó y cuándo. «Hasta» "
+    "una fecha, «ya no es así», «no tiene», «se preguntó y no se sabe» y «no se preguntó ni miró» "
+    "también llevan `id`. Lo de `sin_dato` está en blanco y no lo lleva: de eso no consta nada. "
+    "Son respuestas distintas: di cuál es."
 )
+SU_SALUD = (" Si preguntan por un tratamiento o por un medicamento, di también qué hay apuntado de "
+            "la salud del paciente, qué no se sabe y qué está en blanco.")
 #: A «¿le puedo sacar la 16?», un modelo leyó la pieza y no dijo que el paciente toma Sintrom. Por
-#: eso se nombra también de qué hay algo.
-SU_SALUD = (
-    " Si preguntan por un tratamiento o por un medicamento, di también qué hay apuntado de la "
-    "salud del paciente y qué está en blanco: `leer_ficha`, apartado «salud»."
-)
+#: eso se nombra también de qué hay algo. Y que ahí no sale: otra vez, sin haber leído su salud,
+#: contestó que de la alergia no consta nada.
+DONDE_ESTA_SU_SALUD = " Aquí no sale: léela antes con `leer_ficha`, apartado «salud»."
 #: Un modelo pequeño junta las dos listas de hallazgos del resumen. Así cada uno dice de cuál es.
 PROPUESTO = " (lo propone un modelo)"
 PROVISIONAL = "Registro automático que nadie ha revisado: es provisional."
@@ -314,12 +318,20 @@ class Terceros(BaseModel):
     textos: dict[str, str] = Field(description="Identificador → texto.")
 
 
+class TercerosConFicha(Terceros):
+    """Y aparte, los de la ficha, cada uno debajo de lo que es. Sueltos, un modelo puso en la misma
+    lista lo que el paciente toma y lo que ya dejó."""
+
+    de_la_ficha: dict[str, dict[str, str]] = Field(
+        description="Qué es → identificador → texto.")
+
+
 class Respuesta(BaseModel):
     pieza: str | None = Field(
         default=None, description="La pieza por la que se pregunta: su código y qué diente es."
     )
     bloques: dict[str, SerializeAsAny[Bloque]]
-    texto_de_terceros: Terceros
+    texto_de_terceros: SerializeAsAny[Terceros]
     al_contestar: str
 
 
@@ -739,7 +751,8 @@ class Caso:
         if any(SIN_REVISAR in d.avisos for d in de("lista_de_piezas")):
             bloques["lista_de_piezas"].motivo += f" {SIN_REVISAR}"
         bloques["sin_leer"].estado, bloques["sin_leer"].motivo = "consta", SIN_LEER
-        return self._responde(bloques | (self._ficha.resumen() if self._ficha else {}))
+        return self._responde(
+            bloques | (self._ficha.resumen() if self._ficha else {}), con_salud=True)
 
     @staticmethod
     def _resume(bloque: Bloque) -> None:
@@ -776,7 +789,7 @@ class Caso:
         """Un apartado de la ficha entero, también lo que está en blanco."""
         if self._ficha is None:
             raise ValueError("Este caso no trae una ficha que se pueda leer.")
-        return self._responde(self._ficha.apartado(nombre))
+        return self._responde(self._ficha.apartado(nombre), con_salud=nombre == "salud")
 
     def _de_pieza(self, fuente: str, fdi: str) -> Bloque:
         datos = [d for d in self._datos if d.bloque == fuente and d.pieza == fdi]
@@ -854,8 +867,10 @@ class Caso:
         return self._responde(
             bloques | (self._ficha.busca(hallazgo, pieza) if self._ficha else {}), pieza)
 
-    def _responde(self, bloques: Mapping[str, Bloque], pieza: str | None = None) -> Respuesta:
-        """Los bloques, y aparte los textos de terceros que citan."""
+    def _responde(self, bloques: Mapping[str, Bloque], pieza: str | None = None,
+                  con_salud: bool = False) -> Respuesta:
+        """Los bloques, y aparte los textos de terceros que citan. `con_salud`, si entre ellos va lo
+        que la ficha dice de la salud del paciente."""
         citados: list[str] = []
         for nombre, b in bloques.items():
             # Con solo el código, un modelo le puso al 16 el nombre de la 26.
@@ -869,12 +884,13 @@ class Caso:
                 citados += [id_ for ids in b.dice.values() for id_ in ids]
                 citados += [id_ for e in b.entradas for id_ in _ids(e)]
         hay_medidas = any(d.campo == "medida" for b in bloques.values() for d in b.datos)
+        textos = {id_: self._textos[id_] for id_ in citados if id_ in self._textos}
         return Respuesta(
             pieza=pieza and en_palabras(pieza), bloques=dict(bloques),
-            texto_de_terceros=Terceros(
-                textos={id_: self._textos[id_] for id_ in citados if id_ in self._textos}),
+            texto_de_terceros=(self._ficha.con_su_nombre(textos) if self._ficha
+                               else Terceros(textos=textos)),
             al_contestar=AL_CONTESTAR + NOMBRE_DE_LAS_MEDIDAS * hay_medidas
-            + (self._ficha.al_contestar if self._ficha
+            + (self._ficha.al_contestar(con_salud) if self._ficha
                else FICHA * (EXT_RECORD in {*self._m.extensions, *self._m.extensions_used})))
 
 
@@ -962,20 +978,15 @@ SIN_MIRAR = ("Aquí está apuntado que esto no se preguntó ni se miró. Dilo ta
 DE_SU_SALUD = {EntryStatus.KNOWN: "Hay algo apuntado de",
                EntryStatus.UNKNOWN: "Se preguntó y no se sabe",
                EntryStatus.NOT_ASKED: "No se preguntó ni miró"}
-#: Lo que puede dar la vuelta a otra entrada, y cómo se dice en su nombre. En la entrada de al lado
-#: no bastó, y en el valor, tampoco: un modelo contó un diagnóstico sin decir que se descartó, y que
-#: el paciente toma algo que ya dejó.
-LO_CAMBIA = {
-    "diagnosis": ("diagnosis_certainty", "{}"), "diagnosis_code": ("diagnosis_certainty", "{}"),
-    "medication": ("medication_end", "lo dejó en {}"),
-    "medication_code": ("medication_end", "lo dejó en {}"),
-    "bone_drug": ("bone_drug_end", "lo dejó en {}"),
-    "bone_drug_class": ("bone_drug_end", "lo dejó en {}"),
-    "planned_procedure": ("planned_procedure_status", "{}"),
-    "planned_procedure_code": ("planned_procedure_status", "{}"),
-    "tooth_status": ("implant_removed", "se quitó en {}"),
-} | {n: ("implant_removed", "se quitó en {}") for n in CATALOG
-     if re.match("(peri_)?implant_(?!remov)", n)}
+#: Lo que puede dar la vuelta a otra entrada, cómo se dice en su nombre y a cuáles. En la entrada
+#: de al lado no bastó: un modelo contó un diagnóstico sin decir que se descartó, y que el paciente
+#: toma algo que ya dejó. Solo en el nombre, tampoco: con el estado en «consta», dijo que consta.
+LO_CAMBIA = {n: (otra, como) for otra, como, cuales in (
+    ("diagnosis_certainty", "{}", "diagnosis"), ("medication_end", "lo dejó en {}", "medication"),
+    ("bone_drug_end", "lo dejó en {}", "bone_drug"),
+    ("planned_procedure_status", "{}", "planned_procedure"),
+    ("implant_removed", "se quitó en {}", "tooth_status|(peri_)?implant_(?!remov)"),
+) for n in CATALOG if re.match(cuales, n) and n != otra}
 DE_PROGRAMA = ("Lo rellenó un programa, no una persona. Si otra fuente dice lo mismo, puede "
                "haberlo copiado de ella: no las cuentes como dos.")
 EN_BLANCO = ("En la ficha esto está en blanco. No significa que no lo haya ni que esté sano, y "
@@ -1017,25 +1028,36 @@ class _Ficha:
         dichas = {(e.field, mismo_sitio(e.target)): (e, x) for e, x in self._entradas
                   if e.status is EntryStatus.KNOWN}
         self._cambia: dict[str, _Suya] = {}  # entrada → la que le da la vuelta
+        self._aparte: set[str] = set()  # las que ya no son así, y las que lo dicen
         for (campo, sitio), (e, x) in dichas.items():
             suyo = LO_CAMBIA.get(campo, ("", ""))[0]
             # Lo que se dijo sin la pieza vale para ella, si no era de algo que se dijo sin pieza.
             otra = next((dichas[suyo, t] for t in _hacia_fuera(sitio) if (suyo, t) in dichas
                          and (t == sitio or (campo, t) not in dichas)), None)
-            if otra and (dicho := _vuelta(e, *otra, dichas.get(("implant_placed", sitio)))):
-                x.campo += f" ({dicho})"
+            if otra is None:
+                continue
+            dicho, estado = _vuelta(e, *otra, dichas.get(("implant_placed", sitio)))
+            if dicho:
+                x.campo, x.estado = f"{x.campo} ({dicho})", estado
                 self._cambia[x.id] = otra
+                if estado == YA_NO:
+                    self._aparte.add(x.id)
+                    if _quien_y_cuando(otra[0]) == _quien_y_cuando(e):
+                        self._aparte.add(otra[1].id)
         self._avisos = [(n.action, *self._aviso(i, n)) for i, n in enumerate(record.notices)]
-        salud: dict[EntryStatus, dict[str, None]] = {}
+        self._salud: dict[EntryStatus, dict[str, None]] = {}
         for e in record.entries:
             c, cosa = CATALOG[e.field], _cosa(e.field)
             # Una cifra (INR, HbA1c) ya va con lo que mide. Un detalle solo cuenta si se conoce.
             if c.group == APARTADOS["salud"] and c.type != "number" and (
                     e.status is EntryStatus.KNOWN or cosa == e.field):
-                salud.setdefault(e.status, {})[CATALOG[cosa].es] = None
-        self.al_contestar = FICHA_LEIDA + SU_SALUD + "".join(
-            f" {como}: {'; '.join(salud[estado])}." for estado, como in DE_SU_SALUD.items()
-            if estado in salud)
+                self._salud.setdefault(e.status, {})[CATALOG[cosa].es] = None
+
+    def al_contestar(self, con_salud: bool) -> str:
+        """Lo que recuerda cada respuesta. Si en ella no va su salud, de qué hay algo y dónde."""
+        return FICHA_LEIDA + SU_SALUD + ("" if con_salud else DONDE_ESTA_SU_SALUD + "".join(
+            f" {como}: {'; '.join(self._salud[estado])}." for estado, como in DE_SU_SALUD.items()
+            if estado in self._salud))
 
     # --- Con palabras ---------------------------------------------------------------------- #
     def _entrada(self, i: int, e: RecordEntry) -> Entrada:
@@ -1046,11 +1068,15 @@ class _Ficha:
         escritos = {"escala": "scale"} if e.scale and e.scale not in CATALOG[e.field].scales else {}
         escritos |= {"imagen": "target/image"} if e.target.image else {}
         ref, t = self._huellas.get(e.source_ref or "", e.source_ref), e.target
+        c = CATALOG[e.field]
+        # El INR caduca en tres días, y un modelo le puso la fecha del bloque de al lado.
+        medido = (f" (medido el {e.observed})" if e.observed and e.status is EntryStatus.KNOWN
+                  and c.type == "number" and c.group == APARTADOS["salud"] else "")
         return Entrada(
             id=self._f.id(ruta),
             # El diente de más que hay junto a la 11 no es la 11.
             pieza=en_palabras(t.tooth) if t.tooth and not t.supernumerary else None,
-            sitio=_sitio_de(e), campo=CATALOG[e.field].es, estado=ESTADOS_DE_ENTRADA[e.status],
+            sitio=_sitio_de(e), campo=c.es + medido, estado=ESTADOS_DE_ENTRADA[e.status],
             valor=valor, originales=[ref] if ref else [],
             textos={k: id_ for k, r in escritos.items()
                     if (id_ := self._texto(self._f, f"/entries/{i}/{r}"))})
@@ -1070,6 +1096,17 @@ class _Ficha:
         nota = self._texto(self._f, f"{ruta}/note")
         return (frase, [self._f.id(ruta), *([nota] if nota else [])],
                 self._texto(self._f, f"{ruta}/source"))
+
+    def con_su_nombre(self, textos: dict[str, str]) -> Terceros:
+        """Los textos de una respuesta. Los que son de una entrada, debajo de lo que son."""
+        suyos: dict[str, dict[str, str]] = {}
+        for _, x in self._entradas:
+            que = ", ".join(filter(None, [_que_es(x), x.pieza]))
+            que += f": {YA_NO}" * (x.estado == YA_NO)
+            for id_, detalle in [(x.id, ""), *((i, f": {k}") for k, i in x.textos.items())]:
+                if id_ in textos:
+                    suyos.setdefault(que + detalle, {})[id_] = textos.pop(id_)
+        return TercerosConFicha(textos=textos, de_la_ficha=suyos)
 
     # --- Preguntar ------------------------------------------------------------------------- #
     def resumen(self) -> dict[str, BloqueFicha]:
@@ -1145,7 +1182,7 @@ class _Ficha:
         for id_ in [*todas]:
             if otra := self._cambia.get(id_):
                 todas.setdefault(otra[1].id, otra)
-        return _por_fuente([*todas.values()], monta, en_blanco)
+        return _por_fuente([*todas.values()], self._aparte, monta, en_blanco)
 
     def _los_avisos(self, accion: str) -> dict[str, BloqueFicha]:
         """Los avisos que la ficha lleva dentro, tal cual. Aquí no se calcula ninguno."""
@@ -1204,18 +1241,23 @@ def _hacia_fuera(t: RecordTarget) -> list[RecordTarget]:
     return [t, pieza, RecordTarget(item=t.item)]
 
 
-def _vuelta(e: RecordEntry, otra: RecordEntry, suya: Entrada, puesto: _Suya | None) -> str:
-    """Cómo se dice en el nombre de una entrada lo que la cambia. Vacío si no habla de ella."""
+def _vuelta(e: RecordEntry, otra: RecordEntry, suya: Entrada,
+            puesto: _Suya | None) -> tuple[str, EstadoEntrada]:
+    """Cómo se dice en el nombre de una entrada lo que la cambia, y en qué estado la deja. Vacío si
+    no habla de ella."""
     como, dicho, quien = LO_CAMBIA[e.field][1], str(suya.valor), _quien_y_cuando(otra)
+    estado = "consta" if como == "{}" and otra.value not in ("refuted", "cancelled") else YA_NO
+    if otra.field == "bone_drug_end":  # se apunta si lo toma o si lo tomó: dejarlo no lo borra
+        estado = como.format(dicho)
     if otra.field == "implant_removed" and (
             (e.field == "tooth_status" and e.value != "implant")
             or (puesto and _antes(dicho, str(puesto[1].valor)))):
-        return ""  # ahí ya no hay un implante, o se quitó el de antes y se puso otro
+        return "", "consta"  # ahí ya no hay implante, o se quitó el de antes y se puso otro
     if otra.field.endswith("_end") and not (
             otra.observed and _antes(dicho, otra.observed.isoformat())):
-        como = "hasta {}"  # al apuntarlo no había pasado: puede que lo siga tomando
+        como, estado = "hasta {}", f"hasta {dicho}"  # al apuntarlo no había pasado
     # Lo que apuntó otra persona, u otro día, no puede salir a nombre de esta.
-    return como.format(dicho) + (f" · {quien}" if quien != _quien_y_cuando(e) else "")
+    return como.format(dicho) + (f" · {quien}" if quien != _quien_y_cuando(e) else ""), estado
 
 
 def _sitio_de(e: RecordEntry) -> str | None:
@@ -1261,12 +1303,16 @@ def _habla_de(e: RecordEntry, fdi: str) -> bool:
 
 
 # --- Los bloques de la ficha --------------------------------------------------------------- #
-def _por_fuente(suyas: list[_Suya], monta: Callable[[list[_Suya]], BloqueFicha],
+def _por_fuente(suyas: list[_Suya], aparte: set[str],
+                monta: Callable[[list[_Suya]], BloqueFicha],
                 en_blanco: list[str] | None = None) -> dict[str, BloqueFicha]:
-    """Un bloque por cada quién y cuándo, y otro con lo que está en blanco."""
+    """Un bloque por cada quién y cuándo, y otro con lo que está en blanco. Lo que ya no es así va
+    en el suyo: en la misma lista que lo que toma, un modelo contó como de ahora lo que ya dejó. Y
+    con la fecha en que lo dejó: suelta, se la puso al medicamento de al lado."""
     por: dict[str, list[_Suya]] = {}
     for e, x in suyas:
-        por.setdefault(f"ficha, {_quien_y_cuando(e)}", []).append((e, x))
+        nombre = f"ficha, {_quien_y_cuando(e)}" + f", {YA_NO}" * (x.id in aparte)
+        por.setdefault(nombre, []).append((e, x))
     bloques = {}
     for nombre, v in por.items():
         b = bloques[nombre] = monta(v)
@@ -1328,8 +1374,12 @@ def _en_corto(suyas: list[_Suya]) -> BloqueFicha:
 def _frase(e: RecordEntry, x: Entrada) -> str:
     """Qué dice una entrada, y quién y cuándo: en un resumen largo, con eso solo en el nombre del
     bloque, un modelo le puso a una pieza que falta la fecha de otro."""
-    return (f"{x.campo}{f' ({x.sitio})' if x.sitio else ''}: {x.valor or x.estado} · "
+    return (f"{_que_es(x)}: {f'{YA_NO}, ' * (x.estado == YA_NO)}{x.valor or x.estado} · "
             + _quien_y_cuando(e))
+
+
+def _que_es(x: Entrada) -> str:
+    return x.campo + (f" ({x.sitio})" if x.sitio else "")
 
 
 def _quien_y_cuando(e: RecordEntry) -> str:

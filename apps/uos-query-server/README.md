@@ -101,6 +101,11 @@ bloque por cada persona y cada día (`ficha, dentista, 2026-11-28`), y lo que re
 suyo. Cada cosa trae una de estas respuestas, y no son lo mismo:
 
 - `consta`: hay un valor.
+- `hasta 2026-12-04`: un medicamento con fecha de fin, que no había pasado cuando se apuntó.
+- `ya no es así`: un medicamento que dejó, un diagnóstico que se descartó, un tratamiento cancelado o un
+  implante que se quitó. Va en un bloque aparte, que también lo dice en su nombre.
+- `lo dejó en 2024-05`: un fármaco que afecta al hueso de la mandíbula. No se aparta, porque cuenta aunque
+  ya no lo tome.
 - `no tiene`: se le preguntó, o se miró, y no.
 - `se preguntó y no se sabe`: nadie supo contestar.
 - `no se preguntó ni miró`: y así está apuntado.
@@ -144,7 +149,8 @@ Con eso debería contestar: «El informe da un pH de 5,2 (transcrito, capa 1;
   confianza de 0,745».
 - `originales`: la huella del informe o de la foto de donde salió el valor.
 - `texto_de_terceros`: lo que escribió otro (informes, nombres, notas) sale aparte y marcado como
-  dato no fiable, por si lleva instrucciones para el asistente.
+  dato no fiable, por si lleva instrucciones para el asistente. Lo de la ficha va en `de_la_ficha`,
+  debajo de lo que es.
 
 ## Qué no hace
 
@@ -157,7 +163,7 @@ Con eso debería contestar: «El informe da un pH de 5,2 (transcrito, capa 1;
   comprobarlo.
 - El resumen no lo cuenta todo, para que quepa en un modelo pequeño. Trae los hallazgos, las piezas
   que faltan y las medidas generales, y dice dónde hay más cifras. Con 31 piezas ocupa unos 22.000
-  caracteres, y una pieza entera, hasta unos 7.000. Con una ficha llena, unos 29.000 y 12.000.
+  caracteres, y una pieza entera, hasta unos 7.000. Con una ficha llena, unos 31.000 y 12.000.
 
 El porqué de cada decisión, y qué le falta al formato, está en
 [`docs/architecture/006-preguntar-al-caso.md`](../../docs/architecture/006-preguntar-al-caso.md).

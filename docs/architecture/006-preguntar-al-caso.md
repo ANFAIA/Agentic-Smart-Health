@@ -62,13 +62,16 @@ un informe no nombre una caries no quiere decir que no la haya.
 La [ficha](007-ficha-completa.md) es lo que la clínica apunta: el motivo de la visita, la salud, la
 medicación, el sondaje. Se rige por lo mismo que lo demás, y además:
 
-- **Distingue cinco respuestas.** No caben en los cuatro estados de arriba, que son de una fuente entera
+- **Distingue ocho respuestas.** No caben en los cuatro estados de arriba, que son de una fuente entera
   y donde «ausente» es que falta la pieza. Por eso cada entrada lleva el suyo:
 
-  | Respuesta | «¿Tiene alergias?» |
+  | Respuesta | «¿Toma algún medicamento?» |
   |---|---|
-  | `consta` | sí, a la penicilina |
-  | `no tiene` | se le preguntó, y no tiene |
+  | `consta` | sí, Sintrom |
+  | `hasta 2026-12-04` | clindamicina; se apuntó antes de ese día |
+  | `ya no es así` | tomó ibuprofeno, y lo dejó |
+  | `lo dejó en 2024-05` | alendronato, que afecta al hueso: cuenta aunque ya no lo tome |
+  | `no tiene` | se le preguntó, y no toma ninguno |
   | `se preguntó y no se sabe` | se le preguntó, y no supo decirlo |
   | `no se preguntó ni miró` | no se le preguntó, y está apuntado así |
   | en blanco (sale en `sin_dato`) | la ficha no dice nada |
@@ -77,6 +80,8 @@ medicación, el sondaje. Se rige por lo mismo que lo demás, y además:
   Lo que rellenó un programa va en el suyo, y avisa de que puede haberlo copiado del informe: no son dos
   fuentes. Lo que está en la ficha y en el informe sale en los dos sitios, coincida o no. En las listas
   largas lo repite cada frase, porque `gemma4` le puso a una pieza que falta la fecha del bloque de al lado.
+  Y un INR o una HbA1c llevan la suya en el nombre, `INR (medido el 2026-11-24)`: para `reglas.csv`, un INR
+  de hace más de tres días ya es antiguo.
 - **El resumen trae lo que no se puede callar:** la visita, la salud y todo lo que `reglas.csv` pide siempre
   para tratar a alguien. Si algo de lo que se pide siempre está en blanco, también lo dice. De cada pieza
   va lo que consta. Lo que no tiene o no se sabe no cabe, y avisa de que no sale. El resto, que pueden ser
@@ -85,12 +90,23 @@ medicación, el sondaje. Se rige por lo mismo que lo demás, y además:
 - **Cada respuesta recuerda la salud del paciente.** A «¿le puedo sacar la 16?», `gemma4` leyó la pieza y
   contestó sin decir que toma anticoagulantes. Ahora, al final de cada una va de qué hay algo apuntado en
   su salud, y lo mira. Lo que no se sabe y lo que no se preguntó van aparte: «hay algo apuntado de
-  alergias» no puede querer decir que nadie preguntó.
-- **Lo que da la vuelta a un dato va en su nombre:** `Diagnóstico (descartado)`, `Medicamento (lo dejó en
-  2026-10)`, y lo mismo con un tratamiento cancelado o un implante que se quitó. En la ficha son entradas
-  aparte. Con ellas al lado, `gemma4` contó que el paciente toma algo que ya dejó. Si lo apuntó otra persona
-  u otro día, también lo dice: `Diagnóstico (descartado · higienista, 2026-12-15)`. Y si la fecha de fin no
-  había pasado cuando se apuntó, dice `hasta 2027-01`, y no que lo dejó.
+  alergias» no puede querer decir que nadie preguntó. Y dice que ahí no sale y dónde leerla: una vez, sin
+  haberla leído, `gemma4` contestó que de la alergia no consta nada, y es alérgico a la penicilina.
+- **Lo que ya no es así lo dicen su nombre y su estado, y va en un bloque aparte.** Lo que dejó de tomar
+  sale como `Medicamento (lo dejó en 2026-10)`, con el estado `ya no es así`, y en otro bloque:
+  `ficha, dentista, 2026-11-28, ya no es así`. Va entero, con su dosis y la fecha en que lo dejó. Lo mismo un
+  diagnóstico que se descartó, un tratamiento cancelado o un implante que se quitó. En la ficha eso está en
+  otra entrada, y ponerla al lado no bastó: `gemma4` contó que el paciente toma algo que ya dejó. Solo en el
+  nombre, contestó que «consta» una filtración descartada. Y en la misma lista que lo que toma, volvió a
+  pasar una vez. Si lo apuntó otra persona u otro día, se dice:
+  `Diagnóstico (descartado · higienista, 2026-12-15)`.
+- **Un fármaco que afecta al hueso no se aparta aunque lo dejara.** La ficha apunta si lo toma o si lo tomó.
+  Se queda con lo demás, y su nombre y su estado dicen `lo dejó en 2024-05`.
+- **Una fecha de fin que no había pasado al apuntarla no es que lo dejara.** Se queda con lo que toma, y su
+  nombre y su estado dicen `hasta 2027-01-15`.
+- **Lo escrito a mano sale en `texto_de_terceros` debajo de ese nombre:** dentro de
+  `Medicamento (lo dejó en 2026-10)`, `Ibuprofeno`. Sueltos, los textos eran una lista de nombres sin nada al
+  lado, y de ahí la copiaba `gemma4`.
 - **Los avisos que la ficha lleva dentro salen tal cual,** y los que bloquean, aparte. El servidor no
   calcula ninguno ni compara unas fuentes con otras.
 - **O se entiende entera o no se lee.** Si es de otra versión, cada respuesta dice que la ficha está y no

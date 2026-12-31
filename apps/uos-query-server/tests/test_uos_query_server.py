@@ -311,6 +311,12 @@ class Contenedor:
         return capa, junto.get("derivation"), junto.get("confidence")
 
 
+def _textos(terceros: dict[str, Any]) -> dict[str, str]:
+    """Identificador → texto. Los de la ficha van debajo de lo que son."""
+    return terceros["textos"] | {
+        id_: t for suyos in terceros.get("de_la_ficha", {}).values() for id_, t in suyos.items()}
+
+
 def cifras_sin_origen(uos_: Contenedor, salida: Any, donde: str = "") -> Iterator[str]:
     """Recorre una respuesta entera y devuelve toda cifra que no esté donde dice estar.
 
@@ -322,7 +328,7 @@ def cifras_sin_origen(uos_: Contenedor, salida: Any, donde: str = "") -> Iterato
     if isinstance(salida, dict) and "fuente" in salida:
         yield from _dato_sin_origen(uos_, salida)
     elif isinstance(salida, dict) and "textos" in salida:
-        for id_, texto in salida["textos"].items():
+        for id_, texto in _textos(salida).items():
             literal = uos_.resuelve(id_)
             if texto != (literal if isinstance(literal, str)
                          else json.dumps(literal, ensure_ascii=False)):
@@ -392,34 +398,48 @@ QUIEN = {"dentist": "dentista", "hygienist": "higienista", "software": "un progr
 ESTADOS = {"known": "consta", "absent": "no tiene", "unknown": "se preguntó y no se sabe",
            "not_asked": "no se preguntó ni miró"}
 EN_TEXTO = "está en `texto_de_terceros`, con este `id`"
-#: Lo que puede dar la vuelta a otra entrada, y cómo lo dice el nombre de esta.
-LO_CAMBIA = {
+YA_NO = "ya no es así"
+#: Lo que puede dar la vuelta a otras entradas, y cómo lo dice el nombre de esas: el de un
+#: medicamento, y el de su dosis.
+LO_CAMBIA = {c: suyo for c in CAMPOS for de, suyo in {
     "diagnosis": ("diagnosis_certainty", ""), "medication": ("medication_end", "lo dejó en "),
-    "bone_drug": ("bone_drug_end", "lo dejó en "),
-    "bone_drug_class": ("bone_drug_end", "lo dejó en "),
-    "planned_procedure": ("planned_procedure_status", "")} | {
-    c: ("implant_removed", "se quitó en ") for c in CAMPOS
-    if "implant_" in c and "remov" not in c}
+    "bone_drug": ("bone_drug_end", "lo dejó en "), "implant_": ("implant_removed", "se quitó en "),
+    "planned_procedure": ("planned_procedure_status", "")}.items()
+    if de in c and c != suyo[0] and "remov" not in c}
 
 
 def _firma(e: dict[str, Any]) -> str:
     return f"{QUIEN[e['author']]}, {e.get('observed', 'sin fecha')}"
 
 
-def _campo(e: dict[str, Any], entradas: list[dict[str, Any]]) -> str:
-    """El nombre de una entrada, con lo que le da la vuelta."""
-    def sitio(x: dict[str, Any]) -> dict[str, Any]:
-        return {"item": 1} | x.get("target", {})
+def _sitio(e: dict[str, Any]) -> dict[str, Any]:
+    return {"item": 1} | e.get("target", {})
 
-    otro, como = LO_CAMBIA.get(e["field"].split("_code")[0], ("", ""))
-    suyo = next((x for x in entradas if x["field"] == otro and sitio(x) == sitio(e)
+
+def _campo_y_estado(e: dict[str, Any], entradas: list[dict[str, Any]]) -> tuple[str, str]:
+    """El nombre de una entrada y su estado, con lo que le da la vuelta."""
+    es, estado = CAMPOS[e["field"]]["es"], ESTADOS[e["status"]]
+    if e["field"] in ("inr", "hba1c") and e["status"] == "known" and "observed" in e:
+        es += f" (medido el {e['observed']})"
+    otro, como = LO_CAMBIA.get(e["field"], ("", ""))
+    suyo = next((x for x in entradas if x["field"] == otro and _sitio(x) == _sitio(e)
                  and e["status"] == x["status"] == "known"), None)
     if suyo is None:
-        return CAMPOS[e["field"]]["es"]
+        return es, estado
     dicho, firma = _con_palabras(suyo), _firma(suyo)
     if "lo dejó" in como and not dicho < suyo.get("observed", "")[:len(dicho)]:
-        como = "hasta "
-    return f"{CAMPOS[e['field']]['es']} ({como}{dicho}{f' · {firma}' * (firma != _firma(e))})"
+        como, estado = "hasta ", f"hasta {dicho}"
+    if como in ("lo dejó en ", "se quitó en ") or suyo["value"] in ("refuted", "cancelled"):
+        # En el catálogo, el fármaco del hueso es «taken now or before».
+        estado = YA_NO if otro != "bone_drug_end" else como + dicho
+    return f"{es} ({como}{dicho}{f' · {firma}' * (firma != _firma(e))})", estado
+
+
+def _aparte(e: dict[str, Any], entradas: list[dict[str, Any]]) -> bool:
+    """Si va en el bloque de lo que ya no es así: no lo es, o lo dice la misma persona ese día."""
+    return any(_campo_y_estado(x, entradas)[1] == YA_NO for x in entradas if x is e or (
+        LO_CAMBIA.get(x["field"], [""])[0] == e["field"]
+        and (_sitio(x), _firma(x)) == (_sitio(e), _firma(e))))
 
 
 def _con_palabras(e: dict[str, Any]) -> str:
@@ -446,21 +466,39 @@ def ficha_sin_origen(uos_: Contenedor, salida: dict[str, Any]) -> Iterator[str]:
     persona, de ese día y de esa pieza, y la frase, lo que dice esa entrada."""
     doc = next(d for d in uos_.ficheros.values() if d.get("schema") == "uos-record/1.0")
 
+    def entrada(ruta: list[str]) -> tuple[dict[str, Any], str | None]:
+        e = doc["entries"][int(ruta[2])]
+        t = e.get("target", {})
+        return e, en_palabras(t["tooth"]) if "tooth" in t and "supernumerary" not in t else None
+
     def mal(nombre: str, id_: str, frase: str, pieza: str | None,
             firma: bool = True) -> Iterator[str]:
         ruta = id_.split("#")[1].split("/")
         if ruta[1:2] != ["entries"] or ruta[3:] not in (["value"], ["status"]):
             return  # el identificador de un texto, que se mira con los textos
-        e = doc["entries"][int(ruta[2])]
-        t = e.get("target", {})
-        suya = en_palabras(t["tooth"]) if "tooth" in t and "supernumerary" not in t else None
+        e, suya = entrada(ruta)
         quien = _firma(e)
+        campo, estado = _campo_y_estado(e, doc["entries"])
+        antes, aparte = f"{YA_NO}, " * (estado == YA_NO), f", {YA_NO}" * _aparte(e, doc["entries"])
         campo, dice = (re.escape(x) for x in (
-            _campo(e, doc["entries"]), _con_palabras(e) + f" · {quien}" * firma))
-        if (nombre != f"ficha, {quien}"
+            campo, antes * firma + _con_palabras(e) + f" · {quien}" * firma))
+        if (nombre != f"ficha, {quien}{aparte}"
                 or not re.fullmatch(rf"{campo}( \([^()]*\))?: {dice}", frase)
                 or suya not in (None, pieza)):
             yield f"{nombre}: «{frase}» ({pieza}) no es lo que hay en {id_}"
+
+    # Cada texto, debajo de lo que es: con lo que le da la vuelta y la pieza de la que habla.
+    textos = salida["texto_de_terceros"]
+    yield from (f"{i}: suelto" for i in textos["textos"] if "#/entries/" in i)
+    for que, suyos in textos["de_la_ficha"].items():
+        for id_ in suyos:
+            e, suya = entrada(ruta := id_.split("#")[1].split("/"))
+            campo, estado = _campo_y_estado(e, doc["entries"])
+            detalle = {"scale": ": escala", "target": ": imagen"}.get(ruta[3], "")
+            detalle = f": {YA_NO}" * (estado == YA_NO) + detalle
+            campo, detalle = re.escape(campo), f", {suya}" * bool(suya) + detalle
+            if not re.fullmatch(rf"{campo}( \([^()]*\))?{detalle}", que):
+                yield f"{id_}: «{que}» no es lo que es"
 
     nombres = {f["es"] for f in CAMPOS.values()} | {h.value for h in Hallazgo} | {
         "Embarazo o lactancia (la ficha no lo pregunta)"}
@@ -472,7 +510,8 @@ def ficha_sin_origen(uos_: Contenedor, salida: dict[str, Any]) -> Iterator[str]:
         for x in b.get("entradas", []):
             yield from mal(nombre, x["id"], f"{x['campo']}: {x.get('valor', x['estado'])}",
                            x.get("pieza", salida["pieza"]), firma=False)
-            if x["estado"] != ESTADOS[uos_.resuelve(x["id"].rsplit("/", 1)[0])["status"]]:
+            if x["estado"] != _campo_y_estado(
+                    uos_.resuelve(x["id"].rsplit("/", 1)[0]), doc["entries"])[1]:
                 yield f"{x['id']}: su estado no es «{x['estado']}»"
         for frase, ids in b.get("dice", {}).items():
             for id_ in ids:
@@ -929,6 +968,7 @@ def test_una_segmentacion_ilegible_se_declara(uos_sintetico: Path, tmp_path: Pat
 # --- La ficha --------------------------------------------------------------------------------- #
 DENTISTA, HIGIENISTA = "ficha, dentista, 2026-11-20", "ficha, higienista, 2026-11-21"
 PROGRAMA, EN_BLANCO = "ficha, un programa, sin fecha", "ficha, en blanco"
+LO_DEJADO = f"{DENTISTA}, {YA_NO}"
 NOTICES = {"block": "ficha, avisos que bloquean", "warn": "ficha, avisos que no bloquean"}
 
 
@@ -960,19 +1000,20 @@ def test_toda_cifra_de_la_ficha_tiene_origen(
 
 
 @pytest.mark.parametrize("estropea", [
-    lambda b: b[DENTISTA]["entradas"][0].update(valor="sí"),
-    lambda b: b[DENTISTA]["entradas"][0].update(campo="Dolor"),
-    lambda b: b[DENTISTA]["entradas"][0].update(estado="no tiene"),
-    lambda b: b.update({HIGIENISTA: b.pop(DENTISTA)}),
-    lambda b: b[DENTISTA].update(motivo="Tiene 2 caries."),
-    lambda b: b[DENTISTA].update(sin_dato=["Lo que sea"]),
-    lambda b: b[HIGIENISTA]["entradas"][0].update(pieza="17 segundo molar superior derecho"),
+    lambda b, _: b[DENTISTA]["entradas"][0].update(valor="sí"),
+    lambda b, _: b[DENTISTA]["entradas"][0].update(campo="Dolor"),
+    lambda b, _: b[DENTISTA]["entradas"][0].update(estado="no tiene"),
+    lambda b, _: b.update({HIGIENISTA: b.pop(DENTISTA)}),
+    lambda b, _: b[DENTISTA].update(motivo="Tiene 2 caries."),
+    lambda b, _: b[DENTISTA].update(sin_dato=["Lo que sea"]),
+    lambda b, _: b[HIGIENISTA]["entradas"][0].update(pieza="17 segundo molar superior derecho"),
+    lambda _, textos: textos.update(Dolor=textos.popitem()[1]),
 ])
 def test_y_la_comprobacion_de_la_ficha_caza_lo_que_no_es(uos_con_ficha: Path, estropea) -> None:
     contenedor = Contenedor(uos_con_ficha)
     [salida] = pregunta(uos_con_ficha, ("leer_pieza", {"pieza": "16"}))
     assert not list(ficha_sin_origen(contenedor, salida))
-    estropea(salida["bloques"])
+    estropea(salida["bloques"], salida["texto_de_terceros"]["de_la_ficha"])
     assert list(ficha_sin_origen(contenedor, salida))
 
 
@@ -998,32 +1039,46 @@ def test_los_cuatro_estados_de_la_ficha_y_el_blanco_no_se_confunden(uos_con_fich
         "Riesgo de endocarditis, según el clínico: no se preguntó ni miró",
         "Fármacos que frenan la coagulación o las plaquetas: antagonista de la vitamina K, "
         "como la warfarina")} <= set(resumen["bloques"][DENTISTA]["dice"])
+    # Un INR caduca en tres días: la fecha va también en su nombre.
     assert resumen["bloques"]["ficha, dentista, 2026-11-18"]["dice"].keys() == {
-        "INR: 2.6 · dentista, 2026-11-18"}
+        "INR (medido el 2026-11-18): 2.6 · dentista, 2026-11-18"}
     assert "salud" in resumen["bloques"]["ficha"]["apartados"]
     assert "mordida" not in resumen["bloques"]["ficha"]["apartados"]
     # El nombre de un medicamento lo escribió una persona, y va aparte.
-    textos = salud["texto_de_terceros"]["textos"]
-    assert [textos[x["id"]] for x in salud["bloques"][DENTISTA]["entradas"]
-            if x["campo"].startswith("Medicamento")] == ["Sintrom", "Enalapril"]
+    textos = _textos(salud["texto_de_terceros"])
+    assert [[textos[x["id"]] for x in salud["bloques"][b]["entradas"]
+             if x["campo"].startswith("Medicamento")] for b in (DENTISTA, LO_DEJADO)] == [
+        ["Sintrom"], ["Enalapril"]]
     assert "«se preguntó y no se sabe»" in salud["al_contestar"]
 
 
 def test_lo_que_da_la_vuelta_a_un_dato_va_en_el(uos_con_ficha: Path) -> None:
     """Con eso en la entrada de al lado, un modelo contó un diagnóstico descartado, un tratamiento
-    cancelado y un medicamento que ya se dejó como si no."""
+    cancelado y un medicamento que ya se dejó como si no. Solo en el nombre, que «consta». Y en la
+    misma lista que lo que toma, otra vez que toma lo que dejó. Va aparte, y entero: con la fecha en
+    la otra lista, se la puso al medicamento de al lado."""
     p26, p14, p34, salud = pregunta(
         uos_con_ficha, *(("leer_pieza", {"pieza": p}) for p in ("26", "14", "34")),
         ("leer_ficha", {"apartado": "salud"}))
-    dichas = {k: v for s in (p26, p14, p34, salud)
-              for k, v in _dichas(s["bloques"][DENTISTA]).items()}
-    for campo, valor in {
-            ("Diagnóstico (descartado)", "n.º 1"): EN_TEXTO,
-            ("Tratamiento que queda por hacer (cancelado)", "n.º 1"): EN_TEXTO,
-            ("Cuándo se colocó el implante (se quitó en 2025-03)", None): "2019",
-            ("Medicamento (lo dejó en 2026-10)", "n.º 2"): EN_TEXTO,
-            ("Medicamento", "n.º 1"): EN_TEXTO}.items():
-        assert dichas[campo] == ("consta", valor)
+    assert {k: v for s in (p26, p14, p34, salud)
+            for k, v in _dichas(s["bloques"][LO_DEJADO]).items()} == {
+        ("Diagnóstico (descartado)", "n.º 1"): (YA_NO, EN_TEXTO),
+        ("Certeza del diagnóstico", "n.º 1"): ("consta", "descartado"),
+        ("Tratamiento que queda por hacer (cancelado)", "n.º 1"): (YA_NO, EN_TEXTO),
+        ("Tratamiento previsto o cancelado", "n.º 1"): ("consta", "cancelado"),
+        ("Cuándo se colocó el implante (se quitó en 2025-03)", None): (YA_NO, "2019"),
+        ("Cuándo se quitó el implante", None): ("consta", "2025-03"),
+        ("Medicamento (lo dejó en 2026-10)", "n.º 2"): (YA_NO, EN_TEXTO),
+        ("Hasta cuándo lo tomó", "n.º 2"): ("consta", "2026-10")}
+    assert _dichas(salud["bloques"][DENTISTA])["Medicamento", "n.º 1"] == ("consta", EN_TEXTO)
+    # Y al lado del texto, que es de donde lo copió el modelo que juntó en una lista lo que toma y
+    # lo que dejó.
+    assert [(que, *t.values()) for que, t in salud["texto_de_terceros"]["de_la_ficha"].items()
+            if "Medicamento" in que] == [("Medicamento (n.º 1)", "Sintrom"),
+                                         ("Medicamento (lo dejó en 2026-10) (n.º 2): ya no es así",
+                                          "Enalapril")]
+    assert list(p26["texto_de_terceros"]["de_la_ficha"]) == [
+        "Diagnóstico (descartado) (n.º 1), 26 primer molar superior izquierdo: ya no es así"]
 
 
 @pytest.mark.parametrize(("hasta", "apuntado", "dice"), [
@@ -1043,9 +1098,34 @@ def test_un_medicamento_que_sigue_tomando_no_sale_como_dejado(
 
     [salud] = pregunta(_con_otra_ficha(uos_con_ficha, tmp_path, cambia),
                        ("leer_ficha", {"apartado": "salud"}))
-    campos = {x["campo"] for b in salud["bloques"].values() for x in b.get("entradas", [])}
-    assert {c for c in campos if c.startswith("Medicamento")} == {
-        "Medicamento", f"Medicamento ({dice})"}
+    estados = {x["campo"]: x["estado"] for b in salud["bloques"].values()
+               for x in b.get("entradas", []) if x["campo"].startswith("Medicamento")}
+    assert estados == {"Medicamento": "consta",
+                       f"Medicamento ({dice})": dice if "hasta" in dice else YA_NO}
+
+
+def test_de_lo_que_se_dejo_tampoco_consta_la_dosis(uos_con_ficha: Path, tmp_path: Path) -> None:
+    ruta = _con_estas(uos_con_ficha, tmp_path, _entrada("medication", "Ibuprofeno"),
+                      _entrada("medication_dose", "600 mg"), _entrada("medication_end", "2026-10"))
+    [salud] = pregunta(ruta, ("leer_ficha", {"apartado": "salud"}))
+    assert salud["bloques"].keys() == {LO_DEJADO, EN_BLANCO}
+    assert _dichas(salud["bloques"][LO_DEJADO]) == {
+        ("Medicamento (lo dejó en 2026-10)", "n.º 1"): (YA_NO, EN_TEXTO),
+        ("Dosis (lo dejó en 2026-10)", "n.º 1"): (YA_NO, EN_TEXTO),
+        ("Hasta cuándo lo tomó", "n.º 1"): ("consta", "2026-10")}
+
+
+def test_dejar_el_farmaco_del_hueso_no_lo_borra(uos_con_ficha: Path, tmp_path: Path) -> None:
+    """La ficha apunta si lo toma o si lo tomó: aunque lo dejara, se queda con lo demás."""
+    ruta = _con_estas(uos_con_ficha, tmp_path, _entrada("bone_drug", "Alendronato"),
+                      _entrada("bone_drug_class", "bisphosphonate"),
+                      _entrada("bone_drug_end", "2024-05"))
+    [salud] = pregunta(ruta, ("leer_ficha", {"apartado": "salud"}))
+    assert salud["bloques"].keys() == {DENTISTA, EN_BLANCO}
+    dichas = _dichas(salud["bloques"][DENTISTA])
+    assert dichas["Clase de fármaco del hueso (lo dejó en 2024-05)", "n.º 1"] == (
+        "lo dejó en 2024-05", "bifosfonato")
+    assert not list(ficha_sin_origen(Contenedor(ruta), salud))
 
 
 def test_lo_que_apunto_otra_persona_no_sale_a_nombre_de_esta(
@@ -1059,11 +1139,11 @@ def test_lo_que_apunto_otra_persona_no_sale_a_nombre_de_esta(
     ruta = _con_otra_ficha(uos_con_ficha, tmp_path, cambia)
     contenedor = Contenedor(ruta)
     [p26] = pregunta(ruta, ("leer_pieza", {"pieza": "26"}))
-    [diagnostico] = [x for x in p26["bloques"][DENTISTA]["entradas"] if "Diag" in x["campo"]]
+    [diagnostico] = p26["bloques"][LO_DEJADO]["entradas"]
     assert diagnostico["campo"] == "Diagnóstico (descartado · higienista, 2026-12-15)"
     # Al comprobar la cita viene también lo que lo descarta, con su identificador y su firma.
     [valor] = pregunta(ruta, ("leer_valor", {"id": diagnostico["id"]}))
-    assert valor["bloques"].keys() == {DENTISTA, "ficha, higienista, 2026-12-15"}
+    assert valor["bloques"].keys() == {LO_DEJADO, "ficha, higienista, 2026-12-15"}
     [certeza] = valor["bloques"]["ficha, higienista, 2026-12-15"]["entradas"]
     assert contenedor.resuelve(certeza["id"]) == "refuted"
     assert not list(ficha_sin_origen(contenedor, p26)) + list(ficha_sin_origen(contenedor, valor))
@@ -1098,15 +1178,15 @@ def test_de_un_implante_que_se_quito_se_dice_en_todo_lo_suyo(
         ruta, ("resumen_caso", {}), ("buscar", {"hallazgo": "ausente"}),
         *(("leer_pieza", {"pieza": p}) for p in ("36", "46", "34")))
     for salida in (resumen, faltan):
-        piezas = salida["bloques"][DENTISTA]["piezas"]
-        firma = " · dentista, 2026-11-20"
-        assert [p[:2] for p in piezas[f"Estado de la pieza (se quitó en 2025-03): implante{firma}"]
-                ] == ["36"]
-        assert [p[:2] for p in piezas[f"Estado de la pieza: implante{firma}"]] == ["46"]
-        [[quitado]] = piezas[f"Cuándo se quitó el implante: 2025-03{firma}"].values()
+        lo_dejado, firma = salida["bloques"][LO_DEJADO]["piezas"], " · dentista, 2026-11-20"
+        assert [p[:2] for p in lo_dejado[
+            f"Estado de la pieza (se quitó en 2025-03): {YA_NO}, implante{firma}"]] == ["36"]
+        assert [p[:2] for p in salida["bloques"][DENTISTA]["piezas"][
+            f"Estado de la pieza: implante{firma}"]] == ["46"]
+        [[quitado]] = lo_dejado[f"Cuándo se quitó el implante: 2025-03{firma}"].values()
         assert contenedor.resuelve(quitado) == "2025-03"
     assert ("Enfermedad alrededor del implante (se quitó en 2025-03)", None) in _dichas(
-        p36["bloques"][DENTISTA])
+        p36["bloques"][LO_DEJADO])
     assert ("Cuándo se colocó el implante", None) in _dichas(p46["bloques"][DENTISTA])
     assert ("Estado de la pieza", None) in _dichas(p34["bloques"][DENTISTA])
 
@@ -1118,7 +1198,7 @@ def test_lo_que_se_descarto_sin_decir_la_pieza(uos_con_ficha: Path, tmp_path: Pa
                        _entrada("diagnosis_certainty", "refuted"))
     [p16] = pregunta(_con_estas(uos_con_ficha, tmp_path, caries, certeza),
                      ("leer_pieza", {"pieza": "16"}))
-    assert set(_dichas(p16["bloques"][DENTISTA])) == {
+    assert set(_dichas(p16["bloques"][LO_DEJADO])) == {
         ("Diagnóstico (descartado)", "n.º 1"), ("Certeza del diagnóstico", "n.º 1, en general")}
     # Si era de otro diagnóstico, también sin pieza, de este no se dice nada.
     [p16] = pregunta(_con_estas(uos_con_ficha, tmp_path, caries, certeza,
@@ -1229,10 +1309,11 @@ def test_lo_de_una_persona_lo_de_un_programa_y_lo_del_informe_no_se_juntan(
     # 26 nombra una caries y se descartó.
     en_la_ficha = caries["bloques"][DENTISTA]
     assert {f.removesuffix(" · dentista, 2026-11-20"): [p[:2] for p in piezas]
-            for f, piezas in en_la_ficha["piezas"].items()} == {
+            for b in (en_la_ficha, caries["bloques"][LO_DEJADO])
+            for f, piezas in b["piezas"].items()} == {
         "Caries (cara oclusal): sí": ["16"], "Caries: Sin caries": ["26"],
-        f"Diagnóstico (descartado) (n.º 1): {EN_TEXTO}": ["26"],
-        "Certeza del diagnóstico (n.º 1): descartado": ["26"]}
+        "Certeza del diagnóstico (n.º 1): descartado": ["26"],
+        f"Diagnóstico (descartado) (n.º 1): {YA_NO}, {EN_TEXTO}": ["26"]}
     assert _dichas(en_la_ficha) == {
         ("Caries", "abajo"): ("no tiene", "Sin caries"),
         ("Caries", "un diente de más junto a la 11 incisivo central superior derecho"): (
@@ -1307,7 +1388,9 @@ def test_la_tabla_de_la_encia_y_las_entradas_dicen_lo_mismo(uos_con_ficha: Path)
     [(frase, piezas)] = encia["bloques"][DENTISTA]["piezas"].items()
     assert frase.startswith("Movilidad de la pieza: II (el nombre de la escala está en")
     [[_, escala]] = piezas.values()
-    assert TRAMPA in encia["texto_de_terceros"]["textos"][escala]
+    assert encia["texto_de_terceros"]["de_la_ficha"][
+        "Movilidad de la pieza, 16 primer molar superior derecho: escala"].keys() == {escala}
+    assert TRAMPA in _textos(encia["texto_de_terceros"])[escala]
 
 
 def test_una_nota_a_mano_que_nadie_reviso_no_sale_como_dato(
@@ -1321,7 +1404,7 @@ def test_una_nota_a_mano_que_nadie_reviso_no_sale_como_dato(
     p16, resumen = pregunta(_con_otra_ficha(uos_con_ficha, tmp_path, sin_revisar),
                             ("leer_pieza", {"pieza": "16"}), ("resumen_caso", {}))
     assert "PEREZ" not in json.dumps(p16["bloques"])
-    assert "PEREZ1960" in p16["texto_de_terceros"]["textos"].values()
+    assert "PEREZ1960" in _textos(p16["texto_de_terceros"]).values()
     # Y el resumen lo dice. Entre los avisos del validador, que son técnicos, no se veía.
     assert "puede nombrar al paciente" in resumen["bloques"]["ficha"]["motivo"]
     assert "nombrar" not in revisada["bloques"]["ficha"].get("motivo", "")
