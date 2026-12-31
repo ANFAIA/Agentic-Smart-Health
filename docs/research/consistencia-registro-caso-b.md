@@ -7,6 +7,10 @@
 > registro escáner↔CBCT de este caso tiene una precisión de **1–3 mm**. Esto mide la **precisión** del registro, no su exactitud:
 > un sesgo que comparta los dos caminos (el mismo CBCT, el mismo algoritmo) se cancela y no
 > aparece. No sustituye al TRE con puntos anatómicos marcados por una persona.
+>
+> ⚠️ **Corrección del 2026-12-31 (§6).** Los escaneos PREVIO son de antes de que cambiaran las coronas
+> de arriba, y el CBCT, de después. Los **1–3 mm** mezclan eso con lo inestable del registro: **no se
+> deben citar como la precisión de este caso**. Que el registro era inestable sí se sostiene.
 
 ## 1 · La pregunta
 
@@ -220,3 +224,34 @@ debajo de unos 2 mm en este caso. Arreglarlo es el paso siguiente: que no depend
 semilla ni del marco del fichero, que detecte las vueltas y que lo elija un criterio que
 discrimine poses. Después, esta medida se repite con otro número y su suelo correcto
 medido antes.
+
+## 6 · Corrección del 2026-12-31: por qué PREVIO y POST no tienen la misma forma
+
+§2 dejó dos cosas sin saber: por qué los dos escaneos no casaban y de qué sesión es el CBCT. Se han
+comparado los escaneos enteros, no solo las coronas, y todo apunta a lo mismo: **entre PREVIO y POST
+cambiaron las coronas de arriba, y el CBCT es de después.**
+
+| Se lleva un escaneo sobre el otro | Queda a menos de 0,1 mm | Trozo seguido más grande |
+|---|---:|---:|
+| PREVIO y ESCANEADO PREVIO con POST, arcada de abajo | 44 y 41 % | 36 y 34 % |
+| PREVIO y ESCANEADO PREVIO con POST, encía y paladar de arriba | 51 y 57 % | 39 y 29 % |
+| Referencia: dos escaneos de la misma sesión | 34–54 % | 18–47 % |
+| Referencia: dos personas distintas | 6–18 % | 1–8 % |
+
+- La arcada de abajo, la encía y el paladar son los mismos en las dos sesiones.
+- Las coronas de arriba cambian todas, entre 0,3 y 0,8 mm.
+- El CBCT tiene metal en 12–14 y en 21–27, y el que encaja en él es POST.
+
+Es un ajuste rígido y la parte de la superficie que coincide. El programa no está en el repositorio.
+
+**Lo que cambia:**
+
+- Las filas de PREVIO y ESCANEADO PREVIO de §5 registran contra el CBCT unas coronas que ya no estaban.
+  Sus cifras, también los **1–3 mm**, no son la precisión del registro en este caso.
+- Que ninguna pose de PREVIO encaje todas las piezas a la vez (§5) tiene ahora una explicación sencilla.
+- El protocolo del registro anatómico tomaba ese par como medida primaria. Si se retoma, necesita otro.
+
+**Lo que no cambia:** el registro de entonces era inestable. Con POST, que sí corresponde a ese CBCT, daba
+la vuelta en 7 de 20 semillas, y en el resto la pose se movía 0,3–2,1 mm
+([medida 3](registro-navaja-arranques.md), §9.2). Desde el 2026-12-31 el registro por defecto es otro
+([`registro-por-bordes.md`](registro-por-bordes.md)).

@@ -83,13 +83,16 @@ def test_con_una_sola_arcada_no_se_parte_y_se_dice():
         ("caso UpperJawScan.stl", "maxilar"),
         ("modelo_maxilar_01.ply", "maxilar"),
         ("arcada inferior.obj", "mandibular"),
+        ("Visualization_DigitalModelUnsectioned_18-28.stl", "maxilar"),
+        ("Visualization_DigitalModelUnsectioned_38-48.stl", "mandibular"),
     ],
 )
 def test_la_arcada_sale_del_nombre(nombre, espera):
     assert arcada_del_nombre(nombre) == espera
 
 
-@pytest.mark.parametrize("nombre", ["upper_lower_bite.stl", "escaneo.stl", "modelo.obj"])
+@pytest.mark.parametrize("nombre", ["upper_lower_bite.stl", "escaneo.stl", "modelo.obj",
+                                    "escaneo 2026-12-31 18-28.stl"])
 def test_un_nombre_ambiguo_devuelve_none_en_vez_de_adivinar(nombre):
     """Adivinar aquí es lo que dejó un registro de la mandíbula contra el maxilar
     puntuando 0,452 mm, que es un número perfectamente creíble."""

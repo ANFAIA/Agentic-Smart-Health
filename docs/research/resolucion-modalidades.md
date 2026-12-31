@@ -148,8 +148,7 @@ del **mismo paciente**, con su CBCT y su escáner intraoral.
 
 **Densidad de puntos prácticamente idéntica y resolución que difiere en el doble.**
 Es la demostración más limpia de toda la ficha de que contar puntos no mide
-información — y no depende de ninguna estimación: misma boca, mismo día, dos
-aparatos.
+información — y no depende de ninguna estimación: misma boca, dos aparatos.
 
 Un aviso sobre los ficheros `Visualization_DigitalModelUnsectioned_*`: tienen
 11 186 mm² con una caja envolvente casi igual a la del escaneo de 4 109 mm². Casi

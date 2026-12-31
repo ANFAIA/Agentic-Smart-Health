@@ -165,6 +165,14 @@ human-readable and linked to the relevant pull request or issue where applicable
 - **The frontal view was turned when a wisdom tooth was on one side only,** 6.2° in a real case. The
   cameras now take the patient's right from pairs of teeth (11 and 21, 12 and 22), and a tooth without
   its pair does not count.
+- **With several scans in the folder, the full-case runner used the first by name and did not say so.** It
+  also skipped the scanner program's closed model, wrongly taken for a mesh made from the CBCT, and in a
+  full export it could pick the bite scan. `--escaneo` now chooses the scan. When nobody chooses and
+  another one could be the case's, the review gate says it.
+- **Why the two sets of scans of case B did not match.** The upper crowns were changed between them, and
+  the CBCT was taken afterwards. The published "1–3 mm" mixes that with the instability of the old
+  registration, so it must not be cited as the precision of that case
+  ([the note](docs/research/consistencia-registro-caso-b.md), §6).
 - **A registration nobody should trust no longer looks like a good one in the container.** With zero
   confidence `fit_for` is empty and the chain note says so, also when there is no report.
 - **The container said `icp_surface` whatever had registered the scan.** `registrations[].method` now
