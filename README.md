@@ -316,8 +316,10 @@ its layer, its `derivation`, its `confidence` and its source. "Absent", "not exa
 record" are three different answers.
 
 It runs over `stdio` only, opens no connection and writes nothing. ⚠️ But **the assistant reads
-whatever it returns**, and the assistant may be a cloud service: with real patients, use a local
-model. It answers what the case says; it is not a diagnosis and has not been clinically validated.
+whatever it returns**, and the assistant may be a cloud service. With real patients it would have to
+be a model that runs on your own machine, and neither of the two we measured met the bar for
+recommending it ([the note](docs/research/asistente-local.md)). It answers what the case says; it is
+not a diagnosis and has not been clinically validated.
 
 How to connect it: [`apps/uos-query-server/README.md`](apps/uos-query-server/README.md). Why it
 works this way, and what the format is missing:

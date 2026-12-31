@@ -104,7 +104,7 @@ respuesta acaba recordando al asistente que cite y que la decisión es del denti
   "datos": [{
     "id": "750008fe488b#/teeth/1/ph/value",
     "pieza": "16 primer molar superior derecho", "campo": "pH", "valor": 5.2,
-    "capa": 1, "derivation": "deterministic", "confidence": 0.9, "no_declarado": [],
+    "capa": 1, "derivation": "deterministic", "firmeza_de_la_atribucion": 0.9, "no_declarado": [],
     "fuente": {
       "fichero": "clinical/observations.json",
       "originales": ["sha256:65bd2da8…"],
@@ -120,7 +120,9 @@ Con eso debería contestar: «El informe da un pH de 5,2 (transcrito, capa 1;
 
 - `capa`: 1, adquirido o transcrito; 2, calculado; 3, propuesto por un modelo.
 - `null`: el caso no lo declara. No quiere decir «determinista» ni «seguro».
-- `confidence`: en una pieza, lo firme que es atribuirle el valor, no lo seguro que es el hallazgo.
+- `firmeza_de_la_atribucion`: la `confidence` del formato, lo firme que es atribuir el valor a esa pieza.
+  No es lo seguro que es el hallazgo. Con el otro nombre, los modelos contaban «una caries con una
+  confianza de 0,745».
 - `originales`: la huella del informe o de la foto de donde salió el valor.
 - `texto_de_terceros`: lo que escribió otro (informes, nombres, notas) sale aparte y marcado como
   dato no fiable, por si lleva instrucciones para el asistente.
@@ -135,8 +137,8 @@ Con eso debería contestar: «El informe da un pH de 5,2 (transcrito, capa 1;
 - No puede impedir que el asistente redacte mal. Por eso cada valor lleva un `id` con el que
   comprobarlo.
 - El resumen no lo cuenta todo, para que quepa en un modelo pequeño. Trae los hallazgos, las piezas
-  que faltan y las medidas generales, y dice dónde hay más cifras. Con 31 piezas ocupa unos 21.000
-  caracteres, y una pieza entera, hasta unos 6.800.
+  que faltan y las medidas generales, y dice dónde hay más cifras. Con 31 piezas ocupa unos 22.000
+  caracteres, y una pieza entera, hasta unos 7.000.
 
 El porqué de cada decisión, y qué le falta al formato, está en
 [`docs/architecture/006-preguntar-al-caso.md`](../../docs/architecture/006-preguntar-al-caso.md).

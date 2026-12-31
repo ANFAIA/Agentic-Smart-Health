@@ -1903,7 +1903,12 @@ whether the file reproduces the twin, not whether the twin is well registered.
 - **The tooth is copied from a list, not translated.** Small models turn "upper right second molar"
   into another FDI code and then answer about another tooth, which nobody notices. The tools take the
   tooth from a closed list with code and name, reject a code and a name that disagree, and every
-  answer repeats which tooth it is.
+  value comes out with both.
+- **A field is named after what it is.** Read under the format's names, models told a `ph` as
+  millimetres of pulp and a `confidence` as how sure a caries is. A warning next to the value did not
+  fix it; the name did. So `confidence` comes out as `firmeza_de_la_atribucion`.
+- **It does not read the dental record** (`uos_record`), where allergies and medication go. When the
+  case carries one, every answer says so and asks not to reply "not on record" about them.
 - **What must not be missed travels in the answer.** A client need not pass the server's instructions
   on to its model, so every answer ends by asking it to cite and to leave the decision to the dentist.
 - ⚠️ **Text somebody else wrote is untrusted.** Reports, names and notes go to `texto_de_terceros`,
@@ -1919,7 +1924,12 @@ whether the file reproduces the twin, not whether the twin is well registered.
 - A case declaring `phi_state: identified` opens only with `--permitir-identificado`, typed by
   whoever starts it.
 - ⚠️ **Data sovereignty depends on the assistant, not on this server.** Whatever it returns, the
-  assistant reads, and it may be a cloud service. With real patients, use a local model.
+  assistant reads, and it may be a cloud service. With real patients it would have to be a local model,
+  and **none can be recommended yet**: two were measured against criteria fixed beforehand
+  ([note](docs/research/asistente-local.md)) and neither met them all. The closest, `gemma4:12b`, got 51
+  of 55 questions about synthetic cases right and said something false in three, one more than allowed.
+  It needs a 32,768-token context: with the 4,096 Ollama sets on a 12 GB card it answers about another
+  tooth.
 - Investigational use: it says what the case holds. It does not diagnose, measure, propose changes or
   say what is missing for a treatment.
 
@@ -1927,6 +1937,7 @@ whether the file reproduces the twin, not whether the twin is well registered.
 
 | Date | Version | Change |
 |---|---|---|
+| 2026-12-31 | 0.1.0 | **Two local models measured; neither can be recommended.** 79 questions with known answers, written before running any model, about synthetic containers ([note](docs/research/asistente-local.md), `scripts/benchmark_asistente.py`). Criteria fixed in `8c945fb` and run once per model from it. **`gemma4:12b` meets seven of eight**: 51 of 55 right, no made-up figure, no treatment decided, but three answers with something false where two were allowed. `granite4.2:8b` meets six: 53 right and ten false. The automatic score caught one of those 13, so every answer was read, by Claude and not by a dentist. One reading was corrected after scoring, for both models, because the server hid a milk tooth from the reader too; without that correction `gemma4` would have met all eight. Measuring changed the server: the tooth is copied from a list with code and name and comes out with both, each block says whose words it carries, the tooth list has no layer, milk teeth on the list come out as present, a `ph` is named pH, `confidence` comes out under a name that says what it measures, and a case with a dental record warns that this server does not read it. The last fixes came after the run, which was not repeated. No format change. |
 | 2026-12-28 | 0.1.0 | Initial registration: four read-only tools, an identifier per value derived from the file's hash and the path inside it, four states, third-party text kept apart, and the tooth list the scan was numbered with as its own source. Tested on synthetic containers, up to the protocol; no language model takes part in the tests. No format change. |
 
 ---

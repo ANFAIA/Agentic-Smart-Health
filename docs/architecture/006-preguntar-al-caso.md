@@ -38,10 +38,15 @@ un informe no nombre una caries no quiere decir que no la haya.
 - **La pieza se copia de una lista, con su código y su nombre.** Un modelo pequeño, al pasar «segundo
   molar superior derecho» a código FDI, consultaba otra pieza en 8 de 32 casos, y quien lee no lo
   nota. Explicarle los códigos no lo arregló, y admitir solo las palabras, tampoco: seguía
-  traduciendo. Si el código y el nombre que da no son de la misma pieza, la herramienta lo rechaza.
+  traduciendo. Si el código y el nombre que da no son de la misma pieza, la herramienta lo rechaza. En
+  la respuesta van también los dos: con solo el código, un modelo le puso a la 16 el nombre de la 26.
 - **Lo que no puede faltar va en la respuesta.** El protocolo no obliga a que el programa le pase al
   modelo las instrucciones del servidor. Por eso cada respuesta acaba pidiéndole que cite y que no
   decida.
+- **Cada campo se llama por lo que es.** Con los nombres del formato, los modelos contaron un `ph` como
+  milímetros de pulpa, `occlusion` como la mordida del paciente y `confidence` como lo segura que es
+  una caries. Un aviso al lado no lo arregló, y el nombre sí: en ocho preguntas, `gemma4` lo contó mal en
+  tres con `confidence` y en ninguna con `firmeza_de_la_atribucion`.
 - **El texto que escribió otro va aparte.** Junto a un valor solo salen cifras, fechas, huellas y
   palabras de una lista cerrada. Lo demás va a `texto_de_terceros`, marcado como dato no fiable.
 - **Si no se entiende, no se abre.** Se rechaza el contenedor inválido, el que exige una extensión
@@ -80,14 +85,20 @@ Para después de la 0.4. Aquí no se ha tocado nada.
 4. **Contar en la especificación lo que ya escribe el exportador** en el sidecar de la segmentación:
    qué piezas hay (`labels.present`), el recorte de cada una y la lista de piezas (`dentition`). Sin
    lo primero no se puede decir si una pieza se encontró.
-5. **`confidence` en las medidas generales y en cada pieza segmentada**, y `derivation` en estas.
+5. **`confidence` y `derivation` en cada pieza segmentada**, y otro nombre para `confidence`: se lee
+   como lo seguro que es el hallazgo, y es lo firme que es atribuirlo a esa pieza.
 6. **Una marca para el texto que escribió otro.** Aquí se trata así todo lo que no es de una lista
    cerrada.
 
 ## 5. Lo que esto no resuelve
 
-- **El asistente puede redactar mal lo que recibe bien.** Eso no se ha medido: las pruebas llegan
-  hasta el protocolo y no usan ningún modelo.
+- **El asistente puede redactar mal lo que recibe bien.** Las pruebas automáticas llegan hasta el
+  protocolo y no usan ningún modelo. Aparte se midieron dos modelos locales
+  ([la nota](../research/asistente-local.md)), y ninguno cumple lo que se pidió para recomendarlo: el
+  mejor, `gemma4:12b`, dijo algo falso en 3 de 55 respuestas. Y con poco contexto contesta sobre otra
+  pieza, cosa que el servidor no puede ver ni impedir.
+- **No lee la ficha del caso** ([ADR 007](007-ficha-completa.md)), donde van las alergias y la
+  medicación. Si el caso la lleva, cada respuesta lo dice y pide que no se conteste «no consta» a eso.
 - **Marcar un texto como no fiable ayuda, pero no garantiza** que el modelo no le haga caso.
 - **Los datos salen de la máquina si el asistente está en la nube.** Se avisa en el README; el
   servidor no puede saberlo ni impedirlo.
