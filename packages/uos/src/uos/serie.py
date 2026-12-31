@@ -613,8 +613,8 @@ def revisa(carpeta: Path) -> Revision:
         warnings.simplefilter("ignore")
         rotos: list[Path] = []
         r = _revisa(carpeta, rotos)
-        # Con uno de estos, la ingesta no carga la serie. Los que añade `_imagenes` son notas y
-        # carpetas de dentro, que ella no abre: solo impiden escribir el caso.
+        # Con uno de estos, la ingesta no carga la serie. Los que añade `_imagenes` (una nota, algo
+        # en una carpeta de dentro) ella no los abre: solo impiden escribir el caso.
         impide = "load" if rotos else "case"
         # Sin cortes no hay nada que firmar, y la carpeta equivocada puede ser enorme.
         imagenes = _imagenes(carpeta, rotos) if r.cortes else {}
@@ -731,9 +731,9 @@ def _mas_adentro(n: int) -> list[Problema]:
     """Cortes en carpetas de dentro, que ni el control ni la ingesta miran."""
     return [Problema(
         "slices_in_subfolder", f"En las carpetas de dentro hay {_plural(n, 'corte', 'cortes')} "
-        f"más, y no se {'ha' if n == 1 else 'han'} mirado.", "El proyecto no abre esas carpetas. "
-        "Lo que sea de esta serie, ponlo con los demás cortes y repite. Lo que no, sácalo de ahí.",
-        count=n, dudoso=True)] if n else []
+        f"más, y no se {'ha' if n == 1 else 'han'} mirado.",
+        "El proyecto no carga lo que hay en ellas. Lo que sea de esta serie, ponlo con los demás "
+        "cortes y repite. Lo que no, sácalo de ahí.", count=n, dudoso=True)] if n else []
 
 
 def _datos(identificables: Sequence[str]) -> list[Problema]:

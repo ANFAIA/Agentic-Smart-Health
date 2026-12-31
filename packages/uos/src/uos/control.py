@@ -52,7 +52,7 @@ from uos.lectura import (
     hechas,
 )
 from uos.manifiesto import Asset, AssetKind, Extension, Manifest, Registration, Regulatory
-from uos.procedencia import lee_version_previa
+from uos.procedencia import de_otro_paciente, lee_version_previa
 from uos.serie import PARTES, Revision, coma, huella
 
 AGENTE = "uos.control@1.0"
@@ -360,7 +360,7 @@ def ultima_version(caso: Path, destino: Path) -> Path:
     if esta == suya:
         return caso
     if (cadena is None or suya not in {e.manifest_sha256 for e in cadena.links}
-            or read_manifest(destino).subject.pseudonym != read_manifest(caso).subject.pseudonym):
+            or de_otro_paciente(destino, read_manifest(caso).subject.pseudonym)):
         raise ValueError(
             f"{destino.name} ya existe, y no es una versión posterior del caso que has dado: no lo "
             "piso, porque se perdería lo que lleva. Elige otro nombre.")
