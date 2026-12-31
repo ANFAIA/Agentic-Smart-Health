@@ -286,6 +286,13 @@ def test_los_cortes_vacios_del_borde_se_dicen_pero_no_estropean_la_serie(serie, 
     assert r.campo is not None and r.campo.alto_mm == pytest.approx(45 * 0.25)
 
 
+def test_un_corte_con_la_escala_de_grises_a_cero_es_un_corte_en_blanco(serie, tmp_path):
+    """La ingesta lo carga, y aunque el fichero traiga imagen, ahí no se ve nada."""
+    c = banco.Copia(serie, tmp_path / "s")
+    c.cambia(_pon("RescaleSlope", 0), [40])
+    assert [(p.code, p.count) for p in revisa(c.carpeta).problemas] == [("blank_slices", 1)]
+
+
 @pytest.mark.parametrize("problema, sirve, responde, consecuencia", [
     ({"stops": ("load",)}, "no", "No", "No funcionará nada: el proyecto no puede cargarla."),
     ({"stops": ("measures",)}, "no", "No", "No funcionará: medir sobre el CBCT."),
