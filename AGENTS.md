@@ -1647,8 +1647,9 @@ wrote.
   closed table `reglas.csv`. Each line of the gate says what every source states, its path and its
   layer; a contradiction the `semantic-fusion-agent` or the tooth-list check already gave in full is
   not repeated. About whether a tooth is there, what a model sees only warns, and so does an older
-  report about a tooth that a later source says is gone. An implant, a bridge, a dated extraction or a
-  primary tooth noted in the record explains the difference and silences it.
+  report about a tooth that a later source says is gone. An implant, a bridge, a dated extraction, a
+  primary tooth or, in a child, the year of birth noted in the record explains the difference and
+  silences it.
   `scripts/contradicciones.py` repeats the check for whoever receives the case.
 - **The manifest declares its extensions** (`extensions`, `extensions_used`,
   `extensions_required`), and this **was not in the draft we started from**: it is our proposal, copied from glTF,

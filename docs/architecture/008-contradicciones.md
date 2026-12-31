@@ -29,6 +29,10 @@ caso, y ninguno mira la ficha ni compara el escaneo con el CBCT.
 - **Bloquea que choquen dos cosas escritas sobre si la pieza está o qué es.** Con una salvedad: los
   dientes se pierden. Si lo que habla del diente es más antiguo, avisa y pide que se apunte. Lo que
   ve o lee un modelo también avisa y no bloquea.
+- **Sin alguna fecha, se toma el orden normal:** primero los informes, después el escaneo con su lista,
+  y al final la ficha. El día del escaneo solo lo dice la ficha, así que casi siempre falta.
+- **Crecer no es contradecirse.** Los dientes de leche se caen solos. Y si consta el año de nacimiento,
+  a un niño le puede haber salido la pieza que faltaba en el informe.
 - **Bloquea también un encargo para una zona sin escanear,** porque no se puede fabricar. La arcada la
   dice quien segmenta, no el modelo.
 - **Bloquear es decirlo, no impedirlo.** La orden sale con un código distinto de cero y la compuerta
@@ -80,7 +84,10 @@ choca con nada. Eso solo se ve comparando el dato con el informe original.
   escaneado, porque puede que el escaneo no llegue.
 - **De un texto libre solo se busca una lista corta de palabras.** «Endodoncia» se entiende y un
   código de tratamiento, no.
-- **La fecha del escaneo solo se sabe si la ficha la da.** Sin ella, una extracción posterior avisa.
+- **La fecha del escaneo solo se sabe si la ficha la da.** Sin ella avisa una extracción posterior, y
+  también un diente que ha salido después del informe.
+- **Si hay otro escaneo sin numerar, no se mira la zona de los encargos,** y se dice: no se sabe de qué
+  arcada es.
 - **Un informe viejo avisa** de cada diente que se perdió después, hasta que alguien apunta cuándo.
   Y si su texto no trae fecha, vale la del fichero, que puede ser otra.
 - **Ningún dentista ha revisado las tablas,** ni qué bloquea y qué avisa.

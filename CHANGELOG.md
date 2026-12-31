@@ -52,9 +52,9 @@ human-readable and linked to the relevant pull request or issue where applicable
   and dates. Each notice says what every source states, its path in the container and its layer, and
   picks no winner. `scripts/contradicciones.py caso.uos` prints them for whoever receives the case and
   exits with 1 if something blocks; the writer sends them to the review gate, except the ones other
-  agents already gave in full. An implant, a bridge, a dated extraction or a primary tooth noted in the
-  record explains the difference and silences it. It closes architecture decision D4. No format
-  change. No dentist has reviewed the tables. See
+  agents already gave in full. An implant, a bridge, a dated extraction, a primary tooth or, in a
+  child, the year of birth noted in the record explains the difference and silences it. It closes
+  architecture decision D4. No format change. No dentist has reviewed the tables. See
   [ADR 008](docs/architecture/008-contradicciones.md) and
   [how it was checked](docs/research/contradicciones-entre-fuentes.md).
 

@@ -1,7 +1,7 @@
 # Contradicciones entre las fuentes de un caso
 
-> **Estado (2026-12-30): criterios fijados, sin medir.** Los límites de §5 entran en el historial
-> antes de ejecutar la parte que decide. El resultado se escribe en §8, salga como salga.
+> **Estado (2026-12-31): criterios fijados el 30-12, sin medir.** Los límites de §5 entraron en el
+> historial antes de ejecutar la parte que decide. El resultado se escribe en §8, salga como salga.
 
 ## 1. El problema
 
@@ -25,8 +25,8 @@ que se pensó.
 ## 2. Qué es una contradicción
 
 Que dos fuentes distintas digan dos cosas que no pueden ser verdad a la vez, o que solo lo serían con
-algo que nadie ha apuntado: un implante, una prótesis, una extracción con su fecha. Apuntarlo en la
-ficha apaga el aviso.
+algo que nadie ha apuntado: un implante, una prótesis, una extracción con su fecha, el año en que nació
+un niño. Apuntarlo en la ficha apaga el aviso.
 
 Las fuentes son seis: los informes, lo que un modelo leyó en ellos, la ficha, la lista de piezas con
 la que se numeró el escaneo, y lo que un modelo ve en el escaneo y en el CBCT. Se cruzan con las 19
@@ -46,6 +46,8 @@ no bloquea.
 | El informe habla de la 36 y la ficha dice que ya no está | Había diente y luego no. Tiene que constar: dos visitas, o la extracción con su fecha |
 | El informe la da por ausente y la ficha apunta una endodoncia de hace años | Lo mismo |
 | El informe da la 35 por ausente, el escaneo enseña algo ahí, y consta la 75 | Sigue el de leche. El modelo no los conoce y le pone el número del que lo sustituye |
+| El informe habla de la 75 y la ficha, después, dice que ya no está | Los de leche se caen solos |
+| El informe da la 35 por ausente y la ficha, después, por presente, y el paciente es un niño | Le ha salido. Tiene que constar el año de nacimiento |
 | El escaneo trae unos pocos vértices con el número de una pieza que falta | Son motas: menos de la décima parte de lo que ocupa el diente mayor |
 | El escaneo enseña un 8 que nadie da por presente | El modelo pone a menudo uno sobre la encía. Los terceros molares no se comparan con lo que ve un modelo |
 | La lista da por presente una pieza que el escaneo no enseña | Solo cuenta si hay dientes a los dos lados: si no, puede que el escaneo no llegue |
@@ -54,7 +56,8 @@ no bloquea.
 
 Y una que se queda a medias. Si lo que habla del diente es más antiguo que lo que dice que ya no está,
 y nadie apuntó que se quitara, pudo pasar pero no consta. **Avisa y no bloquea**: lo que falta es
-apuntarlo.
+apuntarlo. Cuando no se sabe alguna de las dos fechas, se toma el orden normal: primero los informes,
+después el escaneo con su lista, y al final la ficha.
 
 ## 4. El banco
 
@@ -64,7 +67,8 @@ ya existían los dan `SemanticFusionAgent` y `analysis_agents.denticion`, los de
 
 - **Casos limpios: 2.000.** Todo lo que dicen las fuentes es verdad a la vez. A una de cada cinco
   piezas, y a la mitad de las muelas del juicio, les pasa algo de §3: falta, es un implante, queda la
-  raíz. Lo que hace falta para entenderlo está apuntado en alguna fuente.
+  raíz. Lo que hace falta para entenderlo está apuntado en alguna fuente. Algunos pacientes son niños,
+  y hay piezas que les han salido después del informe.
 - **Casos sembrados: 1.975.** A un caso limpio se le cambia lo que dice una fuente. Son 79 variantes
   con 25 casos cada una, y cada variante dice qué regla, qué pieza y qué dos fuentes tienen que
   salir. Todas las reglas tienen al menos una.
@@ -104,13 +108,6 @@ casos limpios avisó.
 **Así que lo esperable es que pase.** Lo que añade la ejecución que decide es que nada dependía de
 las semillas con las que se trabajó. No es una prueba independiente de las reglas.
 
-**Hubo un primer intento, y no cuenta.** La parte que decide se arrancó el 30-12 desde `dbe87b7` y se
-paró a los 21 segundos, sin escribir ni enseñar nada: había que arreglar antes la ficha, que se
-estaba revisando. Esos arreglos cambiaron tres cosas de aquí: la férula de las dos arcadas, la fecha
-de un tratamiento numerado y, en el banco, el fichero de la otra arcada, que ya no puede ser el CBCT.
-Después se volvió a pasar la parte de diseño y se cumplen los siete criterios. Ni los límites ni las
-semillas cambian.
-
 De lo que el desarrollo destapó, esto cambió el programa:
 
 - Un resto de raíz y un diente sin salir hacían saltar el aviso contra un informe que da la pieza por
@@ -120,6 +117,33 @@ De lo que el desarrollo destapó, esto cambió el programa:
   puede ser la del fichero y no la del día en que se hizo.
 - Un informe viejo que habla de un diente perdido después también lo bloqueaba. Ahora avisa.
 - «Limpieza, sin extracciones» contaba como una extracción.
+
+**Hubo un primer intento, y no cuenta.** La parte que decide se arrancó el 30-12 desde `dbe87b7` y se
+paró a los 21 segundos, sin escribir ni enseñar nada: había que arreglar antes la ficha, que se
+estaba revisando. Esos arreglos cambiaron tres cosas de aquí: la férula de las dos arcadas, la fecha
+de un tratamiento numerado y, en el banco, el fichero de la otra arcada, que ya no puede ser el CBCT.
+Después se volvió a pasar la parte de diseño y se cumplen los siete criterios. Ni los límites ni las
+semillas cambian.
+
+**Y antes de medir se repasó otra vez, el 31-12.** Traer `develop`, que ya lleva la ficha, no cambia
+ningún fichero. Pero al probar el programa con casos pensados desde la consulta, y con contenedores que
+la norma permite y nuestro escritor no hace, salieron fallos que el banco no podía ver:
+
+- Bloqueaba el caso de un niño al que le había salido un diente después del informe, y avisaba de cada
+  diente de leche que se cae.
+- Bloqueaba por un informe viejo si no se sabía el día del escaneo, que es lo normal.
+- Un puente apuntado en una pieza presente callaba a quien la daba por ausente.
+- «Extracción de puntos» contaba como quitar el diente, y «reimplante», como un implante.
+- Si la lista quitaba una pieza de las etiquetas, decía que el escaneo no la enseña, y el modelo sí la
+  veía.
+- En un contenedor con las dos arcadas o con dos visitas, tomaba el segundo escaneo por el CBCT, y podía
+  bloquear un encargo de una arcada que sí estaba. Tampoco entendía las etiquetas de dientes de leche.
+
+Todo eso está corregido y cada cosa tiene su prueba. El banco cambió en dos puntos: hay niños entre los
+casos limpios, y los sembrados son de adultos; y cuando choca la lista, consta el día del escaneo, para
+que se sepa qué fue antes. **Las 79 variantes, los límites y las semillas son los mismos.** La parte de
+diseño vuelve a cumplir los siete criterios, y repetida con cinco juegos de semillas de trabajo, 19.875
+casos, no falla ninguno.
 
 ## 7. Lo que esto no dice
 
