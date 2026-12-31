@@ -6,6 +6,10 @@
 > ejecutar**: se recalculan y el protocolo se congela en un commit propio, antes de registrar
 > ningún escaneo del caso B con `fusion_agents.anatomico`.
 >
+> **2026-12-31:** el par de la medida primaria (PREVIO y ESCANEADO PREVIO, §2) tampoco vale. Es de antes
+> de que cambiaran las coronas de arriba, y el CBCT es de después
+> ([consistencia §6](consistencia-registro-caso-b.md)). Si esto se retoma, hace falta otro par.
+>
 > Lo que sigue es el diseño de la evaluación. Cuando se congele, se congelará en un commit
 > propio. Cada prueba se ejecuta una sola vez, desde ese commit y
 > con el árbol limpio. Las enmiendas siguen el procedimiento de §8.
@@ -16,8 +20,8 @@
 ## 1 · La pregunta
 
 La medida 1 ([`consistencia-registro-caso-b.md`](consistencia-registro-caso-b.md) §5) dejó
-la precisión del registro antiguo del caso B en 1–3 mm. La pose variaba con la semilla y con
-el orden de los vértices, y daba la vuelta en ~30 % de las semillas.
+la precisión del registro antiguo del caso B en 1–3 mm, medidos con ese par. La pose variaba con
+la semilla y con el orden de los vértices, y daba la vuelta en ~30 % de las semillas.
 
 Sobre el registro nuevo se hacen tres preguntas:
 1. ¿Es invariante a lo que no son datos (semilla, orden, marco del fichero, teselado)?

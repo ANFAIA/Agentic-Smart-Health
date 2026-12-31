@@ -6,9 +6,38 @@ Multi-agent system for integrating, analysing and representing heterogeneous den
 
 > Open source · Apache 2.0 · Python ≥ 3.13
 
-Cases open in [uos-viewer](https://github.com/lgarbayo/uos-viewer), the open viewer for the
-[UOS format](docs/spec/uos-format-spec-v0.4.tex). Its captures are being redone with a simulated patient, so that showing
-a case does not mean showing anybody's mouth.
+![A simulated patient orbiting in uos-viewer](docs/assets/visor/ejemplo-orbita.gif)
+
+A patient who does not exist, opened in [uos-viewer](https://github.com/lgarbayo/uos-viewer), the open
+viewer for the [UOS format](docs/spec/uos-format-spec-v0.4.tex). The patient is simulated, so showing a
+case does not mean showing a patient. The `.uos` was written by this pipeline
+([`scripts/caso_completo.py`](scripts/caso_completo.py)) as for any other case: it was given a scan, a
+CBCT, five photographs, a report and a record.
+
+| Real | Invented |
+|---|---|
+| **The shape of the crowns and the gum.** They are scans of people, from the public dataset [Poseidon3D](docs/research/dataset-poseidon3d.md). The upper and the lower arch belong to two different people | **The roots, the bone and the CBCT**, made by our [simulator](docs/research/registro-simulado.md) |
+| | **The colour.** The program takes it from the photographs, and the photographs are computer renders |
+| | **The report and the record**, written for this |
+
+The rest is what the program did, mistakes included:
+
+- **A model numbers the teeth.** All fifteen numbers are right, but tooth 28 takes some of the gum behind
+  it: that is why it is badly painted and the odontogram marks it with `!`.
+- **The CBCT is [placed on the scan automatically](docs/research/registro-por-bordes.md).** The right
+  place is known here, because the patient is invented: the median error is 0.2 mm, and 0.5 mm at the
+  worst point. In a person it is not known.
+- **"Roots" also shows pieces of the lower teeth.** The CBCT was taken with the mouth closed, and each
+  point gets the number of the nearest scanned crown.
+
+| Dark mode | Light mode |
+|---|---|
+| ![Front view in dark mode, with the layer panel](docs/assets/visor/ejemplo-visor-oscuro.png) | ![The same view in light mode](docs/assets/visor/ejemplo-visor-claro.png) |
+| **Tooth 11 isolated** from the odontogram | **Occlusal view** |
+| ![Tooth 11 isolated with its record](docs/assets/visor/ejemplo-pieza-11.png) | ![Occlusal view of the upper arch](docs/assets/visor/ejemplo-oclusal.png) |
+
+The container weighs 206 MB and is not versioned. Anyone using these images has to cite the
+dataset: see [License](#license).
 
 ---
 
@@ -577,6 +606,18 @@ Technical documentation aimed at developers and contributors stays in this READM
 ## License
 
 [Apache License 2.0](LICENSE)
+
+**The images `docs/assets/visor/ejemplo-*` carry one more condition: their source has to be cited.** The
+crowns and the gum come from Poseidon3D, by Tibor Kubík and Michal Španěl, licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/):
+
+> T. Kubík and M. Španěl, *LMVSegRNN and Poseidon3D: Addressing Challenging Teeth Segmentation Cases in
+> 3D Dental Surface Orthodontic Scans*, Bioengineering 11(10), 1014, 2024.
+> [doi:10.3390/bioengineering11101014](https://doi.org/10.3390/bioengineering11101014). Data:
+> <https://zenodo.org/records/15608906>.
+
+**They have been modified.** The model base of arches `000128` and `000101` was removed, they were closed
+together as if they were one mouth, and scanner noise, colour, roots and bone were added.
 
 ---
 

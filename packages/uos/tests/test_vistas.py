@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from export_agents.anatomia import de_frente
 from uos.vistas import FOV_GRADOS, anatomical_frame, build_views
 
 # Arcada de juguete, con ejes elegidos a proposito para que NO sean los de los indices:
@@ -206,3 +207,35 @@ def test_la_capa_de_apariencia_solo_aparece_si_hay_apariencia():
     assert set(con_gs[0].layers) == {"mesh", "gs"}
     # Por debajo de 1.0: es reconstruida contra renders, no medida.
     assert con_gs[0].layers["gs"].opacity < 1.0
+
+
+@pytest.mark.parametrize("sin", [(18,), (28,), (17, 18), (28, 16, 11)])
+def test_la_frontal_mira_de_frente_aunque_falte_una_muela_de_un_lado(sin: tuple[int, ...]):
+    """⚠️ Con el 28 y sin el 18, la «Frontal» de un caso salió girada 7 grados.
+
+    El centro del lado que tiene una pieza más al fondo se va hacia atrás, y con él el eje.
+    """
+    pos, etq = _arcada()
+    m = ~np.isin(etq, sin)
+    pos, etq = pos[m], etq[m]
+
+    vistas, _ = build_views(pos, etq, visita="v1")
+
+    def grados(id_: str, hacia: list[float]) -> float:
+        camara = next(v.camera for v in vistas if v.id == id_)
+        mira = np.subtract(camara.position, camara.target)[:2]  # +Z es lo oclusal
+        return float(np.degrees(np.arccos(mira @ np.array(hacia) / np.linalg.norm(mira))))
+
+    assert grados("view.frontal", [0, 1]) < 1.5
+    assert grados("view.vestibular_derecha", [1, 0]) < 1.5
+    # El marco que usa el registro no se toca: es el que está medido.
+    marco, _ = anatomical_frame(pos, etq)
+    assert marco is not None and np.degrees(np.arccos(marco.anterior[1])) > 1.5
+
+
+def test_sin_dos_parejas_de_dientes_las_camaras_usan_el_marco_de_siempre():
+    pos, etq = _arcada()
+    m = np.isin(etq, [0, 11, 12, 13, 16, 21, 24, 25, 26, 27]) & ~np.isin(etq, [21, 26])
+    marco, motivo = anatomical_frame(pos[m], etq[m])
+    assert marco is not None, motivo
+    assert de_frente(marco, pos[m], etq[m]) is marco

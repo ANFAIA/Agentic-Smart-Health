@@ -165,6 +165,16 @@ def test_los_pesos_de_las_etiquetas_salen_de_su_sidecar(tmp_path: Path) -> None:
     assert cc.pesos_de_etiquetas(etq) == sha
 
 
+def test_la_apariencia_se_queda_solo_con_la_huella_de_las_etiquetas_que_lleva(
+        tmp_path: Path) -> None:
+    """Si se renumera con unas etiquetas que no dicen de quién son, la huella vieja sobra."""
+    (tmp_path / "fdi_upper.json").write_text(json.dumps({"checkpoint": {"sha256": "a" * 64}}))
+    nueva = cc.con_pesos_de_etiquetas({"means": 1}, tmp_path / "etiquetas_upper.npy")
+    assert bytes(nueva["labels_weights_sha256"]).decode() == "a" * 64 and nueva["means"] == 1
+    for sin_dato in (tmp_path / "otras.npy", None):
+        assert cc.con_pesos_de_etiquetas(nueva, sin_dato) == {"means": 1}
+
+
 def test_la_lista_de_piezas_se_lee_del_mismo_sidecar(tmp_path: Path) -> None:
     import json
 
@@ -343,3 +353,88 @@ def test_la_mordida_solo_entra_si_salio_del_escaneo_de_este_caso(tmp_path: Path)
     for ajena in (malla, None):
         with pytest.raises(SystemExit, match="de este caso"):
             cc.lee_mordida(fichero, ajena)
+
+
+MODELO = "Visualization_DigitalModelUnsectioned_18-28.stl"
+
+
+@pytest.mark.parametrize(("nombres", "elegido", "otros"), [
+    # Dos de arriba. El modelo cerrado se apartaba sin decirlo.
+    (["7 UpperJawScan.stl", MODELO], "7 UpperJawScan.stl", [MODELO]),
+    ([MODELO], MODELO, []),
+    # «Visualization» va antes que «Zapata», y el modelo cerrado no se prefiere al escaneo.
+    (["Zapata UpperJawScan.stl", MODELO], "Zapata UpperJawScan.stl", [MODELO]),
+    (["a UpperJawScan.stl", "b UpperJawScan.STL", "._a UpperJawScan.stl"], "a UpperJawScan.stl",
+     ["b UpperJawScan.STL"]),
+    # Un apellido no es la mordida, y la mordida sola no es el escaneo de una arcada.
+    (["Bitencourt BiteScan1.stl", "Bitencourt UpperJawScan 2.stl", "Bitencourt UpperJawScan.stl"],
+     "Bitencourt UpperJawScan 2.stl", ["Bitencourt UpperJawScan.stl"]),
+    (["bite.stl", "registro de mordida.stl"], None, []),
+    (["Mandíbula.stl", "Maxilar.stl"], "Mandíbula.stl", []),
+    # Una exportación completa del escáner: ni la otra arcada ni la mordida son una duda.
+    (["A BiteScan1.stl", "A BiteScan2.stl", "A LowerJawScan.stl", "A UpperJawScan.stl"],
+     "A LowerJawScan.stl", []),
+    # Si el nombre no dice de qué arcada es, podría ser.
+    (["escaneo.stl", "otro.stl", "A LowerJawScan.stl"], "A LowerJawScan.stl",
+     ["escaneo.stl", "otro.stl"]),
+    ([], None, []),
+])
+def test_si_hay_varios_escaneos_se_sabe_cuales_podrian_ser(
+        tmp_path: Path, nombres: list[str], elegido: str | None, otros: list[str]) -> None:
+    for n in nombres:
+        (tmp_path / n).touch()
+    malla = cc.descubre(tmp_path).mesh
+    assert (malla.name if malla else None) == elegido
+    if malla:
+        assert [p.name for p in cc.otros_escaneos(malla, tmp_path)] == otros
+
+
+def test_se_puede_elegir_el_escaneo_y_si_nadie_lo_elige_lo_sabe_quien_revisa(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Se usaba el primero por orden de nombre, y nada decía que había otro."""
+    import hashlib
+    import struct
+    import zipfile
+
+    import numpy as np
+    from ingestion_agents.mesh_agent import read_mesh
+
+    caso = tmp_path / "caso"
+    synthetic.write_case(caso, spacing=1.2)
+    (caso / "cbct").rename(caso / "cbct_files")
+    malla = read_mesh(next(caso.rglob("*.obj")))
+    t = np.zeros(len(malla["faces"]), dtype=[("n", "<3f4"), ("v", "<3,3f4"), ("a", "<u2")])
+    for nombre, escala in (("Pérez UpperJawScan.stl", 1.1), (MODELO, 1.0)):
+        t["v"] = malla["positions"][malla["faces"]] * escala
+        (caso / nombre).write_bytes(bytes(80) + struct.pack("<I", len(t)) + t.tobytes())
+
+    def corre(*extra: str) -> tuple[str, str, bool]:
+        salida = tmp_path / f"salida{len(extra)}"
+        monkeypatch.setattr(sys, "argv", ["caso_completo.py", "--caso", str(caso), "--salida",
+                                          str(salida), *extra])
+        assert cc.main() == 0
+        with zipfile.ZipFile(next((salida / "export").glob("*.uos"))) as z:
+            escaner = next(a for a in json.loads(z.read("manifest.json"))["assets"]
+                           if a["id"] == "asset.ios")
+            dentro = b"".join(z.read(n) for n in z.namelist() if n.endswith(".json"))
+        return capsys.readouterr().out, escaner["sha256"], "Pérez".encode() in dentro
+
+    def huella(nombre: str) -> str:
+        return hashlib.sha256((caso / nombre).read_bytes()).hexdigest()
+
+    dicho, usado, lleva_el_nombre = corre()
+    assert usado == huella("Pérez UpperJawScan.stl")
+    assert f"⚠ Se usa Pérez UpperJawScan.stl, y también podría ser {MODELO}" in dicho
+    assert "· Escáner: en la carpeta hay 2 escaneos que podrían ser el del caso" in dicho
+    assert not lleva_el_nombre
+
+    dicho, usado, _ = corre("--escaneo", str(caso / MODELO))
+    assert usado == huella(MODELO) and "Escáner:" not in dicho and "podría ser" not in dicho
+
+    for no_vale in (caso / "no.stl", next(caso.glob("*.obj"))):
+        monkeypatch.setattr(sys, "argv", ["caso_completo.py", "--caso", str(caso), "--salida",
+                                          str(tmp_path / "x"), "--escaneo", str(no_vale)])
+        with pytest.raises(SystemExit) as fallo:
+            cc.main()
+        assert fallo.value.code == 2

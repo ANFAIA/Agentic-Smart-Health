@@ -2059,6 +2059,31 @@ def test_apariencia_separada_no_contamina_la_escena_base(tmp_path, malla):
         assert labels.uri not in z.namelist()
 
 
+@pytest.mark.parametrize(("lleva", "modelo"), [
+    ("c" * 64, "ash-seg-teeth"), (None, "gaussian-engine.apariencia")])
+def test_la_numeracion_de_los_colores_dice_de_que_modelo_sale_si_consta(
+        tmp_path, malla, lleva, modelo):
+    """Es la que enseña el visor al elegir una pieza, y salía siempre con «pesos no declarado»."""
+    import numpy as np
+    from uos import UOSExportAgent
+
+    params = _apariencia(region_id=np.array([11, 12], dtype=np.int16),
+                         scan_scale=np.array(1.), scan_offset=np.zeros(3))
+    if lleva:
+        params["labels_weights_sha256"] = np.frombuffer(lleva.encode(), dtype=np.uint8)
+
+    class Store:
+        def load(self, ref):
+            return params
+
+    outcome = UOSExportAgent(Store()).export(
+        _snapshot(apariencia_ref="sha256:test"), tmp_path / "case", malla=malla, pseudonimo="P-1")
+    assert outcome.ok, outcome.detail
+    with zipfile.ZipFile(outcome.path) as z:
+        meta = json.loads(z.read("derived/seg_gaussians.appearance.meta.json"))
+    assert (meta["model"]["name"], meta["model"]["weights_sha256"]) == (modelo, lleva)
+
+
 def _apariencia(**mas) -> dict:
     """Dos gaussianas de apariencia como las deja el optimizador."""
     import numpy as np

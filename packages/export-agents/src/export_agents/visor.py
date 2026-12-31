@@ -46,6 +46,7 @@ from core_schemas import Derivation, ModalityStatus, Provenance, TwinSnapshot
 
 from export_agents.anatomia import (
     anatomical_frame,
+    de_frente,
     distancia_para_encuadrar,
     normaliza,
 )
@@ -640,6 +641,10 @@ def _encuadre(
             f"el encuadre del visor no se pudo medir ({motivo}), asi que la orbita se "
             "queda en el eje del mundo que el `config.ts` traiga escrito a mano"
         ]
+    frente = de_frente(marco, pos[es_ios], fdi[es_ios])
+    derecha = ("de los cuadrantes 2 y 3 a los 1 y 4" if frente is marco
+               else "de cada diente de la izquierda a su pareja del otro lado")
+    marco = frente
     # Frontal ligeramente desde arriba: es como se mira una arcada, y ademas deja la
     # direccion de vista bien separada del eje de orbita.
     direccion = normaliza(marco.anterior * 0.85 + marco.superior * 0.4)
@@ -666,8 +671,8 @@ def _encuadre(
         "medido": (
             "ejes anatomicos deducidos de las etiquetas FDI del escaner, no de los ejes "
             "del fichero: oclusal de la encia a las coronas, superior hacia la coronilla "
-            "(opuesto al oclusal en el maxilar), derecha de los cuadrantes 2 y 3 a los "
-            "1 y 4, anterior de los molares a los incisivos"
+            f"(opuesto al oclusal en el maxilar), derecha {derecha}, y anterior perpendicular "
+            "a las dos, hacia los incisivos"
         ),
     }, []
 

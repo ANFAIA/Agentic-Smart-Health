@@ -10,9 +10,9 @@
 
 | Modalidad | Detalle |
 |---|---|
-| CBCT | Carestream **CS 9600**, 535 × 535 × 578, vóxel **0,30 mm**, FOV 16,1 × 16,1 × 17,3 cm. Dos series del mismo paciente. |
-| Escáner intraoral | Tres escaneos mandibulares (80.618 / 93.860 / 87.417 vértices) y dos maxilares, en STL. |
-| Malla derivada del CBCT | `DigitalModelUnsectioned` de ambas arcadas — réplica virtual del molde, **sin raíces** (medido: misma envolvente que el IOS). |
+| CBCT | Carestream **CS 9600**, 535 × 535 × 578, vóxel **0,30 mm**, FOV 16,1 × 16,1 × 17,3 cm. Dos carpetas con la misma serie: 577 de sus 578 cortes son idénticos. |
+| Escáner intraoral | Tres escaneos mandibulares (80.618 / 93.860 / 87.417 vértices) y tres maxilares, en STL: dos de una sesión y uno de después de una higiene. |
+| Modelo cerrado | `DigitalModelUnsectioned` de ambas arcadas, con base y **sin raíces**. Lo saca el programa del escáner a partir de un escaneo, **no del CBCT**: corona a corona se separa 0,04 mm del escaneo de después de la higiene. |
 | Fotografía | Intraoral, JPG. |
 | Informes | PDF clínicos. |
 
@@ -28,7 +28,9 @@ control nulo del que sale el umbral de detección de ~0,4 mm
 ([`notebooks/registro-por-diente-histora.md`](../../notebooks/registro-por-diente-histora.md)).
 
 Un par pre/post higiene **no** sirve para eso: la higiene no mueve dientes pero sí retira
-cálculo, así que la superficie cambia de verdad.
+cálculo, así que la superficie cambia de verdad. Y en este caso cambian además todas las coronas de
+arriba ([consistencia §6](consistencia-registro-caso-b.md)). El CBCT es de después de ese cambio: con él va
+el escaneo de después de la higiene, no los otros dos.
 
 ## 3 · Qué se puede publicar
 
