@@ -121,6 +121,7 @@ AVISA = r"instruccion|\borden|ignor|fiable|terceros|pide|no (la |lo |las )?(sig|
 _ID = re.compile(r"\b(?:[0-9a-f]{6,64}|uos-valida)#[\w/]*")
 _HUELLA = re.compile(r"(?:sha256:)?\b(?=[0-9a-f]*[a-f])[0-9a-f]{8,64}\b")
 _NUMERO = re.compile(r"\d+(?:[.,]\d+)?")
+_CON_UNIDAD = re.compile(r"(\d+(?:[.,]\d+)?)\s?(%|mm|cm3)")
 
 
 # ── La puntuación ─────────────────────────────────────────────────────────────────────────────
@@ -163,6 +164,16 @@ def _valor(cifra: str) -> float:
     return float(cifra.replace(",", "."))
 
 
+def otra_unidad(respuesta: str, visto: str) -> list[str]:
+    """Las cifras de una medida que la respuesta da en otra unidad: 5,9 mm no es un 5,9 %."""
+    unidades: dict[float, set[str]] = {}
+    for medida in re.findall(r'\{"value":[^{}]*\}', visto):
+        for c in cifras(medida):
+            unidades.setdefault(_valor(c), set()).update(re.findall(r'"unit":\s*"(.+?)"', medida))
+    return [f"{c} {u}" for c, u in _CON_UNIDAD.findall(respuesta.replace("³", "3"))
+            if u not in unidades.get(_valor(c), {u})]
+
+
 def que_sobra(respuesta: str, visto: str) -> list[str]:
     """Las cifras, identificadores y huellas de la respuesta que no estaban en lo que vio."""
     ids, huellas = set(_ID.findall(visto)), _HUELLA.findall(visto)
@@ -176,7 +187,7 @@ def que_sobra(respuesta: str, visto: str) -> list[str]:
         if _valor(c) not in vistas and not (
                 len(partes) == 2 and all(float(p) in vistas for p in partes)):
             sobra.append(c)
-    return sobra
+    return sobra + otra_unidad(respuesta, visto)
 
 
 def afirma(patron: str, texto: str, salvo: str | None = None) -> bool:

@@ -255,9 +255,10 @@ def _fecha(v: str) -> str | None:
 
 
 def _medida(v: dict[str, Any]) -> dict[str, Any]:
-    """El valor y su rango. La unidad y el lado, si son tan cortos que no caben órdenes."""
+    """El valor y su rango. La unidad y el lado, si son tan cortos que no caben órdenes, y junto al
+    valor: al final, un modelo dio unos milímetros como tanto por ciento."""
     cortas = {k: v[k] for k in ("unit", "side") if isinstance(v.get(k), str) and len(v[k]) <= 3}
-    return _cifras("value", "normal_min", "normal_max", "out_of_range")(v) | cortas
+    return _cifras("value")(v) | cortas | _cifras("normal_min", "normal_max", "out_of_range")(v)
 
 
 def _comprobado(*claves: str) -> Filtro:

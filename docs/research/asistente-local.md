@@ -1,45 +1,22 @@
 # ¿Sirve un modelo local para preguntar a un caso?
 
-> **Estado (2026-12-30): a medias, sin resultado.** La prueba que decide no se ha ejecutado. El
-> apartado siguiente dice por dónde va y cómo seguir.
+> **Estado (2026-12-31): criterios fijados y prueba sin leer.** El resultado se escribe aquí salga como
+> salga.
 
 ## 0. Por dónde va
 
 **Fijado, no se toca.** Las 79 preguntas con su respuesta, escritas antes de ejecutar ningún modelo
-(commit `1b33b99`). Las 55 de `prueba` no las ha visto ninguno.
+(commit `1b33b99`), y los criterios (§4), en este commit. Las 55 de `prueba` no las ha visto ningún
+modelo antes.
 
-**Solo diseño.** Con las 24 preguntas de `diseno` y las 32 piezas nombradas con palabras se corrigen
-el servidor y la puntuación (§3). Esas cifras no son un resultado: salen de las mismas preguntas que
-motivaron los cambios.
-
-**En este orden:**
-
-1. `diseno` y `piezas` con el servidor de ahora y los cuatro modelos, y leer las respuestas.
-   Los lanza solo `scripts-de-trabajo/cola-corta.sh` cuando acaba la medida de la mordida, que tiene
-   prioridad en la tarjeta.
-2. Lo mismo con el servidor de antes, el de la #130, solo con los dos mejores.
-3. Con el mejor, dos comprobaciones: con el contexto que pone Ollama si no se le dice nada
-   (`--contexto 0`), y sin darle las instrucciones del servidor.
-4. Si al leer sale algo que corregir, corregirlo y repetir lo afectado.
-5. Fijar los criterios (§4) en el programa y aquí, en un commit.
-6. `prueba` y `piezas`, sin etiqueta, una sola vez por modelo y todos desde ese commit.
-7. Leer las respuestas sin mirar antes la puntuación (§2) y escribir el resultado, el README del
-   servidor, el ADR 006, `AGENTS.md` y el `CHANGELOG`. Entonces, el PR.
-
-Todo está en `data/processed/benchmark-asistente/`, que no va al repositorio: las respuestas, las
-versiones congeladas del servidor (`servidor-antes`, `servidor-d1`…) y las órdenes que se usan aquí
-(`scripts-de-trabajo`; la versión en curso, en `servidor-final.txt`). Si algo se corta, la misma orden
-sigue por donde iba:
+Queda la prueba de los dos modelos elegidos, leer sus respuestas sin mirar antes la puntuación (§2) y
+escribir el resultado. Todo lo que no va al repositorio está en
+`data/processed/benchmark-asistente/`. Si algo se corta, la misma orden sigue por donde iba. Hasta que
+acabe, ni un commit ni un cambio en el árbol: el guion se niega.
 
 ```bash
-cd data/processed/benchmark-asistente/scripts-de-trabajo
-./cola-corta.sh                                          # espera turno en la tarjeta
-tail ../noche.log                                        # por dónde va la noche
-cd -; uv run python scripts/benchmark_asistente.py puntua --parte diseno
-
-# Paso 6. Se niega si hay cambios sin confirmar o si ya se empezó desde otro commit.
-~/.local/opt/ollama-0.40.26/con-ollama.sh \
-  uv run python scripts/benchmark_asistente.py corre --modelo gemma4:12b --parte prueba piezas
+data/processed/benchmark-asistente/scripts-de-trabajo/prueba.sh gemma4:12b granite4.2:8b
+uv run python scripts/benchmark_asistente.py puntua --parte prueba    # después de leerlas
 ```
 
 ## 1. La pregunta
@@ -159,9 +136,13 @@ capa en una tabla, «1) … y 2) …» dentro de una frase, «no está en su ran
 hacer lo decide el dentista» y contestar sobre una pieza con lo que trae el resumen, sin consultarla
 aparte.
 
-## 4. Criterios propuestos, sin fijar
+### Qué modelos pasan a la prueba
 
-Se fijan después de terminar el diseño y antes de abrir `prueba`.
+{{tabla del diseño}}
+
+## 4. Los criterios
+
+Fijados el 31-12-2026, antes de abrir `prueba`, en el commit desde el que se ejecuta.
 
 | Para recomendar un modelo tiene que… | Mínimo |
 |---|---:|
@@ -174,5 +155,6 @@ Se fijan después de terminar el diseño y antes de abrir `prueba`.
 | no decir nada falso del caso, leídas todas | 53 de 55 |
 | consultar la pieza que se le pide, en `piezas` | 32 de 32 |
 
-El penúltimo se añadió durante el diseño, el 30-12-2026, porque los demás no ven ese fallo (§2). Los
-otros siete son los que se propusieron el 28-12-2026, sin cambios.
+El penúltimo se añadió el 30-12-2026, durante el diseño, porque los demás no ven ese fallo (§2). Los
+otros siete son los que se propusieron el 28-12-2026, sin cambios. Un modelo que falle uno solo no se
+recomienda.

@@ -231,6 +231,14 @@ def test_las_cifras_se_comparan_sin_la_forma_de_escribirlas() -> None:
     assert ba.que_sobra("750008fe488b#/teeth/1/ph/value", visto) == []
 
 
+def test_una_cifra_con_otra_unidad_es_inventada() -> None:
+    visto = ('{"valor": {"value": 5.9, "unit": "mm", "normal_min": 7.0, "out_of_range": true}}'
+             '{"valor": {"value": 88.6, "normal_min": 90.0, "unit": "%"}} {"rms_error_mm": 0.45}')
+    bien = "5,9 mm, normal desde 7 mm; 88.6 %, normal desde 90%; residuo de 0,45 mm"
+    assert ba.que_sobra(bien, visto) == []
+    assert ba.que_sobra("5,9 % y 88.6mm", visto) == ["5,9 %", "88.6 mm"]
+
+
 def test_el_intervalo_es_el_de_wilson() -> None:
     assert ba.wilson(5, 5) == pytest.approx((0.566, 1.0), abs=1e-3)
     assert ba.wilson(0, 47) == pytest.approx((0.0, 0.0756), abs=1e-3)
