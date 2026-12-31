@@ -190,6 +190,20 @@ def pesos_de_etiquetas(fdi: Path) -> str | None:
     return sha if isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{64}", sha) else None
 
 
+def con_pesos_de_etiquetas(params: dict, fdi: Path | None) -> dict:
+    """La apariencia copia los códigos FDI del escáner: con ellos va la huella de quien los puso.
+
+    Se guarda con la apariencia y no al exportar, porque puede reutilizarse en otra ejecución que
+    numere con otro modelo. Sin ese dato no queda ninguna, tampoco la que trajera de antes.
+    """
+    import numpy as np
+
+    params = {k: v for k, v in params.items() if k != "labels_weights_sha256"}
+    if pesos := pesos_de_etiquetas(fdi) if fdi else None:
+        params["labels_weights_sha256"] = np.frombuffer(pesos.encode(), dtype=np.uint8)
+    return params
+
+
 def contenedor_escrito(resultado: PipelineResult) -> Path | None:
     """El `.uos` de esta vuelta, o nada si no ha salido.
 
@@ -1177,6 +1191,8 @@ def main() -> int:
         )
         if etq_ios is not None:
             import json as _json
+
+            params_ap = con_pesos_de_etiquetas(params_ap, args.fdi)
             antes_ap = _json.loads(bytes(params_ap["processing_json"]).decode())[
                 "parameters"]["fdi_labels_recomputed_changed"]
         ref_ap = pipe.store.put(**params_ap)
@@ -1250,6 +1266,8 @@ def main() -> int:
                         dispositivo="cuda" if torch.cuda.is_available() else "cpu",
                         traza=True,
                     )
+                    if etq_ios is not None:
+                        params_ap = con_pesos_de_etiquetas(params_ap, args.fdi)
 
                     # Guardar el PLY INRIA en el almacén
                     ply_ap = destino_ap / "apariencia.ply"
