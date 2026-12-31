@@ -22,13 +22,15 @@ CBCT, five photographs, a report and a record.
 
 The rest is what the program did, mistakes included:
 
-- **A model numbers the teeth.** All fifteen numbers are right, but tooth 28 takes some of the gum behind
-  it: that is why it is badly painted and the odontogram marks it with `!`.
+- **A model numbers the teeth**, and all fifteen numbers are right.
+- **The gum edge of teeth 17, 27 and 28 did not come out like this on its own.** The program warned that
+  it could not see it clearly, and it was corrected with the one drawn by the clinician who labelled the
+  dataset.
+- **The colour of those same three teeth is not measured.** No side photograph shows them whole, so the
+  program paints them in a general tone, a bit whiter. Their bar in the odontogram is grey.
 - **The CBCT is [placed on the scan automatically](docs/research/registro-por-bordes.md).** The right
   place is known here, because the patient is invented: the median error is 0.2 mm, and 0.5 mm at the
   worst point. In a person it is not known.
-- **"Roots" also shows pieces of the lower teeth.** The CBCT was taken with the mouth closed, and each
-  point gets the number of the nearest scanned crown.
 
 | Dark mode | Light mode |
 |---|---|
@@ -36,7 +38,7 @@ The rest is what the program did, mistakes included:
 | **Tooth 11 isolated** from the odontogram | **Occlusal view** |
 | ![Tooth 11 isolated with its record](docs/assets/visor/ejemplo-pieza-11.png) | ![Occlusal view of the upper arch](docs/assets/visor/ejemplo-oclusal.png) |
 
-The container weighs 206 MB and is not versioned. Anyone using these images has to cite the
+The container weighs 231 MB and is not versioned. Anyone using these images has to cite the
 dataset: see [License](#license).
 
 ---
