@@ -516,6 +516,9 @@ def test_de_un_escaneo_sin_numerar_no_se_sabe_la_zona(tmp_path: Path) -> None:
         dice("36", "caries", el="2019-05-02"), dice("37", "caries", el="2021-05-02")]}),
     ("date-birth", {"ficha": [dato("birth_year", 2027)]}),
     ("date-future", {"informe": [dice("36", "caries", el="2027-05-02")]}),
+    # El escaneo no trae cuándo se tomó: manda la visita en la que está.
+    ("date-image", {"ficha": [dato("image_date", "2026-12-05", image=ESCANEO)],
+                    "visitas": ("2026-11-30",)}),
 ])
 def test_fechas_que_no_pueden_ser(tmp_path: Path, regla: str, que: dict[str, Any]) -> None:
     [c] = halla(tmp_path, **que)

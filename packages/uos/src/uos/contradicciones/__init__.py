@@ -18,7 +18,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
-from datetime import timedelta
+from datetime import date, timedelta
 from itertools import combinations, permutations
 from pathlib import Path
 
@@ -389,6 +389,14 @@ def _zonas(f: Fuentes) -> Iterator[Contradiction]:
 
 
 # ── Las fechas ─────────────────────────────────────────────────────────────────────────
+def _el_siguiente(dia: str) -> str:
+    """El día después. Un mes o un año sueltos se quedan como están."""
+    try:
+        return str(date.fromisoformat(dia) + timedelta(days=1))
+    except ValueError:
+        return dia
+
+
 def _fechas(f: Fuentes) -> Iterator[Contradiction]:
     if f.ficha is None and not f.fechados:
         return
@@ -399,10 +407,12 @@ def _fechas(f: Fuentes) -> Iterator[Contradiction]:
     def caso(texto: str, ruta: str) -> Statement:
         return Statement("manifest", "el caso", "", "", texto, f"manifest.json#/{ruta}", None)
 
-    un_dia = timedelta(days=1)
     escrito = f.m.created.date()
-    tomada = {a.uri: (k, a.acquisition.time.date()) for k, a in enumerate(f.m.assets)
-              if a.acquisition.time}
+    # Cuándo se tomó cada imagen según el caso: su hora o, si no la trae, el día de su visita.
+    visitas = {v.id: (dia_de(v.date), f"visits/{k}/date") for k, v in enumerate(f.m.visits)}
+    tomada = {a.uri: (str(a.acquisition.time.date()), f"assets/{k}/acquisition/time")
+              if a.acquisition.time else visitas.get(a.visit, ("", ""))
+              for k, a in enumerate(f.m.assets)}
     tarde = [s for fecha, s in f.fechados.values() if antes(f.hoy, fecha)]
     for i, e in enumerate(f.ficha.entries if f.ficha else ()):
         nombre = CATALOG[e.field].es
@@ -410,12 +420,12 @@ def _fechas(f: Fuentes) -> Iterator[Contradiction]:
             tarde.append(f.apunte(i, f"fecha «{nombre}» el {e.observed}", "observed"))
         if e.field not in _YA_PASO or e.value is None:
             continue
-        if e.field == "image_date" and e.target.image in tomada:
-            k, dia = tomada[e.target.image]
-            if antes((dia + un_dia).isoformat(), str(e.value)):
+        dia, ruta = tomada.get(e.target.image or "", ("", ""))
+        if e.field == "image_date" and dia:
+            if antes(_el_siguiente(dia), str(e.value)):
                 yield _hallada(["date-image"], [], [(
                     f.apunte(i, f"la imagen es del {e.value}"),
-                    caso(f"la da por tomada el {dia}", f"assets/{k}/acquisition/time"))])
+                    caso(f"la da por tomada el {dia}", ruta))])
         elif antes(f.hoy, str(e.value)):
             tarde.append(f.apunte(i, f"«{nombre}»: {e.value}"))
     if tarde:
