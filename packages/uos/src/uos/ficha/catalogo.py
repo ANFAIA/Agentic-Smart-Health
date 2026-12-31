@@ -35,10 +35,10 @@ SYSTEMS = {
 #: Qué forma tienen los códigos que puede escribir una persona, por sistema: un nombre propio no
 #: la tiene. Los de `hl7` no están: son caras de un diente, y salen del sitio. De `icd10es` valen
 #: los diagnósticos y los procedimientos, que son siete caracteres sin I ni O. Se pide además una
-#: cifra o `ZZZ`, que es como acaba el de la hipnosis: si no, cabría un apellido.
+#: cifra o que acabe en `ZZ`, como la radioterapia y la hipnosis: si no, cabría un apellido.
 CODE_SHAPES = {
     "snomed": r"\d{6,18}", "loinc": r"\d{1,7}-\d",
-    "icd10es": r"[A-Z]\d[0-9A-Z](\.[0-9A-Z]{1,4})?|(?=.*(\d|ZZZ))[0-9A-HJ-NP-Z]{7}",
+    "icd10es": r"[A-Z]\d[0-9A-Z](\.[0-9A-Z]{1,4})?|(?=.*\d|.{5}ZZ)[0-9A-HJ-NP-Z]{7}",
     "atc": r"[A-Z](\d\d([A-Z]([A-Z](\d\d)?)?)?)?", "omd": r"\d\d\.(\d\d|[A-Z]\d)\.\d\d\.\d\d",
 }
 
@@ -63,7 +63,9 @@ ATTRIBUTION = {
     ),
     "icd10es": (
         "CIE-10-ES, edición 2026, Ministerio de Sanidad de España, consultada el 28 de "
-        "diciembre de 2026. Traducción de ICD-10-CM, © National Center for Health Statistics."
+        "diciembre de 2026. Los diagnósticos son la traducción de ICD-10-CM, © National Center for "
+        "Health Statistics; los procedimientos, la de ICD-10-PCS, de los Centers for Medicare & "
+        "Medicaid Services."
     ),
 }
 

@@ -23,6 +23,15 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Added
 
+- **How far from its place the CBCT ↔ scanner registration leaves each crown**
+  ([`docs/research/registro-simulado.md`](docs/research/registro-simulado.md)). Until now there was only
+  a residual, which does not say. Three programs make patients in the computer: real crowns and gums
+  over made-up roots and bone, a simulated cone-beam CBCT and a simulated scan. The pipeline registers
+  them as it would a real case, and the error is exact because the answer is known. ⚠️ **The default
+  registration fails.** On 24 held-out scans, with the criteria fixed before opening them, the median
+  error is 23 mm with the full series and 3.7 mm with missing slices, and the uncertainty it declares
+  does not cover it. The confidence does fall below the review gate every time. It is a simulator: it
+  says nothing certain about a living patient.
 - **Reports in prose, read without leaving the machine** (`--informes-en-prosa` in
   `caso_completo.py` and `denticion.py`; `--modelo-informes` picks another model). The code finds
   which teeth each sentence names and a local model answers about each one from a closed list, so it
@@ -123,6 +132,32 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **The validator reports a broken container instead of failing on it.** A cut download, one changed
+  byte, an encrypted entry or a JSON of another shape ended in an exception, and a clinical layer, a
+  volume sidecar or a GLB that is not JSON was skipped without a word. Each is now an error of the
+  check that could not run. It names the file and does not quote it, because the content may name
+  the patient. It no longer passes what it could not read either: half a scene, Gaussians without
+  their data or with a value that is not a number, a `.ply` that is not one, a damaged descriptor,
+  labels that do not say how many they are or that index an asset nobody declares. Check 8, that
+  every declared sidecar is there, only ran on series that travel inside. With the originals
+  referenced, which is the normal case, a missing one passed; and a measured layer without its own
+  passed the rule about the patient's face too. Six rules reported another check's number: they are
+  now `11`, `17c`, `17k`, `18` and the new `17q`. A test compares the specification's table with the
+  code in both directions, and the class of each check.
+- **Three more things no longer pass the validator**: a registration matrix with scale, a mirror or
+  zeros, which places the teeth where they are not; two entries with the same name, of which it only
+  read one; and an entry named like a directory that carries content. A `.ply` layer without its
+  descriptor, which skipped the rule about the patient's face, is still valid and no longer
+  `UOS-Distributable`.
+- **The manifest called every picture an intraoral photograph**, also when the dental record says it
+  is a periapical. What the record says of an image, and the teeth it shows, is now what the
+  manifest says. The review gate also says when the record describes images that are not in the case.
+- **Two cases could write the same container.** What follows a dot in the case folder's name was taken
+  for an extension, so `Case.1` and `Case.2` both wrote `Case.uos`, and the second continued the
+  version chain of the first, which is another patient. The viewer's JSON did the same. And two case
+  folders in different places can share their whole name: when the container there is another
+  patient's, or was made with another key, nothing in that folder is overwritten. The export fails and
+  says so, and `caso_completo.py` stops before the long part.
 - **The default report reader took values out of context.** From "Diente 14 no tiene 2 raíces" it
   read two roots; from "paciente de 45 años, pH 6,8 en saliva", the pH of tooth 45; from "sin
   caries", caries; from "bracket ausente", a missing tooth. All with confidence 0.9. What it used to

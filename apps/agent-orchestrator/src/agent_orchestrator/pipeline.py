@@ -80,7 +80,9 @@ from ingestion_agents import (
 )
 from ingestion_agents.base import BaseIngestionAgent
 from uos import UOSExportAgent
+from uos.contenedor import ruta_uos
 from uos.fidelidad import Process
+from uos.procedencia import de_otro_paciente
 
 # Por debajo de esta confianza una modalidad no se da por buena sola: pasa por
 # revisión humana. Es el gate de human-in-the-loop en su forma más simple —
@@ -934,6 +936,13 @@ class IngestionPipeline:
         destino = Path(destino)
         snapshot = result.snapshot
         nombre = nombre or snapshot.acquisition_id
+        # ⚠️ Antes de escribir nada. Los demás canales no miran de quién es la carpeta: dejaban los
+        # STL y los PLY de un paciente junto al `.uos` de otro.
+        if motivo := de_otro_paciente(ruta_uos(destino / nombre), result.patient_pseudonym):
+            salida = ExportOutput(agent=UOSExportAgent(self.store).qualified, format="uos",
+                                  status=ModalityStatus.FAILED, detail=motivo)
+            return replace(result, exports=[*result.exports, salida],
+                           hitl_reasons=[*result.hitl_reasons, *self._export_reasons(salida)])
         arrays = self.store.load(snapshot.gaussian_field_ref)
 
         # Cada canal declara qué necesita ANTES de correr. Sin esto, pedir el marco del
