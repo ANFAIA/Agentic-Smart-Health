@@ -78,7 +78,7 @@ acaba recordando al asistente que cite y que la decisión es del dentista.
   "estado": "consta",
   "datos": [{
     "id": "750008fe488b#/teeth/1/ph/value",
-    "campo": "ph", "valor": 5.2,
+    "campo": "pH", "valor": 5.2,
     "capa": 1, "derivation": "deterministic", "confidence": 0.9, "no_declarado": [],
     "fuente": {
       "fichero": "clinical/observations.json",
@@ -86,7 +86,7 @@ acaba recordando al asistente que cite y que la decisión es del dentista.
       "fecha": "2026-12-11T00:00:00+00:00"
     }
   }],
-  "sin_dato": ["n_roots", "n_canals", "hallazgo"]
+  "sin_dato": ["número de raíces", "número de conductos", "hallazgo"]
 }
 ```
 

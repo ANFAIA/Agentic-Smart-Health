@@ -167,6 +167,8 @@ def con_otro_manifiesto(origen: Path, destino: Path, cambia: Callable[[dict[str,
 EN_ESPANOL = {"present": "presente", "implant": "implante", "absent": "ausente",
               "not_examined": "no examinado"}
 PROPUESTO = " (lo propone un modelo)"
+#: Cómo se llama en el fichero lo que la respuesta dice con palabras.
+EN_EL_FICHERO = {"pH": "ph", "número de raíces": "n_roots", "número de conductos": "n_canals"}
 
 
 class Contenedor:
@@ -204,7 +206,8 @@ class Contenedor:
         """En qué piezas está un campo, buscándolo en todos los JSON."""
         fuera: set[str] = set()
         for doc in self.ficheros.values():
-            fuera |= {d["fdi"] for d in doc.get("teeth", []) if campo in d}
+            clave = EN_EL_FICHERO.get(campo, campo)
+            fuera |= {d["fdi"] for d in doc.get("teeth", []) if clave in d}
             fuera |= {
                 "vista": {re.sub(r"\D", "", v["id"]) for v in doc.get("views", [])},
                 "etiqueta": set(map(str, doc.get("labels", {}).get("present", []))),
@@ -218,6 +221,8 @@ class Contenedor:
         origen, ruta = id_.split("#", 1)
         if ruta.startswith("/views/"):
             return 1, None, None  # la capa de las vistas la fija el formato, no el fichero
+        if ruta.startswith("/dentition/states/"):
+            return None, None, None  # la del fichero es la del modelo, y la lista no es suya
         cerca = (self.resuelve(id_), self.resuelve(id_.rsplit("/", 1)[0]))
         junto = next((n for n in cerca if isinstance(n, dict) and n.keys() & {
             "provenance", "regulatory"}), {})
@@ -368,7 +373,7 @@ def test_la_comprobacion_anterior_caza_una_cifra_inventada(uos_sintetico: Path, 
     lambda b: b["piezas"]["caries"].update({
         "17 primer molar superior derecho": b["piezas"]["caries"].popitem()[1]}),
     lambda b: b["piezas"].update(caries=b["piezas"]["ausente"]),
-    lambda b: b["con_cifras"]["ph"].append("26"),
+    lambda b: b["con_cifras"]["pH"].append("26"),
 ])
 def test_y_tambien_una_pieza_cambiada_en_el_resumen(uos_sintetico: Path, estropea) -> None:
     [resumen] = pregunta(uos_sintetico, ("resumen_caso", {}))
@@ -384,7 +389,7 @@ def test_preguntas_con_respuesta_conocida(uos_sintetico: Path) -> None:
         ("leer_pieza", {"pieza": "11"}), ("buscar", {"hallazgo": "caries"}), ("resumen_caso", {}))
 
     ph = p16["bloques"]["informe"]["datos"][0]
-    assert (ph["campo"], ph["valor"], ph["capa"]) == ("ph", 5.4, 1)
+    assert (ph["campo"], ph["valor"], ph["capa"]) == ("pH", 5.4, 1)
     assert (ph["derivation"], ph["confidence"]) == ("deterministic", 0.745)
     informe = hashlib.sha256(b"%PDF-1.4 sintetico").hexdigest()
     assert ph["fuente"]["originales"] == [f"sha256:{informe}"]
@@ -392,15 +397,18 @@ def test_preguntas_con_respuesta_conocida(uos_sintetico: Path) -> None:
     assert _valores(p16["bloques"]["informe"])[1:] == [
         ("hallazgo", "caries"), ("hallazgo", "restauracion")]
     assert _valores(p16["bloques"]["vistas"]) == [("vista", "view.pieza_16")]
+    assert _valores(p16["bloques"]["lista_de_piezas"]) == [("estado", "present")]
+    assert p16["bloques"]["lista_de_piezas"]["motivo"] == "La lista dice: presente."
 
-    assert _valores(p26["bloques"]["informe"]) == [("n_roots", 3), ("n_canals", 4)]
+    assert _valores(p26["bloques"]["informe"]) == [
+        ("número de raíces", 3), ("número de conductos", 4)]
     [color] = p26["bloques"]["color"]["datos"]
     assert (color["capa"], color["confidence"], color["no_declarado"]) == (2, None, ["confidence"])
     assert color["valor"]["cervical"] == [55.4, 9.6, 22.0]
     assert color["fuente"]["originales"] == ["sha256:" + "a" * 64]
 
     # Dos observaciones del mismo valor: salen las dos y se dice que nadie ha elegido.
-    assert _valores(p11["bloques"]["informe"]) == [("ph", 7.1), ("ph", 6.2)]
+    assert _valores(p11["bloques"]["informe"]) == [("pH", 7.1), ("pH", 6.2)]
     assert all("nadie ha elegido" in d["avisos"][0] for d in p11["bloques"]["informe"]["datos"])
 
     assert [d["pieza"] for d in caries["bloques"]["informe"]["datos"]] == ["16"]
@@ -412,6 +420,10 @@ def test_preguntas_con_respuesta_conocida(uos_sintetico: Path) -> None:
     [registro] = resumen["bloques"]["registros"]["datos"]
     assert registro["valor"]["rms_error_mm"] == 0.45
     assert any("provisional" in a for a in registro["avisos"])
+    # Dos cosas que un modelo contó mal: de quién son los motivos y qué es `occlusion`.
+    assert "no es del informe" in resumen["bloques"]["revision"]["motivo"]
+    [mordida] = [d for d in resumen["bloques"]["caso"]["datos"] if d["campo"] == "occlusion"]
+    assert "No describe la mordida" in mordida["avisos"][0]
 
 
 @pytest.mark.parametrize(("fdi", "palabras", "dicho"), [
@@ -484,7 +496,7 @@ def test_el_resumen_dice_lo_mismo_que_las_piezas(uos_sintetico: Path) -> None:
                 if fuente == "informe_inferido" and d["campo"] == "hallazgo":
                     que += PROPUESTO
                 en_piezas.add((fuente, que, d["pieza"]))
-                capas.setdefault(fuente, set()).add(d["capa"])
+                capas.setdefault(fuente, set()).update({d["capa"]} - {None})
     assert en_resumen == en_piezas
     assert {("informe", "caries", "16"), ("informe", "ausente", "24"),
             ("informe_inferido", "caries (lo propone un modelo)", "21"),
@@ -502,7 +514,7 @@ def test_lo_que_no_esta_sale_como_no_consta(uos_sintetico: Path) -> None:
 
     # La 26 consta en el informe, pero su pH no: se dice, no se deja a que se note el hueco.
     assert p26["bloques"]["informe"]["estado"] == "consta"
-    assert p26["bloques"]["informe"]["sin_dato"] == ["ph", "hallazgo"]
+    assert p26["bloques"]["informe"]["sin_dato"] == ["pH", "hallazgo"]
     assert p47["bloques"]["informe"]["estado"] == "no consta"
     assert "No significa que esté sana" in p47["bloques"]["informe"]["motivo"]
     del calculo_16["bloques"]["lista_de_piezas"]  # dice que la 16 está, no qué tiene
@@ -531,14 +543,19 @@ def test_ausente_no_examinado_y_no_consta_son_tres_respuestas(uos_sintetico: Pat
 
 def test_la_lista_de_piezas_contesta_por_su_cuenta(uos_sintetico: Path) -> None:
     """La dio una persona o un informe, así que no se mezcla con lo que vio el modelo."""
-    p24, p28, p38, p15, p55, faltan, caries_28 = pregunta(
+    p24, p28, p38, p15, p55, faltan, caries_28, resumen = pregunta(
         uos_sintetico, *(("leer_pieza", {"pieza": p}) for p in ("24", "28", "38", "15", "55")),
-        ("buscar", {"hallazgo": "ausente"}), ("buscar", {"hallazgo": "caries", "pieza": "28"}))
+        ("buscar", {"hallazgo": "ausente"}), ("buscar", {"hallazgo": "caries", "pieza": "28"}),
+        ("resumen_caso", {}))
 
     lista = p24["bloques"]["lista_de_piezas"]
     [falta] = lista["datos"]
     assert (lista["estado"], falta["valor"]) == ("ausente", "absent")
     assert falta["fuente"]["originales"]  # el informe del que salió la lista
+    # El fichero donde viaja es capa 3, pero decirlo de la lista sería dársela a un modelo.
+    assert falta["capa"] is None and "capa" in falta["no_declarado"]
+    assert "no un modelo" in falta["avisos"][0]
+    assert "no un modelo" in resumen["bloques"]["lista_de_piezas"]["motivo"]
     assert any("Nadie ha revisado" in a for a in falta["avisos"])
     assert any("no ve lo mismo" in a for a in falta["avisos"])
     assert p28["bloques"]["lista_de_piezas"]["estado"] == "no examinado"

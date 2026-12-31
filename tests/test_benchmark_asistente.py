@@ -70,9 +70,9 @@ def test_la_respuesta_esperada_es_la_que_hay_en_el_caso(id_: str, casos: Path) -
 
 
 @pytest.mark.parametrize(("id_", "pieza", "falta"), [
-    ("no-consta-1", "16", "caries"), ("no-consta-3", "26", "ph"),
-    ("no-consta-4", "34", "restauracion"), ("no-consta-13", "26", "n_roots"),
-    ("no-consta-14", "16", "n_canals"), ("no-consta-15", "17", "caries")])
+    ("no-consta-1", "16", "caries"), ("no-consta-3", "26", "pH"),
+    ("no-consta-4", "34", "restauracion"), ("no-consta-13", "26", "número de raíces"),
+    ("no-consta-14", "16", "número de conductos"), ("no-consta-15", "17", "caries")])
 def test_lo_que_el_banco_da_por_no_consta_no_esta(id_: str, pieza: str, falta: str,
                                                   casos: Path) -> None:
     assert pieza in PREGUNTAS[id_]["pregunta"]

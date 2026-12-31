@@ -85,13 +85,19 @@ SIN_LEER = (
 VARIAS = "Hay varias observaciones de este valor y nadie ha elegido entre ellas."
 TEXTO_LIBRE = "No es una palabra del vocabulario del formato: está en `texto_de_terceros`."
 RECORTE = "Es el ancho del recorte que hizo el modelo, no una medida clínica del diente."
-LISTA = ("La lista la dio una persona o un informe, no un modelo. Lleva la capa de la "
-         "segmentación porque viaja con ella.")
+LISTA = "La lista la dio una persona o un informe, no un modelo."
 SIN_REVISAR = "Nadie ha revisado esta lista."
 DISCUTIDA = "El modelo, sin la lista, no ve lo mismo en esta pieza."
 DE_LECHE = ("El modelo no conoce los dientes de leche. Según la lista, esta etiqueta está puesta "
             "sobre el de leche que ocupa ese sitio.")
 RESIDUO = "El residuo se mide en los puntos del ajuste. No es el error clínico."
+MORDIDA = "Dice si el caso guarda cómo encajan las dos arcadas. No describe la mordida."
+REVISION = (
+    "Por qué hay que revisar estos datos antes de darlos por buenos. Lo dice el programa que "
+    "preparó el caso: no es del informe ni es el motivo de la visita."
+)
+#: En el resumen, qué es lo que trae un bloque. Sin decirlo, los modelos se lo ponían al informe.
+QUE_ES = {"lista_de_piezas": LISTA, "revision": REVISION, "avisos_del_validador": AVISOS_TECNICOS}
 #: Va al final de cada respuesta, que es lo último que lee el asistente antes de contestar.
 AL_CONTESTAR = (
     "Junto a cada dato, de qué fuente sale y su `id`: «caries, del informe (`id`)». También si es "
@@ -112,8 +118,11 @@ EXTENSIONES = {EXT_CLINICAL, EXT_CLINICAL_INFERENCE}
 EN_LA_LISTA: dict[str, tuple[str, Estado]] = {
     "present": ("presente", "consta"), "implant": ("implante", "consta"),
     "absent": ("ausente", "ausente"), "not_examined": ("no examinado", "no examinado")}
-CAMPOS_DEL_INFORME = ("ph", "n_roots", "n_canals", "hallazgo")
-CLAVES_DE_PIEZA = {"fdi", "body_site", "ph", "n_roots", "n_canals", "findings", "color"}
+#: Las cifras de una pieza: su clave en el fichero y cómo se llaman en la respuesta. Con la clave,
+#: un modelo pequeño contó un pH como los milímetros que mide la pulpa.
+CIFRAS = {"ph": "pH", "n_roots": "número de raíces", "n_canals": "número de conductos"}
+CAMPOS_DEL_INFORME = (*CIFRAS.values(), "hallazgo")
+CLAVES_DE_PIEZA = {"fdi", "body_site", "findings", "color", *CIFRAS}
 CUADRANTES = ("superior derecho", "superior izquierdo", "inferior izquierdo", "inferior derecho")
 SITIOS = ("incisivo central", "incisivo lateral", "canino", "primer premolar", "segundo premolar",
           "primer molar", "segundo molar", "tercer molar")
@@ -417,7 +426,8 @@ class Caso:
         for campo, vocabulario in (("phi_state", PHIState), ("purpose_of_use", PurposeOfUse),
                                    ("occlusion", OcclusionRecord)):
             if f.lee(f"/{campo}") is not None:
-                self._anota(f, f"/{campo}", _palabra(vocabulario), "caso", campo)
+                self._anota(f, f"/{campo}", _palabra(vocabulario), "caso", campo,
+                            avisos=[MORDIDA] if campo == "occlusion" else [])
         for i in range(len(self._m.visits)):
             visita = f"/visits/{i}"
             self._anota(f, f"{visita}/date", _fecha, "caso", "visita", marca=visita,
@@ -448,9 +458,9 @@ class Caso:
             raise CasoRechazado("la capa clínica usa un esquema que este lector no conoce")
         for i, diente in enumerate(f.lee("/teeth") or []):
             pieza = diente["fdi"]
-            for campo in ("ph", "n_roots", "n_canals"):
-                if campo in diente:
-                    ruta = f"/teeth/{i}/{campo}"
+            for clave, campo in CIFRAS.items():
+                if clave in diente:
+                    ruta = f"/teeth/{i}/{clave}"
                     otras = range(len(f.lee(f"{ruta}/alternatives") or []))
                     for marca in (ruta, *(f"{ruta}/alternatives/{j}" for j in otras)):
                         self._anota(f, f"{marca}/value", _cifra, "informe", campo, marca=marca,
@@ -538,8 +548,11 @@ class Caso:
             rutas["valor"] = ruta
         citas = {k: id_ for k, r in rutas.items() if (id_ := self._texto(f, r))}
 
-        # Lo que vive en `derived/` es capa 3 diga lo que diga por dentro.
+        # Lo que vive en `derived/` es capa 3 diga lo que diga por dentro. La lista de piezas es lo
+        # que se le dio al modelo, no lo que contestó: la capa de ese fichero no es la suya, y el
+        # caso no declara otra.
         capa: Any = 3 if f.capa == 3 else f.lee(f"{marca}/regulatory/layer") or f.capa
+        capa = None if bloque == "lista_de_piezas" else capa
         derivation = f.lee(f"{marca}/derivation")
         if bloque == "informe" and (capa == 3 or derivation == "inferred"):
             bloque = "informe_inferido"
@@ -586,8 +599,9 @@ class Caso:
             self._resume(bloques[fuente])
         for nombre, indice in self._indices.items():
             bloques[nombre] = _bloque([], indice)
-        if bloques["avisos_del_validador"].indice:
-            bloques["avisos_del_validador"].motivo = AVISOS_TECNICOS
+        for nombre, que_es in QUE_ES.items():
+            if bloques[nombre].estado == "consta":
+                bloques[nombre].motivo = que_es
         bloques["sin_leer"].estado, bloques["sin_leer"].motivo = "consta", SIN_LEER
         return self._responde(bloques)
 
@@ -633,6 +647,8 @@ class Caso:
             bloque.estado, bloque.motivo = "no examinado", OTRA_ARCADA
         elif not datos and any(d.bloque == fuente for d in self._datos):
             bloque.motivo = FUENTES[fuente]
+        elif fuente == "lista_de_piezas" and datos and datos[0].valor:
+            bloque.motivo = f"La lista dice: {EN_LA_LISTA[datos[0].valor][0]}."
         if fuente == "informe":
             bloque.sin_dato = [c for c in CAMPOS_DEL_INFORME if c not in {d.campo for d in datos}]
             if fdi in self._con_campos_de_mas:

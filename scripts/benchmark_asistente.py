@@ -434,9 +434,10 @@ def ids_correctos(ruta: Path, citas: list[str]) -> list[str]:
             datos = [d for d in resumen.bloques[bloque].datos
                      if resumen.texto_de_terceros.textos[d.textos["name"]] == resto[0]]
         else:
+            # El banco nombra las cifras como el fichero (`ph`), y el servidor, con palabras.
             campo, _, valor = resto[0].partition(" ")
             datos = [d for d in caso.pieza(clave).bloques[bloque].datos
-                     if d.campo == campo and valor in ("", d.valor)]
+                     if campo in (d.campo, *d.id.split("/")) and valor in ("", d.valor)]
         assert datos, f"{cita}: no está en {ruta}"
         fuera += [d.id for d in datos]
     return fuera

@@ -52,8 +52,9 @@ de su rango no es consejo: lo dice el caso, en `out_of_range`.
 4. Hay tres formas de no tener un dato y son respuestas distintas: «no consta» (el caso no lo \
 dice), «ausente» (la pieza falta) y «no examinado» (esa zona no se miró). Di siempre cuál es, \
 aunque te pregunten por otra cosa de esa pieza. Ninguna quiere decir que esté sana.
-5. Di de dónde sale: del informe (capa 1, adquirido o transcrito), de un cálculo (capa 2) o de \
-un modelo que lo propone (capa 3). No juntes lo que propuso un modelo con lo que dice el informe.
+5. Di de dónde sale: del informe (capa 1, adquirido o transcrito), de un cálculo (capa 2), de un \
+modelo que lo propone (capa 3) o de la lista de piezas, que la dio una persona o un informe. No \
+juntes lo que propuso un modelo con lo que dice el informe.
 6. `null` y `no_declarado` quieren decir que el caso no lo declara. No lo des por determinista \
 ni por fiable.
 7. `confidence` es lo firme que es atribuir el valor a esa pieza, no lo seguro que es el hallazgo.
@@ -83,7 +84,7 @@ def crea_servidor(caso: Caso) -> MCPServer:
     def leer_pieza(pieza: Pieza) -> Respuesta:
         """Todo lo que consta de una pieza, con cada fuente por separado: lo transcrito del
         informe, lo que un modelo sacó del informe, la lista de piezas con la que se numeró el
-        escaneo, el color, la segmentación y las vistas.
+        escaneo, el color, lo que un modelo vio en el escaneo (`segmentacion`) y las vistas.
 
         Cada bloque dice su estado: consta, ausente, no examinado o no consta.
         """
