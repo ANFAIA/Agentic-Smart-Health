@@ -152,6 +152,10 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **The visit no longer carries the date of the export.** `visits[].date` and the capture time of the scan
+  and the CBCT were always the day the program ran. The date now comes from `--fecha-visita` or from the
+  CBCT's `StudyDate`, and if nobody knows it the review gate says so. An intraoral scan does not record
+  when it was taken, so its time is `null`. `registrations[].computed` is when it was computed.
 - **The default CBCT ↔ scanner registration left the crowns millimetres from their place.** `auto` now
   registers by the edge of each tooth (`fusion_agents.bordes`): the pose where the grey drops most when
   crossing the crown surface, over every orientation and position. No starting pose, no seed, no HU

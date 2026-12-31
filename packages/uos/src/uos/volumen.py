@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -319,6 +320,24 @@ def marco_de_referencia(carpeta: Path) -> str | None:
             continue
         if uid := str(getattr(ds, "FrameOfReferenceUID", "") or "").strip():
             return uid
+    return None
+
+
+def fecha_del_estudio(carpeta: Path) -> date | None:
+    """El día en que se hizo el estudio, si alguna cabecera lo dice (`StudyDate`).
+
+    Los que borran datos suelen dejar una fecha imposible: antes de que hubiera CBCT, o futura.
+    """
+    import pydicom
+
+    for f in sorted(p for p in carpeta.rglob("*") if p.is_file()):
+        try:
+            ds = pydicom.dcmread(str(f), stop_before_pixels=True)
+            dia = datetime.strptime(str(ds.get("StudyDate") or ""), "%Y%m%d").date()
+        except Exception:  # noqa: BLE001 — no es DICOM, o no trae una fecha
+            continue
+        if date(1995, 1, 1) <= dia <= date.today():
+            return dia
     return None
 
 
