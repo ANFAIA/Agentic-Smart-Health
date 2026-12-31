@@ -96,15 +96,18 @@ DE_LECHE = ("El modelo no conoce los dientes de leche. Según la lista, esta eti
             "sobre el de leche que ocupa ese sitio.")
 COLOR = "Se midió en las fotos. La nota es de quien lo midió, no del informe."
 RESIDUO = "El residuo se mide en los puntos del ajuste. No es el error clínico."
+REGISTRO_DE_MORDIDA = "registro de la mordida"
 MORDIDA = "Dice si el caso guarda cómo encajan las dos arcadas. No describe la mordida."
 REVISION = (
     "Por qué hay que revisar estos datos antes de darlos por buenos. Lo dice quien preparó el "
     "fichero, un programa o una persona: no es del informe ni es el motivo de la visita."
 )
+INFERIDO = ("Lo propone un modelo, que lo sacó de un informe o lo midió en el escaneo. No lo dice "
+            "el informe.")
 VISTAS = "Son encuadres guardados para ver el caso en tres dimensiones. No son del informe."
 #: Qué es lo que trae un bloque. Sin decirlo, los modelos se lo ponían al informe.
-QUE_ES = {"lista_de_piezas": LISTA, "vistas": VISTAS, "revision": REVISION,
-          "avisos_del_validador": AVISOS_TECNICOS}
+QUE_ES = {"informe_inferido": INFERIDO, "lista_de_piezas": LISTA, "vistas": VISTAS,
+          "revision": REVISION, "avisos_del_validador": AVISOS_TECNICOS}
 #: Va al final de cada respuesta, que es lo último que lee el asistente antes de contestar.
 AL_CONTESTAR = (
     "Junto a cada dato, de qué fuente sale y su `id`: «caries, del informe (`id`)». También si es "
@@ -440,11 +443,13 @@ class Caso:
             self._arcada = arcadas.pop()
 
     def _lee_manifiesto(self, f: _Fichero) -> None:
-        for campo, vocabulario in (("phi_state", PHIState), ("purpose_of_use", PurposeOfUse),
-                                   ("occlusion", OcclusionRecord)):
-            if f.lee(f"/{campo}") is not None:
-                self._anota(f, f"/{campo}", _palabra(vocabulario), "caso", campo,
-                            avisos=[MORDIDA] if campo == "occlusion" else [])
+        for clave, campo, vocabulario, avisos in (
+                ("phi_state", "phi_state", PHIState, []),
+                ("purpose_of_use", "purpose_of_use", PurposeOfUse, []),
+                # Con el nombre del fichero, un modelo contó «una oclusión de arco único».
+                ("occlusion", REGISTRO_DE_MORDIDA, OcclusionRecord, [MORDIDA])):
+            if f.lee(f"/{clave}") is not None:
+                self._anota(f, f"/{clave}", _palabra(vocabulario), "caso", campo, avisos=avisos)
         for i in range(len(self._m.visits)):
             visita = f"/visits/{i}"
             self._anota(f, f"{visita}/date", _fecha, "caso", "visita", marca=visita,
@@ -615,7 +620,7 @@ class Caso:
 
         bloques = {"caso": _bloque(de("caso")), "registros": _bloque(de("registros"))}
         bloques["caso"].sin_dato = [
-            c for c in ("purpose_of_use", "occlusion", "visita")
+            c for c in ("purpose_of_use", REGISTRO_DE_MORDIDA, "visita")
             if c not in {d.campo for d in de("caso")}]
         bloques["contenido"] = _bloque([], _indice(de("contenido"), _tipo))
         for fuente in FUENTES:

@@ -437,13 +437,15 @@ def test_preguntas_con_respuesta_conocida(uos_sintetico: Path) -> None:
     [registro] = resumen["bloques"]["registros"]["datos"]
     assert registro["valor"]["rms_error_mm"] == 0.45
     assert any("provisional" in a for a in registro["avisos"])
-    # Dos cosas que un modelo contó mal: de quién son los motivos y qué es `occlusion`.
+    # Dos cosas que un modelo contó mal: de quién son los motivos y qué es `occlusion`, que contó
+    # como «una oclusión de arco único».
     assert "no es del informe" in resumen["bloques"]["revision"]["motivo"]
     [motivo, _] = resumen["bloques"]["revision"]["indice"]["motivos"]
     [suelto] = pregunta(uos_sintetico, ("leer_valor", {"id": motivo}))
     assert suelto["bloques"]["revision"]["motivo"] == resumen["bloques"]["revision"]["motivo"]
-    [mordida] = [d for d in resumen["bloques"]["caso"]["datos"] if d["campo"] == "occlusion"]
-    assert "No describe la mordida" in mordida["avisos"][0]
+    [mordida] = [d for d in resumen["bloques"]["caso"]["datos"]
+                 if d["campo"] == "registro de la mordida"]
+    assert mordida["valor"] == "single_arch" and "No describe la mordida" in mordida["avisos"][0]
 
 
 @pytest.mark.parametrize(("fdi", "palabras", "dicho"), [
@@ -636,6 +638,7 @@ def test_lo_que_propuso_un_modelo_no_se_mezcla_con_el_informe(uos_sintetico: Pat
     textos = p21["texto_de_terceros"]["textos"]
     assert textos[caries["textos"]["model"]] == "modelo-de-prueba:7b"
     for bloques in (p21["bloques"], resumen["bloques"]):
+        assert "No lo dice el informe" in bloques["informe_inferido"]["motivo"]
         assert all(d["capa"] == 3 for b in ("informe_inferido", "segmentacion")
                    for d in bloques[b]["datos"])
         assert all(d["capa"] in (1, 2) and d["derivation"] != "inferred"
