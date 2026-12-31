@@ -1,7 +1,7 @@
 # Registrar el escáner por el borde de cada diente
 
-> **Estado (2026-12-31): método congelado y criterios fijados (§4) antes de fabricar los pacientes que
-> deciden. El resultado, en §5, cuando lo haya.**
+> **Estado (2026-12-31): método congelado y criterios fijados (§5) antes de registrar ninguno de los
+> pacientes que deciden, con una revisión aparte ya recogida (§4). El resultado, en §6, cuando lo haya.**
 >
 > **Qué es esto y qué no.** Las cifras salen del simulador de
 > [`registro-simulado.md`](registro-simulado.md): error exacto, con anatomía real e imágenes
@@ -9,22 +9,39 @@
 
 ## 1 · Por qué fallan los registros de ahora
 
-No es el arranque. En los doce escaneos de diseño se les dio la respuesta: el escaneo puesto en su sitio
-exacto y a registrar desde ahí. Los dos se van de él.
+En el simulador, no es solo el arranque. A los doce escaneos de diseño se les dio la respuesta: el escaneo
+puesto en su sitio exacto, y a registrar desde ahí. Los dos se van de él.
 
-| Error mediano en la corona (mm), y el peor punto de los doce | Tal cual | Puesto en la pose correcta | Y además, solo con la corona |
-|---|---|---|---|
-| `auto` con la serie completa: el ICP clásico | 25,6 (1,7–31,5); 71 | 5,3 (2,6–7,3); 11 | 1,9 (0,8–4,6); 8 |
-| `auto` con huecos: por cortes | 4,2 (0,4–7,6); 10 | 1,1 (0,8–3,4); 5 | ya usa solo la corona |
+**El ICP clásico**, que es `auto` con la serie completa:
 
-- **El clásico registra todo el escaneo**, y la encía y el paladar no tienen pareja en el CBCT, que solo
-  guarda tejido duro. Cada uno de esos vértices tira de la arcada hacia el hueso o el diente más
-  cercano. Tal cual, además, casi siempre da la vuelta.
-- **El de por cortes supone que el plano oclusal es horizontal** y corta una banda a una altura fija. Con
-  la cabeza inclinada, delante y detrás entran partes distintas del diente. Y dibuja el contorno con un
-  umbral fijo, que cae dentro del diente.
-- **Los dos emparejan puntos**, y con pocos cortes, o con un contorno que no está donde debe, el error
-  por punto se vuelve un desplazamiento de toda la arcada.
+| | Error mediano en la corona (mm) | Peor punto |
+|---|---|---|
+| Tal cual | 25,6 (1,7–31,5) | 71 |
+| Desde la pose correcta | 5,3 (2,6–7,3) | 11 |
+| Desde la pose correcta y solo con la corona | 1,9 (0,8–4,6) | 8 |
+
+Registra todo el escaneo, y la encía y el paladar no tienen pareja en el CBCT, que solo guarda tejido duro.
+Cada uno de esos vértices tira de la arcada hacia el hueso o el diente más cercano. Tal cual, además, casi
+siempre da la vuelta.
+
+**El registro por cortes**, que es `auto` con huecos:
+
+| | Error mediano en la corona (mm) | Peor punto |
+|---|---|---|
+| Tal cual | 4,2 (0,4–7,6) | 10 |
+| Desde la pose correcta | 3,6 (0,4–6,2) | 10 |
+| Y además con el plano oclusal verdadero | 0,9 (0,7–2,8) | 5 |
+| Y además con la banda inclinada como la boca | 0,9 (0,5–2,7) | 4 |
+| Y además con el contorno a 1000 en vez de a 1400 | 0,5 (0,1–2,7) | 4 |
+
+**La causa principal es que coloca mal el plano oclusal**: en estos seis pacientes, entre 0,9 y 4,6 mm
+fuera de sitio. De ahí sale la banda de cortes que usa, así que la arcada se va en altura. Que la banda sea
+horizontal aunque la cabeza esté inclinada cuenta poco. El umbral fijo, que dibuja el contorno dentro del
+diente, algo más. En cuatro de los seis inferiores, en cambio, con el plano verdadero queda peor (de 0,4–1,4 a
+0,8–2,8 mm): ahí el fallo del plano tapaba otro.
+
+**Los dos emparejan puntos.** Con pocos cortes, o con un contorno que no está donde debe, el error de cada
+punto se vuelve un desplazamiento de toda la arcada.
 
 ## 2 · Cómo registra este
 
@@ -34,42 +51,42 @@ la corona está en su sitio, su superficie es el borde de los dientes y el gris 
 
 1. **Prueba todas las poses.** Gira la arcada alrededor de la orientación que dan sus códigos FDI
    (hasta 30 grados de cabeceo y 10 de ladeo y de giro) y, para cada giro, puntúa de una vez todos los
-   sitios del volumen. No arranca de ninguno, así que no hay semilla ni mínimo en el que quedarse.
-2. **Afina las ocho mejores**, mirando cada vez más de cerca. No hay ningún umbral.
-3. **Gana la pose en que más baja.**
+   sitios del volumen. No arranca de ninguno y no hay semilla.
+2. **Afina las ocho mejores**, mirando cada vez más de cerca. No hay ningún umbral. Este ajuste sí es
+   local: si ninguna de las ocho anda cerca, no llega.
+3. **Busca otro sitio** a menos de 8 mm del mejor, con el mismo giro. Si lo encuentra y es mejor, se queda
+   con ese y repite.
+4. **Gana la pose en que más baja.**
 
 Solo usa la corona. Con una serie incompleta es lo mismo: al final solo cuenta lo que cae en un corte.
 
-**Cuándo no se fía de sí mismo.** Pone la confianza a cero, y el caso va a revisión, si otra pose a más
-de 2 mm encaja casi igual o si no encaja uno de cada tres dientes. Lo segundo es lo que pasa cuando el
-escaneo es de otra persona.
+**Cuándo no se fía de sí mismo.** Pone la confianza a cero, y el caso va a revisión, en dos casos:
+
+- Otra pose a más de 2 mm encaja casi igual: los datos no dicen cuál es la buena.
+- Uno de cada tres dientes no encaja donde lo pone el registro, o no encuentra su sitio a menos de 2 mm.
+  Es lo que pasa casi siempre cuando el escaneo es de otra persona. **También pasa si a esa persona le han
+  movido los dientes**, aunque el registro esté bien.
 
 **Lo que declara.** Suelta cada diente y mira cuánto se movería él solo. A eso le suma 0,25 mm, que es
 lo que en los pacientes de diseño se desplaza la boca entera sin que se pueda ver en la imagen: sobre
-todo, lo que se mueve el paciente durante la toma. Un diente que se iría a más de 1 mm sale con su
-número, y uno que el CBCT no tiene, también.
+todo, lo que se mueve el paciente durante la toma. Casi todo lo que declara es esa constante: 0,25 de unos
+0,27 mm. Sin ella cubriría el error en 7 de 22 registros buenos. Y cuando algo va mal se queda corta (§4).
+Un diente que se iría a más de 1 mm sale con su número, y uno que el CBCT no tiene, también.
 
 **Lo que supone.** Que hay etiquetas FDI del escáner y que la cabeza está más o menos derecha. Sin
 etiquetas se usa el registro de siempre, y se dice.
 
 ## 3 · Lo que ya se ha visto
 
-Nada de esto decide: son los pacientes con los que se ha construido y los dos casos reales.
+Nada de esto decide: son pacientes con los que se ha construido o que ya estaban gastados, y los dos casos
+reales.
 
-**Los seis pacientes de diseño** (doce escaneos):
+**Los simulados**, con el método ya congelado:
 
-| Serie | Dentro de 1,5 mm en toda la corona | Error mediano (mm) | Peor punto | Lo declarado cubre | Confianza |
-|---|---|---|---|---|---|
-| Completa | 12 de 12 | 0,15 (0,09–0,28) | 0,66 | 12 de 12 | 0,72–0,81 |
-| Con huecos | 12 de 12 | 0,14 (0,08–0,29) | 0,63 | 12 de 12 | 0,70–0,79 |
-| Con huecos más grandes (hasta 4,8 mm) | 12 de 12 | 0,16 (0,06–0,32) | 0,69 | 12 de 12 | 0,67–0,77 |
+@@VISTO@@
 
 La primera versión emparejaba cada vértice con su borde, como un ICP. Con huecos grandes fallaba dos
 de doce, una de ellas 4 mm hacia la raíz. De ahí salió buscar directamente dónde baja más el gris.
-
-**El escaneo de otra persona.** Poniendo a cada paciente de diseño el escaneo de otro, el registro se
-veta en 24 de 24. Con el suyo, en ninguno de 36. La idea de contar los dientes que no encajan vino de un
-caso real; el límite, uno de cada tres, salió de aquí.
 
 **Un caso real, el B**, solo cifras. No hay verdad con la que comparar, así que esto no dice el error:
 
@@ -81,9 +98,45 @@ caso real; el límite, uno de cada tres, salió de aquí.
 | Dientes que no encajan | | ninguno de 12 |
 
 Entre las dos hay 3,0 mm. En el otro caso real, el A, el registro se veta a sí mismo; está por aclarar por
-qué, y hasta saberlo no se dan aquí sus cifras.
+qué, y hasta saberlo no se dan aquí sus cifras. Si `auto` pasa a usar este registro, ese caso saldrá vetado,
+y es uno de los dos reales que hay.
 
-## 4 · Qué lo decide
+## 4 · Dónde se rompe, y si avisa
+
+**Los seis pacientes de diseño, estropeados de catorce maneras**, los doce escaneos cada vez. Medido con la
+versión anterior a la revisión:
+
+| Qué se ha estropeado | Dentro de 1,5 mm | De los que fallan, avisa |
+|---|---|---|
+| Superficie con bultos de 0,1 mm, o de 0,3: el escaneo ya no es la misma malla que el CBCT | 12 · 12 | |
+| Tres coronas un 10 % más grandes | 12 | |
+| 3 mm de encía etiquetada como diente | 12 | |
+| CBCT con 0,4 mm más de desenfoque, con ruido de 150 o con vóxel de 0,6 mm | 12 · 12 · 12 | |
+| Solo media arcada etiquetada, o solo los seis de delante | 12 · 12 | |
+| Solo tres dientes de atrás | 9 | 3 de 3 |
+| Cabeza 50° hacia delante | 9 | 3 de 3 |
+| Cabeza girada 40° | 1 | 11 de 11 |
+| Derecha e izquierda cambiadas en las etiquetas | 0 | 12 de 12 |
+| El CBCT no trae esa arcada | 0 | 12 de 12 |
+
+Ninguno falla sin avisar. Lo que declara sí se queda corto con pocos dientes: cubre el error en 9 de 12 con
+media arcada y en 3 de 12 con tres dientes.
+
+**Otro agente, que no ha visto los apartados, lo estropeó de unas cincuenta maneras más.** Casi siempre
+acierta o avisa. Encontró dos agujeros en el aviso, que se han arreglado (enmienda de §5), y esto, que
+**no nota**:
+
+- **El paciente se mueve a media toma.** Con media toma desplazada 2 mm, el error es de 0,11 mm en un
+  escaneo y de 1,99 en otro, y los dos salen con confianza de 0,70 o más y declarando 0,28 mm.
+- **Un CBCT de 4 × 4 cm.** Uno de tres queda a 0,42 mm, con el peor punto a 1,53, y confianza 0,82.
+- **Los códigos FDI corridos una pieza.** No cambian la pose, y el registro no dice nada.
+- **Que lo que declara se queda corto.** No cubre el error en 3 de 3 con mucho metal, ni en 3 de 4 con la
+  superficie 0,3 mm distinta.
+
+Y al revés: **con ortodoncia veta aunque esté bien.** Con los seis dientes de delante movidos 1,5 mm veta 4
+de 4, y la pose está a 0,14–0,38 mm de su sitio. Con dientes de menos o coronas nuevas no veta.
+
+## 5 · Qué lo decide
 
 Doce pacientes apartados que nadie ha abierto (`apartados-2`, 24 escaneos), con la serie completa y con
 huecos. Cada escaneo se registra con `auto`, tal como está hoy, y con `bordes`. **Una sola ejecución**,
@@ -95,15 +148,17 @@ desde un commit limpio, y el resultado se escribe salga como salga.
 | **S2** | Lo que declara es honesto | lo declarado cubre el error mediano en 20 de 24 o más |
 | **S3** | Avisa cuando falla | de los que fallan S1, al menos 9 de cada 10 salen con confianza por debajo de 0,7 |
 | **S5** | Gana a `auto` | su error mediano es menor en 20 de 24 o más, y no saca del límite ningún escaneo que `auto` dejara dentro |
+| **S6** | No veta al bueno | de los que quedan dentro de 1,5 mm, veta 2 como mucho |
+| **S7** | Avisa si el escaneo es de otro | con el escaneo y las etiquetas del paciente siguiente del grupo, veta 22 de 24 o más |
 
 S1, S2 y S3 son los de [`registro-simulado.md`](registro-simulado.md) §5, con sus mismas reglas.
 
-- **`auto` pasa a usar `bordes` si se cumplen S2, S3 y S5 en las dos series.** Si no falla ninguno, S3 no
-  tiene nada que mirar y no lo impide. S1 dice además si llega al límite; no se exige para sustituir a
-  uno que tampoco llega, pero si falla se dice.
-- **Si falla cualquiera de esos tres, `auto` se queda como está** y `bordes` queda como opción.
-- **Antes de abrir `apartados-2` se mira en `apartados-1`**, que para entonces ya está gastado. Si ahí
-  falla algo se arregla, se apunta aquí como enmienda y se vuelve a congelar.
+- **`auto` pasa a usar `bordes` si, en las dos series, se cumplen S2, S3, S5, S6 y S7 y además al menos 20
+  de los 24 quedan dentro de 1,5 mm.** S1, con los 24, se dice aparte. Si no falla ninguno, S3 no tiene
+  nada que mirar y no lo impide.
+- **Si falla cualquiera de ellos, `auto` se queda como está** y `bordes` queda como opción.
+- **S5 con la serie completa es casi gratis**: ahí `auto` se queda a unos 25 mm. Donde dice algo es con
+  huecos.
 - **En los casos reales solo se comprueba que no empeora lo que ya se mide**: la distancia mediana de la
   corona al esmalte del CBCT, con el mismo programa para las dos poses. Ya se ha visto (§3), así que no
   cuenta como prueba.
@@ -112,18 +167,34 @@ S1, S2 y S3 son los de [`registro-simulado.md`](registro-simulado.md) §5, con s
 
 Si se cumple cada uno, y si `auto` cambia, lo dice el programa (`registro_simulado.py resume`).
 
-## 5 · Resultado
+**Enmienda, antes de registrar ninguno de `apartados-2`.** La motiva la revisión de §4. Se había congelado
+en `5ed7b1f`, y con aquello se ensayó en `apartados-1`. Ha cambiado esto:
+
+| | Antes | Ahora | Por qué |
+|---|---|---|---|
+| Un diente que no encuentra su sitio a menos de 2 mm | dejaba de contar | cuenta como que no encaja | con los de delante movidos 3 mm no vetaba ninguno de 4 |
+| Otro sitio que encaje igual | se buscaba entre las ocho candidatas | se va a buscar alrededor de la mejor | las ocho suelen ser giros del mismo sitio: con dos copias de la boca a 3 o 5 mm vetaba 5 de 9 |
+| S6 y S7 | no estaban | son criterios | `auto` habría cambiado aunque `bordes` vetara a los 24 buenos |
+| S1 para cambiar `auto` | no contaba | 20 de 24 | `auto` habría cambiado con la mitad por encima de 1,5 mm |
+
+El precio del primer cambio: con tres dientes de menos en el CBCT y dos etiquetas falsas, vetaría a uno
+bueno.
+
+## 6 · Resultado
 
 *(pendiente)*
 
-## 6 · Lo que no se podrá afirmar
+## 7 · Lo que no se podrá afirmar
 
 Lo mismo que en [`registro-simulado.md`](registro-simulado.md) §6. Y además:
 
-- **Que avise siempre que el escaneo sea de otra persona.** Se ha probado con doce arcadas cambiadas, y
-  no con dos bocas parecidas ni con la misma persona años después.
+- **Que avise siempre que el escaneo sea de otra persona.** Se ha probado con otras arcadas de los mismos
+  grupos, y no con dos bocas parecidas ni con la misma persona años después.
+- **Que un veto quiera decir que el escaneo es de otra persona.** También veta con los dientes movidos.
+- **Que lo declarado cubra el error en una persona.** Casi todo lo que declara es una constante sacada del
+  simulador.
 
-## 7 · Cómo se repite
+## 8 · Cómo se repite
 
 ```bash
 scripts/fabrica_simulados.sh apartados-2

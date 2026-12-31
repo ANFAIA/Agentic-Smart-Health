@@ -2,22 +2,24 @@
 
 **Por qué existe.** En un simulador que da la respuesta exacta
 (`docs/research/registro-simulado.md`), los registros anteriores dejan las coronas a varios
-milímetros de su sitio, y no por el arranque: puestos en la pose correcta, se van de ella. El ICP
-clásico tira también de la encía y del paladar, que en el CBCT no tienen pareja, y el registro por
-cortes supone que el plano oclusal es horizontal.
+milímetros de su sitio, y no solo por el arranque: puestos en la pose correcta, se van de ella. El
+ICP clásico tira también de la encía y del paladar, que en el CBCT no tienen pareja, y el registro
+por cortes coloca mal el plano oclusal, del que sale la banda que usa.
 
 **Cómo registra.** Con una sola medida: cuánto baja el gris al cruzar la superficie de la corona de
 dentro afuera, de media en toda ella. Donde la corona está en su sitio, su superficie es el borde de
 los dientes y el gris cae de golpe; en cualquier otro, no.
 
 1 · **Prueba todas las poses.** Para cada giro alrededor de la orientación anatómica puntúa a la vez
-todas las traslaciones, en el volumen emborronado. No arranca de ningún sitio, así que no puede
-quedarse atascado ni depender de una semilla.
+todas las traslaciones, en el volumen emborronado. No arranca de ningún sitio y no hay semilla.
 
-2 · **Afina las mejores**, mirando cada vez más de cerca. No hay ningún umbral: a uno fijo, el
-contorno cae dentro del diente, y más cuanto menos denso es el esmalte.
+2 · **Afina las mejores**, mirando cada vez más de cerca. Esto sí es local: si ninguna anda cerca,
+no llega. No hay ningún umbral: a uno fijo, el contorno cae dentro del diente, y más cuanto menos
+denso es el esmalte.
 
-3 · **Gana la pose en que más baja.**
+3 · **Busca otro sitio** alrededor de la mejor, por si lo hay igual de bueno o mejor.
+
+4 · **Gana la pose en que más baja.**
 
 **Con una serie incompleta** es lo mismo. Entre dos cortes el volumen se interpola solo mientras se
 mira de lejos; al final cuenta lo que cae en un corte y nada más. Emparejar cada vértice con su
@@ -30,7 +32,8 @@ mira el paciente. Que incluyan algo de encía no importa, porque ahí no hay bor
 
 **Lo que declara no es el error de este paciente.** Es una estimación: lo que se movería cada
 diente si se le dejara buscar su sitio solo, más `SISTEMATICO_MM`, que es lo que en el simulador se
-mueve la boca entera sin que ningún cálculo sobre la imagen lo pueda ver.
+mueve la boca entera sin que ningún cálculo sobre la imagen lo pueda ver. Cuando todo va bien es
+casi solo esa constante, y cuando algo va mal se queda corta.
 """
 
 from __future__ import annotations
@@ -92,7 +95,8 @@ DIENTE_SIN_BORDE = 250.0
 # Dos poses a más de `OTRA_POSE_MM` que encajan casi igual: los datos no deciden cuál es.
 OTRA_POSE_MM, EMPATE = 2.0, 0.9
 # Si no encaja al menos uno de cada tres dientes, puede que el escaneo no sea de esa boca. En los
-# pacientes de diseño pasa siempre con el escaneo de otra persona, y nunca con el suyo.
+# pacientes de diseño pasa siempre con el escaneo de otra persona, y nunca con el suyo. Con
+# ortodoncia entre las dos pruebas también pasa, y ahí la pose puede estar bien.
 NO_ENCAJAN = 1 / 3
 
 
