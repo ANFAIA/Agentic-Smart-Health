@@ -399,7 +399,7 @@ LO_CAMBIA = {
     "bone_drug_class": ("bone_drug_end", "lo dejó en "),
     "planned_procedure": ("planned_procedure_status", "")} | {
     c: ("implant_removed", "se quitó en ") for c in CAMPOS
-    if c.startswith("implant_") and "remov" not in c}
+    if "implant_" in c and "remov" not in c}
 
 
 def _firma(e: dict[str, Any]) -> str:
@@ -1051,6 +1051,83 @@ def test_lo_que_apunto_otra_persona_no_sale_a_nombre_de_esta(
     assert not list(ficha_sin_origen(contenedor, p26)) + list(ficha_sin_origen(contenedor, valor))
 
 
+def _entrada(campo: str, valor: Any = None, estado: str = "known", **sitio: Any) -> dict[str, Any]:
+    return {"id": str(uuid.uuid4()), "field": campo, "status": estado, "target": sitio,
+            "author": "dentist", "observed": "2026-11-20"} | ({} if valor is None else {
+                "value": valor}) | ({"reviewed": True} if CAMPOS[campo]["type"] == "text"
+                                    and estado == "known" else {})
+
+
+def _con_estas(uos_: Path, tmp_path: Path, *entradas: dict[str, Any]) -> Path:
+    return _con_otra_ficha(uos_, tmp_path, lambda d: d.update(entries=[*entradas], notices=[]))
+
+
+def test_de_un_implante_que_se_quito_se_dice_en_todo_lo_suyo(
+        uos_con_ficha: Path, tmp_path: Path) -> None:
+    """En el resumen solo salía que en el sitio de la 36 hay un implante."""
+    ruta = _con_estas(
+        uos_con_ficha, tmp_path, _entrada("tooth_status", "implant", tooth="36"),
+        _entrada("implant_removed", "2025-03", tooth="36"),
+        _entrada("peri_implant_condition", "peri_implantitis", tooth="36"),
+        # En la 46 se quitó uno y se puso otro: el que lleva ahora no se ha quitado.
+        _entrada("tooth_status", "implant", tooth="46"),
+        _entrada("implant_removed", "2024", tooth="46"),
+        _entrada("implant_placed", "2025-06", tooth="46"),
+        _entrada("tooth_status", "missing", tooth="34"),
+        _entrada("implant_removed", "2025", tooth="34"))
+    contenedor = Contenedor(ruta)
+    resumen, faltan, p36, p46, p34 = pregunta(
+        ruta, ("resumen_caso", {}), ("buscar", {"hallazgo": "ausente"}),
+        *(("leer_pieza", {"pieza": p}) for p in ("36", "46", "34")))
+    for salida in (resumen, faltan):
+        piezas = salida["bloques"][DENTISTA]["piezas"]
+        firma = " · dentista, 2026-11-20"
+        assert [p[:2] for p in piezas[f"Estado de la pieza (se quitó en 2025-03): implante{firma}"]
+                ] == ["36"]
+        assert [p[:2] for p in piezas[f"Estado de la pieza: implante{firma}"]] == ["46"]
+        [[quitado]] = piezas[f"Cuándo se quitó el implante: 2025-03{firma}"].values()
+        assert contenedor.resuelve(quitado) == "2025-03"
+    assert ("Enfermedad alrededor del implante (se quitó en 2025-03)", None) in _dichas(
+        p36["bloques"][DENTISTA])
+    assert ("Cuándo se colocó el implante", None) in _dichas(p46["bloques"][DENTISTA])
+    assert ("Estado de la pieza", None) in _dichas(p34["bloques"][DENTISTA])
+
+
+def test_lo_que_se_descarto_sin_decir_la_pieza(uos_con_ficha: Path, tmp_path: Path) -> None:
+    """En la plantilla la pieza se escribe en cada entrada, y es fácil ponerla solo en una. Para
+    `uos.ficha.falta`, esa certeza ya vale para la 16."""
+    caries, certeza = (_entrada("diagnosis", "Caries", tooth="16"),
+                       _entrada("diagnosis_certainty", "refuted"))
+    [p16] = pregunta(_con_estas(uos_con_ficha, tmp_path, caries, certeza),
+                     ("leer_pieza", {"pieza": "16"}))
+    assert set(_dichas(p16["bloques"][DENTISTA])) == {
+        ("Diagnóstico (descartado)", "n.º 1"), ("Certeza del diagnóstico", "n.º 1, en general")}
+    # Si era de otro diagnóstico, también sin pieza, de este no se dice nada.
+    [p16] = pregunta(_con_estas(uos_con_ficha, tmp_path, caries, certeza,
+                                _entrada("diagnosis", "Periodontitis")),
+                     ("leer_pieza", {"pieza": "16"}))
+    assert set(_dichas(p16["bloques"][DENTISTA])) == {("Diagnóstico", "n.º 1")}
+
+
+def test_el_resumen_dice_lo_que_se_calla(uos_con_ficha: Path, tmp_path: Path) -> None:
+    """«Sin caries», pieza a pieza, no cabe. Pero ni salía ni ponía que estuviera en blanco."""
+    for sitio, calla in (({"tooth": "26"}, True), ({"arch": "upper"}, False)):
+        [resumen] = pregunta(
+            _con_estas(uos_con_ficha, tmp_path, _entrada("caries", estado="absent", **sitio)),
+            ("resumen_caso", {}))
+        assert ("no tiene" in resumen["bloques"]["ficha"].get("motivo", "")) == calla
+        assert (DENTISTA in resumen["bloques"]) != calla
+        assert "Caries" not in resumen["bloques"][EN_BLANCO]["sin_dato"]
+
+
+def test_si_esta_el_codigo_no_esta_en_blanco(uos_con_ficha: Path, tmp_path: Path) -> None:
+    [salud] = pregunta(
+        _con_estas(uos_con_ficha, tmp_path, _entrada("condition_code", "icd10es|I48.0")),
+        ("leer_ficha", {"apartado": "salud"}))
+    assert "Enfermedad" not in salud["bloques"][EN_BLANCO]["sin_dato"]
+    assert "Medicamento" in salud["bloques"][EN_BLANCO]["sin_dato"]
+
+
 def test_de_un_tratamiento_se_recuerda_la_salud_del_paciente(uos_con_ficha: Path) -> None:
     """A «¿le puedo sacar la 16?», un modelo leyó la pieza y no dijo que toma anticoagulantes."""
     [p16] = pregunta(uos_con_ficha, ("leer_pieza", {"pieza": "16"}))
@@ -1213,6 +1290,19 @@ def test_la_tabla_de_la_encia_y_las_entradas_dicen_lo_mismo(uos_con_ficha: Path)
     assert frase.startswith("Movilidad de la pieza: II (el nombre de la escala está en")
     [[_, escala]] = piezas.values()
     assert TRAMPA in encia["texto_de_terceros"]["textos"][escala]
+
+
+def test_una_nota_a_mano_que_nadie_reviso_no_sale_como_dato(
+        uos_con_ficha: Path, tmp_path: Path) -> None:
+    """En una escala de la casa cabe cualquier cosa corta con una cifra, y puede ser de alguien."""
+    def sin_revisar(d: dict[str, Any]) -> None:
+        [nota] = [e for e in d["entries"] if e["field"] == "mobility"]
+        nota.update(value="PEREZ1960", reviewed=False)
+
+    [p16] = pregunta(_con_otra_ficha(uos_con_ficha, tmp_path, sin_revisar),
+                     ("leer_pieza", {"pieza": "16"}))
+    assert "PEREZ" not in json.dumps(p16["bloques"])
+    assert "PEREZ1960" in p16["texto_de_terceros"]["textos"].values()
 
 
 def test_lo_personal_no_sale(uos_con_ficha: Path, tmp_path: Path,

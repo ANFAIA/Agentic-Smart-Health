@@ -968,13 +968,17 @@ LO_CAMBIA = {
     "bone_drug_class": ("bone_drug_end", "lo dejó en {}"),
     "planned_procedure": ("planned_procedure_status", "{}"),
     "planned_procedure_code": ("planned_procedure_status", "{}"),
+    "tooth_status": ("implant_removed", "se quitó en {}"),
 } | {n: ("implant_removed", "se quitó en {}") for n in CATALOG
-     if re.match("implant_(?!remov)", n)}
+     if re.match("(peri_)?implant_(?!remov)", n)}
 DE_PROGRAMA = ("Lo rellenó un programa, no una persona. Si otra fuente dice lo mismo, puede "
                "haberlo copiado de ella: no las cuentes como dos.")
 EN_BLANCO = ("En la ficha esto está en blanco. No significa que no lo haya ni que esté sano, y "
              "puede nombrarlo algún texto escrito a mano.")
 EMBARAZO = "Embarazo o lactancia (la ficha no lo pregunta)"
+AQUI_NO_SALE = (
+    "De algunas piezas hay más apuntado y aquí no sale: lo que no tiene, lo que no se sabe o lo "
+    "que no se miró. Está en `leer_pieza` y en `leer_ficha`.")
 SEIS_PUNTOS = ("; ".join(f"{k} es {v}" for k, v in PARTES["site"].items())
                + ". Para citar un punto, `leer_pieza`.")
 AVISOS = {
@@ -1008,8 +1012,12 @@ class _Ficha:
                   if e.status is EntryStatus.KNOWN}
         self._cambia: dict[str, _Suya] = {}  # entrada → la que le da la vuelta
         for (campo, sitio), (e, x) in dichas.items():
-            if otra := dichas.get((LO_CAMBIA.get(campo, ("", ""))[0], sitio)):
-                x.campo += f" ({_vuelta(e, *otra)})"
+            suyo = LO_CAMBIA.get(campo, ("", ""))[0]
+            # Lo que se dijo sin la pieza vale para ella, si no era de algo que se dijo sin pieza.
+            otra = next((dichas[suyo, t] for t in _hacia_fuera(sitio) if (suyo, t) in dichas
+                         and (t == sitio or (campo, t) not in dichas)), None)
+            if otra and (dicho := _vuelta(e, *otra, dichas.get(("implant_placed", sitio)))):
+                x.campo += f" ({dicho})"
                 self._cambia[x.id] = otra
         self._avisos = [(n.action, *self._aviso(i, n)) for i, n in enumerate(record.notices)]
         salud: dict[EntryStatus, dict[str, None]] = {}
@@ -1074,24 +1082,27 @@ class _Ficha:
         apartados: list[Apartado] = [k for k, v in APARTADOS.items() if v in hay]
         if self._avisos:
             apartados.append("lo que falta")
-        return {"ficha": BloqueFicha(estado="consta", apartados=apartados)} | _por_fuente(
-            [s for s in self._entradas if va(s[0])], _en_corto,
-            [*self._en_blanco(DE_SIEMPRE), EMBARAZO]) | self._los_avisos("block")
+        calla = any(e.target.tooth and e.status is not EntryStatus.KNOWN and not va(e)
+                    for e, _ in self._entradas)
+        return {"ficha": BloqueFicha(
+            estado="consta", motivo=AQUI_NO_SALE * calla, apartados=apartados)
+        } | self._bloques([s for s in self._entradas if va(s[0])], _en_corto,
+                          [*self._en_blanco(DE_SIEMPRE), EMBARAZO]) | self._los_avisos("block")
 
     def apartado(self, nombre: Apartado) -> dict[str, BloqueFicha]:
         if nombre == "lo que falta":
             return self._los_avisos("block") | self._los_avisos("warn") or {
                 "ficha": BloqueFicha(estado="no consta", motivo=SIN_AVISOS)}
-        # Los detalles de una cosa no son otro hueco.
-        campos = [n for n, c in CATALOG.items()
+        # Los detalles de una cosa no son otro hueco. Y si está su código, no está en blanco.
+        campos = [f"{n}|{n}_code" if f"{n}_code" in CATALOG else n for n, c in CATALOG.items()
                   if c.group == APARTADOS[nombre] and _cosa(n) == n]
-        return _por_fuente(
+        return self._bloques(
             [s for s in self._entradas if CATALOG[s[0].field].group == APARTADOS[nombre]],
             _repartidas, [*self._en_blanco(campos), *[EMBARAZO] * (nombre == "salud")])
 
     def pieza(self, fdi: str) -> dict[str, BloqueFicha]:
-        return _por_fuente([s for s in self._entradas if _habla_de(s[0], fdi)],
-                           partial(_de_cerca, fdi))
+        return self._bloques([s for s in self._entradas if _habla_de(s[0], fdi)],
+                             partial(_de_cerca, fdi))
 
     def busca(self, hallazgo: Hallazgo, fdi: str | None) -> dict[str, BloqueFicha]:
         """Lo que dice de un hallazgo, y si esas piezas faltan o no se miraron."""
@@ -1105,13 +1116,11 @@ class _Ficha:
             piezas = {fdi} if fdi else {e.target.tooth for e, _ in hay}
             hay += [s for s in self._entradas if s[0].field == "tooth_status"
                     and s[0].value != "present" and any(p and _habla_de(s[0], p) for p in piezas)]
-        return _por_fuente(hay, partial(_de_cerca, fdi) if fdi else _repartidas, en_blanco)
+        return self._bloques(hay, partial(_de_cerca, fdi) if fdi else _repartidas, en_blanco)
 
     def valor(self, id_: str) -> dict[str, BloqueFicha]:
         if suya := [s for s in self._entradas if s[1].id == id_]:
-            # Con la que le da la vuelta: lo que dice va en su nombre, y hay que poder citarla.
-            suya += [self._cambia[id_]] if id_ in self._cambia else []
-            return _por_fuente(suya, lambda suyas: BloqueFicha(
+            return self._bloques(suya, lambda suyas: BloqueFicha(
                 estado="consta", entradas=[x for _, x in suyas]))
         for accion, frase, ids, fuentes in self._avisos:
             if ids[0] == id_:
@@ -1119,6 +1128,16 @@ class _Ficha:
                 return {nombre: BloqueFicha(estado="consta", motivo=motivo, dice={
                     frase: [*ids, *([fuentes] if fuentes else [])]})}
         return {}
+
+    def _bloques(self, suyas: list[_Suya], monta: Callable[[list[_Suya]], BloqueFicha],
+                 en_blanco: list[str] | None = None) -> dict[str, BloqueFicha]:
+        """Los de esas entradas, cada una con la que le da la vuelta: lo que dice va en su nombre, y
+        hay que poder citarla."""
+        todas = {x.id: (e, x) for e, x in suyas}
+        for id_ in [*todas]:
+            if otra := self._cambia.get(id_):
+                todas.setdefault(otra[1].id, otra)
+        return _por_fuente([*todas.values()], monta, en_blanco)
 
     def _los_avisos(self, accion: str) -> dict[str, BloqueFicha]:
         """Los avisos que la ficha lleva dentro, tal cual. Aquí no se calcula ninguno."""
@@ -1149,8 +1168,10 @@ def _valor_de(e: RecordEntry) -> str | None:
         case "code" | "codes" | "teeth" if isinstance(v, str | list):
             varios = [v] if isinstance(v, str) else v
             return "; ".join(c.options[x] if c.options else en_palabras(x) for x in varios)
-        case "grade":
-            return f"{v} (escala {e.scale})" if e.scale in c.scales else f"{v} ({EN_ESCALA})"
+        case "grade" if e.scale in c.scales:
+            return f"{v} (escala {e.scale})"
+        case "grade" if e.reviewed:  # en otra escala, la nota también la escribió alguien
+            return f"{v} ({EN_ESCALA})"
         case "number" | "integer":  # las que no son un símbolo ya las dice el nombre del campo
             return f"{v} {c.unit}" if c.unit in ("mm", "%") else str(v)
         case "date" | "day" | "coding":
@@ -1169,9 +1190,19 @@ def _antes(una: str, otra: str) -> bool:
     return una[:n] < otra[:n]
 
 
-def _vuelta(e: RecordEntry, otra: RecordEntry, suya: Entrada) -> str:
-    """Cómo se dice en el nombre de una entrada lo que la cambia."""
+def _hacia_fuera(t: RecordTarget) -> list[RecordTarget]:
+    """Un sitio, su pieza y el caso entero."""
+    pieza = RecordTarget(tooth=t.tooth, supernumerary=t.supernumerary, item=t.item)
+    return [t, pieza, RecordTarget(item=t.item)]
+
+
+def _vuelta(e: RecordEntry, otra: RecordEntry, suya: Entrada, puesto: _Suya | None) -> str:
+    """Cómo se dice en el nombre de una entrada lo que la cambia. Vacío si no habla de ella."""
     como, dicho, quien = LO_CAMBIA[e.field][1], str(suya.valor), _quien_y_cuando(otra)
+    if otra.field == "implant_removed" and (
+            (e.field == "tooth_status" and e.value != "implant")
+            or (puesto and _antes(dicho, str(puesto[1].valor)))):
+        return ""  # ahí ya no hay un implante, o se quitó el de antes y se puso otro
     if otra.field.endswith("_end") and not (
             otra.observed and _antes(dicho, otra.observed.isoformat())):
         como = "hasta {}"  # al apuntarlo no había pasado: puede que lo siga tomando

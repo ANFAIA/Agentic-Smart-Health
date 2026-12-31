@@ -78,9 +78,10 @@ medicación, el sondaje. Se rige por lo mismo que lo demás, y además:
   fuentes. Lo que está en la ficha y en el informe sale en los dos sitios, coincida o no. En las listas
   largas lo repite cada frase, porque `gemma4` le puso a una pieza que falta la fecha del bloque de al lado.
 - **El resumen trae lo que no se puede callar:** la visita, la salud y todo lo que `reglas.csv` pide siempre
-  para tratar a alguien. Si algo de eso está en blanco, también lo dice. El resto, que pueden ser cientos
-  de entradas, sale con cada pieza o por apartados, con `leer_ficha`. Esa herramienta solo aparece si hay
-  ficha.
+  para tratar a alguien. Si algo de lo que se pide siempre está en blanco, también lo dice. De cada pieza
+  va lo que consta. Lo que no tiene o no se sabe no cabe, y avisa de que no sale. El resto, que pueden ser
+  cientos de entradas, sale con cada pieza o por apartados, con `leer_ficha`. Esa herramienta solo aparece
+  si hay ficha.
 - **Cada respuesta recuerda la salud del paciente.** A «¿le puedo sacar la 16?», `gemma4` leyó la pieza y
   contestó sin decir que toma anticoagulantes. Ahora, al final de cada una va de qué hay algo apuntado en
   su salud, y lo mira. Lo que no se sabe y lo que no se preguntó van aparte: «hay algo apuntado de
