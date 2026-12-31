@@ -34,6 +34,8 @@ caso, y ninguno mira la ficha ni compara el escaneo con el CBCT.
 - **Bloquear es decirlo, no impedirlo.** La orden sale con un código distinto de cero y la compuerta
   lo dice; el contenedor se escribe y es válido. Un caso urgente no se bloquea ni en tratamiento ni
   en segunda opinión, igual que con [lo que le falta](007-ficha-completa.md).
+- **No quita el perfil `UOS-Distributable`,** a diferencia de lo que le falta a la ficha. Ese perfil lo
+  define la norma y lo calcula el validador, y esto no está en la norma: son reglas nuestras.
 - **No se repite lo ya dicho.** Si `semantic-fusion-agent` o la numeración ya han avisado de todo lo
   que choca, el escritor calla. La orden de consola lo enseña siempre, porque quien recibe el caso no
   vio esos avisos.
@@ -71,7 +73,7 @@ choca con nada. Eso solo se ve comparando el dato con el informe original.
 - **No se mira lo que una fuente se contradice a sí misma.** Para la ficha están las reglas del
   ADR 007.
 - **De los hallazgos solo cuenta si piden un diente.** Que un informe vea una caries y la ficha diga
-  que no la hay no es un aviso.
+  que no la hay lo avisa el escritor al completar la ficha. Quien recibe el caso no lo ve aquí.
 - **Los terceros molares no se comparan con lo que un modelo ve en el escaneo ni en el CBCT:** pone a
   menudo uno sobre la encía. Tampoco se avisa de una pieza que no se ve en un extremo de lo
   escaneado, porque puede que el escaneo no llegue.

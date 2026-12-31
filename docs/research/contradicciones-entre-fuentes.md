@@ -104,6 +104,13 @@ casos limpios avisó.
 **Así que lo esperable es que pase.** Lo que añade la ejecución que decide es que nada dependía de
 las semillas con las que se trabajó. No es una prueba independiente de las reglas.
 
+**Hubo un primer intento, y no cuenta.** La parte que decide se arrancó el 30-12 desde `dbe87b7` y se
+paró a los 21 segundos, sin escribir ni enseñar nada: había que arreglar antes la ficha, que se
+estaba revisando. Esos arreglos cambiaron tres cosas de aquí: la férula de las dos arcadas, la fecha
+de un tratamiento numerado y, en el banco, el fichero de la otra arcada, que ya no puede ser el CBCT.
+Después se volvió a pasar la parte de diseño y se cumplen los siete criterios. Ni los límites ni las
+semillas cambian.
+
 De lo que el desarrollo destapó, esto cambió el programa:
 
 - Un resto de raíz y un diente sin salir hacían saltar el aviso contra un informe que da la pieza por
