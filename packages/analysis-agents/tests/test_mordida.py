@@ -166,7 +166,7 @@ def test_con_un_solo_incisivo_mide_pero_no_declara_un_error() -> None:
     r = mide(_borra(sup, sup.etiquetas == 11), inf)
     assert set(r.por_incisivo) == {21} and r.resalte_mm == pytest.approx(2.5, abs=0.05)
     assert r.error_resalte_mm is None and r.error_solapamiento_mm is None
-    resalte, _ = como_medidas(r, escaneos=("a", "b"), modelo="c3", confianza=0.9)
+    [resalte] = como_medidas(r, escaneos=("a", "b"), modelo="c3", confianza=0.9)
     assert "±" not in resalte.texto and "no se sabe el error" in resalte.texto
 
 
@@ -318,6 +318,23 @@ def test_la_palabra_sale_de_los_limites_y_los_limites_son_normales() -> None:
         assert nivel(medida, maximo + 0.01) == "aumentado"
 
 
+def test_solo_se_da_la_que_cumplio_su_criterio() -> None:
+    """El solapamiento no coincidió con dos clínicos tanto como ellos entre sí."""
+    assert mordida.ACTIVAS == ("resalte",)
+    # Los dos incisivos solo difieren en el solapamiento: de lo que no se da, tampoco se avisa.
+    m = mordida.Mordida(2.5, 1.0, 0.3, 2.0, {11: (2.5, -1.0), 21: (2.5, 3.0)})
+    [unica] = como_medidas(m, escaneos=("a", "b"), modelo="c3", confianza=0.9)
+    assert unica.nombre == "resalte (overjet)" and unica.valor == 2.5
+    assert avisos(m, 0.9) == []
+
+
+@pytest.fixture
+def _las_dos(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Las frases del solapamiento siguen ahí, por si un día cumple y se activa."""
+    monkeypatch.setattr(mordida, "ACTIVAS", tuple(mordida.NORMAL_MM))
+
+
+@pytest.mark.usefixtures("_las_dos")
 def test_en_el_contrato_van_como_inferidas_con_su_error_y_su_origen() -> None:
     m = mordida.Mordida(resalte_mm=2.514, solapamiento_mm=-1.0, error_resalte_mm=0.42,
                         error_solapamiento_mm=0.2, por_incisivo={21: (2.9, -1.2), 11: (2.1, -0.8)})
@@ -341,6 +358,7 @@ def test_en_el_contrato_van_como_inferidas_con_su_error_y_su_origen() -> None:
         assert "aaa" in x.provenance.source_file and "bbb" in x.provenance.source_file
 
 
+@pytest.mark.usefixtures("_las_dos")
 def test_avisa_de_lo_que_tiene_que_mirar_una_persona() -> None:
     bien = mordida.Mordida(2.5, 2.0, 0.3, 0.2, {11: (2.0, 2.0), 21: (3.0, 2.0)})
     assert avisos(bien, 0.7) == []

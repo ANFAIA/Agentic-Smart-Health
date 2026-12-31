@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Resalte y solapamiento de un caso, en milímetros, a partir de sus dos arcadas numeradas.
+"""El resalte de un caso, en milímetros, a partir de sus dos arcadas numeradas.
 
     for a in upper lower; do
         ~/.venvs/dental-gpu/bin/python scripts/segmentar_fdi.py --escaneo CASO/$a.stl --arcada $a \\
@@ -8,9 +8,9 @@
     uv run python scripts/mordida.py --superior CASO/upper.stl --inferior CASO/lower.stl \\
         --numeracion SALIDA
 
-Escribe `SALIDA/mordida.json`: las medidas en el contrato (`core_schemas.Medida`) y lo que tiene
-que mirar una persona. `caso_completo.py --mordida` las añade al caso. Cómo se mide y cuánto
-coincide con un clínico: `docs/research/mordida.md`.
+Escribe `SALIDA/mordida.json`: la medida en el contrato (`core_schemas.Medida`) y lo que tiene que
+mirar una persona. `caso_completo.py --mordida` la añade al caso. Cómo se mide, cuánto coincide con
+un clínico y por qué no se da el solapamiento: `docs/research/mordida.md`.
 
 ⚠️ Los dos escaneos tienen que venir **en mordida**, como los deja el escáner cuando registra el
 cierre. Si no se tocan, o se atraviesan, no se mide.
@@ -30,12 +30,20 @@ from pathlib import Path
 
 import numpy as np
 
-RESUMEN_EN = "Measures a case's overjet and overbite from its two numbered arches."
+RESUMEN_EN = "Measures a case's overjet, in millimetres, from its two numbered arches."
 RAIZ = Path(__file__).resolve().parent.parent
 for _src in sorted(RAIZ.glob("packages/*/src")):
     sys.path.insert(0, str(_src))
 
-from analysis_agents.mordida import Arcada, NoMedible, avisos, como_medidas, mide  # noqa: E402
+from analysis_agents.mordida import (  # noqa: E402
+    ACTIVAS,
+    NORMAL_MM,
+    Arcada,
+    NoMedible,
+    avisos,
+    como_medidas,
+    mide,
+)
 from ingestion_agents.mesh_agent import read_mesh  # noqa: E402
 
 
@@ -88,6 +96,8 @@ def main() -> int:
         indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     for x in medidas:
         print(f"{x.nombre}: {x.texto}")
+    if apagadas := [n for n in NORMAL_MM if n not in ACTIVAS]:
+        print(f"No se da: {', '.join(apagadas)}. No cumplió su criterio (docs/research/mordida.md)")
     for motivo in motivos:
         print(f"⚠ {motivo}")
     print(f"→ {salida}")

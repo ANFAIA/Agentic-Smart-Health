@@ -922,6 +922,65 @@ SegmentationOutput
 
 ---
 
+### Bite measurement — `analysis_agents.mordida` (a function, not an agent)
+
+| Field | Value |
+|---|---|
+| **Location** | `packages/analysis-agents/src/analysis_agents/mordida.py` · [`scripts/mordida.py`](scripts/mordida.py) |
+| **Status** | Overjet in use. Overbite is computed but **not given**: it did not meet its criterion |
+| **Pipeline phase** | 3 · Analysis. It runs apart, on the two numbered arches; `caso_completo.py --mordida` adds the result to the case |
+| **Intended use** | [draft 0.2](docs/spec/uos-uso-previsto-v0.2.md) of the intended-use sheet |
+
+> **Overjet**, how far the upper incisors stick out in front of the lower ones, in millimetres, from a
+> patient's two arches scanned in occlusion.
+
+- **Everything comes from the numbered teeth**, never from the file's axes, which each scanner
+  writes its own way: the occlusal plane from the tooth tips of both arches, the right side from the
+  16-26, 46-36 pairs. 11 and 21 are cut into half-millimetre slices and each is measured against
+  whatever lower tooth is in front of it, whatever its number.
+- **Output:** one `core_schemas.Medida` in `TwinSnapshot.medidas`, `inferred`, with the numbering
+  checkpoint as model and the weakest of the four central incisors as confidence. `normal_min` and
+  `normal_max` stay empty: in the contract they are the range a report prints, and here there is no
+  report. In a `.uos` it lands in `derived/`, layer 3. `caso_completo.py` refuses a file that was not
+  measured on the case's own scan.
+- **It does not measure, and says why**, when both upper central incisors are missing, an arch has
+  fewer than six teeth, the numbering of either arch has its sides swapped, the arches do not touch or
+  the molars of one sink more than 1.5 mm into the other. <!--const:ATRAVIESAN_MAXIMO_MM-->
+- **It asks for review** when the numbering confidence is below 0.7, only one incisor could be measured <!--const:DEFAULT_HITL_THRESHOLD-->
+  or 11 and 21 differ by more than 1.5 mm. <!--const:DISTINTOS_MM-->
+- ⚠️ **The declared error is precision, not accuracy**: the furthest the value moves when only one
+  incisor or one arch's plane is used. With a single incisor it is unknown, and it says so. No
+  clinician's millimetres exist to compare with.
+- ⚠️ **It needs the arches seated as the patient bites.** With the lower one 2 mm forward or back it
+  always gives a number, 2 mm wrong, and nothing warns.
+- ⚠️ **It cannot tell primary incisors from permanent ones**: not for use while a patient still has
+  them.
+- **It does not diagnose.** Molar class, crossbite, midline, curve of Spee and Bolton are out of
+  scope.
+
+**How it was judged.** [Bite2Text](docs/research/dataset-bite2text.md) has no millimetres, only what two
+clinicians wrote: reduced, normal or increased. Method, word limits and criterion were fixed before
+measuring 376 cases that played no part in designing it, run once: the program had to agree with the
+clinicians (κ) no more than 0.10 below what they agree with each other, at the lower limit of the
+difference. Full result in [the note](docs/research/mordida.md).
+
+| | κ with each clinician | κ between them | Lower limit | Above −0.10? |
+|---|---|---:|---:|---|
+| Overjet | 0.72 and 0.74 | 0.71 | −0.027 | **Yes** |
+| Overbite | 0.63 and 0.67 | 0.75 | −0.155 | **No** |
+
+Overbite misses one way: in 128 of its 150 disagreements it says more than the clinician. That points to
+word limits set on only 80 cases. Moving them now would be choosing them after seeing the result, so it
+stays off until it meets the criterion on new cases.
+
+**Change history**
+
+| Date | Change |
+|---|---|
+| 2026-12-31 | Initial registration: overjet and overbite from the two numbered arches, judged once with the criterion fixed in `fd1c743` and the method in `b2972a7`. Overjet passes and is given; overbite fails and is not. |
+
+---
+
 ### Analysis agents (`planned` stubs)
 
 Clinical pipeline agents **not yet implemented**. They are registered here as design

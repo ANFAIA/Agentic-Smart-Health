@@ -13,8 +13,9 @@ escribió el clínico al verlas. No se versiona nada de él y sus casos no salen
 
 - `diseno`, los 80 casos que ya se habían mirado: para elegir cómo se mide y los límites. Lo que
   salga ahí no es prueba.
-- `medida`, casos cuya mordida nadie ha mirado y con un informe de cada uno de los dos clínicos: se
-  ejecuta **una sola vez**, desde el commit que fija el método.
+- `medida`, casos cuya mordida nadie había mirado y con un informe de cada uno de los dos clínicos:
+  se ejecuta **una sola vez**, desde el commit que fija el método. Fue el 2026-12-31, desde
+  `b2972a7`. El resalte cumplió su criterio y el solapamiento no. Ya están gastados.
 
 ⚠️ **Bite2Text no trae milímetros.** Aquí se compara una palabra con otra. De la exactitud en
 milímetros este banco no dice nada.

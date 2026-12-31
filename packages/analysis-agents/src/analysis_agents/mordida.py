@@ -7,6 +7,9 @@
 Los dos son negativos cuando la relación se invierte: mordida cruzada anterior y mordida
 abierta.
 
+**Se miden los dos, pero solo se da el resalte** (`ACTIVAS`). El solapamiento no coincide con dos
+clínicos tanto como ellos entre sí, que era el criterio.
+
 **Cómo.** Todo sale de los dientes ya numerados, no de los ejes del fichero, que cada escáner
 escribe a su manera:
 
@@ -67,6 +70,9 @@ ATRAVIESAN_MAXIMO_MM = 1.5
 CUADRO_MM = 0.25
 # Si el 11 y el 21 difieren en más que esto, la media no describe a ninguno. Pasa en 6 de las 78.
 DISTINTOS_MM = 1.5
+# Las que cumplieron el criterio fijado antes de medir (docs/research/mordida.md, §6). El
+# solapamiento no: se calcula, porque el banco lo necesita, pero no se da.
+ACTIVAS = ("resalte",)
 
 
 class NoMedible(ValueError):
@@ -281,15 +287,15 @@ def nivel(medida: str, mm: float) -> str:
 
 
 def _desiguales(m: Mordida) -> dict[str, str]:
-    """Las medidas en que el 11 y el 21 difieren demasiado, con lo que da cada uno."""
+    """Las medidas activas en que el 11 y el 21 difieren demasiado, con lo que da cada uno."""
     por_medida = zip(NORMAL_MM, zip(*(v for _, v in sorted(m.por_incisivo.items())), strict=True),
                      strict=True)
     return {medida: " y ".join(f"{x:.1f}" for x in v) for medida, v in por_medida
-            if max(v) - min(v) > DISTINTOS_MM}
+            if medida in ACTIVAS and max(v) - min(v) > DISTINTOS_MM}
 
 
 def avisos(m: Mordida, confianza: float) -> list[str]:
-    """Lo que tiene que mirar una persona antes de usar las dos medidas."""
+    """Lo que tiene que mirar una persona antes de usar lo medido."""
     fuera = []
     if confianza < DEFAULT_HITL_THRESHOLD:
         fuera.append(f"mordida: la numeración de los incisivos centrales tiene una confianza de "
@@ -303,7 +309,7 @@ def avisos(m: Mordida, confianza: float) -> list[str]:
 
 def como_medidas(m: Mordida, *, escaneos: tuple[str, str], modelo: str,
                  confianza: float) -> list[Medida]:
-    """Las dos medidas en el contrato. Van en `TwinSnapshot.medidas`: no son de un diente.
+    """Las medidas activas en el contrato. Van en `TwinSnapshot.medidas`: no son de un diente.
 
     Son **inferidas**: la geometría es una cuenta, pero cuelga de qué diente es cada uno, y eso
     lo dijo `modelo`. `escaneos` son los sha256 de la arcada superior y de la inferior.
@@ -317,6 +323,8 @@ def como_medidas(m: Mordida, *, escaneos: tuple[str, str], modelo: str,
              "los incisivos de abajo quedan por delante de los de arriba"),
             ("solapamiento", "overbite", m.solapamiento_mm, m.error_solapamiento_mm,
              "la mordida está abierta por delante, los incisivos no se tapan"))):
+        if nombre not in ACTIVAS:
+            continue
         cada_uno = "; ".join(f"{c}: {v[j]:.1f} mm" for c, v in sorted(m.por_incisivo.items()))
         cuanto = f"{valor:.1f} ± {error:.1f} mm ({cada_uno})" if error is not None else (
             f"{valor:.1f} mm, solo con un incisivo ({cada_uno}): sin el otro no se sabe el error")

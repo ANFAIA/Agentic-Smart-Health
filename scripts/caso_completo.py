@@ -625,8 +625,8 @@ def main() -> int:
              "márgenes de vuelta e incertidumbre por diente. `clasico`: el de siempre.",
     )
     ap.add_argument("--mordida", type=Path, metavar="JSON",
-                    help="El `mordida.json` de `scripts/mordida.py`: añade al caso el resalte y "
-                         "el solapamiento. Ver docs/research/mordida.md.")
+                    help="El `mordida.json` de `scripts/mordida.py`: añade al caso el resalte. "
+                         "Ver docs/research/mordida.md.")
     ap.add_argument("--reusa-apariencia-uos", type=Path,
                     help="UOS anterior del mismo escaneo; recupera sus tonos sin reentrenar.")
     ap.add_argument("--reusa-apariencia-artefacto", type=Path,

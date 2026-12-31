@@ -64,14 +64,16 @@ def _corre(monkeypatch: pytest.MonkeyPatch, carpeta: Path, boca: tuple, peor: fl
 
 
 def test_lo_que_escribe_entra_en_el_caso_con_cualquiera_de_sus_dos_arcadas(
-        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     datos = _corre(monkeypatch, tmp_path, _boca(resalte=4.0, solape=2.0))
     assert datos["motivos"] == []
+    assert "No se da: solapamiento." in capsys.readouterr().out
     assert datos["escaneos"] == [hashlib.sha256((tmp_path / f"{a}.stl").read_bytes()).hexdigest()
                                  for a in ("upper", "lower")]
     for arcada in ("upper", "lower"):
         medidas, _ = cc.lee_mordida(tmp_path / "mordida.json", tmp_path / f"{arcada}.stl")
-        assert [m.valor for m in medidas] == pytest.approx([4.0, 2.0], abs=0.1)
+        assert [(m.nombre, m.valor) for m in medidas] == [
+            ("resalte (overjet)", pytest.approx(4.0, abs=0.1))]
         # La peor de los cuatro incisivos centrales, que es el 31.
         assert medidas[0].provenance.confidence == pytest.approx(0.8)
         assert medidas[0].provenance.model == "c3.pt sha256:abc"
@@ -80,7 +82,7 @@ def test_lo_que_escribe_entra_en_el_caso_con_cualquiera_de_sus_dos_arcadas(
 def test_si_la_numeracion_es_dudosa_mide_y_pide_que_lo_mire_una_persona(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     datos = _corre(monkeypatch, tmp_path, _boca(), peor=0.35)
-    assert len(datos["medidas"]) == 2
+    assert len(datos["medidas"]) == 1
     assert len(datos["motivos"]) == 1 and "confianza de 0.35" in datos["motivos"][0]
 
 
