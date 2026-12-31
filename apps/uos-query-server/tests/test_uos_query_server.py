@@ -168,7 +168,7 @@ EN_ESPANOL = {"present": "presente", "implant": "implante", "absent": "ausente",
               "not_examined": "no examinado", "pieza que le sucede": "presente"}
 PROPUESTO = " (lo propone un modelo)"
 #: La `confidence` del formato, con el nombre que lleva en la respuesta.
-SEGURIDAD = "seguridad_de_que_es_de_esta_pieza_o_medida"
+FIRMEZA = "firmeza_de_la_atribucion"
 #: Cómo se llama en el fichero lo que la respuesta dice con palabras.
 EN_EL_FICHERO = {"pH": "ph", "número de raíces": "n_roots", "número de conductos": "n_canals"}
 
@@ -292,7 +292,7 @@ def _dato_sin_origen(uos_: Contenedor, dato: dict[str, Any]) -> Iterator[str]:
         literal = {k: literal[k] for k in valor}
     if valor != literal or type(valor) is not type(literal):
         yield f"{dato['id']}: dice {valor!r} y en el contenedor hay {literal!r}"
-    if (dato["capa"], dato["derivation"], dato[SEGURIDAD]) != uos_.marcas(
+    if (dato["capa"], dato["derivation"], dato[FIRMEZA]) != uos_.marcas(
             dato["id"], dato["bloque"]):
         yield f"{dato['id']}: las marcas no son las que lleva el valor"
     pieza = uos_.pieza(dato["id"])
@@ -306,7 +306,7 @@ def _dato_sin_origen(uos_: Contenedor, dato: dict[str, Any]) -> Iterator[str]:
     if any(o not in json.dumps(list(uos_.ficheros.values())) for o in
            (x.removeprefix("sha256:") for x in fuente["originales"])):
         yield f"{dato['id']}: cita un original que el contenedor no nombra"
-    marcas = {k: dato[k] for k in ("capa", "derivation", SEGURIDAD)}
+    marcas = {k: dato[k] for k in ("capa", "derivation", FIRMEZA)}
     marcas["originales"] = fuente["originales"] or None
     if {k for k, v in marcas.items() if v is None} != set(dato["no_declarado"]):
         yield f"{dato['id']}: `no_declarado` no cuadra con lo que falta"
@@ -364,7 +364,7 @@ def test_toda_cifra_de_la_salida_tiene_origen(uos_sintetico: Path) -> None:
         pieza="17 segundo molar superior derecho"),
     lambda s: s["bloques"]["informe"]["datos"][0].update(
         pieza="16 primer molar superior izquierdo"),
-    lambda s: s["bloques"]["informe"]["datos"][0].update({SEGURIDAD: 1.0}),
+    lambda s: s["bloques"]["informe"]["datos"][0].update({FIRMEZA: 1.0}),
     lambda s: s["bloques"]["informe"]["datos"][0].update(capa=2),
     lambda s: s["bloques"]["informe"]["datos"][0]["fuente"].update(originales=[]),
     lambda s: s["bloques"]["informe"].update(motivo="Tiene 2 caries."),
@@ -402,7 +402,7 @@ def test_preguntas_con_respuesta_conocida(uos_sintetico: Path) -> None:
 
     ph = p16["bloques"]["informe"]["datos"][0]
     assert (ph["campo"], ph["valor"], ph["capa"]) == ("pH", 5.4, 1)
-    assert (ph["derivation"], ph[SEGURIDAD]) == ("deterministic", 0.745)
+    assert (ph["derivation"], ph[FIRMEZA]) == ("deterministic", 0.745)
     informe = hashlib.sha256(b"%PDF-1.4 sintetico").hexdigest()
     assert ph["fuente"]["originales"] == [f"sha256:{informe}"]
     assert ph["fuente"]["fecha"] == FECHA.isoformat()
@@ -418,7 +418,7 @@ def test_preguntas_con_respuesta_conocida(uos_sintetico: Path) -> None:
     assert _valores(p26["bloques"]["informe"]) == [
         ("número de raíces", 3), ("número de conductos", 4)]
     [color] = p26["bloques"]["color"]["datos"]
-    assert (color["capa"], color[SEGURIDAD], color["no_declarado"]) == (2, None, [SEGURIDAD])
+    assert (color["capa"], color[FIRMEZA], color["no_declarado"]) == (2, None, [FIRMEZA])
     assert color["valor"]["cervical"] == [55.4, 9.6, 22.0]
     assert "no del informe" in color["avisos"][0]
     assert color["fuente"]["originales"] == ["sha256:" + "a" * 64]
@@ -642,7 +642,7 @@ def test_lo_que_propuso_un_modelo_no_se_mezcla_con_el_informe(uos_sintetico: Pat
     [caries] = p21["bloques"]["informe_inferido"]["datos"]
     assert (caries["valor"], caries["capa"], caries["derivation"]) == ("caries", 3, "inferred")
     # Con el nombre del formato, los modelos la contaban como lo seguro que es la caries.
-    assert caries[SEGURIDAD] == 0.745 and "confidence" not in caries
+    assert caries[FIRMEZA] == 0.745 and "confidence" not in caries
     textos = p21["texto_de_terceros"]["textos"]
     assert textos[caries["textos"]["model"]] == "modelo-de-prueba:7b"
     for bloques in (p21["bloques"], resumen["bloques"]):

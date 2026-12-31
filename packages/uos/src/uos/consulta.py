@@ -191,9 +191,10 @@ class Dato(BaseModel):
     )
     derivation: Literal["deterministic", "inferred"] | None
     # La `confidence` del formato. Con ese nombre, dos modelos contaron que otro proponía una caries
-    # «con una confianza de 0,745». Avisar al lado no lo arregló: tiene que decirlo el nombre.
-    seguridad_de_que_es_de_esta_pieza_o_medida: float | None = Field(
-        ge=0, le=1, description="No es lo seguro que es el valor."
+    # «con una confianza de 0,745». Avisar al lado no lo arregló, y llamarla «seguridad» tampoco.
+    firmeza_de_la_atribucion: float | None = Field(
+        ge=0, le=1, description="Lo firme que es atribuir el valor a esa pieza o a esa medida. No "
+        "es lo seguro que es."
     )
     no_declarado: list[str] = Field(description="Marcas que el caso no declara.")
     fuente: Fuente
@@ -585,13 +586,13 @@ class Caso:
             bloque = "informe_inferido"
         seguridad = f.lee(f"{marca}/confidence")
         marcas = {"capa": capa, "derivation": derivation,
-                  "seguridad_de_que_es_de_esta_pieza_o_medida": seguridad,
+                  "firmeza_de_la_atribucion": seguridad,
                   "originales": self._originales(f, marca)}
         fechas = (f.lee(f"{marca}/{k}")
                   for k in ("observed", "generated", "computed", "acquisition/time"))
         self._datos.append(Dato(
             id=f.id(ruta), bloque=bloque, pieza=pieza, campo=campo, valor=valor,
-            capa=capa, derivation=derivation, seguridad_de_que_es_de_esta_pieza_o_medida=seguridad,
+            capa=capa, derivation=derivation, firmeza_de_la_atribucion=seguridad,
             no_declarado=[k for k, v in marcas.items() if v is None or v == []],
             fuente=Fuente(
                 fichero=f.nombre if _FICHERO.fullmatch(f.nombre) else None, sha256=f.sha256,
