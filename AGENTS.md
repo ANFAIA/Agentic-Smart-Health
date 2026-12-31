@@ -1777,7 +1777,9 @@ whether the file reproduces the twin, not whether the twin is well registered.
   never passed in. A test asks every possible question about a synthetic case and follows each
   figure back to the container with a separate reader.
 - **`null` is "not declared"**, not "deterministic", and `no_declarado` names it.
-- **What a model proposed never shares a block with what was transcribed.**
+- **What a model proposed never shares a block with what was transcribed.** The tooth list is
+  neither: a person or a report gave it. It comes out without a layer, because the layer of the file
+  it travels in is the model's.
 - **The tooth is copied from a list, not translated.** Small models turn "upper right second molar"
   into another FDI code and then answer about another tooth, which nobody notices. The tools take the
   tooth from a closed list with code and name, reject a code and a name that disagree, and every

@@ -33,6 +33,8 @@ un informe no nombre una caries no quiere decir que no la haya.
 
 - **Cada fuente contesta en su bloque.** Lo que propuso un modelo no se junta con lo transcrito. La
   lista de piezas tiene el suyo: la dio una persona o un informe, aunque viaje con la segmentación.
+  Por eso sale sin capa. Con la del fichero, que es 3, los asistentes contaban que una pieza falta
+  «según un modelo».
 - **La pieza se copia de una lista, con su código y su nombre.** Un modelo pequeño, al pasar «segundo
   molar superior derecho» a código FDI, consultaba otra pieza en 8 de 32 casos, y quien lee no lo
   nota. Explicarle los códigos no lo arregló, y admitir solo las palabras, tampoco: seguía
