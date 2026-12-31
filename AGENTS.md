@@ -434,7 +434,7 @@ this sentence, CI says so with the file and the line. There are 13 marked number
 | Field | Value |
 |---|---|
 | **Location** | `packages/ingestion-agents/` (`mesh_agent.py` · `cbct_agent.py` · `report_agent.py`) |
-| **Version** | `mesh-agent` **0.1.0** · `cbct-agent` **0.2.0** · `report-agent` **0.2.0** |
+| **Version** | `mesh-agent` **0.1.0** · `cbct-agent` **0.2.0** · `report-agent` **0.3.0** |
 | **Status** | `active` |
 | **Pipeline phase** | 1 · Ingestion (the raw → contract boundary) |
 | **Common contract** | `IngestionOutput` + `BaseIngestionAgent` in `ingestion_agents/base.py` |
@@ -457,7 +457,7 @@ this sentence, CI says so with the file and the line. There are 13 marked number
 |---|---|---|---|---|---|
 | `mesh-agent` | intraoral OBJ / STL | `mesh` | surface | `surface_ref` (float64 positions + faces + normals + colour) | deterministic |
 | `cbct-agent` | DICOM series directory | `cbct` | volumetric | `gaussian_field_ref` (seed σ field) | deterministic |
-| `report-agent` | PDF / TXT / MD | `report` | regional | `list[RegionalObservation]` (pH, root anatomy and findings per FDI) + `list[Medida]` | deterministic (`rules`) · optional LLM (`llm`), **same fields** |
+| `report-agent` | PDF / TXT / MD | `report` | regional | `list[RegionalObservation]` (pH, root anatomy and findings per FDI) + `list[Medida]` | deterministic (`rules`) · optional model on this machine (`local`) · optional Claude (`llm`), **same fields** |
 | `image-agent` (PoC) | JPG / PNG / HEIC photo | `image` | surface | `artifact_ref` (RGB pixels, **no EXIF**) | deterministic |
 
 **Tools and permissions** (typed code, **no** MCP and no tool calling)
@@ -467,7 +467,8 @@ this sentence, CI says so with the file and the line. There are 13 marked number
 | The modality's raw file | read | The system's only read of raw data. |
 | `ArtifactStore` (`data/interim/artifacts/`) | write | Heavy blobs by SHA-256 content hash; never embedded in Pydantic. |
 | Quarantine directory | write | Only the path and the failure traceback; **never** clinical content. |
-| Anthropic API | network (only `report-agent` with `backend="llm"`, **off by default**) | Requires `ANTHROPIC_API_KEY`; without it the agent fails by declaring, it does not raise. |
+| Local model server (Ollama) | loopback only (only `report-agent` with `backend="local"`, **off by default**) | If `OLLAMA_HOST` points at another machine, the agent fails before sending anything. |
+| Anthropic API | network (only `report-agent` with `backend="llm"`, **off by default**) | Requires `ANTHROPIC_API_KEY`; without it the agent fails by declaring, it does not raise. The report leaves the machine. |
 
 **Generated outputs**
 
@@ -503,6 +504,8 @@ IngestionOutput
 
 ZIP preparation preserves same-named instances in separate series directories. The runner accepts an explicit `--cbct` directory and records a random seed. Since 2026-10-10 it also writes `run-record.json` with argv, git HEAD, a dirty-tree diff hash, software versions and agent versions; a dirty tree is declared, not blocked, and run comparison requires the same recorded code revision; irregular source slices are not interpolated. Since 2026-11-10 the volumetric model runs on the longest run of contiguous slices (`cbct_agent.tramo_regular`) when the series has gaps, provided that run covers the registered crowns ±25 mm; otherwise segmentation is skipped. Both the crop and a skip reach the review gate. A read-only inventory (`uos.inventario`, `scripts/inventario_series_cbct.py`, 2026-10-10) describes series for clinic review without identifiers: UIDs as `sha256[:12]`, identifying tags by name only and checked in every header, dates cut to the month, vendor free text only when no identifying tag is populated, no pixels. It refuses to write when identifying tags are present unless explicitly allowed. Ingestion preserves axial DICOM XY origins and uses median slice separation for nominal sampling; unsupported non-axial orientations fail explicitly.
 
+**CBCT check (2026-12-31):** `scripts/control_cbct.py` looks at a series before anyone works with it, and `caso_completo.py` runs it first and stops if the series cannot be used; `--seguir-igual` goes on, and the gate says so. It says what is wrong and which parts of the pipeline it breaks, what the field covers and which regions, from a published guideline, a person still has to read. It is not an agent: no model, no writes to the series, and it reads with the `cbct-agent`'s own rules. It describes the file. Only a person marks a region, by role and never by name, there is no field for a finding, and a mark holds only for the images it was made on. It says which teeth fit in the field only if a person checked that the scan fits (`--encaja si`, written to `verified_by`) or a landmark error says so: the residual the registration stores stays under 1 mm even 33 mm off. In a `.uos` it leaves two extensions no reader has to understand: `uos_volume_check` (layer 2) and `uos_volume_reading` (layer 1). Tooth coverage stays out of the container because it depends on model labels. Pre-registered in `65924cc` and run once from it: all 735 seeded faults found and no false consequence; the criterion on extra warnings fails, because 2 of 10 good public series get a true note about three blank edge slices. An independent review then found faults that test could not see: every slice at one height passed as good, and apices inside a gap as visible. Once fixed, the synthetic half was measured again, pre-registered and run once from `ca3c3ba`: 0 of 462 faults missed, no false verdict, and no false claim about 2,513 apices. The public half was not measured again ([research note](docs/research/control-cbct.md)).
+
 **Per-modality rules**
 
 - 🔒 `mesh-agent` — **reversibility guardrail**: it preserves the source surface
@@ -516,11 +519,44 @@ ZIP preparation preserves same-named instances in separate series directories. T
   quaternion) that an optimiser would refine.
 - `report-agent` — it validates every value against the **minimal clinical ontology**
   (`ingestion_agents/ontology.py`) before writing it into the contract.
+- ⚠️ `report-agent` — **a value enters only if two readings agree.** The simple one is one pattern
+  per row and knows two forms: "Diente 16 Diente, 3 raíces, Signos de caries", and a line with a pH
+  and its tooth. The strict one also asks that what surrounds the value is understood, because inside
+  a sentence it can mean something else ("lesión en dos raíces", "sin caries", the pH of the saliva).
+  The strict one can only take away: each form it was allowed to add ("Diente 16, caries",
+  "Raíces: 3") let a false value into some credible report. This is the default backend too.
+- ⚠️ `report-agent` — **the strict reading works the other way round, because the words that change a
+  value never run out**: what surrounds it has to be made of words that are known to change nothing.
+  That means everything between the tooth and the value, what follows it up to the comma, the next
+  cell after a finding, and the whole heading above it. One word outside the list and a person sees
+  the sentence instead. After a number the next cell is only searched for words that void it. A
+  heading in doubt lasts until one that starts another section ("Exploración"): a quadrant, a table
+  header or a page number does not end a treatment plan, and only "actual" ends an earlier visit. A
+  finding that another sentence denies, or that a later column calls pending or resolved, does not
+  enter either.
+- ⚠️ `report-agent` — **with `backend="local"` a report in prose is read by a model on this
+  machine, and the code keeps the parts a model gets wrong.** The code finds which teeth each
+  sentence names, and the model fills one box per group of teeth from a closed list: it cannot
+  mention a tooth the report does not name, nor skip one it does, and the sentence behind each value
+  comes from the code. What the model understands from a sentence is inferred, at 0.6, and goes to the
+  gate. It is a transcription only if the patterns read it too, with their two readings
+  ("Diente 16 Signos de caries"). What only the patterns read, what the report merely suspects and answers
+  that contradict themselves are declared and do not enter. The sentence is shown and never stored.
+  A server on another machine and a model that Ollama runs in its cloud are refused before sending
+  anything, and the system proxy is not used. `scripts/denticion.py` does not write the tooth list
+  until a person decides about what a model read, a tooth that may be missing, one that a report calls
+  absent while another says something of it that did not enter, or a report that could not be read.
+  [Measured once](docs/research/informes-en-prosa-local.md) on translated real
+  reports: 95–100 % of what they say, right 98 % of the time. It **fails two of its seven criteria**
+  (trick sentences, and long tables with a word it does not know), so `rules` stays the default and
+  `--informes-en-prosa` an option.
 
 **Change history**
 
 | Date | Version | Change |
 |---|---|---|
+| 2026-12-31 | report-agent 0.3.0 | **What enters without review is stricter, also with the default rules.** Five independent reviews got false values in at 0.9, first with sentences such as "Diente 14 no tiene dos raíces" or "Mancha blanca en la 36. Saliva: pH 6,8", then with credible reports: a plan under a heading the rules did not know, "bracket ausente", a transposed table, a blank form, two visits in one file, a plan split by quadrant, "CBCT previo (12/2021)", a finding the conclusions deny, a status column. A value now needs two readings that agree: a strict one, which asks that every word before it, what follows it and the heading above it are known to change nothing, and the simple one there already was. The strict one alone was not enough: each form it added let the next review in, and the fifth got 38 of 38 reports through; with both, the sixth got none. Of 655 invented reports, the previous version let a false value into 170 as they were written and into 600 with their data in rows; this one, into 1 and 3, all of them wrong before too. On the synthetic corpus the rules read the same 57 of 71 values as before and none of the three false ones. What it costs: tables with a percentage next to the finding, two pH values in one line, an implant, blank lines between the cells of a row or a heading the rules do not know used to enter and now go to a person. "Diente 16, caries", "Raíces: 3", "tres raíces" and "pH de 5,2" still do not enter, but now they are announced. A tooth that another sentence gives as missing ("Extracciones: 14, 24") is announced by the rules; with `local` the model decides that sentence, because announcing it too would add 115 warnings on the 494 texts used so far, none on a tooth the answer key calls missing. With `local`, a finding is a transcription under the same rule; that both readers agree is no longer enough. Contradictory answers are refused. The system proxy and Ollama's cloud models can no longer take the report off the machine, and the sentence, which can carry a name, is no longer stored with the case. The rules refuse a report that says it uses American numbering. `denticion.py` waits for a person instead of marking as present a tooth that a model read as missing, and does not write the list if a report could not be read or if one calls a tooth absent and another says something of it that is now discarded. The questions to the model are the same (instructions `e443816105fb`), so the measured figures stand. No contract change. |
+| 2026-12-28 | report-agent 0.3.0 | `backend="local"`: a model on this machine reads prose (`ingestion_agents.lector_local`, `gemma4:12b` through Ollama on loopback). The code picks the teeth and the sentence, the model answers from a closed list. Chosen on design sets, criteria fixed in `304cc7c` and run once from it on 296 real reports in Italian translated to Spanish, 60 trick sentences and 20 generated tables. Five of seven criteria pass; trick sentences (88.1 % right, 87.4 % read against 90) and tables (93.1 % read against 97, one word) do not, so it stays an option. No contract change. |
 | 2026-11-10 | cbct-agent 0.2.0 | `cuenta_huecos`, `tramo_regular` and `recorta_serie`: a series with gaps can be cropped to its longest contiguous run without interpolating. The complete-case runner uses it so one missing slice in the skull vault no longer blocks `--modelo`. Ingestion itself is unchanged. |
 | 2026-10-07 | cbct-agent 0.2.0 | Reject mixed DICOM studies, series and reference frames before pixel decoding. |
 | 2026-10-02 | report-agent 0.2.0 | Stable content-addressed sources; OCR provenance preserved for regional observations and global measurements. |

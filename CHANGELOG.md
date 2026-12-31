@@ -32,6 +32,14 @@ human-readable and linked to the relevant pull request or issue where applicable
   error is 23 mm with the full series and 3.7 mm with missing slices, and the uncertainty it declares
   does not cover it. The confidence does fall below the review gate every time. It is a simulator: it
   says nothing certain about a living patient.
+- **Reports in prose, read without leaving the machine** (`--informes-en-prosa` in
+  `caso_completo.py` and `denticion.py`; `--modelo-informes` picks another model). The code finds
+  which teeth each sentence names and a local model answers about each one from a closed list, so it
+  cannot invent a tooth or a quote. What the model understands from a sentence is inferred and goes
+  to review; `denticion.py` waits for a person to decide. On translated real reports it reads
+  95–100 % of what they say and is right 98 % of the time; it fails two of its seven pre-registered
+  criteria, so it stays an option and the rules remain the default. `run-record.json` says which
+  model read the reports. See [the research note](docs/research/informes-en-prosa-local.md).
 - **Overjet, measured from the scan** ([`scripts/mordida.py`](scripts/mordida.py)). How far the upper
   incisors stick out in front of the lower ones, in millimetres, from a patient's two arches scanned
   in occlusion and numbered by `segmentar_fdi.py`. It comes with its error, what each central incisor
@@ -51,6 +59,21 @@ human-readable and linked to the relevant pull request or issue where applicable
   inside it. "Absent", "not examined" and "not on record" are different answers. No network, no
   writes, no format change. Whatever it returns is read by the assistant, which may be a cloud
   service. See [ADR 006](docs/architecture/006-preguntar-al-caso.md).
+- **Check a CBCT before working with it** ([`scripts/control_cbct.py`](scripts/control_cbct.py)). One
+  command says whether the series is usable, what it covers and which regions a person still has to
+  read. It finds missing, repeated, blank or misplaced slices, mixed series, unsupported
+  orientations and clipped greys, and names the parts of the pipeline each one breaks. It also says
+  which crowns fall inside the field, but only once a person has checked that the scan fits the CBCT
+  (`--encaja si`, kept in `verified_by`) or a landmark error backs it. The reading list comes from a
+  published guideline, starts "not reviewed" and is marked only by a person; it has no field for a
+  finding, and its marks hold only for the images they were made on. `caso_completo.py` runs the
+  check first and stops if the series cannot be used, unless it gets `--seguir-igual`. In the `.uos`
+  it leaves two optional extensions, `uos_volume_check` and `uos_volume_reading`; the manifest
+  contract does not change. In its pre-registered test it found all 735 seeded faults and met four
+  of five criteria. It fails the one on extra warnings: 2 of 10 good public series get a true note
+  about three blank edge slices. After a review found faults that test could not see, the synthetic
+  half was measured again and met every criterion. See
+  [the research note](docs/research/control-cbct.md).
 - **The dental record and what it lacks** ([`uos.ficha`](packages/uos/src/uos/ficha/__init__.py)). A
   `.uos` can carry `clinical/record.json`: why the patient came, health, teeth, gum and bone,
   diagnoses, treatments and the laboratory order. Every answer is an entry of the same shape
@@ -99,12 +122,32 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **The default report reader took values out of context.** From "Diente 14 no tiene 2 raíces" it
+  read two roots; from "paciente de 45 años, pH 6,8 en saliva", the pH of tooth 45; from "sin
+  caries", caries; from "bracket ausente", a missing tooth. All with confidence 0.9. What it used to
+  read now has to pass a second, strict reading: every word before the value, what follows it and the
+  heading above it have to be ones that change nothing. The rest is discarded with its reason, and a
+  person sees the sentence. So are the teeth under a treatment plan or an earlier visit, also when
+  the plan is split by quadrant, a finding the report denies somewhere else or marks as pending or
+  resolved, a form's empty boxes, rows with different dates or patients, and a tooth the report
+  contradicts itself about, which kept the last value and dropped the first.
+  **Nothing enters that did not enter before, and some tables that used to enter now wait for a
+  person**: those with a percentage next to the finding, two pH values in one line, an implant, blank
+  lines between the cells of a row, or a heading the rules do not know. A report that says it uses
+  American numbering is refused. The one real report in table form we have reads exactly as before.
+- **The tooth list could mark a missing tooth as present.** `denticion.py --resto-presentes` wrote it
+  even if a report could not be read, or said "Dientes 14 y 15 ausentes", which the rules do not
+  read. Now it writes nothing and says what a person has to decide. It also asks when one report calls
+  a tooth absent and another says something of it that was discarded.
+- **A discarded value no longer stores the report's sentence.** It can carry the patient's name. The
+  case keeps the tooth, the value and the reason; the sentence is only printed.
 - **A value that belongs to no tooth keeps its confidence and its source.** Occlusion indices and the
   other measurements of the whole mouth reached the `.uos` without `confidence`, and without their
   source when it was more than one file. Both now travel with the value.
-- **The viewer package no longer passes a model's measurement off as the report's.** Its sidecar listed
-  every measurement of the whole mouth as a bare number, inferred or not. The inferred ones now travel
-  only in the `.uos`, and the review gate says so.
+- **The viewer package no longer passes what a model produced off as the report's.** Its sidecar listed
+  every measurement of the whole mouth as a bare number, inferred or not, and the findings a model
+  read in the report next to the transcribed ones. The inferred ones now travel only in the `.uos`,
+  and the review gate says so.
 - **A scan without `FrameOfReferenceUID` no longer costs the whole case.** The manifest did not
   validate without it, so the mesh, the photographs, the report and the density field were lost with
   the series. Now only the series stays out, and the gate and the container say why. A `DICOMDIR`
