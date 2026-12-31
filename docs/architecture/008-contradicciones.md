@@ -101,10 +101,12 @@ informe solo diga que falta la 36 y la ficha solo que falta la 46: a mucha gente
 - **Si hay otro escaneo sin numerar, no se mira la zona de los encargos,** y se dice: no se sabe de qué
   arcada es. Y si están las dos arcadas, no se mira si sus ficheros están cambiados.
 - **Un informe viejo avisa** de cada diente que se perdió después, hasta que alguien apunta cuándo. Y
-  avisa aunque esté apuntado si es del mismo día que la extracción, o si no trae escrita una fecha
-  como `2024-03-11`: no se sabe qué fue antes.
-- **La fecha de un informe es la primera que hay en su texto,** y puede no ser la suya: la de
-  nacimiento, la de otra prueba. El aviso enseña cuál se ha tomado.
+  avisa aunque esté apuntado si es del mismo día que la extracción, o si no se sabe de qué día es el
+  informe: no se sabe qué fue antes.
+- **De qué día es un informe lo decide `report-agent`,** y la compuerta dice cuándo no lo sabe. Antes de
+  la 0.3.1 tomaba la primera fecha escrita como `2024-03-11`, que puede ser la de nacimiento o la de otra
+  prueba, y si no había, la del fichero. En un caso de entonces la del fichero se reconoce, porque lleva
+  hora; la otra, no. El aviso enseña cuál se ha tomado.
 - **En un niño se puede callar un error.** Si una fuente anterior da por ausente una pieza que está,
   se entiende que ha salido después, aunque solo hayan pasado unos días.
 - **Un reimplante o un trasplante no se pueden apuntar.** Si un informe anterior daba la pieza por

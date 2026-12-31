@@ -66,7 +66,10 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 # 1.8.0 — `RecordEntry` y su `RecordTarget`, en `ficha.py`: la ficha dental, con una sola
 #         forma para todos los datos (ADR 007). Tipos nuevos que no entran en
 #         `TwinSnapshot`: un JSON 1.7.0 sigue validando.
-SCHEMA_VERSION = "1.8.0"
+# 1.9.0 — `RegionalObservation.timestamp` puede ser `None`: su fuente no dice de qué día es.
+#         Antes había que poner algo, y se ponía la fecha del fichero del informe, que suele
+#         ser la del día en que alguien lo copió. Un JSON 1.8.0 sigue validando.
+SCHEMA_VERSION = "1.9.0"
 
 
 # --------------------------------------------------------------------------- #
@@ -626,7 +629,9 @@ class RegionalObservation(BaseModel):
 
     region_id: FDICode
     attributes: ClinicalAttributes
-    timestamp: datetime
+    timestamp: datetime | None = Field(
+        description="Cuándo se observó. `None` si su fuente no lo dice. No tiene valor por "
+        "defecto: quien no lo sabe tiene que decirlo.")
     provenance: Provenance
 
 
@@ -733,12 +738,13 @@ class PatientDigitalTwin(BaseModel):
 
         Recorre todos los snapshots y extrae, para la región FDI pedida, el valor
         del atributo indicado. Es la consulta que sostiene la Tarea 3: evaluar la
-        evolución clínica del paciente a lo largo del tiempo.
+        evolución clínica del paciente a lo largo del tiempo. Las observaciones sin fecha no
+        entran: no se sabe dónde van.
         """
         out: list[tuple[datetime, float]] = []
         for snap in self.snapshots:
             for obs in snap.regional:
-                if obs.region_id == region_id:
+                if obs.region_id == region_id and obs.timestamp is not None:
                     value = getattr(obs.attributes, attribute, None)
                     if value is not None:
                         out.append((obs.timestamp, value))
