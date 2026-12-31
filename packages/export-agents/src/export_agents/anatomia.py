@@ -232,9 +232,9 @@ def anchos_de_corona(
         np.sort(np.asarray(caras)[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2), axis=1), axis=0
     )
     # ⚠️ **Una esquirla no es una pieza, y contarla falsea las dos cifras.** El umbral es
-    # RELATIVO a la propia arcada y no un numero absoluto — el mismo criterio que usa
-    # `gaussian_engine.pose_foto`. En el caso real el FDI 28 traia 275 vertices frente a
-    # los 1.200-9.500 de las piezas de verdad; el exportador lo absorbe en el 27 y declara
+    # RELATIVO a la propia arcada y no un numero absoluto. En el caso real el FDI 28 traia
+    # 275 vertices frente a los 1.200-9.500 de las piezas de verdad; el exportador lo absorbe
+    # en el 27 y declara
     # que la arcada tiene 14 dientes, pero esta medida lo contaba aparte. Salia «9 de 15»
     # cuando son **9 de 14**, y ademas el 28 figuraba como corona ESTRECHA (4,2 mm contra
     # 8,5 de tabla), que de una esquirla no significa nada.

@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import zipfile
+from collections.abc import Collection
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -44,9 +45,43 @@ def reetiqueta(params: dict, vertices: np.ndarray, etiquetas: np.ndarray) -> tup
     return int((reg != antes).sum()), int(cruzan.sum())
 
 
+def tonos_que_valen(params: dict, tonos: list, antes: np.ndarray,
+                    en_duda: Collection[int] = ()) -> tuple[list, list[str]]:
+    """Los colores por pieza archivados que se pueden seguir dando, y por qué no los demás.
+
+    `antes` es el `region_id` con que se archivó. Un color va con el número de su diente, así que
+    si el escaneo se ha vuelto a numerar, el de un número puede ser hoy el de otro diente.
+    """
+    if not np.asarray(params.get("tonos_contra_escaneo", 0)).any():
+        return [], ([] if not tonos else [
+            "color de las fotos: la apariencia reutilizada es de antes de que se comprobara contra "
+            "el escaneo de qué diente es cada color, así que no se declara el color de ninguna "
+            "pieza. Para tenerlo hay que volver a entrenarla (`--entrena-apariencia`)"])
+    ahora = np.asarray(params["region_id"]).astype(np.int64)
+    antes = np.asarray(antes).astype(np.int64)
+
+    def el_mismo(fdi: int) -> bool:
+        aqui, alli = ahora[antes == fdi], antes[ahora == fdi]
+        return bool(len(aqui) and len(alli) and (aqui == fdi).mean() > 0.5
+                    and (alli == fdi).mean() > 0.5)
+
+    valen = [t for t in tonos if t.fdi not in en_duda and el_mismo(t.fdi)]
+    fuera = sorted({t.fdi for t in tonos} - {t.fdi for t in valen})
+    return valen, ([] if not fuera else [
+        "color de las fotos: no se declara el de las piezas "
+        + ", ".join(str(f) for f in fuera)
+        + " de la apariencia reutilizada. O han cambiado de número desde que se entrenó, o el "
+        "número que llevan ahora no es seguro"])
+
+
 def restaura(uos: Path, artefacto: Path, malla: Path, fotos: list[Path],
-             etiquetas: tuple[np.ndarray, np.ndarray] | None = None):
-    """`etiquetas` = `(vértices, códigos)` de esta ejecución; con ellas se renumera."""
+             etiquetas: tuple[np.ndarray, np.ndarray] | None = None,
+             en_duda: Collection[int] = ()):
+    """`(arrays, colores por pieza, motivos de revisión)` de una apariencia ya exportada.
+
+    `etiquetas` = `(vértices, códigos)` de esta ejecución; con ellas se renumera. `en_duda` son
+    las piezas cuyo número no es seguro.
+    """
     from malla_mejorada import lee_apariencia_glb
     from uos import validate
     from uos.fidelidad import Process
@@ -101,8 +136,9 @@ def restaura(uos: Path, artefacto: Path, malla: Path, fotos: list[Path],
             foto_sha256=photo, n_pixeles=color["n_pixels"],
             correccion=color.get("illumination_slope"),
         ))
-    if not tones or "region_id" not in params:
-        raise ValueError("La apariencia anterior no conserva tonos o etiquetas FDI")
+    if "region_id" not in params:
+        raise ValueError("La apariencia anterior no conserva etiquetas FDI")
+    antes = np.array(params["region_id"], copy=True)
     renumeradas = cruzan = None
     if etiquetas is not None:
         renumeradas, cruzan = reetiqueta(params, *etiquetas)
@@ -138,4 +174,4 @@ def restaura(uos: Path, artefacto: Path, malla: Path, fotos: list[Path],
     )
     params["processing_json"] = np.frombuffer(process.model_dump_json().encode(), dtype=np.uint8)
     params["uses_inferred_labels"] = np.asarray(True)
-    return params, tones
+    return params, *tonos_que_valen(params, tones, antes, en_duda)

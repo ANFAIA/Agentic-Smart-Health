@@ -159,6 +159,32 @@ def aviso_sin_lista(ausentes: list[str], etiquetas: list[int]) -> str | None:
             "`segmentar_fdi.py --denticion` la usa)")
 
 
+def piezas_en_duda(etiquetas: list[int], denticion: dict | None, ausentes: list[str]) -> set[int]:
+    """Las piezas del escáner cuyo número no es seguro. Ninguna foto les da color.
+
+    Se duda de un lado entero cuando el escáner no trae ahí las piezas que dice la lista: donde
+    falta un diente los números se corren, y no se sabe cuáles. Sin lista manda el informe, que
+    solo dice las que faltan. De dos se duda sin arrastrar a las demás: un diente de leche, que
+    lleva el código del que le sucede, y una muela del juicio que no está, porque el modelo pone a
+    menudo un 8 en la encía de detrás.
+    """
+    puestas = {int(c) for c in etiquetas if c > 0}
+    de_leche: set[int] = set()
+    presentes: set[int] = set()
+    faltan = {int(a) for a in ausentes}
+    if denticion is not None:
+        de_leche = {int(c) for c in (denticion.get("primary_teeth") or {}).values()}
+        estados = {int(c): e for c, e in (denticion.get("states") or {}).items()}
+        presentes = {c for c, e in estados.items() if e == "present"}
+        faltan = {c for c, e in estados.items() if e == "absent"} - de_leche
+    # Una pieza que tenía que estar y no está solo corre números si hay otra detrás.
+    chocan = {c for c in puestas & faltan if c % 10 < 8} | {
+        c for c in presentes - puestas
+        if any(p // 10 == c // 10 and p % 10 > c % 10 for p in puestas)}
+    lados = {c // 10 for c in chocan}
+    return {c for c in puestas if c // 10 in lados} | (puestas & (de_leche | faltan))
+
+
 def lee_mordida(fichero: Path, malla: Path | None) -> tuple[list[Medida], list[str]]:
     """Las medidas de `scripts/mordida.py` y lo que tiene que mirar una persona.
 
@@ -694,17 +720,12 @@ def main() -> int:
     )
     ap.add_argument(
         "--lado-foto", action="append", default=[], metavar="FOTO=FDI",
-        help="De qué lado es una foto, como `nombre=FDI` de su PRIMERA corona (la de más "
-             "a la izquierda del encuadre). Repetible. ⚠️ Es el ÚNICO dato de aquí que no "
-             "sale de una medida, y no por falta de intentarlo: el arco es un espejo "
-             "exacto —la tabla de anchos leída al derecho y al revés es la misma lista— y "
-             "una foto intraoral puede estar tomada con espejo, así que ni la geometría "
-             "ni la imagen dicen de qué lado es. Sin esto no hay color por pieza y el "
-             "gate lo declara, en vez de jugarse el 16 contra el 26 a cara o cruz. "
-             "`nombre=no` declara que esa foto NO es una tira vestibular de esta arcada "
-             "—la contraria, una oclusal, un primer plano de una pieza— y entonces no "
-             "aporta color: darle un lado sería peor, repartiría códigos FDI entre las "
-             "cúspides de un solo diente.",
+        help="Qué diente es la primera corona que se ve ENTERA en una foto de lado, empezando por "
+             "la izquierda del encuadre: `nombre=FDI`. Repetible. Los dos lados de la boca son un "
+             "espejo, así que la foto sola no dice cuál es: lo dice una persona y se comprueba con "
+             "el escaneo, y si no cuadran esa foto no aporta color. Una foto hecha con espejo hay "
+             "que darle la vuelta antes. `nombre=no` dice que no es una vista de lado de la arcada "
+             "de arriba: una oclusal, la otra arcada o un primer plano.",
     )
     ap.add_argument(
         "--margen-gingival", choices=("no", "propone", "aplica", "aplica-experto"),
@@ -1237,6 +1258,17 @@ def main() -> int:
             "submuestreo": _submuestreo_desde(pipe.store, snap_ajustado, len(aj.centers)),
         }
 
+    # Qué dicen del escáner la lista de piezas o el informe. Hace falta antes de repartir colores.
+    denticion = denticion_de_etiquetas(args.fdi) if args.fdi else None
+    ausentes: list[str] = []
+    if fus.snapshot is not None:
+        from core_schemas import Hallazgo
+
+        ausentes = [o.region_id for o in fus.snapshot.regional
+                    if Hallazgo.AUSENTE in o.attributes.hallazgos]
+    puestas = [] if etq_ios is None else sorted({int(c) for c in etq_ios if c > 0})
+    en_duda = piezas_en_duda(puestas, denticion, ausentes)
+
     # ── Entrenamiento de apariencia (gsplat contra fotos) ───────────────────
     # El `--entrena-apariencia` necesita GPU y bloquea el pipeline. Entrena un campo
     # de gaussianas optimizado contra renders de Blender, sin acreditar color clínico.
@@ -1248,10 +1280,10 @@ def main() -> int:
         # si no, la selección del visor iría con la numeración del modelo que había cuando
         # se entrenó y `derived/seg_teeth` con la de ahora.
         antes_ap = None
-        params_ap, tonos_previos = restaura(
+        params_ap, tonos_previos, motivos_previos = restaura(
             args.reusa_apariencia_uos, args.reusa_apariencia_artefacto,
             caso.mesh, list(caso.images),
-            etiquetas=None if etq_ios is None else (_V, etq_ios),
+            etiquetas=None if etq_ios is None else (_V, etq_ios), en_duda=en_duda,
         )
         if etq_ios is not None:
             import json as _json
@@ -1262,9 +1294,11 @@ def main() -> int:
         ref_ap = pipe.store.put(**params_ap)
         fus = replace(fus, snapshot=_con_color(fus.snapshot, tonos_previos).model_copy(
             update={"apariencia_ref": ref_ap}
-        ))
+        ), hitl_reasons=[*fus.hitl_reasons, *motivos_previos])
         print("\n--- 3b · APARIENCIA ARCHIVADA REUTILIZADA ---")
         print(f"  {len(tonos_previos)} tonos por pieza; mismo escaneo y fuentes verificadas")
+        for m in motivos_previos:
+            print(f"  ⚠ {m}")
         print("  No se ejecutó entrenamiento; se conserva la procedencia de la reutilización")
         if antes_ap is not None:
             print(f"  numeración FDI de la apariencia recalculada con las etiquetas de esta "
@@ -1324,9 +1358,10 @@ def main() -> int:
                         # encender una pieza sin malla delante, que es lo que
                         # necesita un contenedor de solo gaussianas.
                         etiquetas=etq_ios,
-                        # El bit que ninguna medida da: de qué lado es cada foto. Ver
-                        # `--lado-foto` y `tono_foto.alinea_con_el_arco`.
+                        # Qué diente se ve en cada foto lo dice una persona, y se comprueba
+                        # con el escaneo. Ver `--lado-foto` y `gaussian_engine.tira_foto`.
                         lado_fotos=lado_fotos,
+                        en_duda=en_duda,
                         dispositivo="cuda" if torch.cuda.is_available() else "cpu",
                         traza=True,
                     )
@@ -1381,20 +1416,13 @@ def main() -> int:
         fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *propios])
     # La lista de piezas con la que se numeró, y lo que no cuadró con ella. La compuerta lo
     # recibe aquí porque la numeración ocurrió en otra ejecución (`segmentar_fdi.py`).
-    denticion = denticion_de_etiquetas(args.fdi) if args.fdi else None
     motivos_numeracion: list[str] = []
     if denticion is not None:
         from analysis_agents.denticion import motivos as _motivos_denticion
 
         motivos_numeracion = _motivos_denticion(denticion)
-    elif etq_ios is not None and fus.snapshot is not None:
-        from core_schemas import Hallazgo
-
-        _aviso_lista = aviso_sin_lista(
-            [o.region_id for o in fus.snapshot.regional
-             if Hallazgo.AUSENTE in o.attributes.hallazgos],
-            sorted({int(c) for c in etq_ios if c > 0}))
-        motivos_numeracion = [_aviso_lista] if _aviso_lista else []
+    elif _aviso_lista := aviso_sin_lista(ausentes, puestas):
+        motivos_numeracion = [_aviso_lista]
     if motivos_numeracion:
         fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_numeracion])
     if motivos_cbct:

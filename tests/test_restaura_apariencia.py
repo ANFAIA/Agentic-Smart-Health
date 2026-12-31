@@ -8,6 +8,7 @@ import struct
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -84,6 +85,7 @@ def test_un_uos_escrito_hoy_se_puede_reutilizar(tmp_path: Path) -> None:
         "colors": np.full((2, 3), 0.5, dtype=np.float32),
         "region_id": np.array([11, 12], dtype=np.int16),
         "scan_scale": np.array(1.0), "scan_offset": np.zeros(3),
+        "tonos_contra_escaneo": np.array(1),
     }
     np.savez(artefacto := tmp_path / "apariencia.npz", **apariencia)
     (malla := tmp_path / "escaneo.stl").write_bytes(
@@ -107,7 +109,36 @@ def test_un_uos_escrito_hoy_se_puede_reutilizar(tmp_path: Path) -> None:
         snapshot, tmp_path / "caso", malla=malla, imagenes=[foto], pseudonimo="P-1")
     assert salida.ok, salida.detail
 
-    params, tonos = ra.restaura(salida.path, artefacto, malla, [foto])
+    params, tonos, motivos = ra.restaura(salida.path, artefacto, malla, [foto])
     assert params["region_id"].tolist() == [11, 12]
     assert [(t.fdi, t.lab, t.n_pixeles) for t in tonos] == [
         (11, ((70, 1, 2), (71, 1, 2), (72, 1, 2)), 9)]
+    assert motivos == []
+
+
+def _tonos(*piezas: int) -> list[SimpleNamespace]:
+    return [SimpleNamespace(fdi=f) for f in piezas]
+
+
+def test_un_color_que_nadie_comprobo_contra_el_escaneo_no_se_da_por_bueno() -> None:
+    """Antes del 2026-12-31 el color de una foto se repartía sin mirar qué dientes hay, y donde
+    faltaba uno se quedaba con su número el de detrás. Ya no se puede saber cuáles están bien."""
+    region = np.array([24] * 9 + [25] * 9)
+    valen, motivos = ra.tonos_que_valen({"region_id": region}, _tonos(24, 25), region)
+    assert valen == [] and len(motivos) == 1 and "--entrena-apariencia" in motivos[0]
+    # Si no llevaba ninguno, no hay nada que decir.
+    assert ra.tonos_que_valen({"region_id": region}, [], region) == ([], [])
+
+
+def test_un_color_no_se_queda_con_el_numero_que_ha_pasado_a_otro_diente() -> None:
+    """El escaneo se numeró sin saber que falta el 26 y el 27 llevaba su número. Al corregirlo, el
+    color archivado como «26» es el del 27."""
+    antes = np.array([25] * 9 + [26] * 9 + [0] * 5)
+    ahora = np.array([25] * 9 + [27] * 9 + [0] * 5)
+    ahora[8] = 27  # en el contacto, alguna gaussiana cambia siempre
+    params = {"region_id": ahora, "tonos_contra_escaneo": np.array(1)}
+    valen, motivos = ra.tonos_que_valen(params, _tonos(25, 26), antes)
+    assert [t.fdi for t in valen] == [25]
+    assert len(motivos) == 1 and "26" in motivos[0] and "25" not in motivos[0]
+    # Y si el número de ahora no es seguro, tampoco.
+    assert ra.tonos_que_valen(params, _tonos(25), antes, en_duda={25})[0] == []

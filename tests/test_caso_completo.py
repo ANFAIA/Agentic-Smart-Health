@@ -200,6 +200,38 @@ def test_avisa_si_el_informe_da_ausentes_y_se_numero_sin_lista() -> None:
     assert cc.aviso_sin_lista([], puestas) is None
 
 
+def test_donde_el_escaner_y_la_lista_no_cuadran_ninguna_foto_da_color() -> None:
+    """Los números de ese lado están corridos o la lista está mal. El color iría al de al lado."""
+    puestas = [17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27]
+    izquierda = {21, 22, 23, 24, 25, 26, 27}
+
+    def con(estados: dict[str, str], **mas: Any) -> set[int]:
+        lista = {str(c): "present" for c in puestas} | estados
+        return cc.piezas_en_duda(puestas, {"states": lista, **mas}, ["11"])
+
+    # Cuadran, y entonces lo que diga el informe da igual: la lista manda.
+    assert con({}) == set()
+    assert con({"18": "absent", "28": "not_examined", "26": "implant"}) == set()
+    # El escáner trae una que la lista da por ausente, o le falta una con otras detrás.
+    assert con({"26": "absent"}) == izquierda
+    assert cc.piezas_en_duda([c for c in puestas if c != 24], {"states": {
+        str(c): "present" for c in puestas}}, []) == izquierda - {24}
+    # Le falta la última: detrás no hay números que correr.
+    assert con({"28": "present"}) == set()
+    # Un diente de leche lleva el código del que le sucede. Los demás de su lado, no.
+    assert con({"15": "absent"}, primary_teeth={"55": 15}) == {15}
+    # Y un 8 que no existe es encía de detrás de la última muela: solo se duda de él.
+    assert cc.piezas_en_duda([*puestas, 28], {"states": {"28": "absent"}}, []) == {28}
+
+
+def test_sin_lista_manda_lo_que_el_informe_da_por_ausente() -> None:
+    puestas = [16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 27]
+    assert cc.piezas_en_duda(puestas, None, []) == set()
+    # Dicen lo mismo: el 26 falta en los dos.
+    assert cc.piezas_en_duda(puestas, None, ["26", "36"]) == set()
+    assert cc.piezas_en_duda(puestas, None, ["14"]) == {16, 15, 14, 13, 12, 11}
+
+
 # --- quién lee los informes ------------------------------------------------------------------- #
 def _arranca(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *extra: str) -> dict[str, Any]:
     """Lanza el recorrido con una ingesta de mentira y devuelve cómo se la pidió.
