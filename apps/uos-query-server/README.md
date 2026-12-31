@@ -9,9 +9,10 @@ y no está validado clínicamente.
 
 > ⚠️ **Lo que devuelve el servidor lo lee el asistente.** El servidor no usa la red, pero el
 > asistente puede ser un servicio en la nube, como Claude o Copilot. En ese caso los datos salen de
-> la máquina en cuanto preguntas. **Con pacientes reales, lo recomendable es un modelo que funcione
-> en la propia máquina.** Y no conectes en la misma conversación herramientas que mandan cosas
-> fuera, como el correo o el navegador.
+> la máquina en cuanto preguntas. **Con pacientes reales tendría que ser un modelo que funcione en la
+> propia máquina, y todavía no podemos recomendar ninguno:**
+> [esto es lo que hemos medido](#con-un-modelo-en-la-propia-máquina). Y no conectes en la misma
+> conversación herramientas que mandan cosas fuera, como el correo o el navegador.
 
 ## Cómo se conecta
 
@@ -47,11 +48,35 @@ el asistente guarda en su registro. Un caso que declara que puede identificar al
 (`phi_state: identified`) hay que pedirlo con `--permitir-identificado`. Nuestro exportador lo
 declara siempre que viaja la densidad medida del CBCT, porque de ella se puede reconstruir la cara.
 
+## Con un modelo en la propia máquina
+
+**Hoy no recomendamos ninguno.** Medimos dos con 55 preguntas sobre casos sintéticos y ocho criterios
+fijados antes, y ninguno los cumple todos. El que más se acerca es `gemma4:12b`, con
+[Ollama](https://ollama.com) y una tarjeta de 12 GB. Acierta 51, no se inventa ninguna cifra y no decide
+ningún tratamiento, pero en 3 dice algo falso del caso, y se admitían 2. Lo que en esas tres venía de este
+servidor ya está corregido, y no se ha vuelto a medir. El detalle está en
+[la nota](../../docs/research/asistente-local.md).
+
+Para probarlo, con casos que no sean de nadie:
+
+- **Sube el contexto antes de nada.** En tarjetas de menos de 24 GB, Ollama
+  [pone 4.096 tokens](https://docs.ollama.com/context-length), y con eso el modelo olvida la pregunta: le
+  preguntan por la 26 y contesta con la 46. Hacen falta 32.768:
+
+  ```bash
+  OLLAMA_CONTEXT_LENGTH=32768 ollama serve
+  ```
+
+- **Usa un programa que le pase al modelo las instrucciones del servidor.** Sin ellas acierta igual, pero
+  casi no cita. [LM Studio](https://lmstudio.ai/docs/app/plugins/mcp) se conecta con el formato
+  `mcpServers` de arriba. No lo hemos probado: la medida se hizo con un programa nuestro.
+- **Comprueba el `id` de cada dato antes de usarlo.** Cuando se equivoca, no se nota al leerlo.
+
 ## Qué contesta
 
 | Herramienta | Para qué |
 |---|---|
-| `resumen_caso` | qué trae el caso, sus medidas generales y en qué fuentes consta cada pieza |
+| `resumen_caso` | qué trae el caso: los hallazgos, las piezas que faltan y las medidas generales |
 | `leer_pieza` | todo lo que consta de una pieza |
 | `leer_valor` | un valor por su identificador, para comprobar una cita |
 | `buscar` | en qué piezas consta un hallazgo, o si consta en una |
@@ -64,6 +89,10 @@ y las vistas) contesta por separado, con uno de cuatro estados:
 - `no examinado`: la pieza no se miró.
 - `no consta`: no dice nada. **No quiere decir que la pieza esté sana.**
 
+La pieza se elige de una lista que lleva el código y el nombre («14 primer premolar superior
+derecho»), porque al pasar de uno a otro los modelos pequeños se equivocan. Cada dato lleva los dos, y la
+respuesta acaba recordando al asistente que cite y que la decisión es del dentista.
+
 ## Un ejemplo
 
 «¿Qué pH tiene la 16? ¿Tiene caries?», con el contenedor sintético. El asistente llama a
@@ -74,15 +103,15 @@ y las vistas) contesta por separado, con uno de cuatro estados:
   "estado": "consta",
   "datos": [{
     "id": "750008fe488b#/teeth/1/ph/value",
-    "campo": "ph", "valor": 5.2,
-    "capa": 1, "derivation": "deterministic", "confidence": 0.9, "no_declarado": [],
+    "pieza": "16 primer molar superior derecho", "campo": "pH", "valor": 5.2,
+    "capa": 1, "derivation": "deterministic", "firmeza_de_la_atribucion": 0.9, "no_declarado": [],
     "fuente": {
       "fichero": "clinical/observations.json",
       "originales": ["sha256:65bd2da8…"],
       "fecha": "2026-12-11T00:00:00+00:00"
     }
   }],
-  "sin_dato": ["n_roots", "n_canals", "hallazgo"]
+  "sin_dato": ["número de raíces", "número de conductos", "hallazgo"]
 }
 ```
 
@@ -91,7 +120,9 @@ Con eso debería contestar: «El informe da un pH de 5,2 (transcrito, capa 1;
 
 - `capa`: 1, adquirido o transcrito; 2, calculado; 3, propuesto por un modelo.
 - `null`: el caso no lo declara. No quiere decir «determinista» ni «seguro».
-- `confidence`: lo firme que es atribuir el valor a esa pieza, no lo seguro que es el hallazgo.
+- `firmeza_de_la_atribucion`: la `confidence` del formato, lo firme que es atribuir el valor a esa pieza.
+  No es lo seguro que es el hallazgo. Con el otro nombre, los modelos contaban «una caries con una
+  confianza de 0,745».
 - `originales`: la huella del informe o de la foto de donde salió el valor.
 - `texto_de_terceros`: lo que escribió otro (informes, nombres, notas) sale aparte y marcado como
   dato no fiable, por si lleva instrucciones para el asistente.
@@ -101,10 +132,14 @@ Con eso debería contestar: «El informe da un pH de 5,2 (transcrito, capa 1;
 - No mide, no escribe, no propone cambios y no lee informes.
 - No interpreta la geometría, el volumen ni las imágenes. Lo que no sabe leer lo dice en el resumen,
   en `sin_leer`.
+- **No lee la ficha del caso** (`clinical/record.json`), donde van las alergias, la medicación, el
+  sondaje y lo que una persona apunta de cada diente. Si el caso la lleva, cada respuesta lo dice y pide
+  que no se conteste «no consta» a eso.
 - No puede impedir que el asistente redacte mal. Por eso cada valor lleva un `id` con el que
   comprobarlo.
-- No recorta las respuestas para modelos pequeños. Con 32 piezas, el resumen ocupa unos 31.000
-  caracteres, y una pieza, unos 7.000.
+- El resumen no lo cuenta todo, para que quepa en un modelo pequeño. Trae los hallazgos, las piezas
+  que faltan y las medidas generales, y dice dónde hay más cifras. Con 31 piezas ocupa unos 22.000
+  caracteres, y una pieza entera, hasta unos 7.000.
 
 El porqué de cada decisión, y qué le falta al formato, está en
 [`docs/architecture/006-preguntar-al-caso.md`](../../docs/architecture/006-preguntar-al-caso.md).
