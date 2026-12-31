@@ -389,7 +389,9 @@ quality is measured and is the MVP's main gap
 ([`docs/research/segmentacion-fdi-escaner.md`](docs/research/segmentacion-fdi-escaner.md)).
 Where teeth are missing the model shifts their numbers, so a scan can be numbered with the
 patient's tooth list, taken from the reports
-([`docs/research/numeracion-con-huecos.md`](docs/research/numeracion-con-huecos.md)).
+([`docs/research/numeracion-con-huecos.md`](docs/research/numeracion-con-huecos.md)). And where it draws
+the line between two teeth across a crown, that line is taken to the crease between them
+([`docs/research/dientes-partidos.md`](docs/research/dientes-partidos.md)).
 
 It also **measures the overjet**, in millimetres and with its error, from the two arches scanned in
 occlusion. On whether it is reduced, normal or increased, in 376 cases it agrees with two clinicians as

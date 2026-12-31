@@ -1,6 +1,7 @@
 # Dientes partidos: cuando una corona del escaneo lleva dos números
 
-> **Estado (2026-12-31): la primera versión no pasó la medida (§5). La corregida está sin medir (§6).**
+> **Estado (2026-12-31): se aplica en cada caso.** La primera versión no pasó la medida (§5). La corregida
+> cumple todo, pero sobre arcadas que ya se habían visto (§6): no es una confirmación independiente.
 
 ## 1 · El fallo
 
@@ -102,20 +103,43 @@ Se ha mirado qué pasa en esas doce:
 - **Dos, por juntar una muela del juicio con la de delante.** El modelo había visto un 8 en la encía de detrás
   del 7, más grande que el propio 7, y al juntarlos quedaba el 8.
 
-Las dos cosas estaban ya en las arcadas de diseño (seis coronas pierden su número) y no se vieron, porque se
-miraba el saldo y no cuántas se perdían.
+Las dos cosas estaban ya en las arcadas de diseño: seis coronas perdían su número, y dos de las seis veces que
+se juntaron un 7 y un 8 quedó el 8. No se vieron porque se miraba el saldo.
 
 ## 6 · Segunda mirada, con la versión corregida
 
 Los dos cambios de §2 salen de ahí: el precio por mm² y la regla del 8. Los valores se han elegido **solo con
-las 61 de diseño**. En ellas, cada vez que se juntaba un 7 con un 8, el experto decía que los dos trozos eran
-el 7.
+las 61 de diseño**. En ellas se juntan un 7 y un 8 cinco veces, y en las cinco el experto dice que los dos
+trozos son el 7.
 
-⚠️ **No es una confirmación independiente.** Las 98 arcadas ya se habían visto, y no hay otras con etiqueta de
-un experto que se puedan usar. Por eso se piden los cuatro criterios de antes y uno más, fijado antes de mirar:
+⚠️ **No es una confirmación independiente.** Las 98 arcadas ya se habían visto. Quedan 40 sin abrir, pero están
+[guardadas](dataset-poseidon3d.md) para otra cosa. Por eso se piden los cuatro criterios de antes y uno más,
+fijado antes de mirar:
 
 | | Qué | Se cumple si |
 |---|---|---|
 | **P5** | No se pierde un número que estaba bien | como mucho el 0,5 % de las coronas deja de llevar su número |
 
 **Si los cumple todos, se aplica en cada caso.** Si falla uno, se queda como opción apagada.
+
+Una vez, desde el commit `e49c42c`:
+
+| | Antes | Primera versión | La de ahora | ¿Se cumple? |
+|---|---:|---:|---:|---|
+| **P1** Coronas partidas, de 1.293 | 105 | 27 | 29 | Sí |
+| **P2** Coronas que pierden más de 5 puntos | – | 6 | 5 (0,39 %) | Sí |
+| **P3** Coronas con su número | 1.197 | 1.194 | 1.205 | Sí |
+| **P4** Dientes que comparten número con otro | 30 | 27 | 25 | Sí |
+| **P5** Coronas que pierden el número que tenían bien | – | 12 | 2 (0,15 %) | Sí |
+
+Las arcadas con alguna corona partida pasan de 51 a 24. En 12 de esas 24 se avisa a una persona; en las otras 12
+la corona sigue partida y **nadie lo dice**.
+
+## 7 · Lo que no arregla
+
+- **No numera.** Un diente con el número del vecino, pero entero, se queda igual.
+- **No toca la encía.** Si la etiqueta se desborda por debajo del margen, sigue desbordada.
+- **Medido con arcadas difíciles.** Poseidon3D se eligió por tener piezas ausentes y dientes apiñados. En una
+  boca completa habrá menos coronas partidas.
+- **Las mallas de Poseidon3D no son las de un escáner de la clínica.** No hay ninguna de esas con etiqueta de un
+  experto.

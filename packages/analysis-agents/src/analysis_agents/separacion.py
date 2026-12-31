@@ -46,7 +46,7 @@ MITAD_EN_SURCO = 0.5
 MEJORA_MINIMA = 0.15
 
 # Dos trozos sin surco entre ellos son el mismo diente si juntos no pasan de esto por el ancho de
-# tabla del que se queda. Dos vecinos de verdad suman como poco 1,6 (una segunda premolar y una muela).
+# tabla del que se queda. Dos vecinos de verdad suman como poco 1,6 (segunda premolar y muela).
 CABEN_EN_UNO = 1.35
 
 # La frontera entre dos dientes mide entre 8 y 25 mm. Una más larga va a trompicones por encima de

@@ -74,7 +74,8 @@ rechaza cualquier clase.
 - Las 40 arcadas de `test-simple` y `test-complex` se guardan para medir **una sola vez** un
   modelo entrenado con este conjunto. El script no las convierte sin `--evaluacion-final`.
 - Las 159 restantes ya se usaron para la numeración con huecos: 53 para diseñar el método y 106 para
-  medirlo una vez ([`numeracion-con-huecos.md`](numeracion-con-huecos.md) §7). Pueden servir para
-  entrenar, con el lado corregido.
+  medirlo una vez ([`numeracion-con-huecos.md`](numeracion-con-huecos.md) §7). También están gastadas para la
+  frontera entre dientes ([`dientes-partidos.md`](dientes-partidos.md)). Pueden servir para entrenar, con el
+  lado corregido.
 - No hay datos que identifiquen a nadie: solo mallas y números de caso.
 - Las imágenes `ejemplo-*` del README ([`docs/assets/visor/`](../assets/visor/)) y las de `uos-viewer` son de un paciente simulado hecho con las arcadas `000128` y `000101` ([`registro-simulado.md`](registro-simulado.md) §2). Llevan la cita de §2 y dicen que están modificadas.
