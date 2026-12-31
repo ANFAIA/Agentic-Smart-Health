@@ -1069,7 +1069,7 @@ def test_lo_que_da_la_vuelta_a_un_dato_va_en_el(uos_con_ficha: Path) -> None:
         ("Cuándo se colocó el implante (se quitó en 2025-03)", None): (YA_NO, "2019"),
         ("Cuándo se quitó el implante", None): ("consta", "2025-03"),
         ("Medicamento (lo dejó en 2026-10)", "n.º 2"): (YA_NO, EN_TEXTO),
-        ("Hasta cuándo lo tomó", "n.º 2"): ("consta", "2026-10")}
+        ("Hasta cuándo lo toma o lo tomó", "n.º 2"): ("consta", "2026-10")}
     assert _dichas(salud["bloques"][DENTISTA])["Medicamento", "n.º 1"] == ("consta", EN_TEXTO)
     # Y al lado del texto, que es de donde lo copió el modelo que juntó en una lista lo que toma y
     # lo que dejó.
@@ -1112,7 +1112,7 @@ def test_de_lo_que_se_dejo_tampoco_consta_la_dosis(uos_con_ficha: Path, tmp_path
     assert _dichas(salud["bloques"][LO_DEJADO]) == {
         ("Medicamento (lo dejó en 2026-10)", "n.º 1"): (YA_NO, EN_TEXTO),
         ("Dosis (lo dejó en 2026-10)", "n.º 1"): (YA_NO, EN_TEXTO),
-        ("Hasta cuándo lo tomó", "n.º 1"): ("consta", "2026-10")}
+        ("Hasta cuándo lo toma o lo tomó", "n.º 1"): ("consta", "2026-10")}
 
 
 def test_dejar_el_farmaco_del_hueso_no_lo_borra(uos_con_ficha: Path, tmp_path: Path) -> None:

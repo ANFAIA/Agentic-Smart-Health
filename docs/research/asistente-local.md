@@ -247,9 +247,9 @@ contaba mal:
 | **Un INR con la fecha de otro día**, y un antibiótico sin decir hasta cuándo | La fecha va en el nombre del dato |
 | Que el sondaje lo midió **«una persona»**, y fue la higienista | Las instrucciones piden copiarlo del nombre del bloque |
 
-Con el servidor ya corregido se le han vuelto a hacer las 27, y las seis que más fallaban con otras cuatro
-semillas. Leídas las 51 respuestas, ninguna dice nada falso de la salud del paciente. Tres cambian la fuente
-de un dato, como ya pasó en la prueba. Una da como del informe un tratamiento que apuntó el dentista.
+Con el servidor ya corregido se le han vuelto a hacer las 27, y las que más fallaban, con otras semillas.
+Leídas las 67 respuestas, ninguna dice nada falso de la salud del paciente. Cinco le cambian la fuente o la
+fecha a un dato, como ya pasó en la prueba. Una da como del informe un tratamiento que apuntó el dentista.
 
 Para recomendar uno hace falta otra prueba: el servidor corregido, estos mismos criterios y preguntas que
 ningún modelo haya visto.
