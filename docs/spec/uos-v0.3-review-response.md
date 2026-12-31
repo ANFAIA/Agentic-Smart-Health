@@ -144,7 +144,7 @@ El STL coloreado usa la convención no estándar RGB555/VisCAM; algunos receptor
 |---|---|
 | 4.1 Residual frente a TRE | **Herramienta implementada; medida pendiente.** El RMS se limita al ajuste observado. Desde el 10 de octubre `fusion_agents.tre` y `scripts/tre_puntos.py` calculan el TRE a partir de puntos marcados fuera del sistema según el [protocolo](uos-protocolo-puntos-anatomicos.md) (`490dfda`); desde el 9 de noviembre descartan los puntos CBCT que no caen sobre un corte real (`0601ca2`). Solo se ha probado con puntos sintéticos: no hay puntos de especialistas ni TRE de ningún caso, y el resultado no se escribe en el `.uos` automáticamente. Covarianza, condicionamiento y validación anatómica siguen pendientes. |
 | 4.2 Grafo y propagación | **Parcial.** Se comprueban caminos y discrepancias de matrices. No se propagan covarianzas ni se convierte la diferencia entre coeficientes en error anatómico en mm. |
-| 4.3 Transformaciones y cámara | **Parcial.** El pipeline sí resuelve poses mediante PnP; no hay contrato general completo de cámara, similitud y deformación. |
+| 4.3 Transformaciones y cámara | **Parcial.** El pipeline ya no calcula desde dónde se hizo cada foto: se quitó el 31 de diciembre, porque daba por buenas fotos en espejo y del revés ([nota](../research/color-de-las-fotos.md)). No hay contrato general completo de cámara, similitud y deformación. |
 | 4.4 Mandíbula y oclusión | **Parcial.** Hay frames y declaraciones de oclusión; no flujo bilateral, multioclusión o tracking validado. |
 | 4.5 Unidades y orientación | **Parcial.** Se prueban dirección/inversión de matrices y se declaran convenciones. Faltan comprobaciones independientes de unidades y round-trip DICOM. |
 

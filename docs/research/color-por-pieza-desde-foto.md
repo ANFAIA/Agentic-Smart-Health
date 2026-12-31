@@ -6,7 +6,8 @@
 > gris en el encuadre, y una serie clínica no la lleva.
 
 Complementa `frontera-encia-desde-foto.md`: allí se mide *dónde* acaba la corona; aquí, de
-qué color es la parte que sí es corona.
+qué color es la parte que sí es corona. De qué diente es ese color se comprueba en
+[`color-de-las-fotos.md`](color-de-las-fotos.md).
 
 ## 1 · El síntoma
 

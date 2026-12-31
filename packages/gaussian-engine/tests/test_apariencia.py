@@ -355,51 +355,35 @@ def test_sin_ambiguedad_el_voto_no_cambia_nada():
     assert reg[0] == 26 and cambiadas == 0
 
 
-def test_la_cabecera_nombra_el_color_POR_PIEZA_cuando_es_el_que_manda() -> None:
-    """⚠️ **Dos mecanismos distintos no caben en un contador.**
+def test_la_cabecera_no_llama_medido_a_un_color_que_nadie_comprobo() -> None:
+    """⚠️ **Una apariencia de antes del 2026-12-31 se puede seguir reutilizando**, y su color se
+    repartio sin mirar que dientes hay. Su cabecera decia «colour MEASURED».
 
-    La version anterior atribuia TODO a la proyeccion por vertice con PnP. Con el color por
-    pieza mandando eso declaraba una procedencia falsa del 97 % de los vertices, y encima
-    seguia contando como «interpolados» unos que la pieza ya habia sobrescrito. Una
-    cabecera que exagera lo inventado es peor que no llevarla: es la unica procedencia que
-    viaja pegada al fichero.
+    Lo que dice la de una apariencia nueva se prueba en `test_tira_foto.py`.
     """
     import numpy as np
     from gaussian_engine.apariencia import _comentarios_color
 
-    por_pieza = _comentarios_color({
-        "n_vertices_malla": np.asarray(112067),
-        "n_vertices_medidos": np.asarray(1200),
-        "n_vertices_interpolados": np.asarray(800),
-        "n_vertices_por_pieza": np.asarray(108922),
-        "n_piezas_con_tono": np.asarray(13),
-    })
-    junto = " ".join(por_pieza)
-    assert "MEASURED PER TOOTH" in junto
-    assert "13 crown" in junto and "108922" in junto
-    assert "No pose" in junto and "needed" in junto
-    # ⚠️ Los tres cubos tienen que sumar. La primera version decia «el resto lo hereda de
-    # la proyeccion por vertice (7 medidos, 97 interpolados)» y dejaba 3.041 vertices sin
-    # nombrar — los que se pintan con el tono de respaldo, que es justo el unico
-    # cubo que NO es color del paciente y por tanto el que hay que declarar.
-    junto = junto.replace("comment ", "")
-    # En el primero va tambien la encia: con todos los dientes medidos, son todos los vertices.
-    assert "108922 of 112067 vertices take the tone of THEIR own tooth or that of the ging" in junto
-    assert "Of the other 3145, 1200 carry a projected pixel, 800 inherit" in junto
-    assert "1145 use the flat fallback tone, which is NOT the patient's colour" in junto
+    def cabecera(**cuentas: int) -> str:
+        return " ".join(_comentarios_color({k: np.asarray(v) for k, v in cuentas.items()})
+                        ).replace("comment ", "")
 
-    # Sin color por pieza se conserva el texto del camino por vertice, que sigue siendo
-    # cierto cuando es el que pinta.
-    por_vertice = _comentarios_color({
-        "n_vertices_malla": np.asarray(112067),
-        "n_vertices_medidos": np.asarray(72430),
-        "n_vertices_interpolados": np.asarray(23457),
-    })
-    assert "PnP" in " ".join(por_vertice)
-    assert "POR PIEZA" not in " ".join(por_vertice)
+    # Los cubos tienen que sumar: el ultimo es justo el que no es color del paciente.
+    por_pieza = cabecera(n_vertices_malla=112067, n_vertices_medidos=1200,
+                         n_vertices_interpolados=800, n_vertices_por_pieza=108922,
+                         n_piezas_con_tono=13)
+    assert "NOT to be read as measured" in por_pieza and "MEASURED" not in por_pieza
+    assert "13 crown(s)" in por_pieza and "108922 of 112067 vertices" in por_pieza
+    assert "Of the other 3145, 1200 carry a pixel" in por_pieza and "800 inherit" in por_pieza
+    assert "1145 use the flat fallback tone, which is NOT the patient's colour" in por_pieza
+
+    proyectado = cabecera(n_vertices_malla=112067, n_vertices_medidos=72430,
+                          n_vertices_interpolados=23457)
+    assert "PROJECTED" in proyectado and "NOT to be read as measured" in proyectado
+    assert "72430 of 112067 vertices" in proyectado
 
     # Y sin nada medido, los dos tonos siguen declarandose como lo que son.
-    assert "TWO tones" in " ".join(_comentarios_color({}))
+    assert "TWO tones" in cabecera()
 
 
 def test_el_relieve_SH1_vale_EXACTAMENTE_n_por_v() -> None:

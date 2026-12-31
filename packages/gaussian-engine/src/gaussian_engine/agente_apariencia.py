@@ -1,9 +1,9 @@
 """Emite la capa de apariencia real desde fotos intraorales.
 
 El `agente.py` del mismo paquete ajusta la densidad del CBCT — mismos números, distinto
-nombre —. Este adapter hace algo distinto: optimiza contra **renders de Blender** para
-obtener un **degradado de dos tonos tomados de las fotos** — no color medido. Los dos
-usan la misma representación (gaussianas
+nombre —. Este adapter hace algo distinto: optimiza contra **renders de Blender** de la
+malla pintada con colores de las fotos: el de cada diente, o dos tonos generales si no se
+sabe de qué diente es cada color. Los dos usan la misma representación (gaussianas
 anisótropas), pero la función de pérdida, los datos de entrada y la semántica del
 resultado son distintos.
 

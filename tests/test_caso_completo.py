@@ -23,8 +23,10 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from analysis_agents.denticion import area_normal, compara, registro
 from core_schemas import (
     ClinicalAttributes,
+    Denticion,
     Derivation,
     Hallazgo,
     Modality,
@@ -218,6 +220,69 @@ def test_los_dientes_que_hay_que_mirar_van_en_un_renglon_por_motivo() -> None:
     assert "solo cabe un diente" in avisos[0] and "no hay sitio" in avisos[1]
     assert "demasiado larga" in avisos[2]
     assert cc.avisos_de_piezas([_pareja(11, 21)]) == []
+
+
+# --- de qué colores se guarda el número -------------------------------------------------------- #
+PUESTAS = [17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27]
+IZQUIERDA = {21, 22, 23, 24, 25, 26, 27}
+
+
+def _lista(estados: dict[str, str], **mas: Any) -> dict[str, Any]:
+    """Una lista de dientes con todos los del escaneo, menos lo que cambie `estados`."""
+    return {"states": {str(c): "present" for c in PUESTAS} | estados, **mas}
+
+
+def test_donde_el_escaner_y_la_lista_no_cuadran_el_numero_no_es_seguro() -> None:
+    """Los números de ese lado están corridos o la lista está mal."""
+    assert cc.piezas_en_duda(PUESTAS, _lista({})) == set()
+    assert cc.piezas_en_duda(PUESTAS, _lista({"18": "absent", "26": "implant"})) == set()
+    # El escáner trae una que la lista da por ausente, o le falta una con otras detrás.
+    assert cc.piezas_en_duda(PUESTAS, _lista({"26": "absent"})) == IZQUIERDA
+    assert cc.piezas_en_duda([c for c in PUESTAS if c != 24], _lista({})) == IZQUIERDA - {24}
+    # Le falta la última: detrás no hay números que correr.
+    assert cc.piezas_en_duda(PUESTAS, _lista({"28": "present"})) == set()
+    # Si de una no se dice nada, puede ser justo la que falta. De un 8 no hace falta saberlo.
+    assert cc.piezas_en_duda(PUESTAS, _lista({"25": "not_examined"})) == IZQUIERDA
+    assert cc.piezas_en_duda(PUESTAS, _lista({"28": "not_examined"})) == set()
+    assert cc.piezas_en_duda(PUESTAS, {"states": {"11": "present"}}) == set(PUESTAS)
+    # Un diente de leche lleva el código del que le sucede. Los demás de su lado, no.
+    assert cc.piezas_en_duda(PUESTAS, _lista({"15": "absent"}, primary_teeth={"55": 15})) == {15}
+    # Y un 8 que no existe es encía de detrás de la última muela: solo se duda de él.
+    assert cc.piezas_en_duda([*PUESTAS, 28], _lista({"28": "absent"})) == {28}
+
+
+@pytest.mark.parametrize("aplicada", [True, False])
+def test_que_el_escaner_siga_la_lista_no_comprueba_los_numeros(aplicada: bool) -> None:
+    """⚠️ La 22 se sacó y la lista aún la da por presente. Al numerar con ella, la 23 pasa a ser la
+    22, la 24 la 23, y así hasta el final: el escáner dice lo mismo que la lista y cinco dientes
+    llevan el número de otro. Lo que veía el modelo sin ella no cuadraba, y la compuerta lo dice.
+
+    Con `--solo-avisa` el escáner lleva los números del modelo, y basta un resto de la 22 para que
+    las piezas sean las mismas."""
+    vieja = Denticion(origen="persona", revisada=True, piezas={str(c): "presente" for c in PUESTAS})
+    areas = {c: area_normal(c) for c in PUESTAS} | {22: 3.0}
+    bloque = registro(vieja, "upper", areas, compara(areas, vieja, "upper"), aplicada=aplicada)
+    assert cc.piezas_en_duda(PUESTAS, bloque) == IZQUIERDA
+    # Si lo que veía el modelo ya era lo que dice la lista, sí están comprobados.
+    areas[22] = area_normal(22)
+    bloque = registro(vieja, "upper", areas, compara(areas, vieja, "upper"), aplicada=aplicada)
+    assert cc.piezas_en_duda(PUESTAS, bloque) == set()
+
+
+def test_un_color_solo_se_guarda_con_un_numero_comprobado() -> None:
+    """⚠️ El modelo que numera el escaneo corre a veces un lado entero, y sin la lista de dientes no
+    lo nota nadie: el color del 16 quedaba guardado en el 15."""
+    tonos = [SimpleNamespace(fdi=f) for f in (12, 11, 21, 22)]
+    assert cc.colores_con_numero(tonos, PUESTAS, _lista({})) == (tonos, [])
+    # Donde no cuadran, no. El otro lado sí.
+    valen, motivos = cc.colores_con_numero(tonos, PUESTAS, _lista({"26": "absent"}))
+    assert [t.fdi for t in valen] == [12, 11]
+    assert len(motivos) == 1 and "21, 22" in motivos[0] and "11" not in motivos[0]
+    # Sin lista, ninguno, y se dice cómo se arregla.
+    valen, motivos = cc.colores_con_numero(tonos, PUESTAS, None)
+    assert valen == [] and len(motivos) == 1 and "--denticion" in motivos[0]
+    # Si no hay colores, no hay nada que decir.
+    assert cc.colores_con_numero([], PUESTAS, None) == ([], [])
 
 
 # --- quién lee los informes ------------------------------------------------------------------- #
