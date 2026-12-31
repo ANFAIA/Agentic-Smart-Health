@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import random
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -18,6 +19,8 @@ from core_schemas import (
 from ingestion_agents import ArtifactStore, ReportAgent, report_agent
 from ingestion_agents.report_agent import (
     _EXTRACTION_TOOL,
+    _OTRA_FORMA,
+    _lectura_simple,
     _limite,
     extract_ph_by_rules,
     extract_text,
@@ -171,24 +174,16 @@ def test_un_numero_dentro_de_una_frase_no_se_transcribe_y_lo_ve_alguien(
 @pytest.mark.parametrize(("frase", "numeros"), [
     ("Diente 16 Diente, 3 raíces, 4 canales, Signos de caries (Dentina).",
      {"16": {"n_raices": 3, "n_conductos": 4}}),
-    ("Diente 16 Diente, con tres raíces y cuatro conductos, sin hallazgos.",
-     {"16": {"n_raices": 3, "n_conductos": 4}}),
     ("Diente 16 Diente. 3 raíces. 4 conductos.", {"16": {"n_raices": 3, "n_conductos": 4}}),
     ("Diente 16 Diente, 2 raíces, contacto con el 17.", {"16": {"n_raices": 2}}),
     ("Diente 16: sin caries, pH 6,8.", {"16": {"ph": 6.8}}),
-    ("El diente 16 muestra un pH de 5,2, compatible con desmineralización.", {"16": {"ph": 5.2}}),
-    ("pH 5.8 en el diente 3.6.", {"36": {"ph": 5.8}}),
-    ("Diente 16 (primer molar superior derecho): pH5,4", {"16": {"ph": 5.4}}),
+    ("El diente 16 muestra pH 5,2, compatible con desmineralización.", {"16": {"ph": 5.2}}),
+    ("pH 5.8 en el diente 3.6", {"36": {"ph": 5.8}}),
+    ("Diente 16 (primer molar superior derecho): pH 5,4", {"16": {"ph": 5.4}}),
     # Las tablas, con lo que cada una pone entre columna y columna.
     *((f"Diente 16{s}pH 5,4{s}3 raíces{s}4 conductos{s}lesión periapical",
        {"16": {"ph": 5.4, "n_raices": 3, "n_conductos": 4}})
-      for s in (", ", "\t", "   ", " | ", " / ", " - ", " · ", "; ")),
-    ("Diente 16: pH 5,4, 3 raíces, 4 conductos, caries.",
-     {"16": {"ph": 5.4, "n_raices": 3, "n_conductos": 4}}),
-    ("DIENTE 16 DIENTE, 3 RAÍCES, 4 CANALES.", {"16": {"n_raices": 3, "n_conductos": 4}}),
-    # Los formularios: «3⏎Conductos» se leía como tres conductos.
-    ("Diente 16\nRaíces: 3\nConductos: 4\nDiente 14\nConductos: 2\nRaíces: 1",
-     {"16": {"n_raices": 3, "n_conductos": 4}, "14": {"n_raices": 1, "n_conductos": 2}}),
+      for s in ("\t", "   ", " | ", " / ", " - ", " · ")),
 ])
 def test_un_numero_dado_como_un_dato_se_transcribe(
     frase: str, numeros: dict[str, dict[str, object]]
@@ -196,9 +191,51 @@ def test_un_numero_dado_como_un_dato_se_transcribe(
     assert _lee(frase) == numeros
 
 
+@pytest.mark.parametrize(("frase", "valores"), [
+    ("Diente 16, 3 raíces, 4 conductos, caries, pH 5,4", 4),
+    ("Diente 16: 3 raíces, caries", 2), ("DIENTE 16 DIENTE, 3 RAÍCES, CARIES.", 2),
+    ("Diente 16 Diente, con tres raíces y cuatro conductos, sin hallazgos.", 2),
+    # «3⏎Conductos» se leía como tres conductos.
+    ("Diente 16\nRaíces: 3\nConductos: 4\nDiente 14\nConductos: 2\nRaíces: 1", 4),
+    ("Diente 16: pH 5,4. Diente 26: pH 6,1", 1), ("Diente 16\npH: 5,2 / 5,4", 1),
+    ("El diente 16 muestra un pH de 5,2.", 1), ("pH 5,8 en el diente 3.6.", 1),
+])
+def test_lo_que_va_de_otra_forma_no_entra_y_lo_ve_alguien(
+    frase: str, valores: int, tmp_path: Path
+) -> None:
+    """Se entiende, pero cada forma nueva que se dejaba entrar metía datos falsos."""
+    ruta = tmp_path / "informe.txt"
+    ruta.write_text(frase, encoding="utf-8")
+    salida = ReportAgent().ingest(ruta)
+    assert sum(_OTRA_FORMA in x for x in salida.para_revisar) == valores
+    assert salida.provenance.confidence < 0.7
+
+
+def test_la_lectura_estricta_solo_quita() -> None:
+    """Nada entra que no viera ya el patrón de siempre, venga como venga."""
+    azar = random.Random(0)
+    filas = ("Diente {} Diente, {}, {}.", "Diente {}  {}  {}", "Diente {} | {} | {}", "{}: {}, {}",
+             "Diente {}, {}, {}", "Diente {}: {}. {}", "Diente {}\n{}\n{}", "DIENTE {} {} {}")
+    datos = ("3 raíces", "2 raíces", "Raíces: 2", "tres raíces", "4 conductos", "caries", "ausente",
+             "restauración", "sano", "pH 5,4", "pH: 6,1", "pH de 5,2", "pH 5,2 / 5,4")
+    entran = fuera = 0
+    for _ in range(2000):
+        texto = "\n".join(
+            azar.choice(filas).format(azar.choice((16, 26)), *azar.choices(datos, k=2))
+            for _ in range(azar.randint(1, 3)))
+        simple, numeros, tabla = _lectura_simple(texto), _lee(texto), lee_tabla(texto)
+        for pieza, campos in numeros.items():
+            assert campos.items() <= simple[pieza].items(), texto
+        for pieza, campos in tabla.piezas.items():
+            assert {*campos["hallazgos"]} <= {*simple.get(pieza, {}).get("hallazgos", ())}, texto
+        entran += bool(numeros or tabla.piezas)
+        fuera += _OTRA_FORMA in str(tabla) + str(extract_ph_by_rules(texto))
+    assert entran > 300 and fuera > 300, "y tiene que haber de las dos cosas"
+
+
 @pytest.mark.parametrize(("frase", "campo"), [
-    ("El diente 16 presenta un pH de 5,4", "ph"),
-    ("Se midió un pH de 5,4 en la pieza 16", "ph"),
+    ("El diente 16 presenta pH 5,4", "ph"),
+    ("Se midió pH 5,4 en la pieza 16", "ph"),
     ("Diente 16 Diente, sano, con 3 raíces", "n_raices"),
     ("Diente 16 Diente, 4 conductos, signos de caries (dentina), 3 raíces", "n_raices"),
 ])
@@ -251,9 +288,9 @@ def test_una_palabra_que_no_se_reconoce_lo_manda_a_revision(frase: str, campo: s
     "En observación", "Caries en estudio",
 ])
 def test_lo_que_va_bajo_un_titulo_de_otra_cosa_no_entra(titulo: str, tmp_path: Path) -> None:
-    """En un plan, «Diente 16, restauración» todavía no ha pasado."""
-    texto = (f"{titulo}\n\nDiente 16, restauración, 3 raíces.\nDiente 26: pH 5,4\n\n"
-             "Exploración actual\nDiente 36, restauración.\nDiente 46: pH 6,8")
+    """En un plan, «Diente 16 Restauración» todavía no ha pasado."""
+    texto = (f"{titulo}\n\nDiente 16 Restauración, 3 raíces.\nDiente 26: pH 5,4\n\n"
+             "Exploración actual\nDiente 36 Restauración.\nDiente 46: pH 6,8")
     ruta = tmp_path / "informe.txt"
     ruta.write_text(texto, encoding="utf-8")
     salida = ReportAgent().ingest(ruta)
@@ -280,7 +317,7 @@ def test_una_frase_de_otro_dia_solo_pone_en_duda_su_pieza() -> None:
 
 
 def test_un_plan_en_la_misma_linea_que_su_primera_pieza_tambien_es_un_titulo() -> None:
-    texto = "Plan de tratamiento: Diente 16, restauración.\nDiente 26, restauración."
+    texto = "Plan de tratamiento: Diente 16 Restauración.\nDiente 26 Restauración."
     assert lee_tabla(texto).piezas == {} and len(lee_tabla(texto).dudosos) == 2
 
 
@@ -304,7 +341,7 @@ def test_un_plan_en_la_misma_linea_que_su_primera_pieza_tambien_es_un_titulo() -
     "Actuaciones\nExploración",
 ])
 def test_lo_que_no_cambia_lo_de_debajo_no_estorba(linea: str) -> None:
-    assert _lee(f"{linea}\nDiente 16: pH 5,4, 3 raíces") == {"16": {"ph": 5.4, "n_raices": 3}}
+    assert _lee(f"{linea}\nDiente 16  pH 5,4  3 raíces") == {"16": {"ph": 5.4, "n_raices": 3}}
 
 
 _AUSENTE, _CARIES, _RESTAURACION = Hallazgo.AUSENTE, Hallazgo.CARIES, Hallazgo.RESTAURACION
@@ -313,9 +350,9 @@ _AUSENTE, _CARIES, _RESTAURACION = Hallazgo.AUSENTE, Hallazgo.CARIES, Hallazgo.R
 @pytest.mark.parametrize(("pieza", "que", "texto"), [
     # Lo que falta es otra cosa: el empaste, el bracket, la caries.
     *(("36", _AUSENTE, f"Diente 36{x}") for x in (
-        ": bracket ausente.", ": restauración oclusal ausente.", ": esmalte oclusal ausente.",
-        "\nCaries: ausente\nRestauración: presente", " | Caries | Ausente", ": caries ausente.",
-        ". Signos de caries: ausente.", " Diente, sano.\nTercer molar ausente.")),
+        " bracket ausente.", " restauración oclusal ausente.", " esmalte oclusal ausente.",
+        "\nCaries: ausente\nRestauración: presente", " | Caries | Ausente", " caries ausente.",
+        " Signos de caries: ausente.", " Diente, sano.\nTercer molar ausente.")),
     # Es de otra pieza, que el informe no llama por su número.
     *(("46", _CARIES, f"Diente 46 {x}") for x in (
         "Diente, 2 raíces.\nTercer molar inferior derecho: caries.",
@@ -333,22 +370,37 @@ _AUSENTE, _CARIES, _RESTAURACION = Hallazgo.AUSENTE, Hallazgo.CARIES, Hallazgo.R
     ("48", _CARIES, "Diente 48 Diente, 2 raíces.\nCaries\nRestauración\nLeyenda de colores"),
     # Tablas que dicen en la cabecera de qué es cada columna.
     ("17", _CARIES, "Diente 16 | Diente 17\nCaries | Restauración"),
-    ("17", _CARIES, "Diente 16 y Diente 17, caries."),
+    ("17", _CARIES, "Diente 16 y Diente 17 caries."),
     ("16", _AUSENTE, "Diente 16 | Ausente | Presente"),
     ("16", _RESTAURACION, "Diente | Hallazgo | Tratamiento\nDiente 16 | Caries | Restauración"),
     ("16", _CARIES, "Diente | Estado inicial | Actual\nDiente 16 | Caries | Restauración"),
     # Dos fechas: lo de la primera ya no es así.
-    ("16", _CARIES, "Historial\n2019-03-12 Diente 16, caries.\n2019-04-20 Diente 16, sano."),
-    ("16", _CARIES, "12/03/2019 Diente 16, caries.\n20/04/2024 Diente 16, restauración."),
-    ("16", _CARIES, "Fecha: 2019-05-10\nDiente 16, caries.\n"
-                    "Fecha: 2024-05-10\nDiente 16, restauración."),
+    ("16", _CARIES, "Historial\n2019-03-12 Diente 16 caries.\n2019-04-20 Diente 26 sano."),
+    ("16", _CARIES, "12/03/2019 Diente 16 caries.\n20/04/2024 Diente 26 restauración."),
+    ("16", _CARIES, "Fecha: 2019-05-10\nDiente 16 caries.\n"
+                    "Fecha: 2024-05-10\nDiente 26 restauración."),
     ("16", "ph", "Visita 1\nDiente 16: pH 5,2\nVisita 2\nDiente 26: pH 6,8"),
-    *(("16", _CARIES, f"{a}\nDiente 16, caries.\n{b}\nDiente 16, restauración.") for a, b in (
+    *(("16", _CARIES, f"{a}\nDiente 16 caries.\n\n{b}\nDiente 26 sano.") for a, b in (
         ("Dr. Pérez, 12/03/2019", "Dr. Gil, 20/04/2024"), ("2019", "2024"), ("11/2019", "05/2024"),
-        ("Fecha: 20/04/2024\nControl del 12/03/2019", "Control del 20/04/2024"))),
+        ("Dr. Pérez, 2019", "Dra. Gil, 2024"),
+        ("Fecha: 20/04/2024\nControl del 12/03/2019", "Control del 20/04/2024"),
+        ("Fecha: 20/04/2024\nCBCT: 12/03/2019", "CBCT: 20/04/2024"),
+        # Dos días, dichos de otra manera.
+        ("Consulta de marzo", "Consulta de mayo"), ("Hace más de 5 años", "Exploración"),
+        ("Primer CBCT", "Segundo CBCT"), ("Exploración 1", "Exploración 2"),
+        ("Visita anterior: mayo de 2019\nHallazgos", "Visita actual: mayo de 2024\nHallazgos"))),
+    # Lo que parece un dato del membrete y es quién paga, quién no quiere o un número de pedido.
+    *(("26", _RESTAURACION, f"Hallazgos\nDiente 16 caries.\n\n{x}\nDiente 26 restauración.")
+      for x in ("Autorizado por la mutua", "Rechazado por Ana López", "Solicitado por el paciente",
+                "Paciente rechaza:", "Orden de trabajo 12345", "3.1 Plan de restauración")),
+    # Un campo no quita el plan que lleva encima, ni un punto final el título de su fila.
+    ("16", _RESTAURACION, "Presupuesto: 118\nEdad: 45\nDiente 16 restauración."),
+    ("16", _RESTAURACION, "Alternativa: Diente 16 restauración."),
     # Dos pacientes en el mismo informe.
-    ("26", _CARIES, "Paciente: Ana López\nDiente 16, caries.\n"
-                    "Paciente: Luis Gil\nDiente 26, caries."),
+    *(("26", _CARIES, f"{a}\nDiente 16 caries.\n{b}\nDiente 26 caries.") for a, b in (
+        ("Paciente Ana López", "Paciente Luis Gil"), ("Nombre: Ana López", "Nombre: Luis Gil"))),
+    ("26", _CARIES, "Paciente: Ana López\nDiente 16 caries.\n"
+                    "Paciente: Luis Gil\nDiente 26 caries."),
     ("16", "ph", "Paciente 1\nDiente 16: pH 5,4\nPaciente 2\nDiente 26: pH 6,8"),
     # Lo que lo cambia va en la casilla de al lado.
     *(("16", _CARIES, f"Diente 16{x}") for x in (
@@ -356,13 +408,13 @@ _AUSENTE, _CARIES, _RESTAURACION = Hallazgo.AUSENTE, Hallazgo.CARIES, Hallazgo.R
         " Diente, caries. Resuelta.", "\nCaries\nResuelta")),
     ("16", _RESTAURACION, "Diente 16 | Restauración | 60 €"),
     # Lo dice y luego lo niega.
-    ("16", _CARIES, "Diente 16 Diente, caries.\n\nConclusión\nDiente 16, sin caries."),
-    ("16", _CARIES, "Diente 16 Diente, caries.\n\nConclusión\nDiente 16, sano."),
+    ("16", _CARIES, "Diente 16 Diente, caries.\n\nConclusión\nDiente 16 sin caries."),
+    ("16", _CARIES, "Diente 16 Diente, caries.\n\nConclusión\nDiente 16 sano."),
     ("16", _CARIES, "Diente 16 Diente, caries.\n\nConclusión\nDiente 16. Sano."),
     ("16", _CARIES, "Diente 16 Diente, caries.\nDiente 16 Diente, caries dudosa."),
-    ("16", _CARIES, "Diente 16 Diente, caries.\nDiente 16: no se confirma la caries."),
+    ("16", _CARIES, "Diente 16 Diente, caries.\nDiente 16 no se confirma la caries."),
     # Un título que no se conoce, aunque se repita.
-    ("26", _RESTAURACION, "Actuaciones\nDiente 16, sano.\nActuaciones\nDiente 26, restauración."),
+    ("26", _RESTAURACION, "Actuaciones\nDiente 16 sano.\nActuaciones\nDiente 26 restauración."),
     # Otra frase lo niega, aunque no llame a la pieza por su nombre.
     *(("36", _CARIES, f"Diente 36 Diente, caries.\n\nConclusión\n{x}") for x in (
         "En la 36 no se confirma la caries.", "36: sin caries.", "Caries en 36: descartada.",
@@ -376,25 +428,25 @@ _AUSENTE, _CARIES, _RESTAURACION = Hallazgo.AUSENTE, Hallazgo.CARIES, Hallazgo.R
     *(("16", _CARIES, f"Diente 16 | Caries | Oclusal | {x}") for x in (
         "Resuelta", "No confirmada", "En duda", "Por comprobar", "No")),
     ("16", _RESTAURACION, "Diente 16  Restauración  Oclusal  Pendiente"),
-    *(("16", h, "Diente 16, restauración por caries.") for h in (_CARIES, _RESTAURACION)),
+    *(("16", h, "Diente 16 restauración por caries.") for h in (_CARIES, _RESTAURACION)),
     # Un formulario con cada cosa en su renglón y las raíces de cada pieza.
     ("16", _CARIES, "\n".join(f"Diente {x}\nCaries\nRestauración" for x in (
         "16\n3 raíces", "14\n2 raíces", "11\n1 raíz"))),
     # Un plan en una sola línea.
-    ("26", _RESTAURACION, "Diente 16 sano. Se recomienda Diente 26, restauración."),
-    ("27", _RESTAURACION, "Diente 16 sano. Plan: Diente 26, corona.\nDiente 27, restauración."),
-    ("27", _RESTAURACION, "Se recomienda Diente 26, restauración.\nDiente 27, restauración."),
+    ("26", _RESTAURACION, "Diente 16 sano. Se recomienda Diente 26 restauración."),
+    ("27", _RESTAURACION, "Diente 16 sano. Plan: Diente 26 corona.\nDiente 27 restauración."),
+    ("27", _RESTAURACION, "Se recomienda Diente 26 restauración.\nDiente 27 restauración."),
     ("26", _RESTAURACION, "Diente 16 caries, plan Diente 26 restauración."),
-    ("26", _RESTAURACION, "hallazgos:\nDiente 16, caries\nplan:\nDiente 26, restauración"),
+    ("26", _RESTAURACION, "hallazgos:\nDiente 16 caries\nplan:\nDiente 26 restauración"),
     # El título de la hoja, que vuelve a salir debajo del plan.
-    ("36", _RESTAURACION, "Hallazgos\nDiente 16, caries.\nPlan de tratamiento\n"
-                          "Diente 26, corona.\nHallazgos\nDiente 36, restauración."),
-    ("36", _RESTAURACION, "Trabajos\nDiente 16, corona.\nHallazgos\nDiente 26, caries.\n"
-                          "Trabajos\nDiente 36, restauración."),
-    ("16", _CARIES, "Contiguo al Diente 16, caries."),
+    ("36", _RESTAURACION, "Hallazgos\nDiente 16 caries.\nPlan de tratamiento\n"
+                          "Diente 26 corona.\nHallazgos\nDiente 36 restauración."),
+    ("36", _RESTAURACION, "Trabajos\nDiente 16 corona.\nHallazgos\nDiente 26 caries.\n"
+                          "Trabajos\nDiente 36 restauración."),
+    ("16", _CARIES, "Contiguo al Diente 16 caries."),
     ("16", _RESTAURACION, "Recomiendo: Diente 16 restauración, Diente 26 restauración."),
-    ("26", _RESTAURACION, "Se recomienda: Diente 16, restauración; Diente 26, restauración."),
-    ("16", _RESTAURACION, "Se recomienda en el Diente 16, restauración."),
+    ("26", _RESTAURACION, "Se recomienda: Diente 16 restauración; Diente 26 restauración."),
+    ("16", _RESTAURACION, "Se recomienda en el Diente 16 restauración."),
     # El pH es de la boca, y el 12, el número del punto.
     ("26", "ph", "Diente 16 sano\nDiente 26 con caries\npH 6,8"),
     ("36", "ph", "Exploración\nDiente 36: caries oclusal\npH: 6,8\nPlaca: moderada"),
@@ -438,8 +490,8 @@ def test_si_el_informe_dice_que_falta_una_pieza_y_no_se_lee_se_avisa(
 
 
 @pytest.mark.parametrize("texto", [
-    "1) Diente 16: pH 5,4\n12) Diente 26: pH 6,1", "**Diente 16**: pH 5,4\n**Diente 26**: pH 6,1",
-    "12/03/2024  Diente 16: pH 5,4\n12/03/2024  Diente 26: pH 6,1",
+    "1) Diente 16: pH 5,4\n2) Diente 26: pH 6,1", "**Diente 16**: pH 5,4\n**Diente 26**: pH 6,1",
+    "10/03/2024  Diente 16: pH 5,4\n10/03/2024  Diente 26: pH 6,1",
     "Página 1\nDiente 16: pH 5,4\nPágina 2\nDiente 26: pH 6,1",
     "Paciente: Ana López\nDiente 16: pH 5,4\nPaciente: Ana López  Hoja 2\nDiente 26: pH 6,1",
     # La cabecera de cada hoja.
@@ -484,7 +536,7 @@ def test_lo_que_hay_entre_dos_filas_no_estorba(texto: str) -> None:
 
 @pytest.mark.parametrize("texto", [
     # Dos piezas con los mismos hallazgos no son un formulario sin rellenar. Tres distintas, menos.
-    "Diente 16, 3 raíces, caries, restauración\nDiente 36, 2 raíces, caries, restauración",
+    "Diente 16 3 raíces, caries, restauración\nDiente 36 2 raíces, caries, restauración",
     "Diente 16 caries, restauración\nDiente 17 caries, cálculo pulpar\n"
     "Diente 18 restauración, cálculo pulpar",
     # Una endodoncia no es un plan para la pieza que sigue.
@@ -506,7 +558,7 @@ def test_lo_que_se_parece_a_un_formulario_o_a_un_plan_se_lee(texto: str) -> None
     # Un formulario nombra lo que pregunta, lo haya o no.
     "Diente 36\nCaries:\nRaíces: 2", "Diente 36\nCaries: -", "Diente 36\nCaries\nNo",
     "Diente 36 | Caries | No", "Diente 36 | Caries | | Movilidad | X", "Diente 36\tCaries\tNo",
-    "Diente 36 - Caries - No", "Diente 36: caries [ ]", "Diente 36: caries ( ), movilidad (x)",
+    "Diente 36 - Caries - No", "Diente 36 caries [ ]", "Diente 36 caries ( ), movilidad (x)",
 ])
 def test_nombrar_un_hallazgo_no_es_decir_que_lo_haya(frase: str) -> None:
     tabla = lee_tabla(frase)
@@ -556,6 +608,8 @@ def test_si_el_informe_se_contradice_no_se_elige(
 def test_lo_que_dicen_dos_sitios_de_una_pieza_se_junta() -> None:
     texto = "Diente 16: pH 5,4, 3 raíces.\n\nAnálisis\nDiente 16 Diente, 3 raíces, 4 canales."
     assert _lee(texto) == {"16": {"ph": 5.4, "n_raices": 3, "n_conductos": 4}}
+    dos_filas = "Diente 16 Diente, 3 raíces.\nDiente 16  pH 5,4"
+    assert _lee(dos_filas) == {"16": {"ph": 5.4, "n_raices": 3}}
 
 
 def test_un_informe_que_corrige_algo_lo_mira_alguien(tmp_path: Path) -> None:

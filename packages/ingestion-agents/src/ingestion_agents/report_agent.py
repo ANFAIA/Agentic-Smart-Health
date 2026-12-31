@@ -19,13 +19,15 @@ misma forma. Lo único que cambia es quién lee el texto.
 
 **Por qué `rules` es el defecto.** No sobre-agentificar: el LLM entra donde la
 entrada es ambigua, no por costumbre. Además el backend determinista da el
-suelo medible contra el que comparar al LLM, y ya está medido: **100 % en informes
-tabulados, 60,9 % en prosa** y ningún valor falso sobre el corpus de `report_corpus.py`.
+suelo medible contra el que comparar al LLM, y ya está medido: **97,8 % en informes
+tabulados, 43,5 % en prosa** y ningún valor falso sobre el corpus de `report_corpus.py`.
 Ese reparto es el que decide dónde vale la pena gastar una llamada al modelo.
 
-**Un dato solo entra si el informe lo da suelto**: «pH 5,2», «3 raíces», «caries». Dentro
-de una frase puede querer decir otra cosa («lesión en dos raíces», «sin caries»), así que
-se descarta y lo decide una persona. Ver `_es_dato_suelto`.
+**Un dato solo entra si lo dan dos lecturas.** Una sencilla, que solo conoce la fila «Diente 16
+Diente, 3 raíces, Signos de caries» y el renglón «Diente 16: pH 5,2» (`_lectura_simple`). Y otra
+estricta, que pide además que se entienda lo que lo rodea, porque dentro de una frase puede
+querer decir otra cosa: «lesión en dos raíces», «sin caries» (`_es_dato_suelto`). Lo demás se
+descarta y lo decide una persona.
 
 **Human-in-the-loop.** El agente **no** decide qué se persiste: emite cada
 observación con su `Provenance.confidence` y es el orquestador quien aplica el
@@ -222,7 +224,8 @@ def report_date(text: str) -> datetime | None:
 # encuentra «lesión en dos raíces», «no tiene dos raíces» o el pH de la saliva. La lista de lo que
 # cambia el sentido no se acaba nunca, así que se mira al revés: un dato se transcribe si se
 # reconoce TODO lo que la frase dice antes de él, lo que lo sigue y el título bajo el que va. Si hay
-# una palabra que no está aquí, lo decide una persona.
+# una palabra que no está aquí, lo decide una persona. Y no basta: lo que se acepta aquí tiene que
+# salir también de `_lectura_simple`.
 
 # Un número en cifra o en letra. «Una» no: en «una raíz fracturada» no cuenta raíces.
 _CARDINALES = {"dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7, "ocho": 8}
@@ -400,20 +403,37 @@ _COLUMNAS = re.compile(
     r"[|\t]|\S {2,}\S|^\W*(?:n(?:[.º°]|[úu]m)|c[óo]digo\b|fdi\b|(?:diente|pieza|elemento)\b)",
     re.IGNORECASE)
 # De quién es el informe y quién lo hace.
+_MAYUSCULA = r"(?-i:[A-ZÁÉÍÓÚÑ])"
 _MEMBRETE = re.compile(
-    r"^\W*(?:cl[íi]nica|centro|consulta|consultorio|hospital|instituto|policl[íi]nica|laboratorio"
-    r"|gabinete|dra?|paciente|nombre|colegiad[oa]|fdo|firmado|calle|avda|avenida|plaza|c/"
-    r"|\w+[ai]do por|contin[úu]a en|ref(?:erencia)?\s*[.:]\s*\S+)(?!\w)"
-    r"|\b(?:tel[ée]fono|telf?|m[óo]vil|confidencial|www|https?|fov|v[óo]xel|kvp?|\d{5})\b|@"
-    r"|(?<!hace )\b\d\d?\d?\s*(?:a[ñn]os\b|y\.\s*o\b)", re.IGNORECASE)
+    r"^\W*(?:cl[íi]nica|centro|consultorio|consulta(?=\W*(?:\d|dra?\b|$))|hospital|instituto"
+    r"|policl[íi]nica|gabinete|dra?|nombre|colegiad[oa]|fdo|firmado|calle|avda|avenida|plaza|c/"
+    rf"|contin[úu]a en|n?hc|paciente(?=\s*:|\s+n?[.º°]*\s*\d|\s+{_MAYUSCULA}[^:]*$)"
+    r"|(?:elabor|realiz|redact|inform|firm|emit|solicit|remit|revis|valid|atend|deriv|envi)[ai]do"
+    rf" por(?=\s*:|\s+(?:el |la )?(?:dra?\b|doctora?\b|{_MAYUSCULA}))"
+    r"|ref(?:erencia)?\s*[.:]\s*\S+)(?!\w)"
+    r"|\b(?:tel[ée]fono|telf?|m[óo]vil|confidencial|www|https?|fov|v[óo]xel|kvp?)\b|@"
+    rf"|\b\d{{5}}\s+{_MAYUSCULA}"
+    r"|(?:^\W*|,\s*|\(|\bedad:?\s*|\b(?:mujer|var[óo]n|hombre|ni[ñn][oa]|paciente) de )\d\d?\d?\s*"
+    r"(?:a[ñn]os\b|y\.\s*o\b)", re.IGNORECASE)
+_DICE_CUANDO = re.compile(
+    r"\b(?:(?:19|20)\d\d|hace|pasad[oa]|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre"
+    r"|octubre|noviembre|diciembre)\b", re.IGNORECASE)
 # Lo que sigue mandando aunque haya otra cosa en medio. En una frase, solo lo que está por hacer.
 _POR_HACER = re.compile(
     r"\btratamiento(?!s? (?:endod|de conducto))|\bplan\b|\bfases?\b|presupuest|recom|aconsej"
     r"|propuest|propon|indicaci|necesi|precis|requier|pendient|previst|\bpr[óo]xim"
     r"|\b(?:a|por) \w+[aei]r\b|sospech|posible|probab|descart", re.IGNORECASE)
+_ES_UN_PLAN = re.compile(
+    r"\bplan\b|presupuest|propuest|^\W*tratamientos?\W*$", re.IGNORECASE)
 _PACIENTE = re.compile(
-    r"^\W*paciente\s*(?::|(?=n?[.º°]*\s*\d))\W*(\w+(?:\W+\w+)?)", re.IGNORECASE)
+    r"^\W*(?:paciente|nombre(?: y apellidos| del paciente)?)\s*"
+    rf"(?::|(?=n?[.º°]*\s*\d)|(?=\s{_MAYUSCULA}))\W*(\w+(?:\W+\w+)?)", re.IGNORECASE)
 _VISITA = r"(?:visita|control|revisi[óo]n|cita|sesi[óo]n|consulta)"
+_QUE_ESTUDIO = re.compile(
+    r"^\W*(?:(?:(?:primer|segund|tercer|cuart)[oa]?|\d(?:[ºª°]|er|do))\s+(?:cbct|tac|rx|radiograf|ortopanto"
+    r"|tomograf|estudio|informe|exploraci|ex[áa]men|medici|registro)\w*|(?:cbct|tac|rx|estudio|informe"
+    r"|exploraci[óo]n|ex[áa]men|medici[óo]n|registro|caso)\s*(?:n[.º°]+\s*)?\d\b(?!\s*(?:de|/|\.)))",
+    re.IGNORECASE)
 # «Anterior» es de antes, salvo que diga dónde: «dientes anteriores», «anterior superior».
 _DE_ANTES = re.compile(
     r"inicial|\bprevi[oa]|\bantigu"
@@ -440,7 +460,7 @@ _FECHA = re.compile(
     r"(?:[\s,]+\d\d?(?:(?::\d\d){1,2}\b|\W\d\d\s*$))?", re.IGNORECASE)
 _FECHA_DELANTE = re.compile(rf"^\W*(?:fecha:?\s*)?{_FECHA.pattern}[\s:,–—-]*", re.IGNORECASE)
 _HOJA = re.compile(r"\b(?:p[áa]g(?:ina|\.)?|hoja)\s*\d|^\W*\d\d?\s*(?:/|de)\s*\d\d?\W*$"
-                   r"|^\W*(?:impreso|emitido)\b|\bgenerad[oa]\b", re.IGNORECASE)
+                   r"|^\W*(?:impreso|emitido|(?:informe |documento )?generad[oa])\b", re.IGNORECASE)
 _UN_DATO = re.compile("|".join((_PH_RE.pattern, _CUENTA, *(p.pattern for p, _ in _HALLAZGOS_RE))),
                       re.IGNORECASE)
 _NO_ES_LA_DE_LAS_FILAS = re.compile(rf"{_HOJA.pattern}|\bnac(?:\.|imiento)", re.IGNORECASE)
@@ -476,6 +496,7 @@ def _dudosos(renglones: Sequence[str]) -> list[bool]:
     raro = aviso = False  # su título no se conoce · la frase de encima habla de algo por hacer
     ficha = False  # va debajo de una pieza sola
     vistos: set[str] = set()  # lo que ya ha salido: si vuelve a salir, es la cabecera de la hoja
+    estudios: set[str] = set()  # «CBCT 1», «Segunda exploración»
     raros: set[str] = set()  # los que no se conocen y no tienen debajo ninguna fila
     de_hoja: set[str] = set()  # de esos, los que un título claro dejó atrás: es una cabecera
     cabecera: set[str] = set()
@@ -485,8 +506,11 @@ def _dudosos(renglones: Sequence[str]) -> list[bool]:
         suyas = _FECHA.findall(r)
         limpio = _FECHA.sub("", r)
         vacio = not _UN_DATO.search(limpio)
+        titulo = _DE_APARTADO.sub("", limpio)
+        vacio = vacio or bool(re.match(r"\W*\d+\.", limpio) and (
+            _POR_HACER.search(titulo) or _DE_OTRO_DIA.search(titulo)))
         if vacio:
-            limpio = _DE_APARTADO.sub("", limpio)
+            limpio = titulo
         codigos = lector_local.codigos_de(  # «Presupuesto nº 1234» no nombra la 12
             re.sub(r"\d{3,}", lambda m: "#" * len(m[0]), limpio))
         tapado = _tapa(limpio, codigos)
@@ -509,7 +533,8 @@ def _dudosos(renglones: Sequence[str]) -> list[bool]:
         # Debajo de una pieza sola en su renglón va lo que tiene: se conoce, o se repite en otras.
         hoja = not otra_cosa and bool(
             _HOJA.search(r) or r.lower() in (repetidos if ficha else de_hoja)
-            or ficha and _AL_LADO.fullmatch(texto) or not fila and _MEMBRETE.search(r))
+            or ficha and _AL_LADO.fullmatch(texto)
+            or not fila and _MEMBRETE.search(r) and not _DICE_CUANDO.search(limpio))
         if not texto:
             pass
         elif fila and texto[-1] != ":":
@@ -526,7 +551,9 @@ def _dudosos(renglones: Sequence[str]) -> list[bool]:
             aviso = si and bool(_POR_HACER.search(texto))
             if si and _DE_OTRO_DIA.search(clave[1]) and _UN_ESTUDIO.search(clave[1]):
                 otra = True  # «CBCT previo: Clínica Robles»
-        elif pieza and not fila or len(texto) > 80 or una_frase:
+                visita = visita or bool(_DE_ANTES.search(clave[1]))
+            otra = otra or si and bool(_ES_UN_PLAN.search(clave[1]))  # «Presupuesto: 118»
+        elif not fila and (pieza or len(texto) > 80 or una_frase):
             aviso = bool(_POR_HACER.search(re.sub(r"\b(?:sin|no)\b.*", "", texto)))
         elif otra_cosa:
             otra = True  # y si es un campo con su fecha, «Última visita: 12/05/2023», nada más
@@ -542,9 +569,12 @@ def _dudosos(renglones: Sequence[str]) -> list[bool]:
             if _ES_UN_TITULO.search(texto):
                 raro = False
                 de_hoja |= raros
+        if not fila and (cual := _QUE_ESTUDIO.match(texto)):
+            estudios.add(cual[0].lower())
         if suyas and not fila and not _NO_ES_LA_DE_LAS_FILAS.search(r):
             nueva = next((f for f in suyas if f not in cabecera), "")
-            if ":" not in r and r.lower() not in vistos or _DICE_LA_FECHA.match(r) and not fechas:
+            if (":" not in r or _UN_ESTUDIO.match(limpio)) and r.lower() not in vistos or (
+                    _DICE_LA_FECHA.match(r) and not fechas):
                 fecha = nueva or suyas[-1]  # «Control del 12/03/2019», y la del informe
             elif fechas:
                 fecha = nueva or fecha
@@ -552,7 +582,7 @@ def _dudosos(renglones: Sequence[str]) -> list[bool]:
         vistos.add(r.lower())
         fuera.append(otra or raro or aviso or propio)
     pacientes = {m[1].lower() for m in map(_PACIENTE.match, renglones) if m}
-    return [True] * len(fuera) if len(fechas) > 1 or len(pacientes) > 1 else fuera
+    return [True] * len(fuera) if max(map(len, (fechas, pacientes, estudios))) > 1 else fuera
 
 
 def _es_dato_suelto(frase: str, ini: int, fin: int, antes: re.Pattern[str],
@@ -589,6 +619,42 @@ def _prepara(text: str) -> str:
     return re.sub(r"(?i),[ \t]*(?=\n[ \t]*(?:diente|pieza|elemento)\b)", "", text)
 
 
+# La lectura de siempre: un patrón por fila, sin mirar lo que la rodea.
+_FILA_RE = re.compile(r"Diente\s+(\d{2})\s+(.*?)(?=Diente\s+\d{2}\s|\Z)", re.S)
+_PIEZA_RE = re.compile(r"(?<![\d.,])(\d)\.?(\d)(?![\d.,])")
+_PH_SIMPLE_RE = re.compile(r"\bpH\b\s*[:=]?\s*(\d{1,2}(?:[.,]\d+)?)", re.IGNORECASE)
+_OTRA_FORMA = ("no va en una fila de las que se leen solas, como «Diente 16 3 raíces Signos de "
+               "caries» o «Diente 16: pH 5,2»")
+
+
+def _lectura_simple(text: str) -> dict[str, dict[str, Any]]:
+    """Lo que leería un patrón por fila, `FDI → campos`. Solo conoce dos formas: la fila «Diente 16
+    Diente, 3 raíces, Signos de caries» y el renglón con un pH y su pieza.
+
+    ⚠️ **Lo que no sale de aquí no entra**, aunque la lectura estricta lo entienda. Ella conoce más
+    formas, «Diente 16, caries» o «Raíces: 3», y en cada una de cinco revisiones alguna metió un
+    dato falso que esta no metía. Con las dos, la estricta solo puede quitar.
+    """
+    fuera: dict[str, dict[str, Any]] = {}
+    for codigo, cuerpo in _FILA_RE.findall(text):
+        campos: dict[str, Any] = {
+            campo: int(m[1]) for campo, cosa in (("n_raices", "ra[íi](?:z|ces)"),
+                                                 ("n_conductos", "(?:conducto|canal)e?s?"))
+            if (m := re.search(rf"(\d+)\s+{cosa}\b", cuerpo, re.IGNORECASE))}
+        if hallazgos := [h for patron, h in _HALLAZGOS_RE if patron.search(cuerpo)]:
+            campos["hallazgos"] = hallazgos
+        if campos and ontology.is_valid_fdi(codigo):
+            fuera[codigo] = campos
+    for linea in text.splitlines():
+        if m := _PH_SIMPLE_RE.search(linea):
+            valor = float(m[1].replace(",", "."))
+            resto = f"{linea[: m.start()]} {linea[m.end():]}"
+            pieza = next(filter(ontology.is_valid_fdi, map("".join, _PIEZA_RE.findall(resto))), "")
+            if pieza and ontology.PH.accepts(valor):
+                fuera.setdefault(pieza, {}).setdefault("ph", valor)
+    return fuera
+
+
 def extract_ph_by_rules(text: str) -> RuleExtraction:
     """Extrae `{código FDI: pH}` frase a frase, **y registra lo que descarta**.
 
@@ -603,6 +669,7 @@ def extract_ph_by_rules(text: str) -> RuleExtraction:
     """
     found: dict[str, float] = {}
     discards: list[Discard] = []
+    citas: dict[str, Discard] = {}
     americana = lector_local.otra_numeracion(text)
 
     # «pH» en mayúsculas al empezar un renglón, para que no se junte con el de encima: es otro.
@@ -646,7 +713,12 @@ def extract_ph_by_rules(text: str) -> RuleExtraction:
                 discards.append(Discard(f"{de_quien}pH {value:g}", motivo, frase))
             else:
                 found[piezas[0]] = value
+                citas[piezas[0]] = Discard(f"{de_quien}pH {value:g}", _OTRA_FORMA, frase)
 
+    simple = _lectura_simple(text)
+    for pieza in [p for p, v in found.items() if v != simple.get(p, {}).get("ph")]:
+        del found[pieza]
+        discards.append(citas[pieza])
     return RuleExtraction(found, discards)
 
 
@@ -776,6 +848,8 @@ def lee_tabla(text: str) -> Tabla:
     informe se contradice —dos números distintos, una pieza ausente con raíces, un hallazgo que
     luego se niega—, no se elige.
     """
+    simple = _lectura_simple(text)
+    citas: dict[tuple[str, str], Discard] = {}
     # Primero se juntan las líneas que corta el PDF.
     text = re.sub(r"(?<![\n.])\n[ \t]*(?=[a-zñáéíóú(])|(?<=[,(])[ \t]*\n[ \t]*(?=\S)", " ",
                   _prepara(text))
@@ -829,10 +903,12 @@ def lee_tabla(text: str) -> Tabla:
                 motivo = _DE_OTRA
             elif not _es_dato_suelto(suyo, *m.span(), _CUENTAS, _TRAS_CUENTA):
                 motivo = _NO_SUELTO
+            dato = " ".join(m[0].split())
             if motivo:
-                discards.append(_descarte(" ".join(m[0].split()), motivo, cuerpo, m))
+                discards.append(_descarte(dato, motivo, cuerpo, m))
             else:
                 ficha[campo] = valor
+                citas[codigo, campo] = _descarte(dato, _OTRA_FORMA, cuerpo, m)
 
         for patron, h in _HALLAZGOS_RE:
             for m in patron.finditer(cuerpo):
@@ -863,6 +939,7 @@ def lee_tabla(text: str) -> Tabla:
                     dudosos.setdefault((codigo, h), _descarte(h.value, motivo, cuerpo, m))
                 elif h not in ficha["hallazgos"]:
                     ficha["hallazgos"].append(h)
+                    citas[codigo, h] = _descarte(h.value, _OTRA_FORMA, cuerpo, m)
 
     negados |= _desmentidos(text, "\n".join(suelto))
     ausentes = {c for c, h in dudosos if h is Hallazgo.AUSENTE} | {
@@ -887,6 +964,15 @@ def lee_tabla(text: str) -> Tabla:
             discards += [Discard(f"{codigo}: {h.value}", "no está claro si la pieza está")
                          for h in hallazgos]
     dudosos = {(c, h): d for (c, h), d in dudosos.items() if h not in fichas[c]["hallazgos"]}
+    for codigo, ficha in fichas.items():
+        visto = simple.get(codigo, {})
+        for campo in _CAMPOS_ENTEROS:
+            if ficha[campo] not in (None, visto.get(campo)):
+                ficha[campo] = None
+                discards.append(citas[codigo, campo])
+        for h in [h for h in ficha["hallazgos"] if h not in visto.get("hallazgos", ())]:
+            ficha["hallazgos"].remove(h)
+            dudosos[codigo, h] = citas[codigo, h]
     faltan: dict[str, Discard] = {}
     previo = ""
     for r in filter(None, lector_local.lineas(text)):  # «Faltan:» puede llevar la lista debajo
@@ -1188,11 +1274,12 @@ class Leido(NamedTuple):
 def lee_en_local(text: str, *, model: str) -> tuple[list[Leido], list[Discard], list[str]]:
     """Las reglas leen los números y el modelo los hallazgos. Los de las reglas se cotejan.
 
-    Un hallazgo es una transcripción si lo leen los dos y además el informe lo da como un dato
-    suelto: «Diente 16, caries». Que coincidan no basta, porque dentro de una frase se equivocan
-    en lo mismo: en «ausente en el informe anterior» los dos ven un diente que falta. Lo demás que
-    lee el modelo entra declarado como inferido y con una confianza que lo manda a revisión. Lo que
-    solo leen las reglas no entra: «sin caries» contiene «caries». Lo decide una persona.
+    Un hallazgo es una transcripción si lo leen los dos y además el informe lo da suelto en su
+    fila: «Diente 16 Signos de caries». Que coincidan no basta, porque dentro de una frase se
+    equivocan en lo mismo: en «ausente en el informe anterior» los dos ven un diente que falta. Lo
+    demás que lee el modelo entra declarado como inferido y con una confianza que lo manda a
+    revisión. Lo que solo leen las reglas no entra: «sin caries» contiene «caries». Lo decide una
+    persona.
 
     Lo tercero que devuelve es para esa persona: cada valor inferido con la frase de la que sale.
     """

@@ -347,7 +347,7 @@ def _ingiere(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, texto: str,
 
 
 @pytest.mark.parametrize("texto", [
-    "Diente 16 Diente, Signos de caries (Dentina).", "Diente 16, caries",
+    "Diente 16 Diente, Signos de caries (Dentina).", "Diente 16  Caries",
 ])
 def test_lo_que_leen_los_dos_sigue_siendo_una_transcripcion(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, texto: str
@@ -380,7 +380,7 @@ def test_los_numeros_los_leen_las_reglas(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     salida = _ingiere(
-        tmp_path, monkeypatch, "Diente 16 Diente, tres raíces, 4 conductos. pH de 5,2 en el 16.")
+        tmp_path, monkeypatch, "Diente 16 Diente, 3 raíces, 4 conductos. pH 5,2 en el 16")
     (obs,) = salida.regional
     assert obs.attributes.model_dump(exclude_none=True) == {
         "ph": 5.2, "n_raices": 3, "n_conductos": 4, "hallazgos": []}

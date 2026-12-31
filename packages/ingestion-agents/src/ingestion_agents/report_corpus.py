@@ -219,6 +219,11 @@ CASES: tuple[ReportCase, ...] = (
             "  - Diente 2.4 pH= 6.4\n"
         ),
         ph={"16": 6.2, "36": 5.8, "24": 6.4},
+        rules_ph={"16": 6.2, "24": 6.4},
+        limite=(
+            "«3.6.» al final de la frase no se lee solo: la lectura simple no ve una pieza "
+            "pegada a un punto. Va a revisión, con su frase."
+        ),
     ),
     ReportCase(
         name="cbct-ia-por-pieza",
@@ -334,6 +339,8 @@ CASES: tuple[ReportCase, ...] = (
             "En el diente 26 se midió un pH cercano a 6,8, dentro de la normalidad.\n"
         ),
         ph={"16": 5.2, "26": 6.8},
+        rules_ph={},
+        limite="La lectura simple quiere el número pegado a «pH». Van los dos a revisión.",
     ),
     ReportCase(
         name="prosa-negacion",
@@ -394,6 +401,8 @@ CASES: tuple[ReportCase, ...] = (
             "reseñables.\n"
         ),
         clinicos={"16": {"n_raices": 3, "n_conductos": 4, "hallazgos": []}},
+        rules_clinicos={},
+        limite="La lectura simple solo cuenta cifras. «Tres raíces» va a revisión.",
     ),
     ReportCase(
         name="prosa-sinonimo",
