@@ -70,6 +70,7 @@
         "acq-README.uos/clinical/",
         "acq-README.uos/derived/",
         "acq-README.uos/manifest.json",
+        "acq-README.uos/metadata/",
         "acq-README.uos/provenance/",
         "acq-README.uos/scene/",
         "acq-README.uos/views.json"
@@ -88,7 +89,8 @@
         "scene_entries 5",
         "derived_entries 6",
         "clinical_entries 1",
-        "provenance_entries 1"
+        "provenance_entries 1",
+        "metadata_entries 1"
       ]
     }
   ],

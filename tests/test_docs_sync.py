@@ -406,3 +406,11 @@ def test_la_animacion_de_la_portada_dice_la_version_del_formato(monkeypatch):
     avisos = [p for p in ds.revisar_version_uos(set()) if "pipeline-demo.svg" in p]
     assert len(avisos) == 1
     assert "9.9" in avisos[0] and "demo_pipeline_readme.py" in avisos[0]
+
+
+def test_si_la_animacion_no_esta_donde_se_busca_se_dice(tmp_path, monkeypatch):
+    """Con otro nombre, y cambiado tambien en el README, ninguna otra comprobacion lo ve."""
+    monkeypatch.setattr(ds, "REPO", tmp_path)
+    monkeypatch.setattr(ds, "_uos_version", lambda: "9.9")
+    avisos = [p for p in ds.revisar_version_uos(set()) if "pipeline-demo.svg" in p]
+    assert len(avisos) == 1 and avisos[0].startswith("falta ")

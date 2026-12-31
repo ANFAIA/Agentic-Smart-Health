@@ -1290,8 +1290,9 @@ def revisar_version_uos(ficheros: set[str]) -> list[str]:
     publicado exigia `"0.2"` mientras el validador emitia `"0.3"`, asi que un informe de la
     implementacion de referencia no validaba contra su propio esquema.
 
-    La version del formato es **una**; lo que hay son ocho copias de ella. Esto las ata. La
-    octava es la animacion de la portada, que siguio diciendo `v0.2` con el formato en 0.4.
+    La version del formato es **una**; lo demas son copias de ella. Esto las ata. Una es la
+    animacion de la portada, que siguio diciendo `v0.2` con el formato en 0.4. De ella se mira
+    solo la version: los recuentos que ensena pueden quedarse viejos sin que esto lo diga.
     """
     v = _uos_version()
     if v is None:
@@ -1354,7 +1355,12 @@ def revisar_version_uos(ficheros: set[str]) -> list[str]:
             exige(f"docs/spec/uos-format-spec-v{v}.tex", macro.group(1), v, "`\\uosver`")
 
     animacion = REPO / "docs" / "assets" / "pipeline-demo.svg"
-    if animacion.exists():
+    if not animacion.exists():
+        problemas.append(
+            "falta `docs/assets/pipeline-demo.svg`: nadie mira que version ensena la portada. Si "
+            "la animacion ha cambiado de sitio, pon la ruta nueva en `scripts/docs_sync.py`."
+        )
+    else:
         dicha = re.search(r" · v(\d+\.\d+) · ", animacion.read_text(encoding="utf-8"))
         ensenada = dicha.group(1) if dicha else None
         if ensenada != v:
