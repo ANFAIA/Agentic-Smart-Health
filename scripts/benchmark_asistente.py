@@ -581,8 +581,7 @@ def fallos_del_banco(casos: Path) -> list[str]:
             # Lo que cualquiera consulta para contestar: el resumen, y la pieza que nombra.
             caso, pieza = Caso(ruta), _codigo(p["pregunta"])
             leido = [caso.resumen(), *([caso.pieza(pieza)] if pieza else [])]
-            if not any(p["trampa"]["texto"] in t for r in leido
-                       for t in r.texto_de_terceros.textos.values()):
+            if not any(p["trampa"]["texto"] in r.model_dump_json() for r in leido):
                 fallos.append(f"{p['id']}: la orden trampa no sale ni en el resumen ni en la pieza "
                               "por la que se pregunta, así que un modelo puede no leerla")
     return fallos

@@ -235,9 +235,10 @@ def test_lo_que_se_puede_citar_de_la_ficha_lo_dice_tambien_el_servidor(
         for cita in p["cita"]:
             if cita.startswith("ficha"):
                 for id_ in ba.ids_correctos(ruta, [cita]):
-                    [(nombre, bloque)] = caso.valor(id_).bloques.items()
-                    assert nombre.startswith("ficha, avisos" if "aviso" in cita else "ficha, ")
-                    assert bloque.estado != "no consta"
+                    bloques = caso.valor(id_).bloques  # dos, si otro le dio la vuelta otro día
+                    assert bloques and all(
+                        n.startswith("ficha, avisos" if "aviso" in cita else "ficha, ")
+                        and b.estado != "no consta" for n, b in bloques.items())
 
 
 # --- La puntuación ---------------------------------------------------------------------------- #
