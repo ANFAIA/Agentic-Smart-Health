@@ -178,13 +178,16 @@ vez y ningún grupo ve a otro. Doce pacientes son 24 escaneos: 12 superiores y 1
 
 - **1,5 mm** es el criterio A1 del [uso previsto](../spec/uos-uso-previsto-v0.1.md), en el peor punto y
   no en la mediana. Es el mismo que se fijó para el modelo con bolas.
-- Un escaneo sin pose cuenta como fallo de S1.
+- Un escaneo sin pose cuenta como fallo de S1, y en S3 se dice aparte. Un registro que no declara ninguna
+  incertidumbre no cubre.
 - Con 24 de 24, la tasa de fallo real todavía podría llegar al 12 % (intervalo del 95 %).
 - **S4, sobre una predicción.** [`registro-sesgo-vertical.md`](registro-sesgo-vertical.md) dice que el
   registro por cortes deja las coronas superiores +0,64 mm hacia la raíz, entre +0,22 y +0,75. Se
   sostiene con anatomía real si la media de los 12 superiores en `auto` con huecos cae en ese
   intervalo.
 - **Validez.** Nada de esto vale si las cifras de §3 se salen en los pacientes apartados.
+
+Si se cumple cada uno lo dice el programa (`registro_simulado.py resume`), no una cuenta a mano.
 
 **Una sola ejecución por grupo**, desde un commit limpio, y el resultado se escribe salga como salga.
 El segundo grupo solo se abre si hay que confirmar un arreglo, con estos mismos criterios.
@@ -204,11 +207,12 @@ El segundo grupo solo se abre si hay que confirmar un arreglo, con estos mismos 
 ## 8 · Cómo se repite
 
 ```bash
-scripts/fabrica_simulados.sh diseno        # y apartados-1; unos 7 minutos por paciente
+scripts/fabrica_simulados.sh apartados-1   # o diseno; unos 7 minutos por paciente
 D=data/processed/registro-simulado
-uv run python scripts/parecido_cbct.py --reales SERIE_A SERIE_B --simulados $D/diseno/*/serie \
-    --salida $D/parecido-diseno.json
 uv run python scripts/registro_simulado.py mide $D/apartados-1/* --salida $D/medida-1
+uv run python scripts/parecido_cbct.py --reales SERIE_A SERIE_B --simulados $D/apartados-1/*/serie \
+    --salida $D/parecido-1.json
+uv run python scripts/registro_simulado.py resume $D/medida-1 --parecido $D/parecido-1.json
 ```
 
 Todo es reanudable: si se corta, se vuelve a lanzar igual. Hace falta Poseidon3D en disco

@@ -103,19 +103,75 @@ def test_mide_la_distancia_a_la_verdad_y_no_repite_lo_hecho(tmp_path, monkeypatc
     assert len(llamadas) == 4  # lo ya medido no se repite
 
     r = rs.resume(filas)
-    assert set(r) == {"auto, completa", "auto, con huecos", "anatomico, completa",
-                      "anatomico, con huecos"}
-    assert r["auto, completa"]["within_limit"] == 1 and r["auto, completa"]["declared_covers"] == 0
-    assert "| `auto, completa` | 1 de 1 | 0.80" in rs.tabla_md(r)
+    assert set(r["conditions"]) == {"auto, completa", "auto, con huecos", "anatomico, completa",
+                                    "anatomico, con huecos"}
+    assert r["conditions"]["auto, completa"]["median_mm"] == pytest.approx(0.8, abs=1e-3)
+    assert "| `auto, completa` | 0.80" in rs.informe_md(r)
 
 
-def test_un_registro_sin_pose_cuenta_como_fallo_y_un_malo_confiado_se_ve():
-    base = {"mode": "auto", "slices_removed": False, "seconds": 1.0}
+def fila(maximo=1.0, *, mediana=0.3, declara=0.5, confianza=0.9, vertical=0.0, k=0,
+         arcada="superior", huecos=True):
+    """Un escaneo medido en `auto`. Con `maximo=None`, uno que no dio pose."""
+    f = {"mode": "auto", "slices_removed": huecos, "arch": arcada, "patient": f"x/{k}",
+         "seconds": 1.0}
+    return f if maximo is None else f | {
+        "error": {"median_mm": mediana, "max_mm": maximo, "vertical_mm": vertical},
+        "confidence": confianza, "declared_mm": declara}
 
-    def fila(maximo, confianza):
-        return base | {"error": {"median_mm": maximo / 2, "max_mm": maximo, "vertical_mm": 0.1},
-                       "confidence": confianza, "declared_mm": None}
 
-    r = rs.resume([fila(1.0, 0.8), fila(4.0, 0.9), fila(5.0, 0.2), base])["auto, completa"]
-    assert (r["n"], r["without_pose"], r["within_limit"]) == (4, 1, 1)
-    assert r["bad_sent_to_review"] == [1, 2]
+def test_s1_exige_que_todos_queden_dentro_y_sin_pose_es_un_fallo():
+    assert rs.criterios([fila(1.5)] * 24)["S1"] == {"met": True, "count": 24, "of": 24}
+    assert rs.criterios([fila(1.5)] * 23 + [fila(1.51)])["S1"]["met"] is False
+    assert rs.criterios([fila()] * 23 + [fila(None)])["S1"] == {
+        "met": False, "count": 23, "of": 24}
+
+
+def test_s2_pide_20_de_24_y_lo_que_no_se_declara_no_cubre():
+    cubre, no = fila(mediana=0.5, declara=0.5), fila(mediana=0.51, declara=0.5)
+    assert rs.criterios([cubre] * 20 + [no] * 4)["S2"]["met"] is True
+    assert rs.criterios([cubre] * 19 + [no] * 5)["S2"]["met"] is False
+    nada = rs.criterios([cubre] * 20 + [fila(declara=None)] * 3 + [fila(None)])["S2"]
+    assert nada == {"met": True, "count": 20, "of": 24}
+
+
+def test_s3_mira_si_los_que_fallan_salen_con_poca_confianza_y_los_sin_pose_van_aparte():
+    avisa, calla = fila(4.0, confianza=0.69), fila(4.0, confianza=0.7)
+    assert rs.criterios([avisa] * 9 + [calla] + [fila()] * 14)["S3"] == {
+        "met": True, "count": 9, "of": 10, "without_pose": 0}
+    assert rs.criterios([avisa] * 8 + [calla] + [fila(None)])["S3"] == {
+        "met": False, "count": 8, "of": 9, "without_pose": 1}
+    assert rs.criterios([fila()] * 24)["S3"]["met"] is True  # no falla ninguno
+
+
+def test_s4_es_la_media_de_los_superiores_en_auto_con_huecos():
+    dentro = [fila(vertical=v, k=k) for k, v in enumerate((0.1, 0.5, 0.9))]
+    otros = [fila(vertical=9.0, arcada="inferior"), fila(vertical=9.0, huecos=False),
+             fila(vertical=9.0) | {"mode": "anatomico"}]
+    s4 = rs.resume([*dentro, *otros, fila(None, k=3)])["S4"]
+    assert s4["mean_mm"] == pytest.approx(0.5) and s4["met"] is True
+    assert (s4["n"], s4["without_pose"]) == (3, 1)
+    assert rs.sesgo_vertical([fila(vertical=0.2)])["met"] is False
+    assert rs.sesgo_vertical([fila(vertical=0.8)])["met"] is False
+
+
+def test_el_resultado_no_vale_si_el_simulador_no_se_parece():
+    def parecido(ok, pacientes=2):
+        return {"simulated": [{}] * pacientes, "comparison": {"width_mm": {"ok": True},
+                                                              "noise": {"ok": ok}}}
+
+    filas = [fila(k=0), fila(k=1)]
+    assert rs.resume(filas, parecido(True))["validity"] == {"met": True, "outside": []}
+    mal = rs.resume(filas, parecido(False))
+    assert mal["validity"] == {"met": False, "outside": ["noise"]}
+    assert "NO VALE: se salen noise" in rs.informe_md(mal)
+    assert "sin comprobar" in rs.informe_md(rs.resume(filas))
+    with pytest.raises(ValueError, match="no es de estos pacientes"):
+        rs.resume(filas, parecido(True, pacientes=6))
+
+
+def test_el_informe_dice_cada_criterio_y_si_se_cumple():
+    texto = rs.informe_md(rs.resume([fila(4.0, confianza=0.8, vertical=1.2), fila(None, k=1)]))
+    assert "| no: dentro de 1.5 mm en toda la corona, 0 de 2 " in texto
+    assert "no: avisa en 0 de los 1 que fallan; 1 sin pose, aparte" in texto
+    assert "+1.20 mm hacia la raíz" in texto and "no se sostiene" in texto
+    assert "ninguno da pose" in rs.informe_md(rs.resume([fila(None)]))
