@@ -516,7 +516,9 @@ ZIP preparation preserves same-named instances in separate series directories. T
   likewise treated as **absence** of colour.
 - `cbct-agent` — it **wraps** the RGS-style reconstruction, it does not reimplement its
   residual algorithm. It produces the isotropic seed (normalised σ, identity
-  quaternion) that an optimiser would refine.
+  quaternion) that an optimiser would refine. Its dental crop leaves 20 mm <!--const:MARGEN_RAIZ_MM-->
+  above and below the enamel and 8 mm <!--const:MARGEN_LATERAL_MM--> to the sides: with 12 it cut the tip
+  of the canine roots.
 - `report-agent` — it validates every value against the **minimal clinical ontology**
   (`ingestion_agents/ontology.py`) before writing it into the contract.
 - ⚠️ `report-agent` — **a value enters only if two readings agree.** The simple one is one pattern
@@ -935,7 +937,13 @@ SegmentationOutput
   `analysis_agents.absorbe_islas` kills it before seeding, and **leaves a record of every
   absorption**: a partially erupted third molar looks a lot like an island, so the
   decision goes to the gate and not to a log.
-
+- ⚠️ **What lies outside the scanned surface is not a tooth of that arch.** A CBCT point takes the number
+  of the nearest scanned crown, and with the mouth closed the opposite cusps sit inside its grooves: on
+  simulated patients 13–28 % of the numbered points belonged to the other arch. Now a point more than
+  0.5 mm <!--const:HOLGURA_ESCANEO_MM--> outside the scan, gum included, gets no number. The exception is
+  within 45° of the root's direction, which no scanner sees. That direction is now the occlusal axis: the
+  line from the crowns to the gum was 22–58° off. See
+  [the research note](docs/research/numero-de-cada-punto.md).
 - ⚠️ **Where a tooth is missing the model shifts the numbers behind it; the patient's tooth list
   fixes that.** It counts positions: on 106 arches nobody had used, 49 % of quadrants with a gap
   have every tooth under its own number. With the list (`core_schemas.Denticion`, which

@@ -58,10 +58,11 @@ HU_ESMALTE = 1800.0
 # disperso no llega a formar grupo.
 PASO_AGRUPACION_MM = 5.0
 
-# Margen alrededor del esmalte. La raiz NO es esmalte y queda fuera de la masa localizada:
-# un diente entero mide 20-25 mm y la corona ocupa los 8-9 superiores, asi que hacen falta
-# ~12 mm para que el apice entre en la caja.
-MARGEN_RAIZ_MM = 12.0
+# Margen alrededor del esmalte. La raíz NO es esmalte y queda fuera de la masa localizada. Hacia
+# arriba y hacia abajo tiene que caber la del canino, que mide unos 17 mm: con los 12 de antes se
+# le cortaba la punta. A los lados las raíces apenas se salen de las coronas.
+MARGEN_RAIZ_MM = 20.0
+MARGEN_LATERAL_MM = 8.0
 # HU a partir del cual σ satura a 1.0 (esmalte/metal). Normaliza el rango útil.
 HU_SATURATION = 2000.0
 
@@ -257,7 +258,8 @@ def _caja_dental(
     mayor = int(np.argmax(tam)) + 1
     dentro = etiquetas[g[:, 0], g[:, 1], g[:, 2]] == mayor
     q = p[dentro]
-    return q.min(axis=0) - MARGEN_RAIZ_MM, q.max(axis=0) + MARGEN_RAIZ_MM
+    margen = np.array([MARGEN_LATERAL_MM, MARGEN_LATERAL_MM, MARGEN_RAIZ_MM])
+    return q.min(axis=0) - margen, q.max(axis=0) + margen
 
 
 def _read_series(directory: Path) -> Serie:

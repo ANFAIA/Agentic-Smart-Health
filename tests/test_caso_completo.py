@@ -438,3 +438,46 @@ def test_se_puede_elegir_el_escaneo_y_si_nadie_lo_elige_lo_sabe_quien_revisa(
         with pytest.raises(SystemExit) as fallo:
             cc.main()
         assert fallo.value.code == 2
+
+
+def test_el_segmentador_lee_cada_punto_en_su_corte(tmp_path, monkeypatch):
+    """La probabilidad se leía en el corte de arriba la mitad de las veces: los puntos se guardan
+    con 32 bits y el redondeo los deja a un lado o al otro de su corte."""
+    import struct
+
+    import numpy as np
+    from fusion_agents.registration import matrix_to_quaternion
+    from ingestion_agents import ArtifactStore, CBCTAgent
+    from ingestion_agents.mesh_agent import read_mesh
+
+    synthetic.write_case(tmp_path / "caso", spacing=1.2)
+    obj = read_mesh(next((tmp_path / "caso").rglob("*.obj")))
+    t = np.zeros(len(obj["faces"]), dtype=[("n", "<3f4"), ("v", "<3,3f4"), ("a", "<u2")])
+    t["v"] = obj["positions"][obj["faces"]]
+    (stl := tmp_path / "escaneo.stl").write_bytes(
+        bytes(80) + struct.pack("<I", len(t)) + t.tobytes())
+    almacen = ArtifactStore(tmp_path / "a")
+    ref = CBCTAgent(almacen).ingest(tmp_path / "caso/cbct").artifact_ref
+    campo = almacen.load(ref)
+    alturas = np.unique((campo["centers"][:, 2] + campo["origin"][2]).round(3))
+
+    monkeypatch.syspath_prepend(_RUTA.parent)
+    import composicion_cbct_ios
+
+    monkeypatch.setattr(  # la probabilidad de cada corte es su número
+        composicion_cbct_ios, "probabilidad_por_modelo",
+        lambda v, *_, **__: np.broadcast_to(np.arange(len(v))[:, None, None] / 1000, v.shape))
+    V = read_mesh(stl)["positions"]
+    etiquetas = np.where(V[:, 2] > np.median(V[:, 2]), 11, 0)
+    fabrica = cc._fabrica_segmentador(
+        SimpleNamespace(mesh=stl, cbct=tmp_path / "caso/cbct"),
+        SimpleNamespace(modelo=Path("m.pt"), sin_recorte_apical=True), almacen, etiquetas, [])
+    segmentador = fabrica(SimpleNamespace(
+        gaussian_field_ref=ref, provenance=SimpleNamespace(transform=SimpleNamespace(
+            rotation=matrix_to_quaternion(np.eye(3)), translation=(0.0, 0.0, 0.0)))))
+
+    corte = segmentador.probabilidad_en(campo["centers"]) * 1000
+    paso = np.diff(alturas).min()
+    suyo = (campo["centers"][:, 2] + campo["origin"][2] - alturas[0]) / paso
+    assert np.ptp(corte - suyo) < 0.01  # el mismo corte para todos, contando desde el primero
+    assert segmentador.normales.shape == segmentador.coronas.shape

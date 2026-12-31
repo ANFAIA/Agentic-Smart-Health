@@ -65,6 +65,20 @@ RADIO_NOMBRE_MM = 16.0
 # no ve y el error de registro (medido: p50 0,8-4 mm segun el caso).
 TOLERANCIA_OCLUSAL_MM = 3.0
 
+# Cuánto puede quedar un punto por FUERA del escaneo sin dejar de ser de esa arcada.
+#
+# Los 3 mm de arriba no bastan con la boca cerrada: las cúspides de enfrente entran en los surcos, y
+# los incisivos de abajo suben por detrás de los de arriba. En pacientes simulados, entre el 13 y el
+# 28 % de los puntos con número eran del diente de enfrente. Lo que los separa es la superficie que
+# midió el escáner, encía incluida: por fuera no sigue el diente, está el que lo muerde. Medio
+# milímetro es algo más que un vóxel de CBCT dental (0,3) y que lo que suele fallar el registro (0,14
+# de mediana). Ver `docs/research/numero-de-cada-punto.md`.
+HOLGURA_ESCANEO_MM = 0.5
+
+# Y a menos de 45° de la dirección de la raíz no se mira: el punto queda por debajo del margen,
+# donde el escáner no vio nada. La raíz palatina de un molar de arriba se abre más que su corona.
+HACIA_LA_RAIZ = 0.7
+
 # Coronas candidatas que se miran por punto. Con una sola no bastaria: la mas cercana puede
 # ser la del diente que ocluye, y entonces el punto se quedaria mudo en vez de tomar la
 # suya, que esta un poco mas lejos pero del lado correcto.
@@ -317,6 +331,10 @@ class SegmentadorDental:
     `coronas` y `etiquetas` son los vértices de corona del escáner **ya registrados en el
     marco del CBCT** y su código FDI. Registrarlos es de la fusión geométrica; aquí solo se
     consultan.
+
+    `normales` son las de todos esos vértices, encía incluida, en ese mismo marco. Con ellas, lo que
+    queda por fuera del escaneo no lleva número: con la boca cerrada, el diente de enfrente. Hace
+    falta también `direccion_raiz`.
     """
 
     def __init__(
@@ -328,6 +346,7 @@ class SegmentadorDental:
         codes: dict[int, int] | None = None,
         radio_nombre_mm: float = RADIO_NOMBRE_MM,
         direccion_raiz: np.ndarray | None = None,
+        normales: np.ndarray | None = None,
         tolerancia_oclusal_mm: float = TOLERANCIA_OCLUSAL_MM,
         radio_corona_mm: float = RADIO_CORONA_MM,
         recorta_por_longitud: bool = False,
@@ -361,11 +380,55 @@ class SegmentadorDental:
             else np.asarray(direccion_raiz, dtype=np.float64)
             / max(float(np.linalg.norm(direccion_raiz)), 1e-9)
         )
+        # El escaneo entero: (árbol, vértices, normales). `None` si no se dieron las normales.
+        self.superficie: tuple[cKDTree, np.ndarray, np.ndarray] | None = None
+        if normales is not None:
+            if direccion_raiz is None:
+                raise ValueError(
+                    "con `normales` hace falta `direccion_raiz`: sin ella, las raíces quedarían "
+                    "por fuera del escaneo."
+                )
+            self.superficie = self._construye_superficie(
+                coronas, np.asarray(normales, dtype=np.float64), con_nombre)
         # Cota apical por pieza: (eje propio, origen, avance maximo admitido).
         # Vacio si no se pidio el recorte o si no hay direccion con la que orientarlo.
         self._cota_apical: dict[int, tuple[np.ndarray, np.ndarray, float]] = {}
         if recorta_por_longitud and self.direccion_raiz is not None:
             self._cota_apical = self._construye_cotas(self.direccion_raiz)
+
+    def _construye_superficie(
+        self, vertices: np.ndarray, normales: np.ndarray, es_corona: np.ndarray
+    ) -> tuple[cKDTree, np.ndarray, np.ndarray]:
+        """Las normales, hacia fuera y promediadas a medio milímetro.
+
+        El sentido de las de un STL lo pone quien lo escribe. Y se promedian porque un solo vértice
+        torcido, en el borde de un escaneo, dejaba pasar medio diente de enfrente.
+        """
+        def unitarias(n: np.ndarray) -> np.ndarray:
+            return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+
+        n = unitarias(normales)
+        centros = {q: self.coronas[self.etiquetas == q].mean(axis=0)
+                   for q in np.unique(self.etiquetas)}
+        desde = self.coronas - np.stack([centros[q] for q in self.etiquetas])
+        if np.einsum("ij,ij->", desde, n[es_corona]) < 0:
+            n = -n
+        arbol = cKDTree(vertices)
+        cuantos = np.arange(1, min(32, len(vertices)) + 1)
+        _, j = arbol.query(vertices, k=cuantos, distance_upper_bound=HOLGURA_ESCANEO_MM)
+        # Los que no llegan a tantos vecinos apuntan a una fila de más, que es cero.
+        return arbol, vertices, unitarias(np.vstack([n, np.zeros(3)])[j].sum(axis=1))
+
+    def por_fuera(self, puntos: np.ndarray) -> np.ndarray:
+        """Qué puntos quedan por fuera del escaneo, del lado de la boca."""
+        if self.superficie is None or self.direccion_raiz is None:
+            return np.zeros(len(puntos), dtype=bool)
+        arbol, vertices, normales = self.superficie
+        d, j = arbol.query(puntos)
+        salto = puntos - vertices[j]
+        fuera = np.einsum("ij,ij->i", salto, normales[j]) > HOLGURA_ESCANEO_MM
+        return fuera & (salto @ self.direccion_raiz <= HACIA_LA_RAIZ * d)
+
     def _construye_cotas(
         self, global_: np.ndarray
     ) -> dict[int, tuple[np.ndarray, np.ndarray, float]]:
@@ -397,7 +460,7 @@ class SegmentadorDental:
         Con `direccion_raiz`, un punto solo puede pertenecer a un diente si NO esta mas
         alla del extremo oclusal **de ese diente**. Un diente se extiende desde su corona
         hacia el hueso; lo que queda por delante de la corona, hacia la boca, es el diente
-        que lo muerde.
+        que lo muerde. Con `normales`, tampoco si queda por fuera del escaneo.
 
         ⚠️ La referencia es el extremo de la PIEZA, no el vertice mas cercano, y la
         diferencia importa: comparando contra el vertice mas cercano, un punto profundo al
@@ -435,6 +498,8 @@ class SegmentadorDental:
             fuera[idx[ok]] = self.etiquetas[vecino[idx[ok], j]]
             cerca[idx[ok]] = d[idx[ok], j]
             pendiente[idx[ok]] = False
+        con = np.flatnonzero(fuera)
+        fuera[con[self.por_fuera(puntos[con])]] = 0
         return fuera, cerca
 
     @staticmethod

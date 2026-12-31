@@ -410,3 +410,15 @@ def test_un_tramo_con_hueco_dentro_lo_sigue_declarando() -> None:
 
     z = np.array([0.0, 0.3, 0.6, 1.2, 1.5, 1.8])
     assert cuenta_huecos(z) == 1
+
+
+def test_el_recorte_dental_deja_sitio_a_la_raiz_de_un_canino() -> None:
+    """Se localiza por el esmalte, y la raíz de un canino llega a medir 17 mm más."""
+    from ingestion_agents.cbct_agent import _caja_dental
+
+    volumen, z = np.zeros((60, 60, 60), dtype=np.float32), np.arange(60) * 1.0
+    volumen[25:35, 15:45, 10:50] = HU_SATURATION
+    caja = _caja_dental(volumen, (1.0, 1.0, 1.0), z)
+    assert caja is not None
+    np.testing.assert_allclose(caja[0], [10 - 8, 15 - 8, 25 - 20])
+    np.testing.assert_allclose(caja[1], [49 + 8, 44 + 8, 34 + 20])

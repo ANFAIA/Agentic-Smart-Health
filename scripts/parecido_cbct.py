@@ -102,7 +102,9 @@ def mide(serie: cbct_agent.Serie) -> dict:
     # La dentadura, como la localiza la ingesta, sin el margen que le deja para las raíces.
     caja = cbct_agent._caja_dental(v, (PASO_MM,) * 3, z)
     assert caja is not None, "no se encuentra la dentadura"
-    lo, hi = caja[0] + cbct_agent.MARGEN_RAIZ_MM, caja[1] - cbct_agent.MARGEN_RAIZ_MM
+    lados = cbct_agent.MARGEN_LATERAL_MM
+    margen = np.array([lados, lados, cbct_agent.MARGEN_RAIZ_MM])
+    lo, hi = caja[0] + margen, caja[1] - margen
     k, i, j = np.nonzero((v >= cbct_agent.HU_ESMALTE) & (v < METAL))
     esmalte = np.c_[j * PASO_MM, i * PASO_MM, z[k]]
     dentro = ((esmalte >= lo) & (esmalte <= hi)).all(1)
