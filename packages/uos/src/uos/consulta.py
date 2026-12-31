@@ -85,7 +85,8 @@ SIN_LEER = (
 VARIAS = "Hay varias observaciones de este valor y nadie ha elegido entre ellas."
 TEXTO_LIBRE = "No es una palabra del vocabulario del formato: está en `texto_de_terceros`."
 RECORTE = "Es el ancho del recorte que hizo el modelo, no una medida clínica del diente."
-LISTA = "La lista la dio una persona o un informe, no un modelo."
+LISTA = ("La lista la dio una persona o un informe, no un modelo. De las piezas que no nombra no "
+         "dice nada.")
 SIN_REVISAR = "Nadie ha revisado esta lista."
 DISCUTIDA = "El modelo, sin la lista, no ve lo mismo en esta pieza."
 DE_LECHE = ("El modelo no conoce los dientes de leche. Según la lista, esta etiqueta está puesta "

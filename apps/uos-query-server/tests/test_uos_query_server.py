@@ -559,6 +559,8 @@ def test_la_lista_de_piezas_contesta_por_su_cuenta(uos_sintetico: Path) -> None:
     assert falta["capa"] is None and "capa" in falta["no_declarado"]
     assert "no un modelo" in falta["avisos"][0]
     assert "no un modelo" in resumen["bloques"]["lista_de_piezas"]["motivo"]
+    # Sin decirlo, un modelo dio por presentes las dieciséis de la otra arcada.
+    assert "que no nombra no dice nada" in resumen["bloques"]["lista_de_piezas"]["motivo"]
     assert any("Nadie ha revisado" in a for a in falta["avisos"])
     assert any("no ve lo mismo" in a for a in falta["avisos"])
     assert p28["bloques"]["lista_de_piezas"]["estado"] == "no examinado"
