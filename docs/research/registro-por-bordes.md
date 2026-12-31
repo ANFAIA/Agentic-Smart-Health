@@ -117,7 +117,8 @@ de doce, una de ellas 4 mm hacia la raíz. De ahí salió buscar directamente d�
 | Dientes que no encajan | | 1 de 13 |
 
 Entre las dos hay 3,0 mm. En el otro caso real, el A, el registro se veta a sí mismo con el escaneo que se
-venía usando. Se está revisando el caso, y hasta entonces no se dan aquí sus cifras.
+venía usando, y hace bien: ese escaneo
+[no encaja en ese CBCT](dataset-noviembre.md#6--el-escaneo-de-arriba-no-era-el-de-ese-cbct).
 
 ## 4 · Dónde se rompe, y si avisa
 
