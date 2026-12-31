@@ -380,11 +380,13 @@ def test_la_cabecera_nombra_el_color_POR_PIEZA_cuando_es_el_que_manda() -> None:
     assert "No pose" in junto and "needed" in junto
     # ⚠️ Los tres cubos tienen que sumar. La primera version decia «el resto lo hereda de
     # la proyeccion por vertice (7 medidos, 97 interpolados)» y dejaba 3.041 vertices sin
-    # nombrar — los que se pintan con el degradado de respaldo, que es justo el unico
+    # nombrar — los que se pintan con el tono de respaldo, que es justo el unico
     # cubo que NO es color del paciente y por tanto el que hay que declarar.
-    assert "3145 restantes" in junto
-    assert "1145" in junto or "respaldo" in junto
-    assert str(112067 - 108922 - 1200 - 800) in junto
+    junto = junto.replace("comment ", "")
+    # En el primero va tambien la encia: con todos los dientes medidos, son todos los vertices.
+    assert "108922 of 112067 vertices take the tone of THEIR own tooth or that of the ging" in junto
+    assert "Of the other 3145, 1200 carry a projected pixel, 800 inherit" in junto
+    assert "1145 use the flat fallback tone, which is NOT the patient's colour" in junto
 
     # Sin color por pieza se conserva el texto del camino por vertice, que sigue siendo
     # cierto cuando es el que pinta.
