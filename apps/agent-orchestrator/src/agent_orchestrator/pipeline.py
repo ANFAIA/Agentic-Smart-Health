@@ -539,7 +539,7 @@ class IngestionPipeline:
         `registro` elige el registrador. Todos menos el de siempre necesitan `etiquetas_origen`,
         el código FDI de cada vértice del escáner. Si no están o el registro no sale, se usa el
         de siempre y se dice por qué. El registrador va en `informe["registrador"]`, para que lo
-        use `fuse`.
+        use `fuse`. El `registrar` que se le dé a `fusion_ios_cbct` solo lo usa el de siempre.
 
         - `"auto"` (por defecto): `fusion_agents.bordes`, que prueba todas las poses y ajusta la
           corona al borde de cada diente, con la serie completa o con huecos. Es el que ganó en
@@ -617,6 +617,8 @@ class IngestionPipeline:
                     pass  # `cortes` con la serie completa: el de siempre, y no hay qué declarar
                 except ValueError as exc:
                     no_se_pudo = str(exc)
+                except Exception as exc:  # como en los agentes: un fallo no tira el caso entero
+                    no_se_pudo = f"{type(exc).__name__}: {exc}"
                 else:
                     origen, destino, registrador, informe = preparado
                     informe["registrador"] = registrador
@@ -733,7 +735,8 @@ class IngestionPipeline:
         # `registration` sigue mandando: es por donde entra un registro preparado fuera
         # —un experimento, un par corregido a mano— sin tener que pasar por aquí.
         agente_geo = self.geometric_fusion
-        informe_registro = result.registration_report
+        # Con las nubes dadas a mano la pose es otra, y el informe que hubiera ya no es el suyo.
+        informe_registro = None if registration is not None else result.registration_report
         if snapshot is not None and registration is None and malla is not None:
             preparado = self.prepara_registro(
                 result, malla=malla, arcada=arcada, dos_arcadas=dos_arcadas,

@@ -116,9 +116,8 @@ de doce, una de ellas 4 mm hacia la raíz. De ahí salió buscar directamente d�
 | De la corona al diente (≥ 1400), mediana | 0,78 mm | 0,46 |
 | Dientes que no encajan | | 1 de 13 |
 
-Entre las dos hay 3,0 mm. En el otro caso real, el A, el registro se veta a sí mismo; está por aclarar por
-qué, y hasta saberlo no se dan aquí sus cifras. Con `auto` cambiado ese caso sale vetado, y es uno de los dos
-reales que hay.
+Entre las dos hay 3,0 mm. En el otro caso real, el A, el registro se veta a sí mismo con el escaneo que se
+venía usando. Se está revisando el caso, y hasta entonces no se dan aquí sus cifras.
 
 ## 4 · Dónde se rompe, y si avisa
 
@@ -223,10 +222,12 @@ estos doce.
 
 **`auto` pasa a usar `bordes`.**
 
-- **El escaneo ya trae 0,09 mm de deformación propia.** Ni el mejor registro bajaría de ahí.
+- **El escaneo ya trae 0,09 mm de deformación propia, de mediana.** El mejor registro no bajaría mucho de ahí.
 - **La confianza ahora distingue.** Los 24 buenos llegan a 0,7 en las dos series, y los de otra persona
   salen con cero. Con `auto` no llega ninguno. Aun así el caso sigue pidiendo revisión: el gate lleva
   siempre lo que el registro declara.
+- **Con uno o dos cortes en las coronas no hay registro.** Ninguna pose llega al mínimo de vértices, y se
+  usa el de siempre diciendo por qué. Lo encontró la revisión, después de medir: antes se perdía el caso.
 - **S3 no se ha podido probar.** Sin fallos no hay aviso que juzgar. Que avisa cuando falla solo se ha
   visto estropeando los pacientes de diseño (§4).
 - **`auto` cambia mucho de un grupo a otro.** Con la serie completa pone del revés a 12 de estos 24

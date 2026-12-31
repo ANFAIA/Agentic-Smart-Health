@@ -350,6 +350,8 @@ def prepara_bordes(
         if poses[-1].caida <= mejor.caida:
             break
         mejor = poses[-1]
+    if mejor.caida <= 0:  # con uno o dos cortes en las coronas, ninguna pose llega al mínimo
+        raise ValueError("casi nada de la corona cae en algún corte del CBCT")
     final = afina(rejilla, P, N, mejor.rot, mejor.tras, SALTOS[-1:])
     p, n = final.lleva(P), N @ final.rot.T
     r, hay, medido = busca_borde(rejilla, p, n)
@@ -399,7 +401,8 @@ def prepara_bordes(
 def motivos(informe: Mapping[str, Any]) -> list[str]:
     """Lo que el gate tiene que saber de un registro por bordes."""
     u = informe["uncertainty"]["U_median_mm"]
-    salida = [
+    # Si se veta, no hay estimación que valga: la leería primero quien recibe el caso.
+    salida = [] if informe.get("veto") else [
         "registro escáner↔CBCT por el borde de cada diente: se estima que las coronas quedan a "
         f"{u:.2f} mm de su sitio, de mediana. Es una estimación hecha con un simulador, no el "
         "error medido en este paciente"

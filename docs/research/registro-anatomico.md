@@ -8,8 +8,8 @@
 > protocolo del caso B sigue suspendido sin congelar hasta revisar §8.
 > El caso B no se ha registrado con este método: su evaluación de precisión está
 > pre-registrada en [`registro-anatomico-protocolo.md`](registro-anatomico-protocolo.md) y
-> se ejecuta después de commitear ese protocolo. `registro="auto"` no cambia hasta que el
-> protocolo lo justifique, y en commit aparte.
+> se ejecuta después de commitear ese protocolo. No ha llegado a ser el de por defecto: desde el
+> 2026-12-31 `auto` registra [por el borde de cada diente](registro-por-bordes.md).
 >
 > Todo lo que este registro declara es **precisión**: cuánto se mueve la pose ante
 > elecciones declaradas. No es exactitud ni TRE.

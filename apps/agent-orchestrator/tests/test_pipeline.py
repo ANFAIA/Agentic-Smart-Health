@@ -1271,6 +1271,35 @@ def test_por_defecto_se_registra_por_bordes_y_lo_que_declara_llega_al_gate(
     ).export("uos-export-agent")
     assert uos.ok, uos.detail
     assert read_manifest(uos.path).registrations[0].method == "crown_edge"
+    # Otra pose, dada a mano: el informe de la anterior ya no vale para decir cómo se registró.
+    assert pipeline.fuse(fusionado, registration=(nube, nube)).registration_report is None
+
+
+@pytest.mark.parametrize("fallo", [ValueError("no se ve ningún diente"), IndexError("ni idea")])
+def test_si_bordes_no_puede_se_usa_el_clasico_y_se_dice_por_que(
+    pipeline: IngestionPipeline, case_dir: Path, monkeypatch: pytest.MonkeyPatch, fallo: Exception
+) -> None:
+    """Con etiquetas buenas también puede no salir: ni se calla ni se pierde el caso."""
+    import export_agents.anatomia as anatomia
+    import fusion_agents.bordes as bordes
+
+    result = pipeline.run(CaseInput.from_case_dir(case_dir, patient_id="PAC-001"))
+    etiquetas = np.ones(len(pipeline.store.load(result.snapshot.surface_ref)["positions"]), int)
+    ejes = {"derecha": np.eye(3)[0], "anterior": np.eye(3)[1], "superior": np.eye(3)[2]}
+    base = type("Base", (), {"arcada": "upper"} | ejes)()
+
+    def no_puede(*_):
+        raise fallo
+
+    monkeypatch.setattr(anatomia, "anatomical_frame", lambda V, etq: (base, ""))
+    monkeypatch.setattr(bordes, "prepara_bordes", no_puede)
+    pedido = {"malla": case_dir / "arcada.obj", "etiquetas_origen": etiquetas,
+              "mide_semilla": False}
+    fusionado = pipeline.fuse(result, **pedido)
+    assert fusionado.snapshot.provenance.transform is not None
+    assert any("con `auto`" in m and str(fallo) in m for m in fusionado.hitl_reasons)
+    # `prepara_registro`, llamado aparte, prueba el mismo registro por defecto.
+    assert str(fallo) in pipeline.prepara_registro(result, **pedido)[2]["sin_registro"]
 
 
 # --- la semilla del camino clásico (`fusion_agents.semilla`) ---------------- #

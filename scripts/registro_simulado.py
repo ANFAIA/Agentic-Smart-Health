@@ -311,10 +311,14 @@ def vetos(filas: list[dict]) -> dict[str, dict]:
 
 
 def resume(filas: list[dict], parecido: dict | None = None) -> dict:
-    """Las cifras y los criterios de cada condición, S4 a S7, y si el simulador vale (§3)."""
+    """Las cifras y los criterios de cada condición, S4 a S7, y si el simulador vale (§3).
+
+    En `medida-2`, que decidió el cambio, `auto` es lo que hoy es `cortes`, y `bordes`, el `auto`
+    de hoy.
+    """
     modos = {x["mode"] for x in filas}
     condiciones = {}
-    for registro in ("auto", "cortes", "anatomico"):
+    for registro in ("auto", "bordes", "cortes", "anatomico"):
         for huecos in (False, True):
             f = [x for x in filas if (x["mode"], x["slices_removed"]) == (registro, huecos)]
             e = [x["error"] for x in f if "error" in x]

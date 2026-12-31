@@ -739,7 +739,7 @@ FusionOutput
   0.4–4.4 mm toward the root with no veto (research note §11), an accuracy bias still to be
   fixed. So the case B
   protocol ([`registro-anatomico-protocolo.md`](docs/research/registro-anatomico-protocolo.md))
-  is still suspended and not frozen, and the default `auto` is unchanged. See
+  is still suspended and not frozen, and it never became the default: `auto` uses `bordes`. See
   [the research note](docs/research/registro-anatomico.md) §7–§8.
 - `geometric-fusion-agent` — **the ICP residual is still not a TRE.** Since 2026-10-10,
   `fusion_agents.tre` and `scripts/tre_puntos.py` measure target registration error from
@@ -758,7 +758,8 @@ FusionOutput
   point at 0.76 mm, none vetoed, and 24 of 24 scans of somebody else vetoed. It vetoes itself
   (confidence 0) when another pose more than 2 mm away fits almost as well, or when a third of the teeth
   do not fit: usually somebody else's scan, but **also a mouth whose teeth have moved, where the pose may
-  be right**. What it declares is 0.25 mm of simulator constant plus little else, so it falls short when
+  be right**. In a `.uos`, a vetoed registration leaves `fit_for` empty and the chain note says it is not
+  taken as good, so it does not look like any other when there is no report to carry the reasons. What it declares is 0.25 mm of simulator constant plus little else, so it falls short when
   something is wrong; it does not notice a patient who moves halfway through the scan, nor FDI codes
   shifted by one. See [the note](docs/research/registro-por-bordes.md).
 - ⚠️ `geometric-fusion-agent` — **the registration error has only been measured on simulated patients**

@@ -132,6 +132,7 @@ def test_unos_dientes_que_no_encuentran_su_sitio_tambien_cuentan_para_vetar(cbct
     assert "5 de 14 dientes no encajan" in r.veto
     assert [d for d, s in informe["tooth_shift_mm"].items() if s is None] == [
         "11", "12", "21", "22", "23"]
+    assert not any("de mediana" in m for m in motivos(informe))  # vetado, no hay estimación
 
 
 def test_un_escaneo_que_no_es_de_esa_boca_se_veta(cbct, escaneo):
@@ -156,6 +157,15 @@ def test_sin_dientes_en_el_cbct_no_hay_registro(cbct, escaneo):
     campo, hu = cbct
     with pytest.raises(ValueError, match="borde en el CBCT"):
         registra(campo, np.full(len(hu), 310.0), *escaneo)
+
+
+def test_con_un_corte_en_las_coronas_dice_que_no_puede(cbct, escaneo):
+    """Ninguna pose llegaba al mínimo de vértices, todas valían cero, y se dividía por él."""
+    campo, hu = cbct
+    z = np.round(campo["centers"][:, 2], 3)
+    quedan = np.isin(z, np.unique(z)[7::25])  # uno cada 10 mm: uno solo cruza las coronas
+    with pytest.raises(ValueError, match="algún corte del CBCT"):
+        registra(campo | {"centers": campo["centers"][quedan]}, hu[quedan], *escaneo)
 
 
 def test_el_borde_se_encuentra_entre_dos_voxeles_y_sin_umbral():

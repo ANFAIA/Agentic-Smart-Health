@@ -1377,6 +1377,8 @@ class UOSExportAgent(BaseExportAgent):
             assets=len(assets),
             # Tambien aqui: la capa clinica, que lleva los motivos, solo existe si hay informe.
             note=f"{len(vistas)} vista(s), {len(registros)} registracion(es)"
+                 + ("; el registro no se da por bueno (confianza 0)"
+                    if registros and not registros[0].fit_for else "")
                  + (f"; se queda fuera: {', '.join(fuera)}" if fuera else ""),
         )
         # ⚠️ **Se valida antes de ocupar el sitio.** Se escribia encima y se validaba despues:
@@ -1579,6 +1581,9 @@ class UOSExportAgent(BaseExportAgent):
         m = np.eye(4)
         m[:3, :3] = np.asarray(quaternion_to_matrix(t.rotation), dtype=np.float64)
         m[:3, 3] = np.asarray(t.translation, dtype=np.float64)
+        # Con confianza cero —el registro se ha vetado, o casi no habia con que emparejar— no se
+        # declara apto ni para mirar. Vacia, la lista dice «no evaluado».
+        apto = [RegistrationFitness.VISUALIZACION] if snapshot.provenance.confidence > 0 else []
         result = [Registration(
             id="reg.ct_to_ios",
             source_frame=FRAME_CBCT,
@@ -1606,7 +1611,7 @@ class UOSExportAgent(BaseExportAgent):
             # local, y sin ellos no se puede declarar apto para medir ni para planificar
             # una cirugia. Declarar la lista corta es lo que impide que un lector suponga
             # el resto — vacia significaria «no declarado» y seria peor.
-            fit_for=[RegistrationFitness.VISUALIZACION],
+            fit_for=apto,
         )]
         if self.store is not None:
             try:
@@ -1624,7 +1629,7 @@ class UOSExportAgent(BaseExportAgent):
                     rms_error_mm=t.rms_mm,
                     operator=f"auto:{self.name}@{self.version}",
                     regulatory=Regulatory(layer=2),
-                    fit_for=[RegistrationFitness.VISUALIZACION],
+                    fit_for=apto,
                 ))
         return result
 
