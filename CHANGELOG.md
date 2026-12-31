@@ -152,6 +152,17 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **A CBCT point no longer takes the number of the tooth it bites on.** Each point took the number of the
+  nearest scanned crown, and with the mouth closed the opposite cusps sit inside its grooves. The roots
+  layer showed crowns of the other arch, each tooth file dragged a piece of it, and the warning about roots
+  that are too long fired for no reason. What lies outside the scanned surface, gum included, now gets no
+  number. On 24 held-out simulated scans the points of the other arch go from 21.6 % to 0.8 % of the
+  numbered ones (median). Three of the four criteria fixed beforehand are met: in one scan 3.7 % remain, a
+  film where the teeth touch, against a limit of 3 %. See
+  [the note](docs/research/numero-de-cada-punto.md).
+- **The dental crop cut the tip of the longest roots,** by up to 7 mm. It now leaves 20 mm above and below
+  the enamel instead of 12, and `--max-primitivas` goes from 1.5 to 2 million by default so that both arches
+  of a 0.3 mm CBCT fit whole.
 - **The visit no longer carries the date of the export.** `visits[].date` and the capture time of the scan
   and the CBCT were always the day the program ran. The date now comes from `--fecha-visita` or from the
   CBCT's `StudyDate`, and if nobody knows it the review gate says so. A `StudyDate` that the header

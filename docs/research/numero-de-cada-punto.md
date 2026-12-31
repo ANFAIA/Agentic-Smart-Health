@@ -1,7 +1,9 @@
 # ¿De qué diente es cada punto del CBCT? Medido en pacientes simulados
 
-> **En una frase:** con la boca cerrada, uno de cada cuatro puntos del CBCT con número llevaba el del diente
-> de enfrente, y a las raíces más largas se les cortaba la punta. Los dos fallos están corregidos.
+> **En una frase:** con la boca cerrada, uno de cada cinco puntos del CBCT con número llevaba el del diente
+> de enfrente, y a las raíces más largas se les cortaba la punta. Ahora las raíces entran enteras, y los
+> puntos con el número de enfrente son menos de uno de cada cien en 20 de los 24 escaneos. De los cuatro
+> criterios fijados se cumplen tres; el otro falla por un escaneo.
 >
 > **Qué es esto y qué no.** Es el mismo simulador con el que se midió el registro
 > ([`registro-simulado.md`](registro-simulado.md)): las coronas son de escaneos reales, y las raíces, el
@@ -97,3 +99,44 @@ prueba nada: dice de dónde se partía.
   diente de enfrente. Ahora se promedian las de medio milímetro alrededor.
 - **Quitar la excepción de los 45°.** Se perdían las raíces que se abren, y con ellas 8 puntos porcentuales
   en un paciente.
+
+## 5 · Resultado
+
+Medido una vez, el 2026-12-31, desde el commit `dbc560b`, en los 24 escaneos de `apartados-2`.
+
+| | Qué | Resultado | ¿Se cumple? |
+|---|---|---|---|
+| **N1** | El diente de enfrente no se cuela | 3,7 % en el peor escaneo; en los otros 23, 2,4 % o menos | **No** |
+| **N2** | No se pierde nada del diente propio | baja 0,4 puntos en el peor (0,6 sin descontar nada) | Sí |
+| **N3** | Las raíces entran enteras | ninguna cortada | Sí |
+| **N4** | El registro sigue en su sitio | peor punto de corona, 0,68 mm; mediana, 0,14 mm | Sí |
+
+| | Antes | Ahora |
+|---|---:|---:|
+| Puntos con número que son de la otra arcada, mediana | 21,6 % | 0,8 % |
+| Lo mismo, del mejor escaneo al peor | 11,2–35,0 % | 0,3–3,7 % |
+| Puntos con número que son del diente que dicen, mediana | 64,8 % | 85,0 % |
+| Dientes que salen demasiado largos | 257 | 42 |
+| Raíces con la punta cortada | 105, en los doce pacientes; hasta 7,1 mm | ninguna |
+
+**Por qué falla N1.** Es el escaneo de abajo del paciente 2, y no hay ningún trozo suelto: el 93 % de los
+puntos que se cuelan está a menos de medio milímetro de un diente de la arcada que les pone el número. Es la
+película de los contactos, más gruesa que en los demás porque en ese paciente las dos arcadas se clavan una
+en otra. Son de dos personas distintas, y el 28 % de esos puntos está a la vez dentro de un diente de arriba
+y de uno de abajo, cosa que en una boca no pasa.
+
+**No se ha cambiado nada por ello.** Con menos holgura la película sería más fina, y se perdería diente
+propio en cuanto el registro fallara un poco. Lo que se cuela apenas se nota: es una película pegada a la
+corona del escáner, que es la que se enseña y la que va en cada fichero de diente.
+
+## 6 · Lo que esto no arregla
+
+- **El diente de al lado.** De cada cien puntos con número, 7 llevan el del vecino (entre 3 y 28, según el
+  escaneo). Lo que pasa de ahí viene del escaneo: donde el modelo reparte una corona entre dos números, el
+  CBCT lo hereda. En los nueve escaneos sin ninguna corona repartida, el peor se queda en 7. Esos son sobre
+  todo raíces que se inclinan hacia la de al lado.
+- **Lo que no es diente.** Otros 7 de cada cien no son de ninguno: es hueso pegado a la raíz. Eso lo decide
+  el modelo que separa diente de hueso, y aquí no se ha tocado.
+- **Un registro malo.** La regla se fía de que el escaneo está en su sitio.
+- **Una persona.** En un paciente de verdad no se sabe de qué diente es cada punto, así que esto no dice
+  cuánto falla ahí.
