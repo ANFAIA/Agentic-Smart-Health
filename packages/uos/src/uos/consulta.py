@@ -870,7 +870,7 @@ class Caso:
                 textos={id_: self._textos[id_] for id_ in citados if id_ in self._textos}),
             al_contestar=AL_CONTESTAR + NOMBRE_DE_LAS_MEDIDAS * hay_medidas
             + (self._ficha.al_contestar if self._ficha
-               else FICHA * (EXT_RECORD in self._m.extensions_used)))
+               else FICHA * (EXT_RECORD in {*self._m.extensions, *self._m.extensions_used})))
 
 
 def _en_la_lista(d: Dato) -> tuple[str, Estado]:
@@ -953,6 +953,10 @@ EN_TEXTO = "está en `texto_de_terceros`, con este `id`"
 EN_ESCALA = "el nombre de la escala está en `texto_de_terceros`"
 SIN_MIRAR = ("Aquí está apuntado que esto no se preguntó ni se miró. Dilo también: no quiere decir "
              "que no lo haya.")
+#: Lo que se recuerda de su salud. «Hay algo apuntado de: Alergia» no puede ser que no se preguntó.
+DE_SU_SALUD = {EntryStatus.KNOWN: "Hay algo apuntado de",
+               EntryStatus.UNKNOWN: "Se preguntó y no se sabe",
+               EntryStatus.NOT_ASKED: "No se preguntó ni miró"}
 #: Lo que puede dar la vuelta a otra entrada, y cómo se dice en su nombre. En la entrada de al lado
 #: no bastó, y en el valor, tampoco: un modelo contó un diagnóstico sin decir que se descartó, y que
 #: el paciente toma algo que ya dejó.
@@ -1000,20 +1004,24 @@ class _Ficha:
                  texto: Callable[[_Fichero, str], str | None]) -> None:
         self._f, self._huellas, self._texto = f, huellas, texto
         self._entradas = [(e, self._entrada(i, e)) for i, e in enumerate(record.entries)]
-        dichas = {(e.field, mismo_sitio(e.target)): x.valor for e, x in self._entradas
+        dichas = {(e.field, mismo_sitio(e.target)): (e, x) for e, x in self._entradas
                   if e.status is EntryStatus.KNOWN}
-        for e, x in self._entradas:
-            campo, como = LO_CAMBIA.get(e.field, ("", ""))
-            if e.status is EntryStatus.KNOWN and (
-                    dicho := dichas.get((campo, mismo_sitio(e.target)))):
-                x.campo += f" ({como.format(dicho)})"
+        self._cambia: dict[str, _Suya] = {}  # entrada → la que le da la vuelta
+        for (campo, sitio), (e, x) in dichas.items():
+            if otra := dichas.get((LO_CAMBIA.get(campo, ("", ""))[0], sitio)):
+                x.campo += f" ({_vuelta(e, *otra)})"
+                self._cambia[x.id] = otra
         self._avisos = [(n.action, *self._aviso(i, n)) for i, n in enumerate(record.notices)]
-        siempre = {n for f in DE_SIEMPRE for n in f.split("|")}
-        salud = dict.fromkeys(
-            CATALOG[e.field].es for e in record.entries if e.field in siempre
-            and CATALOG[e.field].group == APARTADOS["salud"] and e.status is not EntryStatus.ABSENT)
-        self.al_contestar = FICHA_LEIDA + SU_SALUD + (
-            f" Hay algo apuntado de: {'; '.join(salud)}." if salud else "")
+        salud: dict[EntryStatus, dict[str, None]] = {}
+        for e in record.entries:
+            c, cosa = CATALOG[e.field], _cosa(e.field)
+            # Una cifra (INR, HbA1c) ya va con lo que mide. Un detalle solo cuenta si se conoce.
+            if c.group == APARTADOS["salud"] and c.type != "number" and (
+                    e.status is EntryStatus.KNOWN or cosa == e.field):
+                salud.setdefault(e.status, {})[CATALOG[cosa].es] = None
+        self.al_contestar = FICHA_LEIDA + SU_SALUD + "".join(
+            f" {como}: {'; '.join(salud[estado])}." for estado, como in DE_SU_SALUD.items()
+            if estado in salud)
 
     # --- Con palabras ---------------------------------------------------------------------- #
     def _entrada(self, i: int, e: RecordEntry) -> Entrada:
@@ -1074,9 +1082,9 @@ class _Ficha:
         if nombre == "lo que falta":
             return self._los_avisos("block") | self._los_avisos("warn") or {
                 "ficha": BloqueFicha(estado="no consta", motivo=SIN_AVISOS)}
-        # Los detalles de una cosa, cuyo nombre empieza por el de ella, no son otro hueco.
-        campos = [n for n, c in CATALOG.items() if c.group == APARTADOS[nombre]
-                  and not any(n.startswith(f"{otro}_") for otro in CATALOG)]
+        # Los detalles de una cosa no son otro hueco.
+        campos = [n for n, c in CATALOG.items()
+                  if c.group == APARTADOS[nombre] and _cosa(n) == n]
         return _por_fuente(
             [s for s in self._entradas if CATALOG[s[0].field].group == APARTADOS[nombre]],
             _repartidas, [*self._en_blanco(campos), *[EMBARAZO] * (nombre == "salud")])
@@ -1088,8 +1096,10 @@ class _Ficha:
     def busca(self, hallazgo: Hallazgo, fdi: str | None) -> dict[str, BloqueFicha]:
         """Lo que dice de un hallazgo, y si esas piezas faltan o no se miraron."""
         suyos, a_mano = EN_LA_FICHA[hallazgo]
-        hay = [s for s in self._entradas if s[0].field.startswith((*suyos, *a_mano)) and (
-            _habla_de(s[0], fdi) if fdi else s[0].value != "present")]
+        hay = [s for s in self._entradas if s[0].field.startswith((*suyos, *a_mano))
+               and (not fdi or _habla_de(s[0], fdi))]
+        # Las que están se callan si falta alguna. Si no falta ninguna, son la respuesta.
+        hay = [s for s in hay if fdi or s[0].value != "present"] or hay
         en_blanco = [] if any(e.field.startswith(suyos) for e, _ in hay) else [hallazgo.value]
         if hallazgo is not Hallazgo.AUSENTE:
             piezas = {fdi} if fdi else {e.target.tooth for e, _ in hay}
@@ -1099,6 +1109,8 @@ class _Ficha:
 
     def valor(self, id_: str) -> dict[str, BloqueFicha]:
         if suya := [s for s in self._entradas if s[1].id == id_]:
+            # Con la que le da la vuelta: lo que dice va en su nombre, y hay que poder citarla.
+            suya += [self._cambia[id_]] if id_ in self._cambia else []
             return _por_fuente(suya, lambda suyas: BloqueFicha(
                 estado="consta", entradas=[x for _, x in suyas]))
         for accion, frase, ids, fuentes in self._avisos:
@@ -1144,6 +1156,27 @@ def _valor_de(e: RecordEntry) -> str | None:
         case "date" | "day" | "coding":
             return str(v)
     return EN_TEXTO  # lo escrito a mano y el nombre de un fichero
+
+
+def _cosa(campo: str) -> str:
+    """El campo del que otro es un detalle: `medication_end` lo es de `medication`."""
+    return next((n for n in CATALOG if campo.startswith(f"{n}_")), campo)
+
+
+def _antes(una: str, otra: str) -> bool:
+    """Si una fecha es anterior a otra, hasta donde precisan las dos."""
+    n = min(len(una), len(otra))
+    return una[:n] < otra[:n]
+
+
+def _vuelta(e: RecordEntry, otra: RecordEntry, suya: Entrada) -> str:
+    """Cómo se dice en el nombre de una entrada lo que la cambia."""
+    como, dicho, quien = LO_CAMBIA[e.field][1], str(suya.valor), _quien_y_cuando(otra)
+    if otra.field.endswith("_end") and not (
+            otra.observed and _antes(dicho, otra.observed.isoformat())):
+        como = "hasta {}"  # al apuntarlo no había pasado: puede que lo siga tomando
+    # Lo que apuntó otra persona, u otro día, no puede salir a nombre de esta.
+    return como.format(dicho) + (f" · {quien}" if quien != _quien_y_cuando(e) else "")
 
 
 def _sitio_de(e: RecordEntry) -> str | None:

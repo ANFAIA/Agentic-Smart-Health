@@ -83,10 +83,13 @@ medicación, el sondaje. Se rige por lo mismo que lo demás, y además:
   ficha.
 - **Cada respuesta recuerda la salud del paciente.** A «¿le puedo sacar la 16?», `gemma4` leyó la pieza y
   contestó sin decir que toma anticoagulantes. Ahora, al final de cada una va de qué hay algo apuntado en
-  su salud, y lo mira.
+  su salud, y lo mira. Lo que no se sabe y lo que no se preguntó van aparte: «hay algo apuntado de
+  alergias» no puede querer decir que nadie preguntó.
 - **Lo que da la vuelta a un dato va en su nombre:** `Diagnóstico (descartado)`, `Medicamento (lo dejó en
   2026-10)`, y lo mismo con un tratamiento cancelado o un implante que se quitó. En la ficha son entradas
-  aparte. Con ellas al lado, `gemma4` contó que el paciente toma algo que ya dejó.
+  aparte. Con ellas al lado, `gemma4` contó que el paciente toma algo que ya dejó. Si lo apuntó otra persona
+  u otro día, también lo dice: `Diagnóstico (descartado · higienista, 2026-12-15)`. Y si la fecha de fin no
+  había pasado cuando se apuntó, dice `hasta 2027-01`, y no que lo dejó.
 - **Los avisos que la ficha lleva dentro salen tal cual,** y los que bloquean, aparte. El servidor no
   calcula ninguno ni compara unas fuentes con otras.
 - **O se entiende entera o no se lee.** Si es de otra versión, cada respuesta dice que la ficha está y no

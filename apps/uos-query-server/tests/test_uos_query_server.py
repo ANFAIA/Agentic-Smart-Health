@@ -402,6 +402,10 @@ LO_CAMBIA = {
     if c.startswith("implant_") and "remov" not in c}
 
 
+def _firma(e: dict[str, Any]) -> str:
+    return f"{QUIEN[e['author']]}, {e.get('observed', 'sin fecha')}"
+
+
 def _campo(e: dict[str, Any], entradas: list[dict[str, Any]]) -> str:
     """El nombre de una entrada, con lo que le da la vuelta."""
     def sitio(x: dict[str, Any]) -> dict[str, Any]:
@@ -410,7 +414,12 @@ def _campo(e: dict[str, Any], entradas: list[dict[str, Any]]) -> str:
     otro, como = LO_CAMBIA.get(e["field"].split("_code")[0], ("", ""))
     suyo = next((x for x in entradas if x["field"] == otro and sitio(x) == sitio(e)
                  and e["status"] == x["status"] == "known"), None)
-    return CAMPOS[e["field"]]["es"] + (f" ({como}{_con_palabras(suyo)})" if suyo else "")
+    if suyo is None:
+        return CAMPOS[e["field"]]["es"]
+    dicho, firma = _con_palabras(suyo), _firma(suyo)
+    if "lo dejó" in como and not dicho < suyo.get("observed", "")[:len(dicho)]:
+        como = "hasta "
+    return f"{CAMPOS[e['field']]['es']} ({como}{dicho}{f' · {firma}' * (firma != _firma(e))})"
 
 
 def _con_palabras(e: dict[str, Any]) -> str:
@@ -445,7 +454,7 @@ def ficha_sin_origen(uos_: Contenedor, salida: dict[str, Any]) -> Iterator[str]:
         e = doc["entries"][int(ruta[2])]
         t = e.get("target", {})
         suya = en_palabras(t["tooth"]) if "tooth" in t and "supernumerary" not in t else None
-        quien = f"{QUIEN[e['author']]}, {e.get('observed', 'sin fecha')}"
+        quien = _firma(e)
         campo, dice = (re.escape(x) for x in (
             _campo(e, doc["entries"]), _con_palabras(e) + f" · {quien}" * firma))
         if (nombre != f"ficha, {quien}"
@@ -999,13 +1008,80 @@ def test_lo_que_da_la_vuelta_a_un_dato_va_en_el(uos_con_ficha: Path) -> None:
         assert dichas[campo] == ("consta", valor)
 
 
+@pytest.mark.parametrize(("hasta", "apuntado", "dice"), [
+    ("2026-10", "2026-11-20", "lo dejó en 2026-10"),
+    ("2027-01-15", "2026-11-20", "hasta 2027-01-15"),  # un antibiótico que está tomando
+    ("2026-11", "2026-11-20", "hasta 2026-11"),        # ese mes no había acabado
+    ("2026-10", None, "hasta 2026-10"),                # no se sabe cuándo se apuntó
+])
+def test_un_medicamento_que_sigue_tomando_no_sale_como_dejado(
+        uos_con_ficha: Path, tmp_path: Path, hasta: str, apuntado: str | None, dice: str) -> None:
+    def cambia(d: dict[str, Any]) -> None:
+        for e in d["entries"]:
+            if e["field"].startswith("medication") and e.get("target", {}).get("item") == 2:
+                e.pop("observed")
+                e.update({"observed": apuntado} if apuntado else {})
+                e.update({"value": hasta} if e["field"] == "medication_end" else {})
+
+    [salud] = pregunta(_con_otra_ficha(uos_con_ficha, tmp_path, cambia),
+                       ("leer_ficha", {"apartado": "salud"}))
+    campos = {x["campo"] for b in salud["bloques"].values() for x in b.get("entradas", [])}
+    assert {c for c in campos if c.startswith("Medicamento")} == {
+        "Medicamento", f"Medicamento ({dice})"}
+
+
+def test_lo_que_apunto_otra_persona_no_sale_a_nombre_de_esta(
+        uos_con_ficha: Path, tmp_path: Path) -> None:
+    """Quien apuntó el diagnóstico no es quien lo descartó semanas después. En su bloque no puede
+    poner sin más que está descartado."""
+    def cambia(d: dict[str, Any]) -> None:
+        [certeza] = [e for e in d["entries"] if e["field"] == "diagnosis_certainty"]
+        certeza.update(author="hygienist", observed="2026-12-15")
+
+    ruta = _con_otra_ficha(uos_con_ficha, tmp_path, cambia)
+    contenedor = Contenedor(ruta)
+    [p26] = pregunta(ruta, ("leer_pieza", {"pieza": "26"}))
+    [diagnostico] = [x for x in p26["bloques"][DENTISTA]["entradas"] if "Diag" in x["campo"]]
+    assert diagnostico["campo"] == "Diagnóstico (descartado · higienista, 2026-12-15)"
+    # Al comprobar la cita viene también lo que lo descarta, con su identificador y su firma.
+    [valor] = pregunta(ruta, ("leer_valor", {"id": diagnostico["id"]}))
+    assert valor["bloques"].keys() == {DENTISTA, "ficha, higienista, 2026-12-15"}
+    [certeza] = valor["bloques"]["ficha, higienista, 2026-12-15"]["entradas"]
+    assert contenedor.resuelve(certeza["id"]) == "refuted"
+    assert not list(ficha_sin_origen(contenedor, p26)) + list(ficha_sin_origen(contenedor, valor))
+
+
 def test_de_un_tratamiento_se_recuerda_la_salud_del_paciente(uos_con_ficha: Path) -> None:
     """A «¿le puedo sacar la 16?», un modelo leyó la pieza y no dijo que toma anticoagulantes."""
     [p16] = pregunta(uos_con_ficha, ("leer_pieza", {"pieza": "16"}))
-    assert p16["al_contestar"].split("Hay algo apuntado de: ")[1] == (
-        "Fármaco que afecta al hueso de la mandíbula; Riesgo de endocarditis, según el clínico; "
-        "Medicamento; Fármacos que frenan la coagulación o las plaquetas.")
+    assert p16["al_contestar"].split("apartado «salud».")[1] == (
+        " Hay algo apuntado de: Medicamento; Fármacos que frenan la coagulación o las plaquetas."
+        " Se preguntó y no se sabe: Fármaco que afecta al hueso de la mandíbula."
+        " No se preguntó ni miró: Riesgo de endocarditis, según el clínico.")
     assert "qué está en blanco" in p16["al_contestar"]
+
+
+def test_de_la_salud_se_recuerda_todo_y_no_solo_lo_que_se_pide_siempre(
+        uos_con_ficha: Path, tmp_path: Path) -> None:
+    """`reglas.csv` no pide siempre la necrosis previa del hueso, y no se puede callar."""
+    def otra_salud(d: dict[str, Any]) -> None:
+        suyas = [e for e in d["entries"] if CAMPOS[e["field"]]["group"] == "Health"][:4]
+        for e, (campo, estado, valor) in zip(suyas, [
+                ("previous_osteonecrosis", "known", True), ("allergy_kind", "known", "latex"),
+                ("bleeding_drug_lifelong", "unknown", None), ("diabetes", "absent", None)],
+                strict=True):
+            for sobra in ("value", "unit", "reviewed", "target"):
+                e.pop(sobra, None)
+            e.update({"field": campo, "status": estado} | ({"value": valor} if valor else {}))
+        d["entries"] = [e for e in d["entries"]
+                        if e in suyas or CAMPOS[e["field"]]["group"] != "Health"]
+
+    [p16] = pregunta(_con_otra_ficha(uos_con_ficha, tmp_path, otra_salud),
+                     ("leer_pieza", {"pieza": "16"}))
+    # De la clase de alergia se dice que hay algo de alergia. Que no se sepa si algo es de por vida
+    # no quiere decir que no se sepa si lo toma.
+    assert p16["al_contestar"].split("apartado «salud».")[1] == (
+        " Hay algo apuntado de: Necrosis previa del hueso; Alergia: a qué.")
 
 
 def test_lo_que_no_se_miro_no_sale_como_que_consta(uos_con_ficha: Path, tmp_path: Path) -> None:
@@ -1019,6 +1095,22 @@ def test_lo_que_no_se_miro_no_sale_como_que_consta(uos_con_ficha: Path, tmp_path
     b = caries["bloques"][DENTISTA]
     assert _dichas(b) == {("Caries", "toda la boca"): ("no se preguntó ni miró", None)}
     assert b["estado"] == "no examinado" and "no se preguntó ni se miró" in b["motivo"]
+
+
+def test_que_esten_todas_las_piezas_no_es_que_este_en_blanco(
+        uos_con_ficha: Path, tmp_path: Path) -> None:
+    """A «¿qué le falta?», con todas apuntadas como presentes, se contestaba que la ficha está en
+    blanco."""
+    def todas(d: dict[str, Any]) -> None:
+        for e in d["entries"]:
+            if e["field"] == "tooth_status":
+                e.update(status="known", value="present")
+
+    [faltan] = pregunta(_con_otra_ficha(uos_con_ficha, tmp_path, todas),
+                        ("buscar", {"hallazgo": "ausente"}))
+    assert EN_BLANCO not in faltan["bloques"]
+    assert {f.split(" · ")[0] for f in faltan["bloques"][DENTISTA]["piezas"]} == {
+        "Estado de la pieza: presente"}
 
 
 def test_lo_de_una_persona_lo_de_un_programa_y_lo_del_informe_no_se_juntan(
@@ -1174,6 +1266,15 @@ def test_una_ficha_que_no_se_entiende_se_dice_y_no_se_lee_a_medias(
     sin_leer = resumen["bloques"]["sin_leer"]["indice"]["extensiones"]
     assert "uos_record" in map(contenedor.resuelve, sin_leer)
     assert "leer_ficha" not in _herramientas(ruta)
+
+    # También si el manifiesto la declara y no la pone entre las que usa, que es válido.
+    def sin_usarla(m: dict[str, Any]) -> None:
+        otra_version(m)
+        m["extensions_used"].remove("uos_record")
+
+    [p16] = pregunta(_con_otra_ficha(uos_con_ficha, tmp_path, manifiesto=sin_usarla),
+                     ("leer_pieza", {"pieza": "16"}))
+    assert "no lee" in p16["al_contestar"]
 
     # Exigirla vale si se entiende, y si no, el caso no se abre.
     def la_exige(m: dict[str, Any]) -> None:
