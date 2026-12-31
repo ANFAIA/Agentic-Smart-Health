@@ -450,6 +450,7 @@ def _fabrica_segmentador(caso, args, almacen, etq, motivos):
     """
     import numpy as np
     from analysis_agents import SegmentadorDental
+    from export_agents.anatomia import anatomical_frame
     from fusion_agents.registration import apply, quaternion_to_matrix
     from ingestion_agents.cbct_agent import _read_series, recorta_serie, tramo_regular
     from ingestion_agents.mesh_agent import parse_stl
@@ -457,7 +458,8 @@ def _fabrica_segmentador(caso, args, almacen, etq, motivos):
     sys.path.insert(0, str(RAIZ / "scripts"))
     from composicion_cbct_ios import probabilidad_por_modelo
 
-    V = np.asarray(parse_stl(caso.mesh)["positions"], dtype=np.float64)
+    malla = parse_stl(caso.mesh)
+    V = np.asarray(malla["positions"], dtype=np.float64)
 
     serie = _read_series(caso.cbct)
     z_serie = (float(np.min(serie.z)), float(np.max(serie.z)))
@@ -487,6 +489,10 @@ def _fabrica_segmentador(caso, args, almacen, etq, motivos):
     sx, sy, _z = serie.spacing
     z_ord = np.sort(serie.z)
     z_min, z_max = float(z_ord[0]), float(z_ord[-1])
+    # Entre un corte y el siguiente. Buscar en los cortes mismos leía el de arriba la mitad de las
+    # veces: los puntos se guardan con 32 bits, y el redondeo los deja un pelo por encima o por
+    # debajo de su corte.
+    entre_cortes = (z_ord[1:] + z_ord[:-1]) / 2
     medio_paso = float(serie.spacing[2]) / 2
 
     def sonda(origen_mm):
@@ -503,7 +509,7 @@ def _fabrica_segmentador(caso, args, almacen, etq, motivos):
                           0, prob.shape[2] - 1)
             fil = np.clip(np.rint((p[:, 1] - serie.origin_xy[1]) / sy).astype(int),
                           0, prob.shape[1] - 1)
-            cor = np.clip(np.searchsorted(z_ord, p[:, 2]), 0, prob.shape[0] - 1)
+            cor = np.searchsorted(entre_cortes, p[:, 2])
             # Fuera del volumen no hay medida: probabilidad 0, no la del corte del borde.
             fuera = (p[:, 2] < z_min - medio_paso) | (p[:, 2] > z_max + medio_paso)
             return np.where(fuera, 0.0, prob[cor, fil, col])
@@ -525,19 +531,18 @@ def _fabrica_segmentador(caso, args, almacen, etq, motivos):
             return None
         # Al marco CENTRADO, que es en el que el agente pasa los puntos: el registro deja
         # las coronas en coordenadas absolutas del CBCT y `campo["centers"]` no las lleva.
-        coronas = apply(
-            quaternion_to_matrix(t.rotation), np.asarray(t.translation), V
-        ) - origen_mm
-        # Hacia donde va la raiz, MEDIDO del propio escaneo y no supuesto.
+        giro = quaternion_to_matrix(t.rotation)
+        coronas = apply(giro, np.asarray(t.translation), V) - origen_mm
+        # Hacia dónde va la raíz, medido del propio escaneo: al revés que el eje con el que muerden
+        # los dientes. Sin ella el nombrado funde cada diente con el que lo ocluye: piezas de 44 y
+        # 47 mm cruzando la encía. Ver `TOLERANCIA_OCLUSAL_MM`.
         #
-        # El margen gingival es el lado del hueso: la encia rodea las coronas por donde
-        # sale la raiz. Asi que `media(encia) - media(coronas)` apunta hacia el hueso, sin
-        # necesidad de saber la convencion de ejes del DICOM ni si la arcada es la de
-        # arriba o la de abajo — vale para las dos. Medido en este caso: [-1,3 4,1 5,4] mm.
-        #
-        # Hace falta porque sin ella el nombrado funde cada diente con el que lo ocluye:
-        # piezas de 44 y 47 mm cruzando la encia. Ver `TOLERANCIA_OCLUSAL_MM`.
-        direccion = coronas[etq == 0].mean(axis=0) - coronas[etq > 0].mean(axis=0)
+        # Si ese eje no se puede medir, del centro de las coronas al de la encía, que está del lado
+        # del hueso. ⚠️ Solo entonces: la encía escaneada no rodea los dientes por igual (arriba,
+        # entra el paladar), y en los pacientes simulados se desviaba entre 22 y 58 grados.
+        marco, _ = anatomical_frame(V, etq)
+        direccion = (coronas[etq == 0].mean(axis=0) - coronas[etq > 0].mean(axis=0)
+                     if marco is None else -(giro @ marco.oclusal))
         # Con el volumen recortado, comprobar que cubre las coronas y la raíz entera. Si
         # no, segmentar daría dientes cortados por el borde del tramo y parecerían raíces
         # cortas.
@@ -555,6 +560,7 @@ def _fabrica_segmentador(caso, args, almacen, etq, motivos):
               f"de la fusión · {len(set(etq[etq > 0].tolist()))} códigos FDI")
         return SegmentadorDental(
             sonda(origen_mm), coronas, etq, direccion_raiz=direccion,
+            caras=malla["faces"],
             # ⚠️ El recorte apical convierte el ápice en SUPUESTO. Se pide aquí, en el
             # script que monta el caso, y no por defecto en el agente: quien lo active
             # tiene que saber que a partir de ese momento la longitud de la raíz ya no se
@@ -669,8 +675,9 @@ def main() -> int:
     )
     ap.add_argument("--pasos-3dgs", type=int, default=400)
     ap.add_argument(
-        "--max-primitivas", type=int, default=1_500_000,
-        help="Tope de gaussianas del campo. El defecto del agente (500.000) esta pensado "
+        "--max-primitivas", type=int, default=2_500_000,
+        help="Tope de gaussianas del campo. Con 2.500.000 caben enteras las dos arcadas y sus "
+             "raíces de un CBCT de 0,3 mm. El defecto del agente (500.000) esta pensado "
              "para un FOV acotado; sobre una cabeza entera deja los dientes con el 7%% de "
              "su volumen.",
     )

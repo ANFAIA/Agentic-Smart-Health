@@ -25,7 +25,6 @@ from ingestion_agents.report_agent import (
     extract_ph_by_rules,
     extract_text,
     lee_tabla,
-    report_date,
     valida_propuestas,
 )
 
@@ -718,18 +717,6 @@ def test_un_informe_limpio_no_descarta_nada() -> None:
 
 
 # --- metadatos ------------------------------------------------------------- #
-def test_fecha_del_informe() -> None:
-    assert report_date("Fecha: 2026-03-14") == datetime(2026, 3, 14, tzinfo=UTC)
-
-
-def test_sin_fecha() -> None:
-    assert report_date("Report sin fecha") is None
-
-
-def test_fecha_imposible_se_ignora() -> None:
-    assert report_date("Fecha: 2026-13-45") is None
-
-
 def test_extract_text_rechaza_formatos_desconocidos(tmp_path: Path) -> None:
     path = tmp_path / "informe.docx"
     path.write_bytes(b"PK")
@@ -823,12 +810,12 @@ def test_la_fecha_del_informe_data_las_observaciones(tmp_path: Path) -> None:
     assert obs.timestamp == datetime(2026, 3, 14, tzinfo=UTC)
 
 
-def test_sin_fecha_usa_la_de_respaldo(tmp_path: Path) -> None:
+def test_un_informe_que_no_dice_su_fecha_no_lleva_la_del_fichero(tmp_path: Path) -> None:
+    """Esa es la del día en que alguien lo copió."""
     path = tmp_path / "informe.txt"
-    path.write_text("Diente 16: pH 5.4\n", encoding="utf-8")
-    fallback = datetime(2020, 1, 1, tzinfo=UTC)
-    obs = ReportAgent(default_timestamp=fallback).ingest(path).regional[0]
-    assert obs.timestamp == fallback
+    path.write_text("Fecha de nacimiento: 12/05/1980\nDiente 16: pH 5.4\n", encoding="utf-8")
+    [obs] = ReportAgent().ingest(path).regional
+    assert obs.timestamp is None
 
 
 def test_un_descarte_parcial_baja_la_confianza_y_lo_declara(tmp_path: Path) -> None:

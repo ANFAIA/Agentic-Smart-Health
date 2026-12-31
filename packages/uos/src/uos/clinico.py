@@ -157,7 +157,8 @@ def clinical_layer(
             "agent": obs.provenance.agent,
             "source_ref": (obs.provenance.source_file
                            if obs.provenance.source_file.startswith("sha256:") else None),
-            "observed": obs.timestamp.isoformat(),
+            # `null` si el informe no dice de qué día es. No se pone otra en su lugar.
+            "observed": obs.timestamp and obs.timestamp.isoformat(),
             **({"model": obs.provenance.model} if obs.provenance.model else {}),
         }
         for key, value in (("ph", a.ph), ("n_roots", a.n_raices), ("n_canals", a.n_conductos)):
@@ -215,7 +216,9 @@ def clinical_layer(
                 # nombrada por su contenido porque el nombre del fichero lleva datos del
                 # paciente.
                 "derived_from": [f"sha256:{a.color.foto_sha256}"],
-                "observed": obs.timestamp.isoformat(),
+                # Las fotos no dicen de qué día son. La de la visita puede ser la del CBCT, y la de
+                # `obs` es la del informe que habla de esta pieza.
+                "observed": None,
                 # ⚠️ **Sin `confidence`, y es deliberado.** El del informe mide otra cosa
                 # —el eslabon mas debil hasta la pieza— y ponerlo aqui diria que el color
                 # vale 0,745. Lo que califica a esta medida es su propio soporte:

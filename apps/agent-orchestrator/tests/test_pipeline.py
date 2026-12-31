@@ -199,6 +199,25 @@ def test_un_hallazgo_descartado_del_informe_dispara_el_gate(
     assert any("confianza" in r for r in result.hitl_reasons)
 
 
+@pytest.mark.parametrize("escrita", ["Fecha: 11/03/2024", "Fecha de nacimiento: 12/05/1980"])
+def test_si_no_se_sabe_de_que_dia_es_el_informe_lo_dice_la_compuerta(
+    pipeline: IngestionPipeline, case_dir: Path, tmp_path: Path, escrita: str
+) -> None:
+    """El dato va sin fecha, no con la del fichero. Y se dice."""
+    informe = tmp_path / "Ana López.txt"
+    informe.write_text(f"INFORME\n{escrita}\nDiente 16: pH 5,2", encoding="utf-8")
+    case = CaseInput.from_case_dir(case_dir)
+    case.reports = [informe]
+    result = pipeline.run(case)
+    avisos = [m for m in result.hitl_reasons if "no se sabe de qué día es" in m]
+    fecha = result.snapshot.regional[0].timestamp  # type: ignore[union-attr]
+    if "nacimiento" in escrita:
+        assert len(avisos) == 1 and "sha256:" in avisos[0] and "Ana" not in avisos[0]
+        assert fecha is None
+    else:
+        assert avisos == [] and fecha == datetime(2024, 3, 11, tzinfo=UTC)
+
+
 def test_una_modalidad_fallida_dispara_el_gate(
     pipeline: IngestionPipeline, case_dir: Path, tmp_path: Path
 ) -> None:

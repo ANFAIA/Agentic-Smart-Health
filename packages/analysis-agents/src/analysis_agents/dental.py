@@ -65,6 +65,19 @@ RADIO_NOMBRE_MM = 16.0
 # no ve y el error de registro (medido: p50 0,8-4 mm segun el caso).
 TOLERANCIA_OCLUSAL_MM = 3.0
 
+# Cuánto puede asomar un punto por delante del escaneo, hacia la boca, y seguir siendo de su arcada.
+#
+# Los 3 mm de arriba no bastan con la boca cerrada: las cúspides de enfrente entran en los surcos, y
+# los incisivos de abajo suben por detrás de los de arriba. En pacientes simulados, entre el 13 y el
+# 28 % de los puntos con número eran del diente de enfrente. Lo que los separa es el escaneo, encía
+# incluida: visto desde la boca tapa todo lo de su arcada, y lo que la muerde queda por delante.
+# Es más que un vóxel de CBCT dental (0,3) y que lo que suele fallar el registro (0,14 de mediana).
+# Ver `docs/research/numero-de-cada-punto.md`.
+HOLGURA_ESCANEO_MM = 0.4
+
+# El escaneo se mira por cuadros de este lado.
+CUADRO_ESCANEO_MM = 0.25
+
 # Coronas candidatas que se miran por punto. Con una sola no bastaria: la mas cercana puede
 # ser la del diente que ocluye, y entonces el punto se quedaria mudo en vez de tomar la
 # suya, que esta un poco mas lejos pero del lado correcto.
@@ -306,6 +319,35 @@ def _rellena_una_pasada(
     return e
 
 
+def _desde_la_boca(
+    vertices: np.ndarray, caras: np.ndarray, raiz: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """`(ejes, origen, hondo)`: el escaneo visto desde la boca y la profundidad de cada cuadro.
+
+    `inf` donde el escáner no midió. Solo cuenta dónde está la superficie, no hacia dónde mira cada
+    triángulo: el sentido de las caras de un STL lo pone quien lo escribe.
+    """
+    from scipy import ndimage
+
+    ejes = np.linalg.svd(raiz[None])[2][1:].T
+    T = vertices[caras]   # de cada triángulo, sus vértices, los medios de sus lados y su centro
+    puntos = np.concatenate([T, (T + np.roll(T, 1, axis=1)) / 2, T.mean(axis=1, keepdims=True)],
+                            axis=1).reshape(-1, 3)
+    plano = puntos @ ejes
+    origen = plano.min(axis=0) - 2 * CUADRO_ESCANEO_MM
+    i, j = ((plano - origen) / CUADRO_ESCANEO_MM).astype(int).T
+    hondo = np.full((i.max() + 3, j.max() + 3), np.inf)
+    np.minimum.at(hondo, (i, j), puntos @ raiz)
+    # Un cuadro de holgura a los lados: en una pared vertical, el registro también falla de lado.
+    hondo = ndimage.minimum_filter(hondo, footprint=ndimage.generate_binary_structure(2, 1),
+                                   mode="constant", cval=np.inf)
+    # Un agujero del escaneo se da por tapado a la altura de lo más alto de su borde.
+    hay = np.isfinite(hondo)
+    agujeros, n = ndimage.label(ndimage.binary_fill_holes(hay) & ~hay)
+    borde = ndimage.minimum(ndimage.minimum_filter(hondo, size=3), agujeros, np.arange(n + 1))
+    return ejes, origen, np.where(agujeros > 0, borde[agujeros], hondo)
+
+
 class SegmentadorDental:
     """`Segmenter`: `(N, 3)` mm → `(N, C)` log-probabilidades, columna 0 = encía.
 
@@ -317,6 +359,10 @@ class SegmentadorDental:
     `coronas` y `etiquetas` son los vértices de corona del escáner **ya registrados en el
     marco del CBCT** y su código FDI. Registrarlos es de la fusión geométrica; aquí solo se
     consultan.
+
+    `caras` son los triángulos del escaneo entero, encía incluida, sobre los vértices de `coronas`.
+    Con ellos, lo que queda por delante del escaneo, hacia la boca, no lleva número: con la boca
+    cerrada, el diente de enfrente. Hace falta también `direccion_raiz`.
     """
 
     def __init__(
@@ -328,6 +374,7 @@ class SegmentadorDental:
         codes: dict[int, int] | None = None,
         radio_nombre_mm: float = RADIO_NOMBRE_MM,
         direccion_raiz: np.ndarray | None = None,
+        caras: np.ndarray | None = None,
         tolerancia_oclusal_mm: float = TOLERANCIA_OCLUSAL_MM,
         radio_corona_mm: float = RADIO_CORONA_MM,
         recorta_por_longitud: bool = False,
@@ -361,11 +408,36 @@ class SegmentadorDental:
             else np.asarray(direccion_raiz, dtype=np.float64)
             / max(float(np.linalg.norm(direccion_raiz)), 1e-9)
         )
+        # El escaneo visto desde la boca. `None` sin `caras`. Ver `_desde_la_boca`.
+        self.escaneo: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None
+        if caras is not None:
+            if self.direccion_raiz is None:
+                raise ValueError("con `caras` hace falta `direccion_raiz`: sin ella no se sabe "
+                                 "hacia dónde queda la boca.")
+            self.escaneo = _desde_la_boca(coronas, np.asarray(caras), self.direccion_raiz)
         # Cota apical por pieza: (eje propio, origen, avance maximo admitido).
         # Vacio si no se pidio el recorte o si no hay direccion con la que orientarlo.
         self._cota_apical: dict[int, tuple[np.ndarray, np.ndarray, float]] = {}
         if recorta_por_longitud and self.direccion_raiz is not None:
             self._cota_apical = self._construye_cotas(self.direccion_raiz)
+
+    def por_delante(self, puntos: np.ndarray, fdi: np.ndarray) -> np.ndarray:
+        """Qué puntos quedan por delante del escaneo, hacia la boca. `fdi`: el diente de cada uno.
+
+        Donde el escáner no midió, los que quedan por encima de la mitad de la corona de su diente.
+        """
+        if self.escaneo is None or self.direccion_raiz is None:
+            return np.zeros(len(puntos), dtype=bool)
+        ejes, origen, hondo = self.escaneo
+        # El contorno del mapa está vacío: ahí se lee lo que cae fuera de él.
+        ij = ((puntos @ ejes - origen) / CUADRO_ESCANEO_MM).astype(int)
+        i, j = np.clip(ij, 0, np.array(hondo.shape) - 1).T
+        mitad = np.zeros(int(self.etiquetas.max()) + 1)
+        for q in np.unique(self.etiquetas):
+            mitad[q] = np.median(self.coronas[self.etiquetas == q] @ self.direccion_raiz)
+        tope = np.where(np.isfinite(hondo[i, j]), hondo[i, j] - HOLGURA_ESCANEO_MM, mitad[fdi])
+        return puntos @ self.direccion_raiz < tope
+
     def _construye_cotas(
         self, global_: np.ndarray
     ) -> dict[int, tuple[np.ndarray, np.ndarray, float]]:
@@ -397,7 +469,7 @@ class SegmentadorDental:
         Con `direccion_raiz`, un punto solo puede pertenecer a un diente si NO esta mas
         alla del extremo oclusal **de ese diente**. Un diente se extiende desde su corona
         hacia el hueso; lo que queda por delante de la corona, hacia la boca, es el diente
-        que lo muerde.
+        que lo muerde. Con `caras`, tampoco si queda por delante del escaneo.
 
         ⚠️ La referencia es el extremo de la PIEZA, no el vertice mas cercano, y la
         diferencia importa: comparando contra el vertice mas cercano, un punto profundo al
@@ -435,6 +507,8 @@ class SegmentadorDental:
             fuera[idx[ok]] = self.etiquetas[vecino[idx[ok], j]]
             cerca[idx[ok]] = d[idx[ok], j]
             pendiente[idx[ok]] = False
+        con = np.flatnonzero(fuera)
+        fuera[con[self.por_delante(puntos[con], fuera[con])]] = 0
         return fuera, cerca
 
     @staticmethod

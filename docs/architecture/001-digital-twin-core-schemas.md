@@ -329,7 +329,7 @@ Implementación en [`packages/core-schemas/src/core_schemas/models.py`](../../pa
 | Primitiva extendida θₙ⁺ | `GaussianPrimitive` | `density` (σ≥0) + `color_superficie` + `region_id` |
 | Color de superficie | `Color` | RGB 0–255 |
 | Atributos regionales | `ClinicalAttributes` | `ph` (0–14); extensible (movilidad, sondaje…) |
-| Observación temporal | `RegionalObservation` | región + atributos + `timestamp` + `provenance` |
+| Observación temporal | `RegionalObservation` | región + atributos + `timestamp` (`None` si su fuente no lo dice) + `provenance` |
 | Snapshot por visita | `TwinSnapshot` | `schema_version` + referencia al campo gaussiano; reversibilidad |
 | Resultado de ingesta | `ModalityIngestion` | estado por modalidad (`ok`/`missing`/`failed`) + `detail` — fail-loud (§4.8) |
 | Gemelo del paciente | `PatientDigitalTwin` | secuencia de snapshots + `series()` / `latest()` |
