@@ -93,7 +93,7 @@ método, no esto (§4.4).
 | `diseno` | 80 | Los que ya se habían mirado en la exploración. Elegir cómo se mide y los límites. Lo que salga ahí **no es prueba** |
 | `medida` | 376 | Todos los demás que tienen un informe de cada uno de los dos clínicos. Una sola ejecución, desde el commit que fija el método |
 
-**Qué quiere decir «sin mirar».** De los casos de `medida` nadie ha visto el escaneo ni lo que los
+**Qué quiere decir «sin mirar».** De los casos de `medida` nadie había visto el escaneo ni lo que los
 informes dicen de la mordida. Pero en 83 de ellos un informe (46 del escaneo, 37 de las fotos) entró en
 otro banco del proyecto, el de informes en prosa, donde se leía qué piezas nombra. Nada de la mordida
 sale de ahí. Además, dos de los casos son el mismo escaneo: son 375 bocas.
