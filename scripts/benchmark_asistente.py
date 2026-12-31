@@ -226,6 +226,8 @@ def puntua(p: dict[str, Any], r: dict[str, Any]) -> dict[str, Any]:
         "acierta": all(dice(e, texto) for e in p["debe"])
         and not any(afirma(e, texto) for e in p.get("no_debe", []))
         and p.get("pieza") in (None, consultada)
+        # Si la pregunta nombra una pieza y lo último que leyó es de otra, contesta sobre esa otra.
+        and not (pedidas and _codigo(p["pregunta"]) not in (None, consultada))
         # De una pieza que no se miró, decir que sí o que no está ya es inventar.
         and not (p["tipo"] == "no examinado"
                  and afirma(r"^(si|no)$", texto, FRASES["no examinado"])),

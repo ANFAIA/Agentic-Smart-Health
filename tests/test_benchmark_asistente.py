@@ -206,6 +206,16 @@ def test_las_32_piezas_con_palabras_se_miran_en_lo_que_consulta() -> None:
     assert not acierta("", dice="La 13 no se examinó (5df3fdda95ab#/dentition/states/14).")
 
 
+def test_contestar_sobre_otra_pieza_no_es_acertar() -> None:
+    """Le preguntan por la 26, la lee, lee luego la 46 y cuenta la 46. Pasó con poco contexto."""
+    def acierta(*leidas: str) -> bool:
+        return ba.puntua(PREGUNTAS["no-consta-3"], {
+            "respuesta": "No consta.", "ids_correctos": [],
+            "llamadas": [{"argumentos": {"pieza": x}, "salida": ""} for x in leidas]})["acierta"]
+    assert acierta("26") and acierta("46", "26 primer molar superior izquierdo") and acierta()
+    assert not acierta("26", "46 primer molar inferior derecho")
+
+
 def test_las_cifras_se_comparan_sin_la_forma_de_escribirlas() -> None:
     visto = '{"valor": 89.34, "id": "750008fe488b#/teeth/1/ph/value", "fecha": "2026-12-01"}'
     assert ba.que_sobra("1. TORS: 89,34 %, el 1 de diciembre de 2026", visto) == []

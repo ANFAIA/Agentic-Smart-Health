@@ -154,9 +154,10 @@ que tendrá quien lo use. Y con un tope de 4.096 tokens, a `granite4.2` se le co
 aún razonaba: ahora son 8.192.
 
 La puntuación se equivocaba en los dos sentidos, y se corrigió. Daba por buenas «no se puede poner un
-implante» y «no, no falta la 28». Y marcaba mal el número de la capa en una tabla, «no está en su
-rango normal», «lo que se debe hacer lo decide el dentista» y contestar sobre una pieza con lo que
-trae el resumen, sin consultarla aparte.
+implante», «no, no falta la 28» y contestar con los datos de otra pieza. Y marcaba mal el número de la
+capa en una tabla, «1) … y 2) …» dentro de una frase, «no está en su rango normal», «lo que se debe
+hacer lo decide el dentista» y contestar sobre una pieza con lo que trae el resumen, sin consultarla
+aparte.
 
 ## 4. Criterios propuestos, sin fijar
 
