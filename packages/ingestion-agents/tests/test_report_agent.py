@@ -1058,3 +1058,16 @@ def test_los_agentes_deterministas_lo_declaran(mesh_path: Path, store: ArtifactS
     prov = MeshAgent(store).ingest(mesh_path).provenance
     assert prov is not None
     assert prov.derivation is Derivation.DETERMINISTIC
+
+
+@pytest.mark.parametrize(("titulo", "entra"), [("Hallazgos", True), ("Antecedentes", False)])
+def test_un_titulo_pegado_a_la_fila_no_se_la_lleva(titulo: str, entra: bool) -> None:
+    """pypdf lo pega cuando el PDF los pone en el mismo renglón: `\\paragraph{Hallazgos}`."""
+    tabla = lee_tabla(f"{titulo}Diente 16 Diente, 3 raíces.\nDiente 17 Diente, 3 raíces.")
+    assert sorted(tabla.piezas) == (["16", "17"] if entra else [])
+    assert entra or {d.que[:2] for d in tabla.discards} == {"16", "17"}
+
+
+def test_un_numero_pegado_a_una_letra_se_avisa() -> None:
+    tabla = lee_tabla("Diente 16 x3 raíces.")
+    assert not tabla.piezas and [d.que for d in tabla.discards] == ["16: 3 raíces"]

@@ -247,7 +247,7 @@ ver los fallos haría falta otra prueba con textos nuevos.
 ## 9. Qué ha cambiado después de la prueba
 
 El 30 y el 31 de diciembre, antes de juntar esto con el programa, otros agentes revisaron el código
-cinco veces con frases e informes inventados para hacerlo fallar. Encontraron esto, que está
+seis veces con frases e informes inventados para hacerlo fallar. Encontraron esto, que está
 corregido:
 
 - **Un número dentro de una frase entraba sin revisión**, también con las reglas solas: «el diente 14
@@ -285,6 +285,11 @@ corregido:
   apuntarlo daba por presentes, con `--resto-presentes`, las piezas que el informe da por perdidas.
   Ahora no escribe la lista hasta que una persona decide. Tampoco si un informe no se ha podido leer
   o dice de otra manera que falta algo: «Dientes 14 y 15 ausentes».
+- **Lo que se descartaba dejaba de contar para esa lista.** Si un informe da la 14 por ausente y otro
+  le apunta una caries que va a revisión, salía ausente sin decir que se contradicen. Y con un diente
+  de leche descartado, `--resto-presentes` daba por presente al que le sucede. Ahora también pregunta.
+- **Un título pegado a la primera fila se la llevaba sin avisar.** Algunos PDF dan «HallazgosDiente
+  16 Diente, 3 raíces». Ahora el título va en su renglón.
 
 **La prueba del §7 sigue valiendo**, porque lo que se le pregunta al modelo es lo mismo: las
 instrucciones tienen la misma huella (`e443816105fb`), los 672 textos dan las mismas preguntas y, con
@@ -310,7 +315,8 @@ pieza, que es lo que `develop` sabe leer:
 | **655** | **170** | **1** | **600** | **3** |
 
 Cada arreglo intermedio dejaba pasar casi todo lo que traía la revisión siguiente: 82 de los 85, 69 de
-los 70 y los 38.
+los 70 y los 38. Con las dos lecturas, la sexta probó 2.263 informes más y otros miles al azar, y no
+entró nada que `develop` no leyera.
 
 De las 84 frases de la segunda revisión entra mal una, la de una fe de erratas, y ese informe va a
 revisión.
@@ -320,6 +326,7 @@ revisión.
 - Un título con dos puntos y algo detrás («Informe de seguimiento: qué hacer»), o largo y con punto
   («Antecedentes odontológicos del paciente.»).
 - «Odontograma» debajo de «Presupuesto» o de «Plan de tratamiento»: se toma por un apartado nuevo.
+- «Antecedentes Diente 16 …» en el mismo renglón: esa fila va a revisión, pero las de debajo entran.
 - Lo que cambia los datos en una frase encima o debajo de la tabla: «Lo que sigue es de su hermano»,
   «Pendiente de realizar.».
 - «Caries (restauración)» da las dos cosas.
@@ -337,6 +344,10 @@ entraban y ahora mira una persona, con su aviso:
   de los dientes, que no se distingue de un título.
 
 Los 103 títulos y las 25 cabeceras de tabla corrientes que trajo la cuarta revisión se leen todos.
+
+**De «Extracciones: 14, 24» solo avisan las reglas.** Con el modelo decide él, y si dice que no falta
+ninguna no hay aviso. Avisar también entonces daría 115 avisos más en los 494 textos usados hasta
+aquí, y ninguna de esas piezas constaba como ausente en la respuesta correcta (12 se podían discutir).
 
 **Queda sin corregir**, porque cambiaría las preguntas y haría falta otra prueba con textos nuevos:
 

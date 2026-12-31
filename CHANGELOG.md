@@ -113,7 +113,8 @@ human-readable and linked to the relevant pull request or issue where applicable
   American numbering is refused. The one real report in table form we have reads exactly as before.
 - **The tooth list could mark a missing tooth as present.** `denticion.py --resto-presentes` wrote it
   even if a report could not be read, or said "Dientes 14 y 15 ausentes", which the rules do not
-  read. Now it writes nothing and says what a person has to decide.
+  read. Now it writes nothing and says what a person has to decide. It also asks when one report calls
+  a tooth absent and another says something of it that was discarded.
 - **A discarded value no longer stores the report's sentence.** It can carry the patient's name. The
   case keeps the tooth, the value and the reason; the sentence is only printed.
 - **A value that belongs to no tooth keeps its confidence and its source.** Occlusion indices and the

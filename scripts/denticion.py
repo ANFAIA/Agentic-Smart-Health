@@ -10,7 +10,8 @@ Con ella numera `segmentar_fdi.py --denticion` un escaneo en el que faltan dient
 
 **De un informe se saca lo que dice y nada más.** Una pieza que da por ausente, ausente. Una de la
 que cuenta raíces, conductos, pH o hallazgos, presente. Donde dos informes se contradicen no se
-elige: la pieza se queda sin examinar y se avisa.
+elige: la pieza se queda sin examinar y se avisa. Si lo que dice uno de ellos no ha entrado solo, el
+script pregunta y no escribe la lista.
 
 **Lo que lee un modelo no entra: se propone.** Un informe en prosa lo puede leer un modelo de
 lenguaje de esta máquina (`--informes-en-prosa`), y uno escaneado, un OCR. Los dos se equivocan, y
@@ -51,7 +52,7 @@ from core_schemas import (  # noqa: E402
     ModalityStatus,
     RegionalObservation,
 )
-from ingestion_agents.lector_local import MODELO, TODAS, version  # noqa: E402
+from ingestion_agents.lector_local import MODELO, TODAS, codigos_de, version  # noqa: E402
 from ingestion_agents.ontology import is_valid_fdi  # noqa: E402
 from ingestion_agents.report_agent import ReportAgent  # noqa: E402
 
@@ -69,6 +70,14 @@ def de_observaciones(
                                else EstadoPieza.PRESENTE)
     return ({c: next(iter(e)) for c, e in dicho.items() if len(e) == 1},
             sorted(c for c, e in dicho.items() if len(e) > 1))
+
+
+def nombra(aviso: str) -> set[str]:
+    """Las piezas de las que habla un aviso que no dice que falten: la de delante o, si no la pone,
+    las de su frase («Diente 55: pH 5,4    Diente 54: pH 6,1»)."""
+    if m := re.match(r"(\d\d): (ausente\b)?", aviso):
+        return set() if m[2] else {m[1]}
+    return {c for *_, c in codigos_de(aviso.partition("«")[2])}
 
 
 def propuesta(leido: dict[str, EstadoPieza], dudosas: list[str], sin_leer: list[str]) -> str:
@@ -142,6 +151,7 @@ def main() -> int:
 
     observaciones: list[RegionalObservation] = []
     por_revisar: list[str] = []
+    a_medias: set[str] = set()
     sin_leer: list[str] = []
     for ruta in args.informes:
         r = (ReportAgent(backend="local", model=args.modelo_informes) if args.informes_en_prosa
@@ -152,6 +162,9 @@ def main() -> int:
         for texto in r.para_revisar:
             print(f"  ✎ {texto}")
         por_revisar += r.para_revisar
+        # De estas dice algo que no ha entrado solo, y no que falten.
+        a_medias |= {c for x in r.para_revisar for c in nombra(x)} - {
+            o.region_id for o in r.regional if Hallazgo.AUSENTE in o.attributes.hallazgos}
         if r.status is not ModalityStatus.OK or any(x.startswith(TODAS) for x in r.para_revisar):
             sin_leer.append(ruta.name)
     a_mano = {c: e for e, codigos in ((EstadoPieza.AUSENTE, args.ausentes),
@@ -178,10 +191,15 @@ def main() -> int:
         o for o in observaciones if o.provenance.derivation is Derivation.INFERRED)
     por_decidir = {c: e for c, e in leidas.items() if c not in a_mano and lista.estado(c) is not e}
     quiza_faltan = {m[1] for x in por_revisar if (m := re.match(r"(\d\d): ausente\b", x))}
-    dudosas = sorted(c for c in {*contradichas, *quiza_faltan} - {*a_mano, *por_decidir}
-                     if lista.estado(c) is not EstadoPieza.AUSENTE)
+    dudosas = {c for c in {*contradichas, *quiza_faltan}
+               if lista.estado(c) is not EstadoPieza.AUSENTE}
+    # Si otro informe la da por ausente, se contradicen. Y si es de leche, puede estar ella en el
+    # sitio de la que `--resto-presentes` iba a dar por presente.
+    dudosas |= {c for c in a_medias if lista.estado(c) is EstadoPieza.AUSENTE
+                or lista.estado(c) is not EstadoPieza.PRESENTE and str(int(c) - 40) in resto}
+    dudosas -= {*a_mano, *por_decidir}
     if por_decidir or dudosas or sin_leer:
-        print(propuesta(por_decidir, dudosas, sin_leer))
+        print(propuesta(por_decidir, sorted(dudosas), sin_leer))
         return 1
     if not lista.piezas:
         ap.error("no hay nada confirmado de ninguna pieza: no se escribe ninguna lista.")

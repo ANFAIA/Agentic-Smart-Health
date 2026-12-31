@@ -237,7 +237,7 @@ _COSA = r"(?:ra[íi](?:z|ces)|conductos?|canal(?:es)?)"
 # primero leía «3 conductos».
 _CUENTA_RE = re.compile(
     rf"\b(?P<campo>{_COSA})\s*[:=]\s*(?P<valor>{_NUMERO})\b"
-    rf"|\b(?P<cuantos>{_NUMERO})\s+(?P<cosa>{_COSA})\b", re.IGNORECASE)
+    rf"|(?:\b|(?<!\d)(?=\d))(?P<cuantos>{_NUMERO})\s+(?P<cosa>{_COSA})\b", re.IGNORECASE)
 _CUENTA = rf"\b(?:{_COSA}\s*[:=]\s*{_NUMERO}|{_NUMERO}\s+{_COSA})\b"
 
 _HALLAZGOS_RE: tuple[tuple[re.Pattern[str], Hallazgo], ...] = (
@@ -610,8 +610,10 @@ _ANTES_DE_PIEZA = re.compile(r"(?:^|[^\w\s]|\b(?:el|la|en|del?))\s*$", re.IGNORE
 
 def _prepara(text: str) -> str:
     """El informe sin lo que estorba para leerlo por filas: la negrita, el número del punto y la
-    coma final. Un título en minúsculas («plan:») o a mitad de línea va en su renglón."""
+    coma final. Un título en minúsculas («plan:») o a mitad de línea va en su renglón, y también lo
+    que un PDF pega a la fila: «HallazgosDiente 16 Diente, 3 raíces»."""
     text = text.replace("**", "")
+    text = re.sub(r"(?<=\w)(?=(?:Diente|DIENTE)\s+\d\d\s)", "\n", text)
     text = re.sub(r"(?mi)^([ \t]*)\d\d?[.)][ \t]+(?=(?:diente|pieza|elemento)\b)", r"\1", text)
     text = re.sub(r"(?m)^[ \t]*[a-zñáéíóú](?=[^\n:.]{0,40}:[ \t]*$)", lambda m: m[0].upper(), text)
     text = re.sub(r"(?i)(?<=[.;])[ \t]+(\w)(?=[^\n.:;]+:?[ \t]+(?:diente|pieza|elemento)[ \t]+\d)",
@@ -1461,7 +1463,7 @@ class ReportAgent(BaseIngestionAgent):
         # informe puede traer los dos, uno o ninguno. Lo que cambia con el backend es
         # **quién los lee**. Antes salían siempre del regex, también con `backend="llm"`:
         # el modelo quedaba enchufado al campo tabulado (el pH, que el patrón ya cubre) y
-        # ausente del que viene en prosa, que es donde el regex baja al 61%.
+        # ausente del que viene en prosa, que es donde el regex baja al 43,5 %.
         # Medido en `scripts/eval_informes.py` sobre `report_corpus.py`.
         lecturas, discards, para_revisar = self._lee(text)
         if _ERRATAS.search(text):

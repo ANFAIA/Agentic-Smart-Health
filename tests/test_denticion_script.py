@@ -66,6 +66,31 @@ def test_donde_dos_informes_se_contradicen_no_se_elige(
     assert "se contradicen en 17" in capsys.readouterr().out and len(lista.fuentes) == 2
 
 
+@pytest.mark.parametrize(("informes", "duda"), [
+    # Uno la da por ausente y el otro dice que tiene algo, aunque eso no haya entrado.
+    (["Diente 14 Ausente.", "Diente 14 Diente, Signos de caries (95%)."], "14"),
+    (["Diente 14 Diente, Signos de caries (95%).", "Diente 14 Ausente."], "14"),
+    # En el sitio de la 15 está la de leche.
+    (["Diente 55 Diente de leche, 3 raíces.\nDiente 16 Diente, 3 raíces."], "55"),
+    (["Diente 55: pH 5,4    Diente 16: pH 6,1"], "55"),
+])
+def test_lo_que_no_se_lee_solo_tampoco_se_da_por_sabido(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture,
+        informes: list[str], duda: str) -> None:
+    rutas, salida = [], tmp_path / "lista.json"
+    for i, texto in enumerate(informes):
+        rutas.append(tmp_path / f"{i}.txt")
+        rutas[-1].write_text(texto, encoding="utf-8")
+    orden = ["denticion.py", *map(str, rutas), "--resto-presentes", "upper", "--salida",
+             str(salida)]
+    monkeypatch.setattr(sys, "argv", orden)
+    assert guion.main() == 1 and not salida.exists()
+    assert f"No está claro si falta: {duda}." in capsys.readouterr().out
+    monkeypatch.setattr(sys, "argv", [*orden, "--presentes", duda])
+    assert guion.main() == 0
+    assert "15" not in Denticion.model_validate_json(salida.read_text()).piezas or duda == "14"
+
+
 def test_un_diente_de_leche_dice_que_hay_en_el_sitio_del_que_le_sucede() -> None:
     lista = Denticion(origen="persona", piezas={"55": "presente"})
     assert 15 not in guion.por_saber(lista, "upper") and 25 in guion.por_saber(lista, "upper")
