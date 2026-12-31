@@ -386,8 +386,8 @@ patient's tooth list, taken from the reports
 
 It also **measures the overjet**, in millimetres and with its error, from the two arches scanned in
 occlusion. On whether it is reduced, normal or increased, in 376 cases it agrees with two clinicians as
-much as they agree with each other. Overbite fell short of that and is not given
-([`docs/research/mordida.md`](docs/research/mordida.md)).
+much as they agree with each other. Nobody has checked the millimetres with a caliper. Overbite fell
+short and is not given ([`docs/research/mordida.md`](docs/research/mordida.md)).
 
 ### `gaussian-engine`
 

@@ -943,8 +943,9 @@ SegmentationOutput
 - **Output:** one `core_schemas.Medida` in `TwinSnapshot.medidas`, `inferred`, with the numbering
   checkpoint as model and the weakest of the four central incisors as confidence. `normal_min` and
   `normal_max` stay empty: in the contract they are the range a report prints, and here there is no
-  report. In a `.uos` it lands in `derived/`, layer 3. `caso_completo.py` refuses a file that was not
-  measured on the case's own scan.
+  report. In a `.uos` it lands in `derived/`, layer 3, and it stays out of the viewer package, which
+  cannot say it is inferred. `caso_completo.py` refuses a file that was not measured on the case's own
+  scan.
 - **It does not measure, and says why**, when both upper central incisors are missing, an arch has
   fewer than six teeth, the numbering of either arch has its sides swapped, the arches do not touch or
   the molars of one sink more than 1.5 mm into the other. <!--const:ATRAVIESAN_MAXIMO_MM-->
@@ -1429,8 +1430,8 @@ canine, a teaching model — and rests on the crown.
 
 > It emits what a splat viewer needs to show the case: **N PLY files in the INRIA
 > profile**, one per switchable layer, and a **JSON sidecar** with the clinical layer —
-> teeth, findings, non-regional measurements, gate reasons — the per-Gaussian `region_id`
-> and the measured framing.
+> teeth, findings, transcribed non-regional measurements, gate reasons — the per-Gaussian
+> `region_id` and the measured framing.
 
 **Why not our own viewer.** One was written, in raw WebGL, and withdrawn: it drew round
 `gl.POINTS` of uniform size, which is not splatting but a point cloud with good
@@ -1479,6 +1480,9 @@ dimensions over the model and per-case framing.
   reasons have their paths stripped, the package's own files are named after the case's code and
   not after its folder, and a finding names its report by a hash, which identifies the file
   without identifying anyone.
+- ⚠️ **A measurement a model proposed does not go in the sidecar.** The viewer shows the bare
+  number, so it would read as if a clinician had written it. It travels only in the `.uos`, with its
+  layer, confidence and source, and the gate says so.
 - **The package is NOT reversible and declares it.** It is decimated on purpose, and its
   opacity and colour are interpretation. The reversible files are the twin's STL and PLY,
   with their measured deviation.
@@ -1488,6 +1492,7 @@ dimensions over the model and per-case framing.
 | Date | Version | Change |
 |---|---|---|
 | 2026-08-21 | 0.2.0 | Initial registration of the channel: layers switchable by provenance and anatomy, INRIA-profile PLY derived from the field, and a sidecar with the clinical layer and the per-Gaussian `region_id`. |
+| 2026-12-31 | 0.3.0 | Inferred measurements of the whole mouth stay out of the sidecar, where they looked like the report's own. |
 | 2026-08-24 | 0.3.0 | Splat size and opacity tuned to the **measured 3DGS regime** — the previous α leaned on the viewer's discard threshold and threw away 46% of root and background — per-tooth colour stable across cases, and an `encuadre` block with the anatomical orbit axis. |
 
 ---

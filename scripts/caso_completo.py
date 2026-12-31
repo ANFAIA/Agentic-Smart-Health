@@ -159,15 +159,19 @@ def aviso_sin_lista(ausentes: list[str], etiquetas: list[int]) -> str | None:
 def lee_mordida(fichero: Path, malla: Path | None) -> tuple[list[Medida], list[str]]:
     """Las medidas de `scripts/mordida.py` y lo que tiene que mirar una persona.
 
-    Se niega si no salieron del escaneo de este caso: serían la mordida de otro.
+    Se niega si no salieron del escaneo de este caso: serían la mordida de otro. Y un fichero viejo
+    puede traer una medida que hoy está desactivada: esa no entra.
     """
     import hashlib
     import json
 
+    from analysis_agents.mordida import ACTIVAS
+
     datos = json.loads(fichero.read_text(encoding="utf-8"))
     if malla is None or hashlib.sha256(malla.read_bytes()).hexdigest() not in datos["escaneos"]:
         raise SystemExit(f"--mordida {fichero}: no salió del escaneo de este caso")
-    return [Medida.model_validate(m) for m in datos["medidas"]], datos["motivos"]
+    medidas = [Medida.model_validate(m) for m in datos["medidas"]]
+    return [m for m in medidas if m.nombre.startswith(ACTIVAS)], datos["motivos"]
 
 
 def pesos_de_etiquetas(fdi: Path) -> str | None:

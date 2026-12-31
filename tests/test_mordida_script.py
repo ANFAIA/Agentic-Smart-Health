@@ -134,8 +134,13 @@ def test_el_caso_completo_las_lleva_al_contenedor_y_los_motivos_a_la_revision(
     monkeypatch.setattr(sys, "argv", ["caso_completo.py", "--caso", str(caso), "--salida",
                                       str(tmp_path / "salida"), "--mordida", str(fichero)])
     assert cc.main() == 0
-    assert "· hay que mirar la mordida" in capsys.readouterr().out
+    dicho = capsys.readouterr().out
+    assert "· hay que mirar la mordida" in dicho
+    assert "fuera del paquete del visor, por inferido: resalte (overjet)" in dicho
     with zipfile.ZipFile(next((tmp_path / "salida/export").glob("*.uos"))) as z:
         medidas = [m for n in z.namelist() if n.startswith("derived/") and n.endswith(".json")
                    for m in json.loads(z.read(n)).get("measurements", [])]
     assert [(m["name"], m["value"]) for m in medidas] == [("resalte (overjet)", 2.5)]
+    # Al visor no: enseña el número sin decir que lo calculó un modelo.
+    [visor] = (tmp_path / "salida/export").glob("*-visor.json")
+    assert json.loads(visor.read_text(encoding="utf-8"))["medidas"] == []

@@ -337,7 +337,8 @@ def como_medidas(m: Mordida, *, escaneos: tuple[str, str], modelo: str,
         frases += [f"Sería {nivel(nombre, valor)}",
                    f"Normal es aquí de {minimo:g} a {maximo:g} mm: lo que mide este programa donde "
                    "dos clínicos escribieron «normal», en 80 casos",
-                   "El error es precisión, no exactitud",
+                   "El error es precisión, no exactitud: nadie lo ha comprobado con calibre",
+                   "Si las arcadas no están como muerde el paciente, sale mal y no se nota",
                    "No vale con incisivos de leche: el programa no los distingue"]
         fuera.append(Medida(
             nombre=f"{nombre} ({ingles})", valor=round(valor, 2), unidad="mm",

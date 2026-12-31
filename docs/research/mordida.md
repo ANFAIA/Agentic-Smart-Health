@@ -231,7 +231,8 @@ solapamiento sigue desactivado mientras no lo cumpla con casos nuevos.
 `scripts/mordida.py` da el resalte con su error, lo que mide cada incisivo, la confianza de la
 numeración, los pesos que la hicieron y la huella de los dos escaneos. Va marcado como inferido, porque
 cuelga de qué diente es cada uno y eso lo dijo un modelo. `caso_completo.py --mordida` lo añade al caso
-y en el `.uos` queda en `derived/`.
+y en el `.uos` queda en `derived/`. En el paquete del visor no va: enseña el número sin decir de dónde
+sale, y se leería como si lo hubiera escrito un clínico.
 
 Pide que lo mire una persona si la confianza baja de 0,7, si solo pudo medir un incisivo o si el 11 y el <!--const:DEFAULT_HITL_THRESHOLD-->
 21 difieren en más de 1,5 mm. Aquí habrían sido 56 de los 373 que mide. ⚠️ Esos avisos no señalan los <!--const:DISTINTOS_MM-->

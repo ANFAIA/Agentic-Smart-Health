@@ -348,7 +348,9 @@ def test_en_el_contrato_van_como_inferidas_con_su_error_y_su_origen() -> None:
     assert "negativo" not in resalte.texto and "está abierta por delante" in solapamiento.texto
     for x, (minimo, maximo) in zip((resalte, solapamiento), mordida.NORMAL_MM.values(),
                                    strict=True):
-        assert f"de {minimo:g} a {maximo:g} mm" in x.texto and "leche" in x.texto
+        assert f"de {minimo:g} a {maximo:g} mm" in x.texto
+        # Lo que quien lea el número no puede ver por su cuenta.
+        assert all(aviso in x.texto for aviso in ("leche", "con calibre", "no se nota"))
     for x in (resalte, solapamiento):
         # En el contrato el rango lo pone el informe, y aquí no hay informe.
         assert x.normal_min is None and x.normal_max is None and x.fuera_de_rango is None

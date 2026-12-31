@@ -13,7 +13,9 @@ mirar una persona. `caso_completo.py --mordida` la añade al caso. Cómo se mide
 un clínico y por qué no se da el solapamiento: `docs/research/mordida.md`.
 
 ⚠️ Los dos escaneos tienen que venir **en mordida**, como los deja el escáner cuando registra el
-cierre. Si no se tocan, o se atraviesan, no se mide.
+cierre. Si no se tocan, o si las muelas de uno se meten más de 1,5 mm en las del otro, no se mide.
+**Lo demás no se nota:** con la mandíbula corrida 2 mm hacia delante o hacia atrás sale un número,
+2 mm equivocado y sin aviso.
 
 ⚠️ **No distingue los dientes de leche.** Si el paciente aún tiene incisivos de leche, no lo uses:
 saldría un número igual, y sin aviso.

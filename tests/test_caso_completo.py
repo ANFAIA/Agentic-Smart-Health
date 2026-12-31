@@ -267,8 +267,11 @@ def test_la_mordida_solo_entra_si_salio_del_escaneo_de_este_caso(tmp_path: Path)
     malla.write_bytes(b"solid")
     medida = Medida(nombre="resalte (overjet)", valor=2.5, unidad="mm",
                     provenance=Provenance(source_file="x", modality=Modality.MESH, agent="a@0"))
+    # Un fichero de cuando el solapamiento aún se daba: hoy está desactivado y no entra.
+    apagada = medida.model_copy(update={"nombre": "solapamiento (overbite)"})
     datos = {"escaneos": [hashlib.sha256(b"solid").hexdigest(), "otra arcada"],
-             "medidas": [medida.model_dump(mode="json")], "motivos": ["revisar"]}
+             "medidas": [m.model_dump(mode="json") for m in (medida, apagada)],
+             "motivos": ["revisar"]}
     fichero = tmp_path / "mordida.json"
     fichero.write_text(json.dumps(datos), encoding="utf-8")
     assert cc.lee_mordida(fichero, malla) == ([medida], ["revisar"])
