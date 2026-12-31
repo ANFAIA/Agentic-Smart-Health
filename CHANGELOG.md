@@ -57,10 +57,12 @@ human-readable and linked to the relevant pull request or issue where applicable
   which crowns fall inside the field, but only once a person has checked that the scan fits the CBCT
   (`--encaja si`, kept in `verified_by`) or a landmark error backs it. The reading list comes from a
   published guideline, starts "not reviewed" and is marked only by a person; it has no field for a
-  finding, and its marks hold only for the images they were made on. `caso_completo.py` runs the
-  check first and stops if the series cannot be used, unless it gets `--seguir-igual`. In the `.uos`
-  it leaves two optional extensions, `uos_volume_check` and `uos_volume_reading`; the manifest
-  contract does not change. In its pre-registered test it found all 735 seeded faults and met four
+  finding, and its marks hold only for the images they were made on. It asks to join a series that is
+  split across folders. Writing into a case goes on from a later version of it, so nothing a person
+  said is lost, and refuses to overwrite anything else. `caso_completo.py` runs the check first and
+  stops if the series cannot be used, unless it gets `--seguir-igual`. In the `.uos` it leaves two
+  optional extensions, `uos_volume_check` and `uos_volume_reading`; the manifest contract does not
+  change. In its pre-registered test it found all 735 seeded faults and met four
   of five criteria. It fails the one on extra warnings: 2 of 10 good public series get a true note
   about three blank edge slices. After a review found faults that test could not see, the synthetic
   half was measured again and met every criterion. See

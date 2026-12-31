@@ -30,9 +30,8 @@ from ingestion_agents.cbct_agent import (
     tramo_regular,
 )
 
-from uos.contenedor import partes_de
+from uos.contenedor import _identidad_dicom
 from uos.inventario import clave
-from uos.manifiesto import Part
 from uos.volumen import tags_identificables_de
 
 # Las partes del proyecto que un fallo de la serie estropea, como las lee un dentista.
@@ -42,6 +41,7 @@ PARTES = {
     "registration": "encajar el escaneo de la boca con el CBCT",
     "segmentation": "separar los dientes en el CBCT",
     "case_volume": "dejar constancia del CBCT en el fichero del caso (.uos)",
+    "case": "escribir el fichero del caso (.uos)",
 }
 
 # ── Umbrales ──────────────────────────────────────────────────────────────────────────────
@@ -91,7 +91,7 @@ class Problema:
 
     @property
     def level(self) -> str:
-        if {"load", "measures"} & set(self.stops):
+        if {"load", "measures", "case"} & set(self.stops):
             return "unusable"
         estropea = {*self.stops, *self.weakens} - {"case_volume"}
         return "limits" if estropea or self.dudoso else "note"
@@ -205,14 +205,32 @@ def _altura(ds: Any) -> float:
     return p[2] if p else _numero(ds, "InstanceNumber") or 0.0
 
 
-def huella(partes: Iterable[Part]) -> str | None:
-    """Las imágenes de una serie en una sola cifra. `None` si no consta la de ninguna.
+def huella(imagenes: Iterable[str | None]) -> str | None:
+    """Las imágenes de una serie en una sola cifra. `None` si no consta el hash de ninguna.
 
-    Sale de los mismos hash que un `.uos` guarda de cada corte, así que una carpeta y el CBCT de un
+    Son los mismos hash que un `.uos` guarda de cada corte, así que una carpeta y el CBCT de un
     caso se pueden comparar sin volver a leer nada.
     """
-    imagenes = sorted(p.pixel_data_sha256 for p in partes if p.pixel_data_sha256)
-    return hashlib.sha256("".join(imagenes).encode()).hexdigest() if imagenes else None
+    constan = sorted(filter(None, imagenes))
+    return hashlib.sha256("".join(constan).encode()).hexdigest() if constan else None
+
+
+def _imagenes(carpeta: Path, rotos: list[Path]) -> dict[Path, str]:
+    """El hash de cada imagen de la carpeta, también de las que están más adentro.
+
+    Son las que apunta el caso, que lleva el hash de todos los ficheros. Por eso uno que no se deja
+    abrir va a `rotos` aunque no sea un corte: con él dentro, el caso no se puede escribir.
+    """
+    hashes: dict[Path, str | None] = {}
+    for ruta in sorted(carpeta.rglob("*")):
+        try:
+            if ruta.is_file():
+                with ruta.open("rb") as fichero:
+                    hashes[ruta] = _identidad_dicom(fichero)[1]
+        except OSError:
+            if ruta not in rotos:
+                rotos.append(ruta)
+    return {ruta: imagen for ruta, imagen in hashes.items() if imagen}
 
 
 # ── Lo que dicen las cabeceras ────────────────────────────────────────────────────────────
@@ -595,18 +613,27 @@ def revisa(carpeta: Path) -> Revision:
         warnings.simplefilter("ignore")
         rotos: list[Path] = []
         r = _revisa(carpeta, rotos)
-        orden = {"unusable": 0, "limits": 1, "note": 2}
-        problemas = sorted((*_ilegibles(rotos), *r.problemas), key=lambda p: orden[p.level])
+        # Con uno de estos, la ingesta no carga la serie. Los que añade `_imagenes` son notas y
+        # carpetas de dentro, que ella no abre: solo impiden escribir el caso.
+        impide = "load" if rotos else "case"
         # Sin cortes no hay nada que firmar, y la carpeta equivocada puede ser enorme.
-        return replace(r, problemas=tuple(problemas), sueltos=tuple(p.name for p in rotos),
-                       huella=huella(partes_de(carpeta)) if r.cortes else None)
+        imagenes = _imagenes(carpeta, rotos) if r.cortes else {}
+        dentro = sum(ruta.parent != carpeta for ruta in imagenes)
+        orden = {"unusable": 0, "limits": 1, "note": 2}
+        problemas = sorted((*_ilegibles(rotos, impide), *_mas_adentro(dentro), *r.problemas),
+                           key=lambda p: orden[p.level])
+        return replace(r, problemas=tuple(problemas), huella=huella(imagenes.values()),
+                       sueltos=tuple(p.relative_to(carpeta).as_posix() for p in rotos))
 
 
 def _revisa(carpeta: Path, rotos: list[Path]) -> Revision:
     """Lo mismo, sin los ficheros que no se pueden leer: esos los va dejando en `rotos`."""
     import pydicom
 
-    ficheros, sin_firma = cortes_de(carpeta)
+    try:
+        ficheros, sin_firma = cortes_de(carpeta)
+    except OSError:   # la carpeta entera no se deja abrir
+        ficheros, sin_firma = [], []
     rotos += sin_firma
     leidos = []
     for ruta in ficheros:
@@ -623,7 +650,8 @@ def _revisa(carpeta: Path, rotos: list[Path]) -> Revision:
         rotos.clear()
         return Revision((Problema(
             "no_dicom", "En la carpeta no hay ningún corte de CBCT en DICOM.",
-            "Elige la carpeta que contiene los cortes, uno por fichero.", stops=("load",)),))
+            "Elige la carpeta que contiene los cortes, uno por fichero. Si ya es esta, puede que "
+            "no tengas permiso para abrirlos.", stops=("load",)),))
 
     leidos.sort(key=lambda t: _altura(t[1]))
     cabeceras = [ds for _, ds in leidos]
@@ -687,7 +715,7 @@ def _colocacion(cabeceras: Sequence[Any]) -> Iterable[Problema]:
             stops=("load",), count=len(p))
 
 
-def _ilegibles(rotos: Sequence[Path]) -> list[Problema]:
+def _ilegibles(rotos: Sequence[Path], impide: str) -> list[Problema]:
     if not rotos:
         return []
     uno = len(rotos) == 1
@@ -696,7 +724,16 @@ def _ilegibles(rotos: Sequence[Path]) -> list[Problema]:
                                     "ficheros no se pueden leer como cortes."),
         "Si era un corte, falta esa imagen: copia la carpeta otra vez. Si es otra cosa, sácalo de "
         "ella." if uno else "Si eran cortes, faltan esas imágenes: copia la carpeta otra vez. Si "
-        "son otra cosa, sácalos de ella.", stops=("load",), count=len(rotos))]
+        "son otra cosa, sácalos de ella.", stops=(impide,), count=len(rotos))]
+
+
+def _mas_adentro(n: int) -> list[Problema]:
+    """Cortes en carpetas de dentro, que ni el control ni la ingesta miran."""
+    return [Problema(
+        "slices_in_subfolder", f"En las carpetas de dentro hay {_plural(n, 'corte', 'cortes')} "
+        f"más, y no se {'ha' if n == 1 else 'han'} mirado.", "El proyecto no abre esas carpetas. "
+        "Lo que sea de esta serie, ponlo con los demás cortes y repite. Lo que no, sácalo de ahí.",
+        count=n, dudoso=True)] if n else []
 
 
 def _datos(identificables: Sequence[str]) -> list[Problema]:

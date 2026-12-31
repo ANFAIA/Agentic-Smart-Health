@@ -8,6 +8,10 @@
 > independiente encontró fallos que esa prueba no podía ver. Se arreglaron y se volvió a medir la
 > parte sintética, con más fallos y con huecos: ahí cumple los seis criterios (§8). La pública no se
 > ha vuelto a medir, así que C2 sigue sin cumplirse.
+>
+> Los commits que se citan están en la
+> [PR #139](https://github.com/ANFAIA/Agentic-Smart-Health/pull/139). En `develop` entró como uno
+> solo, y ahí no salen.
 
 ## 1. El problema
 
@@ -67,7 +71,8 @@ de que una persona compruebe que encaja:
 
 1. **¿Sirve la serie?** (`uos.serie`). Lee los cortes de uno en uno y no escribe en la carpeta. Cada
    problema dice a qué altura está, qué supone y qué parte del proyecto deja de funcionar. Los
-   umbrales están en el código, con su motivo.
+   umbrales están en el código, con su motivo. Si la serie está repartida en varias carpetas pide
+   juntarla, y si hay más cortes en una carpeta de dentro avisa de que no los ha mirado.
 2. **¿Qué cubre?** (`uos.cobertura`). El tamaño del campo, medido en la imagen. Con el caso ya
    registrado (`--caso`), además, por cada diente: si la corona cabe, a cuánto queda del borde y si
    el ápice puede caber. El ápice **no se ha medido**: se prueban las posiciones posibles de un
@@ -80,24 +85,28 @@ de que una persona compruebe que encaja:
 **De los dientes solo habla si alguien ha comprobado que el escaneo encaja en el CBCT**, o si el caso
 trae un error medido con puntos, de 1,5 mm <!--const:EPSILON_IOS_CBCT_MM--> como mucho. Si no, dice
 que no se sabe, y por qué. Se comprueba en un visor y se apunta una vez, con `--encaja si --soy
-dentista`: queda en el campo `verified_by` del caso, que ya existía para eso. El error que guarda el
-propio registro no sirve de aviso. Solo cuenta los puntos que casan a menos de 1 mm, así que sale
-pequeño aunque el escaneo haya acabado a 33 mm de su sitio, como pasó en la revisión (§8).
+dentista`: queda en el campo `verified_by` del caso, que ya existía para eso. Vale solo para el
+escaneo de la boca: si el caso lleva además uno de la cara, hay que mirarlo aparte. El error que
+guarda el propio registro no sirve de aviso. Solo cuenta los puntos que casan a menos de 1 mm, así
+que sale pequeño aunque el escaneo haya acabado a 33 mm de su sitio, como pasó en la revisión (§8).
 
 **Una marca vale para las imágenes que se miraron.** Se guarda con su huella. Si llega la exportación
-completa de una serie recortada, o si la serie no trae identificador, se empieza de cero y se dice
-por qué. Entre dos marcas manda la más reciente, y desmarcar también cuenta.
+completa de una serie recortada, se empieza de cero y se dice por qué. Si la serie no trae
+identificador, se empieza de cero cada vez, aunque las imágenes sean las mismas. Entre dos marcas
+manda la más reciente, y desmarcar también cuenta.
 
 Con `--json FICHERO` guarda lo mismo para los demás programas, y retoma las marcas del día anterior.
 En el caso (`.uos`, con `--escribe-caso`) quedan dos ficheros que ningún lector está obligado a
 entender: `volume/<id>.check.json`, calculado del DICOM sin ningún modelo (capa 2), y
 `clinical/volume_reading.json`, lo que marcó una persona (capa 1). Qué dientes caben **no** entra:
-sale de los números que puso un modelo.
+sale de los números que puso un modelo. Si ahí ya hay una versión posterior del caso, se sigue desde
+ella, para no perder lo que se marcó otro día. Si hay cualquier otra cosa, no se pisa.
 
-`scripts/caso_completo.py` pasa el control antes de empezar. Si la serie no se puede cargar, o daría
-medidas falsas, se para; con `--seguir-igual` sigue, y queda escrito en la revisión humana. Al acabar
-mete el control en el `.uos` de ese caso y conserva lo que alguien hubiera marcado en el anterior. Si
-esta vez el CBCT no entra en el caso, lo marcado queda al lado, en un JSON.
+`scripts/caso_completo.py` pasa el control antes de empezar, y enseña también el tamaño del campo. Si
+la serie no se puede cargar, si daría medidas falsas o si hay un fichero que no se deja abrir, se
+para; con `--seguir-igual` sigue, y queda escrito en la revisión humana. Al acabar mete el control en
+el `.uos` de ese caso y conserva lo que alguien hubiera marcado en el anterior. Si esta vez el CBCT
+no entra en el caso, lo marcado queda al lado, en un JSON.
 
 **Dónde para.** Describe el fichero y lleva la cuenta de lo que alguien ha mirado. No dice si hay o
 no un hallazgo, ni si la imagen basta para diagnosticar, y no hay dónde escribirlo. Señalar un
@@ -322,11 +331,17 @@ revisión. Y no arregla C2 en las series públicas: sin fallos sembrados, el có
 las trece lo mismo que entonces, incluidos los tres cortes vacíos de K02 y K18. Eso es una
 comprobación y no una medida, porque ya se habían abierto.
 
+**Después se arreglaron otros fallos de la misma revisión** (§2): ficheros que no se dejan abrir,
+cortes en otra carpeta, y marcas y comprobaciones que se perdían o acababan donde no debían. Esta
+prueba no los mira. Repetida con la misma semilla, los 473 casos salen igual y las cifras de los
+dientes también. Es una comprobación, no otra medida.
+
 ## 9. Lo que no puede ver
 
 - **Cortes recortados en un extremo** si el programa que exporta los vuelve a numerar, o si faltan los
   últimos y la serie no dice cuántas imágenes tenía. Ninguna de las trece públicas lo dice. Por eso
-  da el tamaño del campo y pide compararlo con el que se pidió.
+  da el tamaño del campo y pide compararlo con el que se pidió. Una copia a medias, con las imágenes
+  1 a 10 de 90, sale como «Sí»: solo la delatan sus 0,2 cm de alto.
 - **Uno de cada dos cortes**, si no consta el grosor o el programa que exporta lo cambió.
 - **Alturas que no siguen la numeración de las imágenes**: no lo comprueba.
 - **Cortes del medio con solo ruido.** Solo encuentra los que tienen un único tono.
