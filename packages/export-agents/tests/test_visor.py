@@ -641,6 +641,20 @@ def test_en_una_MANDIBULA_el_eje_de_orbita_coincide_con_el_oclusal(tmp_path):
     assert np.allclose(enc["arriba"], enc["ejes"]["oclusal"])
 
 
+@pytest.mark.parametrize(("quedan", "dice"), [
+    (None, "derecha de cada diente de la izquierda a su pareja del otro lado"),
+    ([0, 11, 12, 13, 16, 24, 25, 27], "derecha de los cuadrantes 2 y 3 a los 1 y 4"),
+])
+def test_el_encuadre_dice_como_ha_medido_la_derecha(quedan, dice):
+    """Sin dos parejas de dientes no la mide por parejas, y el paquete decía que sí."""
+    from export_agents.visor import _encuadre
+
+    pos, etq = _arcada(np.eye(3))
+    m = np.isin(etq, np.unique(etq) if quedan is None else quedan)
+    encuadre, _ = _encuadre(pos[m], etq[m], np.ones(m.sum(), dtype=bool))
+    assert encuadre is not None and dice in encuadre["medido"]
+
+
 def test_con_las_DOS_arcadas_no_hay_signo_oclusal_y_se_dice(tmp_path):
     """Las coronas de arriba miran al lado contrario que las de abajo, así que la medida
     «de la encía a las coronas» se cancela. No se elige una ni se promedia."""

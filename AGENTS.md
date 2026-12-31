@@ -1555,6 +1555,7 @@ dimensions over the model and per-case framing.
 | Date | Version | Change |
 |---|---|---|
 | 2026-08-21 | 0.2.0 | Initial registration of the channel: layers switchable by provenance and anatomy, INRIA-profile PLY derived from the field, and a sidecar with the clinical layer and the per-Gaussian `region_id`. |
+| 2026-12-31 | 0.3.0 | The first image and its axes are measured between pairs of teeth, so a wisdom tooth on one side only no longer turns them. |
 | 2026-12-31 | 0.3.0 | Inferred measurements of the whole mouth stay out of the sidecar, where they looked like the report's own. |
 | 2026-08-24 | 0.3.0 | Splat size and opacity tuned to the **measured 3DGS regime** — the previous α leaned on the viewer's discard threshold and threw away 46% of root and background — per-tooth colour stable across cases, and an `encuadre` block with the anatomical orbit axis. |
 
@@ -1628,8 +1629,9 @@ wrote.
 - **The views' anatomical axes are MEASURED, not assumed.** It is the same rule that
   governs the CBCT's apico-coronal axis, which is read from `ImagePositionPatient`. A
   scanner mesh brings no header saying so, so every direction comes from the FDI labels:
-  *occlusal* from the gum towards the crowns, *right* from the centroid of quadrants 2 and
-  3 to that of quadrants 1 and 4, *anterior* from the molars to the incisors. **With no
+  *occlusal* from the gum towards the crowns, *right* from each tooth on the left to its pair
+  on the other side (with fewer than two pairs, from quadrants 2 and 3 to 1 and 4), *anterior*
+  perpendicular to both, towards the incisors. **With no
   labels there are no views and it says so**: naming the cloud's principal axes produces
   plausible and sometimes inverted names, and a view called "right buccal" that shows the
   left is worse than not having it. It is the same reason the `render-export-agent` names
@@ -1810,6 +1812,7 @@ wrote.
 
 | Date | Version | Change |
 |---|---|---|
+| 2026-12-31 | 0.21.0 | **The frontal view looks from the front even when a wisdom tooth is on one side only.** The right side was measured between the centres of the two whole sides, so a 28 without an 18 turned every named view: 6.2° in a real case and 6.5° in a simulated one. The cameras now measure it between pairs of teeth, 11 and 21, 12 and 22 (`export_agents.anatomia.de_frente`). The registration keeps the frame it was measured with. No contract change. |
 | 2026-12-31 | 0.21.0 | **The colour layer says which model numbered it.** `derived/seg_gaussians.appearance` copies the scanner's FDI codes and always left `weights_sha256` null, so the viewer said "weights not declared" when a tooth was selected. The runner now stores the hash with the appearance, and the sidecar names the segmenter. A reused appearance keeps the hash of the labels it carries, or none. No contract change. |
 | 2026-12-31 | 0.21.0 | **Contradictions between the sources of a case** (`uos.contradicciones`), compared inside the written container and sent to the review gate; `scripts/contradicciones.py` prints them. Twenty-two rules in a CSV table, seven of which block. It replaces the line that completing the record wrote whenever a tooth's status differed from the report or the list, even when an implant or a bridge explained it. Closes architecture decision D4. No contract or format change. Measured on invented mouths with criteria fixed beforehand, twice: an independent review found clean cases that it blocked, so the program was fixed, the benchmark made harder and the run repeated with new seeds. All seven criteria are met: the 2,225 seeded contradictions come out as they should and none of the 2,000 consistent cases warns ([the note](docs/research/contradicciones-entre-fuentes.md)). No real case used and no dentist has reviewed the tables. |
 | 2026-12-31 | 0.21.0 | **A reminder no longer travels inside another notice.** With `request_type`, `work_type` or `work_teeth` blank, the `unchecked` notice about it carried the text of a rule that asks for no field, such as the reminder about pregnancy, which must not travel. Now only rules that ask for fields leave something `unchecked`, and the specification says so. No contract change. |

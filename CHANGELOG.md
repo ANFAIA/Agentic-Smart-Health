@@ -162,6 +162,9 @@ human-readable and linked to the relevant pull request or issue where applicable
   the scan's FDI labels: without them the old ICP runs, and the gate says so. `--registro cortes` is what
   `auto` did before. Not measured on a living patient. See
   [the note](docs/research/registro-por-bordes.md).
+- **The frontal view was turned when a wisdom tooth was on one side only,** 6.2° in a real case. The
+  cameras now take the patient's right from pairs of teeth (11 and 21, 12 and 22), and a tooth without
+  its pair does not count.
 - **With several scans in the folder, the full-case runner used the first by name and did not say so.** It
   also skipped the scanner program's closed model, wrongly taken for a mesh made from the CBCT, and in a
   full export it could pick the bite scan. `--escaneo` now chooses the scan. When nobody chooses and
