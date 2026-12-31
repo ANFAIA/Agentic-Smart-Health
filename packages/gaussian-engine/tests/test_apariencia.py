@@ -382,9 +382,8 @@ def test_la_cabecera_nombra_el_color_POR_PIEZA_cuando_es_el_que_manda() -> None:
     # la proyeccion por vertice (7 medidos, 97 interpolados)» y dejaba 3.041 vertices sin
     # nombrar — los que se pintan con el degradado de respaldo, que es justo el unico
     # cubo que NO es color del paciente y por tanto el que hay que declarar.
-    assert "3145 restantes" in junto
-    assert "1145" in junto or "respaldo" in junto
-    assert str(112067 - 108922 - 1200 - 800) in junto
+    assert "Of the other comment 3145, 1200 carry a projected pixel, 800 inherit" in junto
+    assert "1145 use the fallback comment gradient, which is NOT the patient's colour" in junto
 
     # Sin color por pieza se conserva el texto del camino por vertice, que sigue siendo
     # cierto cuando es el que pinta.
