@@ -204,47 +204,54 @@ def test_la_tolerancia_deja_pasar_el_espesor_de_la_corona(tmp_path):
 
 
 def _corona_medida() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """El 36 y el 37 como los ve el escáner: media esfera que mira a la boca (z negativa). El 36
-    lleva en medio un surco de 2 mm."""
-    from ingestion_agents.mesh_agent import vertex_normals
-
-    n = 81
-    x, y = (4.0 * q.ravel() for q in np.meshgrid(np.linspace(-1, 1, n), np.linspace(-1, 1, n)))
-    r = np.hypot(x, y)
-    bola = -np.sqrt(np.clip(16.0 - r**2, 0, None))
-    a = np.arange(n * n).reshape(n, n)[:-1, :-1].ravel()
-    caras = np.concatenate([np.c_[a, a + n, a + 1], np.c_[a + 1, a + n, a + n + 1]])
-    piezas = [np.c_[x, y, bola + np.clip(2.0 - r, 0, None)], np.c_[x + 9.0, y, bola]]
-    dentro = r < 4.0
-    return (np.vstack([p[dentro] for p in piezas]), np.repeat([36, 37], dentro.sum()),
-            np.vstack([vertex_normals(p, caras)[dentro] for p in piezas]))
+    """El 36 y el 37 como los ve el escáner, con la encía alrededor: media esfera que mira a la boca
+    (z negativa). El 36 lleva en medio un surco de 2 mm."""
+    n, m = 121, 193
+    x, y = (q.ravel() for q in np.meshgrid(np.arange(m) * 0.1 - 5.0, np.arange(n) * 0.1 - 6.0))
+    z, etq = np.zeros(n * m), np.zeros(n * m, dtype=int)
+    for fdi, centro in ((36, 0.0), (37, 9.0)):
+        r = np.hypot(x - centro, y)
+        suya = r < 4.0
+        surco = np.clip(2.0 - r[suya], 0, None) if fdi == 36 else 0
+        z[suya] = surco - np.sqrt(16.0 - r[suya] ** 2)
+        etq[suya] = fdi
+    a = np.arange(n * m).reshape(n, m)[:-1, :-1].ravel()
+    return (np.c_[x, y, z], etq,
+            np.concatenate([np.c_[a, a + 1, a + m], np.c_[a + 1, a + m + 1, a + m]]))
 
 
 def test_el_diente_de_enfrente_no_se_lleva_el_numero_del_que_muerde():
     """Con la boca cerrada, su cúspide entra en el surco: queda a menos de los 3 mm que se admiten
     hacia la boca, y se llamaba igual que el diente al que muerde."""
-    coronas, etq, normales = _corona_medida()
+    coronas, etq, caras = _corona_medida()
     # Dentro del surco, encima de él, encima del 37, y un incisivo por detrás de otro.
     enfrente = np.array([[0.0, 0.0, -3.6], [0.0, 0.0, -4.5], [9.0, 0.0, -5.2], [0.0, -5.2, -1.0]])
-    suyos = np.array([[0.0, 0.0, -1.5], [2.5, 0.0, -2.5], [9.0, 0.0, -3.9], [9.0, 0.0, -4.3]])
-    raices = np.array([[0.0, 0.0, 9.0], [-5.5, 0.0, 6.0]])  # la segunda, más abierta que la corona
+    # Por dentro, a una décima del borde por fuera y pegado a la pared del 36.
+    suyos = np.array([[0.0, 0.0, -1.5], [9.0, 0.0, -3.9], [9.0, 0.0, -4.1], [-4.15, 0.0, -0.9]])
+    # Las raíces: una recta, otra más abierta que la corona y otra que se sale del escaneo.
+    raices = np.array([[0.0, 0.0, 9.0], [-4.5, 0.0, 6.0], [0.0, -7.0, 4.0]])
 
     def nombra(puntos: np.ndarray, **mas) -> list[int]:
         seg = SegmentadorDental(lambda p: np.ones(len(p)), coronas, etq,
                                 direccion_raiz=np.array([0.0, 0.0, 1.0]), **mas)
         return [DEFAULT_CODES.get(int(c), 0) for c in seg(puntos).argmax(axis=1)]
 
-    assert nombra(enfrente) == [36, 36, 37, 36], "sin la superficie se los queda todos"
-    for sentido in (1, -1):                                # el STL pone las normales como quiere
-        assert nombra(enfrente, normales=sentido * normales) == [0, 0, 0, 0]
-        assert nombra(suyos, normales=sentido * normales) == [36, 36, 37, 37]
-        assert nombra(raices, normales=sentido * normales) == [36, 36]
+    al_reves = caras.copy()                       # en un STL cada cara puede mirar a donde quiera
+    al_reves[::3] = al_reves[::3, ::-1]
+    lejos = np.linalg.norm(coronas - [9.0, 0.0, -4.0], axis=1) > 1.0
+    agujero = caras[lejos[caras].all(axis=1)]     # y el escáner, no haber llegado a la punta del 37
 
-    torcida = normales.copy()                              # un vértice al revés no abre la puerta
-    torcida[np.linalg.norm(coronas - [9.0, 0.0, -4.0], axis=1).argmin()] *= -1
-    assert nombra(enfrente, normales=torcida) == [0, 0, 0, 0]
+    assert nombra(enfrente) == [36, 36, 37, 36], "sin el escaneo se los queda todos"
+    for escaneo in (caras, al_reves, agujero):
+        assert nombra(enfrente, caras=escaneo) == [0, 0, 0, 0]
+        assert nombra(suyos, caras=escaneo) == [36, 37, 37, 36]
+        assert nombra(raices, caras=escaneo) == [36, 36, 36]
+    # Sin encía escaneada, junto a la corona manda la mitad de su altura.
+    solo_coronas = caras[(etq[caras] > 0).all(axis=1)]
+    assert nombra(np.array([[0.0, -5.2, -3.2]]), caras=solo_coronas) == [0]
+    assert nombra(raices, caras=solo_coronas) == [36, 36, 36]
     with pytest.raises(ValueError, match="direccion_raiz"):
-        SegmentadorDental(lambda p: np.ones(len(p)), coronas, etq, normales=normales)
+        SegmentadorDental(lambda p: np.ones(len(p)), coronas, etq, caras=caras)
 
 
 def test_la_direccion_no_hace_falta_normalizarla(tmp_path):

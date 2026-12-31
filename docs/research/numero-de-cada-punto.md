@@ -1,9 +1,7 @@
 # ¿De qué diente es cada punto del CBCT? Medido en pacientes simulados
 
-> **En una frase:** con la boca cerrada, uno de cada cinco puntos del CBCT con número llevaba el del diente
-> de enfrente, y a las raíces más largas se les cortaba la punta. Ahora las raíces entran enteras, y los
-> puntos con el número de enfrente son menos de uno de cada cien en 20 de los 24 escaneos. De los cuatro
-> criterios fijados se cumplen tres; el otro falla por un escaneo.
+> **Estado (2026-12-31):** la primera versión de la regla cumplió tres de los cuatro criterios (§5). La de ahora
+> está sin medir: criterios en §3.
 >
 > **Qué es esto y qué no.** Es el mismo simulador con el que se midió el registro
 > ([`registro-simulado.md`](registro-simulado.md)): las coronas son de escaneos reales, y las raíces, el
@@ -21,26 +19,23 @@ escaneados: sus cúspides entran en los surcos, y los incisivos de abajo suben p
 Ya había una cota de 3 mm hacia la boca, y no basta. Cada fichero de diente arrastraba un trozo del de
 enfrente, y el aviso de «raíz más larga de lo que su tipo admite» saltaba sin que la raíz fuera larga.
 
-No es cosa del simulador: en el contenedor que había del caso B, que es real, el 31 % de los puntos con
-número queda por fuera del escaneo.
-
 **Las puntas.** El programa se queda con la zona de los dientes: busca el esmalte y deja 12 mm alrededor.
 La raíz de un canino mide unos 17.
 
 ## 2 · El arreglo
 
-- **Por fuera de lo que midió el escáner no hay diente de esa arcada.** Un punto que queda a más de medio
-  milímetro por fuera del escaneo, encía incluida, no lleva número. Medio milímetro es algo más que un vóxel
-  de CBCT dental (0,3) y bastante más de lo que falla el registro (0,14 de mediana). Lo que se queda sin
-  número sigue en el CBCT, sin nombre.
-- **Hacia la raíz no se mira.** Si el punto está a menos de 45° de la dirección de la raíz, el escáner no
-  pudo verlo: la raíz palatina de un molar de arriba se abre más que su corona.
+- **Visto desde la boca, el escaneo tapa todo lo que es de su arcada.** Un punto que queda más de 0,4 mm por
+  delante del escaneo, encía incluida, no lleva número: ahí está el diente que muerde. Es algo más que un
+  vóxel de CBCT dental (0,3) y bastante más de lo que falla el registro (0,14 de mediana). Lo que se queda
+  sin número sigue en el CBCT, sin nombre.
+- **Donde el escáner no midió nada, lo lleva si queda más hondo que la mitad de la corona de su diente.** Un
+  agujero del escaneo se da por tapado a la altura de su borde.
 - **Hacia dónde va la raíz se mide mejor.** Se tomaba del centro de las coronas al de la encía. Como la
   encía escaneada no rodea los dientes por igual (arriba, entra el paladar), se desviaba entre 22 y 58
   grados. Ahora es el eje con el que muerden los dientes, el mismo que usan las vistas.
-- **El recorte deja 20 mm por arriba y por abajo**, y 8 a los lados, donde las raíces apenas se salen de
-  las coronas. Con eso entran más puntos, así que el tope sube de 1,5 a 2 millones: caben enteras las dos
-  arcadas de un CBCT de 0,3 mm.
+- **El recorte deja 20 mm por arriba y por abajo**, 12 por delante y por detrás, y 8 a los lados. Por detrás no
+  se ha bajado de 12 por las muelas del juicio tumbadas, que en el simulador no hay. Con eso entran más
+  puntos, así que el tope sube de 1,5 a 2,5 millones. A 0,3 mm de vóxel caben enteras las dos arcadas.
 - **De paso:** la probabilidad de cada punto se leía en el corte de arriba la mitad de las veces, por un
   redondeo. Ahora se lee en el suyo.
 
@@ -49,28 +44,32 @@ La raíz de un canino mide unos 17.
 [`scripts/numero_simulado.py`](../../scripts/numero_simulado.py) pasa los dos escaneos de cada paciente por
 la ingesta, el registro y la segmentación de `caso_completo.py`, sin cambiar nada. Después mira en qué
 diente cae de verdad cada punto con número, corona y raíz. Un punto es de un diente si está dentro, o a
-menos de 0,2 mm. Se numera dos veces sobre los mismos puntos: como ahora y como antes.
+menos de 0,2 mm. Se numera tres veces sobre los mismos puntos: como ahora, como antes, y como ahora pero sin
+mirar el escaneo. La diferencia entre la primera y la última es lo que esta regla le quita a cada diente.
 
-Dos aclaraciones:
+Tres aclaraciones:
 
 - **El número bueno es el que el escaneo le puso a ese diente.** Donde falta una pieza, el modelo que numera
   el escaneo puede correr los números, y eso ya tiene [su medida](numeracion-con-huecos.md).
-- **El simulador deja asomar un poco de diente por fuera del escaneo**, hasta el 4,5 % de sus puntos en un
-  paciente. Ahí el escáner midió aire, así que no se cuenta como diente. Se mira con la misma regla y el
-  escaneo en su sitio de verdad. Por eso se da también la cifra sin descontar nada.
+- **El simulador deja asomar un poco de diente por fuera del escaneo**, donde en una boca habría aire. No se
+  descuenta: lo que la regla quite de ahí cuenta como diente perdido.
+- **Las dos arcadas del simulador son de personas distintas, y se clavan un poco una en otra.** Un punto que
+  está a la vez en un diente de cada una es del que tenga más cerca. Si es el de enfrente, N1 lo cuenta como
+  colado, igual que en la primera medida, y se da aparte cuánto sale sin esos.
 
-**Los criterios, fijados antes de medir.** Se mide una vez, en los doce pacientes de `apartados-2`, que son
-24 escaneos. Ese grupo ya se usó para medir el registro, y nunca para esto.
+**Los criterios, fijados antes de medir.** Se mide una vez, en los doce pacientes de `apartados-1`, que son
+24 escaneos. Ese grupo ya se usó para medir el registro, y nunca para esto. `apartados-2` se gastó con la
+primera versión de la regla (§5).
 
 | | Qué | Se cumple si |
 |---|---|---|
 | **N1** | El diente de enfrente no se cuela | en el peor escaneo, como mucho el 3 % de los puntos con número son de la otra arcada |
-| **N2** | No se pierde nada del diente propio | en el peor escaneo, los puntos del diente que llevan su número bajan como mucho 0,5 puntos porcentuales |
-| **N3** | Las raíces entran enteras | la punta de todas las raíces de los doce pacientes, las dos arcadas, queda dentro del recorte |
+| **N2** | Al diente propio no se le quita casi nada | en el peor escaneo, la regla le quita su número a un 0,5 % de los puntos de sus dientes, como mucho; en el peor diente, a un 10 % |
+| **N3** | Las raíces entran enteras | la punta de todas las raíces de los doce pacientes, las dos arcadas, queda dentro del recorte: por arriba, por abajo y por los lados |
 | **N4** | El registro sigue en su sitio con el recorte nuevo | en los 24 escaneos, el peor punto de corona queda a 1,5 mm o menos |
 
-El 3 % separa dos cosas distintas. La holgura de medio milímetro deja una película donde los dientes se
-tocan, que en los pacientes de diseño no pasa del 1,6 %. Un trozo de diente de enfrente, como los que se
+El 3 % separa dos cosas distintas. La holgura de 0,4 mm deja una película donde los dientes se tocan, que
+en los pacientes de diseño no pasa del 1,2 %. Un trozo de diente de enfrente, como los que se
 veían, suma por lo menos otro 2 %.
 
 Se da también, sin que decida nada: cuántos dientes salen más largos de lo que su tipo admite, que es lo que
@@ -84,25 +83,27 @@ prueba nada: dice de dónde se partía.
 | | Antes | Ahora |
 |---|---:|---:|
 | Puntos con número que son de la otra arcada, mediana | 24,2 % | 0,6 % |
-| Lo mismo, en el peor escaneo | 27,8 % | 1,6 % |
-| Puntos con número que son del diente que dicen, mediana | 61,1 % | 82,3 % |
+| Lo mismo, en el peor escaneo | 27,8 % | 1,2 % |
+| Puntos con número que son del diente que dicen, mediana | 61,1 % | 82,5 % |
 | Dientes que salen demasiado largos | 119 | 21 |
 | Pacientes con alguna punta de raíz cortada | 6 de 6, hasta 5,2 mm | ninguno |
 
 **Lo que se probó y se dejó:**
 
-- **0,8 mm de holgura**, lo peor que dejó una corona el registro en 24 escaneos: duplica lo que se cuela.
-- **Mirar solo la superficie de las coronas**, sin la encía. En un paciente donde el escaneo venía mal
-  etiquetado se perdían 2,7 puntos porcentuales de los del diente: al lado de una corona a medio etiquetar,
-  su propia mitad queda «por fuera».
-- **La normal de un solo vértice.** Uno torcido, en el borde de un escaneo, dejaba pasar 4.207 puntos del
-  diente de enfrente. Ahora se promedian las de medio milímetro alrededor.
-- **Quitar la excepción de los 45°.** Se perdían las raíces que se abren, y con ellas 8 puntos porcentuales
-  en un paciente.
+- **Mirar la normal del vértice más cercano**, en vez de mirar desde la boca. Fue la primera versión, la que
+  se midió en `apartados-2` (§5). Junto al borde del escaneo decide un vértice que puede estar a varios
+  milímetros, y un diente llega a perder la cuarta parte de sus puntos. Si el STL trae parte de los
+  triángulos al revés, se pierden dientes enteros y nada avisa. Y si trae pocos triángulos, o la encía
+  recortada a 3 mm de las coronas, en algún escaneo se cuela más de un 5 %.
+- **Medio milímetro de holgura**, en vez de 0,4: se cuela un 20 % más y no se conserva más diente.
+- **Pedir más de media corona donde el escáner no midió.** Con el 90 %, si al escaneo le faltan los últimos
+  4 mm, la última muela puede perder la mitad de sus puntos.
 
-## 5 · Resultado
+## 5 · Resultado de la primera versión
 
-Medido una vez, el 2026-12-31, desde el commit `dbc560b`, en los 24 escaneos de `apartados-2`.
+Medido una vez, el 2026-12-31, desde el commit `dbc560b`, en los 24 escaneos de `apartados-2`. Esa versión
+miraba la normal del vértice más cercano, y su N2 descontaba lo que el simulador deja por fuera del escaneo
+con esa misma regla. La de ahora (§2) está por medir en `apartados-1`.
 
 | | Qué | Resultado | ¿Se cumple? |
 |---|---|---|---|

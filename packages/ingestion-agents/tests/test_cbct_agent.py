@@ -420,5 +420,5 @@ def test_el_recorte_dental_deja_sitio_a_la_raiz_de_un_canino() -> None:
     volumen[25:35, 15:45, 10:50] = HU_SATURATION
     caja = _caja_dental(volumen, (1.0, 1.0, 1.0), z)
     assert caja is not None
-    np.testing.assert_allclose(caja[0], [10 - 8, 15 - 8, 25 - 20])
-    np.testing.assert_allclose(caja[1], [49 + 8, 44 + 8, 34 + 20])
+    np.testing.assert_allclose(caja[0], [10 - 8, 15 - 12, 25 - 20])
+    np.testing.assert_allclose(caja[1], [49 + 8, 44 + 12, 34 + 20])

@@ -400,14 +400,13 @@ def _fabrica_segmentador(caso, args, almacen, etq, motivos):
     from export_agents.anatomia import anatomical_frame
     from fusion_agents.registration import apply, quaternion_to_matrix
     from ingestion_agents.cbct_agent import _read_series, recorta_serie, tramo_regular
-    from ingestion_agents.mesh_agent import parse_stl, vertex_normals
+    from ingestion_agents.mesh_agent import parse_stl
 
     sys.path.insert(0, str(RAIZ / "scripts"))
     from composicion_cbct_ios import probabilidad_por_modelo
 
     malla = parse_stl(caso.mesh)
     V = np.asarray(malla["positions"], dtype=np.float64)
-    N = vertex_normals(malla["positions"], malla["faces"])
 
     serie = _read_series(caso.cbct)
     z_serie = (float(np.min(serie.z)), float(np.max(serie.z)))
@@ -508,7 +507,7 @@ def _fabrica_segmentador(caso, args, almacen, etq, motivos):
               f"de la fusión · {len(set(etq[etq > 0].tolist()))} códigos FDI")
         return SegmentadorDental(
             sonda(origen_mm), coronas, etq, direccion_raiz=direccion,
-            normales=N @ giro.T,
+            caras=malla["faces"],
             # ⚠️ El recorte apical convierte el ápice en SUPUESTO. Se pide aquí, en el
             # script que monta el caso, y no por defecto en el agente: quien lo active
             # tiene que saber que a partir de ese momento la longitud de la raíz ya no se
@@ -623,8 +622,8 @@ def main() -> int:
     )
     ap.add_argument("--pasos-3dgs", type=int, default=400)
     ap.add_argument(
-        "--max-primitivas", type=int, default=2_000_000,
-        help="Tope de gaussianas del campo. Con 2.000.000 caben enteras las dos arcadas y sus "
+        "--max-primitivas", type=int, default=2_500_000,
+        help="Tope de gaussianas del campo. Con 2.500.000 caben enteras las dos arcadas y sus "
              "raíces de un CBCT de 0,3 mm. El defecto del agente (500.000) esta pensado "
              "para un FOV acotado; sobre una cabeza entera deja los dientes con el 7%% de "
              "su volumen.",

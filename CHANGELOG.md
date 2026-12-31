@@ -161,8 +161,8 @@ human-readable and linked to the relevant pull request or issue where applicable
   film where the teeth touch, against a limit of 3 %. See
   [the note](docs/research/numero-de-cada-punto.md).
 - **The dental crop cut the tip of the longest roots,** by up to 7 mm. It now leaves 20 mm above and below
-  the enamel instead of 12, and `--max-primitivas` goes from 1.5 to 2 million by default so that both arches
-  of a 0.3 mm CBCT fit whole.
+  the enamel instead of 12, and 8 at the sides, and `--max-primitivas` goes from 1.5 to 2.5 million by
+  default so that both arches of a 0.3 mm CBCT fit whole. The files are larger for it.
 - **The visit no longer carries the date of the export.** `visits[].date` and the capture time of the scan
   and the CBCT were always the day the program ran. The date now comes from `--fecha-visita` or from the
   CBCT's `StudyDate`, and if nobody knows it the review gate says so. A `StudyDate` that the header

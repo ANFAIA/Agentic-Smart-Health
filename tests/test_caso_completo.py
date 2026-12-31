@@ -490,4 +490,4 @@ def test_el_segmentador_lee_cada_punto_en_su_corte(tmp_path, monkeypatch):
     paso = np.diff(alturas).min()
     suyo = (campo["centers"][:, 2] + campo["origin"][2] - alturas[0]) / paso
     assert np.ptp(corte - suyo) < 0.01  # el mismo corte para todos, contando desde el primero
-    assert len(segmentador.superficie[1]) == len(V), "el escaneo entero, encía incluida"
+    assert segmentador.escaneo is not None, "y mira el escaneo, encía incluida"

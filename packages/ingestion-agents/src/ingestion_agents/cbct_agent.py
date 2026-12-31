@@ -60,9 +60,13 @@ PASO_AGRUPACION_MM = 5.0
 
 # Margen alrededor del esmalte. La raíz NO es esmalte y queda fuera de la masa localizada. Hacia
 # arriba y hacia abajo tiene que caber la del canino, que mide unos 17 mm: con los 12 de antes se
-# le cortaba la punta. A los lados las raíces apenas se salen de las coronas.
+# le cortaba la punta.
 MARGEN_RAIZ_MM = 20.0
+# A los lados las raíces apenas se salen de las coronas. Hacia atrás sí, si hay una muela del juicio
+# tumbada.
 MARGEN_LATERAL_MM = 8.0
+MARGEN_ATRAS_MM = 12.0
+MARGEN_CAJA_MM = (MARGEN_LATERAL_MM, MARGEN_ATRAS_MM, MARGEN_RAIZ_MM)
 # HU a partir del cual σ satura a 1.0 (esmalte/metal). Normaliza el rango útil.
 HU_SATURATION = 2000.0
 
@@ -258,8 +262,8 @@ def _caja_dental(
     mayor = int(np.argmax(tam)) + 1
     dentro = etiquetas[g[:, 0], g[:, 1], g[:, 2]] == mayor
     q = p[dentro]
-    margen = np.array([MARGEN_LATERAL_MM, MARGEN_LATERAL_MM, MARGEN_RAIZ_MM])
-    return q.min(axis=0) - margen, q.max(axis=0) + margen
+    # La ingesta solo admite series axiales: `x` va de lado a lado e `y`, de delante a atrás.
+    return q.min(axis=0) - MARGEN_CAJA_MM, q.max(axis=0) + MARGEN_CAJA_MM
 
 
 def _read_series(directory: Path) -> Serie:

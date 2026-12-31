@@ -10,8 +10,9 @@ Los dos escaneos de un paciente simulado pasan por la ingesta, el registro y la 
 `caso_completo.py`, sin cambiar nada de ellas. La verdad es el diente entero, corona y raíz, con el
 que `scripts/paciente_simulado.py` fabricó al paciente.
 
-Cada escaneo se numera dos veces sobre los mismos puntos: como ahora y como antes, sin mirar la
-superficie del escaneo. Qué se mide y con qué criterios: `docs/research/numero-de-cada-punto.md`.
+Cada escaneo se numera tres veces sobre los mismos puntos: como ahora, como antes, y como ahora pero
+sin mirar el escaneo, que dice cuánto le quita esa regla a cada diente. Qué se mide y con qué
+criterios: `docs/research/numero-de-cada-punto.md`.
 """
 
 from __future__ import annotations
@@ -24,7 +25,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import numpy as np
-from scipy.spatial import cKDTree
 
 RAIZ = Path(__file__).resolve().parent.parent
 for _src in sorted(RAIZ.glob("packages/*/src")):
@@ -54,7 +54,7 @@ RESUMEN_EN = "Measures which tooth each numbered CBCT point belongs to, on simul
 
 # Un punto es el centro de un vóxel de 0,3 mm: a esto o menos de la superficie de un diente es suyo.
 HOLGURA_MM = 0.2
-# El recorte dental de antes, para saber qué raíces cortaba.
+# El recorte dental de antes, para saber qué raíces cortaba. Era el mismo en los tres ejes.
 MARGEN_DE_ANTES_MM = 12.0
 
 # Los criterios de la nota, fijados antes de medir. Un grupo apartado son doce pacientes con sus dos
@@ -62,15 +62,18 @@ MARGEN_DE_ANTES_MM = 12.0
 ESCANEOS = 24
 DE_LA_OTRA = 0.03   # N1, en el peor escaneo
 SE_PIERDE = 0.005   # N2, en el peor escaneo
+DE_UN_DIENTE = 0.1  # N2, en el peor diente
 
 
 def de_quien(grupo: str, caso: int, boca_a_cbct: np.ndarray, puntos: np.ndarray
-             ) -> tuple[np.ndarray, np.ndarray, dict[int, float]]:
-    """`(diente más cercano, distancia con signo, altura de cada punta)`, en milímetros del CBCT."""
+             ) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict[int, np.ndarray]]:
+    """`(diente más cercano, distancia con signo, si está en uno de cada arcada, punta de cada
+    raíz)`, en milímetros del CBCT."""
     paciente = simulador.fabrica(grupo, caso)
     R, t = boca_a_cbct[:, :3], boca_a_cbct[:, 3]
     q = (puntos - t) @ R
     fdi, distancia = np.zeros(len(q), dtype=np.int16), np.full(len(q), np.inf)
+    en_cada = np.zeros((2, len(q)), dtype=bool)
     puntas = {}
     for arcada in paciente["arcadas"]:
         for codigo, p in simulador.piezas(*arcada, paciente["rng"]).items():
@@ -80,8 +83,9 @@ def de_quien(grupo: str, caso: int, boca_a_cbct: np.ndarray, puntos: np.ndarray
             d = p.solido(q[cerca])[0]
             mejor = d < distancia[cerca]
             distancia[cerca[mejor]], fdi[cerca[mejor]] = d[mejor], codigo
-            puntas[codigo] = float((R @ (p.c + p.a * (p.cuello + p.largo)) + t)[2])
-    return fdi, distancia, puntas
+            en_cada[int(codigo // 10 > 2), cerca[d < HOLGURA_MM]] = True
+            puntas[codigo] = R @ (p.c + p.a * (p.cuello + p.largo)) + t
+    return fdi, distancia, en_cada.all(axis=0), puntas
 
 
 def del_escaneo(reales: np.ndarray, etiquetas: np.ndarray) -> np.ndarray:
@@ -97,9 +101,28 @@ def del_escaneo(reales: np.ndarray, etiquetas: np.ndarray) -> np.ndarray:
     return tabla
 
 
+def numera(segmentador: SegmentadorDental, puntos: np.ndarray) -> np.ndarray:
+    codigos = np.array([segmentador.codes.get(c, 0) for c in range(max(segmentador.codes) + 1)])
+    return codigos[segmentador(puntos).argmax(axis=1)]
+
+
+def quita(sin_mirar: np.ndarray, mirando: np.ndarray, esperado: np.ndarray, fdi: np.ndarray,
+          suyos: np.ndarray) -> dict:
+    """Qué parte de los puntos pierde su número por mirar el escaneo: en total y en cada diente."""
+    s = suyos & (esperado > 0)
+    pierde = (sin_mirar == esperado).astype(float) - (mirando == esperado)
+    return {"all": float(pierde[s].mean()),
+            "teeth": {str(q): round(float(pierde[s & (fdi == q)].mean()), 4)
+                      for q in np.unique(fdi[s])}}
+
+
 def cuenta(numero: np.ndarray, esperado: np.ndarray, dentro: np.ndarray, misma: np.ndarray,
-           asoma: np.ndarray) -> dict:
-    """De los puntos con número, de quién son; y cuántos de los de un diente llevan el suyo."""
+           en_dos: np.ndarray) -> dict:
+    """De los puntos con número, de quién son; y cuántos de los de un diente llevan el suyo.
+
+    `shared` es la parte de `other_arch` que está a la vez en un diente de la arcada escaneada: las
+    dos del simulador se clavan un poco una en otra.
+    """
     con, suyos = numero > 0, dentro & misma
     total, numerables = max(int(con.sum()), 1), suyos & (esperado > 0)
     bien = numero == esperado
@@ -107,10 +130,10 @@ def cuenta(numero: np.ndarray, esperado: np.ndarray, dentro: np.ndarray, misma: 
         "numbered": int(con.sum()),
         "own": float((con & suyos & bien).sum() / total),
         "other_arch": float((con & dentro & ~misma).sum() / total),
+        "shared": float((con & dentro & ~misma & en_dos).sum() / total),
         "neighbour": float((con & suyos & ~bien).sum() / total),
         "none": float((con & ~dentro).sum() / total),
-        "kept": float(bien[numerables & ~asoma].mean()),
-        "kept_all": float(bien[numerables].mean()),
+        "kept": float(bien[numerables].mean()),
     }
 
 
@@ -130,7 +153,7 @@ def mide(carpeta: Path, modelo: Path, salida: Path) -> None:
             opciones = Namespace(modelo=modelo, sin_recorte_apical=False)
             fabrica = _fabrica_segmentador(entrada, opciones, almacen, etiquetas, [])
             pipe = IngestionPipeline(almacen, quarantine_dir=Path(tmp) / "q",
-                                     cbct_recorte_dental=True, cbct_max_primitivas=2_000_000,
+                                     cbct_recorte_dental=True, cbct_max_primitivas=2_500_000,
                                      segmenter_factory=fabrica)
             fus = pipe.fuse(pipe.run(entrada), malla=stl, dos_arcadas=True,
                             etiquetas_origen=etiquetas)
@@ -138,40 +161,33 @@ def mide(carpeta: Path, modelo: Path, salida: Path) -> None:
             segmentador = fabrica(fus.snapshot)
         centros = np.asarray(campo["centers"], dtype=np.float64)
         puntos = centros + campo["origin"]
-        fdi, distancia, puntas = de_quien(grupo, caso, boca, puntos)
-        reales, sitio = verdad[f"{nombre}_fdi"], verdad[f"{nombre}_sitio"]
+        fdi, distancia, en_dos, puntas = de_quien(grupo, caso, boca, puntos)
+        reales = verdad[f"{nombre}_fdi"]
         esperado = del_escaneo(reales, etiquetas)[fdi]
         dentro, misma = distancia < HOLGURA_MM, (fdi // 10 <= 2) == (nombre == "superior")
-        ahora = np.asarray(campo["region_id"]).astype(int)
-        # Lo de antes, sobre los mismos puntos: sin la superficie, y con la dirección de la raíz del
-        # centro de las coronas al de la encía.
-        _, vertices, normales = segmentador.superficie
-        vieja = vertices[etiquetas == 0].mean(axis=0) - vertices[etiquetas > 0].mean(axis=0)
-        anterior = SegmentadorDental(segmentador.probabilidad_en, vertices, etiquetas,
-                                     direccion_raiz=vieja, recorta_por_longitud=True)
-        codigos = np.array([anterior.codes.get(c, 0) for c in range(max(anterior.codes) + 1)])
-        antes = codigos[anterior(centros).argmax(axis=1)]
-        pose, corona = fus.snapshot.provenance.transform, reales > 0
-        giro = quaternion_to_matrix(pose.rotation)
-        movida = apply(giro, np.asarray(pose.translation), V[corona])
-        # A veces el diente que fabrica el simulador asoma por fuera del escaneo, donde el escáner
-        # midió aire. Eso no es diente. Se mira con el escaneo en su sitio de verdad.
-        u, _, vt = np.linalg.svd((V - V.mean(axis=0)).T @ (sitio - sitio.mean(axis=0)))
-        de_verdad = (u @ vt).T
-        en_su_sitio = sitio - campo["origin"]
-        segmentador.superficie = (cKDTree(en_su_sitio), en_su_sitio,
-                                  normales @ giro @ de_verdad.T)
-        asoma = np.zeros(len(puntos), dtype=bool)
-        asoma[dentro] = segmentador.por_fuera(centros[dentro])
+        pose = fus.snapshot.provenance.transform
+        movido = apply(quaternion_to_matrix(pose.rotation), np.asarray(pose.translation), V)
+        # Lo de antes: sin mirar el escaneo, y con la dirección de la raíz del centro de las coronas
+        # al de la encía.
+        vieja = movido[etiquetas == 0].mean(axis=0) - movido[etiquetas > 0].mean(axis=0)
+        anterior = SegmentadorDental(segmentador.probabilidad_en, movido - campo["origin"],
+                                     etiquetas, direccion_raiz=vieja, recorta_por_longitud=True)
+        antes, ahora = numera(anterior, centros), np.asarray(campo["region_id"]).astype(int)
+        mirando = numera(segmentador, centros)
+        segmentador.escaneo = None
+        sin_mirar = numera(segmentador, centros)
+        corona = reales > 0
         fila = {"patient": f"{grupo}/{caso}", "arch": nombre, "points": len(puntos),
                 "stride": np.asarray(campo["paso"]).tolist(),
                 "vetoed": (fus.registration_report or {}).get("veto") is not None,
-                "registration": error_de(movida, verdad[f"{nombre}_sitio"][corona], boca[:, 2])}
+                "registration": error_de(movido[corona], verdad[f"{nombre}_sitio"][corona],
+                                         boca[:, 2]),
+                "lost": quita(sin_mirar, mirando, esperado, fdi, dentro & misma)}
         for clave, numero in (("before", antes), ("now", ahora)):
-            fila[clave] = cuenta(numero, esperado, dentro, misma, asoma) | {
+            fila[clave] = cuenta(numero, esperado, dentro, misma, en_dos) | {
                 "too_long": demasiado_largos(centros, numero)}
-        abajo, arriba = float(puntos[:, 2].min()), float(puntos[:, 2].max())
-        mas = cbct_agent.MARGEN_RAIZ_MM - MARGEN_DE_ANTES_MM
+        abajo, arriba = puntos.min(axis=0), puntos.max(axis=0)
+        mas = np.array(cbct_agent.MARGEN_CAJA_MM) - MARGEN_DE_ANTES_MM
         fila["tips_cut_mm"] = cortadas(puntas, abajo, arriba)
         fila["tips_cut_before_mm"] = cortadas(puntas, abajo + mas, arriba - mas)
         destino.write_text(json.dumps(fila, indent=2) + "\n", encoding="utf-8")
@@ -185,17 +201,18 @@ def demasiado_largos(centros: np.ndarray, numero: np.ndarray) -> list[int]:
             > LONGITUD_MM[describe(str(q)).tooth_type.value]]
 
 
-def cortadas(puntas: dict[int, float], abajo: float, arriba: float) -> dict[str, float]:
-    """Cuántos milímetros de la punta de cada raíz quedan fuera del recorte."""
-    fuera = {q: max(abajo - z, z - arriba) for q, z in puntas.items()}
+def cortadas(puntas: dict[int, np.ndarray], abajo: np.ndarray, arriba: np.ndarray
+             ) -> dict[str, float]:
+    """Cuántos milímetros de la punta de cada raíz quedan fuera del recorte, por el eje que sea."""
+    fuera = {q: float(np.maximum(abajo - p, p - arriba).max()) for q, p in puntas.items()}
     return {str(q): round(x, 2) for q, x in fuera.items() if x > 0}
 
 
 def resume(filas: list[dict]) -> dict:
     """Las cifras de la nota y si se cumple cada criterio. `None` si faltan escaneos."""
     antes, ahora = ([f[k] for f in filas] for k in ("before", "now"))
-    pierde, con_todo = ([a[k] - b[k] for a, b in zip(antes, ahora, strict=True)]
-                        for k in ("kept", "kept_all"))
+    pierde = max(f["lost"]["all"] for f in filas)
+    diente = max(x for f in filas for x in f["lost"]["teeth"].values())
     peor = max(x["other_arch"] for x in ahora)
     registro = [f["registration"] for f in filas]
     lejos = max(x["max_mm"] for x in registro)
@@ -206,9 +223,10 @@ def resume(filas: list[dict]) -> dict:
     return {
         "scans": len(filas), "vetoed": sum(f["vetoed"] for f in filas),
         "criteria": {
-            "N1": {"met": peor <= DE_LA_OTRA if estan else None, "worst": peor},
-            "N2": {"met": max(pierde) <= SE_PIERDE if estan else None, "worst": max(pierde),
-                   "worst_all": max(con_todo)},
+            "N1": {"met": peor <= DE_LA_OTRA if estan else None, "worst": peor,
+                   "worst_without_shared": max(x["other_arch"] - x["shared"] for x in ahora)},
+            "N2": {"met": pierde <= SE_PIERDE and diente <= DE_UN_DIENTE if estan else None,
+                   "worst": pierde, "worst_tooth": diente},
             "N3": {"met": not any(puntas.values()) if estan else None,
                    "cut": {p: c for p, c in puntas.items() if c}},
             "N4": {"met": lejos <= EPSILON_IOS_CBCT_MM if estan else None, "worst_mm": lejos,
@@ -218,7 +236,7 @@ def resume(filas: list[dict]) -> dict:
         "too_long": {n: sum(len(x["too_long"]) for x in lado)
                      for n, lado in (("before", antes), ("now", ahora))},
         "median": {n: {k: float(np.median([x[k] for x in lado]))
-                       for k in ("own", "other_arch", "neighbour", "none", "kept", "kept_all")}
+                       for k in ("own", "other_arch", "neighbour", "none", "kept")}
                    for n, lado in (("before", antes), ("now", ahora))},
         "strides": sorted({tuple(f["stride"]) for f in filas}),
     }
