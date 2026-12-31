@@ -172,6 +172,14 @@ Details the diagram compresses and that are worth not losing:
   one before on the same line, and only if they name a single one: that avoids hanging the
   value off the wrong tooth. Lines a PDF broke in mid-sentence are joined first, but a line that
   starts with "pH" is never joined to the one above: it is often the mouth's.
+- **A report carries more dates than its own**: the birth date, a root canal from years ago, the next
+  appointment. `fecha_informe.py` takes the labelled one ("Fecha del estudio: 11/03/2024"); without a
+  label, the one in "En Vigo, a 11 de marzo de 2024", in the title or under it, if no other contradicts
+  it. The study's date wins over the report's, because that is the day the data are from. When it does
+  not know, it does not guess: the values go without a date (`timestamp` is `None`) and the review gate
+  says so. The file's date is no substitute, as it is often the day somebody copied it. It does not know
+  with two different dates, a date that does not exist, or `03/04/2025` in an English report, where the
+  month may come first.
 - The **CBCT Gaussian field is a seed**, not an RGS reconstruction: it is the
   initialisation an optimiser would refine afterwards.
 
@@ -190,7 +198,7 @@ flowchart TB
   NIL --> GATE
   SNAP --> GATE{"_hitl_reasons()"}
   GATE -->|"no reasons"| GO["persistable without review"]
-  GATE -->|"failed · confidence &lt; 0.7 ·<br/>no Gaussian field"| STOP["⚠ requires human review"]
+  GATE -->|"failed · confidence &lt; 0.7 ·<br/>no Gaussian field ·<br/>report of unknown date"| STOP["⚠ requires human review"]
 
   classDef proc fill:#f6e7d3,stroke:#b5701d,color:#8a5416;
   classDef bad fill:#fbe3e3,stroke:#b03a3a,color:#7d2020;
@@ -215,6 +223,7 @@ instead of arriving at export in silence.
 | Fire in parallel | orchestrator | `pipeline.py` · `run` |
 | Catch failures and quarantine | shared base | `base.py` · `ingest` / `_quarantine` |
 | Translate the modality into the contract | each agent | `mesh_agent.py` · `cbct_agent.py` · `report_agent.py` |
+| Tell which of a report's dates is its own | shared code | `fecha_informe.py` |
 | Validate the clinical vocabulary | ontology | `ontology.py` |
 | Persist heavy data by hash | store | `store.py` · `ArtifactStore.put` |
 | Assemble the `TwinSnapshot` | orchestrator | `pipeline.py` · `_assemble` |

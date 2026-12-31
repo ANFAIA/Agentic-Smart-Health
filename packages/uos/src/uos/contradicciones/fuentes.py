@@ -100,8 +100,8 @@ def dia_de(x: object) -> str:
 def _dia_del_informe(x: object) -> str:
     """El día que un informe trae escrito, o vacío si no lo trae.
 
-    ⚠️ Si no encuentra una fecha en el texto, `report-agent` pone la del fichero. Esa lleva hora, y
-    suele ser la del día en que alguien lo copió: con ella, un informe de hace años parece de hoy.
+    ⚠️ Antes de la 0.3.1, si no lo encontraba, `report-agent` ponía la fecha del fichero. Lleva hora,
+    y suele ser la del día en que alguien lo copió: con ella, un informe de hace años parece de hoy.
     """
     m = re.fullmatch(r"(\d{4}-\d{2}-\d{2})(T00:00(:00(\.0+)?)?(Z|[+-]\d{2}:?\d{2})?)?", str(x))
     return m[1] if m else ""

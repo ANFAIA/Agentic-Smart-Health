@@ -164,7 +164,7 @@ What is **measured**, every number obtained by re-reading what was produced rath
 | Render from the field | **PSNR 102 dB · SSIM 0.99999999**, byte-for-byte reproducible | twin → PLY → render cycle |
 | Printable arch | **0.372 mm (p95) · bias −0.02 mm** — *this is not reversibility*: it measures the root reconstructor against the scanned crown | the only band with two measurements of the same tissue |
 
-**Data contract** — `core-schemas` (Pydantic v2, schema **`1.8.0`**). The <!--const:SCHEMA_VERSION-->
+**Data contract** — `core-schemas` (Pydantic v2, schema **`1.9.0`**). The <!--const:SCHEMA_VERSION-->
 `TwinSnapshot` is the common document, carrying `provenance` per value. Ingestion
 agents are deterministic and *fail-loud*: they never raise, they return status and
 confidence, and there is a **human-in-the-loop gate** on a threshold (0.7). The <!--const:DEFAULT_HITL_THRESHOLD-->
@@ -327,7 +327,7 @@ One sentence per package; the full card for each agent is in [`AGENTS.md`](AGENT
 
 **Single source of truth** for the types: Pydantic v2 schemas shared across the whole
 workspace — `TwinSnapshot`, `Provenance`, per-tooth FDI observations, one entry of the dental
-record — versioned, today `1.8.0`. <!--const:SCHEMA_VERSION-->
+record — versioned, today `1.9.0`. <!--const:SCHEMA_VERSION-->
 
 ### `ingestion-agents`
 

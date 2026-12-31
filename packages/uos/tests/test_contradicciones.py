@@ -69,7 +69,7 @@ def dato(campo: str, valor: Any, **kw: Any) -> RecordEntry:
                            "reviewed": True if c.type == "text" else None} | kw))
 
 
-def dice(pieza: str, *hallazgos: str, ref: str = INFORME, el: str = "2026-12-01",
+def dice(pieza: str, *hallazgos: str, ref: str = INFORME, el: str | None = "2026-12-01",
          modelo: bool = False, **valores: Any) -> dict[str, Any]:
     """Lo que un informe dice de una pieza."""
     marca = {"regulatory": {"layer": 3 if modelo else 1}, "source_ref": ref, "observed": el,
@@ -650,7 +650,7 @@ def test_lo_que_parece_una_contradiccion_y_no_lo_es(tmp_path: Path, que: dict[st
     assert [str(c) for c in halla(tmp_path, **que)] == []
 
 
-COPIADO_HOY = f"{HOY}T09:30:15.123456+00:00"  # la fecha del fichero lleva hora
+COPIADO_HOY = f"{HOY}T09:30:15.123456+00:00"  # así va en los casos de antes: la del fichero
 
 
 @pytest.mark.parametrize(("que", "accion"), [
@@ -659,6 +659,8 @@ COPIADO_HOY = f"{HOY}T09:30:15.123456+00:00"  # la fecha del fichero lleva hora
       "ficha": [dato("tooth_status", "missing", tooth="36", observed=date(2026, 12, 17))]}, "warn"),
     ({"informe": [dice("36", "caries", el=COPIADO_HOY),
                   dice("36", "ausente", ref=OTRO, el=COPIADO_HOY)]}, "warn"),
+    ({"informe": [dice("36", "caries", el=None)], "ficha": [
+        dato("tooth_status", "missing", tooth="36", observed=date(2026, 12, 17))]}, "warn"),
     # Con una fecha que aún no ha llegado tampoco se ordena nada.
     ({"informe": [dice("36", "caries", el="2027-06-01")],
       "ficha": [dato("tooth_status", "missing", tooth="36")]}, "warn"),
@@ -666,6 +668,8 @@ COPIADO_HOY = f"{HOY}T09:30:15.123456+00:00"  # la fecha del fichero lleva hora
     ({"informe": [dice("36", "caries", el=f"{HOY}T00:00:00+00:00")],
       "ficha": [dato("tooth_status", "missing", tooth="36")]}, "block"),
     ({"informe": [dice("36", "ausente", el=COPIADO_HOY)],
+      "ficha": [dato("tooth_status", "present", tooth="36")]}, "block"),
+    ({"informe": [dice("36", "ausente", el=None)],
       "ficha": [dato("tooth_status", "present", tooth="36")]}, "block"),
     # Ni aunque el informe lleve su fecha de nacimiento, si era la primera del texto.
     ({"informe": [dice("36", "ausente", el="1986-05-01")], "ficha": [

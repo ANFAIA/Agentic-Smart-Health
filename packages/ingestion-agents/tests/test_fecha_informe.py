@@ -1,0 +1,236 @@
+"""¿De qué día es un informe? Cada formato, cada sitio en que va y cada fecha que no es la suya."""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+
+import pytest
+from ingestion_agents.fecha_informe import report_date
+
+SUYA = "2024-03-11"
+DATO = "\nDiente 16: pH 5,2"
+
+
+def dia(texto: str) -> str | None:
+    fecha = report_date(texto)
+    return fecha.date().isoformat() if fecha else None
+
+
+@pytest.mark.parametrize("fecha", [
+    "2024-03-11", "2024/03/11", "11/03/2024", "11-03-2024", "11.03.2024", "11/3/2024", "11/03/24",
+    "11 de marzo de 2024", "11 DE MARZO DEL 2024", "11 mar 2024", "lunes, 11 de marzo de 2024",
+    "2024-03-11T10:35:00", "11/03/2024, 10:35 h", "11 mar 2024, 10 35",  # un PDF pierde los «:»
+    "2024.03.11 10:35:00 +01'00'",  # la de una firma digital
+])
+def test_cada_formato(fecha: str) -> None:
+    assert dia(f"Fecha: {fecha}{DATO}") == SUYA
+
+
+def test_cada_mes_entero_o_abreviado() -> None:
+    meses = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+             "septiembre", "octubre", "noviembre", "diciembre")
+    for n, mes in enumerate(meses, 1):
+        for escrito in (mes, mes[:3], mes[:4], mes[:3] + "."):  # «15 sept 2024»
+            assert dia(f"Fecha: 15 {escrito} 2024{DATO}") == f"2024-{n:02}-15"
+
+
+@pytest.mark.parametrize("etiqueta", [
+    "FECHA:", "Fecha", "Fecha y hora:", "Fecha (DD/MM/AAAA):", "Fecha del informe:", "F. informe:",
+    "Fecha de emisión:", "Fecha de la exploración:", "Fecha del estudio:", "Fecha de adquisición:",
+    "Fecha de la visita:", "Fecha del CBCT:", "Fecha de la tomografía computarizada:",
+    "Fecha de la prueba:", "**Fecha:**", "| Fecha |", "1. Fecha:", "2.1 Fecha:",
+    "DATOS DEL ESTUDIO\nFecha:", "Paciente: Ana López   Fecha:", "Dra. Gil. Fecha:",
+    "Motivo: implante 36. Fecha:", "Nombre: Ana López. F. Nac.: 12/05/1980. Fecha:",
+    "INFORME DE CBCT  Fecha:", "Report date:", "Date of exam:",
+])
+def test_cada_etiqueta(etiqueta: str) -> None:
+    assert dia(f"INFORME\n{etiqueta} 2024-03-11{DATO}") == SUYA
+
+
+@pytest.mark.parametrize("texto", [
+    "Fecha del estudio11.03.2024Paciente: Ana López" + DATO,  # así lo pega un PDF
+    "INFORME\nPaciente: Ana LópezFecha: 11/03/2024" + DATO,
+    "INFORME\nFecha del estudio\n11 mar 2024" + DATO,
+    "INFORME\nFecha:\n11/03/2024\nAna López García" + DATO,
+    "INFORME\nFecha\n11.03.24" + DATO,  # no es el apartado 11.03
+    "Nombre\nAna López\nFecha de nacimiento\n12/05/1980\nFecha del informe\n11/03/2024" + DATO,
+    # Las etiquetas por un lado y los valores por otro: nadie nace después de su informe.
+    "Nombre\nFecha de nacimiento\nFecha del informe\nAna López\n12/05/2015\nMujer\n11/03/2024",
+    "Fecha de nacimiento\nFecha del informe\n12/05/2015\nAna López\n11/03/2024",
+    "Fecha: 11/03/2024 Fecha de nacimiento: 12/05/1980" + DATO,
+    "Fecha: 11/03/2024\nFecha de nacimiento:\nSexo: mujer" + DATO,
+    "Fecha de nacimiento:\nSexo: mujer\nFecha: 11/03/2024" + DATO,
+    "INFORME\nFecha: 11/03/2024\nBuena higiene general." + DATO,
+    "INFORME\nAntecedentes\nFumadora.\nFecha del informe: 11/03/2024" + DATO,
+    "INFORME" + DATO + "\nFecha de la exploración: 11/03/2024",
+    "Robles Dental SL\nTu boca, primero\nFecha: 11/03/2024" + DATO,  # el membrete, por encima
+    "INFORME DE IMPLANTES\nAna López García\nFecha: 11/03/2024" + DATO,
+    "INFORME\nMotivo: revisión del implante previo\nFecha: 11/03/2024" + DATO,
+    "INFORME\nMotivo: dolor en la pieza 16\nFecha: 11/03/2024\nBuena higiene general." + DATO,
+    "INFORME" + DATO + "\nSin otros hallazgos.\nFecha de la exploración: 11/03/2024",
+    "INFORME\nImplante 36" + DATO + "\nFecha: 11/03/2024\nFirma: Dra. Gil",
+    "INFORME\nImplante 36" + DATO + "\nFirmado digitalmente por ANA GIL\nFecha: 11/03/2024",
+    "INFORME\nImplante 36" + DATO + "\nFdo.: Dra. Gil. Fecha: 11/03/2024",
+])
+def test_cada_sitio_de_la_etiqueta(texto: str) -> None:
+    assert dia(texto) == SUYA
+
+
+@pytest.mark.parametrize("campo", [
+    "Edad\n44 años", "Mujer, 44 años", "Nacionalidad: española", "Domicilio: Rúa do Sol 3",
+    "Mutua: Sanitas", "Ref.: 1234", "N.º historia: 1234", "Médico solicitante: Dra. Gil",
+    "Solicitado por: Dra. Gil", "Remitido por: Dra. Gil", "Tipo de estudio: CBCT",
+    "Asunto: implante 36", "E-mail: ana@b.es", "Servicio de Radiología", "Equipo: Planmeca",
+    "Datos del paciente",
+])
+def test_los_campos_de_una_cabecera_no_estorban(campo: str) -> None:
+    assert dia(f"INFORME\nPaciente: Ana López\n{campo}\nFecha: 11/03/2024{DATO}") == SUYA
+
+
+@pytest.mark.parametrize("texto", [
+    "INFORME\n11/03/2024" + DATO, "Clínica Robles\n11/03/2024" + DATO, "11/03/2024\nINFORME" + DATO,
+    "Informe de CBCT 11/03/2024" + DATO, "Exploración del 11/03/2024" + DATO,
+    "Medición de pH del 11/03/2024" + DATO,
+    "Informe de CBCT\nEstudio realizado el 11/03/2024" + DATO,
+    "Ana López García\nINFORME\n11/03/2024" + DATO,
+    "Ana López García\nInforme de CBCT 11/03/2024" + DATO,
+    "11/03/2024 Diente 16: pH 5,2\n11/03/2024 Diente 26: pH 6,1",
+    "INFORME\nImplante 36" + DATO + "\nEn A Coruña, a 11 de marzo de 2024.",
+    "INFORME" + DATO + "\nEN VIGO A 11 DE MARZO DE 2024",
+    "INFORME" + DATO + "\nVigo, 11 de marzo de 2024\nFdo.: Dra. Gil",
+    "Clínica Robles\nVigo, 11 de marzo de 2024\nEstimado compañero:" + DATO,
+    "INFORME" + DATO + "\nFdo.: Dra. Gil\n11/03/2024",
+    "INFORME" + DATO + "\nFdo.: Dra. Gil\nVigo, 11/03/2024",
+])
+def test_sin_etiqueta_tambien_se_sabe(texto: str) -> None:
+    assert dia(texto) == SUYA
+
+
+@pytest.mark.parametrize("texto", [
+    "Fecha: 11/03/2024\nÚltima visita: 12/05/2019\nEndodoncia del 36 el 03/02/2018" + DATO,
+    "Fecha del informe: 13/03/2024\nFecha de la exploración: 11/03/2024" + DATO,
+    "Fecha de adquisición: 8/3/2024\nFecha del estudio: 9/3/2024\nFecha del informe: 11/3/2024",
+    "CBCT 05/06/2021\nFecha: 11/03/2024" + DATO,
+    "Fecha del CBCT: 05/06/2021\nFecha: 11/03/2024" + DATO,
+    "Fecha: 11/03/2024" + DATO + "\nImplante 36\nFecha: 12/05/2019",
+    "Fecha del informe: 11/03/2024" + DATO + "\nFecha de la visita: 12/05/2019\nDiente 36, caries",
+    "Fecha del CBCT: 05/06/2021" + DATO + "\nEn Vigo, a 11 de marzo de 2024",
+    "INFORME\nCBCT previo (05/06/2021)\nFecha del estudio: 11/03/2024" + DATO,
+    "INFORME\n11/03/2024\nNacido el 12/05/2015\nVálido hasta el 11/03/2025" + DATO,
+    "INFORME\n11/03/2024\nAna López, 12/05/1980" + DATO,
+    "INFORME\nSe parece al CBCT del 05/06/2021." + DATO + "\nEn Vigo, a 11 de marzo de 2024",
+])
+def test_entre_varias_se_queda_con_la_suya(texto: str) -> None:
+    """La del día en que se miró al paciente va antes que la del día en que se escribió."""
+    assert dia(texto) == SUYA
+
+
+#: Informes de los que no se sabe el día, por la fecha que podría colarse.
+TRAMPAS = {
+    "nacimiento": "INFORME\nFecha de nacimiento: 12/05/2015",
+    "nacimiento abreviado": "INFORME\nF. Nac. 12/05/2015",
+    "nacimiento, en el de encima": "INFORME\nFecha de nacimiento\n12/05/2015",
+    "nacimiento como apartado": "INFORME\nDatos de nacimiento\nFecha: 12/05/2015",
+    "nacimiento, detrás": "INFORME\nFecha: 12/05/2015 (nacimiento)",
+    "nacimiento con el nombre": "Informe de CBCT\nAna López, 12 de mayo de 2015, 9 años",
+    "nacimiento debajo del nombre": "INFORME\nAna López García\n12/05/2015",
+    "nacimiento, con el nombre y el teléfono":
+        "INFORME\nAna López García\nTel. 600 000 000\n12/05/2015",
+    "nacimiento, sin decirlo": "INFORME\n12/05/1980",
+    "dos etiquetas y dos fechas": "F. nac. / F. informe: 12/05/2015 / 11/03/2024",
+    "nacimiento, y la suya en blanco": "Fecha de nacimiento\nFecha\nAna López\n12/05/2015",
+    "nacimiento, y la suya en blanco, y un tratamiento":
+        "Fecha de nacimiento\nFecha\nAna López\n12/05/2015\nImplante 36\n12/05/2019",
+    "etiquetas aparte, con otra en medio":
+        "Fecha de nacimiento\nPaciente\nFecha del informe\n12/05/2015\nAna López\n11/03/2024",
+    "etiquetas aparte, sin la de nacer":
+        "Paciente\nFecha\nAna López\n05/06/2021\nMujer\n11/03/2024",
+    "etiquetas aparte y tres días":
+        "Fecha de nacimiento\nFecha\nAna López\n12/05/2015\n05/06/2021\nMujer\n11/03/2024",
+    "etiquetas aparte, y una es de otra cosa":
+        "Fecha de nacimiento\nFecha de alta\nFecha\nAna López\n12/05/2015\nMujer\n11/03/2024",
+    "caducidad": "INFORME\nFecha de caducidad: 11/03/2026",
+    "caducidad como apartado": "INFORME\nCaducidad\nFecha: 11/03/2026",
+    "tratamiento": "INFORME\nEndodoncia del 36 el 12/05/2019",
+    "la prueba de una corona": "INFORME\nFecha de prueba: 11/03/2024",
+    "tratamiento con su etiqueta": "INFORME\nFecha de la cirugía: 12/05/2019",
+    "tratamiento delante": "INFORME\nImplante 36. Fecha: 12/05/2019",
+    "tratamiento detrás": "INFORME\nFecha: 12/05/2019   Implante 36",
+    "tratamiento de título": "Implante 36\nFecha: 12/05/2019",
+    "tratamiento encima": "INFORME\nImplante 36\nDr. Gil\nFecha: 12/05/2019",
+    "tratamiento debajo": "INFORME\nFecha\n12/05/2019\nImplante 36",
+    "tratamiento que no se conoce": "INFORME\nMicroabrasión\nFecha: 12/05/2019",
+    "tratamiento que no se conoce, debajo": "INFORME\nFecha\n12/05/2019\nMicroabrasión",
+    "tratamiento en una frase partida": "INFORME\nSe le curó una muela en\nfecha 12/05/2019",
+    "tratamiento, y la fecha sin etiqueta": "INFORME\n12/05/2019\nImplante 36",
+    "tratamiento que no se conoce, y la fecha sin etiqueta": "INFORME\n12/05/2019\nMicroabrasión",
+    "tratamiento en un sitio": "INFORME\nEn Vigo, a 12 de mayo de 2019 se le puso un aparato",
+    "dos imágenes": "INFORME\nFecha del CBCT: 05/06/2021\nFecha del escaneado: 11/03/2024",
+    "columna de fechas": "INFORME\nFecha\n12/05/2019\n03/02/2020",
+    "lista de tratamientos": "Fecha | Tratamiento\n12/05/2019 | Endodoncia",
+    "otra visita": "INFORME\nÚltima visita: 12/05/2023",
+    "otra visita como apartado": "INFORME\nVisita anterior\nFecha: 12/05/2023",
+    "otra visita, lejos": "INFORME\nANTECEDENTES\nFumadora.\nDolor al masticar.\nFecha: 12/05/2019",
+    "otro estudio": "INFORME\nESTUDIO PREVIO\nClínica Robles\nFecha del estudio: 05/06/2021",
+    "otro estudio, sin etiqueta": "INFORME\nEstudio previo\nClínica Robles\n05/06/2021",
+    "otro informe": "INFORME\nInforme anterior\nFecha del informe: 05/06/2021",
+    "otro informe, de otra clínica": "INFORME\nDe otra clínica\nFecha del informe: 05/06/2021",
+    "otro informe, y se dice detrás": "Informe del 05/06/2021 de otra clínica",
+    "otro informe, en una frase partida": "Pide copia de su\ninforme del 05/06/2021",
+    "otra imagen, en el cuerpo": "INFORME\nPaciente: Ana López" + DATO + "\nCBCT\n05/06/2021",
+    "otra imagen, en una frase partida": "Acude por dolor. Se parece al\nCBCT del 05/06/2021",
+    "en una frase": "INFORME\nCon fecha 05/06/2021",
+    "en una frase que viene de arriba": "Informe hecho a partir del CBCT del\n05/06/2021",
+    "nacimiento en un sitio, en una frase partida": "INFORME\nNació en\nVigo, a 12 de mayo de 2015",
+    "próxima cita": "INFORME\nPróxima cita: 11/09/2024",
+    "próxima cita en un sitio": "INFORME\nCita en Vigo, a 11 de septiembre de 2024",
+    "cita y nombre": "INFORME\nCita Ana López, a 11 de septiembre de 2024",
+    "impresión": "INFORME\nImpreso el 11/03/2024",
+    "una que se calcula": "INFORME\nFecha estimada: 11/03/2024",
+    "un tratamiento sin etiqueta": "INFORME\nMicroabrasión, 3 de mayo de 2019",
+    "no es una fecha": "INFORME\nNº de informe: 2024-03-11\nObturaciones en 14/15/16",
+    "31 de febrero": "Fecha: 31/02/2024",
+    "mes 25": "Fecha: 03/25/2024",
+    "mes 13, en ISO": "Fecha: 2026-13-45",
+    "imposible, y otra más floja": "Fecha: 31/02/2024" + DATO + "\nEn Vigo, a 11 de marzo de 2024",
+    "año de dos cifras sin etiqueta": "INFORME\n11/03/24",
+    "dos con la misma etiqueta": "Fecha: 11/03/2024" + DATO + "\nFecha: 12/05/2019",
+    "dos con la misma etiqueta, y una suelta por el texto":
+        "Fecha: 11/03/2024\nEdad: 44\nImplante 36\nPaciente: Ana López\nFecha: 12/05/2019",
+    "dos estudios, con sus datos":
+        "Fecha del estudio: 12/05/2019" + DATO + "\nFecha del estudio: 11/03/2024",
+    "otra visita, con los suyos":
+        "Fecha: 11/03/2024" + DATO + "\nFecha de la visita: 12/05/2019\nDiente 36, caries",
+    "otra visita, y la fecha sin etiqueta":
+        "INFORME\n11/03/2024" + DATO + "\nFecha de la visita: 12/05/2019\nDiente 36, caries",
+    "otra visita, y la suya tras el paciente": "INFORME\nPaciente: Ana López\n11/03/2024" + DATO +
+        "\nFecha de la visita: 12/05/2019\nDiente 36, caries",
+    "dos seguidas": "Fecha: 11/03/2024 - 15/03/2024",
+    "dos sin etiqueta": "INFORME\n11/03/2024" + DATO + "\nEn Vigo, a 13 de mayo de 2024",
+    "dos sin etiqueta, en el texto": "INFORME\n11/03/2024\nSe parece al CBCT del 05/06/2021",
+    "dos filas de otro día": "12/05/2019 Diente 36: caries\n11/03/2024 Diente 26: caries",
+    "la firma dice otra": "Fecha: 11/03/2024" + DATO + "\nEn Vigo, a 13 de mayo de 2024",
+    "el informe pone el mes delante": "Fecha de nacimiento: 05/25/1980\nFecha: 03/11/2024",
+    "inglés, sin saber el mes": "Report date: 03/11/2024\nTooth 16 shows caries",
+    "inglés, solo la etiqueta": "Date: 03/11/2024\nCaries en la pieza 16 de la paciente",
+    "inglés, sin etiqueta": "CBCT report\n03/11/2024\nTooth 16 shows caries",
+    "inglés, con «Fecha»": "Fecha: 03/11/2024\nThe patient shows caries of the tooth 16",
+}
+
+
+@pytest.mark.parametrize("texto", TRAMPAS.values(), ids=TRAMPAS)
+def test_si_no_se_sabe_no_se_adivina(texto: str) -> None:
+    assert dia(texto + DATO) is None
+
+
+def test_aqui_el_dia_va_delante() -> None:
+    assert dia("Fecha: 03/04/2025" + DATO) == "2025-04-03"
+    assert dia("Report date: 25/03/2024\nTooth 16 shows caries") == "2024-03-25"
+
+
+def test_un_informe_no_es_de_mañana() -> None:
+    hoy = date.today()
+    assert dia(f"Fecha: {hoy:%d/%m/%Y}{DATO}") == hoy.isoformat()
+    assert dia(f"Fecha: {hoy + timedelta(1):%d/%m/%Y}{DATO}") is None
+    # Y por eso un año de dos cifras que aún no ha llegado es del siglo pasado.
+    assert dia("Fecha: 11/03/98" + DATO) == "1998-03-11"
