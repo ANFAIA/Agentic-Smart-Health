@@ -147,6 +147,7 @@ encontró escaneos que rompían la primera: triángulos al revés, pocos triáng
   escaneo). Cuanta más corona numera mal el modelo del escaneo, más hay: el CBCT lo hereda. Los seis
   escaneos sin ninguna corona repartida entre dos números se quedan en 6 de cada cien, y el peor de ellos
   en 11. Ahí quedan los bordes entre dientes que se tocan y las raíces que se inclinan hacia la de al lado.
+  Que el escaneo no reparta coronas es [otra medida](dientes-partidos.md), y estas cifras son de antes de ella.
 - **Lo que no es diente.** Otros 7 de cada cien no son de ninguno: es hueso pegado a la raíz. Eso lo decide
   el modelo que separa diente de hueso, y aquí no se ha tocado.
 - **El aviso de raíz demasiado larga sigue saltando de más.** Lo hace en 51 de 320 dientes, y en el simulador

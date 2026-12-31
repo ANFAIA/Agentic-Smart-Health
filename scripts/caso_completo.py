@@ -159,6 +159,31 @@ def aviso_sin_lista(ausentes: list[str], etiquetas: list[int]) -> str | None:
             "`segmentar_fdi.py --denticion` la usa)")
 
 
+def avisos_de_piezas(parejas: list[dict]) -> list[str]:
+    """Las fronteras entre dientes que tiene que mirar una persona, en un renglón por motivo.
+
+    `parejas` es lo que devuelve `separa_piezas`. Con un renglón por pareja, una arcada difícil
+    llenaría ella sola la revisión.
+    """
+    juntas, estrechas, raras = [], [], []
+    for p in parejas:
+        nombre = "{} y {}".format(*p["pair"])
+        if p["action"] == "joined":
+            juntas.append(f"{nombre} (queda el {p['kept_code']})")
+        elif p["narrow"]:
+            estrechas.append(nombre)
+        elif p["review"]:
+            raras.append(nombre)
+    return [f"FDI {' · '.join(cuales)}: {que}" for cuales, que in (
+        (juntas, "el modelo puso dos números donde solo cabe un diente. Comprobar en el escaneo "
+                 "que es uno y que ese es su número"),
+        (estrechas, "no hay sitio para dos dientes. Uno puede ser un trozo del otro o de la "
+                    "encía: comprobarlo en el escaneo"),
+        (raras, "la frontera entre los dos es demasiado larga o corre a lo largo de la arcada. "
+                "Uno puede llevar un trozo del otro: comprobarlo en el escaneo"),
+    ) if cuales]
+
+
 def lee_mordida(fichero: Path, malla: Path | None) -> tuple[list[Medida], list[str]]:
     """Las medidas de `scripts/mordida.py` y lo que tiene que mirar una persona.
 
@@ -899,6 +924,7 @@ def main() -> int:
     etq_ios = None
     margen_gingival: dict | None = None
     motivos_margen: list[str] = []
+    motivos_piezas: list[str] = []
     if args.fdi and caso.mesh:
         import numpy as _np
         from analysis_agents import absorbe_islas as _absorbe
@@ -906,6 +932,7 @@ def main() -> int:
         from analysis_agents import quita_motas as _motas
         from analysis_agents import rellena_etiquetas as _rellena
         from analysis_agents import rellena_huecos_interiores as _huecos
+        from analysis_agents.separacion import separa_piezas as _separa
         from ingestion_agents.mesh_agent import parse_stl as _stl
 
         _malla_ios = _stl(caso.mesh)
@@ -957,6 +984,15 @@ def main() -> int:
         if _dentro:
             print(f"  huecos de encía en mitad de una corona: {_dentro:,} rellenados "
                   f"(componentes de encía rodeadas de diente)")
+        # La frontera entre dos dientes, al surco que los separa. Va con las coronas ya sin
+        # huecos y antes del margen de la encía, que da por buena la pieza de cada vértice.
+        etq_ios, _parejas = _separa(_V, _Fc, etq_ios)
+        if _movidos := sum(p["moved"] for p in _parejas if p["action"] == "cut"):
+            print(f"  frontera entre dientes llevada a su surco: {_movidos:,} vértices "
+                  "cambian de diente")
+        motivos_piezas = avisos_de_piezas(_parejas)
+        for _m in motivos_piezas:
+            print(f"  ⚠ {_m}")
         # ⚠️ **El recorte al cuello (`recorta_al_cuello`) NO se aplica, y está medido.**
         # Sobre 40 arcadas de Teeth3DS+ acerca el margen al del experto (2,38 → 1,61 mm) y
         # deja 21 piezas de 520 con menos del 85 % de su corona, cinco veces más que antes;
@@ -1384,7 +1420,7 @@ def main() -> int:
             # pieza que ninguna foto ve son exactamente lo que una persona tiene que mirar.
             fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_color])
 
-    if propios := [*motivos_escaneo, *motivos_fecha, *motivos_margen]:
+    if propios := [*motivos_escaneo, *motivos_fecha, *motivos_piezas, *motivos_margen]:
         fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *propios])
     # La lista de piezas con la que se numeró, y lo que no cuadró con ella. La compuerta lo
     # recibe aquí porque la numeración ocurrió en otra ejecución (`segmentar_fdi.py`).
