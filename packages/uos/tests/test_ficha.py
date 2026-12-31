@@ -926,9 +926,12 @@ def test_una_imagen_que_nadie_dice_que_es_no_cuenta_como_radiografia(
     assert ("warn", ["image_kind"], [{"image": _uri(foto)}]) in avisos
     # De la que viaja y la ficha no nombra se pide también la fecha.
     f = ficha(dato("specialty", "endodontics"), purpose=OPINION, consent=[OPINION])
-    avisos = [(n["action"], n["fields"], n.get("targets"))
-              for n in _lee(_exporta(tmp_path / "otro", caso, f).path)["notices"]]
+    salida = _exporta(tmp_path / "otro", caso, f)
+    avisos = [(n["action"], n["fields"], n.get("targets")) for n in _lee(salida.path)["notices"]]
     assert ("block", ["image_date"], [{"image": _uri(foto)}]) in avisos
+    # La compuerta dice cuál es por su huella, y no por el nombre que le puso la clínica.
+    [falta] = [m for m in salida.hitl_reasons if m.startswith("a la ficha le falta")]
+    assert "imagen sha256:" in falta and "Garcia" not in falta
 
 
 @pytest.mark.parametrize("campo", ["implant_serial", "implant_udi"])
