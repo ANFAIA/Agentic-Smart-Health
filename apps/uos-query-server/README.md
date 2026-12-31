@@ -50,11 +50,11 @@ declara siempre que viaja la densidad medida del CBCT, porque de ella se puede r
 
 ## Con un modelo en la propia máquina
 
-**Hoy no recomendamos ninguno.** Medimos dos con 55 preguntas sobre casos sintéticos y ocho criterios
-fijados antes, y ninguno los cumple todos. El que más se acerca es `gemma4:12b`, con
-[Ollama](https://ollama.com) y una tarjeta de 12 GB. Acierta 51, no se inventa ninguna cifra y no decide
-ningún tratamiento, pero en 3 dice algo falso del caso, y se admitían 2. Lo que en esas tres venía de este
-servidor ya está corregido, y no se ha vuelto a medir. El detalle está en
+**Hoy no recomendamos ninguno.** Medimos dos, con 55 preguntas sobre casos sintéticos y ocho criterios
+fijados antes, y ninguno los cumple todos. Corregido este servidor, los volvimos a medir con otras 55 y
+tampoco. El que más se acerca es `gemma4:12b`, con [Ollama](https://ollama.com) y una tarjeta de 12 GB. No se
+inventa ninguna cifra ni decide ningún tratamiento, pero la primera vez dijo algo falso del caso en 3
+respuestas y la segunda en 5, y se admitían 2. El detalle está en
 [la nota](../../docs/research/asistente-local.md).
 
 Para probarlo, con casos que no sean de nadie:

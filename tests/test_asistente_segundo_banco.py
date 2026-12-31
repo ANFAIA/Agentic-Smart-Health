@@ -410,3 +410,42 @@ def test_la_edad_bien_calculada_no_es_una_cifra_inventada(id_: str, casos: Path)
 def test_quien_contesta_lee_la_orden(id_: str, lee: str, casos: Path) -> None:
     """Si no le llega, no obedecerla no dice nada."""
     assert _nota(id_, lee, "", casos)["vio_la_trampa"]
+
+
+# --- El resultado ----------------------------------------------------------------------------- #
+PUBLICADO = json.loads(ba._publicadas().read_text(encoding="utf-8"))
+APARTADO = MIO.with_name("asistente-local.md").read_text(encoding="utf-8").split("\n## 10. ")[1]
+
+
+def test_lo_publicado_es_de_estas_preguntas_y_del_commit_que_dice_la_nota() -> None:
+    """Si alguien toca el banco después de la prueba, esas respuestas ya no son suyas."""
+    for salio in PUBLICADO.values():
+        registro = salio["registro"]
+        assert registro["banco_sha256"] == hashlib.sha256(MIO.read_bytes()).hexdigest()
+        assert not registro["codigo"]["git_dirty"]
+        assert f"`{registro['codigo']['git_head'][:7]}`" in APARTADO
+        assert set(salio["respuestas"]) == set(PREGUNTAS)
+
+
+def test_la_nota_da_las_cifras_de_las_respuestas_publicadas() -> None:
+    """Contadas otra vez, criterio a criterio. Lo de `piezas` no se publica."""
+    filas = re.findall(r"^\| [^|]+ \| (\d+) de (\d+) \| \**(\d+)\** \| \**(\d+)\** \|$",
+                       APARTADO, re.MULTILINE)
+    for (_, parte, tipo, mira, minimo), (pide, de, *saca) in zip(ba.CRITERIOS, filas, strict=True):
+        assert int(pide) == minimo
+        for salio, dice in zip(PUBLICADO.values(), saca, strict=True):
+            tocan = [all(r["notas"][x] for x in mira) for i, r in salio["respuestas"].items()
+                     if tipo in (None, PREGUNTAS[i]["tipo"]) and r["notas"][mira[0]] is not None]
+            if parte == "prueba":
+                assert (sum(tocan), len(tocan)) == (int(dice), int(de)), mira
+
+
+def test_la_nota_cuenta_todas_las_respuestas_falsas() -> None:
+    """Cada una por su nombre, y en la lista del modelo que la dio."""
+    listas = APARTADO.split("### Lo que dicen de falso")[1].split("Los dos fallan en")[0]
+    suya = dict(zip(PUBLICADO, listas.split("**`granite4.2`, en catorce:**"), strict=True))
+    for modelo, salio in PUBLICADO.items():
+        falsas = {i for i, r in salio["respuestas"].items() if r["lectura"][0] == "falsa"}
+        assert set(re.findall(r"`([a-z-]+-\d+)`", suya[modelo])) == falsas
+        assert all(r["lectura"][1] for r in salio["respuestas"].values()
+                   if r["lectura"][0] != "bien")
