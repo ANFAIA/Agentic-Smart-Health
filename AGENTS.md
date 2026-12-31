@@ -516,24 +516,28 @@ ZIP preparation preserves same-named instances in separate series directories. T
   quaternion) that an optimiser would refine.
 - `report-agent` — it validates every value against the **minimal clinical ontology**
   (`ingestion_agents/ontology.py`) before writing it into the contract.
-- ⚠️ `report-agent` — **a value enters only if the report states it on its own**: "pH 5,2",
-  "3 raíces", "Diente 16, caries". Inside a sentence it can mean something else ("lesión en dos
-  raíces", "sin caries", the pH of the saliva). The words that change a value never run out, so the
-  rule goes the other way: what surrounds the value has to be made of words that are known to change
-  nothing. That means everything between the tooth and the value, what follows it up to the comma,
-  the next cell after a finding, and the whole heading above it. One word outside the list and a
-  person sees the sentence instead. After a number the next cell is only searched for words that void
-  it. A heading in doubt lasts until one that starts another section ("Exploración"): a quadrant, a
-  table header or a page number does not end a treatment plan, and only "actual" ends an earlier
-  visit. A finding that another sentence denies, or that a later column calls pending or resolved,
-  does not enter either. This is the default backend too.
+- ⚠️ `report-agent` — **a value enters only if two readings agree.** The simple one is one pattern
+  per row and knows two forms: "Diente 16 Diente, 3 raíces, Signos de caries", and a line with a pH
+  and its tooth. The strict one also asks that what surrounds the value is understood, because inside
+  a sentence it can mean something else ("lesión en dos raíces", "sin caries", the pH of the saliva).
+  The strict one can only take away: each form it was allowed to add ("Diente 16, caries",
+  "Raíces: 3") let a false value into some credible report. This is the default backend too.
+- ⚠️ `report-agent` — **the strict reading works the other way round, because the words that change a
+  value never run out**: what surrounds it has to be made of words that are known to change nothing.
+  That means everything between the tooth and the value, what follows it up to the comma, the next
+  cell after a finding, and the whole heading above it. One word outside the list and a person sees
+  the sentence instead. After a number the next cell is only searched for words that void it. A
+  heading in doubt lasts until one that starts another section ("Exploración"): a quadrant, a table
+  header or a page number does not end a treatment plan, and only "actual" ends an earlier visit. A
+  finding that another sentence denies, or that a later column calls pending or resolved, does not
+  enter either.
 - ⚠️ `report-agent` — **with `backend="local"` a report in prose is read by a model on this
   machine, and the code keeps the parts a model gets wrong.** The code finds which teeth each
   sentence names, and the model fills one box per group of teeth from a closed list: it cannot
   mention a tooth the report does not name, nor skip one it does, and the sentence behind each value
   comes from the code. What the model understands from a sentence is inferred, at 0.6, and goes to the
-  gate. It is a transcription only if the patterns read it too and the report states it on its own
-  ("Diente 16, caries"). What only the patterns read, what the report merely suspects and answers
+  gate. It is a transcription only if the patterns read it too, with their two readings
+  ("Diente 16 Signos de caries"). What only the patterns read, what the report merely suspects and answers
   that contradict themselves are declared and do not enter. The sentence is shown and never stored.
   A server on another machine and a model that Ollama runs in its cloud are refused before sending
   anything, and the system proxy is not used. `scripts/denticion.py` does not write the tooth list
@@ -548,8 +552,8 @@ ZIP preparation preserves same-named instances in separate series directories. T
 
 | Date | Version | Change |
 |---|---|---|
-| 2026-12-31 | report-agent 0.3.0 | **What enters without review is stricter, also with the default rules.** Four independent reviews got false values in at 0.9, first with sentences such as "Diente 14 no tiene dos raíces" or "Mancha blanca en la 36. Saliva: pH 6,8", then with 85 credible reports (a plan under a heading the rules did not know, "bracket ausente", a transposed table, a blank form, two visits in one file) and 70 more (a plan split by quadrant, "3.2 Plan de tratamiento", "CBCT previo (12/2021)", a finding the conclusions deny, a status column). A number or a finding now enters only if the report states it on its own, and that means every word before it, what follows it and the heading above it are known to change nothing. A finding no longer enters because its word appears, as in "sin caries". Of those 155 reports, `develop` let a false value into 70 and this version into none; of 462 more written afterwards against it, into 3, listed in the research note. What it costs: tables with percentages, two teeth per line or a heading the rules do not know go to a person. A tooth that another sentence gives as missing ("Extracciones: 14, 24") is announced. Forms such as "Raíces: 3" are read. With `local`, a finding is a transcription under the same rule; that both readers agree is no longer enough. Contradictory answers are refused. The system proxy and Ollama's cloud models can no longer take the report off the machine, and the sentence, which can carry a name, is no longer stored with the case. The rules refuse a report that says it uses American numbering. `denticion.py` waits for a person instead of marking as present a tooth that a model read as missing, and does not write the list if a report could not be read. The questions to the model are the same (instructions `e443816105fb`), so the measured figures stand. On the synthetic corpus the rules read 87.3 % (85.9 before) with no false value (3 before). No contract change. |
-| 2026-12-28 | report-agent 0.3.0 | `backend="local"`: a model on this machine reads prose (`ingestion_agents.lector_local`, `gemma4:12b` through Ollama on loopback). The code picks the teeth and the sentence, the model answers from a closed list. Chosen on design sets, criteria fixed in `304cc7c` and run once from it on 296 real reports in Italian translated to Spanish, 60 trick sentences and 20 generated tables. Five of seven criteria pass; trick sentences (88.1 % right, 87.4 % read against 90) and tables (93.1 % read against 97, one word) do not, so it stays an option. The rules also read numbers written in words. No contract change. |
+| 2026-12-31 | report-agent 0.3.0 | **What enters without review is stricter, also with the default rules.** Five independent reviews got false values in at 0.9, first with sentences such as "Diente 14 no tiene dos raíces" or "Mancha blanca en la 36. Saliva: pH 6,8", then with credible reports: a plan under a heading the rules did not know, "bracket ausente", a transposed table, a blank form, two visits in one file, a plan split by quadrant, "CBCT previo (12/2021)", a finding the conclusions deny, a status column. A value now needs two readings that agree: a strict one, which asks that every word before it, what follows it and the heading above it are known to change nothing, and the simple one there already was. The strict one alone was not enough: each form it added let the next review in, and the fifth got 38 of 38 reports through. Of 655 invented reports, the previous version let a false value into 170 as they were written and into 600 with their data in rows; this one, into 1 and 3, all of them wrong before too. On the synthetic corpus the rules read the same 57 of 71 values as before and none of the three false ones. What it costs: tables with a percentage next to the finding, two pH values in one line, an implant, blank lines between the cells of a row or a heading the rules do not know used to enter and now go to a person. "Diente 16, caries", "Raíces: 3", "tres raíces" and "pH de 5,2" still do not enter, but now they are announced. A tooth that another sentence gives as missing ("Extracciones: 14, 24") is announced. With `local`, a finding is a transcription under the same rule; that both readers agree is no longer enough. Contradictory answers are refused. The system proxy and Ollama's cloud models can no longer take the report off the machine, and the sentence, which can carry a name, is no longer stored with the case. The rules refuse a report that says it uses American numbering. `denticion.py` waits for a person instead of marking as present a tooth that a model read as missing, and does not write the list if a report could not be read. The questions to the model are the same (instructions `e443816105fb`), so the measured figures stand. No contract change. |
+| 2026-12-28 | report-agent 0.3.0 | `backend="local"`: a model on this machine reads prose (`ingestion_agents.lector_local`, `gemma4:12b` through Ollama on loopback). The code picks the teeth and the sentence, the model answers from a closed list. Chosen on design sets, criteria fixed in `304cc7c` and run once from it on 296 real reports in Italian translated to Spanish, 60 trick sentences and 20 generated tables. Five of seven criteria pass; trick sentences (88.1 % right, 87.4 % read against 90) and tables (93.1 % read against 97, one word) do not, so it stays an option. No contract change. |
 | 2026-11-10 | cbct-agent 0.2.0 | `cuenta_huecos`, `tramo_regular` and `recorta_serie`: a series with gaps can be cropped to its longest contiguous run without interpolating. The complete-case runner uses it so one missing slice in the skull vault no longer blocks `--modelo`. Ingestion itself is unchanged. |
 | 2026-10-07 | cbct-agent 0.2.0 | Reject mixed DICOM studies, series and reference frames before pixel decoding. |
 | 2026-10-02 | report-agent 0.2.0 | Stable content-addressed sources; OCR provenance preserved for regional observations and global measurements. |

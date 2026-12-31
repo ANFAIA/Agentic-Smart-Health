@@ -9,7 +9,8 @@
 ## 1. El problema
 
 Las reglas del `report-agent` leen casi todo lo que viene en tabla y poco más de la mitad de lo que
-viene en prosa. Sobre el corpus sintético en español, cuando se empezó:
+viene en prosa. Sobre el corpus sintético en español, cuando se fijaron los criterios (lo de ahora
+está en el §9):
 
 | Informes | Lo que dicen y se lee | Valores falsos |
 |---|---:|---:|
@@ -37,17 +38,17 @@ pulpar, hueso perdido, ortodoncia fija, o nada; y cada una puede llevar «posibl
 
 **Qué entra y qué no:**
 
-- **Los números los leen las reglas** (pH, raíces, conductos), y solo si el informe los da como un
-  dato suelto: «pH 5,2», «3 raíces», «Raíces: 3». Dentro de una frase pueden decir otra cosa («lesión
-  en dos raíces»), así que no entran y se avisa. Raíces y conductos se buscan solo en los informes
-  que marcan cada pieza con «Diente NN».
-- **Suelto quiere decir que se entiende todo lo que lleva delante.** Lo que cambia un dato no se
-  acaba nunca, así que las reglas miran al revés: conocen una lista corta de palabras que no cambian
-  nada («diente», «presenta», «oclusal», otros datos), y con una sola que no esté entre la pieza y el
-  dato, decide una persona.
-- **Un hallazgo es una transcripción (capa 1)** si el informe lo da suelto («Diente 16, caries») y lo
-  leen el modelo y las reglas. Lo que el modelo entiende de una frase es una inferencia (capa 3) y va
-  a revisión humana.
+- **Los números los leen las reglas** (pH, raíces, conductos), y solo en su sitio: «3 raíces» en la
+  fila que empieza por «Diente 16», o un pH en el renglón de su pieza. Dichos de otra manera («tres
+  raíces», «lesión en dos raíces») no entran y se avisa.
+- **Lo que leen las reglas tiene que salir de dos lecturas.** Una sencilla, un patrón por fila, que
+  solo conoce esas dos formas. Y otra estricta, que pide además que se entienda todo lo que rodea al
+  dato. Lo que cambia un dato no se acaba nunca, así que mira al revés: conoce una lista corta de
+  palabras que no cambian nada («diente», «presenta», «oclusal», otros datos), y con una sola que no
+  esté, decide una persona. La estricta solo puede quitar (§9).
+- **Un hallazgo es una transcripción (capa 1)** si lo leen el modelo y las reglas, con sus dos
+  lecturas: «Diente 16 Signos de caries». Lo que el modelo entiende de una frase es una inferencia
+  (capa 3) y va a revisión humana.
 - **Lo que solo leen las reglas no entra** y se avisa.
 - **Lo que el informe solo sospecha no entra** y se avisa. El contrato no tiene dónde guardar la
   duda, y quien leyera «caries» la tomaría por un hecho. Si el modelo contesta dos cosas que se
@@ -246,7 +247,7 @@ ver los fallos haría falta otra prueba con textos nuevos.
 ## 9. Qué ha cambiado después de la prueba
 
 El 30 y el 31 de diciembre, antes de juntar esto con el programa, otros agentes revisaron el código
-cuatro veces con frases e informes inventados para hacerlo fallar. Encontraron esto, que está
+cinco veces con frases e informes inventados para hacerlo fallar. Encontraron esto, que está
 corregido:
 
 - **Un número dentro de una frase entraba sin revisión**, también con las reglas solas: «el diente 14
@@ -275,6 +276,11 @@ corregido:
 - **Una respuesta contradictoria del modelo entraba** como si fuera segura.
 - **El informe podía salir de la máquina** por el proxy del sistema o con un modelo en la nube.
 - **La frase, con el nombre del paciente, podía quedar guardada** con el caso.
+- **Cada forma nueva que se aprendía a leer traía su propio fallo.** Con las reglas de la cuarta
+  revisión entraba un dato falso en los 38 informes de la quinta y en ninguno con las de antes de
+  empezar: casi todos eran listas con comas, como «Diente 16, restauración.», que ellas no leen. Por
+  eso ahora hacen falta dos lecturas, y la estricta solo puede quitar. Una prueba lo comprueba con
+  textos al azar.
 - **`denticion.py` apuntaba lo leído por el modelo** como dicho por una persona, y al proponerlo sin
   apuntarlo daba por presentes, con `--resto-presentes`, las piezas que el informe da por perdidas.
   Ahora no escribe la lista hasta que una persona decide. Tampoco si un informe no se ha podido leer
@@ -283,48 +289,62 @@ corregido:
 **La prueba del §7 sigue valiendo**, porque lo que se le pregunta al modelo es lo mismo: las
 instrucciones tienen la misma huella (`e443816105fb`), los 672 textos dan las mismas preguntas y, con
 las respuestas guardadas, salen las mismas cifras. L5 no tenía respuestas guardadas y se ha vuelto a
-leer con el modelo: ningún valor falso, y el 100 % de lo que viene en tabla.
+leer con el modelo: ningún valor falso, y el 97,8 % de lo que viene en tabla.
 
-Las reglas solas, sobre el corpus sintético, leen ahora el 100 % de lo que viene en tabla y no meten
-ningún valor falso; antes metían tres. El único informe real en tabla que hay aquí se lee igual que
-antes, valor por valor.
+**Las reglas solas leen lo mismo que antes de empezar, sin lo falso.** Sobre el corpus sintético, los
+mismos 57 valores de 71 (97,8 % en tabla y 43,5 % en prosa) y ninguno de los tres falsos que metían.
+El único informe real en tabla que hay aquí se lee igual, valor por valor.
 
 **Informes en los que entra algún dato falso con las reglas.** Son inventados, y escritos para hacer
-fallar a la versión que había delante. No dicen cuánto falla con informes de verdad:
+fallar a la versión que había delante. No dicen cuánto falla con informes de verdad. `develop` es el
+programa antes de este cambio. «En filas» son los mismos informes con cada dato en la fila de su
+pieza, que es lo que `develop` sabe leer:
 
-| Textos | `develop` | Tras la segunda revisión | Tras la tercera | Ahora |
-|---|---|---|---|---|
-| 85 informes creíbles de la tercera revisión | 39 | 82 | 0 | 0 |
-| 129 más, escritos después para probar el arreglo | 65 | 65 | 5 | 3 |
-| 70 de la cuarta revisión | 31 | 55 | 69 | 0 |
-| 333 más, escritos para probar el segundo arreglo | 35 | 223 | 194 | 0 |
+| Textos | Como se escribieron: `develop` | ahora | En filas: `develop` | ahora |
+|---|---:|---:|---:|---:|
+| 85 de la tercera revisión | 39 | 0 | 71 | 0 |
+| 129 más, escritos para probar su arreglo | 65 | 1 | 110 | 3 |
+| 70 de la cuarta | 31 | 0 | 63 | 0 |
+| 333 más, escritos para probar el suyo | 35 | 0 | 333 | 0 |
+| 38 de la quinta | 0 | 0 | 23 | 0 |
+| **655** | **170** | **1** | **600** | **3** |
 
-`develop` falla poco en los 333 porque casi todos son listas como «Diente 16, restauración.», y él no
-las lee.
+Cada arreglo intermedio dejaba pasar casi todo lo que traía la revisión siguiente: 82 de los 85, 69 de
+los 70 y los 38.
 
 De las 84 frases de la segunda revisión entra mal una, la de una fe de erratas, y ese informe va a
 revisión.
 
-**Los tres que quedan:** un título con dos puntos y algo detrás («Informe de seguimiento: qué
-hacer»), «caries (restauración)», y dos pH distintos de la misma pieza: queda el primero y el informe
-va a revisión. También se cuela lo que cambia un dato en una frase encima de la tabla («lo que sigue
-es de su hermano»).
+**Lo que se sigue colando**, igual que en `develop`:
 
-**Lo que cuesta.** Detrás de un hallazgo hay que entender también la casilla de al lado, y en las 20
-tablas generadas 7 de 29 hallazgos dejan de entrar sin revisión. Detrás de un número solo se busca lo
-que lo anula: exigir que se entienda mandaría a revisión 47 de 115. Hay tablas que antes entraban y
-ahora mira una persona: con un porcentaje junto al hallazgo, con dos piezas en la misma línea, con el
-pH en su propio renglón o bajo un título que las reglas no conocen. La cuarta revisión trajo 103
-títulos y 25 cabeceras de tabla corrientes: antes se leían 72 y 10, y ahora todos. Sigue yendo a
-revisión el informe que lleva el nombre del paciente suelto justo encima de los dientes, porque no se
-distingue de un título.
+- Un título con dos puntos y algo detrás («Informe de seguimiento: qué hacer»), o largo y con punto
+  («Antecedentes odontológicos del paciente.»).
+- «Odontograma» debajo de «Presupuesto» o de «Plan de tratamiento»: se toma por un apartado nuevo.
+- Lo que cambia los datos en una frase encima o debajo de la tabla: «Lo que sigue es de su hermano»,
+  «Pendiente de realizar.».
+- «Caries (restauración)» da las dos cosas.
+- Con dos pH distintos de la misma pieza queda el primero, y el informe va a revisión.
+
+**Lo que cuesta.** En las 20 tablas generadas, 7 de 29 hallazgos dejan de entrar sin revisión, porque
+detrás de un hallazgo hay que entender también la casilla de al lado. Detrás de un número solo se
+busca lo que lo anula: exigir que se entienda mandaría a revisión 47 de 115. Hay cosas que antes
+entraban y ahora mira una persona, con su aviso:
+
+- un hallazgo con un porcentaje al lado, un implante, una fila que acaba en «fracturado», dos pH en
+  la misma línea o renglones vacíos entre las casillas de una fila;
+- el informe entero, si lo de encima no se entiende o suena a otro día: «Primera visita»,
+  «Tratamientos previos», «Estudio previo a implantes», o el nombre del paciente suelto justo encima
+  de los dientes, que no se distingue de un título.
+
+Los 103 títulos y las 25 cabeceras de tabla corrientes que trajo la cuarta revisión se leen todos.
 
 **Queda sin corregir**, porque cambiaría las preguntas y haría falta otra prueba con textos nuevos:
 
 - Se pregunta por números que no son piezas: fechas («12/11/24»), teléfonos, edades. Si el modelo
   contesta algo, va a revisión.
 - «Del 13 al 23, excepto el 12» incluye la 12. Va a revisión.
-- «Cuadrante 1: 6 con caries» y «faltan los cordales» no se leen, y no se avisa. Con las reglas solas,
-  tampoco un hallazgo fuera de las filas «Diente NN», salvo que diga que falta una pieza.
+- «Cuadrante 1: 6 con caries», «faltan los cordales» e «implante en posición 14» no se leen, y no se
+  avisa. Con las reglas solas, tampoco un hallazgo fuera de las filas «Diente NN», salvo que diga que
+  falta una pieza.
 - Una línea con muchas piezas y cosas distintas junta más de diez casillas en una pregunta.
 - Un «#12» que no es una pieza («Informe #12») hace que no se lea nada. Se avisa.

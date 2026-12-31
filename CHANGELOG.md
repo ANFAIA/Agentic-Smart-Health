@@ -74,18 +74,17 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 - **The default report reader took values out of context.** From "Diente 14 no tiene 2 raíces" it
   read two roots; from "paciente de 45 años, pH 6,8 en saliva", the pH of tooth 45; from "sin
-  caries", caries; from "bracket ausente", a missing tooth. All with confidence 0.9. A value now
-  enters only if the report states it on its own: every word before it, what follows it and the
+  caries", caries; from "bracket ausente", a missing tooth. All with confidence 0.9. What it used to
+  read now has to pass a second, strict reading: every word before the value, what follows it and the
   heading above it have to be ones that change nothing. The rest is discarded with its reason, and a
   person sees the sentence. So are the teeth under a treatment plan or an earlier visit, also when
   the plan is split by quadrant, a finding the report denies somewhere else or marks as pending or
   resolved, a form's empty boxes, rows with different dates or patients, and a tooth the report
   contradicts itself about, which kept the last value and dropped the first.
-  **Some tables that used to enter now wait for a person**:
-  those with a percentage next to the finding, two teeth in one line, the pH on a line of its own or
-  a heading the rules do not know. It also reads numbers written in words ("tres raíces") and forms
-  ("Raíces: 3"), and refuses a report that says it uses American numbering. The one real report in
-  table form we have reads exactly as before.
+  **Nothing enters that did not enter before, and some tables that used to enter now wait for a
+  person**: those with a percentage next to the finding, two pH values in one line, an implant, blank
+  lines between the cells of a row, or a heading the rules do not know. A report that says it uses
+  American numbering is refused. The one real report in table form we have reads exactly as before.
 - **The tooth list could mark a missing tooth as present.** `denticion.py --resto-presentes` wrote it
   even if a report could not be read, or said "Dientes 14 y 15 ausentes", which the rules do not
   read. Now it writes nothing and says what a person has to decide.

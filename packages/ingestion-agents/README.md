@@ -321,15 +321,21 @@ one it does. How it was chosen and measured:
 
 | What the report says | With `rules` | With `local` |
 |---|---|---|
-| A number for one tooth, stated on its own: "pH 5,2", "3 raíces", "Raíces: 3" | enters, 0.9 | the same: the patterns read it |
-| A number inside a sentence that could mean something else: "lesión en dos raíces" | discarded | discarded |
-| A finding stated on its own: "Diente 16, caries" | enters, 0.9 | enters, 0.9, if the model reads it too |
-| A finding inside a sentence: "antecedente de caries" | discarded | enters as inferred, 0.6, if the model reads it |
+| A number in its usual place: "Diente 16 Diente, 3 raíces", "Diente 16: pH 5,2" | enters, 0.9 | the same: the patterns read it |
+| A number written any other way: "Raíces: 3", "tres raíces", "pH de 5,2", "lesión en dos raíces" | discarded | discarded |
+| A finding in the row of its tooth: "Diente 16 Diente, Signos de caries" | enters, 0.9 | enters, 0.9, if the model reads it too |
+| A finding written any other way: "Diente 16, caries", "antecedente de caries" | discarded | enters as inferred, 0.6, if the model reads it |
 | A finding the report denies: "sin caries" | nothing to enter | nothing to enter |
 
-**On its own means that what surrounds it is understood.** The list of words that change what
-a value means never ends, so the patterns look at it the other way round. They know a list of
-words that change nothing, and one word outside it sends the value to a person:
+**A value enters only if two readings agree.** The simple one is one pattern per row and knows
+two forms: a row that starts with "Diente 16", and a line with a pH and its tooth. The strict
+one also asks that what surrounds the value is understood. It can only take away: whenever it
+was allowed to read a form the simple one does not know, the next independent review found a
+credible report where that let a false value in.
+
+**Understood means every word.** The list of words that change what a value means never ends,
+so the strict reading looks at it the other way round. It knows a list of words that change
+nothing, and one word outside it sends the value to a person:
 
 - **Before it**, everything between the tooth and the value. Before "ausente", nothing but the
   tooth: in "bracket ausente" the tooth is not missing.
@@ -350,9 +356,10 @@ A report whose rows carry different dates, that is about two patients, or whose 
 the same findings (a blank form) goes to a person as well.
 
 **It can still get one wrong**: when what changes the value is in a sentence above the table
-("lo que sigue es de su hermano"), or in a word that also means nothing. And
-with `rules` a finding written outside the "Diente NN" rows is not read and not announced,
-unless it says that a tooth is missing.
+("lo que sigue es de su hermano") or below it ("Pendiente de realizar."), or in a word that also
+means nothing, such as "Odontograma" under "Presupuesto". And with `rules` a finding written
+outside the "Diente NN" rows is not read and not announced, unless it says that a tooth is
+missing.
 
 Below 0.7 a value goes to a person, and so does everything discarded. They see each one
 next to its sentence, on the terminal. The sentence is never stored, because it can carry
@@ -413,10 +420,10 @@ Measured over the corpus (22 reports · 19 pH values · 47 clinical · 5 indices
 
 | family | `rules` coverage | false values | `local` coverage | false values |
 |---|---|---|---|---|
-| tabular (8 reports) | **100%** | 0 | 100% | 0 |
-| prose (7 reports) | **60.9%** | 0 | **95.7%** | 0 |
+| tabular (8 reports) | **97.8%** | 0 | 97.8% | 0 |
+| prose (7 reports) | **43.5%** | 0 | **78.3%** | 0 |
 | abstention (7 reports) | 100% | 0 | 100% | 0 |
-| **total** | **87.3%** | **0** | **98.6%** | **0** |
+| **total** | **80.3%** | **0** | **91.5%** | **0** |
 
 `local` was tuned with this corpus in sight, so its column is a regression check, not a
 proof. The proof is on reports nobody here wrote:
@@ -425,14 +432,18 @@ proof. The proof is on reports nobody here wrote:
 Two readings of the `rules` columns, and the second matters more than the first:
 
 1. The deterministic backend **meets the brief's >95% on the ground it was written for**
-   (tabular) and drops to 61% on prose. The global 87.3% figure is not a verdict on the
+   (tabular) and drops to 44% on prose. The global 80.3% figure is not a verdict on the
    extractor: it is the proportion of each format in the corpus. That is why it is
    reported per family.
 2. There is **no false value** inside the contract, and that is a different thing from the
-   gap. There used to be three: the patterns read both findings in "sin signos de caries ni
-   de restauración", caries in "antecedente de caries tratada", and hung the pH of "Tooth
-   #14" off tooth 14, which in that numbering is the 26. The count is pinned in
-   `test_corpus_informes.py::FALSOS_POSITIVOS_RULES`, a number that can only go down.
+   gap. There used to be three, next to the same right values as today: the patterns read both
+   findings in "sin signos de caries ni de restauración", caries in "antecedente de caries
+   tratada", and hung the pH of "Tooth #14" off tooth 14, which in that numbering is the 26. The
+   count is pinned in `test_corpus_informes.py::FALSOS_POSITIVOS_RULES`, a number that can only
+   go down.
+
+What `local` misses in prose is mostly numbers: "tres raíces", "pH de 5,2". The patterns read the
+numbers there too, and those go to a person.
 
 The corpus was not written to give the current extractor a pass, but to give the `llm`
 backend something to measure itself against. And it already served for that: measuring
