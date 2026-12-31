@@ -102,6 +102,22 @@ human-readable and linked to the relevant pull request or issue where applicable
   stores and computes nothing. The lists are a proposal that no dentist, technician or
   data-protection reviewer has checked. See
   [ADR 007](docs/architecture/007-ficha-completa.md).
+- **Contradictions between the sources of a case**
+  ([`uos.contradicciones`](packages/uos/src/uos/contradicciones/__init__.py)). A report says tooth 36
+  is absent, the record notes a root canal on it and the scan shows it. Twenty-two rules in a CSV table
+  compare the reports, what a model read in them, the record, the tooth list, the scan and the CBCT:
+  presence, implants, things that need the tooth, a swapped side, roots and canals, the area scanned
+  and dates. Each notice says what every source states, its path in the container and its layer, and
+  picks no winner. `scripts/contradicciones.py caso.uos` prints them for whoever receives the case and
+  exits with 1 if something blocks; the writer sends them to the review gate, except the ones other
+  agents already gave in full. An implant, a bridge, a dated extraction, a primary tooth or, in a
+  child, the year of birth noted in the record explains the difference and silences it. It closes
+  architecture decision D4. No format change. On invented mouths it finds the 2,225 seeded
+  contradictions and stays silent on 2,000 consistent cases. That is the second measurement: after
+  the first, a review found clean cases that it blocked. No real case was used and no dentist has
+  reviewed the tables. See
+  [ADR 008](docs/architecture/008-contradicciones.md) and
+  [how it was checked](docs/research/contradicciones-entre-fuentes.md).
 
 ### Security — whose case it is, without saying who
 

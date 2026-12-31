@@ -1563,8 +1563,8 @@ dimensions over the model and per-case framing.
 
 | Field | Value |
 |---|---|
-| **Location** | `packages/uos/` (`agente.py` · `manifiesto.py` · `contenedor.py` · `validador.py` · `vistas.py` · `procedencia.py` · `volumen.py` · `escena.py` · `derivados.py` · `clinico.py` · `identificadores.py` · `ficha/`) |
-| **Version** | `0.20.0` |
+| **Location** | `packages/uos/` (`agente.py` · `manifiesto.py` · `contenedor.py` · `validador.py` · `vistas.py` · `procedencia.py` · `volumen.py` · `escena.py` · `derivados.py` · `clinico.py` · `identificadores.py` · `ficha/` · `contradicciones/`) |
+| **Version** | `0.21.0` |
 | **Status** | `active` |
 | **Pipeline phase** | 6 · Export (the contract → file boundary) |
 | **Common contract** | `ExportOutput` + `BaseExportAgent` |
@@ -1767,6 +1767,16 @@ wrote.
   its asset. A record written under other sign conventions is rejected, not relabelled. An
   implant's serial number or UDI makes the case `identified`. It stores what the clinician writes and
   computes no stage, grade or risk.
+- ⚠️ **It says where the sources disagree, and picks no winner** (`contradicciones/`,
+  [ADR 008](docs/architecture/008-contradicciones.md)). After writing, it compares the reports, what a
+  model read in them, the record, the tooth list, the scan and the CBCT inside the `.uos`, with the
+  closed table `reglas.csv`. Each line of the gate says what every source states, its path and its
+  layer; a contradiction the `semantic-fusion-agent` or the tooth-list check already gave in full is
+  not repeated. About whether a tooth is there, what a model sees only warns, and so does an older
+  report about a tooth that a later source says is gone, or one that gives as absent a canine or a
+  wisdom tooth, which may come in late. An implant, a bridge, a dated extraction, a primary tooth or,
+  in a child, the year of birth noted in the record explains the difference and silences it.
+  `scripts/contradicciones.py` repeats the check for whoever receives the case.
 - **The manifest declares its extensions** (`extensions`, `extensions_used`,
   `extensions_required`), and this **was not in the draft we started from**: it is our proposal, copied from glTF,
   which UOS leans on. Without it, an outside reader ignores what we added **without
@@ -1799,6 +1809,8 @@ wrote.
 
 | Date | Version | Change |
 |---|---|---|
+| 2026-12-31 | 0.21.0 | **Contradictions between the sources of a case** (`uos.contradicciones`), compared inside the written container and sent to the review gate; `scripts/contradicciones.py` prints them. Twenty-two rules in a CSV table, seven of which block. It replaces the line that completing the record wrote whenever a tooth's status differed from the report or the list, even when an implant or a bridge explained it. Closes architecture decision D4. No contract or format change. Measured on invented mouths with criteria fixed beforehand, twice: an independent review found clean cases that it blocked, so the program was fixed, the benchmark made harder and the run repeated with new seeds. All seven criteria are met: the 2,225 seeded contradictions come out as they should and none of the 2,000 consistent cases warns ([the note](docs/research/contradicciones-entre-fuentes.md)). No real case used and no dentist has reviewed the tables. |
+| 2026-12-31 | 0.21.0 | **A reminder no longer travels inside another notice.** With `request_type`, `work_type` or `work_teeth` blank, the `unchecked` notice about it carried the text of a rule that asks for no field, such as the reminder about pregnancy, which must not travel. Now only rules that ask for fields leave something `unchecked`, and the specification says so. No contract change. |
 | 2026-12-31 | 0.20.0 | **The registration says how it was computed.** `registrations[].method` said `icp_surface` whatever had registered the scan. It now says `icp_surface`, `icp_slices`, `icp_anatomical` or `crown_edge`, taken from the fusion report. The field was already free text, so the contract does not change. |
 | 2026-12-31 | 0.20.0 | **A broken container is reported, and the manifest agrees with the record.** The validator ended in an exception on a cut file, a changed byte or a JSON of another shape, and skipped without a word a clinical layer or a GLB it could not read. Each is now an error of the check that could not run, and it never quotes the content. A registration matrix that is not rigid, two entries with the same name and labels that index an asset nobody declares are errors too, and a `.ply` layer without its descriptor costs `UOS-Distributable`. Check 8 also runs when the originals are only referenced. What the dental record says of an image goes into its `projection`, which called everything an intraoral photograph. In a folder that already holds the container of another patient, or one made with another key, nothing is written: the export fails and says so. No contract change. |
 | 2026-12-31 | 0.20.0 | **Measurements lost their confidence and their source.** A value that belongs to no tooth (occlusion indices, the bite) travelled without `confidence`, and without `source_ref` when it came from more than one file. The clinical layer now writes both: `confidence`, and `source_refs` with every hash when there are several, which is what `uos.consulta` already read. No contract change. |

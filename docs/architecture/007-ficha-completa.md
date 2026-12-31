@@ -46,10 +46,11 @@ quien trata al paciente son lo contrario.
   mientras haya uno que bloquee el caso no es `UOS-Distributable`. Sale también por la compuerta, y
   enviar o no lo decide una persona.
 - **Lo que nadie preguntó también se dice.** Si una regla depende de una pregunta en blanco, no se
-  sabe si falta algo: va como `unchecked`, con lo que depende de ella. Y la pregunta que enciende una
-  regla la pide otra; si no, esa regla no saltaría nunca y nadie se enteraría. Las que solo la apagan
-  no se piden, como si hay dientes enfrente (`opposing_teeth`) o si el implante lo puso otro
-  (`implant_placed_elsewhere`): en blanco, la regla sigue puesta.
+  sabe si falta algo: va como `unchecked`, con lo que depende de ella. Una regla que es solo una frase
+  no pide nada, y no deja nada sin comprobar. Y la pregunta que enciende una regla la pide otra; si no,
+  esa regla no saltaría nunca y nadie se enteraría. Las que solo la apagan no se piden, como si hay
+  dientes enfrente (`opposing_teeth`) o si el implante lo puso otro (`implant_placed_elsewhere`): en
+  blanco, la regla sigue puesta.
 - **Una regla que solo se apoya en este documento avisa, y no bloquea.** Son dos: una imagen anterior
   al último tratamiento, y el estado de cada pieza en investigación y entrenamiento, porque un diente
   que falta sin decirlo se aprende como si estuviera.
@@ -88,6 +89,7 @@ queda en `derived/`.
 Esas entradas llevan `author: software` y no llevan fecha, porque nadie ha leído la del documento. Si
 no coinciden con lo que puso la persona, viaja lo de la persona y la diferencia sale por la compuerta.
 También si lo dijo de toda la boca: «sin caries» choca con la caries que un informe da en la 16.
+De si una pieza está se ocupa el [ADR 008](008-contradicciones.md), que sabe cuándo no chocan.
 
 ## 4. Lo que se descartó
 
