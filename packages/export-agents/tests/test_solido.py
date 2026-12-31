@@ -17,6 +17,7 @@ from export_agents.solido import (
     cierra_en_solido,
     es_estanca,
     lazos_de_borde,
+    mira_a_un_lado,
     volumen_con_signo,
 )
 
@@ -64,6 +65,75 @@ def test_el_volumen_sale_POSITIVO_aunque_la_malla_venga_del_reves():
     assert informe["estanca"] is True
     assert volumen_con_signo(pos2, cerradas) > 0.0
     assert float(informe["volumen_mm3"]) > 0.0
+
+
+def test_la_base_y_las_paredes_miran_hacia_FUERA_como_el_escaneo():
+    """Cerrada no basta: la falda y la tapa salían mirando hacia dentro, y entonces el
+    volumen que se declaraba tampoco era el del modelo. Media esfera de radio 10 y 2 mm de
+    base son 2.094 + 628 mm³."""
+    pos, caras = _casquete()
+    for entrada in (caras, caras[:, ::-1].copy()):
+        _, cerradas, informe = cierra_en_solido(pos, entrada, hacia_las_coronas=ARRIBA)
+
+        assert informe["orientada"] is True
+        assert mira_a_un_lado(cerradas)
+        assert abs(float(informe["volumen_mm3"]) - 2722.0) < 30.0
+
+
+def test_un_borde_que_se_TOCA_a_si_mismo_tambien_se_cierra():
+    """Dos huecos que comparten un vértice, o uno pegado a la apertura, son un ocho y no un
+    anillo. En los escaneos de Poseidon3D hay cientos por arcada, y seguirlos como un anillo
+    solo dejaba abiertas las 36 que se probaron."""
+    pos, caras = _casquete()
+    n = 40
+    vertice = 20 * n + 20
+    toca = (caras == vertice).any(axis=1)
+    # Dos caras opuestas alrededor del mismo vértice, y una pegada al borde de abajo.
+    alrededor = np.flatnonzero(toca)
+    centro = pos[caras[alrededor]].mean(axis=1) - pos[vertice]
+    otra = alrededor[np.argmin(centro @ centro[0])]
+    abajo = np.flatnonzero(((caras >= (n - 1) * n + 10) & (caras < (n - 1) * n + 11)).any(axis=1))
+    del_borde = [i for i in abajo if (caras[i] >= (n - 1) * n).sum() == 1][0]
+    rotas = np.delete(caras, [alrededor[0], otra, del_borde], axis=0)
+
+    lazos = lazos_de_borde(rotas)
+    assert len(lazos) == 4, "dos huecos que se tocan, uno pegado al borde y la apertura"
+    assert all(len(set(x)) == len(x) for x in lazos), "un lazo repite vértice"
+
+    _, cerradas, informe = cierra_en_solido(pos, rotas, hacia_las_coronas=ARRIBA)
+
+    assert informe["huecos_tapados"] == 3
+    assert informe["estanca"] is True
+    assert informe["orientada"] is True
+
+
+def test_una_cara_sin_superficie_no_deja_la_arcada_abierta():
+    """Algún escáner escribe caras con dos vértices iguales. Cuentan dos veces la misma
+    arista, y con una sola la arcada salía abierta."""
+    pos, caras = _casquete()
+    a, b = caras[500, 0], caras[500, 1]
+    _, cerradas, informe = cierra_en_solido(
+        pos, np.concatenate([caras, [[a, a, b]]]), hacia_las_coronas=ARRIBA
+    )
+
+    assert informe["estanca"] is True
+    assert informe["orientada"] is True
+    assert len(cerradas) - informe["caras_anadidas"] == len(caras)
+
+
+def test_un_escaneo_en_dos_trozos_sale_con_dos_bases(monkeypatch):
+    """Antes el segundo trozo se quedaba abierto y la arcada no se podía imprimir."""
+    monkeypatch.setattr("export_agents.solido.MAXIMO_HUECO", 30)
+    pos, caras = _casquete()
+    lejos = pos + np.array([30.0, 0.0, 0.0])
+    _, _, informe = cierra_en_solido(
+        np.concatenate([pos, lejos]), np.concatenate([caras, caras + len(pos)]),
+        hacia_las_coronas=ARRIBA,
+    )
+
+    assert informe["aperturas"] == 2
+    assert informe["estanca"] is True
+    assert informe["orientada"] is True
 
 
 def test_la_base_es_perpendicular_al_eje_que_se_le_pasa():

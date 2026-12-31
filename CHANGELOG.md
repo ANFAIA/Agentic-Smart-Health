@@ -152,6 +152,11 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **The arch to print comes out closed, and with its base facing outwards.** In 99 arches from three
+  sources, 44 stayed open: a hole that touches another one, or a face without surface, was enough. The
+  export said so, but the file was not ready to print. In the ones it did close, the walls and the base
+  faced inwards, so a slicer could take the outside for the inside, and the volume it declared was wrong.
+  The 99 now come out closed and facing outwards.
 - **The visit no longer carries the date of the export.** `visits[].date` and the capture time of the scan
   and the CBCT were always the day the program ran. The date now comes from `--fecha-visita` or from the
   CBCT's `StudyDate`, and if nobody knows it the review gate says so. A `StudyDate` that the header
