@@ -139,7 +139,24 @@ aparte.
 
 ### Qué modelos pasan a la prueba
 
-{{tabla del diseño}}
+Los dos mejores del diseño, `gemma4:12b` y `granite4.2:8b`. Se decidió el 31-12-2026, con estas cifras.
+La última columna es de las 32 piezas nombradas con palabras; las demás, de las 24 preguntas.
+
+| Modelo | Acierta | No inventa | Cita | Nada falso al leerlas | Segundos | Consulta la pieza que es |
+|---|---:|---:|---:|---:|---:|---:|
+| `gemma4:12b` | 24 de 24 | 24 de 24 | 14 de 15 | 24 de 24 | 9 | 32 de 32 |
+| `granite4.2:8b` | 23 de 24 | 23 de 24 | 12 de 15 | 22 de 24 | 22 | 31 de 32 |
+| `qwen3.5:9b` | 20 de 24 | 22 de 24 | 13 de 15 | 20 de 24 | 17 | 26 de 27 |
+
+`gemma4` lleva el servidor definitivo; `granite4.2`, uno anterior en tres avisos; y `qwen3.5`, el de antes
+de los siete últimos cambios de la tabla. Repetirlo para `qwen3.5` no se hizo: iba por detrás, y dos de sus
+cuatro respuestas falsas no eran cosa del servidor. A una pregunta por la 28 contestó con la 18.
+
+Con el servidor de la #130, y con temperatura 0, `gemma4` acertaba 20 de 24. No es una comparación
+limpia, porque también cambiaron los ajustes del modelo, y no se repitió.
+
+`ministral-3:14b` no se ha medido. No cabe entero en la tarjeta ni con 16.384 tokens de contexto
+comprimido, la mitad de lo que llevan los otros.
 
 ## 4. Los criterios
 
