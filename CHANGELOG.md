@@ -90,7 +90,7 @@ human-readable and linked to the relevant pull request or issue where applicable
   [ADR 007](docs/architecture/007-ficha-completa.md).
 - **Contradictions between the sources of a case**
   ([`uos.contradicciones`](packages/uos/src/uos/contradicciones/__init__.py)). A report says tooth 36
-  is absent, the record notes a root canal on it and the scan shows it. Twenty-one rules in a CSV table
+  is absent, the record notes a root canal on it and the scan shows it. Twenty-two rules in a CSV table
   compare the reports, what a model read in them, the record, the tooth list, the scan and the CBCT:
   presence, implants, things that need the tooth, a swapped side, roots and canals, the area scanned
   and dates. Each notice says what every source states, its path in the container and its layer, and

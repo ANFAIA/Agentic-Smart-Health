@@ -34,7 +34,12 @@ la ficha con el escaneo ni el escaneo con el CBCT.
   y al final la ficha. El día del escaneo solo lo dice la ficha, así que casi siempre falta. De un
   informe solo vale la fecha que trae escrita: la del fichero suele ser la del día en que se copió.
 - **Crecer no es contradecirse.** Los dientes de leche se caen solos. Y si consta el año de nacimiento,
-  a un niño le puede haber salido la pieza que faltaba en el informe.
+  a un niño le puede haber salido la pieza que faltaba en el informe. Los caninos y las muelas del
+  juicio salen tarde y no hay dónde apuntarlo: si un informe anterior los daba por ausentes, avisa a
+  cualquier edad y no bloquea.
+- **Algo apuntado en una pieza que otro da por ausente bloquea, y el aviso dice cómo se aclara.** Una
+  extracción prevista puede ser de una raíz que queda o de una muela incluida: basta con apuntar en la
+  ficha el estado de la pieza.
 - **Bloquea también un encargo para una zona sin escanear,** porque no se puede fabricar. La arcada la
   dice quien segmenta, no el modelo. Si la ficha dice que esa arcada va adjunta, solo avisa: puede ir
   en otro fichero o en escayola.
@@ -88,18 +93,23 @@ informe solo diga que falta la 36 y la ficha solo que falta la 46: a mucha gente
   pueden viajar los dos, y nadie los cruza.
 - **Los terceros molares no se comparan con lo que un modelo ve en el escaneo ni en el CBCT:** pone a
   menudo uno sobre la encía. Tampoco se avisa de una pieza que no se ve en un extremo de lo
-  escaneado, porque puede que el escaneo no llegue.
+  escaneado, porque puede que el escaneo no llegue. Y si llega a la 14 y el encargo es para la 17, no
+  se dice que falte.
 - **De un texto libre solo se busca una lista corta de palabras.** «Endodoncia» se entiende y un
   código de tratamiento, no.
 - **La fecha del escaneo solo se sabe si la ficha la da.** Sin ella avisa una extracción posterior.
 - **Si hay otro escaneo sin numerar, no se mira la zona de los encargos,** y se dice: no se sabe de qué
-  arcada es.
-- **Un informe viejo avisa** de cada diente que se perdió después, hasta que alguien apunta cuándo.
-  Si no trae escrita una fecha como `2024-03-11`, se toma por más antiguo que lo demás. Y si es del
-  mismo día que la extracción, avisa aunque esté apuntada: no se sabe qué fue antes.
+  arcada es. Y si están las dos arcadas, no se mira si sus ficheros están cambiados.
+- **Un informe viejo avisa** de cada diente que se perdió después, hasta que alguien apunta cuándo. Y
+  avisa aunque esté apuntado si es del mismo día que la extracción, o si no trae escrita una fecha
+  como `2024-03-11`: no se sabe qué fue antes.
 - **La fecha de un informe es la primera que hay en su texto,** y puede no ser la suya: la de
   nacimiento, la de otra prueba. El aviso enseña cuál se ha tomado.
-- **Hay cosas que no se pueden apuntar,** y si un informe de antes daba la pieza por ausente, bloquea
-  aunque todo sea verdad: un diente reimplantado o trasplantado, un canino que sale después de los 14
-  años o una muela del juicio que sale después de los 25.
+- **En un niño se puede callar un error.** Si una fuente anterior da por ausente una pieza que está,
+  se entiende que ha salido después, aunque solo hayan pasado unos días.
+- **Un reimplante o un trasplante no se pueden apuntar.** Si un informe anterior daba la pieza por
+  ausente, bloquea aunque todo sea verdad.
+- **De una visita con fecha futura no se dice nada,** aunque sí de un informe o de algo de la ficha.
+- **Un informe que no dice de qué fichero sale (`source_ref`) no se distingue de otro,** y no se
+  comparan entre sí. Nuestro escritor lo pone siempre que tiene el fichero.
 - **Ningún dentista ha revisado las tablas,** ni qué bloquea y qué avisa.

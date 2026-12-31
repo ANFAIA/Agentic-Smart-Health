@@ -29,6 +29,7 @@ from uos.contradicciones.fuentes import (
     Statement,
     antes,
     cuadrante,
+    dia_de,
     filas,
     zona,
 )
@@ -242,11 +243,12 @@ def _choque(a: Statement, b: Statement) -> str:
 
 
 def _en_el_tiempo(f: Fuentes, a: Statement, b: Statement, pregunta: str) -> str:
-    """La pregunta, o vacía si se explica porque primero hubo diente y luego no.
+    """La pregunta, o vacía si se explica porque primero hubo diente y luego no, o al revés.
 
-    Para callar hace falta que conste: dos visitas, o una extracción o un implante apuntados y
-    con fecha posterior. Si pudo pasar y no consta, avisa y no bloquea: se apuntó sin fecha, o lo
-    escrito sobre el diente es más antiguo y nadie apuntó que se quitara.
+    Para callar hace falta que conste: dos visitas, una extracción o un implante apuntados y con
+    fecha posterior, o el año en que nació un niño. Si pudo pasar y no consta, avisa y no bloquea:
+    se apuntó sin fecha, lo escrito sobre el diente es más antiguo y nadie apuntó que se quitara, o
+    es de los que salen tarde.
     """
     quitada = f.quitada.get(a.tooth)  # None: nadie apunta que se quitara
     if a.visit < b.visit or (a.past and (quitada is not None or antes(a.date, b.date))) or (
@@ -256,6 +258,8 @@ def _en_el_tiempo(f: Fuentes, a: Statement, b: Statement, pregunta: str) -> str:
         return "" if antes(a.date, quitada) else "removed"
     if not {a.source, b.source} <= set(_ESCRITO):
         return pregunta
+    if pregunta != "implant" and _tardia(a, b):
+        return "late"
     # De dos informes sin fecha no se sabe cuál fue antes, y los dientes se pierden.
     pudo = _primero(a, b) or (not (a.date and b.date) and (
         (a.past and a.date != "") or a.source == b.source == "report"))
@@ -277,13 +281,26 @@ def _crecer(f: Fuentes, a: Statement, b: Statement) -> bool:
     """
     if a.tooth[0] > "4":
         return _primero(a, b)
+    # Una que se quitó no vuelve a salir.
+    if f.nacio is None or a.tooth in f.quitada or not _primero(b, a):
+        return False
     # Sin alguna fecha, solo un informe puede ser de mucho antes: la lista y la ficha son de ahora.
-    if f.nacio is None or not _primero(b, a) or (not (a.date and b.date) and _TURNO[b.source]):
+    if not (a.date and b.date) and _TURNO[b.source]:
         return False
     # Y sin la suya, la edad que tiene ahora: entonces no tenía más. Con cero años no hay informe:
     # `report-agent` ha tomado por suya la fecha de nacimiento, que venía antes.
     entonces = int(b.date[:4]) if b.date else f.m.created.year
     return 0 < entonces - f.nacio <= (25 if a.tooth[1] == "8" else 14)
+
+
+def _tardia(a: Statement, b: Statement) -> bool:
+    """Si es un canino o una muela del juicio que un informe anterior daba por ausente.
+
+    Salen a cualquier edad, y no hay dónde apuntarlo. Si la ficha solo apunta algo que necesita la
+    pieza, eso sí tiene arreglo: decir cómo está.
+    """
+    return (a.tooth[0] < "5" and a.tooth[1] in "38" and b.source == "report" and _primero(b, a)
+            and not (a.source == "record" and a.noted))
 
 
 # ── Raíces y conductos ─────────────────────────────────────────────────────────────────
@@ -319,6 +336,11 @@ def _zonas(f: Fuentes) -> Iterator[Contradiction]:
     con_imagen = "cbct" in f.hay or any(
         a.kind in (AssetKind.VOLUME, AssetKind.IMAGE2D) for a in f.m.assets)
     sin_diente = {d.tooth for d in f.dichos if d.says in ("missing", "implant", "replaced")}
+    # Una prótesis de quitar va donde no hay dientes: que ese lado esté vacío es lo normal.
+    protesis = {e.target.order for _, e in f.entradas if e.field == "work_type"
+                and e.value in ("partial_denture", "complete_denture")}
+    sin_diente |= {p for _, e in f.entradas if e.field == "work_teeth"
+                   and e.target.order in protesis and isinstance(e.value, list) for p in e.value}
     # Las que la ficha dice que van adjuntas: puede ser aparte, en otro fichero o en escayola.
     adjuntas = {a for _, e in f.entradas if e.field == "enclosure" and isinstance(e.value, list)
                 for a in _ARCADAS if f"{a}_arch" in e.value}
@@ -401,8 +423,8 @@ def _fechas(f: Fuentes) -> Iterator[Contradiction]:
         yield _hallada(["date-future"], [], [(s, se_escribio) for s in tarde])
 
     previos = [*f.fechados.values(), *(
-        (v.date, caso(f"tiene una visita del {v.date}", f"visits/{k}/date"))
-        for k, v in enumerate(f.m.visits))]
+        (el, caso(f"tiene una visita del {el}", f"visits/{k}/date"))
+        for k, v in enumerate(f.m.visits) if (el := dia_de(v.date)))]
     for i, e in f.entradas:
         if e.field == "birth_year" and (
                 suyos := [s for fecha, s in previos if antes(fecha, str(e.value))]):

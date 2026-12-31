@@ -14,8 +14,8 @@ existían los dan los agentes de verdad.
 - **Casos sembrados.** A un caso limpio se le cambia lo que dice una fuente. Tiene que salir esa
   contradicción, con su regla, su pieza y las dos fuentes, y nada más.
 
-`diseno` es para trabajar. `medida` va con otras semillas, se ejecuta **una sola vez** y desde un
-commit limpio; los criterios son los de `docs/research/contradicciones-entre-fuentes.md`.
+`diseno` es para trabajar. `medida` va con otras semillas, se ejecuta con ellas **una sola vez** y
+desde un commit limpio; los criterios son los de `docs/research/contradicciones-entre-fuentes.md`.
 
 ⚠️ Las bocas las inventa quien escribió las reglas. Esto dice que el programa hace lo que se pensó,
 no que lo pensado sirva en una clínica.
@@ -78,8 +78,9 @@ from uos.manifiesto import PurposeOfUse  # noqa: E402
 
 SALIDA = RAIZ / "data/processed/benchmark-contradicciones"
 FIXTURES = RAIZ / "fixtures/uos-0.4"
-#: Primera semilla de cada parte. Las de `medida` no se usan para nada más.
-SEMILLAS = {"diseno": 1_000_000, "medida": 9_000_000}
+#: Primera semilla de cada parte. Las de `medida` no se usan para nada más. Las que empiezan en
+#: 9.000.000 son las de la primera, y están gastadas.
+SEMILLAS = {"diseno": 1_000_000, "medida": 11_000_000}
 N_LIMPIOS, N_POR_VARIANTE = 2000, 25
 
 ARCADAS = {"upper": [f"{q}{n}" for q, ns in (("1", "87654321"), ("2", "12345678")) for n in ns],
@@ -118,7 +119,7 @@ def dato(campo: str, valor: Any, dia: date, **kw: Any) -> RecordEntry:
 # ── Lo que dice cada fuente ────────────────────────────────────────────────────────────
 @dataclass
 class Informe:
-    fecha: date
+    fecha: date | None                              # sin ella vale la del fichero, que es la de hoy
     modelo: bool                                    # si lo leyó un modelo y no un patrón
     piezas: dict[str, dict[str, Any]] = field(default_factory=dict)
 
@@ -139,6 +140,8 @@ class Caso:
     foto: bool = False
     nino: bool = False
     dos_visitas: bool = False                       # la ficha es de una visita posterior
+    informes_en_la_segunda: bool = False            # su fichero, aunque ellos sean de antes
+    sin_fechas: bool = False                        # del escaneo, del informe ni en la ficha
     trampas: Counter[str] = field(default_factory=Counter)
 
     @property
@@ -152,9 +155,9 @@ class Caso:
 
 # ── Una boca y lo que se diría de ella ─────────────────────────────────────────────────
 #: Lo que solo se entiende sabiendo de cuándo es cada cosa.
-CON_FECHA = ("implante_nuevo", "extraida", "tratada_y_perdida", "recien_salida")
+CON_FECHA = ("implante_nuevo", "extraida")
 RARAS = ("falta", "implante", "puente", "quita_y_pon", "sin_salir", "resto", "de_leche",
-         "entre_visitas", *CON_FECHA)
+         "tratada_y_perdida", "recien_salida", "entre_visitas", *CON_FECHA)
 
 
 def limpia(rng: random.Random, con: Iterable[str] = (), naturales: Iterable[str] = (),
@@ -172,8 +175,13 @@ def limpia(rng: random.Random, con: Iterable[str] = (), naturales: Iterable[str]
         hay |= {"lista", "escaneo"}
     c = Caso(hoy, arcada or rng.choice(["upper", "lower"]), {}, {},
              foto=rng.random() < .5, sigue_la_lista=rng.random() < .7,
-             nino="ficha" in hay and not con and rng.random() < .15,
-             dos_visitas="ficha" in hay and not con and rng.random() < .1)
+             nino="ficha" in hay and not con and rng.random() < .3,
+             dos_visitas="ficha" in hay and not con and rng.random() < .1,
+             sin_fechas=not con and rng.random() < .4)
+    c.informes_en_la_segunda = c.dos_visitas and not c.sin_fechas and rng.random() < .5
+    if c.sin_fechas:
+        c.trampas["ninguna fecha" + (", y es un niño" if c.nino else "")] += 1
+        sin = {*sin, *CON_FECHA}
     # Lo que se presta a confusión tiene que estar apuntado en algún sitio: si no, no es limpio.
     for p in (*ARCADAS["upper"], *ARCADAS["lower"]):
         c.verdad[p] = "natural"
@@ -195,7 +203,8 @@ def limpia(rng: random.Random, con: Iterable[str] = (), naturales: Iterable[str]
         c.raices[p] = (n, n + rng.randint(0, 1))
     for f in DOCS:
         if f in hay:
-            c.informes[f] = Informe(hoy - timedelta(days=rng.randint(40, 400)), "modelo" in f, {
+            hace = timedelta(days=rng.randint(40, 400))
+            c.informes[f] = Informe(None if c.sin_fechas else hoy - hace, "modelo" in f, {
                 p: x for q in c.verdad if rng.random() < .6
                 for p, x in _informe_dice(c, q, rng).items()})
     if "ficha" in hay:
@@ -204,6 +213,8 @@ def limpia(rng: random.Random, con: Iterable[str] = (), naturales: Iterable[str]
         c.escaneo = _se_ve(c, rng, parcial=not con and rng.random() < .2)
         if c.ficha is not None:
             c.ficha += _encargos(c, rng)
+    if c.sin_fechas and c.ficha is not None:
+        c.ficha = [e.model_copy(update={"observed": None}) for e in c.ficha]
     if "cbct" in hay:
         c.cbct = _se_ve(c, rng, cbct=True)
     if "lista" in hay:
@@ -284,6 +295,10 @@ def _ficha_dice(c: Caso, rng: random.Random, hay: set[str]) -> list[RecordEntry]
             if rng.random() < .1:                    # lleva el número de la que tiene al lado
                 c.trampas["supernumerario"] += 1
                 sale.append(dato("tooth_status", "present", dia, tooth=p, supernumerary=True))
+            if rng.random() < .1:
+                c.trampas["tratamiento cancelado"] += 1
+                sale += [dato("planned_procedure", "Endodoncia", dia, tooth=p),
+                         dato("planned_procedure_status", "cancelled", dia, tooth=p)]
         elif que == "tratada_y_perdida":
             sale += [dato("procedure", "Endodoncia", dia, tooth=p),
                      dato("procedure_date", str(hace[1]), dia, tooth=p)]
@@ -329,7 +344,7 @@ def _ficha_dice(c: Caso, rng: random.Random, hay: set[str]) -> list[RecordEntry]
     # La fecha de las imágenes: hace falta para saber que una extracción es posterior.
     pide = any(q in CON_FECHA for q in c.verdad.values())
     for imagen in ("cbct", "escaneo.stl", *(["foto.jpg"] if c.foto else [])):
-        if pide or rng.random() < .5:
+        if pide or (not c.sin_fechas and rng.random() < .5):
             sale.append(dato("image_date", str(c.dia_escaneo), dia, image=imagen))
         if imagen == "cbct":
             sale.append(dato("image_kind", "cbct", dia, image=imagen))
@@ -377,6 +392,9 @@ def _encargos(c: Caso, rng: random.Random) -> list[RecordEntry]:
                  dato(f"{otra}_arch_file", "foto.jpg", dia, order=5)]
     if rng.random() < .3 and por_estado["natural"]:
         sale.append(dato("concern_teeth", [rng.choice(por_estado["natural"])], dia))
+    if sale and rng.random() < .3:                   # que se adjunte no choca con nada
+        c.trampas["arcadas anunciadas"] += 1
+        sale.append(dato("enclosure", ["upper_arch", "lower_arch", "bite"], dia, order=1))
     return sale
 
 
@@ -465,7 +483,8 @@ def escribe(c: Caso, carpeta: Path) -> tuple[Path, list[str], list[str]]:
         docs[-1].write_bytes(f"%PDF {nombre}".encode())
         regional += [RegionalObservation(
             region_id=p, attributes=ClinicalAttributes(**x),
-            timestamp=datetime.combine(informe.fecha, datetime.min.time(), UTC),
+            timestamp=(datetime.combine(informe.fecha, datetime.min.time(), UTC)
+                       if informe.fecha else ahora),
             provenance=Provenance(
                 source_file=str(docs[-1]), modality=Modality.REPORT, agent="report-agent@0",
                 derivation=Derivation.INFERRED if informe.modelo else Derivation.DETERMINISTIC,
@@ -530,8 +549,10 @@ def _en_dos_visitas(uos: Path, c: Caso) -> None:
     m["provenance"] = {"chain": None, "prev_manifest_sha256": None}
     m["visits"] = [{"id": "v1", "date": str(c.dia_escaneo), "label": ""},
                    {"id": "v2", "date": str(c.dia_ficha), "label": ""}]
+    segunda = ("clinical/record.json", *(
+        ("clinical/observations.json", "derived/clinical_") if c.informes_en_la_segunda else ()))
     for a in m["assets"]:
-        a["visit"] = "v2" if a["uri"] == "clinical/record.json" else "v1"
+        a["visit"] = "v2" if a["uri"].startswith(segunda) else "v1"
     with zipfile.ZipFile(uos, "w") as z:
         z.writestr("manifest.json", json.dumps(m))
         for nombre, crudo in dentro.items():
@@ -591,6 +612,7 @@ def dice(c: Caso, fuente: str, pieza: str, que: str, rng: random.Random) -> None
                 [dato("planned_procedure", "Extracción", dia, tooth=pieza)],
                 [dato("work_type", "crown", dia, order=9),
                  dato("work_teeth", [pieza], dia, order=9)]]),
+            "extraccion": lambda: [dato("planned_procedure", "Extracción", dia, tooth=pieza)],
             "implante": lambda: rng.choice([
                 [dato("tooth_status", "implant", dia, tooth=pieza)],
                 [dato("implant_diameter", 4.1, dia, tooth=pieza)],
@@ -611,16 +633,19 @@ def dice(c: Caso, fuente: str, pieza: str, que: str, rng: random.Random) -> None
             codigos[pieza] = 15
 
 
-#: Regla, quién dice que hay diente, y quién que no. La fuente y lo que dice, separados por `:`.
+#: Regla, quién dice que hay diente, y quién que no. La fuente y lo que dice, separados por `:`. El
+#: número, si lo hay, son las piezas que valen: un canino que un informe viejo daba por ausente solo
+#: avisa, y lo que no ha salido solo choca con lo que se ve en la 6 y la 7.
 PARES = [x.split() for x in """
-presence-people ficha:hay informe:falta
-presence-people lista:hay informe:falta
+presence-people ficha:hay informe:falta 456
+presence-people lista:hay informe:falta 456
 presence-people ficha:hay lista:falta
 presence-people lista:hay ficha:falta
-needs-people informe:apunta informe2:falta
+needs-people informe:apunta informe2:falta 456
 needs-people informe:apunta ficha:falta
 needs-people informe:apunta lista:falta
 needs-people ficha:apunta informe:falta
+needs-people ficha:extraccion informe:falta 38
 needs-people ficha:apunta lista:falta
 needs-model modelo:apunta informe:falta
 needs-model informe:apunta modelo:falta
@@ -633,7 +658,7 @@ presence-seen lista:hay modelo:falta
 presence-seen escaneo:hay informe:falta
 presence-seen escaneo:hay ficha:falta
 presence-seen escaneo:hay lista:falta
-presence-seen escaneo:hay ficha:sin_salir
+presence-seen escaneo:hay ficha:sin_salir 67
 presence-seen cbct:hay informe:falta
 presence-seen cbct:hay ficha:falta
 presence-seen cbct:hay lista:falta
@@ -663,6 +688,9 @@ presence-lost informe:diente ficha:implante
 presence-lost informe:diente lista:implante
 presence-lost lista:hay ficha:falta
 presence-lost lista:hay ficha:implante
+presence-late ficha:hay informe:falta 38
+presence-late lista:hay informe:falta 38
+presence-late informe:apunta informe2:falta 38
 presence-removed informe:apunta ficha:quitada
 presence-removed modelo:apunta ficha:quitada
 presence-removed escaneo:hay ficha:quitada
@@ -675,7 +703,7 @@ def _pieza(rng: random.Random, digitos: str = "3456") -> tuple[str, set[str]]:
     """Una pieza con sus vecinas y sus simétricas, para que ahí la boca sea corriente."""
     p = rng.choice("1234") + rng.choice(digitos)
     n = int(p[1])
-    cerca = {f"{p[0]}{k}" for k in (n - 1, n, n + 1) if k < 8}
+    cerca = {p, *(f"{p[0]}{k}" for k in (n - 1, n + 1) if k < 8)}
     return p, cerca | {espejo(x) for x in cerca}
 
 
@@ -693,21 +721,35 @@ def _ordena(c: Caso, si: str, no: str, antes: bool) -> None:
             dato("image_date", str(dia), c.dia_ficha, image="escaneo.stl")]
 
 
-def siembra_par(rng: random.Random, regla: str, si: str, no: str) -> tuple[Caso, Esperado]:
+def siembra_par(rng: random.Random, regla: str, si: str, no: str, piezas: str = "3456"
+                ) -> tuple[Caso, Esperado]:
     (quien_si, que_si), (quien_no, que_no) = si.split(":"), no.split(":")
-    p, cerca = _pieza(rng, "67" if que_no == "sin_salir" else "3456")
-    perdida = regla == "presence-lost"
+    p, cerca = _pieza(rng, piezas)
+    perdida, bloquea = regla == "presence-lost", RULES[regla].action == "block"
     sin_fecha = que_no == "quitada"                  # nadie dice de cuándo es el escaneo
-    en_orden = perdida or RULES[regla].action == "block"
+    en_orden = bloquea or regla in ("presence-lost", "presence-late")
     c = limpia(rng, con={quien_si, quien_no, *(
         ["ficha"] if perdida or (en_orden and quien_no == "lista") else [])}, naturales=cerca,
                arcada=arcada_de(p), sin=CON_FECHA if sin_fecha or en_orden else ())
-    if rng.random() < .5:                            # solo hablan de ella las dos que chocan
+    # Solo hablan de ella las dos que chocan. Si la regla avisa, siempre: otra cosa escrita podría
+    # chocar también, y entonces sí bloquearía.
+    if not bloquea or rng.random() < .5:
         calla(c, p, *DOCS, "ficha", "lista")
     if sin_fecha and c.ficha is not None:
         c.ficha = [e for e in c.ficha if e.field != "image_date"]
     if en_orden:
         _ordena(c, quien_si, quien_no, antes=perdida)
+        # El orden no depende de que el informe traiga su fecha: sin ella, es el más antiguo.
+        for q in (quien_si, quien_no):
+            if q in DOCS and (perdida or quien_si not in DOCS) and rng.random() < .5:
+                c.informes[q].fecha = None
+    if quien_no == "ficha" and rng.random() < .5:
+        # Un niño. A él le salen piezas, pero no las que faltan en lo último que se escribió.
+        assert c.ficha is not None
+        c.ficha = [e for e in c.ficha if e.field != "birth_year"] + [
+            dato("birth_year", c.hoy.year - rng.randint(9, 12), c.dia_ficha)]
+        if quien_si in DOCS and bloquea:
+            c.informes[quien_si].fecha = c.dia_ficha
     dice(c, quien_si, p, que_si, rng)
     dice(c, quien_no, p, que_no, rng)
     return c, Esperado(regla, (p,), (DE_MODELO[quien_si], DE_MODELO[quien_no]))
@@ -765,8 +807,8 @@ def siembra_zona(rng: random.Random, regla: str, como: str, _: str) -> tuple[Cas
     assert c.ficha is not None and c.escaneo is not None
     calla(c, p, *DOCS, "ficha", "lista")
     dia, piezas = c.dia_ficha, (p,)
-    c.ficha = [e for e in c.ficha if not e.field.endswith("_arch_file")
-               and e.target.order != 5 and e.field != "concern_teeth"]
+    c.ficha = [e for e in c.ficha if not e.field.endswith("_arch_file") and e.target.order != 5
+               and e.field not in ("concern_teeth", "enclosure")]
     if como == "otro_lado":                          # el escaneo solo es del lado de enfrente
         c.escaneo = {q: n for q, n in c.escaneo.items() if q[0] == espejo(p)[0]}
         c.lista = c.cbct = None
@@ -775,7 +817,7 @@ def siembra_zona(rng: random.Random, regla: str, como: str, _: str) -> tuple[Cas
         c.cbct, c.foto = None, False
         c.ficha = [e for e in c.ficha if e.target.image != "foto.jpg"]
         c.ficha.append(dato("concern_teeth", [p], dia))
-    elif como == "ferula":
+    elif como.startswith("ferula"):
         piezas = ()
         c.ficha += [dato("work_type", "splint", dia, order=9),
                     dato("splint_arch", arcada_de(p), dia, order=9)]
@@ -785,8 +827,8 @@ def siembra_zona(rng: random.Random, regla: str, como: str, _: str) -> tuple[Cas
     else:
         c.ficha += [dato("work_type", "crown", dia, order=9),
                     dato("work_teeth", [p], dia, order=9)]
-        if como == "adjunta":                        # la otra arcada va aparte, y consta
-            c.ficha.append(dato("enclosure", ["upper_arch", "lower_arch", "bite"], dia, order=9))
+    if como.endswith("anunciada"):                   # consta que va aparte, y no hay fichero
+        c.ficha.append(dato("enclosure", ["upper_arch", "lower_arch", "bite"], dia, order=9))
     return c, Esperado(regla, piezas, ("record", "scan"))
 
 
@@ -800,6 +842,9 @@ def siembra_fecha(rng: random.Random, regla: str, como: str, _: str) -> tuple[Ca
         c.ficha.append(dato("symptoms", "Dolor", tarde))
     elif como == "tratamiento":
         c.ficha += [dato("procedure", "Limpieza", dia), dato("procedure_date", str(tarde), dia)]
+    elif como == "informe":
+        c.informes["informe"].fecha = tarde
+        quienes = ("report", "manifest")
     elif como == "imagen":
         c.ficha = [e for e in c.ficha if e.target.image != "escaneo.stl"]
         c.ficha.append(dato("image_date", str(tarde), dia, image="escaneo.stl"))
@@ -826,9 +871,11 @@ VARIANTES: list[tuple[Callable[..., tuple[Caso, Esperado]], list[str]]] = [
         "roots-model informe modelo", "roots-model modelo ficha", "roots-model modelo modelo2")),
     *((siembra_zona, x.split()) for x in (
         "area-order otra_arcada -", "area-order otro_lado -", "area-order ferula -",
-        "area-enclosed adjunta -", "area-file fichero -", "area-concern caso -")),
+        "area-enclosed otra_arcada_anunciada -", "area-enclosed ferula_anunciada -",
+        "area-file fichero -", "area-concern caso -")),
     *((siembra_fecha, x.split()) for x in (
-        "date-future observado -", "date-future tratamiento -", "date-image imagen -",
+        "date-future observado -", "date-future tratamiento -", "date-future informe -",
+        "date-image imagen -",
         "date-birth nacio_despues_del_informe -", "date-birth nacio_despues_de_la_visita -")),
 ]
 
@@ -944,18 +991,18 @@ def evalua(tarea: tuple[int, int | None]) -> dict[str, Any]:
 
 
 def _es(x: Contradiction, esperado: Esperado, urge: bool) -> bool:
-    """La que se sembró: su regla, sus piezas, sus dos fuentes y la gravedad de la tabla."""
+    """La que se sembró: su regla, sus piezas, sus dos fuentes y su gravedad en la tabla."""
     quienes = Counter(s.source for s in {(s.source, s.who): s for s in x.statements}.values())
-    grave = not urge and any(RULES[r].action == "block" for r in x.rules)
     return (esperado.regla in x.rules and x.teeth == esperado.piezas
             and Counter(esperado.fuentes) <= quienes
-            and x.action == ("block" if grave else "warn"))
+            and x.action == ("warn" if urge else RULES[esperado.regla].action))
 
 
 #: Lo que hace que un caso limpio no avise, y cómo se apaga para ver si se estaba probando.
 EXCEPCIONES: dict[str, tuple[Any, str, Any]] = {
     "implantes, prótesis, sin salir y restos": (contradicciones, "_EXPLICA", {}),
     "fechas y visitas": (contradicciones, "_en_el_tiempo", lambda _f, _a, _b, pregunta: pregunta),
+    "lo que pasa al crecer": (contradicciones, "_crecer", lambda _f, _a, _b: False),
     "dientes de leche": (fuentes, "de_leche", lambda _: "-"),
     "motas": (fuentes, "MOTA", 0.0),
 }
@@ -994,7 +1041,7 @@ def _carga(nombre: str) -> Any:
 
 
 def nombre_de(k: int) -> str:
-    return " ".join(x for x in VARIANTES[k][1] if x != "-")
+    return " ".join(x for x in VARIANTES[k][1] if x != "-" and not x.isdigit())
 
 
 def resume(filas: list[dict[str, Any]]) -> dict[str, Any]:
@@ -1029,16 +1076,16 @@ def main() -> int:
     ap.add_argument("parte", choices=list(SEMILLAS))
     ap.add_argument("--procesos", type=int, default=3)
     args = ap.parse_args()
-    ruta, registro_ = SALIDA / f"{args.parte}.json", {}
+    base = SEMILLAS[args.parte]
+    ruta, registro_ = SALIDA / f"{args.parte}-{base}.json", {}
     if args.parte == "medida":
         if ruta.exists():
-            raise SystemExit(f"⚠ {ruta} ya existe: esta parte se ejecuta una sola vez.")
+            raise SystemExit(f"⚠ {ruta} ya existe: con estas semillas se ejecuta una sola vez.")
         cc = _carga("caso_completo")
         registro_ = {"argv": sys.argv, "code": cc.revision_de_codigo(),
                      "environment": cc.entorno_de_software()}
         if registro_["code"]["git_head"] is None or registro_["code"]["git_dirty"]:
             raise SystemExit("⚠ hay código sin confirmar: esto se ejecuta desde un commit limpio.")
-    base = SEMILLAS[args.parte]
     tareas: list[tuple[int, int | None]] = [(base + i, None) for i in range(N_LIMPIOS)]
     tareas += [(base + 100_000 + 1000 * k + i, k) for k in range(len(VARIANTES))
                for i in range(N_POR_VARIANTE)]

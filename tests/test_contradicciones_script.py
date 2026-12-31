@@ -75,7 +75,7 @@ def test_lo_que_no_se_puede_leer_sale_con_dos(
     ("ficha:apunta", "informe:falta", "clinical/observations.json",
      {"teeth": [{"fdi": "36", "findings": {"value": 5}}]}),
     ("escaneo:hay", "lista:falta", "derived/seg_teeth.meta.json", {"dentition": {
-        "states": {"": "absent"}, "conflicts": [{"fdi": "", "kind": "absent_but_found"}]}}),
+        "states": {"36": ["absent"]}}}),
 ])
 def test_un_fichero_con_otra_forma_se_dice_y_no_se_cae(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
@@ -98,6 +98,15 @@ def test_un_fichero_con_otra_forma_se_dice_y_no_se_cae(
     assert banco.validate(uos).valid
     assert corre(monkeypatch, uos) == 2
     assert "alguno de sus ficheros no tiene la forma" in capsys.readouterr().err
+
+
+def test_lo_que_dice_un_fallo_no_llega_a_la_pantalla(
+        monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """El texto de una excepción puede llevar algo de dentro del fichero."""
+    monkeypatch.setattr(contradicciones, "compare_sources", lambda _: int("Ana Garcia"))
+    assert corre(monkeypatch, banco.FIXTURES / "record-complete.uos") == 2
+    sale = capsys.readouterr().err
+    assert "no tiene la forma que debería (ValueError)" in sale and "Garcia" not in sale
 
 
 def test_un_texto_ajeno_no_llega_a_la_pantalla(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,

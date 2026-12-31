@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import argparse
 import sys
-import zipfile
 from pathlib import Path
 
 RESUMEN_EN = "Says where the sources of a case contradict each other, without picking a winner."
@@ -76,8 +75,8 @@ def dibuja(c: Comparison) -> str:
             lineas += [linea for x in suyas for linea in _una(x)]
     lineas.append(
         "\nEsto no dice quién tiene razón: lo decide una persona. Si las dos cosas son ciertas, "
-        "apuntar en la ficha lo que lo explica (una extracción con su fecha, un implante, un "
-        "puente, el día del escaneo, el año en que nació un niño) quita el aviso."
+        "apuntar en la ficha lo que lo explica (cómo está la pieza, una extracción con su fecha, "
+        "un implante, un puente, el día del escaneo, el año en que nació un niño) quita el aviso."
         if c.contradictions else
         "\nLas fuentes que hay no se contradicen en lo que miran las reglas.")
     return "\n".join(lineas)
@@ -96,20 +95,20 @@ def main() -> int:
     args = ap.parse_args()
     try:
         informe = validate(args.ruta)
-        if not informe.valid:
-            raise ValueError("no es un UOS válido: " + "; ".join(informe.errors[:3]))
-        hallado = compare_sources(args.ruta)
-    except (OSError, ValueError, zipfile.BadZipFile) as e:
-        porque = e.strerror if isinstance(e, OSError) else e
-        print(_visible(f"no se puede comparar el caso: {porque}"), file=sys.stderr)
-        return 2
-    except (AttributeError, LookupError, TypeError) as e:
-        # El validador no mira la forma de todo lo que se lee aquí.
-        print(_visible("no se puede comparar el caso: alguno de sus ficheros no tiene la forma "
-                       f"que debería ({type(e).__name__}: {e})"), file=sys.stderr)
-        return 2
-    print(_visible(dibuja(hallado)))
-    return int(any(x.action == "block" for x in hallado.contradictions))
+        hallado = compare_sources(args.ruta) if informe.valid else None
+    except OSError as e:
+        porque = e.strerror
+    except (AttributeError, LookupError, TypeError, ValueError) as e:
+        # El validador no mira la forma de todo lo que se lee aquí. Y lo que dice la excepción no se
+        # enseña: puede llevar algo de dentro del fichero.
+        porque = f"alguno de sus ficheros no tiene la forma que debería ({type(e).__name__})"
+    else:
+        if hallado:
+            print(_visible(dibuja(hallado)))
+            return int(any(x.action == "block" for x in hallado.contradictions))
+        porque = "no es un UOS válido: " + "; ".join(informe.errors[:3])
+    print(_visible(f"no se puede comparar el caso: {porque}"), file=sys.stderr)
+    return 2
 
 
 if __name__ == "__main__":

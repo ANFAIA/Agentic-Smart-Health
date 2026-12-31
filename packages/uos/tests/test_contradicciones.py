@@ -101,8 +101,8 @@ def caso(carpeta: Path, *, informe: Iterable[dict[str, Any]] = (),
          modelo: Iterable[dict[str, Any]] = (), ficha: Iterable[RecordEntry] | None = None,
          denticion: dict[str, Any] | None = None, escaneos: Iterable[dict[str, int] | Toma] = (),
          cbct: dict[str, int] | None = None, visitas: tuple[str, ...] = ("2026-12-20",),
-         ficha_en: str = "v1", destino: PurposeOfUse | None = None, foto: bool = False,
-         esquema: str = "uos-clinical/2.0", **manifiesto: Any) -> Path:
+         ficha_en: str = "v1", informe_en: str = "v1", destino: PurposeOfUse | None = None,
+         foto: bool = False, esquema: str = "uos-clinical/2.0", **manifiesto: Any) -> Path:
     """Un `.uos` con lo que dice cada fuente. De un escaneo bastan sus `{código: vértices}`."""
     extras: dict[str, str | bytes] = {}
     assets: list[Asset] = []
@@ -134,7 +134,7 @@ def caso(carpeta: Path, *, informe: Iterable[dict[str, Any]] = (),
     doc = {"schema": esquema, "regulatory": {"layer": 1}}
     if informe := list(informe):
         dentro("clinical/observations.json", json_de({**doc, "teeth": informe}), "asset.clinical",
-               kind=AssetKind.DOCUMENT)
+               informe_en, kind=AssetKind.DOCUMENT)
     for i, x in enumerate(modelo):
         dentro(f"derived/clinical_{i:03d}.json", json_de({**doc, "teeth": [x]}),
                f"asset.inf_{i}", kind=AssetKind.DOCUMENT, regulatory=Regulatory(layer=3),
@@ -213,6 +213,7 @@ def test_cada_pareja_de_fuentes_tiene_una_regla_y_solo_una() -> None:
     parejas = {(q, a.source, b.source) for a, b in product(_dichos(), repeat=2)
                if (que := _choque(a, b)) for q in (que, "removed", "side", "half")}
     parejas |= {("lost", a, b) for a, b in product(("report", "record", "list"), repeat=2)}
+    parejas |= {("late", a, "report") for a in ("report", "record", "list")}
     parejas |= {("roots", a, b) for a, b in product(("report", "model", "record"), repeat=2)}
     for que, a, b in parejas:
         valen = [r.id for r in RULES.values() if r.question == que and (
@@ -221,6 +222,10 @@ def test_cada_pareja_de_fuentes_tiene_una_regla_y_solo_una() -> None:
 
 
 def test_las_reglas_nombran_fuentes_que_existen_y_se_leen_solas() -> None:
+    # Lo que bloquea es una decisión del ADR 008: si cambia aquí, tiene que cambiar allí.
+    assert {r.id for r in RULES.values() if r.action == "block"} == {
+        "presence-people", "needs-people", "implant-people", "side-people", "area-order",
+        "area-file", "date-birth"}
     for r in RULES.values():
         assert r.action in ("block", "warn"), r.id
         assert set(r.a) | set(r.b) <= FUENTES.keys() | {"manifest"}, r.id
@@ -316,6 +321,11 @@ SIN_36 = {c: n for c, n in ABAJO.items() if c != "36"}
      {"escaneos": [ABAJO], "cbct": SIN_36,
       "ficha": [dato("procedure", "Exodoncia", tooth="36"),
                 dato("procedure_date", "2026-12-10", tooth="36")]}),
+    # Tampoco a un niño: la que se quitó no vuelve a salir.
+    ("presence-removed", "warn", {"report": "SÍ", "record": "NO"},
+     {"informe": [dice("36", "caries")], "ficha": [
+         dato("birth_year", 2016), dato("procedure", "Exodoncia", tooth="36"),
+         dato("procedure_date", "2025-05-10", tooth="36")]}),
     # Sin la fecha del escaneo, la lista es posterior al informe y anterior a la ficha.
     ("presence-lost", "warn", {"report": "SÍ", "list": "NO", "scan": "NO"},
      {"informe": [dice("36", "caries")], "denticion": lista(p36="absent"), "escaneos": [SIN_36]}),
@@ -353,6 +363,42 @@ def test_cada_regla_de_una_pieza(tmp_path: Path, regla: str, accion: str, dicen:
     assert quien(c) == dicen
 
 
+@pytest.mark.parametrize(("pieza", "regla", "que"), [
+    ("13", "presence-late", {"ficha": [
+        dato("tooth_status", "present", tooth="13"), dato("birth_year", 1990)]}),
+    ("38", "presence-late", {"ficha": [dato("tooth_status", "partially_erupted", tooth="38")]}),
+    # El día del escaneo no consta, que es lo normal.
+    ("13", "presence-late", {"denticion": lista(p13="present"), "escaneos": [ARRIBA]}),
+    # Lo dice otro informe, y ese no se puede corregir.
+    ("13", "presence-late", {"informe": [dice("13", "ausente", el="2023-02-01"),
+                                         dice("13", "caries", ref=OTRO, el="2025-02-01")]}),
+    # La ficha apunta algo y no dice cómo está la pieza: eso sí se puede apuntar.
+    ("48", "needs-people", {"ficha": [dato("planned_procedure", "Extracción", tooth="48")]}),
+    ("13", "needs-people", {"ficha": [dato("caries", True, tooth="13")]}),
+    # El mismo día no ha salido. Un canino de leche tampoco sale tarde, ni una 36.
+    ("13", "presence-people", {"informe": [dice("13", "ausente", el=str(HOY))],
+                               "ficha": [dato("tooth_status", "present", tooth="13")]}),
+    ("53", "presence-people", {"ficha": [dato("tooth_status", "present", tooth="53")]}),
+    ("36", "presence-people", {"ficha": [dato("tooth_status", "present", tooth="36")]}),
+])
+def test_un_canino_o_una_muela_del_juicio_pueden_salir_tarde(
+        tmp_path: Path, pieza: str, regla: str, que: dict[str, Any]) -> None:
+    """No hay dónde apuntar que ha salido, así que con lo que dice un informe viejo solo avisa."""
+    [c] = halla(tmp_path, **{"informe": [dice(pieza, "ausente", el="2023-02-01")], **que})
+    assert (c.rules[0], c.action, c.teeth) == (regla, RULES[regla].action, (pieza,))
+
+
+def test_de_una_extraccion_prevista_se_dice_como_se_aclara(tmp_path: Path) -> None:
+    """El informe la da por ausente, y puede quedar la raíz o estar incluida."""
+    pide = {"informe": [dice("48", "ausente")]}
+    prevista = dato("planned_procedure", "Extracción", tooth="48")
+    [c] = halla(tmp_path, **pide, ficha=[prevista])
+    assert c.action == "block" and "apuntando en la ficha el estado de la pieza" in c.title
+    for estado in ("retained_root", "impacted", "unerupted"):
+        ficha = [prevista, dato("tooth_status", estado, tooth="48")]
+        assert halla(tmp_path, **pide, ficha=ficha) == []
+
+
 def test_un_lado_cambiado_es_un_solo_aviso(tmp_path: Path) -> None:
     """La ficha dice que falta la 36 y el informe que la 46: nadie ha perdido dos."""
     [c] = halla(tmp_path, informe=[dice("46", "ausente"), dice("36", "caries")], ficha=[
@@ -385,6 +431,9 @@ def test_el_lado_puede_estar_cambiado_aunque_la_ficha_calle_de_la_otra(
     ("area-order", (), {"ficha": [dato("splint_arch", "both", order=1)]}),
     ("area-order", ("36",), {"ficha": [dato("work_teeth", ["36", "45"], order=1)],
                              "escaneos": [{c: 20 for c in ("47", "46", "45", "44", "43")}]}),
+    # Una prótesis va donde no hay dientes, pero la arcada tiene que estar.
+    ("area-order", ("16", "17"), {"ficha": [dato("work_type", "partial_denture", order=1),
+                                            dato("work_teeth", ["16", "17"], order=1)]}),
     ("area-file", (), {"ficha": [dato("upper_arch_file", ESCANEO),
                                  dato("work_teeth", ["16"], order=1)]}),
     ("area-concern", ("16", "26"), {"ficha": [dato("concern_teeth", ["16", "26", "36"])]}),
@@ -529,6 +578,9 @@ CON_LA_75 = {"75" if c == "35" else c: n for c, n in ABAJO.items()}
     pytest.param({"escaneos": [{c: 20 for c in ("47", "46", "45", "44", "43")}], "ficha": [
         dato("tooth_status", "implant", tooth="36"), dato("work_teeth", ["36"], order=1)]},
                  id="un lado sin dientes"),
+    pytest.param({"escaneos": [{c: 20 for c in ("47", "46", "45", "44", "43")}], "ficha": [
+        dato("work_type", "partial_denture", order=1),
+        dato("work_teeth", ["35", "36"], order=1)]}, id="una prótesis para un lado sin dientes"),
     pytest.param({"escaneos": [ABAJO], "foto": True, "ficha": [dato("concern_teeth", ["16"])]},
                  id="hay una foto"),
     pytest.param({"ficha": [dato("birth_year", 2026), dato("problem_onset", "2026")]},
@@ -598,6 +650,17 @@ def test_cada_toma_va_en_su_marco_y_el_escaner_es_el_escaner(tmp_path: Path) -> 
     assert halla(tmp_path, escaneos=[ABAJO, Toma(SIN_36, "v2", "frame.v2")], **ficha) == []
     [c] = halla(tmp_path, escaneos=[ABAJO, Toma(ABAJO, "v2", "frame.v2")], **ficha)
     assert quien(c) == {"record": "NO", "scan": "SÍ"}
+
+
+def test_un_informe_es_de_su_dia_y_no_de_la_visita_de_su_fichero(tmp_path: Path) -> None:
+    """Es de antes de la primera visita, y el fichero que lo cuenta va con la segunda."""
+    visitas = {"visitas": ("2026-06-01", "2026-12-19"), "informe_en": "v2", "ficha_en": "v2"}
+    [c] = halla(tmp_path, informe=[dice("36", "ausente", el="2026-05-01")], escaneos=[ABAJO],
+                **visitas)
+    assert quien(c) == {"report": "NO", "scan": "SÍ"}
+    # Y si contaba algo de un diente que se quitó entre las dos, no choca con la ficha.
+    assert halla(tmp_path, informe=[dice("36", "caries", el="2026-05-01")],
+                 ficha=[dato("tooth_status", "missing", tooth="36")], **visitas) == []
 
 
 def test_cada_arcada_trae_su_lista(tmp_path: Path) -> None:
@@ -673,6 +736,25 @@ def test_si_la_comparacion_falla_el_contenedor_no_se_pierde(
     assert salida.ok and salida.path is not None and validate(salida.path).valid
     [motivo] = [m for m in salida.hitl_reasons if "comparar las fuentes" in m]
     assert "KeyError" in motivo and "Garcia" not in motivo
+
+
+SIN_CAPA = dice("36", "ausente")
+SIN_CAPA["findings"]["value"][0]["provenance"]["regulatory"] = {"layer": "Garcia"}
+
+
+@pytest.mark.parametrize(("salen", "que"), [
+    pytest.param(1, {"informe": [SIN_CAPA], "escaneos": [ABAJO]}, id="la capa"),
+    pytest.param(0, {"escaneos": [ABAJO], "denticion": lista(
+        pGarcia="absent", conflicts=[("Garcia", "absent_but_found")])}, id="una pieza de la lista"),
+    pytest.param(0, {"visitas": ("1574 Garcia",), "ficha": [dato("birth_year", 2000)]},
+                 id="la fecha de una visita"),
+])
+def test_un_texto_donde_va_otra_cosa_no_sale(
+        tmp_path: Path, salen: int, que: dict[str, Any]) -> None:
+    """El caso lo pudo escribir otro programa, y ahí puede haber cualquier cosa."""
+    hallado = compare_sources(caso(tmp_path, **que))
+    assert len(hallado.contradictions) == salen
+    assert "Garcia" not in "".join(review_reasons(hallado, []))
 
 
 def test_lo_que_no_se_sabe_leer_se_dice(tmp_path: Path) -> None:

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import random
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -12,10 +14,14 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ / "scripts"))
 
 import benchmark_contradicciones as banco  # noqa: E402
-from uos.contradicciones import RULES  # noqa: E402
+from uos.contradicciones import RULES, compare_sources  # noqa: E402
 
 #: Lejos de las semillas de `medida`, que no se pueden gastar aquí.
 SEMILLA = 5_000_000
+
+
+def _variante(nombre: str) -> int:
+    return next(k for k in range(len(banco.VARIANTES)) if banco.nombre_de(k) == nombre)
 
 
 def _mal(f: dict[str, Any]) -> bool:
@@ -44,7 +50,7 @@ def test_los_casos_limpios_callan_y_ponen_a_prueba_las_excepciones() -> None:
     "presence-seen escaneo:hay informe:falta", "presence-seen escaneo:hay lista:falta"])
 def test_se_calla_lo_que_otro_agente_ya_dijo_con_sus_palabras_de_ahora(variante: str) -> None:
     """La compuerta reconoce sus avisos por el texto: si cambiara, saldrían dos veces."""
-    k = next(k for k in range(len(banco.VARIANTES)) if banco.nombre_de(k) == variante)
+    k = _variante(variante)
     assert any(banco.evalua((SEMILLA + i, k))["calladas"] for i in range(12))
 
 
@@ -52,6 +58,21 @@ def test_si_el_programa_no_encontrara_nada_el_banco_lo_diria(
         monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(banco.contradicciones, "_choque", lambda _a, _b: "")
     assert _mal(banco.evalua((SEMILLA, 0)))
+
+
+def test_si_saliera_con_otra_gravedad_el_banco_lo_diria(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Se compara con la de la regla que se sembró, aunque salga con otra que bloquea."""
+    def con_otra(uos: Path) -> Any:
+        h = compare_sources(uos)
+        return replace(h, contradictions=[replace(
+            c, rules=(*c.rules, "presence-people"), action="block") for c in h.contradictions])
+
+    monkeypatch.setattr(banco, "compare_sources", con_otra)
+    k = _variante("presence-lost informe:apunta ficha:falta")
+    # Un caso urgente no se bloquea nunca.
+    semilla = next(s for s in range(SEMILLA, SEMILLA + 50) if banco.siembra_par(
+        random.Random(s), *banco.VARIANTES[k][1])[0].destino is None)
+    assert not banco.evalua((semilla, k))["encontrada"]
 
 
 def test_si_una_ruta_no_llevara_a_lo_que_dice_el_banco_lo_diria(
@@ -73,6 +94,6 @@ def test_la_medida_no_se_repite_ni_sale_de_un_arbol_sucio(
     monkeypatch.setattr(banco, "_carga", lambda _: Sucio)
     with pytest.raises(SystemExit, match="commit limpio"):
         banco.main()
-    (tmp_path / "medida.json").write_text("{}")
+    (tmp_path / f"medida-{banco.SEMILLAS['medida']}.json").write_text("{}")
     with pytest.raises(SystemExit, match="una sola vez"):
         banco.main()

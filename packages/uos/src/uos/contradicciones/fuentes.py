@@ -91,9 +91,9 @@ for _f in filas("dice.csv"):
     DICE[_f["source"], _f["field"]].append((_f["value"], _f["says"], _f["es"]))
 
 
-def _fecha(x: object) -> str:
-    """El día de una fecha escrita por otro, o vacío si no lo es."""
-    m = re.match(r"\d{4}-\d{2}-\d{2}", str(x))
+def dia_de(x: object) -> str:
+    """El día de una fecha escrita por otro, sin la hora, o vacío si no lo es."""
+    m = re.match(r"\d{4}(-\d{2}){0,2}(?=T|$)", str(x))
     return m.group() if m else ""
 
 
@@ -237,7 +237,7 @@ class Fuentes:
     def _visita(self, a: Asset, fecha: str = "") -> int:
         """El orden de la visita. Lo que lleva fecha es de la última que ya había sido."""
         if fecha and len(self.visitas) > 1:
-            return max((i for i, v in enumerate(self.visitas) if _fecha(v.date) <= fecha),
+            return max((i for i, v in enumerate(self.visitas) if dia_de(v.date) <= fecha),
                        default=0)
         return next((i for i, v in enumerate(self.visitas) if v.id == a.visit), 0)
 
@@ -252,12 +252,13 @@ class Fuentes:
             self.hay.add(fuente)
             quien = FUENTES[fuente] + numero.get(str(v.marca.get("source_ref")), "")
             dia = _dia_del_informe(v.marca.get("observed"))
+            # Con una fecha que aún no ha llegado no se ordena nada. Se avisa de ella aparte.
+            fecha = "" if dia > self.hoy else dia
+            capa = 3 if inferido else (v.marca.get("regulatory") or {}).get("layer")
             dicho = Statement(
                 fuente, quien, v.pieza, "", "", f"{a.uri}#{v.ruta}",
-                3 if inferido else (v.marca.get("regulatory") or {}).get("layer"),
-                # Con una fecha que aún no ha llegado no se ordena nada. Se avisa de ella aparte.
-                noted=v.campo != "ausente", date="" if dia > self.hoy else dia,
-                visit=self._visita(a))
+                next((n for n in (1, 2, 3) if n == capa), None),  # otra cosa no es una capa
+                noted=v.campo != "ausente", date=fecha, visit=self._visita(a, fecha))
             for _, says, es in DICE.get(("report", v.campo), []):
                 texto = es.format(v.valor)
                 if says:
@@ -362,7 +363,7 @@ class Fuentes:
         leche = {c: "present" for c in x.lista.get("primary_teeth") or {}}
         for clave, estados in (("states", x.lista.get("states") or {}), ("primary_teeth", leche)):
             for c, estado in estados.items():
-                for _, says, es in DICE.get(("list", estado), []):
+                for _, says, es in DICE.get(("list", estado), []) if FDI.fullmatch(c) else ():
                     self.dichos.append(replace(
                         base, tooth=c, says=says, text=es, path=f"{base.path}/{clave}/{c}"))
 
@@ -436,14 +437,18 @@ class _Etiquetas(NamedTuple):
 
 
 def _codigos(a: Asset, meta: dict[str, Any], crudo: bytes) -> _Etiquetas:
-    """Los códigos de unas etiquetas. El sidecar puede no decirlos: entonces, los del fichero."""
+    """Los códigos de unas etiquetas. El sidecar puede no decirlos: entonces, los del fichero.
+
+    El cero es encía, y lo que no es un código de diente no dice nada de ninguna pieza.
+    """
     tamano: dict[str, int] = {}
     if (meta.get("encoding") or {}).get("dtype") == "int16-le":
         codigos, cuantas = np.unique(np.frombuffer(crudo, dtype="<i2"), return_counts=True)
-        tamano = {str(c): int(n) for c, n in zip(codigos, cuantas, strict=True) if c > 0}
+        tamano = {str(c): int(n) for c, n in zip(codigos, cuantas, strict=True)
+                  if FDI.fullmatch(str(c))}
     dichos = (meta.get("labels") or {}).get("present") or []
-    donde = {str(c): f"{a.sidecar_uri}#/labels/present/{i}"
-             for i, c in enumerate(dichos)} or dict.fromkeys(tamano, a.uri)
+    donde = {str(c): f"{a.sidecar_uri}#/labels/present/{i}" for i, c in enumerate(dichos)
+             if FDI.fullmatch(str(c))} or dict.fromkeys(tamano, a.uri)
     minimo = MOTA * max(tamano.values(), default=0)
     return _Etiquetas(a, meta.get("dentition") or {}, donde,
                       {c for c in donde if not tamano or tamano.get(c, 0) >= minimo})
