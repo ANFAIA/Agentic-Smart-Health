@@ -28,7 +28,8 @@ with the C3 FDI segmentation. Everything on screen belongs to this patient:
 - **FDI numbering:** Layer 3, `investigational`, from `gaussian-engine.apariencia`. It is
   what separates the gingiva, which is hidden by default.
 - **Bone and roots:** the measured CBCT density, in a grey display ramp. The CBCT → scan
-  registration reports an rms of 0.56 mm and has not been checked by a person. This CBCT
+  registration reports an rms of 0.56 mm, which is a residual and
+  [not its error](docs/research/registro-simulado.md), and has not been checked by a person. This CBCT
   arrives with missing slices (65 over 46.5 mm, gaps up to 6.75 mm), so the viewer starts
   with the layer off and says why.
 - **Nerve canals:** not in this container, and the viewer does not infer them.
@@ -168,7 +169,8 @@ What is **measured**, every number obtained by re-reading what was produced rath
 | What | Measurement | On |
 |---|---|---|
 | Mesh reversibility | **3.8 × 10⁻⁶ mm** maximum deviation, against a budget of **0.1 mm** | real scan, 110,804 vertices | <!--const:REVERSIBILITY_BUDGET_MM-->
-| CBCT ↔ intraoral registration | **0.452 mm** over the overlapping population | real patient |
+| CBCT ↔ intraoral registration, error | ⚠️ **23 mm** with the full series, **3.7 mm** with missing slices: median, and it does not reach the 1.5 mm it needs <!--const:EPSILON_IOS_CBCT_MM--> | 24 held-out [simulated scans](docs/research/registro-simulado.md), where the answer is known |
+| CBCT ↔ intraoral registration, residual | 0.452 mm over the overlapping population. It does not say how far off the pose is | real patient |
 | Render from the field | **PSNR 102 dB · SSIM 0.99999999**, byte-for-byte reproducible | twin → PLY → render cycle |
 | Printable arch | **0.372 mm (p95) · bias −0.02 mm** — *this is not reversibility*: it measures the root reconstructor against the scanned crown | the only band with two measurements of the same tissue |
 
@@ -373,7 +375,9 @@ checked them. See
 
 **Fusion** (ADR 004): geometric registration by ICP, always declaring its `rms_error_mm`
 and whether anyone has verified it, plus anchoring the report's findings to FDI codes,
-with the **conflict** flagged when report and geometry disagree.
+with the **conflict** flagged when report and geometry disagree. ⚠️ On simulated patients, where the
+answer is known, the default CBCT ↔ scanner registration leaves the crowns millimetres away from
+their place ([`docs/research/registro-simulado.md`](docs/research/registro-simulado.md)).
 
 ### `analysis-agents`
 

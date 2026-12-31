@@ -23,6 +23,15 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Added
 
+- **How far from its place the CBCT ↔ scanner registration leaves each crown**
+  ([`docs/research/registro-simulado.md`](docs/research/registro-simulado.md)). Until now there was only
+  a residual, which does not say. Three programs make patients in the computer: real crowns and gums
+  over made-up roots and bone, a simulated cone-beam CBCT and a simulated scan. The pipeline registers
+  them as it would a real case, and the error is exact because the answer is known. ⚠️ **The default
+  registration fails.** On 24 held-out scans, with the criteria fixed before opening them, the median
+  error is 23 mm with the full series and 3.7 mm with missing slices, and the uncertainty it declares
+  does not cover it. The confidence does fall below the review gate every time. It is a simulator: it
+  says nothing certain about a living patient.
 - **Overjet, measured from the scan** ([`scripts/mordida.py`](scripts/mordida.py)). How far the upper
   incisors stick out in front of the lower ones, in millimetres, from a patient's two arches scanned
   in occlusion and numbered by `segmentar_fdi.py`. It comes with its error, what each central incisor
