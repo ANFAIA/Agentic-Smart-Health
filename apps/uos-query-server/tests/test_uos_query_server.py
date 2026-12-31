@@ -783,6 +783,20 @@ def test_el_de_leche_sale_aunque_la_lista_no_nombre_la_que_le_sucede(uos_sinteti
     assert "de leche" not in p17["bloques"]["lista_de_piezas"]["motivo"]
 
 
+def test_una_pieza_que_falta_y_lleva_un_implante(uos_sintetico: Path, tmp_path: Path) -> None:
+    """El informe la da por ausente. A «¿qué piezas faltan?» se contestaba solo eso."""
+    meta = "derived/seg_teeth.meta.json"
+    with zipfile.ZipFile(uos_sintetico) as z:
+        doc = json.loads(z.read(meta))
+    doc["dentition"]["states"]["24"] = "implant"
+    [faltan] = pregunta(con_otro_json(uos_sintetico, tmp_path / "caso.uos", meta, doc),
+                        ("buscar", {"hallazgo": "ausente"}))
+    assert {f: [(d["pieza"][:2], d["valor"]) for d in b["datos"]]
+            for f, b in faltan["bloques"].items()} == {
+        "informe": [("24", "ausente")], "informe_inferido": [],
+        "lista_de_piezas": [("15", "absent"), ("24", "implant")]}
+
+
 def test_una_caries_de_una_pieza_que_otro_informe_da_por_ausente(uos_sintetico: Path,
                                                                  tmp_path: Path) -> None:
     """A «¿tiene caries la 24?» se contestaba que sí, y callaba que la pieza ya no está."""

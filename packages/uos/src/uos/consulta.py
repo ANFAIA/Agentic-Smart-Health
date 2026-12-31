@@ -833,8 +833,9 @@ class Caso:
         if pieza:
             bloques["lista_de_piezas"] = self._de_pieza("lista_de_piezas", pieza)
         elif hallazgo is Hallazgo.AUSENTE:
-            sin_pieza = [d for d in self._datos
-                         if d.bloque == "lista_de_piezas" and _dice(d) == "ausente"]
+            # También donde hay un implante: ahí falta el diente, y un informe lo da por ausente.
+            sin_pieza = [d for d in self._datos if d.bloque == "lista_de_piezas"
+                         and _en_la_lista(d)[0] in ("ausente", "implante")]
             bloques["lista_de_piezas"] = _bloque(sin_pieza, si_no_consta=HALLAZGO_NO_CONSTA)
         return self._responde(
             bloques | (self._ficha.busca(hallazgo, pieza) if self._ficha else {}), pieza)
