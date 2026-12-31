@@ -673,12 +673,12 @@ def main() -> int:
              "maxilar: en la mandíbula dañó coronas y se usan los umbrales de siempre.",
     )
     ap.add_argument(
-        "--registro", choices=("auto", "anatomico", "clasico"), default="auto",
-        help="Registrador escáner↔CBCT. `auto` (por defecto): por cortes si la serie es "
-             "dispersa, el ICP de siempre si es densa. `anatomico`: "
-             "`fusion_agents.anatomico` para las dos, sin azar y con las vueltas vetadas; "
-             "necesita `--fdi`. Con él se escribe `registro.json` con sus cuencas, "
-             "márgenes de vuelta e incertidumbre por diente. `clasico`: el de siempre.",
+        "--registro", choices=("auto", "cortes", "anatomico", "clasico"), default="auto",
+        help="Registrador escáner↔CBCT. `auto` (por defecto): `fusion_agents.bordes`, que busca "
+             "el borde de cada diente. Necesita `--fdi`; sin él usa el ICP de siempre y lo dice. "
+             "`cortes`: lo que hacía `auto` antes, por cortes si la serie es dispersa y el ICP "
+             "de siempre si es densa. `anatomico`: `fusion_agents.anatomico`, también con "
+             "`--fdi`. `clasico`: el ICP de siempre.",
     )
     ap.add_argument("--mordida", type=Path, metavar="JSON",
                     help="El `mordida.json` de `scripts/mordida.py`: añade al caso el resalte. "
@@ -694,6 +694,9 @@ def main() -> int:
     ap.add_argument("--reusa-apariencia-artefacto", type=Path,
                     help="NPZ archivado que debe coincidir con la apariencia de ese UOS.")
     args = ap.parse_args()
+    # «.» y «..» no tienen nombre propio, y con él se busca lo que ya había de este caso.
+    if args.caso.name in ("", ".."):
+        args.caso = args.caso.resolve()
     import numpy as np
 
     np.random.seed(args.semilla)
@@ -779,6 +782,13 @@ def main() -> int:
 
         revision = revisa(caso.cbct)
         print("\n--- 0 · CONTROL DEL CBCT ---\n" + control.texto_serie(revision))
+        if args.cbct is None and (otras := [
+                d.name for d in sorted(args.caso.glob("*_files"))
+                if d != caso.cbct and any(d.glob("*.dcm"))]):
+            print(f"⚠ Se usa {caso.cbct.name}, y también hay cortes en {', '.join(otras)}. Si son "
+                  "de la misma serie, júntalos. Si querías otra, repite con `--cbct`.\n")
+        # Media serie copiada, si sus cortes van seguidos, parece entera. Solo se nota en la altura.
+        print(control.texto_campo(revision) + "\n")
         if revision.sirve == "no":
             if not args.seguir_igual:
                 print("✗ Con este CBCT el recorrido no sigue. Para seguir a sabiendas, repite con "
@@ -1001,9 +1011,8 @@ def main() -> int:
         # FOV completo trae maxilar y mandíbula, y el escaneo intraoral es de una sola.
         # El dato no puede deducirlo —en oclusión no hay valle que encontrar—, así que lo
         # dice quien tiene el contexto. Ver `fusion_agents.preparacion`.
-        # Con `--fdi`, las etiquetas del escáner dan su base anatómica y el registro va
-        # por cortes: pose inicial medida en las dos modalidades y ajuste solo por encima
-        # de la mordida. Ver `fusion_agents.por_cortes`.
+        # Con `--fdi`, las etiquetas del escáner dicen qué es corona y hacia dónde mira el
+        # paciente, y el registro va por el borde de cada diente. Ver `fusion_agents.bordes`.
         fus = pipe.fuse(r, malla=caso.mesh, dos_arcadas=True, etiquetas_origen=etq_ios,
                         registro=args.registro)
         if fus.registration_report is not None:
@@ -1363,17 +1372,21 @@ def main() -> int:
     # dos variables de distancia, sería más rápido y no demostraría eso.
     contenedor = contenedor_escrito(fin)
     if contenedor is not None and revision is not None:
+        from uos import read_manifest, validate
+
+        avisos = set(validate(contenedor).warnings) if encajes else set()
         try:
             control.adjunta(contenedor, contenedor, revision, lectura, encajes)
             print("  control del CBCT y lista de lectura: dentro del `.uos`")
             if encajes:
-                from uos import read_manifest
-
-                ahora = {tuple(g.transform_4x4_row_major)
-                         for g in read_manifest(contenedor).registrations}
+                ahora = {control.union_de(g) for g in read_manifest(contenedor).registrations}
                 print("  encaje del escaneo, que ya había comprobado una persona: "
                       + ("no ha cambiado" if ahora & encajes.keys()
                          else "ha cambiado, y hay que volver a comprobarlo"))
+                # El exportador avisó antes de recuperarlo. Lo que ya no es verdad no llega a la
+                # compuerta.
+                avisos -= set(validate(contenedor).warnings)
+                fin = replace(fin, hitl_reasons=[m for m in fin.hitl_reasons if m not in avisos])
         except ValueError as exc:
             print(f"  ⚠ el control del CBCT no entra en el `.uos`: {exc}")
             if lectura:   # lo que marcó una persona no se tira

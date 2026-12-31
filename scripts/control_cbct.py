@@ -27,12 +27,15 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import warnings
+from collections import defaultdict
 from datetime import UTC, datetime
 from itertools import count
 from pathlib import Path
 from zipfile import BadZipFile
 
 import numpy as np
+import pydicom
 
 RESUMEN_EN = ("Checks a CBCT series before anyone works with it: whether it is usable, what it "
               "covers and which regions to read.")
@@ -43,7 +46,7 @@ sys.path.insert(0, str(RAIZ / "scripts"))
 
 from ingestion_agents.cbct_agent import cortes_de  # noqa: E402
 from malla_mejorada import lee_glb  # noqa: E402
-from uos import control  # noqa: E402
+from uos import control, read_manifest  # noqa: E402
 from uos.auditoria import open_for_rewrite  # noqa: E402
 from uos.cobertura import Pieza, cobertura  # noqa: E402
 from uos.derivados import SEGMENTACION  # noqa: E402
@@ -70,12 +73,35 @@ def carpeta_de_la_serie(raiz: Path) -> Path:
         raise ValueError(f"{raiz} no es una carpeta. Si es un ZIP, descomprímelo antes.")
     if cortes_de(raiz)[0]:
         return raiz
-    con_cortes = {d: n for d in sorted(raiz.rglob("*"))
-                  if d.is_dir() and (n := len(cortes_de(d)[0]))}
+    con_cortes = {d: cortes for d in sorted(raiz.rglob("*"))
+                  if d.is_dir() and (cortes := cortes_de(d)[0])}
     if len(con_cortes) > 1:
-        raise ValueError("Hay cortes en varias carpetas. Repite con una de ellas:\n" + "\n".join(
-            f"   {d} ({n} cortes)" for d, n in con_cortes.items()))
+        por_serie = defaultdict(list)
+        for d, cortes in con_cortes.items():
+            for serie in series_de(cortes):
+                por_serie[serie].append(d)
+        cuales, dice = list(con_cortes), "Hay cortes en varias carpetas. Repite con una de ellas:"
+        if partida := next((ds for ds in por_serie.values() if len(ds) > 1), None):
+            cuales, dice = partida, ("La misma serie está en varias carpetas. Junta todos sus "
+                                     "cortes en una sola, sin duplicar ninguno, y repite con ella:")
+        raise ValueError(dice + "".join(
+            f"\n   {d} ({len(con_cortes[d])} cortes)" for d in cuales))
     return next(iter(con_cortes), raiz)
+
+
+def series_de(cortes: list[Path]) -> set[str]:
+    """De qué series dicen ser unos cortes."""
+    series = set()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for corte in cortes:
+            try:
+                ds = pydicom.dcmread(corte, stop_before_pixels=True,
+                                     specific_tags=["SeriesInstanceUID"])
+            except Exception:  # noqa: BLE001 — si no se puede leer, ya lo dirá el control
+                continue
+            series.add(str(getattr(ds, "SeriesInstanceUID", "") or ""))
+    return series - {""}
 
 
 def dientes_del_caso(
@@ -128,7 +154,8 @@ def main(argv: list[str] | None = None) -> int:
                          f"Estados: {', '.join(ESTADOS)}. Se puede repetir.")
     ap.add_argument("--soy", choices=FUNCION, help="Quién marca, por su función. Nunca el nombre.")
     ap.add_argument("--escribe-caso", type=Path, metavar="NUEVO.uos",
-                    help="Escribe ahí una versión nueva de --caso con el control dentro.")
+                    help="Escribe ahí una versión nueva de --caso con el control dentro. Si ya hay "
+                         "una posterior, sigue desde ella. Lo que no sea ese caso no lo pisa.")
     args = ap.parse_args(argv)
     if (args.marcar or args.marca) and not (args.soy and (args.json or args.escribe_caso)):
         ap.error("para marcar hace falta --soy, y --json o --escribe-caso para guardarlo")
@@ -151,6 +178,12 @@ def main(argv: list[str] | None = None) -> int:
             lectura, no_valen = control.retoma(previo["reading"], r)
         encajes: control.Encajes = {}
         if args.caso:
+            mirado = args.caso
+            if args.escribe_caso:
+                ultima = control.ultima_version(args.caso, args.escribe_caso)
+                if ultima != args.caso:
+                    print(f"Se sigue desde {ultima.name}, que ya es una versión posterior.\n")
+                args.caso = ultima
             manifiesto, contenido = open_for_rewrite(args.caso)
             marco = control.volumen_de(manifiesto, contenido, r).frame
             del_caso, no_valen_en_el_caso = control.lectura_del_caso(contenido, r)
@@ -158,6 +191,13 @@ def main(argv: list[str] | None = None) -> int:
             if args.encaja:
                 encajes = control.comprueba_encaje(
                     manifiesto, marco, quien if args.encaja == "si" else None)
+                # Se firma lo que se ha mirado, y se ha mirado `--caso`. Si después se volvió a
+                # registrar, en la versión posterior el escaneo está en otro sitio.
+                if not encajes.keys() <= {
+                        control.union_de(g) for g in read_manifest(mirado).registrations}:
+                    raise ValueError(
+                        f"en {args.caso}, que es posterior, el escaneo está en otro sitio que en "
+                        f"{mirado}. Míralo ahí y, si encaja, repite con «--caso {args.caso}».")
             piezas = dientes_del_caso(manifiesto, contenido, marco, r)
             pose = control.pose_de(manifiesto, marco)
         for par in args.marca:

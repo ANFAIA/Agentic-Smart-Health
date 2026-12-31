@@ -29,7 +29,8 @@ with the C3 FDI segmentation. Everything on screen belongs to this patient:
   what separates the gingiva, which is hidden by default.
 - **Bone and roots:** the measured CBCT density, in a grey display ramp. The CBCT → scan
   registration reports an rms of 0.56 mm, which is a residual and
-  [not its error](docs/research/registro-simulado.md), and has not been checked by a person. This CBCT
+  [not its error](docs/research/registro-simulado.md), and has not been checked by a person. It is the
+  registration used until 2026-12-31. This CBCT
   arrives with missing slices (65 over 46.5 mm, gaps up to 6.75 mm), so the viewer starts
   with the layer off and says why.
 - **Nerve canals:** not in this container, and the viewer does not infer them.
@@ -169,7 +170,7 @@ What is **measured**, every number obtained by re-reading what was produced rath
 | What | Measurement | On |
 |---|---|---|
 | Mesh reversibility | **3.8 × 10⁻⁶ mm** maximum deviation, against a budget of **0.1 mm** | real scan, 110,804 vertices | <!--const:REVERSIBILITY_BUDGET_MM-->
-| CBCT ↔ intraoral registration, error | ⚠️ **23 mm** with the full series, **3.7 mm** with missing slices: median, and it does not reach the 1.5 mm it needs <!--const:EPSILON_IOS_CBCT_MM--> | 24 held-out [simulated scans](docs/research/registro-simulado.md), where the answer is known |
+| CBCT ↔ intraoral registration, error | **0.14 mm** median, with the full series and with missing slices; the worst crown point is 0.76 mm off, and it has to be under 1.5 mm <!--const:EPSILON_IOS_CBCT_MM--> | 24 held-out [simulated scans](docs/research/registro-por-bordes.md), where the answer is known. Not measured on a living patient |
 | CBCT ↔ intraoral registration, residual | 0.452 mm over the overlapping population. It does not say how far off the pose is | real patient |
 | Render from the field | **PSNR 102 dB · SSIM 0.99999999**, byte-for-byte reproducible | twin → PLY → render cycle |
 | Printable arch | **0.372 mm (p95) · bias −0.02 mm** — *this is not reversibility*: it measures the root reconstructor against the scanned crown | the only band with two measurements of the same tissue |
@@ -242,7 +243,7 @@ agentic-smart-health/          ← workspace root
 Central orchestrator of the multi-agent system. It coordinates the agents of each pipeline phase:
 
 - **Ingestion** ✅ *(implemented)*: fires the 4 `ingestion-agents` in parallel over one acquisition (STL + CBCT + report + N photos), assembles the `TwinSnapshot` and applies the human review gate; budget of <60 s. <!--const:LATENCY_BUDGET_S-->
-- **Fusion** ✅ *(implemented)*: `IngestionPipeline.fuse()` chains **two** `GeometricFusionAgent` runs — scanner↔scanner registration and the IOS↔CBCT ICP, each with its `rms_error_mm` and its verification status — and the `SemanticFusionAgent`, which hangs the report's findings off FDI codes and flags the conflict when report and geometry disagree.
+- **Fusion** ✅ *(implemented)*: `IngestionPipeline.fuse()` chains **two** `GeometricFusionAgent` runs — scanner↔scanner registration and the scanner↔CBCT one, each with its `rms_error_mm` and its verification status — and the `SemanticFusionAgent`, which hangs the report's findings off FDI codes and flags the conflict when report and geometry disagree.
 - **Analysis** 🟡 *(the anatomical part, yes; the clinical part, no)*: the `segmentation-agent` runs **inside `fuse()`**, between the two fusion stages, and fills `PipelineResult.analysis`. ⚠️ Its quality is measured and is the MVP's main gap: **11 of 14 teeth are discarded on anatomical grounds** ([`docs/research/segmentacion-fdi-escaner.md`](docs/research/segmentacion-fdi-escaner.md)). Clinical reasoning — the `pathology-agent` — is still `planned`, and ships with mandatory human review by design.
 - **Export** ✅ *(all four channels)*: `export-agents` regenerates from the `TwinSnapshot` the **mesh** as STL, the **Gaussian field** as PLY (in the twin's frame or in the CBCT's real millimetres) and a **multi-view render** as PNG by Beer-Lambert, each with its measured error — maximum and mean deviation for geometry, PSNR/SSIM for the image. The orchestrator fires them with `IngestionPipeline.exportar(result, destino)`, and the full path **input → twin → file** is tested end to end in `tests/test_e2e.py`.
 
@@ -314,12 +315,14 @@ It does not depend on `core-schemas`; it keeps its own internal models for RAG.
 **Ask a case.** A local, read-only [MCP](https://modelcontextprotocol.io) server that opens one
 `.uos` and lets an assistant (Claude, VS Code or any other MCP client) answer questions about it.
 The model chooses what to look up and writes the answer; the code supplies the figures, each with
-its layer, its `derivation`, its `confidence` and its source. "Absent", "not examined" and "not on
-record" are three different answers.
+its layer, its `derivation`, how firmly it is tied to that tooth and its source. "Absent", "not
+examined" and "not on record" are three different answers.
 
 It runs over `stdio` only, opens no connection and writes nothing. ⚠️ But **the assistant reads
-whatever it returns**, and the assistant may be a cloud service: with real patients, use a local
-model. It answers what the case says; it is not a diagnosis and has not been clinically validated.
+whatever it returns**, and the assistant may be a cloud service. With real patients it would have to
+be a model that runs on your own machine, and neither of the two we measured met the bar for
+recommending it ([the note](docs/research/asistente-local.md)). It answers what the case says; it is
+not a diagnosis and has not been clinically validated.
 
 How to connect it: [`apps/uos-query-server/README.md`](apps/uos-query-server/README.md). Why it
 works this way, and what the format is missing:
@@ -384,11 +387,11 @@ only, and no dentist has reviewed the tables. See
 
 ### `fusion-agents`
 
-**Fusion** (ADR 004): geometric registration by ICP, always declaring its `rms_error_mm`
-and whether anyone has verified it, plus anchoring the report's findings to FDI codes,
-with the **conflict** flagged when report and geometry disagree. ⚠️ On simulated patients, where the
-answer is known, the default CBCT ↔ scanner registration leaves the crowns millimetres away from
-their place ([`docs/research/registro-simulado.md`](docs/research/registro-simulado.md)).
+**Fusion** (ADR 004): registers the scan to the CBCT by the edge of each tooth, always declaring its
+`rms_error_mm` and whether anyone has verified it, and anchors the report's findings to FDI codes,
+with the **conflict** flagged when report and geometry disagree. How far from their place it leaves the
+crowns has been measured on simulated patients, not on a living one
+([`docs/research/registro-por-bordes.md`](docs/research/registro-por-bordes.md)).
 
 ### `analysis-agents`
 
@@ -463,6 +466,7 @@ Repository utilities (this table is generated by `docs_sync.py`):
 | [`scripts/ablacion_recetas.py`](scripts/ablacion_recetas.py) | Training recipe ablation: what each component contributes. |
 | [`scripts/altura_corona.py`](scripts/altura_corona.py) | Measures clinical crown height on the intraoral scanner mesh. |
 | [`scripts/audit_pr.py`](scripts/audit_pr.py) | Architecture guardian for pull requests in the monorepo. |
+| [`scripts/benchmark_asistente.py`](scripts/benchmark_asistente.py) | Scores local language models that answer questions about a case over MCP. |
 | [`scripts/benchmark_contradicciones.py`](scripts/benchmark_contradicciones.py) | Checks that seeded contradictions are found and that consistent cases stay silent. |
 | [`scripts/benchmark_control_cbct.py`](scripts/benchmark_control_cbct.py) | Scores the CBCT series check: faults seeded in copies, false alarms on good series and tooth coverage. |
 | [`scripts/benchmark_huecos.py`](scripts/benchmark_huecos.py) | Scores tooth numbering on scans with missing teeth, with and without a tooth list. |

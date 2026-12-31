@@ -33,7 +33,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from core_schemas import FDICode, Hallazgo
+from core_schemas import Hallazgo
 from pydantic import BaseModel, Field
 
 from uos.clinico import OBSERVATIONS
@@ -43,6 +43,7 @@ from uos.identificadores import (
     ESQUEMA_CLINICAL_INFERENCE,
     EXT_CLINICAL,
     EXT_CLINICAL_INFERENCE,
+    EXT_RECORD,
     canonico,
 )
 from uos.manifiesto import AssetKind, Manifest, OcclusionRecord, PHIState, PurposeOfUse
@@ -61,7 +62,7 @@ Filtro = Callable[[Any], Any]
 #: ⚠️ Los textos fijos de este módulo no llevan cifras: así, toda cifra de una respuesta es
 #: del caso, y una prueba puede exigirle el origen.
 FUENTES = {
-    "informe": "El informe no dice nada de esta pieza. No significa que esté sana.",
+    "informe": "Del informe no hay nada transcrito de esta pieza. No significa que esté sana.",
     "informe_inferido": "Ningún modelo sacó del informe nada sobre esta pieza.",
     "lista_de_piezas": "La lista no nombra esta pieza.",
     "color": "No hay color medido de esta pieza.",
@@ -69,10 +70,11 @@ FUENTES = {
     "vistas": "No hay ninguna vista guardada de esta pieza.",
 }
 NADA = "El caso no trae nada de esto que este lector sepa leer."
-AUSENTE = "Esta fuente dice que la pieza falta."
-NO_EXAMINADA = "Esta fuente dice que la pieza no se examinó."
+AUSENTE = "Esta fuente dice que la pieza falta. Si se repone, y cómo, lo decide el dentista."
+NO_EXAMINADA = "Esta fuente dice que la pieza no se examinó: no se sabe si está ni cómo está."
 OTRA_ARCADA = "El escaneo es de la otra arcada: en él no se miró esta pieza."
 HALLAZGO_NO_CONSTA = "Esta fuente no lo declara. No significa que se haya descartado."
+AVISOS_TECNICOS = "Son técnicos, no clínicos. El texto de cada uno, con `leer_valor`."
 ID_DESCONOCIDO = "Ningún valor de este caso tiene ese identificador."
 CAMPOS_DE_MAS = "Trae además campos que este lector no conoce y no enseña."
 SIN_LEER = (
@@ -84,21 +86,70 @@ SIN_LEER = (
 VARIAS = "Hay varias observaciones de este valor y nadie ha elegido entre ellas."
 TEXTO_LIBRE = "No es una palabra del vocabulario del formato: está en `texto_de_terceros`."
 RECORTE = "Es el ancho del recorte que hizo el modelo, no una medida clínica del diente."
-LISTA = ("La lista la dio una persona o un informe, no un modelo. Lleva la capa de la "
-         "segmentación porque viaja con ella.")
+LISTA = ("La lista la dio una persona o un informe, no un modelo. De las piezas que no nombra no "
+         "dice nada.")
 SIN_REVISAR = "Nadie ha revisado esta lista."
 DISCUTIDA = "El modelo, sin la lista, no ve lo mismo en esta pieza."
 DE_LECHE = ("El modelo no conoce los dientes de leche. Según la lista, esta etiqueta está puesta "
             "sobre el de leche que ocupa ese sitio.")
+EN_SU_SITIO = " El paciente conserva el de leche que va en ese sitio."
+TAMBIEN_FALTA = "Esta misma fuente dice también que la pieza falta: mira la fecha de cada dato."
+COLOR = "Lo midió un programa en las fotos, y la nota es suya. No es del informe."
 RESIDUO = "El residuo se mide en los puntos del ajuste. No es el error clínico."
+REGISTRO_DE_MORDIDA = "registro de la mordida"
+MORDIDA = "No dice cómo muerde el paciente, solo si eso se registró."
+REVISION = (
+    "Por qué hay que revisar estos datos antes de darlos por buenos. Lo dice quien preparó el "
+    "fichero, un programa o una persona: no es del informe ni es el motivo de la visita."
+)
+#: Casi todo lo leyó un modelo en el informe (en prosa o escaneado): negar que lo diga sería falso.
+INFERIDO = ("Lo propone un modelo, que lo leyó en un informe o lo midió en el escaneo. No está "
+            "transcrito: no digas que lo dice el informe, ni que no lo dice.")
+VISTAS = "Son encuadres guardados para ver el caso en tres dimensiones. No son del informe."
+#: Qué es lo que trae un bloque. Sin decirlo, los modelos se lo ponían al informe.
+QUE_ES = {"informe_inferido": INFERIDO, "lista_de_piezas": LISTA, "vistas": VISTAS,
+          "revision": REVISION, "avisos_del_validador": AVISOS_TECNICOS}
+#: Va al final de cada respuesta, que es lo último que lee el asistente antes de contestar.
+AL_CONTESTAR = (
+    "Junto a cada dato, de qué fuente sale y su `id`: «caries, del informe (`id`)». También si es "
+    "que la pieza falta o no se examinó. Lo que no consta no tiene `id`. Si preguntan qué hacer, o "
+    "si se puede hacer un tratamiento, da estos datos y di que decide el dentista, sin contestar "
+    "que sí ni que no."
+)
+NOMBRE_DE_LAS_MEDIDAS = (
+    " Llama a cada medida por su nombre: está en `texto_de_terceros`, en el `id` que acaba en "
+    "`/name`."
+)
+#: Nombra todos los grupos del catálogo: de lo que no nombre, un asistente dirá que no consta.
+FICHA = (
+    " El caso trae además una ficha que rellenó una persona y que este lector no lee. Puede traer "
+    "el motivo de la visita, los síntomas, la salud, las alergias, la medicación, el tabaco, el "
+    "estado de cada diente (caries, empastes, implantes, pulpa), la encía, el sondaje, la "
+    "movilidad, la mordida, las lesiones, el diagnóstico, los tratamientos, el encargo al "
+    "laboratorio y las pruebas de imagen. Si preguntan por algo así y aquí no sale, no digas que "
+    "no consta ni des una lista por completa: di que hay que mirarlo en la ficha."
+)
+#: Un modelo pequeño junta las dos listas de hallazgos del resumen. Así cada uno dice de cuál es.
+PROPUESTO = " (lo propone un modelo)"
 PROVISIONAL = "Registro automático que nadie ha revisado: es provisional."
 
 EXTENSIONES = {EXT_CLINICAL, EXT_CLINICAL_INFERENCE}
-#: Lo que puede decir la lista de una pieza, y a qué respuesta equivale.
-EN_LA_LISTA: dict[str, Estado] = {
-    "present": "consta", "implant": "consta", "absent": "ausente", "not_examined": "no examinado"}
-CAMPOS_DEL_INFORME = ("ph", "n_roots", "n_canals", "hallazgo")
-CLAVES_DE_PIEZA = {"fdi", "body_site", "ph", "n_roots", "n_canals", "findings", "color"}
+#: Lo que puede decir la lista de una pieza, cómo se dice en el resumen y a qué estado equivale.
+EN_LA_LISTA: dict[str, tuple[str, Estado]] = {
+    "present": ("presente", "consta"), "implant": ("implante", "consta"),
+    "absent": ("ausente", "ausente"), "not_examined": ("no examinado", "no examinado")}
+#: Lo que trae la lista de un diente de leche. Solo lo nombra si está en la boca.
+SUCESORA = "pieza que le sucede"
+#: Las cifras de una pieza: su clave en el fichero y cómo se llaman en la respuesta. Con la clave,
+#: un modelo pequeño contó un pH como los milímetros que mide la pulpa.
+CIFRAS = {"ph": "pH", "n_roots": "número de raíces", "n_canals": "número de conductos"}
+CAMPOS_DEL_INFORME = (*CIFRAS.values(), "hallazgo")
+CLAVES_DE_PIEZA = {"fdi", "body_site", "findings", "color", *CIFRAS}
+CUADRANTES = ("superior derecho", "superior izquierdo", "inferior izquierdo", "inferior derecho")
+SITIOS = ("incisivo central", "incisivo lateral", "canino", "primer premolar", "segundo premolar",
+          "primer molar", "segundo molar", "tercer molar")
+#: Primero los de leche: su nombre lleva todas las palabras del de una pieza definitiva.
+CODIGOS = tuple(f"{c}{s}" for c in "56781234" for s in ("12345" if c > "4" else "12345678"))
 LARGO_MAXIMO = 1000
 
 _VISTA = re.compile(
@@ -137,15 +188,18 @@ class Dato(BaseModel):
 
     id: str = Field(description="Para citarlo: huella del fichero # ruta dentro de su JSON.")
     bloque: str
-    pieza: FDICode | None
+    pieza: str | None = Field(description="Su código y qué diente es.")
     campo: str
     valor: Any = Field(description="Tal cual está en el caso. null si es texto: ver `textos`.")
     capa: Literal[1, 2, 3] | None = Field(
         description="1 adquirido o transcrito, 2 calculado, 3 propuesto por un modelo."
     )
     derivation: Literal["deterministic", "inferred"] | None
-    confidence: float | None = Field(
-        ge=0, le=1, description="Lo firme que es atribuir el valor a esa pieza."
+    # La `confidence` del formato. Con ese nombre, dos modelos contaron que otro proponía una caries
+    # «con una confianza de 0,745». Avisar al lado no lo arregló, y llamarla «seguridad» tampoco.
+    firmeza_de_la_atribucion: float | None = Field(
+        ge=0, le=1, description="Lo firme que es atribuir el valor a esa pieza o a esa medida. No "
+        "es lo seguro que es."
     )
     no_declarado: list[str] = Field(description="Marcas que el caso no declara.")
     fuente: Fuente
@@ -161,6 +215,17 @@ class Bloque(BaseModel):
     estado: Estado
     motivo: str = ""
     datos: list[Dato] = Field(default_factory=list)
+    capas: list[int] = Field(
+        default_factory=list, description="En el resumen: las capas de lo que trae la fuente."
+    )
+    piezas: dict[str, dict[str, list[str]]] = Field(
+        default_factory=dict,
+        description="En el resumen: hallazgo o estado → pieza → identificadores.",
+    )
+    con_cifras: dict[str, list[str]] = Field(
+        default_factory=dict,
+        description="En el resumen: campo → piezas que lo traen. El valor, con `leer_pieza`.",
+    )
     indice: dict[str, list[str]] = Field(
         default_factory=dict, description="Clave → identificadores, para `leer_valor`."
     )
@@ -177,8 +242,12 @@ class Terceros(BaseModel):
 
 
 class Respuesta(BaseModel):
+    pieza: str | None = Field(
+        default=None, description="La pieza por la que se pregunta: su código y qué diente es."
+    )
     bloques: dict[str, Bloque]
     texto_de_terceros: Terceros
+    al_contestar: str
 
 
 # --- Qué se deja pasar a un `Dato` --------------------------------------------------------- #
@@ -210,9 +279,10 @@ def _fecha(v: str) -> str | None:
 
 
 def _medida(v: dict[str, Any]) -> dict[str, Any]:
-    """El valor y su rango. La unidad y el lado, si son tan cortos que no caben órdenes."""
+    """El valor y su rango. La unidad y el lado, si son tan cortos que no caben órdenes, y junto al
+    valor: al final, un modelo dio unos milímetros como tanto por ciento."""
     cortas = {k: v[k] for k in ("unit", "side") if isinstance(v.get(k), str) and len(v[k]) <= 3}
-    return _cifras("value", "normal_min", "normal_max", "out_of_range")(v) | cortas
+    return _cifras("value")(v) | cortas | _cifras("normal_min", "normal_max", "out_of_range")(v)
 
 
 def _comprobado(*claves: str) -> Filtro:
@@ -231,6 +301,33 @@ def _limpia(texto: str) -> str:
 
 def _arcada(pieza: str) -> str:
     return "superior" if pieza[0] in "1256" else "inferior"
+
+
+def en_palabras(fdi: str) -> str:
+    """Código y nombre. Un modelo pequeño pasa mal de uno a otro, y así ve si pidió otra pieza."""
+    cuadrante, sitio = int(fdi[0]) - 1, int(fdi[1]) - 1
+    if cuadrante < 4:
+        return f"{fdi} {SITIOS[sitio]} {CUADRANTES[cuadrante]}"
+    # De leche no hay premolares: el 4 y el 5 son los dos molares.
+    return f"{fdi} {SITIOS[sitio + 2 * (sitio > 2)]} {CUADRANTES[cuadrante - 4]} de leche"
+
+
+def codigo(pieza: str) -> str:
+    """El código de una pieza, dicha con él, con su nombre o con los dos, si son de la misma."""
+    dicho = re.sub(r"\b(derech|izquierd)a\b", r"\1o", pieza.lower())
+    palabras = set(re.findall(r"\w+", re.sub("muela del juicio|cordal", "tercer molar", dicho)))
+    son = {fdi for fdi in CODIGOS if fdi in palabras}
+    for fdi in CODIGOS:
+        if palabras.issuperset(en_palabras(fdi).split()[1:]):
+            son.add(fdi)
+            break
+    if len(son) == 1:
+        return son.pop()
+    if son:
+        raise ValueError("el código y el nombre no son de la misma pieza. Elige una: "
+                         + " o ".join(en_palabras(fdi) for fdi in sorted(son)))
+    raise ValueError("no sé qué pieza es. Da su código FDI de dos cifras, o su nombre con la "
+                     "arcada y el lado")
 
 
 def _en(base: str, *claves: str) -> dict[str, str]:
@@ -352,10 +449,13 @@ class Caso:
             self._arcada = arcadas.pop()
 
     def _lee_manifiesto(self, f: _Fichero) -> None:
-        for campo, vocabulario in (("phi_state", PHIState), ("purpose_of_use", PurposeOfUse),
-                                   ("occlusion", OcclusionRecord)):
-            if f.lee(f"/{campo}") is not None:
-                self._anota(f, f"/{campo}", _palabra(vocabulario), "caso", campo)
+        for clave, campo, vocabulario, avisos in (
+                ("phi_state", "phi_state", PHIState, []),
+                ("purpose_of_use", "purpose_of_use", PurposeOfUse, []),
+                # Con el nombre del fichero, un modelo contó «una oclusión de arco único».
+                ("occlusion", REGISTRO_DE_MORDIDA, OcclusionRecord, [MORDIDA])):
+            if f.lee(f"/{clave}") is not None:
+                self._anota(f, f"/{clave}", _palabra(vocabulario), "caso", campo, avisos=avisos)
         for i in range(len(self._m.visits)):
             visita = f"/visits/{i}"
             self._anota(f, f"{visita}/date", _fecha, "caso", "visita", marca=visita,
@@ -386,9 +486,9 @@ class Caso:
             raise CasoRechazado("la capa clínica usa un esquema que este lector no conoce")
         for i, diente in enumerate(f.lee("/teeth") or []):
             pieza = diente["fdi"]
-            for campo in ("ph", "n_roots", "n_canals"):
-                if campo in diente:
-                    ruta = f"/teeth/{i}/{campo}"
+            for clave, campo in CIFRAS.items():
+                if clave in diente:
+                    ruta = f"/teeth/{i}/{clave}"
                     otras = range(len(f.lee(f"{ruta}/alternatives") or []))
                     for marca in (ruta, *(f"{ruta}/alternatives/{j}" for j in otras)):
                         self._anota(f, f"{marca}/value", _cifra, "informe", campo, marca=marca,
@@ -406,7 +506,8 @@ class Caso:
                 color = _cifras("cervical", "middle", "incisal", "n_pixels", "measured",
                                 "illumination_slope")
                 self._anota(f, f"{ruta}/value", color, "color", "color", marca=ruta,
-                            pieza=pieza, textos=_en(f"{ruta}/value", "space", "note"))
+                            pieza=pieza, textos=_en(f"{ruta}/value", "space", "note"),
+                            avisos=[COLOR])
             if set(diente) - CLAVES_DE_PIEZA:
                 self._con_campos_de_mas.add(pieza)
         for i, medida in enumerate(f.lee("/measurements") or []):
@@ -436,11 +537,13 @@ class Caso:
 
         discutidas = {str(c["fdi"]) for c in lista.get("conflicts") or []}
         avisos = [LISTA] if lista.get("reviewed") else [LISTA, SIN_REVISAR]
-        for pieza in lista.get("states") or {}:
-            self._anota(f, f"/dentition/states/{pieza}", _palabra(EN_LA_LISTA), "lista_de_piezas",
-                        "estado", marca="/dentition", pieza=pieza,
-                        textos=_en("/dentition", "source"),
-                        avisos=[*avisos, *([DISCUTIDA] if pieza in discutidas else [])])
+        # Los de leche que están en la boca van aparte, con el código de la que les sucede.
+        for clave, filtro, campo in (("states", _palabra(EN_LA_LISTA), "estado"),
+                                     ("primary_teeth", _cifra, SUCESORA)):
+            for pieza in lista.get(clave) or {}:
+                self._anota(f, f"/dentition/{clave}/{pieza}", filtro, "lista_de_piezas", campo,
+                            marca="/dentition", pieza=pieza, textos=_en("/dentition", "source"),
+                            avisos=[*avisos, *([DISCUTIDA] if pieza in discutidas else [])])
 
     def _lee_vistas(self, f: _Fichero) -> None:
         for i, vista in enumerate(f.lee("/views") or []):
@@ -470,25 +573,31 @@ class Caso:
         avisos: Iterable[str] = (),
     ) -> None:
         """Copia el valor que hay en `ruta`, con la procedencia que el caso escribe en `marca`."""
+        if pieza and pieza not in CODIGOS:
+            raise ValueError("hay una pieza que no lleva un código FDI")
         valor = filtro(f.lee(ruta))
         rutas = _en(marca, "agent", "model") | dict(textos or {})
         if valor is None:
             rutas["valor"] = ruta
         citas = {k: id_ for k, r in rutas.items() if (id_ := self._texto(f, r))}
 
-        # Lo que vive en `derived/` es capa 3 diga lo que diga por dentro.
+        # Lo que vive en `derived/` es capa 3 diga lo que diga por dentro. La lista de piezas es lo
+        # que se le dio al modelo, no lo que contestó: la capa de ese fichero no es la suya, y el
+        # caso no declara otra.
         capa: Any = 3 if f.capa == 3 else f.lee(f"{marca}/regulatory/layer") or f.capa
+        capa = None if bloque == "lista_de_piezas" else capa
         derivation = f.lee(f"{marca}/derivation")
         if bloque == "informe" and (capa == 3 or derivation == "inferred"):
             bloque = "informe_inferido"
+        seguridad = f.lee(f"{marca}/confidence")
         marcas = {"capa": capa, "derivation": derivation,
-                  "confidence": f.lee(f"{marca}/confidence"),
+                  "firmeza_de_la_atribucion": seguridad,
                   "originales": self._originales(f, marca)}
         fechas = (f.lee(f"{marca}/{k}")
                   for k in ("observed", "generated", "computed", "acquisition/time"))
         self._datos.append(Dato(
             id=f.id(ruta), bloque=bloque, pieza=pieza, campo=campo, valor=valor,
-            capa=capa, derivation=derivation, confidence=marcas["confidence"],
+            capa=capa, derivation=derivation, firmeza_de_la_atribucion=seguridad,
             no_declarado=[k for k, v in marcas.items() if v is None or v == []],
             fuente=Fuente(
                 fichero=f.nombre if _FICHERO.fullmatch(f.nombre) else None, sha256=f.sha256,
@@ -506,28 +615,61 @@ class Caso:
 
     # --- Preguntar ------------------------------------------------------------------------- #
     def resumen(self) -> Respuesta:
-        """Qué trae el caso, sus medidas generales y en qué fuentes consta cada pieza."""
+        """Qué trae el caso, sus medidas generales y qué dice cada fuente de las piezas.
+
+        Lo lee un modelo con la memoria justa: lo que no hace falta para orientarse se deja en su
+        identificador, y `leer_pieza` y `leer_valor` lo dan entero.
+        """
         def de(bloque: str) -> list[Dato]:
             return [d for d in self._datos if d.bloque == bloque]
 
         bloques = {"caso": _bloque(de("caso")), "registros": _bloque(de("registros"))}
         bloques["caso"].sin_dato = [
-            c for c in ("purpose_of_use", "occlusion", "visita")
+            c for c in ("purpose_of_use", REGISTRO_DE_MORDIDA, "visita")
             if c not in {d.campo for d in de("caso")}]
         bloques["contenido"] = _bloque([], _indice(de("contenido"), _tipo))
         for fuente in FUENTES:
-            sueltos = [d for d in de(fuente) if d.campo == "medida"]
-            por_pieza = [d for d in de(fuente) if d.campo != "medida"]
-            bloques[fuente] = _bloque(
-                sueltos, _indice(por_pieza, lambda d: d.pieza or "sin pieza"))
+            bloques[fuente] = _bloque(de(fuente))
+            self._resume(bloques[fuente])
         for nombre, indice in self._indices.items():
             bloques[nombre] = _bloque([], indice)
+        for nombre, que_es in QUE_ES.items():
+            if bloques[nombre].estado == "consta":
+                bloques[nombre].motivo = que_es
+        if any(SIN_REVISAR in d.avisos for d in de("lista_de_piezas")):
+            bloques["lista_de_piezas"].motivo += f" {SIN_REVISAR}"
         bloques["sin_leer"].estado, bloques["sin_leer"].motivo = "consta", SIN_LEER
         return self._responde(bloques)
 
+    @staticmethod
+    def _resume(bloque: Bloque) -> None:
+        """Deja enteras las medidas generales y, de las piezas, solo lo que hay en cada una.
+
+        De un hallazgo va el identificador, porque ya se puede contar, y la pieza con su nombre, que
+        si no lo pone el modelo y se equivoca. De una cifra no va: con el identificador delante y
+        sin el valor, un modelo se inventó el de una pieza que no lo tenía.
+        """
+        datos, bloque.datos = bloque.datos, []
+        bloque.capas = sorted({d.capa for d in datos if d.capa})
+        for d in datos:
+            if d.campo == "medida":
+                # Basta el nombre. La línea del informe y quién la copió, con `leer_valor`.
+                textos = {k: v for k, v in d.textos.items() if k not in ("text", "agent", "model")}
+                bloque.datos.append(d.model_copy(update={"textos": textos}))
+            elif d.pieza is None:
+                bloque.indice.setdefault(d.campo, []).append(d.id)
+            elif d.campo == "hallazgo" or d.bloque == "lista_de_piezas":
+                # Con la palabra del informe, para que «ausente» salga igual en las dos fuentes.
+                que = d.valor or d.campo if d.campo == "hallazgo" else _en_la_lista(d)[0]
+                que += PROPUESTO if d.bloque == "informe_inferido" else ""
+                bloque.piezas.setdefault(que, {}).setdefault(
+                    en_palabras(d.pieza), []).append(d.id)
+            elif d.pieza not in (piezas := bloque.con_cifras.setdefault(d.campo, [])):
+                piezas.append(d.pieza)
+
     def pieza(self, fdi: str) -> Respuesta:
         """Todo lo que consta de una pieza. Cada fuente contesta por separado."""
-        return self._responde({fuente: self._de_pieza(fuente, fdi) for fuente in FUENTES})
+        return self._responde({fuente: self._de_pieza(fuente, fdi) for fuente in FUENTES}, fdi)
 
     def _de_pieza(self, fuente: str, fdi: str) -> Bloque:
         datos = [d for d in self._datos if d.bloque == fuente and d.pieza == fdi]
@@ -541,6 +683,16 @@ class Caso:
             bloque.estado, bloque.motivo = "no examinado", OTRA_ARCADA
         elif not datos and any(d.bloque == fuente for d in self._datos):
             bloque.motivo = FUENTES[fuente]
+        elif fuente == "lista_de_piezas" and datos and datos[0].valor:
+            bloque.motivo = f"La lista dice: {_en_la_lista(datos[0])[0]}."
+        elif datos:
+            bloque.motivo = QUE_ES.get(fuente, "")
+        if fuente == "lista_de_piezas":
+            # Sin esto, a «¿qué hay en el sitio de la 15?» se contestaba solo que falta o, con la
+            # lista que escribe `denticion.py --presentes 55 --resto-presentes`, que no la nombra.
+            de_leche = [d for d in self._datos if d.campo == SUCESORA and str(d.valor) == fdi]
+            bloque.datos = [*datos, *de_leche]
+            bloque.motivo += EN_SU_SITIO * bool(de_leche)
         if fuente == "informe":
             bloque.sin_dato = [c for c in CAMPOS_DEL_INFORME if c not in {d.campo for d in datos}]
             if fdi in self._con_campos_de_mas:
@@ -549,10 +701,13 @@ class Caso:
 
     def valor(self, id_: str) -> Respuesta:
         """Un valor, o un texto, por su identificador."""
-        datos = [d for d in self._datos if d.id == id_]
         texto = {"texto": [id_]} if id_ in self._textos else {}
-        bloque = _bloque(datos, texto, ID_DESCONOCIDO)
-        return self._responde({datos[0].bloque if datos else "valor": bloque})
+        # El de un diente de leche está en dos: la lista lo nombra y el modelo le puso otro código.
+        bloques = {d.bloque: _bloque([d], texto) for d in self._datos if d.id == id_}
+        if id_ in self._indices["revision"].get("motivos", []):
+            bloques = {"revision": _bloque([], texto)}
+            bloques["revision"].motivo = REVISION
+        return self._responde(bloques or {"valor": _bloque([], texto, ID_DESCONOCIDO)})
 
     def busca(self, hallazgo: Hallazgo | None = None, pieza: str | None = None) -> Respuesta:
         """Dónde consta un hallazgo, en todo el caso o en una pieza; o todo lo de una pieza."""
@@ -565,6 +720,10 @@ class Caso:
             # Los escritos con otras palabras salen también: callarlos sería decir que no hay.
             datos = [d for d in self._datos if d.bloque == fuente and d.campo == "hallazgo"
                      and d.valor in (hallazgo.value, None) and pieza in (None, d.pieza)]
+            # Un informe viejo da la caries, y otro posterior, que la pieza ya no está.
+            faltan = {d.pieza for d in self._datos if d.bloque == fuente and _dice(d) == "ausente"}
+            datos = [d.model_copy(update={"avisos": [*d.avisos, TAMBIEN_FALTA]})
+                     if d.pieza in faltan and _dice(d) != "ausente" else d for d in datos]
             bloques[fuente] = _bloque(datos)
             if any(d.valor for d in datos):
                 continue
@@ -575,23 +734,40 @@ class Caso:
         if pieza:
             bloques["lista_de_piezas"] = self._de_pieza("lista_de_piezas", pieza)
         elif hallazgo is Hallazgo.AUSENTE:
-            faltan = [d for d in self._datos
-                      if d.bloque == "lista_de_piezas" and _dice(d) == "ausente"]
-            bloques["lista_de_piezas"] = _bloque(faltan, si_no_consta=HALLAZGO_NO_CONSTA)
-        return self._responde(bloques)
+            sin_pieza = [d for d in self._datos
+                         if d.bloque == "lista_de_piezas" and _dice(d) == "ausente"]
+            bloques["lista_de_piezas"] = _bloque(sin_pieza, si_no_consta=HALLAZGO_NO_CONSTA)
+        return self._responde(bloques, pieza)
 
-    def _responde(self, bloques: dict[str, Bloque]) -> Respuesta:
+    def _responde(self, bloques: dict[str, Bloque], pieza: str | None = None) -> Respuesta:
         """Los bloques, y aparte los textos de terceros que citan."""
-        citados = [id_ for b in bloques.values() for d in b.datos for id_ in d.textos.values()]
-        citados += [id_ for b in bloques.values() for ids in b.indice.values() for id_ in ids]
-        return Respuesta(bloques=bloques, texto_de_terceros=Terceros(
-            textos={id_: self._textos[id_] for id_ in citados if id_ in self._textos}))
+        citados: list[str] = []
+        for nombre, b in bloques.items():
+            # Con solo el código, un modelo le puso al 16 el nombre de la 26.
+            b.datos = [d.model_copy(update={"pieza": d.pieza and en_palabras(d.pieza)})
+                       for d in b.datos]
+            citados += [id_ for d in b.datos for id_ in d.textos.values()]
+            citados += [id_ for suyas in b.piezas.values() for ids in suyas.values() for id_ in ids]
+            if nombre != "avisos_del_validador":  # son muchos y técnicos
+                citados += [id_ for ids in b.indice.values() for id_ in ids]
+        hay_medidas = any(d.campo == "medida" for b in bloques.values() for d in b.datos)
+        return Respuesta(
+            pieza=pieza and en_palabras(pieza), bloques=bloques,
+            texto_de_terceros=Terceros(
+                textos={id_: self._textos[id_] for id_ in citados if id_ in self._textos}),
+            al_contestar=AL_CONTESTAR + NOMBRE_DE_LAS_MEDIDAS * hay_medidas
+            + FICHA * (EXT_RECORD in self._m.extensions_used))
+
+
+def _en_la_lista(d: Dato) -> tuple[str, Estado]:
+    """Qué dice la lista de una pieza, y a qué estado equivale."""
+    return EN_LA_LISTA.get("present" if d.campo == SUCESORA else d.valor, (d.campo, "consta"))
 
 
 def _dice(d: Dato) -> Estado:
     """Si el valor es que la pieza falta o que no se examinó, eso. Si no, que consta."""
     if d.bloque == "lista_de_piezas":
-        return EN_LA_LISTA.get(d.valor, "consta")
+        return _en_la_lista(d)[1]
     falta = d.campo == "hallazgo" and d.valor == Hallazgo.AUSENTE.value
     return "ausente" if falta else "consta"
 

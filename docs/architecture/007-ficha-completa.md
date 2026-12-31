@@ -113,7 +113,8 @@ De si una pieza está se ocupa el [ADR 008](008-contradicciones.md), que sabe cu
 - **Hay trabajos a medias.** Las prótesis removibles, la ortodoncia y las guías quirúrgicas se pueden
   encargar, pero sus campos propios no están: solo sale un recordatorio.
 - **Movilidad y furca no tienen escala por defecto.** La tiene que elegir un clínico.
-- **`uos.consulta` todavía no lee la ficha.** Dice que el caso la trae y que no la lee.
+- **`uos.consulta` todavía no lee la ficha.** Dice que el caso la trae y que no la lee, y pide que no
+  se conteste «no consta» a lo que puede estar en ella.
 
 Y esto está visto y sin hacer:
 
