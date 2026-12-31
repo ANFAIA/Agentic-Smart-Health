@@ -48,7 +48,7 @@ from agent_orchestrator import (  # noqa: E402
 from core_schemas import ContratoEtapa, Medida, revisa_conservacion  # noqa: E402
 from export_agents import ExportOutput  # noqa: E402
 from fusion_agents import arcada_del_nombre  # noqa: E402
-from ingestion_agents import ArtifactStore  # noqa: E402
+from ingestion_agents import ArtifactStore, lector_local  # noqa: E402
 
 FOTOS = ("*.jpg", "*.jpeg", "*.png")
 
@@ -225,6 +225,7 @@ def registro_ejecucion(argv: list[str], semilla: int, paciente: str | None = Non
 
     from fusion_agents.geometric import GeometricFusionAgent
     from ingestion_agents.cbct_agent import CBCTAgent
+    from ingestion_agents.report_agent import ReportAgent
     from uos import UOSExportAgent
     from uos.manifiesto import UOS_VERSION
 
@@ -235,6 +236,7 @@ def registro_ejecucion(argv: list[str], semilla: int, paciente: str | None = Non
         "code": revision_de_codigo(),
         "environment": entorno_de_software(),
         "agents": {CBCTAgent.name: CBCTAgent.version,
+                   ReportAgent.name: ReportAgent.version,
                    GeometricFusionAgent.name: GeometricFusionAgent.version,
                    UOSExportAgent.name: UOSExportAgent.version},
         "uos_format": UOS_VERSION,
@@ -630,6 +632,15 @@ def main() -> int:
              "cada diente: el modelo del CBCT es binario y no puede darla.",
     )
     ap.add_argument(
+        "--informes-en-prosa", action="store_true",
+        help="Leer los informes también con un modelo de lenguaje de esta máquina (Ollama). Lo "
+             "que el modelo entiende de una frase va a revisión.",
+    )
+    ap.add_argument(
+        "--modelo-informes", default=lector_local.MODELO, metavar="MODELO",
+        help="El modelo de `--informes-en-prosa`. Por defecto: %(default)s.",
+    )
+    ap.add_argument(
         "--lado-foto", action="append", default=[], metavar="FOTO=FDI",
         help="De qué lado es una foto, como `nombre=FDI` de su PRIMERA corona (la de más "
              "a la izquierda del encuadre). Repetible. ⚠️ Es el ÚNICO dato de aquí que no "
@@ -693,6 +704,11 @@ def main() -> int:
     if args.reusa_apariencia_uos and args.entrena_apariencia:
         ap.error("Reutilizar y entrenar apariencia son operaciones distintas")
     registro = registro_ejecucion(sys.argv, args.semilla, args.paciente)
+    if args.informes_en_prosa:
+        try:
+            registro["report_model"] = lector_local.version(args.modelo_informes)
+        except (RuntimeError, ValueError) as exc:
+            ap.error(str(exc))
     escribe_registro(registro, args.salida)
 
     caso = replace(descubre(args.caso), patient_id=args.paciente)
@@ -895,12 +911,16 @@ def main() -> int:
                             quarantine_dir=args.salida / "quarantine",
                             cbct_recorte_dental=not args.sin_recorte_dental,
                             cbct_max_primitivas=args.max_primitivas,
+                            report_backend="local" if args.informes_en_prosa else "rules",
+                            report_model=args.modelo_informes if args.informes_en_prosa else None,
                             segmenter_factory=fabrica)
 
     print("\n--- 1 · INGESTA ---")
     r = pipe.run(caso)
     for o in r.outcomes:
         print(linea(o))
+        for texto in o.para_revisar:
+            print(f"      ✎ {texto}")
     print(f"  → latencia {r.latency_s:.1f} s (presupuesto 60) · "
           f"snapshot {'sí' if r.snapshot else 'NO'}")
     if r.snapshot is None:

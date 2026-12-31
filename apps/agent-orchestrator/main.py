@@ -33,8 +33,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--quarantine", type=Path, default=Path("data/interim/quarantine"))
     parser.add_argument("--out", type=Path, help="Ruta del JSON del snapshot.")
     parser.add_argument(
-        "--report-backend", choices=("rules", "llm"), default="rules",
-        help="`rules` es determinista y no necesita red ni clave de API.",
+        "--report-backend", choices=("rules", "local", "llm"), default="rules",
+        help="`rules` es determinista y no necesita red ni clave de API. `local` añade un modelo "
+             "que corre en esta máquina, para los informes en prosa.",
     )
     return parser
 
@@ -64,6 +65,8 @@ def main(argv: list[str] | None = None) -> int:
             f"{outcome.modality.value:<10} {outcome.status.value:<8} {confidence:>10} "
             f"{outcome.latency_s:>9.2f}s  {outcome.detail or ''}"
         )
+        for texto in outcome.para_revisar:
+            print(f"    ✎ {texto}")
 
     budget = "dentro" if result.within_budget else "FUERA"
     print(f"\nLatencia total: {result.latency_s:.2f} s ({budget} del presupuesto de 60 s)")

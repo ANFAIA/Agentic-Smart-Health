@@ -32,7 +32,7 @@ muestre. Un **orquestador** reparte el trabajo.
 | **Visualización** | Lo que ve el usuario | canal de visor del exportador (HTML autocontenido) · VTK / 3D Slicer leyendo los ficheros abiertos |
 | **Orquestación** | Reparte y ordena las tareas | `apps/agent-orchestrator` |
 | **Agentes** | Hacen el trabajo (ingesta + análisis) | `cbct/mesh/report/image-agent`, `segmentation/pathology-agent`… |
-| **Cerebro (LLM)** | Razona **dentro** de un agente (no es una capa central; no todos lo usan) | Claude / Ollama — hoy solo en `research-agent` |
+| **Cerebro (LLM)** | Razona **dentro** de un agente (no es una capa central; no todos lo usan) | Claude / Ollama — hoy en `research-agent` y, si se pide, en `report-agent` |
 | **Contrato de datos** | El idioma común por el que se hablan los agentes | `packages/core-schemas` → `TwinSnapshot` |
 | **Almacén pesado** | Guarda los millones de gaussianas (referenciadas por hash) | `packages/3dgs-engine` |
 

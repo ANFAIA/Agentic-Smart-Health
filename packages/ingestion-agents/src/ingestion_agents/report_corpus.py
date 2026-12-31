@@ -221,9 +221,8 @@ CASES: tuple[ReportCase, ...] = (
         ph={"16": 6.2, "36": 5.8, "24": 6.4},
         rules_ph={"16": 6.2, "24": 6.4},
         limite=(
-            "«3.6.» al final de la frase no se ve: el lookahead `(?![\\d.,])` de "
-            "`_TOOTH_TOKEN_RE` rechaza el punto de cierre. Con «1.6 presenta» sí encaja, "
-            "así que el mismo diente se lee o no según dónde caiga en la oración."
+            "«3.6.» al final de la frase no se lee solo: la lectura simple no ve una pieza "
+            "pegada a un punto. Va a revisión, con su frase."
         ),
     ),
     ReportCase(
@@ -333,8 +332,7 @@ CASES: tuple[ReportCase, ...] = (
         name="prosa-ph-preposicion",
         familia=PROSA,
         why=(
-            "«pH de 5,2» en vez de «pH 5,2». El patrón admite `:` y `=` pero no una "
-            "preposición, y un informe dictado las lleva todas."
+            "«pH de 5,2» en vez de «pH 5,2». Un informe dictado lleva todas las preposiciones."
         ),
         text=_informe(
             "El diente 16 muestra un pH de 5,2, compatible con desmineralización activa.\n"
@@ -342,7 +340,7 @@ CASES: tuple[ReportCase, ...] = (
         ),
         ph={"16": 5.2, "26": 6.8},
         rules_ph={},
-        limite="`_PH_RE` exige el número pegado a «pH» (o tras `:`/`=`); «de» rompe el patrón.",
+        limite="La lectura simple quiere el número pegado a «pH». Van los dos a revisión.",
     ),
     ReportCase(
         name="prosa-negacion",
@@ -356,14 +354,6 @@ CASES: tuple[ReportCase, ...] = (
             "restauración previa.\n"
         ),
         clinicos={"26": {"n_raices": 3, "n_conductos": 3, "hallazgos": []}},
-        rules_clinicos={
-            "26": {
-                "n_raices": 3,
-                "n_conductos": 3,
-                "hallazgos": [Hallazgo.CARIES, Hallazgo.RESTAURACION],
-            }
-        },
-        limite="Un regex de presencia no sabe leer «sin»: cuenta la palabra, no la frase.",
     ),
     ReportCase(
         name="prosa-antecedente",
@@ -377,14 +367,10 @@ CASES: tuple[ReportCase, ...] = (
             "2024; actualmente restaurado, sin lesión activa.\n"
         ),
         clinicos={"36": {"n_raices": 2, "n_conductos": 3, "hallazgos": [Hallazgo.RESTAURACION]}},
-        rules_clinicos={
-            "36": {"n_raices": 2, "n_conductos": 3, "hallazgos": [Hallazgo.CARIES]}
-        },
+        rules_clinicos={"36": {"n_raices": 2, "n_conductos": 3, "hallazgos": []}},
         limite=(
-            "Se equivoca dos veces en la misma línea: registra la caries histórica (el "
-            "patrón no tiene noción de tiempo verbal) y pierde la restauración actual "
-            "(«restaurado» no encaja con `\\brestauraci[óo]n\\b`). El twin acaba diciendo "
-            "lo contrario de lo que dice el informe."
+            "La caries histórica se descarta y va a revisión, pero la restauración actual se "
+            "pierde: «restaurado» no encaja con `\\brestauraci[óo]n\\b`."
         ),
     ),
     ReportCase(
@@ -416,10 +402,7 @@ CASES: tuple[ReportCase, ...] = (
         ),
         clinicos={"16": {"n_raices": 3, "n_conductos": 4, "hallazgos": []}},
         rules_clinicos={},
-        limite=(
-            "`_RAICES_RE`/`_CONDUCTOS_RE` exigen dígitos; el cardinal en letra no existe "
-            "para ellos."
-        ),
+        limite="La lectura simple solo cuenta cifras. «Tres raíces» va a revisión.",
     ),
     ReportCase(
         name="prosa-sinonimo",
@@ -504,13 +487,6 @@ CASES: tuple[ReportCase, ...] = (
             "declare el sistema es adivinar: el prompt del extractor lo prohíbe."
         ),
         text=_informe("Tooth #3: pH 5.4\nTooth #14: pH 6.1\n"),
-        rules_ph={"14": 6.1},
-        limite=(
-            "El peor caso medido del corpus. `#14` en Universal es el 26 en FDI, pero «14» "
-            "**también** es un FDI válido, así que el valor entra en el twin colgado del "
-            "diente equivocado, con confianza 0,9 y sin descarte que lo delate: plausible, "
-            "silencioso e irreversible. `#3` se salva solo porque tiene un dígito."
-        ),
     ),
     ReportCase(
         name="sin-hallazgos-regionales",
