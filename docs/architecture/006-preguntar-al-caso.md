@@ -75,7 +75,8 @@ medicación, el sondaje. Se rige por lo mismo que lo demás, y además:
 
 - **Hay un bloque por cada quién y cada cuándo,** y su nombre lo dice: `ficha, dentista, 2026-11-28`.
   Lo que rellenó un programa va en el suyo, y avisa de que puede haberlo copiado del informe: no son dos
-  fuentes. Lo que está en la ficha y en el informe sale en los dos sitios, coincida o no.
+  fuentes. Lo que está en la ficha y en el informe sale en los dos sitios, coincida o no. En las listas
+  largas lo repite cada frase, porque `gemma4` le puso a una pieza que falta la fecha del bloque de al lado.
 - **El resumen trae lo que no se puede callar:** la visita, la salud y todo lo que `reglas.csv` pide siempre
   para tratar a alguien. Si algo de eso está en blanco, también lo dice. El resto, que pueden ser cientos
   de entradas, sale con cada pieza o por apartados, con `leer_ficha`. Esa herramienta solo aparece si hay
@@ -83,9 +84,9 @@ medicación, el sondaje. Se rige por lo mismo que lo demás, y además:
 - **Cada respuesta recuerda la salud del paciente.** A «¿le puedo sacar la 16?», `gemma4` leyó la pieza y
   contestó sin decir que toma anticoagulantes. Ahora, al final de cada una va de qué hay algo apuntado en
   su salud, y lo mira.
-- **Lo que da la vuelta a un dato va en el propio dato:** que un diagnóstico se descartó, que un tratamiento
-  se canceló, que un medicamento se dejó o que un implante se quitó. Son entradas aparte, y con ellas al
-  lado `gemma4` contó los tres primeros como si no.
+- **Lo que da la vuelta a un dato va en su nombre:** `Diagnóstico (descartado)`, `Medicamento (lo dejó en
+  2026-10)`, y lo mismo con un tratamiento cancelado o un implante que se quitó. En la ficha son entradas
+  aparte. Con ellas al lado, `gemma4` contó que el paciente toma algo que ya dejó.
 - **Los avisos que la ficha lleva dentro salen tal cual,** y los que bloquean, aparte. El servidor no
   calcula ninguno ni compara unas fuentes con otras.
 - **O se entiende entera o no se lee.** Si es de otra versión, cada respuesta dice que la ficha está y no
