@@ -107,7 +107,19 @@ def uos_con_ficha(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return _exporta(tmp_path_factory.mktemp("con-ficha"), _la_ficha())
 
 
-def _exporta(carpeta: Path, ficha: Record | None = None) -> Path:
+#: Lo que se mide en la zona de una pieza y el caso guarda sin pieza, como medida general.
+DE_UNA_ZONA = {"Altura de hueso en la zona de la 36": 11.8, "Anchura de hueso, zona 44-46": 6.3,
+               "Hueso disponible en la 24": 9.1}
+DE_UNA_ZONA_INFERIDA = {"Encía sobre el primer molar inferior izquierdo": 1.7}
+
+
+@pytest.fixture(scope="module")
+def uos_con_zonas(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """El mismo caso, y medidas generales que nombran una pieza o su zona."""
+    return _exporta(tmp_path_factory.mktemp("con-zonas"), con_zonas=True)
+
+
+def _exporta(carpeta: Path, ficha: Record | None = None, con_zonas: bool = False) -> Path:
     informe, malla = carpeta / "informe.pdf", carpeta / "scan.stl"
     informe.write_bytes(b"%PDF-1.4 sintetico")
     malla.write_bytes(b"solid sintetico")
@@ -145,7 +157,9 @@ def _exporta(carpeta: Path, ficha: Record | None = None) -> Path:
             obs("36", hallazgos=[Hallazgo.RESTAURACION]),
             obs("21", modelo, hallazgos=[Hallazgo.CARIES]),
         ],
-        medidas=[medida("TORS", 89.34), medida("ASIM", 12.5, modelo)],
+        medidas=[medida("TORS", 89.34), medida("ASIM", 12.5, modelo),
+                 *(medida(*m) for m in DE_UNA_ZONA.items() if con_zonas),
+                 *(medida(*m, modelo) for m in DE_UNA_ZONA_INFERIDA.items() if con_zonas)],
     )
     posiciones, etiquetas = _arcada_superior()
     salida = UOSExportAgent(_Almacen(posiciones)).export(
@@ -923,6 +937,59 @@ def test_una_caries_de_una_pieza_que_otro_informe_da_por_ausente(uos_sintetico: 
         avisos = {d["pieza"][:2]: d["avisos"] for d in salida["bloques"]["informe"]["datos"]}
         assert any("la pieza falta" in a for a in avisos["24"])
     assert avisos["16"] == []
+
+
+def test_una_pieza_trae_las_medidas_generales_que_la_nombran(uos_con_zonas: Path) -> None:
+    """A «¿cuánto hueso hay en la zona de la 36?», dos modelos leyeron la 36, vieron que no constaba
+    y así lo contestaron. La medida estaba en el resumen."""
+    p36, p45, p24, p37, sola, caries, resumen = pregunta(
+        uos_con_zonas, *(("leer_pieza", {"pieza": p}) for p in ("36", "45", "24", "37")),
+        ("buscar", {"pieza": "36"}), ("buscar", {"hallazgo": "caries", "pieza": "36"}),
+        ("resumen_caso", {}))
+
+    def medidas(salida: dict[str, Any], bloque: str) -> dict[str, dict[str, Any]]:
+        """Las del bloque, por su nombre, que está entre los textos de terceros."""
+        textos = salida["texto_de_terceros"]["textos"]
+        return {textos[d["textos"]["name"]]: d for d in salida["bloques"][bloque]["datos"]
+                if d["campo"] == "medida"}
+
+    en_su_zona = "de la boca o de esa zona, no del diente"
+    for salida, bloque, nombre, capa in (
+            (p36, "informe", "Altura de hueso en la zona de la 36", 1),
+            (p36, "informe_inferido", "Encía sobre el primer molar inferior izquierdo", 3),
+            (p45, "informe", "Anchura de hueso, zona 44-46", 1),
+            (p24, "informe", "Hueso disponible en la 24", 1)):
+        [(suyo, dato)] = medidas(salida, bloque).items()  # ni el TORS ni el ASIM
+        assert (suyo, dato["pieza"], dato["capa"], dato[FIRMEZA]) == (nombre, None, capa, 0.745)
+        assert en_su_zona in dato["avisos"][-1]
+        # Es el dato del resumen, con el mismo identificador, y el aviso de que no es del diente.
+        en_el_resumen = medidas(resumen, bloque)[nombre]
+        assert dato["textos"].items() >= en_el_resumen["textos"].items()
+        assert dato | {"avisos": [], "textos": en_el_resumen["textos"]} == en_el_resumen
+        assert "medidas generales" in salida["bloques"][bloque]["motivo"]
+        assert "Llama a cada medida por su nombre" in salida["al_contestar"]
+
+    assert _valores(p36["bloques"]["informe"])[0] == ("hallazgo", "restauracion")
+    assert "no digas que lo dice el informe" in p36["bloques"]["informe_inferido"]["motivo"]
+    # De la 45 no hay más que eso: consta, y se dice que del diente no hay nada.
+    assert p45["bloques"]["informe"]["estado"] == "consta"
+    # Ni siquiera si está: en ese sitio puede haber un implante.
+    assert "nada transcrito: no dice si está" in p45["bloques"]["informe"]["motivo"]
+    # La 24 falta, y una medida de su hueso no la devuelve a la boca.
+    assert p24["bloques"]["informe"]["estado"] == "ausente"
+    assert (p37["bloques"]["informe"]["estado"], medidas(p37, "informe")) == ("no consta", {})
+
+    assert sola == p36
+    # De la caries no consta nada, pero no se calla que hay algo más.
+    for bloque in ("informe", "informe_inferido"):
+        assert caries["bloques"][bloque]["estado"] == "no consta"
+        assert "Salen con `leer_pieza`" in caries["bloques"][bloque]["motivo"]
+
+
+def test_y_toda_cifra_de_una_medida_general_tiene_origen(uos_con_zonas: Path) -> None:
+    contenedor = Contenedor(uos_con_zonas)
+    salidas = pregunta(uos_con_zonas, *_todo())
+    assert [e for s in salidas for e in cifras_sin_origen(contenedor, s)] == []
 
 
 def test_no_examinado_solo_se_dice_si_el_caso_lo_declara(uos_sintetico: Path,

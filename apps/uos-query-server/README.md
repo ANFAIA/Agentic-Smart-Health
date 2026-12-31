@@ -57,6 +57,9 @@ inventa ninguna cifra ni decide ningún tratamiento, pero la primera vez dijo al
 respuestas y la segunda en 5, y se admitían 2. El detalle está en
 [la nota](../../docs/research/asistente-local.md).
 
+Esas cifras son de antes del último arreglo: al leer una pieza no salía el hueso medido en su zona, y los dos
+contestaron que no constaba. Ahora sale, y falta medirlo con preguntas nuevas.
+
 Para probarlo, con casos que no sean de nadie:
 
 - **Sube el contexto antes de nada.** En tarjetas de menos de 24 GB, Ollama
@@ -77,7 +80,7 @@ Para probarlo, con casos que no sean de nadie:
 | Herramienta | Para qué |
 |---|---|
 | `resumen_caso` | qué trae el caso: los hallazgos, las piezas que faltan y las medidas generales |
-| `leer_pieza` | lo que cada fuente dice de una pieza. Las medidas generales que la nombran, como el hueso de su zona, solo salen en `resumen_caso` |
+| `leer_pieza` | lo que cada fuente dice de una pieza, y las medidas generales que la nombran, como el hueso de su zona |
 | `leer_valor` | un valor por su identificador, para comprobar una cita |
 | `buscar` | en qué piezas consta un hallazgo, o si consta en una |
 | `leer_ficha` | un apartado de la ficha del caso (salud, encía, tratamientos…). Solo aparece si el caso la trae |

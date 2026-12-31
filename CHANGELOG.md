@@ -77,10 +77,11 @@ human-readable and linked to the relevant pull request or issue where applicable
   dental record, and neither met them. The closest, `gemma4:12b`, makes up no figure and decides no
   treatment, but says something false about the case in three answers the first time and in five the
   second, and two were allowed. `granite4.2:8b` does in ten and in fourteen. So the server's README
-  recommends neither and says what to do to try one. One fault is still there: reading a tooth does not
-  mention the general measurements that name it, so both models said that the bone where the 36 is
-  missing was not on record, and it is. The script takes other question banks (`--banco`), scored the
-  same way, and refuses to start its test if the bank is not ready.
+  recommends neither and says what to do to try one. Both models also said that the bone where the 36 is
+  missing was not on record, and it was: reading a tooth left out the general measurements that name it.
+  Now they come with the tooth, marked as of that area and not of the tooth. The figures of both tests
+  are from before that fix, which still has to be measured with new questions. The script takes other
+  question banks (`--banco`), scored the same way, and refuses to start its test if the bank is not ready.
 - **Check a CBCT before working with it** ([`scripts/control_cbct.py`](scripts/control_cbct.py)). One
   command says whether the series is usable, what it covers and which regions a person still has to
   read. It finds missing, repeated, blank or misplaced slices, mixed series, unsupported
