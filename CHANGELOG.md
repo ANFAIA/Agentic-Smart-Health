@@ -136,8 +136,9 @@ human-readable and linked to the relevant pull request or issue where applicable
 - **Two cases could write the same container.** What follows a dot in the case folder's name was taken
   for an extension, so `Case.1` and `Case.2` both wrote `Case.uos`, and the second continued the
   version chain of the first, which is another patient. The viewer's JSON did the same. And two case
-  folders in different places can share their whole name: a container of another patient, or made with
-  another key, is no longer overwritten. The export fails and says so.
+  folders in different places can share their whole name: when the container there is another
+  patient's, or was made with another key, nothing in that folder is overwritten. The export fails and
+  says so, and `caso_completo.py` stops before the long part.
 - **The default report reader took values out of context.** From "Diente 14 no tiene 2 raíces" it
   read two roots; from "paciente de 45 años, pH 6,8 en saliva", the pH of tooth 45; from "sin
   caries", caries; from "bracket ausente", a missing tooth. All with confidence 0.9. What it used to

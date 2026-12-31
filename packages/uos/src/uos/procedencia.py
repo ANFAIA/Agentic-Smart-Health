@@ -67,13 +67,22 @@ def sha256_texto(texto: str) -> str:
     return hashlib.sha256(texto.encode("utf-8")).hexdigest()
 
 
-def paciente_de(ruta: Path) -> str | None:
-    """El seudonimo del `.uos` que hay en `ruta`, o `None` si no hay o no se deja leer."""
+def de_otro_paciente(ruta: Path, pseudonimo: str | None) -> str | None:
+    """Por que un caso de `pseudonimo` no se puede escribir en `ruta`. `None` si se puede.
+
+    ⚠️ Dos carpetas pueden llamarse igual: escribir encima borraria el caso de otra persona y
+    seguiria su historial. Lo que no se deja leer no es de nadie.
+    """
     try:
         with zipfile.ZipFile(ruta) as z:
-            return json.loads(z.read("manifest.json"))["subject"]["pseudonym"]
+            suyo = json.loads(z.read("manifest.json"))["subject"]["pseudonym"]
     except (OSError, RuntimeError, ValueError, LookupError, TypeError, zipfile.BadZipFile):
         return None
+    if suyo == pseudonimo:
+        return None
+    return ("ya hay un contenedor con ese nombre y es de otro paciente, o se hizo con otra clave o "
+            "con otro identificador. No se toca nada: hay que elegir otra carpeta de salida, o "
+            "mover aquel")
 
 
 def lee_version_previa(ruta: Path) -> tuple[str | None, Chain | None, str | None]:

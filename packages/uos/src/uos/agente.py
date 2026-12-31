@@ -42,6 +42,7 @@ from uos.contenedor import (
     asset_de_directorio,
     json_de,
     partes_y_rango,
+    ruta_uos,
     write_uos,
 )
 from uos.derivados import (
@@ -92,7 +93,7 @@ from uos.manifiesto import (
     Tool,
     Visit,
 )
-from uos.procedencia import CHAIN, encadena, lee_version_previa, paciente_de
+from uos.procedencia import CHAIN, de_otro_paciente, encadena, lee_version_previa
 from uos.vistas import VIEWS, View, build_views
 from uos.volumen import (
     SIDECAR,
@@ -266,15 +267,6 @@ def _columna(c: ColumnaCampo) -> dict[str, Any]:
             "meaning": c.significado, "vocabulary": c.vocabulario}
 
 
-def _salida(destination: Path) -> Path:
-    """El `.uos` del caso.
-
-    ⚠️ `with_suffix` quitaría lo que va detrás de un punto: «Caso.1» y «Caso.2» escribirían el mismo
-    fichero, y el segundo seguiría la cadena de versiones del primero, que es otro paciente.
-    """
-    return destination.with_name(destination.name.removesuffix(".uos") + ".uos")
-
-
 class UOSExportAgent(BaseExportAgent):
     """Empaqueta el twin como Unified Oral Scene.
 
@@ -415,7 +407,7 @@ class UOSExportAgent(BaseExportAgent):
         ficheros: dict[str, Path] = {}
         extras_escena: dict[str, bytes | str] = {}
         aviso_derivados: list[str] = []
-        rutas = [*entradas, malla, cbct, destination, _salida(destination), previo,
+        rutas = [*entradas, malla, cbct, destination, ruta_uos(destination), previo,
                  escena_gs, *(imagenes or []), *(informes or []),
                  getattr(self.store, "root", None)]
         assets = []
@@ -1049,15 +1041,11 @@ class UOSExportAgent(BaseExportAgent):
         # rota el aviso tiene que entrar en `motivos` ANTES de que la capa clinica los
         # congele. Un aviso de procedencia que no llega al gate de revision es un aviso que
         # nadie lee.
-        anterior = previo or _salida(destination)
-        # ⚠️ Dos carpetas pueden llamarse igual: escribir encima borraria el caso de otra persona
-        # y seguiria su historial.
-        if paciente_de(anterior) not in (None, pseudonimo):
-            raise ValueError(
-                "ya hay un contenedor con ese nombre y es de otro paciente, o se hizo con otra "
-                "clave. No se toca: hay que elegir otra carpeta de salida, o mover aquel"
-            )
-        _prev_sha, _prev_cadena, _aviso_cadena = lee_version_previa(anterior)
+        for ruta in (previo, ruta_uos(destination)):
+            if ruta is not None and (de_otro := de_otro_paciente(ruta, pseudonimo)):
+                raise ValueError(de_otro)
+        _prev_sha, _prev_cadena, _aviso_cadena = lee_version_previa(
+            previo or ruta_uos(destination))
         if _aviso_cadena:
             motivos = [*(motivos or []), _aviso_cadena]
 
@@ -1275,7 +1263,7 @@ class UOSExportAgent(BaseExportAgent):
             # entender que hay un plano que cortar.
             con_volumen=any(a.kind is AssetKind.VOLUME for a in assets),
         )
-        salida = _salida(destination)
+        salida = ruta_uos(destination)
         # La version anterior del caso, si la hay: de ella salen `prev_manifest_sha256` y
         # la cadena que este contenedor continua. Por defecto es el propio destino, que
         # es lo que hace que reexportar encima produzca una version N+1 y no un borrado.

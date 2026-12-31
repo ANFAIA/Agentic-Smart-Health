@@ -214,6 +214,7 @@ def test_un_byte_cambiado_en_las_cabeceras_del_zip_es_un_error(donde, tmp_path):
     [2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1],
     [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
     [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5, 0, 0, 1],
+    [1, 0, 0, float("nan"), 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
 ])
 @pytest.mark.parametrize("dos_caminos", [False, True])
 def test_una_registracion_que_no_es_un_giro_y_una_traslacion_es_un_error(matriz, dos_caminos,
@@ -230,15 +231,39 @@ def test_una_registracion_que_no_es_un_giro_y_una_traslacion_es_un_error(matriz,
     assert [(e.check, e.path) for e in validate(ruta).errors] == [("15", "registrations[r2]")]
 
 
+@pytest.mark.parametrize("mano, giro", [
+    ("right", [[-.538, .334, -.775], [-.238, .821, .519], [.809, .463, -.362]]),
+    ("left", [[1, 0, 0], [0, 1, 0], [0, 0, -1]])])
+def test_una_matriz_buena_no_se_rechaza(mano, giro, tmp_path):
+    """Un giro escrito con tres decimales, y el espejo que pide un marco de mano izquierda."""
+    e = _nube()
+    matriz = [*giro[0], 10, *giro[1], 20, *giro[2], 30, 0, 0, 0, 1]
+    r = {"id": "r1", "source_frame": "g", "target_frame": "f", "method": "manual",
+         "operator": "user:x", "transform_4x4_row_major": matriz}
+    ruta = _caja(tmp_path / "x.uos", [_asset("asset.e", ESCENA, e, frame="g")], [(ESCENA, e)],
+                 frames=[{"id": "g", "handedness": mano}], registrations=[r])
+    assert not _codigos(ruta)
+
+
 def _etiquetas(ruta: Path, escena: bytes, codigos: tuple[int, int] = (11, 12), de: str = "asset.e",
-               **encoding: Any) -> Path:
+               uri: str = "derived/seg.bin", **encoding: Any) -> Path:
     crudo = struct.pack("<2h", *codigos)
     meta = json.dumps({"model": {"name": "m"}, "source_assets": [de],
                        "encoding": {"dtype": "int16-le", **encoding}}).encode()
-    seg = _asset("asset.s", "derived/seg.bin", crudo, 3, sidecar_uri="derived/seg.meta.json",
-                 kind="derived_seg")
+    seg = _asset("asset.s", uri, crudo, 3, sidecar_uri="derived/seg.meta.json", kind="derived_seg")
     return _caja(ruta, [_asset("asset.e", ESCENA, escena), seg],
-                 [(ESCENA, escena), ("derived/seg.bin", crudo), ("derived/seg.meta.json", meta)])
+                 [(ESCENA, escena), (uri, crudo), ("derived/seg.meta.json", meta)])
+
+
+def test_una_segmentacion_en_otro_formato_vale_y_se_dice_que_no_se_ha_comprobado(tmp_path):
+    """Un volumen con etiquetas o un STL por diente no son una lista de códigos."""
+    for uri, formato in (("derived/ct_labels.nii.gz", "NIfTI-1"), ("derived/11.stl", "STL")):
+        informe = validate(_etiquetas(tmp_path / "x.uos", _nube(), uri=uri, dtype=None,
+                                      format=formato))
+        assert informe.valid and [w for w in informe.warnings if w.check == "17j"]
+    # Si se llama `seg_*`, tiene que serlo.
+    assert _codigos(_etiquetas(tmp_path / "x.uos", _nube(), uri="derived/seg_x.bin",
+                               dtype=None)) == {"17j"}
 
 
 def test_lo_que_no_se_puede_leer_no_se_da_por_bueno(tmp_path):
@@ -252,6 +277,8 @@ def test_lo_que_no_se_puede_leer_no_se_da_por_bueno(tmp_path):
     assert _codigos(_caja(x, [_asset("asset.p", "scene/campo.ply", b"nada")],
                           [("scene/campo.ply", b"nada")])) == {"17b"}
     assert not _codigos(_etiquetas(x, _nube(), count=2))
+    assert not _codigos(_etiquetas(x, _nube(), count=2.0))
+    assert _codigos(_etiquetas(x, _nube())) == {"17j"}
     assert _codigos(_etiquetas(x, _nube(), codigos=(999, 999))) == {"17j"}
     assert _codigos(_etiquetas(x, _nube(), count="dos")) == {"17j"}
     assert _codigos(_etiquetas(x, _nube(), count=2, de="asset.nadie")) == {"17f"}

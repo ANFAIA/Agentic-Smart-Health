@@ -1645,6 +1645,11 @@ def test_el_contenedor_de_otro_paciente_no_se_toca(tmp_path, malla):
     aparte = UOSExportAgent(None).export(_snapshot(), tmp_path / "otro", pseudonimo="P-2",
                                          malla=malla, previo=primero)
     assert aparte.status is ModalityStatus.FAILED
+    # Seguir el historial propio no da permiso para escribir encima del de otro.
+    suyo = UOSExportAgent(None).export(_snapshot(), tmp_path / "suyo", pseudonimo="P-2",
+                                       malla=malla).path
+    assert exporta("P-2", previo=suyo).status is ModalityStatus.FAILED
+    assert primero.read_bytes() == antes
     assert validate(exporta("P-1").path).version == 2
 
 

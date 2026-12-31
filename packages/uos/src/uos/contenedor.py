@@ -33,6 +33,15 @@ def sha256(ruta: Path) -> str:
     return h.hexdigest()
 
 
+def ruta_uos(destino: Path) -> Path:
+    """El `.uos` de un caso. La usa también quien busca la versión anterior.
+
+    ⚠️ `with_suffix` quitaría lo que va detrás de un punto: «Caso.1» y «Caso.2» escribirían el mismo
+    fichero, y el segundo seguiría la cadena de versiones del primero, que es otro paciente.
+    """
+    return destino.with_name(destino.name.removesuffix(".uos") + ".uos")
+
+
 def write_uos(
     destino: Path,
     manifiesto: Manifest,

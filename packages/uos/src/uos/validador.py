@@ -691,7 +691,7 @@ def _valida_frames(m: Manifest, inf: Report) -> None:
     Sin esto un asset puede declarar un frame que no se sabe alinear con nada, y el visor
     lo colocaria en el sitio equivocado sin poder detectarlo.
     """
-    from uos.marcos import TOLERANCIA_COEFICIENTES, discrepancia_maxima
+    from uos.marcos import TOLERANCIA_COEFICIENTES, TOLERANCIA_RIGIDEZ, discrepancia_maxima
 
     canonico = m.canonical_frame.id
     alcanzables = {canonico}
@@ -714,6 +714,7 @@ def _valida_frames(m: Manifest, inf: Report) -> None:
     import numpy as np
 
     rigidas = True
+    manos = {f.id: f.handedness for f in (*m.frames, m.canonical_frame)}
     for r in m.registrations:
         if r.provisional:
             inf.warn("16", f"registro {r.id}: automatico y sin `verified_by` — el visor debe "
@@ -722,7 +723,10 @@ def _valida_frames(m: Manifest, inf: Report) -> None:
         t = np.asarray(r.transform_4x4_row_major, dtype=np.float64).reshape(4, 4)
         giro = t[:3, :3]
         lejos = max(np.abs(giro @ giro.T - np.eye(3)).max(), np.abs(t[3] - [0, 0, 0, 1]).max())
-        if not (lejos <= TOLERANCIA_COEFICIENTES and np.linalg.det(giro) > 0):
+        # Entre un marco de mano derecha y uno de mano izquierda, la matriz buena es un espejo.
+        espejo = manos.get(r.source_frame, "right") != manos.get(r.target_frame, "right")
+        if not (np.isfinite(t).all() and lejos <= TOLERANCIA_RIGIDEZ
+                and (espejo or np.linalg.det(giro) > 0)):
             rigidas = False
             inf.error("15", f"registro {r.id}: su matriz no es solo un giro y una traslacion. Con "
                       "escala, espejo o ceros coloca las piezas donde no estan",
@@ -1129,13 +1133,6 @@ def _valida_union_segmentacion(z: zipfile.ZipFile, m: Manifest, inf: Report) -> 
         except ValueError:
             continue
         codificacion = meta.get("encoding") or {}
-        cuenta = codificacion.get("count")
-        if not isinstance(cuenta, int) and (cuenta is not None
-                                            or a.kind is AssetKind.DERIVED_SEG):
-            inf.error("17j", f"asset {a.id}: su sidecar no dice en `encoding.count` cuantos "
-                      "codigos lleva, asi que no se sabe si cada uno cae en su sitio",
-                      path=f"assets[{a.id}]")
-            continue
         # T-4 · el hash del array de posiciones del asset fuente, si el sidecar lo declara.
         fuente = next((x for x in m.assets if x.id in (meta.get("source_assets") or [])
                        and x.uri.endswith(".glb")), None)
@@ -1148,9 +1145,24 @@ def _valida_union_segmentacion(z: zipfile.ZipFile, m: Manifest, inf: Report) -> 
                     "posicional: con el orden cambiado, las etiquetas se pintan sobre las "
                     "piezas equivocadas"
                 , path=f"assets[{a.id}]")
-        if cuenta is None:
+        # Una etiqueta por vertice, en `int16`. Una segmentacion puede ir en otro formato (un
+        # volumen con etiquetas, un STL por diente), y ahi no hay nada que contar.
+        if not (a.uri.rpartition("/")[2].startswith("seg_")
+                or codificacion.get("dtype") == "int16-le"):
+            if a.kind is AssetKind.DERIVED_SEG:
+                inf.warn("17j", f"asset {a.id}: su sidecar no dice que sea una lista de codigos "
+                         "(`dtype: int16-le`), asi que no se ha comprobado que cada uno caiga en "
+                         "su sitio", path=f"assets[{a.id}]")
             continue
-        # `int16` little-endian: dos bytes por codigo. Es lo que declara el propio sidecar.
+        cuenta = codificacion.get("count")
+        if isinstance(cuenta, float) and cuenta.is_integer():
+            cuenta = int(cuenta)
+        if not isinstance(cuenta, int):
+            inf.error("17j", f"asset {a.id}: su sidecar no dice en `encoding.count` cuantos "
+                      "codigos lleva, asi que no se sabe si cada uno cae en su sitio",
+                      path=f"assets[{a.id}]")
+            continue
+        # `int16` little-endian: dos bytes por codigo.
         esperados = cuenta * 2
         crudo_seg = z.read(a.uri)
         if len(crudo_seg) != esperados:

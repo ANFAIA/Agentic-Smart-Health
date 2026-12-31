@@ -2529,8 +2529,10 @@ references cannot be verified.\\
 check.\\
 13 & E & Views: each \code{visit} names a declared visit; ids are unique.\\
 14 & W & No \code{views.json}: no stored views.\\
-15 & E & Frame connectivity (\S\ref{sec:frames}), and every registration matrix is rigid
-within $10^{-3}$: a rotation and a translation, with no scale and no mirror.\\
+15 & E & Frame connectivity (\S\ref{sec:frames}), and every registration matrix is rigid: finite
+numbers, a rotation and a translation, with no scale, and no mirror unless one of its two frames
+declares the other \code{handedness}. No coefficient of $RR^{T}$ is more than $2\cdot10^{-3}$ off,
+which a rotation written with three decimals meets.\\
 15b & W & More than one path of registrations reaches the canonical frame
 from a frame an asset uses, and they disagree by more than $10^{-3}$. The reader still gets
 a defined answer; this is an algebraic check, not a physical error bound.\\
@@ -2577,12 +2579,14 @@ else.\\
 $[0,1]$, unit \code{ROTATION}, and complete spherical-harmonic degrees --- if degree $l$ is
 present, every lower degree is present in full. Splats that are compressed, sparse or stored outside
 the GLB are correct glTF; a validator that cannot read them says so (W).\\
-17j & E & \code{derived/seg\_*} indexes what it claims: \code{encoding.count} is present and
+17j & E/W & \code{derived/seg\_*}, and any other payload whose sidecar declares
+\code{dtype: int16-le}, indexes what it claims: \code{encoding.count} is present and
 the byte length matches it; \code{count} matches the \emph{source asset's} vertex count, not
 only its own sidecar; every code in the payload is an ISO 3950 code or 0, read from the
 bytes rather than from the sidecar's own list of labels; and where
 \code{source\_positions\_sha256} is declared it matches the source's \code{POSITION}
-accessor.\\
+accessor. A \code{derived\_seg} in another format, such as a labelled volume or one mesh per tooth,
+is accepted, and a warning says that what it indexes was not checked (W).\\
 
 17k & E/W & Views: \code{mpr}/\code{clip\_planes} present iff a \code{volume} asset is
 (E); \code{up} not parallel to the view direction and \code{fov} in a sane range (W).\\
