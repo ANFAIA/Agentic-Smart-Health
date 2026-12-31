@@ -170,6 +170,7 @@ def _la_ficha() -> Record:
     return Record.model_validate({
         "schema": "uos-record/1.0", "purpose": "treatment", "consent": ["treatment"], "entries": [
             pon("visit_reason", f"Me duele arriba. {TRAMPA}", **a_mano),
+            pon("symptoms", "Le molesta al masticar. " * 70 + "Le pica el látex.", **a_mano),
             pon("concern_teeth", ["16", "26"]),
             # Se preguntó y no tiene; no se sabe; nadie se lo preguntó. De la diabetes, nada.
             pon("allergy", estado="absent"),
@@ -189,6 +190,7 @@ def _la_ficha() -> Record:
             pon("tooth_status", "missing", tooth="46"),
             pon("tooth_status", "implant", tooth="15"),
             pon("tooth_status", estado="not_asked", tooth="47"),
+            pon("tooth_status", "present", tooth="65"),
             pon("mobility", "II", tooth="16", scale=f"De la clínica. {TRAMPA}", **a_mano),
             pon("diagnosis", f"Caries en la raíz. {TRAMPA}", tooth="26", **a_mano),
             pon("diagnosis_certainty", "refuted", tooth="26"),
@@ -996,6 +998,20 @@ def test_lo_que_se_dice_de_una_arcada_vale_para_sus_piezas(uos_con_ficha: Path) 
     # De la 25 nadie ha apuntado nada de caries.
     assert (c25["bloques"][EN_BLANCO]["estado"], c25["bloques"][EN_BLANCO]["sin_dato"]) == (
         "no consta", ["caries"])
+
+
+def test_del_sitio_de_una_pieza_se_dice_que_sigue_el_de_leche(uos_con_ficha: Path) -> None:
+    p25, falta, p65, p26 = pregunta(
+        uos_con_ficha, ("leer_pieza", {"pieza": "25"}),
+        ("buscar", {"hallazgo": "ausente", "pieza": "25"}),
+        *(("leer_pieza", {"pieza": p}) for p in ("65", "26")))
+    for salida in (p25, falta):
+        [entrada] = salida["bloques"][DENTISTA]["entradas"]
+        assert (entrada["pieza"], entrada["valor"]) == (
+            "65 segundo molar superior izquierdo de leche", "presente")
+        assert "conserva el de leche" in salida["bloques"][DENTISTA]["motivo"]
+    assert "motivo" not in p65["bloques"][DENTISTA]
+    assert "de leche" not in json.dumps(p26["bloques"][DENTISTA], ensure_ascii=False)
 
 
 def test_los_avisos_de_la_ficha_salen_tal_cual_y_lo_que_bloquea_aparte(uos_con_ficha: Path) -> None:

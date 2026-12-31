@@ -34,6 +34,7 @@ import zipfile
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -180,6 +181,8 @@ SITIOS = ("incisivo central", "incisivo lateral", "canino", "primer premolar", "
 #: Primero los de leche: su nombre lleva todas las palabras del de una pieza definitiva.
 CODIGOS = tuple(f"{c}{s}" for c in "56781234" for s in ("12345" if c > "4" else "12345678"))
 LARGO_MAXIMO = 1000
+#: Un texto de la ficha no llega a más, y sale entero: al final puede ir una alergia.
+LARGO_EN_LA_FICHA = 2000
 
 _VISTA = re.compile(
     r"view\.(?:oclusal|frontal|vestibular_derecha|vestibular_izquierda"
@@ -354,13 +357,13 @@ def _comprobado(*claves: str) -> Filtro:
     return lambda v: {k: v[k] for k in claves if k in v}
 
 
-def _limpia(texto: str) -> str:
+def _limpia(texto: str, largo: int = LARGO_MAXIMO) -> str:
     """El texto tal cual, con los caracteres invisibles a la vista y un largo máximo."""
     visible = "".join(
         " " if c in "\r\n\t" else "\ufffd" if unicodedata.category(c)[0] == "C" else c
         for c in texto
     )
-    return visible if len(visible) <= LARGO_MAXIMO else visible[:LARGO_MAXIMO] + " […]"
+    return visible if len(visible) <= largo else visible[:largo] + " […]"
 
 
 def _arcada(pieza: str) -> str:
@@ -654,7 +657,8 @@ class Caso:
         if not crudo:
             return None
         texto = crudo if isinstance(crudo, str) else json.dumps(crudo, ensure_ascii=False)
-        self._textos[f.id(ruta)] = _limpia(texto)
+        self._textos[f.id(ruta)] = _limpia(
+            texto, LARGO_EN_LA_FICHA if f.nombre == RECORD else LARGO_MAXIMO)
         return f.id(ruta)
 
     def _anota(
@@ -1044,7 +1048,8 @@ class _Ficha:
             _repartidas, [*self._en_blanco(campos), *[EMBARAZO] * (nombre == "salud")])
 
     def pieza(self, fdi: str) -> dict[str, BloqueFicha]:
-        return _por_fuente([s for s in self._entradas if _habla_de(s[0], fdi)], _de_cerca)
+        return _por_fuente([s for s in self._entradas if _habla_de(s[0], fdi)],
+                           partial(_de_cerca, fdi))
 
     def busca(self, hallazgo: Hallazgo, fdi: str | None) -> dict[str, BloqueFicha]:
         """Lo que dice de un hallazgo, y si esas piezas faltan o no se miraron."""
@@ -1056,7 +1061,7 @@ class _Ficha:
             piezas = {fdi} if fdi else {e.target.tooth for e, _ in hay}
             hay += [s for s in self._entradas if s[0].field == "tooth_status"
                     and s[0].value != "present" and any(p and _habla_de(s[0], p) for p in piezas)]
-        return _por_fuente(hay, _de_cerca if fdi else _repartidas, en_blanco)
+        return _por_fuente(hay, partial(_de_cerca, fdi) if fdi else _repartidas, en_blanco)
 
     def valor(self, id_: str) -> dict[str, BloqueFicha]:
         if suya := [s for s in self._entradas if s[1].id == id_]:
@@ -1124,18 +1129,25 @@ def _sitio_de(e: RecordEntry) -> str | None:
     return ", ".join(filter(None, trozos)) or None
 
 
+def _de_leche(fdi: str) -> str:
+    """El de leche que ocupa el sitio de una pieza: el de la 15 es la 55. Los molares no tienen."""
+    return str(int(fdi) + 40)
+
+
 def _es_de_dientes(c: Campo) -> bool:
     return any("tooth" in LEVELS[n] for n in c.levels)
 
 
 def _habla_de(e: RecordEntry, fdi: str) -> bool:
-    """Si una entrada dice algo de esa pieza: la nombra, o dice de un sitio más ancho que no lo hay,
-    que no se sabe o que no se miró. Que haya algo arriba no dice en qué pieza."""
+    """Si una entrada dice algo de esa pieza: la nombra, dice que en su sitio sigue el diente de
+    leche, o dice de un sitio más ancho que no lo hay, que no se sabe o que no se miró. Que haya
+    algo arriba no dice en qué pieza."""
     c, t = CATALOG[e.field], e.target
     if c.type == "teeth":
         return isinstance(e.value, list) and fdi in e.value
     if t.tooth:
-        return t.tooth == fdi and not t.supernumerary
+        return not t.supernumerary and (t.tooth == fdi or (
+            t.tooth == _de_leche(fdi) and (e.field, e.value) == ("tooth_status", "present")))
     if c.group == APARTADOS["implantes"] or not (_es_de_dientes(c) or t.sextant):
         return False  # lo que no se dice de un implante no se dice de un diente
     return (t.sextant is not None or e.status is not EntryStatus.KNOWN) and (
@@ -1162,15 +1174,18 @@ def _por_fuente(suyas: list[_Suya], monta: Callable[[list[_Suya]], BloqueFicha],
     return bloques
 
 
-def _de_cerca(suyas: list[_Suya]) -> BloqueFicha:
+def _de_cerca(fdi: str, suyas: list[_Suya]) -> BloqueFicha:
     """Las entradas enteras de una pieza, que ya la dice la respuesta."""
     dicho = {e.value or e.status for e, _ in suyas if e.field == "tooth_status"}
-    b = BloqueFicha(estado="consta", entradas=[x.model_copy(update={"pieza": None})
-                                               for _, x in suyas])
+    de_leche = [e.target.tooth == _de_leche(fdi) for e, _ in suyas]
+    b = BloqueFicha(estado="consta", entradas=[
+        x if leche else x.model_copy(update={"pieza": None})
+        for (_, x), leche in zip(suyas, de_leche, strict=True)])
     if "missing" in dicho:
         b.estado, b.motivo = "ausente", AUSENTE
     elif EntryStatus.NOT_ASKED in dicho:
         b.estado, b.motivo = "no examinado", NO_EXAMINADA
+    b.motivo = (b.motivo + EN_SU_SITIO * any(de_leche)).strip()
     return b
 
 
