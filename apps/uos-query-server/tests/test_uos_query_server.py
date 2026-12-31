@@ -889,6 +889,12 @@ def test_si_la_lista_no_da_ninguna_por_ausente_lo_dice(uos_sintetico: Path,
     [faltan] = pregunta(ruta, ("buscar", {"hallazgo": "ausente"}))
     lista = faltan["bloques"]["lista_de_piezas"]
     assert lista["estado"] == "consta" and "No da ninguna pieza por ausente" in lista["motivo"]
+    # Sin esto se entiende que no falta ninguna, y de la otra arcada la lista no sabe nada. Y el
+    # modelo no ve lo mismo en la 24.
+    assert "que no nombra no dice nada" in lista["motivo"]
+    assert "Nadie ha revisado" in lista["motivo"]
+    [discutida] = lista["datos"]
+    assert discutida["pieza"][:2] == "24" and "no ve lo mismo" in discutida["avisos"][-1]
     assert {que: {p[:2] for p in piezas} for que, piezas in lista["piezas"].items()} == {
         "presente": {*(p for p, e in estados.items() if e == "present"), "55"},
         "no examinado": {"18", "28"}}
@@ -1189,6 +1195,41 @@ def test_de_un_implante_que_se_quito_se_dice_en_todo_lo_suyo(
         p36["bloques"][LO_DEJADO])
     assert ("Cuándo se colocó el implante", None) in _dichas(p46["bloques"][DENTISTA])
     assert ("Estado de la pieza", None) in _dichas(p34["bloques"][DENTISTA])
+
+
+def test_lo_que_se_apunto_despues_no_sale_como_dejado(uos_con_ficha: Path, tmp_path: Path) -> None:
+    """La ficha de una visita parte de la anterior. El implante de hoy salía como que ya no es así,
+    por la fecha del que se quitó, y un medicamento nuevo, por la del que llevaba su número."""
+    antes = {"observed": "2025-03-10"}
+    ruta = _con_estas(
+        uos_con_ficha, tmp_path, _entrada("tooth_status", "implant", tooth="36"),
+        _entrada("implant_length", 10, tooth="36") | antes | {"unit": "mm"},
+        _entrada("implant_removed", "2025-03", tooth="36") | antes,
+        _entrada("medication", "Sintrom"), _entrada("medication_end", "2025-02") | antes)
+    p36, salud = pregunta(ruta, ("leer_pieza", {"pieza": "36"}),
+                          ("leer_ficha", {"apartado": "salud"}))
+    # Que hubo otro lo sigue diciendo su nombre, con quién lo apuntó y cuándo.
+    assert _dichas(p36["bloques"][DENTISTA]) == {
+        ("Estado de la pieza (se quitó en 2025-03 · dentista, 2025-03-10)", None): (
+            "consta", "implante")}
+    assert _dichas(salud["bloques"][DENTISTA]) == {
+        ("Medicamento (lo dejó en 2025-02 · dentista, 2025-03-10)", "n.º 1"): ("consta", EN_TEXTO)}
+    # Lo del implante de antes se apuntó el mismo día en que se quitó.
+    assert _dichas(p36["bloques"][f"ficha, dentista, 2025-03-10, {YA_NO}"]) == {
+        ("Longitud del implante (se quitó en 2025-03)", None): (YA_NO, "10 mm"),
+        ("Cuándo se quitó el implante", None): ("consta", "2025-03")}
+
+
+@pytest.mark.parametrize("cosa", ["medication", "bone_drug"])
+def test_lo_que_volvio_a_tomar_no_sale_como_dejado(
+        uos_con_ficha: Path, tmp_path: Path, cosa: str) -> None:
+    ruta = _con_estas(uos_con_ficha, tmp_path, _entrada(cosa, "Sintrom"),
+                      _entrada(f"{cosa}_end", "2025-02"), _entrada(f"{cosa}_start", "2026-11"))
+    [salud] = pregunta(ruta, ("leer_ficha", {"apartado": "salud"}))
+    assert salud["bloques"].keys() == {DENTISTA, EN_BLANCO}
+    assert {campo: dicho for (campo, _), dicho in _dichas(salud["bloques"][DENTISTA]).items()} == {
+        CAMPOS[c]["es"]: ("consta", v) for c, v in (
+            (cosa, EN_TEXTO), (f"{cosa}_end", "2025-02"), (f"{cosa}_start", "2026-11"))}
 
 
 def test_lo_que_se_descarto_sin_decir_la_pieza(uos_con_ficha: Path, tmp_path: Path) -> None:

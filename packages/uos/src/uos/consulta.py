@@ -863,7 +863,9 @@ class Caso:
                 sin_pieza or suyas, si_no_consta=HALLAZGO_NO_CONSTA)
             if suyas and not sin_pieza:  # las que están son la respuesta, y son muchas
                 self._resume(lista)
-                lista.motivo = NO_FALTA_NINGUNA
+                lista.datos = [d for d in suyas if DISCUTIDA in d.avisos]
+                sin_revisar = any(SIN_REVISAR in d.avisos for d in suyas)
+                lista.motivo = " ".join([NO_FALTA_NINGUNA, LISTA, *[SIN_REVISAR] * sin_revisar])
         return self._responde(
             bloques | (self._ficha.busca(hallazgo, pieza) if self._ficha else {}), pieza)
 
@@ -987,6 +989,10 @@ LO_CAMBIA = {n: (otra, como) for otra, como, cuales in (
     ("planned_procedure_status", "{}", "planned_procedure"),
     ("implant_removed", "se quitó en {}", "tooth_status|(peri_)?implant_(?!remov)"),
 ) for n in CATALOG if re.match(cuales, n) and n != otra}
+#: Con qué empieza lo que eso acaba. Si empezó después, lo que acabó fue lo de antes: hay otro
+#: implante, o volvió a tomarlo.
+EMPIEZA = {"implant_removed": "implant_placed", "medication_end": "medication_start",
+           "bone_drug_end": "bone_drug_start"}
 DE_PROGRAMA = ("Lo rellenó un programa, no una persona. Si otra fuente dice lo mismo, puede "
                "haberlo copiado de ella: no las cuentes como dos.")
 EN_BLANCO = ("En la ficha esto está en blanco. No significa que no lo haya ni que esté sano, y "
@@ -1036,7 +1042,7 @@ class _Ficha:
                          and (t == sitio or (campo, t) not in dichas)), None)
             if otra is None:
                 continue
-            dicho, estado = _vuelta(e, *otra, dichas.get(("implant_placed", sitio)))
+            dicho, estado = _vuelta(e, *otra, dichas.get((EMPIEZA.get(suyo, ""), sitio)))
             if dicho:
                 x.campo, x.estado = f"{x.campo} ({dicho})", estado
                 self._cambia[x.id] = otra
@@ -1242,20 +1248,21 @@ def _hacia_fuera(t: RecordTarget) -> list[RecordTarget]:
 
 
 def _vuelta(e: RecordEntry, otra: RecordEntry, suya: Entrada,
-            puesto: _Suya | None) -> tuple[str, EstadoEntrada]:
+            empieza: _Suya | None) -> tuple[str, EstadoEntrada]:
     """Cómo se dice en el nombre de una entrada lo que la cambia, y en qué estado la deja. Vacío si
     no habla de ella."""
     como, dicho, quien = LO_CAMBIA[e.field][1], str(suya.valor), _quien_y_cuando(otra)
     estado = "consta" if como == "{}" and otra.value not in ("refuted", "cancelled") else YA_NO
     if otra.field == "bone_drug_end":  # se apunta si lo toma o si lo tomó: dejarlo no lo borra
         estado = como.format(dicho)
-    if otra.field == "implant_removed" and (
-            (e.field == "tooth_status" and e.value != "implant")
-            or (puesto and _antes(dicho, str(puesto[1].valor)))):
-        return "", "consta"  # ahí ya no hay implante, o se quitó el de antes y se puso otro
+    if (empieza and _antes(dicho, str(empieza[1].valor))) or (
+            otra.field == "implant_removed" and e.field == "tooth_status" and e.value != "implant"):
+        return "", "consta"  # eso acabó con lo de antes, o ahí ya no hay implante
     if otra.field.endswith("_end") and not (
             otra.observed and _antes(dicho, otra.observed.isoformat())):
         como, estado = "hasta {}", f"hasta {dicho}"  # al apuntarlo no había pasado
+    elif e.observed and otra.observed and otra.observed < e.observed:
+        estado = "consta"  # se apuntó después: puede ser otro implante, u otro medicamento
     # Lo que apuntó otra persona, u otro día, no puede salir a nombre de esta.
     return como.format(dicho) + (f" · {quien}" if quien != _quien_y_cuando(e) else ""), estado
 
