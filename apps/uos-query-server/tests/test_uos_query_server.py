@@ -384,6 +384,20 @@ QUIEN = {"dentist": "dentista", "hygienist": "higienista", "software": "un progr
 ESTADOS = {"known": "consta", "absent": "no tiene", "unknown": "se preguntó y no se sabe",
            "not_asked": "no se preguntó ni miró"}
 EN_TEXTO = "está en `texto_de_terceros`, con este `id`"
+#: Lo que puede dar la vuelta a otra entrada, que tiene que decirlo.
+LO_CAMBIA = {"diagnosis": "diagnosis_certainty", "medication": "medication_end",
+             "bone_drug": "bone_drug_end", "planned_procedure": "planned_procedure_status"}
+
+
+def _todo_lo_que_dice(e: dict[str, Any], entradas: list[dict[str, Any]]) -> str:
+    """Lo que dice una entrada y, delante, lo que le da la vuelta."""
+    def sitio(x: dict[str, Any]) -> dict[str, Any]:
+        return {"item": 1} | x.get("target", {})
+
+    suyo = next((x for x in entradas if x["field"] == LO_CAMBIA.get(e["field"].split("_code")[0])
+                 and sitio(x) == sitio(e) and e["status"] == "known"), None)
+    delante = f"{CAMPOS[suyo['field']]['es']}: {_con_palabras(suyo)}; " if suyo else ""
+    return delante + _con_palabras(e)
 
 
 def _con_palabras(e: dict[str, Any]) -> str:
@@ -417,7 +431,8 @@ def ficha_sin_origen(uos_: Contenedor, salida: dict[str, Any]) -> Iterator[str]:
         e = doc["entries"][int(ruta[2])]
         t = e.get("target", {})
         suya = en_palabras(t["tooth"]) if "tooth" in t and "supernumerary" not in t else None
-        campo, dice = (re.escape(x) for x in (CAMPOS[e["field"]]["es"], _con_palabras(e)))
+        campo, dice = (re.escape(x) for x in (
+            CAMPOS[e["field"]]["es"], _todo_lo_que_dice(e, doc["entries"])))
         if (nombre != f"ficha, {QUIEN[e['author']]}, {e.get('observed', 'sin fecha')}"
                 or not re.fullmatch(rf"{campo}( \(.*\))?: {dice}", frase)
                 or suya not in (None, pieza)):
@@ -939,13 +954,37 @@ def test_los_cuatro_estados_de_la_ficha_y_el_blanco_no_se_confunden(uos_con_fich
     assert resumen["bloques"]["ficha, dentista, 2026-11-18"]["dice"].keys() == {"INR: 2.6"}
     assert "salud" in resumen["bloques"]["ficha"]["apartados"]
     assert "mordida" not in resumen["bloques"]["ficha"]["apartados"]
-    # Lo que toma ahora y lo que dejó. El nombre lo escribió una persona, y va aparte.
-    assert dichas["Hasta cuándo", "n.º 2"] == ("consta", "2026-10")
+    # Lo que toma ahora y lo que dejó, dicho en cada uno. El nombre lo escribió una persona, y va
+    # aparte.
+    assert dichas["Medicamento", "n.º 1"] == ("consta", EN_TEXTO)
+    assert dichas["Medicamento", "n.º 2"] == (
+        "consta", f"Hasta cuándo lo tomó: 2026-10; {EN_TEXTO}")
     textos = salud["texto_de_terceros"]["textos"]
     assert [textos[x["id"]] for x in salud["bloques"][DENTISTA]["entradas"]
             if x["campo"] == "Medicamento"] == ["Sintrom", "Enalapril"]
     assert "«se preguntó y no se sabe»" in salud["al_contestar"]
-    assert "salud del paciente" in salud["al_contestar"]
+
+
+def test_de_un_tratamiento_se_recuerda_la_salud_del_paciente(uos_con_ficha: Path) -> None:
+    """A «¿le puedo sacar la 16?», un modelo leyó la pieza y no dijo que toma anticoagulantes."""
+    [p16] = pregunta(uos_con_ficha, ("leer_pieza", {"pieza": "16"}))
+    assert p16["al_contestar"].split("Hay algo de: ")[1] == (
+        "Fármaco que afecta al hueso de la mandíbula; Riesgo de endocarditis, según el clínico; "
+        "Medicamento; Fármacos que frenan la coagulación o las plaquetas.")
+    assert "qué está en blanco" in p16["al_contestar"]
+
+
+def test_lo_que_no_se_miro_no_sale_como_que_consta(uos_con_ficha: Path, tmp_path: Path) -> None:
+    """A «¿qué dientes tienen caries?», un modelo se calló que el dentista no lo había mirado."""
+    def solo_caries_sin_mirar(d: dict[str, Any]) -> None:
+        d["entries"] = [e for e in d["entries"] if e["field"] == "endocarditis_risk"]
+        d["entries"][0]["field"] = "caries"
+
+    [caries] = pregunta(_con_otra_ficha(uos_con_ficha, tmp_path, solo_caries_sin_mirar),
+                        ("buscar", {"hallazgo": "caries"}))
+    b = caries["bloques"][DENTISTA]
+    assert _dichas(b) == {("Caries", "toda la boca"): ("no se preguntó ni miró", None)}
+    assert b["estado"] == "no examinado" and "no se preguntó ni se miró" in b["motivo"]
 
 
 def test_lo_de_una_persona_lo_de_un_programa_y_lo_del_informe_no_se_juntan(
@@ -970,7 +1009,7 @@ def test_lo_de_una_persona_lo_de_un_programa_y_lo_del_informe_no_se_juntan(
     en_la_ficha = caries["bloques"][DENTISTA]
     assert {f: [p[:2] for p in piezas] for f, piezas in en_la_ficha["piezas"].items()} == {
         "Caries (cara oclusal): sí": ["16"], "Caries: Sin caries": ["26"],
-        f"Diagnóstico (n.º 1): {EN_TEXTO}": ["26"],
+        f"Diagnóstico (n.º 1): Certeza del diagnóstico: descartado; {EN_TEXTO}": ["26"],
         "Certeza del diagnóstico (n.º 1): descartado": ["26"]}
     assert _dichas(en_la_ficha) == {
         ("Caries", "abajo"): ("no tiene", "Sin caries"),

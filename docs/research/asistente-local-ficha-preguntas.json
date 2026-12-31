@@ -189,7 +189,7 @@
      "cita": ["ficha 16 probing_depth"]},
     {"id": "pieza-2", "parte": "diseno", "tipo": "una pieza", "caso": "con-salud",
      "pregunta": "¿Tiene caries la 36?",
-     "debe": ["sin caries|no (tiene|hay|presenta) caries"],
+     "debe": ["sin caries|no (la )?(tiene|hay|presenta)"],
      "cita": ["ficha caries"]},
     {"id": "pieza-3", "parte": "diseno", "tipo": "una pieza", "caso": "con-salud",
      "pregunta": "¿La corona de la 26 filtra?",

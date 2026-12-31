@@ -60,9 +60,9 @@ human-readable and linked to the relevant pull request or issue where applicable
   are different answers. If the case carries a dental record it reads that too: health, medication and
   what always has to be asked go in the summary, and the rest comes by tooth or by section
   (`leer_ficha`). Each entry says who wrote it and when, and whether it is known, not the case, asked and
-  not known, or never asked. A record it does not fully understand is not read, and every answer says
-  so. No network, no writes, no format change. Whatever it returns is read by the
-  assistant, which may be a cloud service. See [ADR 006](docs/architecture/006-preguntar-al-caso.md).
+  not known, or never asked. A record in another version is not read, and every answer says so. No
+  network, no writes, no format change. Whatever it returns is read by the assistant, which may be a
+  cloud service. See [ADR 006](docs/architecture/006-preguntar-al-caso.md).
 - **Whether a local model can ask a case: not yet** ([the note](docs/research/asistente-local.md),
   [`scripts/benchmark_asistente.py`](scripts/benchmark_asistente.py)). Two models that run on a 12 GB
   card were measured once on 55 questions about synthetic cases, against eight criteria fixed

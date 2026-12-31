@@ -82,9 +82,9 @@ medicación, el sondaje. Se rige por lo mismo que lo demás, y además:
   ficha.
 - **Los avisos que la ficha lleva dentro salen tal cual,** y los que bloquean, aparte. El servidor no
   calcula ninguno ni compara unas fuentes con otras.
-- **O se entiende entera o no se lee.** Si es de otra versión o algo no cuadra con el catálogo, cada
-  respuesta dice que la ficha está y no se ha leído. A medias, lo que se quedase fuera se contaría como
-  que no consta.
+- **O se entiende entera o no se lee.** Si es de otra versión, cada respuesta dice que la ficha está y no
+  se ha leído. A medias, lo que se quedase fuera se contaría como que no consta. Si es de esta y está mal
+  escrita, el contenedor no es válido y no se abre.
 - **Un caso sin ficha no nota nada de esto:** ni una herramienta ni una letra de más en las respuestas.
 
 ## 3. El identificador se deriva

@@ -50,7 +50,7 @@ from pydantic import (
 
 from uos.clinico import OBSERVATIONS
 from uos.contenedor import MANIFIESTO, read_manifest_from
-from uos.ficha import RECORD, Notice, Record, problems, sitio_entero
+from uos.ficha import RECORD, Notice, Record, mismo_sitio, problems, sitio_entero
 from uos.ficha.catalogo import CATALOG, LEVELS, RULES, Campo
 from uos.ficha.falta import _sitio
 from uos.identificadores import (
@@ -155,9 +155,14 @@ FICHA = (
 )
 FICHA_LEIDA = (
     " De la ficha, di también quién lo apuntó y cuándo: está en el nombre del bloque. «No tiene», "
-    "«se preguntó y no se sabe», «no se preguntó ni miró» y estar en blanco (`sin_dato`) son "
-    "respuestas distintas: di cuál es. Si preguntan por un tratamiento, mira también la salud del "
-    "paciente."
+    "«se preguntó y no se sabe» y «no se preguntó ni miró» llevan `id`, y lo que está en blanco "
+    "(`sin_dato`), no. Son respuestas distintas: di cuál es."
+)
+#: A «¿le puedo sacar la 16?», un modelo leyó la pieza y no dijo que el paciente toma Sintrom. Por
+#: eso se nombra también de qué hay algo.
+SU_SALUD = (
+    " Si preguntan por un tratamiento o por un medicamento, di también qué hay apuntado de la "
+    "salud del paciente y qué está en blanco: `leer_ficha`, apartado «salud»."
 )
 #: Un modelo pequeño junta las dos listas de hallazgos del resumen. Así cada uno dice de cuál es.
 PROPUESTO = " (lo propone un modelo)"
@@ -864,7 +869,8 @@ class Caso:
             texto_de_terceros=Terceros(
                 textos={id_: self._textos[id_] for id_ in citados if id_ in self._textos}),
             al_contestar=AL_CONTESTAR + NOMBRE_DE_LAS_MEDIDAS * hay_medidas
-            + (FICHA_LEIDA if self._ficha else FICHA * (EXT_RECORD in self._m.extensions_used)))
+            + (self._ficha.al_contestar if self._ficha
+               else FICHA * (EXT_RECORD in self._m.extensions_used)))
 
 
 def _en_la_lista(d: Dato) -> tuple[str, Estado]:
@@ -945,6 +951,17 @@ DE_SIEMPRE = tuple(dict.fromkeys(
     and "image" not in c.levels))
 EN_TEXTO = "está en `texto_de_terceros`, con este `id`"
 EN_ESCALA = "el nombre de la escala está en `texto_de_terceros`"
+SIN_MIRAR = ("Aquí está apuntado que esto no se preguntó ni se miró. Dilo también: no quiere decir "
+             "que no lo haya.")
+#: Lo que puede dar la vuelta a otra entrada va también en ella. Al lado no bastó: un modelo contó
+#: un diagnóstico sin decir que se había descartado, y que el paciente toma algo que ya dejó.
+LO_CAMBIA = {
+    "diagnosis": "diagnosis_certainty", "diagnosis_code": "diagnosis_certainty",
+    "medication": "medication_end", "medication_code": "medication_end",
+    "bone_drug": "bone_drug_end", "bone_drug_class": "bone_drug_end",
+    "planned_procedure": "planned_procedure_status",
+    "planned_procedure_code": "planned_procedure_status",
+}
 DE_PROGRAMA = ("Lo rellenó un programa, no una persona. Si otra fuente dice lo mismo, puede "
                "haberlo copiado de ella: no las cuentes como dos.")
 EN_BLANCO = ("En la ficha esto está en blanco. No significa que no lo haya ni que esté sano, y "
@@ -979,7 +996,18 @@ class _Ficha:
                  texto: Callable[[_Fichero, str], str | None]) -> None:
         self._f, self._huellas, self._texto = f, huellas, texto
         self._entradas = [(e, self._entrada(i, e)) for i, e in enumerate(record.entries)]
+        dichas = {(e.field, mismo_sitio(e.target)): _que_dice(x) for e, x in self._entradas}
+        for e, x in self._entradas:
+            cambia = dichas.get((LO_CAMBIA.get(e.field, ""), mismo_sitio(e.target)))
+            if cambia and e.status is EntryStatus.KNOWN:
+                x.valor = f"{cambia}; {x.valor}"
         self._avisos = [(n.action, *self._aviso(i, n)) for i, n in enumerate(record.notices)]
+        siempre = {n for f in DE_SIEMPRE for n in f.split("|")}
+        salud = dict.fromkeys(
+            CATALOG[e.field].es for e in record.entries if e.field in siempre
+            and CATALOG[e.field].group == APARTADOS["salud"] and e.status is not EntryStatus.ABSENT)
+        self.al_contestar = FICHA_LEIDA + SU_SALUD + (
+            f" Hay algo de: {'; '.join(salud)}." if salud else "")
 
     # --- Con palabras ---------------------------------------------------------------------- #
     def _entrada(self, i: int, e: RecordEntry) -> Entrada:
@@ -1166,6 +1194,8 @@ def _por_fuente(suyas: list[_Suya], monta: Callable[[list[_Suya]], BloqueFicha],
     bloques = {}
     for nombre, v in por.items():
         b = bloques[nombre] = monta(v)
+        if b.estado == "consta" and all(e.status is EntryStatus.NOT_ASKED for e, _ in v):
+            b.estado, b.motivo = "no examinado", f"{SIN_MIRAR} {b.motivo}".strip()
         if v[0][0].author is AuthorRole.SOFTWARE:
             b.motivo = f"{DE_PROGRAMA} {b.motivo}".strip()
     if en_blanco or not bloques:
@@ -1219,8 +1249,12 @@ def _en_corto(suyas: list[_Suya]) -> BloqueFicha:
     return b
 
 
+def _que_dice(x: Entrada, sitio: str = "") -> str:
+    return f"{x.campo}{sitio}: {x.valor or x.estado}"
+
+
 def _frase(x: Entrada) -> str:
-    return f"{x.campo}{f' ({x.sitio})' if x.sitio else ''}: {x.valor or x.estado}"
+    return _que_dice(x, f" ({x.sitio})" if x.sitio else "")
 
 
 def _ids(x: Entrada) -> list[str]:

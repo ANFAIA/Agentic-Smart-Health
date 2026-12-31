@@ -302,3 +302,10 @@ uv run python scripts/benchmark_asistente.py corre --banco docs/research/ALGO-pr
 
 `comprueba` dice sin ningún modelo si el banco está listo, y si no lo está, `prueba` no empieza. Cada banco
 tiene la suya, y también se hace una sola vez.
+
+**Un ajuste que la primera medida no llevaba.** Ollama se arranca con `LLAMA_ARG_CTX_CHECKPOINTS=3`. Sin él
+guarda hasta 32 copias del estado del modelo, que con `gemma4` son de 320 MB: unos 10 GB de memoria. El
+31-12-2026 eso dejó sin ella a esta máquina, que tiene 31 GB. Con tres copias relee algo más de cada pregunta,
+y lo que contesta solo puede cambiar por el redondeo. Lo demás sigue igual: Ollama 0.40.26, un modelo y una
+pregunta cada vez (`OLLAMA_NUM_PARALLEL=1`), sin caché de textos (`LLAMA_ARG_CACHE_RAM=0`) y 32.768 tokens de
+contexto.

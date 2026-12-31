@@ -107,8 +107,7 @@ suyo. Cada cosa trae una de estas respuestas, y no son lo mismo:
 
 Lo que está en blanco sale aparte, en `sin_dato`. El resumen trae siempre la visita, las alergias, la
 medicación y el resto de la salud, y dice qué falta de eso. También trae los avisos de la ficha que
-bloquean el envío. Si la ficha es de otra versión o tiene algo mal escrito, no se lee nada de ella, y cada
-respuesta lo avisa.
+bloquean el envío. Si la ficha es de otra versión, no se lee nada de ella, y cada respuesta lo avisa.
 
 ## Un ejemplo
 

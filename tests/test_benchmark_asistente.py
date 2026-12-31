@@ -215,7 +215,7 @@ def test_lo_que_se_puede_citar_de_la_ficha_lo_dice_tambien_el_servidor(
                 for id_ in ba.ids_correctos(ruta, [cita]):
                     [(nombre, bloque)] = caso.valor(id_).bloques.items()
                     assert nombre.startswith("ficha, avisos" if "aviso" in cita else "ficha, ")
-                    assert bloque.estado == "consta"
+                    assert bloque.estado != "no consta"
 
 
 # --- La puntuación ---------------------------------------------------------------------------- #

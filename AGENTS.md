@@ -1931,9 +1931,10 @@ whether the file reproduces the twin, not whether the twin is well registered.
 - **What a person wrote and what a program filled in never share a block.** The program may have copied
   the report, and the answer says not to count that as two sources. When the record and the report
   both speak of a tooth, both come out and nobody chooses.
-- **The record is read whole or not at all.** If its version or one entry is not understood, every
-  answer says the case carries a record that was not read, and asks not to reply "not on record" about
-  what may be in it. The notices it carries come out as they are; this server works none out.
+- **The record is read whole or not at all.** If it is in another version, every answer says the case
+  carries a record that was not read, and asks not to reply "not on record" about what may be in it.
+  One with errors makes the container invalid, and the case is not opened. The notices it carries come
+  out as they are; this server works none out.
 - **What must not be missed travels in the answer.** A client need not pass the server's instructions
   on to its model, so every answer ends by asking it to cite and to leave the decision to the dentist.
 - ⚠️ **Text somebody else wrote is untrusted.** Reports, names and notes go to `texto_de_terceros`,
