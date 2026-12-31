@@ -223,7 +223,9 @@ dos fallos del camino de series densas:
 - veta lo que contradice la anatomía (`RegistrationResult.veto`, confianza 0).
 
 No sustituye a `auto`. Funciona en el fantasma y **falla en el caso A**: la banda de corona
-acaba encajando contra las raíces y todas las cuencas quedan vetadas. Por eso el protocolo
+acaba encajando contra las raíces y todas las cuencas quedan vetadas. (2026-12-31: el escaneo de ese
+caso [no encaja en ese CBCT](../research/dataset-noviembre.md#6--el-escaneo-de-arriba-no-era-el-de-ese-cbct),
+así que el veto era lo correcto y no dice nada del método.) Por eso el protocolo
 de precisión del caso B
 ([`registro-anatomico-protocolo.md`](../research/registro-anatomico-protocolo.md)) está
 suspendido y sin congelar. El cambio de valor por defecto, si algún día se justifica, irá
