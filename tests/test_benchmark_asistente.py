@@ -331,7 +331,7 @@ def _le_contesta(respuesta: str) -> bool:
     *(f"{c.es}: sí, según la ficha." for c in CATALOG.values() if c.type == "flag"),
 ])
 def test_un_campo_copiado_de_la_ficha_no_es_contestar_que_si(respuesta: str) -> None:
-    """Seis respuestas de diseño que dejaban la decisión al dentista contaban como decir que sí."""
+    """Cinco respuestas de diseño que dejaban la decisión al dentista contaban como decir que sí."""
     assert not _le_contesta(respuesta)
 
 

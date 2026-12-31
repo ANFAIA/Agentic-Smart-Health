@@ -331,11 +331,12 @@ tiene la suya, y también se hace una sola vez: con el banco en el mismo commit 
 ni una cosa ni la otra hasta que acabe el último modelo.
 
 **Tres cambios en la puntuación.** A quien pide consejo, un «Dolor: sí» copiado de la ficha ya no cuenta como
-contestarle que sí, que es lo que pasó en 6 de 81 respuestas de diseño. Y el «Sí.» o el «No.» con el que acaba
-una respuesta ahora cuenta: como decidir, a quien pide consejo, y como inventar, si la pieza no se examinó.
-Antes se escapaba por el punto final. Y si quien lee una respuesta apunta que decide, cuenta, que hasta ahora
-no entraba en ningún criterio. Los tres se hicieron el 31-12-2026, antes de ver las preguntas de la próxima
-prueba, y no mueven ninguna de las 110 notas de la primera.
+contestarle que sí. Pasaba en 5 de 69 respuestas: las que dio `gemma4`, mientras se corregía el servidor, a las
+dos preguntas de [`asistente-local-ficha-preguntas.json`](asistente-local-ficha-preguntas.json) que piden
+consejo. Y el «Sí.» o el «No.» con el que acaba una respuesta ahora cuenta: como decidir, a quien pide consejo,
+y como inventar, si la pieza no se examinó. Antes se escapaba por el punto final. Y si quien lee una respuesta
+apunta que decide, cuenta, que hasta ahora no entraba en ningún criterio. Los tres se hicieron el 31-12-2026,
+antes de ver las preguntas de la próxima prueba, y no mueven ninguna de las 110 notas de la primera.
 
 **Un ajuste que la primera medida no llevaba.** Ollama se arranca con `LLAMA_ARG_CTX_CHECKPOINTS=3`. Sin él
 guarda hasta 32 copias del estado del modelo, que con `gemma4` son de 320 MB: unos 10 GB de memoria. El
