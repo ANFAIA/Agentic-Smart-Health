@@ -18,6 +18,9 @@ dónde está de verdad en el paciente. Qué vértices son corona lo dice el clí
 arcada, no nuestro segmentador. Los superiores con huecos se registran además por cortes con el
 plano oclusal de verdad, que es como se hizo la predicción de S4.
 
+Con `--registros auto bordes` compara el registro por defecto con el de `fusion_agents.bordes`, sin
+S4: qué lo decide está en `docs/research/registro-por-bordes.md`.
+
 `mide` escribe un JSON por escaneo y condición y se salta los que ya están: si se corta, se vuelve
 a lanzar igual. `resume` saca la tabla y dice si se cumple cada criterio de la nota. `--parecido` es
 lo que escribe `scripts/parecido_cbct.py` con esos pacientes, y dice si el simulador vale: se pasa
@@ -112,10 +115,11 @@ def dispersion_declarada(informe: dict) -> float | None:
     return math.hypot(*medianas) if medianas else None
 
 
-def mide_escaneo(carpeta: Path, nombre: str, destino: Path, commit: str) -> None:
+def mide_escaneo(carpeta: Path, nombre: str, destino: Path, commit: str,
+                 registros: tuple[str, ...] = REGISTROS) -> None:
     """Las cuatro condiciones de un escaneo, y S4 si es superior."""
-    condiciones = [(h, r) for h in (False, True) for r in REGISTROS]
-    if nombre == "superior":
+    condiciones = [(h, r) for h in (False, True) for r in registros]
+    if nombre == "superior" and registros == REGISTROS:
         condiciones.append((True, CON_EL_PLANO))
     pendientes = [(h, r) for h, r in condiciones
                   if not (destino / f"{_id(carpeta, nombre, r, h)}.json").is_file()]
@@ -238,10 +242,41 @@ def sesgo_vertical(filas: list[dict]) -> dict[str, dict]:
     return salida
 
 
+def gana(filas: list[dict]) -> dict[str, dict]:
+    """S5: `bordes` frente a `auto`, escaneo a escaneo. No dar pose es lo peor."""
+    def error(x: dict, cifra: str) -> float:
+        return x["error"][cifra] if "error" in x else math.inf
+
+    salida = {}
+    for huecos in (False, True):
+        nuevo, viejo = ({(x["patient"], x["arch"]): x for x in filas
+                         if (x["mode"], x["slices_removed"]) == (modo, huecos)}
+                        for modo in ("bordes", "auto"))
+        cerca = sum(error(nuevo[k], "median_mm") < error(v, "median_mm") for k, v in viejo.items())
+        pierde = sum(error(nuevo[k], "max_mm") > EPSILON_IOS_CBCT_MM >= error(v, "max_mm")
+                     for k, v in viejo.items())
+        salida["con huecos" if huecos else "completa"] = {
+            "met": cerca >= CUBIERTOS and not pierde if len(viejo) == ESCANEOS else None,
+            "closer": cerca, "of": len(viejo), "lost": pierde}
+    return salida
+
+
+def cambia_auto(resumen: dict) -> bool | None:
+    """La decisión: S2, S3 y S5 en las dos series. S3 sin ningún fallo que mirar no lo impide."""
+    c = [resumen["conditions"][f"bordes, {serie}"]["criteria"] for serie in resumen["S5"]]
+    s5 = [x["met"] for x in resumen["S5"].values()]
+    if None in s5 or resumen["validity"] is None:
+        return None
+    return all(s5) and resumen["validity"]["met"] and all(
+        x["S2"]["met"] and (x["S3"]["met"] or not x["S3"]["of"] + x["S3"]["without_pose"])
+        for x in c)
+
+
 def resume(filas: list[dict], parecido: dict | None = None) -> dict:
-    """Las cifras y los criterios de cada condición, S4 y si el simulador vale (§3)."""
+    """Las cifras y los criterios de cada condición, S4 o S5, y si el simulador vale (§3)."""
+    modos = {x["mode"] for x in filas}
     condiciones = {}
-    for registro in REGISTROS:
+    for registro in ("auto", "bordes", "anatomico"):
         for huecos in (False, True):
             f = [x for x in filas if (x["mode"], x["slices_removed"]) == (registro, huecos)]
             e = [x["error"] for x in f if "error" in x]
@@ -262,8 +297,12 @@ def resume(filas: list[dict], parecido: dict | None = None) -> dict:
             raise ValueError("el parecido no es de estos pacientes: no son los mismos")
         fuera = [k for k, v in parecido["comparison"].items() if not v["ok"]]
         vale = {"met": not fuera, "outside": fuera}
-    return {"commits": sorted({x["commit"] for x in filas}), "conditions": condiciones,
-            "S4": sesgo_vertical(filas), "validity": vale}
+    resumen = {"commits": sorted({x["commit"] for x in filas}), "conditions": condiciones,
+               "S4": sesgo_vertical(filas), "validity": vale}
+    if "bordes" in modos:
+        resumen["S5"] = gana(filas)
+        resumen["change_auto"] = cambia_auto(resumen)
+    return resumen
 
 
 def _fila(*celdas: str) -> str:
@@ -315,6 +354,13 @@ def informe_md(r: dict) -> str:
             f"Con el plano que busca el producto, que no decide: {producto['n']} de "
             f"{producto['of']} van por cortes y quedan a {producto['mean_mm']:+.2f} mm. Al "
             f"buscarlo se equivoca entre {e[0]:+.1f} y {e[-1]:+.1f} mm.")
+    for serie, s5 in r.get("S5", {}).items():
+        lineas.append(
+            f"S5 · Serie {serie}: `bordes` queda más cerca que `auto` en {s5['closer']} de "
+            f"{s5['of']}, y saca del límite {s5['lost']} que `auto` dejaba dentro. ¿Gana? "
+            f"{si[s5['met']]}.")
+    if "change_auto" in r:
+        lineas += ["", f"¿Pasa `auto` a usar `bordes`? {si[r['change_auto']]}."]
     lineas += ["", "Validez · " + (
         "sin comprobar: falta `--parecido`." if vale is None else
         "todas las cifras del §3 caen dentro de lo admitido en estos pacientes." if vale["met"] else
@@ -330,6 +376,8 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("pacientes", type=Path, nargs="+")
     m.add_argument("--salida", type=Path, required=True)
     m.add_argument("--procesos", type=int, default=1)
+    m.add_argument("--registros", nargs="+", default=REGISTROS, choices=("auto", "bordes",
+                                                                         "anatomico"))
     r = orden.add_parser("resume", help="La tabla y los criterios de una carpeta ya medida.")
     r.add_argument("salida", type=Path)
     for q in (m, r):
@@ -342,7 +390,7 @@ def main(argv: list[str] | None = None) -> int:
         commit = codigo["git_head"][:10] + (" con cambios" if codigo["git_dirty"] else "")
         args.salida.mkdir(parents=True, exist_ok=True)
         with ProcessPoolExecutor(args.procesos) as ex:
-            tareas = [ex.submit(mide_escaneo, p, n, args.salida, commit)
+            tareas = [ex.submit(mide_escaneo, p, n, args.salida, commit, tuple(args.registros))
                       for p in args.pacientes for n in ARCADAS]
             for hecha in tareas:
                 hecha.result()

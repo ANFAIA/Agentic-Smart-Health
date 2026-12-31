@@ -230,3 +230,48 @@ def test_el_informe_dice_cada_criterio_con_que_metodo_y_con_que_codigo():
     assert "no: 3 de los 23 que fallan" in texto and "sin pose, 1; llegan a 0.7, 20 de 23" in texto
     assert "12 de 12 superiores van por cortes y quedan de media a +1.20 mm" in texto
     assert "¿Se sostiene? no." in texto
+
+
+def dos_registros(auto, bordes, huecos=(False, True)):
+    """Los 24 escaneos de un grupo con `auto` y con `bordes`: `auto` y `bordes` dan una `fila`."""
+    return [f(k) | {"mode": modo, "slices_removed": h, "patient": f"x/{k // 2}",
+                    "arch": ("superior", "inferior")[k % 2]}
+            for h in huecos for modo, f in (("auto", auto), ("bordes", bordes)) for k in range(24)]
+
+
+PARECIDO = {"simulated": [{}] * 12, "comparison": {"width_mm": {"ok": True}}}
+
+
+def test_s5_pide_ganar_en_20_de_24_y_no_estropear_ninguno():
+    malo, bueno = fila(6.0, mediana=4.0, confianza=0.5), fila(0.6, mediana=0.2)
+    r = rs.resume(dos_registros(lambda k: malo, lambda k: bueno), PARECIDO)
+    assert r["S5"]["completa"] == {"met": True, "closer": 24, "of": 24, "lost": 0}
+    assert r["change_auto"] is True  # ninguno falla: S3 no tiene nada que mirar y no lo impide
+    peor = rs.resume(dos_registros(
+        lambda k: malo if k < 19 else fila(1.0, mediana=0.1), lambda k: bueno), PARECIDO)
+    assert peor["S5"]["con huecos"] == {"met": False, "closer": 19, "of": 24, "lost": 0}
+    assert peor["change_auto"] is False
+    estropea = rs.resume(dos_registros(
+        lambda k: malo if k else fila(1.2, mediana=0.9),
+        lambda k: bueno if k else fila(1.6, mediana=0.5, confianza=0.6, declara=0.6)), PARECIDO)
+    assert estropea["S5"]["completa"] == {"met": False, "closer": 24, "of": 24, "lost": 1}
+    sin_pose = rs.resume(dos_registros(lambda k: fila(None), lambda k: bueno), PARECIDO)
+    assert sin_pose["S5"]["completa"]["closer"] == 24
+
+
+def test_auto_no_cambia_si_bordes_no_es_honesto_no_avisa_o_el_simulador_no_vale():
+    malo, bueno = fila(6.0, mediana=4.0, confianza=0.5), fila(0.6, mediana=0.2)
+
+    def decide(bordes, parecido=PARECIDO):
+        r = rs.resume(dos_registros(lambda k: malo, bordes), parecido)
+        return r["change_auto"], rs.informe_md(r)
+
+    assert decide(lambda k: fila(0.6, mediana=0.2, declara=0.1))[0] is False  # S2
+    calla = fila(2.0, mediana=1.0, declara=1.5, confianza=0.9)
+    assert decide(lambda k: bueno if k else calla)[0] is False  # S3
+    avisa = calla | {"confidence": 0.3}
+    si, texto = decide(lambda k: bueno if k else avisa)
+    assert si is True and "¿Pasa `auto` a usar `bordes`? sí." in texto
+    assert decide(lambda k: bueno if k else fila(None))[0] is False  # sin pose no hay aviso
+    assert decide(lambda k: bueno, PARECIDO | {"comparison": {"noise": {"ok": False}}})[0] is False
+    assert decide(lambda k: bueno, None)[0] is None
