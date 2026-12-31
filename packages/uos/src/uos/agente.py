@@ -1451,7 +1451,8 @@ class UOSExportAgent(BaseExportAgent):
         if fallos := problems(ficha):
             raise ValueError("la ficha no encaja con el catálogo: " + "; ".join(fallos))
         permiso, destino = ficha.consent or [], ficha.purpose
-        del_cbct = sorted({f"`{e.field}`" for e in ficha.entries if e.source_ref == "cbct"})
+        del_cbct = sorted({f"`{e.field}`" for e in ficha.entries
+                           if e.source_ref == "cbct" and not e.personal})
         ficha, motivos = prefill(name_files(ficha, unicos), snapshot, denticion,
                                  [a.uri for a in assets if a.kind is AssetKind.VOLUME])
         if del_cbct and "cbct" not in unicos:
