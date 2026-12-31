@@ -159,6 +159,31 @@ def aviso_sin_lista(ausentes: list[str], etiquetas: list[int]) -> str | None:
             "`segmentar_fdi.py --denticion` la usa)")
 
 
+def avisos_de_piezas(parejas: list[dict]) -> list[str]:
+    """Las fronteras entre dientes que tiene que mirar una persona, en un renglón por motivo.
+
+    `parejas` es lo que devuelve `separa_piezas`. Con un renglón por pareja, una arcada difícil
+    llenaría ella sola la revisión.
+    """
+    juntas, estrechas, raras = [], [], []
+    for p in parejas:
+        nombre = "{} y {}".format(*p["pair"])
+        if p["action"] == "joined":
+            juntas.append(f"{nombre} (queda el {p['kept_code']})")
+        elif p["narrow"]:
+            estrechas.append(nombre)
+        elif p["review"]:
+            raras.append(nombre)
+    return [f"FDI {' · '.join(cuales)}: {que}" for cuales, que in (
+        (juntas, "el modelo puso dos números donde solo cabe un diente. Comprobar en el escaneo "
+                 "que es uno y que ese es su número"),
+        (estrechas, "no hay sitio para dos dientes. Uno puede ser un trozo del otro o de la "
+                    "encía: comprobarlo en el escaneo"),
+        (raras, "la frontera entre los dos es demasiado larga o corre a lo largo de la arcada. "
+                "Uno puede llevar un trozo del otro: comprobarlo en el escaneo"),
+    ) if cuales]
+
+
 def lee_mordida(fichero: Path, malla: Path | None) -> tuple[list[Medida], list[str]]:
     """Las medidas de `scripts/mordida.py` y lo que tiene que mirar una persona.
 
@@ -965,22 +990,7 @@ def main() -> int:
         if _movidos := sum(p["moved"] for p in _parejas if p["action"] == "cut"):
             print(f"  frontera entre dientes llevada a su surco: {_movidos:,} vértices "
                   "cambian de diente")
-        for _p in _parejas:
-            _a, _b = _p["pair"]
-            if _p["action"] == "joined":
-                motivos_piezas.append(
-                    f"FDI {_a} y {_b}: el modelo puso dos números donde solo cabe un diente. Se "
-                    f"queda entero con el {_p['kept_code']}: comprobar en el escaneo que es uno y "
-                    "que ese es su número")
-            elif _p["narrow"]:
-                motivos_piezas.append(
-                    f"FDI {_a} y {_b}: entre los dos no hay sitio para dos dientes. Uno puede ser "
-                    "un trozo del otro o de la encía: comprobarlo en el escaneo")
-            elif _p["review"]:
-                motivos_piezas.append(
-                    f"FDI {_a} y {_b}: la frontera entre los dos es demasiado larga o corre a lo "
-                    "largo de la arcada. Uno puede llevar un trozo del otro: comprobarlo en el "
-                    "escaneo")
+        motivos_piezas = avisos_de_piezas(_parejas)
         for _m in motivos_piezas:
             print(f"  ⚠ {_m}")
         # ⚠️ **El recorte al cuello (`recorta_al_cuello`) NO se aplica, y está medido.**

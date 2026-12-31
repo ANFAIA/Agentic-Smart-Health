@@ -200,6 +200,26 @@ def test_avisa_si_el_informe_da_ausentes_y_se_numero_sin_lista() -> None:
     assert cc.aviso_sin_lista([], puestas) is None
 
 
+def _pareja(a: int, b: int, accion: str = "cut", **mas: Any) -> dict[str, Any]:
+    return {"pair": [a, b], "action": accion, "narrow": False, "review": False} | mas
+
+
+def test_los_dientes_que_hay_que_mirar_van_en_un_renglon_por_motivo() -> None:
+    avisos = cc.avisos_de_piezas([
+        _pareja(11, 21),
+        _pareja(36, 37, "joined", kept_code=37, review=True),
+        _pareja(46, 47, "joined", kept_code=46, review=True),
+        _pareja(14, 15, "kept", narrow=True, review=True),
+        _pareja(25, 26, review=True),
+    ])
+
+    assert [a.split(":")[0] for a in avisos] == [
+        "FDI 36 y 37 (queda el 37) · 46 y 47 (queda el 46)", "FDI 14 y 15", "FDI 25 y 26"]
+    assert "solo cabe un diente" in avisos[0] and "no hay sitio" in avisos[1]
+    assert "demasiado larga" in avisos[2]
+    assert cc.avisos_de_piezas([_pareja(11, 21)]) == []
+
+
 # --- quién lee los informes ------------------------------------------------------------------- #
 def _arranca(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *extra: str) -> dict[str, Any]:
     """Lanza el recorrido con una ingesta de mentira y devuelve cómo se la pidió.

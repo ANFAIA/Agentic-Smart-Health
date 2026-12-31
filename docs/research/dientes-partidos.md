@@ -57,8 +57,7 @@ No corrige números. Si el modelo se salta una pieza y corre los demás, eso lo 
 de siempre, y las compara con la etiqueta del experto antes y después del paso nuevo.
 
 - **Diseño, 61 arcadas.** Con ellas se eligió todo lo de arriba. Que un surco no cuente cuando solo cabe un
-  diente, y el aviso de que no hay sitio, salen además de mirar 912 escaneos de
-  [Bite2Text](dataset-bite2text.md), que no llevan etiqueta de experto.
+  diente, y el aviso de que no hay sitio, salen además de mirar escaneos de verdad (§7).
 - **Medida, las otras 98.** Se miran una sola vez, desde un commit limpio. Se habían usado para medir la
   numeración con huecos, y nunca para esto.
 
@@ -71,24 +70,21 @@ Una corona está **partida** si más del 10 % de su superficie lleva el número 
 | **P3** | La numeración no empeora | no baja el recuento de coronas cuyo número principal es el del experto |
 | **P4** | No se pierde ningún diente | no sube el recuento de dientes que comparten número con otro |
 
-Se da también, sin que decida nada, en cuántas de las arcadas que siguen con alguna corona partida se avisa a
-una persona.
+Se da también, sin que decida nada, cuántas de las coronas que siguen partidas señala un aviso: el que nombra
+sus dos números.
 
 ## 4 · Con qué se ha construido
 
-| En las 61 de diseño | Antes | 1.ª versión | 2.ª | La de ahora |
-|---|---:|---:|---:|---:|
-| Coronas partidas, de 807 | 75 | 16 | 20 | 17 |
-| Arcadas con alguna | 40 | 16 | 17 | 14 |
-| Coronas con su número | 724 | 725 | 729 | 729 |
-| Coronas que pierden el número que tenían bien | – | 6 | 1 | 1 |
-| Coronas que pierden más de 5 puntos | – | 3 | 0 | 0 |
-| Dientes que comparten número con otro | 16 | 13 | 12 | 12 |
-| De las arcadas que siguen con alguna, se avisa en | – | 10 | 10 | 13 |
+| En las 61 de diseño | Antes | 1.ª versión | La de ahora |
+|---|---:|---:|---:|
+| Coronas partidas, de 807 | 75 | 16 | 16 |
+| Arcadas con alguna | 40 | 16 | 13 |
+| Coronas con su número | 724 | 725 | 729 |
+| Coronas que pierden el número que tenían bien | – | 6 | 0 |
+| Coronas que pierden más de 5 puntos | – | 3 | 0 |
+| Dientes que comparten número con otro | 16 | 13 | 12 |
 
-La segunda versión añade lo de «el de cerca» y la regla de la muela del juicio; la de ahora, lo de «el recto» y
-el aviso. Avisa en 27 de las 61 arcadas, que son difíciles a propósito. En un escaneo de la clínica no
-avisa de nada, lleva las doce fronteras a su surco y cambia el 3 % de la superficie de los dientes.
+De las 16 que siguen partidas, un aviso señala 13. Avisa en 34 de las 61 arcadas, que son difíciles a propósito.
 
 **Lo que se probó y se dejó:**
 
@@ -128,9 +124,14 @@ se juntaron un 7 y un 8 quedó el 8. No se vieron porque se miraba el saldo.
 
 ## 6 · Repaso con las versiones corregidas
 
-Los cambios de §2 salen de mirar lo que falló en §5. Los valores se han elegido **solo con las 61 de diseño**. En
-ellas se juntan un 7 y un 8 cinco veces, y en las cinco el experto dice que los dos trozos son el 7. Lo de «el
-recto» vino de ver, en una de las 98, una muela cortada por su fisura.
+Se ha corregido tres veces. Las ideas salen en parte de mirar lo que fallaba aquí; los valores, de las 61 de
+diseño y, los últimos, de escaneos de verdad (§7).
+
+- **La 2.ª** añade el precio de cada mm² y la regla de la muela del juicio.
+- **La 3.ª**, que la frontera sea recta, y el aviso.
+- **La de ahora**, que si solo cabe un diente es uno. La 3.ª todavía partía muelas enteras por la fisura: el trozo
+  con el número equivocado crecía hasta media muela, y nadie avisaba. Tres de las cinco coronas que perdían
+  superficie eran eso.
 
 ⚠️ **Esto no confirma nada.** Las 98 arcadas ya se habían visto. Quedan 40 sin abrir, pero están
 [guardadas](dataset-poseidon3d.md) para otra cosa. Por eso se piden los cuatro criterios de antes y uno más,
@@ -142,24 +143,42 @@ fijado antes del primer repaso:
 
 **Si los cumple todos, se aplica en cada caso.** Si falla uno, se queda como opción apagada.
 
-Una vez por versión, desde un commit limpio (`e49c42c` y `95763c7`):
+Una vez por versión, desde un commit limpio (`e49c42c`, `95763c7` y `7d88dc4`):
 
-| | Antes | 1.ª versión (§5) | 2.ª | La de ahora | ¿Se cumple? |
-|---|---:|---:|---:|---:|---|
-| **P1** Coronas partidas, de 1.293 | 105 | 27 | 29 | 28 | Sí |
-| **P2** Coronas que pierden más de 5 puntos | – | 6 | 5 | 5 (0,39 %) | Sí |
-| **P3** Coronas con su número | 1.197 | 1.194 | 1.205 | 1.205 | Sí |
-| **P4** Dientes que comparten número con otro | 30 | 27 | 25 | 25 | Sí |
-| **P5** Coronas que pierden el número que tenían bien | – | 12 | 2 | 2 (0,15 %) | Sí |
+| | Antes | 1.ª (§5) | 2.ª | 3.ª | La de ahora | ¿Se cumple? |
+|---|---:|---:|---:|---:|---:|---|
+| **P1** Coronas partidas, de 1.293 | 105 | 27 | 29 | 28 | 25 | Sí |
+| **P2** Coronas que pierden más de 5 puntos | – | 6 | 5 | 5 | 2 (0,15 %) | Sí |
+| **P3** Coronas con su número | 1.197 | 1.194 | 1.205 | 1.205 | 1.205 | Sí |
+| **P4** Dientes que comparten número con otro | 30 | 27 | 25 | 25 | 25 | Sí |
+| **P5** Coronas que pierden el número que tenían bien | – | 12 | 2 | 2 | 1 (0,08 %) | Sí |
 
-Las arcadas con alguna corona partida pasan de 51 a 24. En 14 de esas 24 se avisa a una persona; en las otras 10
-la corona sigue partida y **nadie lo dice**. Avisa en 30 de las 98, así que más de la mitad de las veces no hay
-ninguna corona partida que mirar.
+Ninguna de las 20 parejas que junta son dos dientes del experto.
 
-Lo de «el recto» arregla aquí una corona, y en diseño eran tres. Se queda porque no estropea nada y porque
-avisa de más arcadas partidas (14 en vez de 12).
+**El aviso no lo ve todo, y a veces sobra.** De las 25 coronas que siguen partidas señala 18; las otras 7 siguen
+partidas y **nadie lo dice**. Y avisa en 46 de las 98 arcadas, cuando solo 20 tienen alguna partida.
 
-## 7 · Lo que no arregla
+## 7 · En escaneos de verdad
+
+[Bite2Text](dataset-bite2text.md) son escaneos de pacientes, sin etiqueta de experto. No se puede contar lo que
+acierta, pero sí mirar qué hace. Lo miró quien revisó este cambio, en los 912 que ya tenían los números del
+modelo:
+
+| | 3.ª versión | La de ahora |
+|---|---:|---:|
+| Trozos que crecen a costa del vecino sin aviso, donde apenas caben dos dientes | 83 | 13 |
+| Escaneos con algún aviso | 104 | 325 |
+
+- De los 13 que quedan, casi todos son arreglos buenos.
+- **En 205 escaneos desaparece un número**, porque sus dos trozos pasan a ser un diente. De 48 mirados al azar,
+  los 48 son una sola muela. En dos hay detrás un bulto que puede ser otra saliendo, y se avisa.
+- Avisa en uno de cada tres. Es mucho, pero quitar un número es de lo que alguien tiene que enterarse.
+- Quedan al menos tres con un diente mal repartido y sin aviso.
+
+En el escaneo de la clínica que se ha probado no avisa de nada, lleva las doce fronteras a su surco y cambia el
+3 % de la superficie de los dientes.
+
+## 8 · Lo que no arregla
 
 - **No numera.** Un diente con el número del vecino, pero entero, se queda igual.
 - **No toca la encía.** Si la etiqueta se desborda por debajo del margen, sigue desbordada.
