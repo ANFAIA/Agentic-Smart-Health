@@ -87,6 +87,9 @@ human-readable and linked to the relevant pull request or issue where applicable
   layer without its own passed the rule about the patient's face too. Six rules reported another
   check's number: they are now `11`, `17c`, `17k`, `18` and the new `17q`. A test compares the
   specification's table with the code in both directions.
+- **The manifest called every picture an intraoral photograph**, also when the dental record says it
+  is a periapical. What the record says of an image, and the teeth it shows, is now what the
+  manifest says. The review gate also says when the record describes images that are not in the case.
 - **A scan without `FrameOfReferenceUID` no longer costs the whole case.** The manifest did not
   validate without it, so the mesh, the photographs, the report and the density field were lost with
   the series. Now only the series stays out, and the gate and the container say why. A `DICOMDIR`

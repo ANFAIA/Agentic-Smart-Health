@@ -1005,7 +1005,8 @@ class UOSExportAgent(BaseExportAgent):
                 external=True,
                 frame=FRAME_IOS,
                 media_type=_MEDIA.get(foto.suffix.lower(), "image/jpeg"),
-                # §5.3. Lo unico que se puede afirmar de estas: son fotos intraorales.
+                # §5.3. Lo que se supone de una foto suelta. Si la ficha dice qué es o qué piezas
+                # enseña, manda la ficha (`_ficha`).
                 # `fdi_targets` va vacio porque nadie anoto a que diente apunta cada una,
                 # y vacio significa «no consta» — deducirlo de los pixeles exige la fusion
                 # foto↔malla, que esta medida y no converge barata sin calibracion.
@@ -1461,6 +1462,17 @@ class UOSExportAgent(BaseExportAgent):
         ficha = ready(ficha, case_id)
         if fallos := problems(ficha, uris.values()):
             raise ValueError("la ficha no puede viajar: " + "; ".join(fallos))
+        if fuera := {e.target.image for e in ficha.entries} - {None, *uris.values()}:
+            motivos.append(f"la ficha describe {len(fuera)} imagen(es) que no van en el caso: "
+                           "quien lo reciba sabrá que existen y no las tendrá")
+        # Lo que la ficha dice de una imagen manda sobre lo que se supone de una foto suelta.
+        dice = {(e.target.image, e.field): e.value for e in ficha.entries}
+        for a in assets:
+            if a.kind is AssetKind.IMAGE2D:
+                tipo, piezas = (dice.get((a.uri, c)) for c in ("image_kind", "image_teeth"))
+                a.projection = Projection(
+                    type="intraoral_photo" if tipo in (None, "photo") else str(tipo),
+                    fdi_targets=piezas if isinstance(piezas, list) else [])
         faltas = [] if destino is None else missing(ficha, destino, facts(
             assets, dentro.__getitem__, declared=identificado, consent=permiso, purpose=destino))
         avisos = notices(faltas)

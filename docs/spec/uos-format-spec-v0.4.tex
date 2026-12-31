@@ -3711,7 +3711,7 @@ A code somebody types matches the whole pattern of its system. A system without 
 appears in \code{vocabulary}. The last digit of a SNOMED CT identifier is its check digit
 (Verhoeff), and it has to agree. \code{icd10es} takes diagnoses, such as K02.51, and
 procedures, such as 0CDWXZ0: seven characters, never I or O. They have to include a digit or
-ZZZ, so that a surname is not taken for a code.
+end in ZZ, so that a surname is not taken for a code.
 
 % generado: ficha-sistemas — no editar a mano
 \begin{longtable}{L{1.6cm} L{7.2cm} L{6.4cm}}
@@ -3721,7 +3721,7 @@ ZZZ, so that a surname is not taken for a code.
 \endhead
 \code{snomed} & \url{http://snomed.info/sct} & \code{\textbackslash{}d\{6,18\}}\\
 \code{loinc} & \url{http://loinc.org} & \code{\textbackslash{}d\{1,7\}-\textbackslash{}d}\\
-\code{icd10es} & \url{https://www.sanidad.gob.es/estadEstudios/estadisticas/normalizacion/CIE10/2026/} & \code{[A-Z]\textbackslash{}d[0-9A-Z](\textbackslash{}.[0-9A-Z]\{1,4\})?|\allowbreak{}(?=.*(\textbackslash{}d|\allowbreak{}ZZZ))[0-9A-HJ-NP-Z]\{7\}}\\
+\code{icd10es} & \url{https://www.sanidad.gob.es/estadEstudios/estadisticas/normalizacion/CIE10/2026/} & \code{[A-Z]\textbackslash{}d[0-9A-Z](\textbackslash{}.[0-9A-Z]\{1,4\})?|\allowbreak{}(?=.*\textbackslash{}d|\allowbreak{}.\{5\}ZZ)[0-9A-HJ-NP-Z]\{7\}}\\
 \code{hl7} & \url{http://terminology.hl7.org/CodeSystem/FDI-surface} & never typed\\
 \code{atc} & \url{http://www.whocc.no/atc} & \code{[A-Z](\textbackslash{}d\textbackslash{}d([A-Z]([A-Z](\textbackslash{}d\textbackslash{}d)?)?)?)?}\\
 \code{omd} & \url{https://www.omd.pt/content/uploads/2026/05/Tabela-Nomenclatura-OMD_2026.pdf} & \code{\textbackslash{}d\textbackslash{}d\textbackslash{}.(\textbackslash{}d\textbackslash{}d|\allowbreak{}[A-Z]\textbackslash{}d)\textbackslash{}.\textbackslash{}d\textbackslash{}d\textbackslash{}.\textbackslash{}d\textbackslash{}d}\\
@@ -4108,7 +4108,7 @@ remind & Data protection impact assessment. & always\\
 \begin{itemize}
   \item SNOMED CT identifiers and names, unchanged, from the Global Patient Set, produced by SNOMED International under the Creative Commons Attribution-NoDerivatives 4.0 International License (https://www.snomed.org/gps). SNOMED CT is © and ® SNOMED International.
   \item This material contains content from LOINC (http://loinc.org). LOINC is copyright © Regenstrief Institute, Inc. and the Logical Observation Identifiers Names and Codes (LOINC) Committee and is available at no cost under the license at http://loinc.org/license. LOINC® is a registered United States trademark of Regenstrief Institute, Inc.
-  \item CIE-10-ES, edición 2026, Ministerio de Sanidad de España, consultada el 28 de diciembre de 2026. Traducción de ICD-10-CM, © National Center for Health Statistics.
+  \item CIE-10-ES, edición 2026, Ministerio de Sanidad de España, consultada el 28 de diciembre de 2026. Los diagnósticos son la traducción de ICD-10-CM, © National Center for Health Statistics; los procedimientos, la de ICD-10-PCS, de los Centers for Medicare \& Medicaid Services.
 \end{itemize}
 % /generado: ficha-licencias
 

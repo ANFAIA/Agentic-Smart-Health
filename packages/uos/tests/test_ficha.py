@@ -313,6 +313,15 @@ def test_dos_respuestas_a_lo_mismo_no_valen_y_dos_alergias_si() -> None:
         "hay dos entradas con el mismo `id`"]
 
 
+def test_una_nota_personal_no_repite_ni_contradice_la_respuesta() -> None:
+    """No viaja, así que no es otra respuesta: se puede apuntar al lado de la que sí."""
+    nota = "Repasar en la próxima visita"
+    suya = dato("symptoms", nota, personal=True)
+    assert problems(ficha(dato("symptoms", "Dolor al morder"), suya, suya)) == []
+    assert problems(ficha(dato("allergy", status="absent"),
+                          dato("allergy", nota, personal=True))) == []
+
+
 def test_ninguna_alergia_y_una_alergia_a_la_vez_no_vale() -> None:
     f = ficha(dato("allergy", status="absent"), dato("allergy", "Penicilina", item=2))
     assert "a la vez pone alguno" in problems(f)[0]
@@ -347,6 +356,7 @@ def test_un_espacio_o_un_color_que_no_existe_no_es_un_dato(entrada: RecordEntry)
     ("procedure_code", "icd10es|0CDWXZ0", "icd10es|0CDWXO0"),
     ("procedure_code", "icd10es|2026|0CDWXZ0", "icd10es|SANCHEZ"),
     ("procedure_code", "icd10es|GZFZZZZ", "icd10es|ALVAREZ"),  # la hipnosis no lleva cifras
+    ("procedure_code", "icd10es|DHYBFZZ", "icd10es|DHYBFZA"),  # ni alguna radioterapia
 ])
 def test_anos_fechas_y_codigos_se_comprueban_al_leer(
         tmp_path: Path, campo: str, bien: Any, mal: Any) -> None:
@@ -1088,6 +1098,34 @@ def test_el_cbct_que_no_viaja_no_se_confunde_con_otra_imagen(
     # `source_ref` es la `uri` de un asset, y ese no está: no se puede escribir, y se avisa.
     assert not any("source_ref" in e for e in entradas)
     assert any("saca del CBCT `diagnosis`" in m for m in salida.hitl_reasons)
+
+
+def test_una_imagen_que_no_va_en_el_caso_se_dice(tmp_path: Path, caso: dict[str, Any]) -> None:
+    """La ficha puede hablar de una radiografía que no se adjunta, y quien lo envía lo ve."""
+    foto = caso["imagenes"][0].name
+    for entradas, cuantas in (((dato("image_kind", "cbct", image="cbct"),
+                                dato("image_date", "2026-12-01", image="cbct"),
+                                dato("image_kind", "panoramic", image="1")), 2),
+                              ((dato("image_kind", "photo", image=foto),), 0)):
+        motivos = _exporta(tmp_path / "caso", caso, ficha(*entradas)).hitl_reasons
+        assert [m for m in motivos if "no van en el caso" in m] == [
+            f"la ficha describe {cuantas} imagen(es) que no van en el caso: "
+            "quien lo reciba sabrá que existen y no las tendrá"][:cuantas]
+
+
+def test_el_manifiesto_dice_de_cada_imagen_lo_que_dice_la_ficha(
+        tmp_path: Path, caso: dict[str, Any]) -> None:
+    rx = tmp_path / "Garcia rx.jpg"
+    rx.write_bytes(b"\xff\xd8\xff\xe0 radiografia")
+    caso["imagenes"].append(rx)
+    f = ficha(dato("image_kind", "periapical", image=rx.name),
+              dato("image_teeth", ["16", "17"], image=rx.name),
+              dato("image_kind", "photo", image=caso["imagenes"][0].name))
+    salida = _exporta(tmp_path / "caso", caso, f)
+    vistas = {a.uri: (a.projection.type, a.projection.fdi_targets)
+              for a in read_manifest(salida.path).assets if a.projection}
+    assert vistas == {_uri(caso["imagenes"][0]): ("intraoral_photo", []),
+                      _uri(rx): ("periapical", ["16", "17"])}
 
 
 def test_antes_de_empezar_se_dice_que_fichero_no_es_del_caso() -> None:
