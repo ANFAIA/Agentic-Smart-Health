@@ -162,6 +162,9 @@ human-readable and linked to the relevant pull request or issue where applicable
   the scan's FDI labels: without them the old ICP runs, and the gate says so. `--registro cortes` is what
   `auto` did before. Not measured on a living patient. See
   [the note](docs/research/registro-por-bordes.md).
+- **The frontal view was turned when a wisdom tooth was on one side only,** 6.2° in a real case. The
+  cameras now take the patient's right from pairs of teeth (11 and 21, 12 and 22), and a tooth without
+  its pair does not count.
 - **A registration nobody should trust no longer looks like a good one in the container.** With zero
   confidence `fit_for` is empty and the chain note says so, also when there is no report.
 - **The container said `icp_surface` whatever had registered the scan.** `registrations[].method` now
