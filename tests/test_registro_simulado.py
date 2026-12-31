@@ -198,6 +198,8 @@ def test_s4_lo_decide_el_plano_verdadero_y_solo_cuentan_los_que_van_por_cortes()
     fuera = rs.sesgo_vertical(superiores(rs.CON_EL_PLANO, [0.8] * 12))
     assert fuera[rs.CON_EL_PLANO]["met"] is False
     assert rs.sesgo_vertical(verdadero)[rs.CON_EL_PLANO]["met"] is None  # faltan dos
+    nueve = [*verdadero[:9], *clasicos, *clasicos[:1]]
+    assert rs.sesgo_vertical(nueve)[rs.CON_EL_PLANO]["met"] is None  # solo nueve van por cortes
 
 
 def test_el_resultado_no_vale_si_el_simulador_no_se_parece():

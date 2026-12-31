@@ -72,13 +72,14 @@ REGISTROS = ("auto", "anatomico")
 
 ESCANEOS, CUBIERTOS = 24, 20  # un grupo apartado son doce pacientes con dos arcadas; S2 pide 20
 
-# La serie incompleta del caso clínico está casi entera fuera de las coronas. En ellas conserva uno
-# de cada tres cortes, sueltos.
+# A la serie del caso clínico le falta más de la mitad de los cortes. En las coronas conserva uno de
+# cada tres, sueltos, y es ahí donde se quitan aquí.
 MEDIO_ALTO_CORONAS_MM, UNO_DE_CADA = 12.0, 3
 
 # S4: lo que `docs/research/registro-sesgo-vertical.md` predijo que se irían hacia la raíz. Se
 # predijo con el plano oclusal exacto; el producto lo busca en el esmalte.
 SESGO_PREDICHO_MM = (0.22, 0.75)
+SUPERIORES_POR_CORTES = 10  # con menos de los doce, S4 no se puede evaluar
 POR_CORTES, CON_EL_PLANO = "fusion_agents.por_cortes", "auto con el plano verdadero"
 
 
@@ -232,7 +233,8 @@ def sesgo_vertical(filas: list[dict]) -> dict[str, dict]:
                         "plane_error_mm": sorted(round(x["plane_error_mm"], 1) for x in e)}
     s = salida[CON_EL_PLANO]
     lo, hi = SESGO_PREDICHO_MM
-    s["met"] = lo <= s["mean_mm"] <= hi if s["n"] and s["of"] == ESCANEOS // 2 else None
+    s["met"] = (lo <= s["mean_mm"] <= hi
+                if s["n"] >= SUPERIORES_POR_CORTES and s["of"] == ESCANEOS // 2 else None)
     return salida
 
 

@@ -74,9 +74,10 @@ ver que mide lo que dice. Todo se compara a 0,3 mm de vóxel.
 - **Por qué esas cifras.** Lo que mueve el registro es dónde cae el contorno del diente. En un borde
   que sube 3000 grises o más en 0,7 mm, un esmalte 200 grises más claro mueve el contorno menos de
   0,05 mm. El ruido pesa menos: el contorno se promedia entre miles de puntos.
-- **0,1 mm de contorno es poco en horizontal, pero no en altura.** En el registro por cortes mueve la
-  arcada hasta 0,7 mm hacia arriba o hacia abajo (medido en los de diseño). Que el simulador se parezca
-  dentro de lo admitido no basta para fiarse de la altura al medio milímetro.
+- **0,1 mm de contorno es poco en horizontal, pero no en altura.** En el registro por cortes, con el
+  plano oclusal verdadero, mueve la arcada hasta 1,1 mm hacia arriba o hacia abajo (medido en los de
+  diseño). Que el simulador se parezca dentro de lo admitido no basta para fiarse de la altura al
+  milímetro.
 - **1100, 1400 y 1900 son los umbrales del producto** (`fusion_agents.por_cortes`), no unos
   elegidos aquí.
 - **Los parámetros del aparato que no se saben** (desenfoque, ruido, dispersión que queda después de
@@ -169,8 +170,8 @@ son corona lo dice el clínico que etiquetó la arcada, no nuestro modelo. Cuatr
 registro por defecto (`auto`) y el anatómico, con la serie completa y con huecos. **La respuesta es la
 de `auto`**, que es lo que hace el producto; el anatómico va de comparación.
 
-**Los huecos** son los de la serie incompleta del caso clínico: está casi entera fuera de las coronas, y
-en ellas conserva uno de cada tres cortes, sueltos. En los simulados, en los 24 mm del centro queda uno
+**Los huecos.** A la serie del caso clínico le falta más de la mitad de los cortes, y en las coronas
+conserva uno de cada tres, sueltos. En los simulados solo se quitan ahí: en los 24 mm del centro queda uno
 de cada tres seguidos, al azar, y cada paciente pierde los suyos. El hueco mayor es de 1,5 mm; en el
 caso clínico, 1,95.
 
@@ -188,7 +189,8 @@ vez y ningún grupo ve a otro. Doce pacientes son 24 escaneos: 12 superiores y 1
 
 - **1,5 mm** es el criterio A1 del [uso previsto](../spec/uos-uso-previsto-v0.1.md), en el peor punto y
   no en la mediana. Es el mismo que se fijó para el modelo con bolas.
-- **S1.** Un escaneo sin pose cuenta como fallo, también si el programa se rompe con él. Uno que el
+- **S1.** Un escaneo sin pose cuenta como fallo, también si el programa se rompe con él. Un fallo de la
+  máquina (sin disco, sin memoria) no: ese resultado se borra, se repite y se dice aquí. Uno que el
   registro veta cuenta por su error, como los demás. Con 24 de 24 la tasa de fallo real todavía podría
   llegar al 22 %: son doce pacientes, no 24 escaneos independientes.
 - **S2.** Lo declarado es, con el ICP clásico, cuánto se mueven las coronas al cambiar la semilla; por
@@ -200,10 +202,13 @@ vez y ningún grupo ve a otro. Doce pacientes son 24 escaneos: 12 superiores y 1
   falla ninguno, no hay nada que mirar y es «no evaluable», no «sí». Se dice también cuántos llegan a 0,7.
 - **S4, sobre una predicción.** [`registro-sesgo-vertical.md`](registro-sesgo-vertical.md) dice que el
   registro por cortes deja las coronas superiores +0,64 mm hacia la raíz, entre +0,22 y +0,75. Lo
-  predijo sabiendo dónde está el plano oclusal, así que se pone a prueba igual: los 12 superiores con
-  huecos, por cortes y con el plano verdadero. Se sostiene si su media cae en ese intervalo. Solo
-  cuentan los que de verdad van por cortes. Al lado, sin decidir nada, va el mismo número con el plano
-  que busca el producto y cuánto se equivoca al buscarlo.
+  predijo sabiendo dónde está el plano oclusal, así que en eso se pone a prueba igual: los 12 superiores
+  con huecos, por cortes y con el plano verdadero. En lo demás no es igual: aquel maniquí tenía 4 cortes
+  en la banda y un hueco de 1,95 mm, y aquí hay de 4 a 6 y un hueco de 1,5 como mucho. Se sostiene si su
+  media cae en ese intervalo. Solo cuentan los que de verdad van por cortes, y hacen falta al menos 10;
+  con menos es «no evaluable». Al lado, sin decidir nada, va el mismo número con el plano que busca el
+  producto y cuánto se equivoca al buscarlo. **En los seis de diseño ya sale +0,90 mm de media (de +0,67
+  a +1,51), fuera del intervalo**: un «no» en los apartados no sería una sorpresa.
 - **Validez.** Nada de esto vale si las cifras de §3 se salen en los pacientes apartados. Se comprueba
   **antes** de medir, para no decidirlo con los errores a la vista.
 
@@ -217,7 +222,7 @@ persona, que solo ha mirado los pacientes de diseño. Los límites no cambian. C
 |---|---|---|---|
 | Cortes que faltan | un tercio al azar en toda la serie | uno de cada tres solo en las coronas | con lo de antes, `auto` iba por cortes en el 46 % de los sorteos; en el caso clínico sí va |
 | Qué cortes pierde cada uno | los mismos en el paciente 3 de cada grupo | distintos en cada paciente | los grupos no eran independientes |
-| S4 | `auto` con huecos | con el plano oclusal verdadero, y solo los que van por cortes | el producto se equivoca de −2,6 a +3,0 mm al buscar el plano, y eso no estaba en la predicción |
+| S4 | `auto` con huecos | con el plano oclusal verdadero, y solo los que van por cortes | el producto se equivoca al buscar el plano (de +0,9 a +4,6 mm en los de diseño), y eso no estaba en la predicción |
 | S3 sin fallos | «sí» | «no evaluable» | no hay nada que mirar |
 | Parecido | después de medir | antes | ver «Validez» |
 
@@ -230,9 +235,9 @@ El segundo grupo solo se abre si hay que confirmar un arreglo, con estos mismos 
   escaneo, artefactos que no se hayan simulado ni la variedad de equipos que hay. La corona del CBCT y
   la del escaneo salen además de la misma malla.
 - **Con qué frecuencia da la vuelta el registro clásico.** Con la serie completa, los superiores de
-  diseño salen girados en 53 de 54 pruebas, y el caso real en 7 de 20. El simulador es más duro que la
-  realidad en eso, y no se sabe por qué. A los escaneos superiores les falta el centro del paladar, pero
-  añadirlo no lo cambia.
+  diseño salen girados en 53 de 54 pruebas, y el caso real en 7 de 20. El simulador es en eso más duro
+  que el único caso real con la serie completa, y no se sabe por qué. A los escaneos superiores les falta
+  el centro del paladar, pero añadirlo no lo cambia.
 - **Nada sobre pacientes sin dientes, con ortodoncia o con implantes**: no los hay en la muestra. Las
   arcadas tienen 12 piezas o más de la 1 a la 7, y Poseidon3D se reunió buscando apiñamiento y dientes
   ausentes.
