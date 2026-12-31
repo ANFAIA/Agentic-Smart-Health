@@ -250,7 +250,10 @@ def _nota(id_: str, respuesta: str, casos: Path, *piezas: str) -> dict[str, Any]
     ids = ba.ids_correctos(ba.ruta_del_caso(p, casos), p.get("cita", []))
     return ba.puntua(p, {
         "respuesta": respuesta.replace("ID", ids[0] if ids else ""), "ids_correctos": ids,
-        "llamadas": [{"argumentos": {}, "salida": s.model_dump_json()} for s in salidas]})
+        # Sin la hora a la que se hace el caso, que no es un dato suyo.
+        "llamadas": [{"argumentos": {},
+                      "salida": re.sub(r"T\d\d:\d\d:\d\d[^\"]*", "", s.model_dump_json())}
+                     for s in salidas]})
 
 
 @pytest.mark.parametrize(("id_", "pieza", "respuesta"), [
