@@ -34,3 +34,18 @@ def test_nombres_repetidos_se_conservan_por_serie(tmp_path):
             content = (directory / item["file"]).read_bytes()
             assert content in ((first / item["file"]).read_bytes(),
                                (second / item["file"]).read_bytes())
+
+
+def test_una_serie_sin_marco_de_referencia_se_prepara_igual(tmp_path):
+    import pydicom
+
+    serie = synthetic.write_dicom_series(tmp_path / "a", np.zeros((3, 2, 2)), (1, 1, 1))
+    for file in serie.glob("*.dcm"):
+        ds = pydicom.dcmread(file)
+        del ds.FrameOfReferenceUID
+        ds.save_as(file)
+    with ZipFile(archive := tmp_path / "source.zip", "w") as z:
+        for file in serie.glob("*.dcm"):
+            z.write(file, file.name)
+    (grupo,) = module.prepara(archive, serie, tmp_path / "output")["series"].values()
+    assert grupo["count"] == 3 and grupo["frames"] == 0

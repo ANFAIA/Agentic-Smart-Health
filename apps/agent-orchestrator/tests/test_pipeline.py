@@ -1000,6 +1000,7 @@ def test_el_orquestador_reenvia_TODO_lo_que_el_agente_de_UOS_acepta():
         "pseudonimo",    # sale del snapshot
         "registrador",   # lo sabe la fusión geométrica
         "sal_publica",   # lo dice el entorno, no quien exporta
+        "entradas",      # las guarda la ingesta en el propio resultado
         # ⚠️ **Éste no es «lo calcula el orquestador»: es una decisión del FORMATO.**
         # Se reenviaba, con un `sin_originales: bool = False` propio en la firma de
         # `exportar`, y ese defecto duplicado le ganó al `= True` del agente: el
