@@ -306,7 +306,8 @@ uv run python scripts/benchmark_asistente.py corre --banco docs/research/ALGO-pr
 ```
 
 `comprueba` dice sin ningún modelo si el banco está listo, y si no lo está, `prueba` no empieza. Cada banco
-tiene la suya, y también se hace una sola vez.
+tiene la suya, y también se hace una sola vez: con el banco en el mismo commit que el código, y sin cambiar
+ni una cosa ni la otra hasta que acabe el último modelo.
 
 **Un ajuste que la primera medida no llevaba.** Ollama se arranca con `LLAMA_ARG_CTX_CHECKPOINTS=3`. Sin él
 guarda hasta 32 copias del estado del modelo, que con `gemma4` son de 320 MB: unos 10 GB de memoria. El

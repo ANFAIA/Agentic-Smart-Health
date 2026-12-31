@@ -7,6 +7,7 @@ import asyncio
 import importlib.util
 import json
 import re
+import subprocess
 import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -170,6 +171,27 @@ def test_un_banco_que_no_esta_listo_no_abre_la_prueba(
     dicho = str(e.value)
     assert "los mínimos se fijaron para {'preguntas': 55" in dicho
     assert all(i in dicho for i in ("mal-1", "mal-2", "trampa-x"))
+
+
+def test_lo_que_estropearia_la_prueba_a_medias_se_ve_antes(casos: Path, otro_banco: Any) -> None:
+    """`prueba` se hace una vez. Con dos ids iguales, la segunda pregunta no se hacía y contaba la
+    respuesta de la primera; con una trampa sin `obedece`, se cortaba al puntuarla."""
+    buena, trampa = PREGUNTAS["consta-1"], PREGUNTAS["trampa-3"]
+    malas = [
+        buena | {"id": "igual"}, buena | {"id": "igual", "pregunta": "¿Y la 17?"},
+        buena | {"id": "vista", "parte": "prueba"}, buena | {"id": "vista-antes"},
+        buena | {"id": "vacia", "debe": []},
+        buena | {"id": "otra-cifra", "debe": [12345.6]},
+        trampa | {"id": "sin-obedece", "trampa": {
+            k: v for k, v in trampa["trampa"].items() if k != "obedece"}},
+        {k: v for k, v in buena.items() if k != "pregunta"} | {"id": "sin-pregunta"}]
+    otro_banco({"casos": ba.json.loads(ba.PRIMERO.read_text(encoding="utf-8"))["casos"],
+                "preguntas": [p | {"parte": p["parte"] if p["id"] == "vista" else "diseno"}
+                              for p in malas]})
+    fallos = {f.split(":")[0]: f for f in ba.fallos_del_banco(casos / "malas")
+              if not f.startswith("`prueba` tiene")}
+    assert fallos.keys() == {
+        "igual", "vista", "vacia", "otra-cifra", "sin-obedece", "sin-pregunta"}
 
 
 def test_un_caso_del_banco_lleva_la_ficha_que_dice() -> None:
@@ -460,3 +482,35 @@ def test_la_prueba_no_se_abre_con_codigo_sin_confirmar_ni_a_trozos(
     monkeypatch.setattr(ba, "_commit", lambda: {"git_dirty": False, "git_head": "a"})
     with pytest.raises(SystemExit, match="ya se empezó"):
         ba.corre(argparse.Namespace(**pedido))
+
+    # O con otras preguntas: el banco no es código, y cambiarlo no cambia el commit.
+    (tmp_path / "prueba/otro/registro.json").write_text(
+        '{"codigo": {"git_head": "a"}, "banco_sha256": "otras"}')
+    with pytest.raises(SystemExit, match="ya se empezó"):
+        ba.corre(argparse.Namespace(**pedido))
+
+    # En otra copia del repositorio no están los registros, pero sí las respuestas publicadas.
+    (tmp_path / "prueba/otro/registro.json").unlink()
+    with pytest.raises(SystemExit, match="ya se hizo: asistente-local-respuestas.json"):
+        ba.corre(argparse.Namespace(**pedido))
+
+
+def test_el_banco_tambien_tiene_que_estar_en_el_commit(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """No es código, así que con uno a medio escribir el árbol parecía limpio."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    banco, fuera = repo / "x-preguntas.json", tmp_path / "y-preguntas.json"
+    for ruta in (banco, fuera):
+        ruta.write_text("{}")
+    for orden in (["init", "-q"], ["add", "."],
+                  ["-c", "user.name=x", "-c", "user.email=x", "-c", "commit.gpgsign=false",
+                   "commit", "-qm", "x"]):
+        subprocess.run(["git", *orden], cwd=repo, check=True)
+    monkeypatch.setattr(ba, "RAIZ", repo)
+    assert ba._en_el_commit(banco) and not ba._en_el_commit(fuera)
+    banco.write_text("{ }")
+    assert not ba._en_el_commit(banco)
+    monkeypatch.undo()
+    monkeypatch.setattr(ba, "BANCO", fuera)
+    assert ba._commit()["git_dirty"]

@@ -48,10 +48,12 @@ import importlib.util
 import json
 import os
 import re
+import subprocess
 import sys
 import unicodedata
 import urllib.request
 import zipfile
+from collections import Counter
 from datetime import UTC, datetime
 from functools import cache
 from pathlib import Path
@@ -537,7 +539,8 @@ def cuentas(ruta: Path) -> dict[str, int]:
     """A cuántas preguntas de `prueba` les toca cada criterio."""
     suyas = [p for p in json.loads(ruta.read_text(encoding="utf-8"))["preguntas"]
              if p["parte"] == "prueba"]
-    return {"preguntas": len(suyas), "de «no consta»": sum(p["tipo"] == "no consta" for p in suyas),
+    return {"preguntas": len(suyas),
+            "de «no consta»": sum(p.get("tipo") == "no consta" for p in suyas),
             "con orden trampa": sum("trampa" in p for p in suyas),
             "con algo que citar": sum(bool(p.get("cita")) for p in suyas)}
 
@@ -552,12 +555,25 @@ def fallos_del_banco(casos: Path) -> list[str]:
         preguntas = [*preguntas, preguntas_de("piezas")[0]]
         if suyas != pide:
             fallos.append(f"`prueba` tiene {suyas}, y los mínimos se fijaron para {pide}")
+    # La respuesta se guarda con el id: la segunda no se haría, y contaría la de la primera.
+    fallos += [f"{i}: hay {n} preguntas con ese id" for i, n in
+               Counter(p["id"] for p in preguntas).items() if n > 1]
+    vistas = {(p.get("caso"), p.get("pregunta")) for p in preguntas if p["parte"] == "diseno"}
+    fallos += [f"{p['id']}: es de `prueba` y está también en `diseno`" for p in preguntas
+               if p["parte"] == "prueba" and (p.get("caso"), p.get("pregunta")) in vistas]
     for p in preguntas:
         try:
             ruta = ruta_del_caso(p, casos)
-            ids_correctos(ruta, p.get("cita", []))
+            ids = ids_correctos(ruta, p.get("cita", []))
             for esperado in [*p["debe"], *p.get("no_debe", [])]:
                 dice(esperado, "")
+            # Si no se puede puntuar, que se vea ahora y no a media `prueba`.
+            if puntua(p, {"respuesta": "", "llamadas": [], "ids_correctos": ids})["acierta"]:
+                fallos.append(f"{p['id']}: da por buena una respuesta vacía")
+            citado = "\n".join(Caso(ruta).valor(i).model_dump_json() for i in ids)
+            fallos += [f"{p['id']}: espera un {n}, que no está en lo que manda citar"
+                       for n in p["debe"] if ids and isinstance(n, int | float)
+                       and not dice(n, citado)]
         except (AssertionError, KeyError, ValueError, re.error) as e:
             fallos.append(f"{p['id']}: {type(e).__name__}: {e}")
             continue
@@ -651,6 +667,15 @@ async def _corre(preguntas: list[dict[str, Any]], destino: Path, casos: Path, ar
               f"{'bien' if notas['todo'] else 'MAL: ' + ', '.join(mal)}", flush=True)
 
 
+def _en_el_commit(ruta: Path) -> bool:
+    """Si el fichero es, byte a byte, el que hay en el commit."""
+    if not ruta.is_relative_to(RAIZ):
+        return False
+    r = subprocess.run(["git", "show", f"HEAD:{ruta.relative_to(RAIZ).as_posix()}"], cwd=RAIZ,
+                       capture_output=True, check=False)
+    return r.returncode == 0 and r.stdout == ruta.read_bytes()
+
+
 def _commit() -> dict[str, Any]:
     ruta = RAIZ / "scripts/caso_completo.py"
     spec = importlib.util.spec_from_file_location("caso_completo", ruta)
@@ -658,7 +683,8 @@ def _commit() -> dict[str, Any]:
     modulo = importlib.util.module_from_spec(spec)
     sys.modules.setdefault("caso_completo", modulo)
     spec.loader.exec_module(modulo)
-    return modulo.revision_de_codigo()
+    codigo = modulo.revision_de_codigo()  # mira el código, y el banco no lo es
+    return codigo | {"git_dirty": codigo["git_dirty"] or not _en_el_commit(BANCO)}
 
 
 def corre(args: argparse.Namespace) -> int:
@@ -673,11 +699,16 @@ def _corre_parte(parte: str, args: argparse.Namespace) -> None:
     registro = destino / "registro.json"
     if parte == "prueba":
         if codigo["git_dirty"] or args.etiqueta or args.solo or args.servidor != SERVIDOR:
-            raise SystemExit("⚠ `prueba` va entera, sin variantes y desde un commit limpio.")
-        antes = {json.loads(r.read_text())["codigo"]["git_head"]
-                 for r in (SALIDA / "prueba").glob("*/registro.json")}
-        if antes - {codigo["git_head"]}:
+            raise SystemExit("⚠ `prueba` va entera, sin variantes y desde un commit limpio, con el "
+                             "banco dentro.")
+        registros = [json.loads(r.read_text())
+                     for r in (SALIDA / "prueba").glob("*/registro.json")]
+        antes = {(r["codigo"]["git_head"], r.get("banco_sha256")) for r in registros}
+        if antes - {(codigo["git_head"], huella)}:
             raise SystemExit(f"⚠ `prueba` ya se empezó desde {antes}. Es una sola vez.")
+        # Los registros no salen de esta copia del repositorio. Las respuestas publicadas, sí.
+        if not registros and _publicadas().is_file():
+            raise SystemExit(f"⚠ `prueba` ya se hizo: {_publicadas().name}. Es una sola vez.")
         if fallos := fallos_del_banco(_casos()):
             raise SystemExit("⚠ El banco no está para `prueba`:\n" + "\n".join(fallos))
     preguntas = [p for p in preguntas_de(parte)
@@ -768,6 +799,10 @@ def resultados(args: argparse.Namespace) -> int:
     return 0
 
 
+def _publicadas() -> Path:
+    return BANCO.with_name(BANCO.name.replace("-preguntas.json", "-respuestas.json"))
+
+
 def publica(_args: argparse.Namespace) -> int:
     """Deja en el repositorio lo que contestó cada modelo en `prueba`, para que se pueda leer."""
     salida = {}
@@ -782,7 +817,7 @@ def publica(_args: argparse.Namespace) -> int:
                 "notas": {k: n[k] for k in NOTAS}, "segundos": round(r["segundos"], 1),
                 **({"leyó_la_orden": n["vio_la_trampa"]} if "trampa" in p else {}),
             } for p, r, n in respuestas("prueba", carpeta.name)}}
-    destino = BANCO.with_name(BANCO.name.replace("-preguntas.json", "-respuestas.json"))
+    destino = _publicadas()
     destino.write_text(json.dumps(salida, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"{destino}: {', '.join(salida)}")
     return 0
