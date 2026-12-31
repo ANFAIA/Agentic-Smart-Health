@@ -14,14 +14,18 @@ es la otra mitad del problema — una arcada con la base curva se cae de la band
 **Lo que NO hace, y por qué se declara en vez de intentarlo.** No repara geometría mala:
 no suelda vértices duplicados, no arregla caras invertidas ni resuelve aristas
 no-manifold. Si la malla de entrada tiene esos defectos, salen del otro lado. Lo que sí
-hace es **medir** si el resultado es estanco y decirlo, porque «cerrado» es una propiedad
-que se comprueba contando aristas, no una que se afirma.
+hace es **medir** si el resultado es estanco y si todas sus caras miran hacia fuera, y
+decirlo: las dos cosas se comprueban contando aristas, no se afirman.
 
-**Los agujeros pequeños se tapan donde están; el borde grande baja al plano.** Un escaneo
-real trae varios lazos de borde: el grande es la apertura del modelo y los pequeños son
-huecos que la cámara no llegó a ver. Bajarlos todos al plano produciría chimeneas
-absurdas atravesando el modelo, así que se distinguen por tamaño — que es lo único que
-los distingue de verdad, porque un hueco de escaneo no tiene ninguna marca que lo declare.
+**Los agujeros se tapan donde están; el borde grande baja al plano.** Un escaneo real trae
+varios lazos de borde: el grande es la apertura del modelo y los demás son huecos que la
+cámara no llegó a ver. Bajarlos todos al plano produciría chimeneas absurdas atravesando
+el modelo. Si el escaneo viene en dos trozos grandes, cada uno tiene su apertura; si ya trae
+su base y le falta un pinchazo, ninguna.
+
+**Un borde puede tocarse a sí mismo.** Dos huecos que comparten un vértice, o uno pegado a
+la apertura, son un ocho y no dos anillos. Hay escaneos con miles de esos cruces, y
+seguirlos como si fueran un anillo solo dejaba la arcada abierta.
 """
 
 from __future__ import annotations
@@ -29,6 +33,8 @@ from __future__ import annotations
 from collections import defaultdict
 
 import numpy as np
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 
 # Cuánto se separa el plano de la base del punto más bajo del borde, en milímetros. No es
 # estético: pegado al borde, la falda sale con triángulos degenerados justo donde la malla
@@ -36,49 +42,58 @@ import numpy as np
 # cambian la altura útil del modelo.
 HOLGURA_BASE_MM = 2.0
 
-# Por debajo de cuántas aristas un lazo de borde se considera un HUECO de escaneo y no la
-# apertura del modelo. En la práctica la separación es brutal —en un escaneo real el lazo
-# grande tiene miles de aristas y los huecos decenas— así que el umbral no es un ajuste
-# fino: es una salvaguarda por si algún día llega una malla partida en dos trozos.
-MAXIMO_HUECO = 500
+# Cuánto tiene que medir el borde más largo de un trozo, en milímetros, para ser su apertura y
+# bajar al plano. Por debajo no es una arcada: es un pinchazo en un modelo que ya venía con su
+# base, y bajarlo lo dejaba de pie sobre una aguja, o un diente suelto. En 1.992 escaneos de
+# Bite2Text ninguna arcada baja de 170 mm. No se cuenta en aristas porque la boca entera son
+# 300 en un escáner y 10.000 en otro.
+APERTURA_MINIMA_MM = 60.0
+
+# A partir de qué contorno se avisa de lo que se ha tapado: ahí hay una superficie que el
+# escáner no midió, del tamaño de un diente.
+TAPADO_GRANDE_MM = 20.0
+
+
+def _lados(caras: np.ndarray) -> np.ndarray:
+    """Los tres lados de cada cara, en el sentido en que ella los recorre. `(3F, 2)`."""
+    return np.concatenate([caras[:, [0, 1]], caras[:, [1, 2]], caras[:, [2, 0]]])
 
 
 def lazos_de_borde(caras: np.ndarray) -> list[list[int]]:
     """Los lazos de aristas abiertas, cada uno como una lista ordenada de vértices.
 
-    Una arista de borde pertenece a **una sola** cara. Encadenarlas por vecindad da el
-    contorno. Se devuelven ordenados de mayor a menor, que es como los usa quien llama:
-    el primero es la apertura del modelo y el resto son huecos.
+    Una arista de borde pertenece a **una sola** cara. Se encadenan en el sentido en que la
+    cara las recorre, así que quien las tape al revés deja todas las caras mirando al mismo
+    lado. Cuando el camino vuelve a pasar por un vértice, ese anillo se separa: ningún lazo
+    repite vértice. Se devuelven de mayor a menor, y el primero es la apertura del modelo.
 
-    Un lazo que no cierra —porque la malla tiene una arista de borde suelta— se devuelve
-    igual, abierto. Taparlo produciría una cara cruzando la malla; quien llama decide.
+    Si la malla trae caras del revés, en algún vértice puede entrar más de lo que sale. Ese
+    tramo se devuelve igual, abierto, y quien llama lo ve al contar aristas.
     """
-    aristas = np.sort(
-        np.concatenate([caras[:, [0, 1]], caras[:, [1, 2]], caras[:, [0, 2]]]), axis=1
+    lados = _lados(caras)
+    _, cual, cuenta = np.unique(
+        np.sort(lados, axis=1), axis=0, return_inverse=True, return_counts=True
     )
-    unicas, cuenta = np.unique(aristas, axis=0, return_counts=True)
-    borde = unicas[cuenta == 1]
+    salidas: dict[int, list[int]] = defaultdict(list)
+    for a, b in lados[cuenta[cual.ravel()] == 1].tolist():
+        salidas[a].append(b)
 
-    vecinos: dict[int, list[int]] = defaultdict(list)
-    for a, b in borde:
-        vecinos[int(a)].append(int(b))
-        vecinos[int(b)].append(int(a))
-
-    visto: set[int] = set()
     lazos: list[list[int]] = []
-    for inicio in vecinos:
-        if inicio in visto:
-            continue
-        lazo, actual = [inicio], inicio
-        visto.add(inicio)
-        while True:
-            siguiente = [v for v in vecinos[actual] if v not in visto]
-            if not siguiente:
-                break
-            actual = siguiente[0]
-            visto.add(actual)
-            lazo.append(actual)
-        lazos.append(lazo)
+    for inicio in list(salidas):
+        camino, sitio = [inicio], {inicio: 0}
+        while salidas.get(camino[-1]):
+            siguiente = salidas[camino[-1]].pop()
+            if siguiente not in sitio:
+                sitio[siguiente] = len(camino)
+                camino.append(siguiente)
+                continue
+            corte = sitio[siguiente]
+            lazos.append(camino[corte:])
+            for v in camino[corte + 1 :]:
+                del sitio[v]
+            del camino[corte + 1 :]
+        if len(camino) > 1:
+            lazos.append(camino)
     return sorted(lazos, key=len, reverse=True)
 
 
@@ -95,6 +110,8 @@ def _area_con_signo(xy: np.ndarray) -> float:
 
 def _tapa_plana(contorno: np.ndarray, u: np.ndarray, v: np.ndarray) -> np.ndarray:
     """Triangula el polígono `contorno` (ya plano) por **recorte de orejas**.
+
+    Las caras recorren el contorno en el orden en que viene.
 
     ⚠️ **La propiedad que hace falta aquí no es la calidad de los triángulos: es que la
     frontera de la tapa sea EXACTAMENTE el anillo del contorno**, para que cada arista de
@@ -119,7 +136,8 @@ def _tapa_plana(contorno: np.ndarray, u: np.ndarray, v: np.ndarray) -> np.ndarra
 
     xy = np.column_stack([contorno @ u, contorno @ v])
     orden = list(range(n))
-    if _area_con_signo(xy) < 0.0:
+    del_reves = _area_con_signo(xy) < 0.0
+    if del_reves:
         # Se trabaja siempre en antihorario para que «convexo» sea un signo y no dos casos.
         orden.reverse()
 
@@ -161,19 +179,19 @@ def _tapa_plana(contorno: np.ndarray, u: np.ndarray, v: np.ndarray) -> np.ndarra
         caras.append((int(i), int(j), int(sig)))
         vivos.pop(elegido)
     caras.append((vivos[0], vivos[1], vivos[2]))
-    return np.asarray(caras, dtype=np.int64)
+    tapa = np.asarray(caras, dtype=np.int64)
+    return tapa[:, ::-1].copy() if del_reves else tapa
 
 
 def _abanico(lazo: list[int], centro_idx: int) -> np.ndarray:
-    """Tapa un hueco pequeño con un abanico desde un vértice nuevo en su centro.
+    """Tapa un hueco con un abanico desde un vértice nuevo en su centro.
 
-    Vale para huecos de escaneo —decenas de aristas, casi planos y casi convexos— y no
-    valdría para la apertura del modelo, que es una herradura.
+    Vale para huecos de escaneo —casi siempre decenas de aristas, casi planos y casi
+    convexos— y no valdría para la apertura del modelo, que es una herradura. Recorre el
+    borde al revés que el escaneo, para que sus caras miren al mismo lado.
     """
-    n = len(lazo)
-    return np.array(
-        [[lazo[i], lazo[(i + 1) % n], centro_idx] for i in range(n)], dtype=np.int64
-    )
+    a = np.array(lazo)
+    return np.column_stack([np.roll(a, -1), a, np.full(len(a), centro_idx)])
 
 
 def volumen_con_signo(posiciones: np.ndarray, caras: np.ndarray) -> float:
@@ -189,17 +207,44 @@ def volumen_con_signo(posiciones: np.ndarray, caras: np.ndarray) -> float:
 
 
 def es_estanca(caras: np.ndarray) -> bool:
-    """¿Cada arista la comparten exactamente dos caras? Es la definición imprimible.
+    """¿Tiene pareja cada cara en cada arista? Es la definición imprimible.
 
     Se **cuenta**, no se supone: «cerrado» es la propiedad que decide si un laminador
     puede rellenar el interior, y afirmarla sin comprobarla es exactamente el tipo de
     promesa que este proyecto no hace.
+
+    Lo normal son dos caras por arista. Con cuatro, la superficie se toca a sí misma a lo
+    largo de ella, pero no queda ninguna suelta.
     """
-    aristas = np.sort(
-        np.concatenate([caras[:, [0, 1]], caras[:, [1, 2]], caras[:, [0, 2]]]), axis=1
+    _, cuenta = np.unique(np.sort(_lados(caras), axis=1), axis=0, return_counts=True)
+    return bool((cuenta % 2 == 0).all())
+
+
+def mira_a_un_lado(caras: np.ndarray) -> bool:
+    """¿Miran todas las caras al mismo lado? En una malla estanca, dos caras vecinas
+    recorren su arista en sentidos contrarios: si no hay tantas de ida como de vuelta, alguna
+    está del revés."""
+    lados = _lados(caras)
+    _, cual = np.unique(np.sort(lados, axis=1), axis=0, return_inverse=True)
+    return not np.bincount(cual.ravel(), np.where(lados[:, 0] < lados[:, 1], 1, -1)).any()
+
+
+def _aperturas(
+    lazos: list[list[int]], contornos: list[float], caras: np.ndarray, n_vertices: int
+) -> list[int]:
+    """Qué lazos bajan al plano: el más largo de cada trozo suelto, si es grande."""
+    pares = _lados(caras)
+    _, trozo = connected_components(
+        coo_matrix((np.ones(len(pares)), pares.T), shape=(n_vertices, n_vertices)), directed=False
     )
-    _, cuenta = np.unique(aristas, axis=0, return_counts=True)
-    return bool((cuenta == 2).all())
+    vistos: set[int] = set()
+    abren = []
+    for i in np.argsort(contornos)[::-1].tolist():
+        t = int(trozo[lazos[i][0]])
+        if t not in vistos and contornos[i] > APERTURA_MINIMA_MM:
+            abren.append(i)
+        vistos.add(t)
+    return abren
 
 
 def cierra_en_solido(
@@ -223,16 +268,21 @@ def cierra_en_solido(
     máquina y no significa nada.
 
     Devuelve `(posiciones, caras, informe)`. El informe lleva lo que se hizo y —lo que
-    importa— si el resultado es realmente estanco.
+    importa— si el resultado es realmente estanco y si todas sus caras miran hacia fuera.
     """
     pos = np.asarray(posiciones, dtype=np.float64)
     car = np.asarray(caras, dtype=np.int64)
+    # Una cara con dos vértices iguales no tiene superficie y cuenta dos veces la misma
+    # arista. Algún escáner las escribe, y con una sola la arcada ya no parecía cerrada.
+    car = car[(car != np.roll(car, 1, axis=1)).all(axis=1)]
     n = np.asarray(hacia_las_coronas, dtype=np.float64)
     n = n / np.linalg.norm(n)
 
     lazos = lazos_de_borde(car)
     if not lazos:
-        return pos, car, {"ya_cerrada": True, "estanca": es_estanca(car)}
+        return pos, car, {
+            "ya_cerrada": True, "estanca": es_estanca(car), "orientada": mira_a_un_lado(car),
+        }
 
     # Dos ejes cualesquiera perpendiculares al eje oclusal: sólo hacen falta para triangular
     # la tapa en 2D, así que su orientación en el plano da igual mientras sean ortogonales.
@@ -243,31 +293,35 @@ def cierra_en_solido(
     u /= np.linalg.norm(u)
     v = np.cross(n, u)
 
-    apertura, huecos = lazos[0], [x for x in lazos[1:] if len(x) <= MAXIMO_HUECO]
-    grandes_ignorados = len(lazos) - 1 - len(huecos)
+    contornos = [
+        float(np.linalg.norm(pos[x] - pos[np.roll(x, -1)], axis=1).sum()) for x in lazos
+    ]
+    abren = _aperturas(lazos, contornos, car, len(pos))
+    huecos = [x for i, x in enumerate(lazos) if i not in abren]
+    tapados = [mm for i, mm in enumerate(contornos) if i not in abren]
 
     altura_base = float((pos @ n).min() - holgura_mm)
     nuevas_pos = [pos]
     nuevas_car = [car]
     desplazamiento = len(pos)
 
-    # --- la falda: cada arista del borde baja hasta el plano ------------------ #
-    borde = pos[apertura]
-    proyectado = borde - np.outer((borde @ n) - altura_base, n)
-    nuevas_pos.append(proyectado)
-    m = len(apertura)
-    a = np.array(apertura)
-    b = np.roll(a, -1)
-    a2 = np.arange(m) + desplazamiento
-    b2 = np.roll(a2, -1)
-    nuevas_car.append(np.column_stack([a, b, b2]))
-    nuevas_car.append(np.column_stack([a, b2, a2]))
+    # Todo lo que se añade recorre el borde al revés que el escaneo. Si no, la falda y la
+    # tapa miran hacia dentro aunque ninguna arista quede suelta.
+    for apertura in (lazos[i] for i in abren):
+        # --- la falda: cada arista del borde baja hasta el plano -------------- #
+        borde = pos[apertura]
+        proyectado = borde - np.outer((borde @ n) - altura_base, n)
+        nuevas_pos.append(proyectado)
+        a = np.array(apertura)
+        b = np.roll(a, -1)
+        a2 = np.arange(len(a)) + desplazamiento
+        b2 = np.roll(a2, -1)
+        nuevas_car.append(np.column_stack([b, a, a2]))
+        nuevas_car.append(np.column_stack([b, a2, b2]))
 
-    # --- la tapa: el contorno ya proyectado, triangulado en el plano ---------- #
-    tapa = _tapa_plana(proyectado, u, v)
-    if len(tapa):
-        nuevas_car.append(tapa + desplazamiento)
-    desplazamiento += m
+        # --- la tapa: el contorno ya proyectado, triangulado en el plano ------ #
+        nuevas_car.append(_tapa_plana(proyectado, u, v)[:, ::-1] + desplazamiento)
+        desplazamiento += len(a)
 
     # --- los huecos de escaneo: abanico donde están -------------------------- #
     for hueco in huecos:
@@ -280,20 +334,24 @@ def cierra_en_solido(
     fuera_car = np.concatenate(nuevas_car)
 
     estanca = es_estanca(fuera_car)
+    orientada = mira_a_un_lado(fuera_car)
     volumen = volumen_con_signo(fuera_pos, fuera_car)
-    if estanca and volumen < 0.0:
+    if estanca and orientada and volumen < 0.0:
         # Normales hacia dentro: se invierte el bobinado de TODA la malla de una vez. Sólo
-        # tiene sentido si es estanca — sobre una malla con bobinado inconsistente el
-        # signo del volumen no significa nada y voltear no arregla nada.
+        # tiene sentido si es estanca y todas miran al mismo lado: si no, el signo del
+        # volumen no significa nada y voltear no arregla nada.
         fuera_car = fuera_car[:, ::-1].copy()
         volumen = -volumen
 
     return fuera_pos, fuera_car, {
         "estanca": estanca,
+        "orientada": orientada,
         "aristas_borde_antes": sum(len(x) for x in lazos),
         "lazos": len(lazos),
+        "aperturas": len(abren),
         "huecos_tapados": len(huecos),
-        "lazos_grandes_ignorados": grandes_ignorados,
+        "tapados_grandes": sum(mm > TAPADO_GRANDE_MM for mm in tapados),
+        "tapado_mayor_mm": round(max(tapados, default=0.0), 1),
         "caras_anadidas": int(len(fuera_car) - len(car)),
         "volumen_mm3": round(volumen, 1),
         "altura_base_mm": round(altura_base, 2),

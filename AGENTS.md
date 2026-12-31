@@ -1422,10 +1422,9 @@ canine, a teaching model — and rests on the crown.
   and means nothing; and above all **not to the superior axis**: in a maxilla they are
   opposites, and confusing them gives you not a tilted model but an inverted one. Measured:
   with the superior axis the plane fell at −9.82 mm when the crowns reached −7.82, so the
-  skirt came down in front of the teeth and wrapped them in a box — 21.7 cm³ of volume
-  against the correct 11.9. The axis is measured from the scan's own FDI codes, and
-  **without them the shell is delivered with a declaration** rather than inventing a
-  vertical.
+  skirt came down in front of the teeth and wrapped them in a box. The axis is measured
+  from the scan's own FDI codes, and **without them the shell is delivered with a
+  declaration** rather than inventing a vertical.
 - ⚠️ **A body with no ENAMEL is not a tooth, however much it looks like one.** The
   pipeline once exported a "28" on a real case with a tooth's size (19.4 mm), a tooth's
   shape and the same separation from its neighbour as two adjacent molars: it was the
@@ -1481,6 +1480,7 @@ canine, a teaching model — and rests on the crown.
 
 | Date | Version | Change |
 |---|---|---|
+| 2026-12-31 | 0.4.0 | **The printable arch did not always come out closed, and its base faced inwards.** An edge that touches itself, as in scans with many small holes, was followed as one ring, and a face with two equal vertices counted an edge twice. Of 99 arches, 44 stayed open: the 36 that came from Poseidon3D and 8 of 60 from Bite2Text. In every arch the program closed, the skirt and the base faced inwards, so a slicer could take the outside for the inside, and the declared volume was wrong. Rings are now split where they touch and faces without surface are dropped: the 99 come out closed and facing outwards, also after joining vertices by position, as a slicer does. A scan that already brings flipped faces is sent to review, and so is one where a hole or a loose piece of more than 20 mm around was covered. A model that already comes with its base and a pinhole keeps its base: it was left standing on a needle. No contract change. |
 | 2026-08-24 | 0.3.0 | The arch is closed as a solid with a flat base perpendicular to the **occlusal** axis (with the superior axis it came out inverted). Enamel guardrail: a body with no enamel crown is not exported as a tooth. And it is declared when a reconstructed root is longer than its type admits. |
 | 2026-08-24 | 0.2.0 | The arch now comes out WITHOUT roots — it is what gets printed and a printed tooth carries no provenance — and the reconstructed geometry moves to one STL per tooth with its crown measured from the scanner. |
 | 2026-08-24 | 0.1.0 | Initial registration. STL of the composite by alpha complex per tooth, with the reconstructor's error measured in the crown band and the bias declared with a sign. |
