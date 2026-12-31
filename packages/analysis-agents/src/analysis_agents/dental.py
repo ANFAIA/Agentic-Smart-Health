@@ -71,8 +71,8 @@ TOLERANCIA_OCLUSAL_MM = 3.0
 # los incisivos de abajo suben por detrás de los de arriba. En pacientes simulados, entre el 13 y el
 # 28 % de los puntos con número eran del diente de enfrente. Lo que los separa es la superficie que
 # midió el escáner, encía incluida: por fuera no sigue el diente, está el que lo muerde. Medio
-# milímetro es algo más que un vóxel de CBCT dental (0,3) y que lo que suele fallar el registro (0,14
-# de mediana). Ver `docs/research/numero-de-cada-punto.md`.
+# milímetro es más que un vóxel de CBCT dental (0,3) y que lo que suele fallar el registro (0,14 de
+# mediana). Ver `docs/research/numero-de-cada-punto.md`.
 HOLGURA_ESCANEO_MM = 0.5
 
 # Y a menos de 45° de la dirección de la raíz no se mira: el punto queda por debajo del margen,
