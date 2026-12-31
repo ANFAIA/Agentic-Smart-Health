@@ -701,6 +701,39 @@ def test_el_operator_acredita_a_QUIEN_registro(tmp_path, malla):
     assert "semantic" not in (reg["operator"] or "")
 
 
+def test_el_method_dice_COMO_se_registro(tmp_path, malla):
+    """Decia `icp_surface` siempre, tambien cuando no habia sido un ICP."""
+    import numpy as np
+    from uos.agente import UOSExportAgent
+
+    almacen = _Almacen(np.random.default_rng(0).normal(0, 5, (30, 3)))
+    for metodo in ("icp_surface", "crown_edge"):
+        salida = UOSExportAgent(almacen).export(
+            _con_registro(), tmp_path / metodo, malla=malla, pseudonimo="P-1",
+            metodo_registro=metodo,
+        )
+        assert _registro_de(salida.path)["method"] == metodo
+
+
+def test_un_registro_vetado_no_se_declara_apto_y_se_dice_aunque_no_haya_informe(tmp_path, malla):
+    """El motivo del veto va en la capa clinica, y sin informe no hay capa clinica: el contenedor
+    salia igual que el de un registro bueno, y declarado apto para mirar."""
+    import numpy as np
+    from uos.agente import UOSExportAgent
+
+    almacen = _Almacen(np.random.default_rng(0).normal(0, 5, (30, 3)))
+    bueno = _con_registro()
+    vetado = bueno.model_copy(update={
+        "provenance": bueno.provenance.model_copy(update={"confidence": 0.0})})
+    for snapshot, apto in ((bueno, ["visualization"]), (vetado, [])):
+        salida = UOSExportAgent(almacen).export(
+            snapshot, tmp_path / f"apto-{bool(apto)}", malla=malla, pseudonimo="P-1")
+        assert _registro_de(salida.path)["fit_for"] == apto
+        with zipfile.ZipFile(salida.path) as z:
+            nota = json.loads(z.read("provenance/chain.json"))["links"][-1]["note"]
+        assert ("no se da por bueno" in nota) is not bool(apto)
+
+
 def test_sin_saber_quien_registro_se_deja_NULL_y_no_se_inventa(tmp_path, malla):
     """§6 admite no saber quien registro. No admite escribir a alguien que no fue."""
     import numpy as np
@@ -2024,6 +2057,31 @@ def test_apariencia_separada_no_contamina_la_escena_base(tmp_path, malla):
         assert z.read("scene/scene.glb") == base
         assert appearance.uri not in z.namelist()
         assert labels.uri not in z.namelist()
+
+
+@pytest.mark.parametrize(("lleva", "modelo"), [
+    ("c" * 64, "ash-seg-teeth"), (None, "gaussian-engine.apariencia")])
+def test_la_numeracion_de_los_colores_dice_de_que_modelo_sale_si_consta(
+        tmp_path, malla, lleva, modelo):
+    """Es la que enseña el visor al elegir una pieza, y salía siempre con «pesos no declarado»."""
+    import numpy as np
+    from uos import UOSExportAgent
+
+    params = _apariencia(region_id=np.array([11, 12], dtype=np.int16),
+                         scan_scale=np.array(1.), scan_offset=np.zeros(3))
+    if lleva:
+        params["labels_weights_sha256"] = np.frombuffer(lleva.encode(), dtype=np.uint8)
+
+    class Store:
+        def load(self, ref):
+            return params
+
+    outcome = UOSExportAgent(Store()).export(
+        _snapshot(apariencia_ref="sha256:test"), tmp_path / "case", malla=malla, pseudonimo="P-1")
+    assert outcome.ok, outcome.detail
+    with zipfile.ZipFile(outcome.path) as z:
+        meta = json.loads(z.read("derived/seg_gaussians.appearance.meta.json"))
+    assert (meta["model"]["name"], meta["model"]["weights_sha256"]) == (modelo, lleva)
 
 
 def _apariencia(**mas) -> dict:

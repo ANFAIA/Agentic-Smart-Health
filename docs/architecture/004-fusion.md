@@ -211,7 +211,9 @@ registro es un error de diseño.
 La medida 1 sobre el caso B
 ([`consistencia-registro-caso-b.md`](../research/consistencia-registro-caso-b.md)) mostró
 dos fallos del camino de series densas:
-- la pose cambia 1–3 mm con la semilla de la submuestra y con el orden de los vértices;
+- la pose cambia 1–3 mm con la semilla de la submuestra y con el orden de los vértices. Se midió con
+  escaneos de antes de cambiar las coronas; con el que corresponde a ese CBCT, la semilla la mueve
+  0,3–2,1 mm;
 - en ~30 % de semillas da la vuelta, con el mismo rms que una pose buena.
 
 `fusion_agents.anatomico` (`registro="anatomico"`) es el método nuevo:
@@ -221,12 +223,33 @@ dos fallos del camino de series densas:
 - veta lo que contradice la anatomía (`RegistrationResult.veto`, confianza 0).
 
 No sustituye a `auto`. Funciona en el fantasma y **falla en el caso A**: la banda de corona
-acaba encajando contra las raíces y todas las cuencas quedan vetadas. Por eso el protocolo
+acaba encajando contra las raíces y todas las cuencas quedan vetadas. (2026-12-31: el escaneo de ese
+caso [no encaja en ese CBCT](../research/dataset-noviembre.md#6--el-escaneo-de-arriba-no-era-el-de-ese-cbct),
+así que el veto era lo correcto y no dice nada del método.) Por eso el protocolo
 de precisión del caso B
 ([`registro-anatomico-protocolo.md`](../research/registro-anatomico-protocolo.md)) está
 suspendido y sin congelar. El cambio de valor por defecto, si algún día se justifica, irá
-en un commit aparte. Diseño:
-[`registro-anatomico.md`](../research/registro-anatomico.md).
+en un commit aparte. (2026-12-31: en pacientes simulados deja las coronas a 1 mm de mediana y la mitad
+de los escaneos fuera de 1,5 mm, [`registro-simulado.md`](../research/registro-simulado.md) §7. No se
+justifica.) Diseño: [`registro-anatomico.md`](../research/registro-anatomico.md).
+
+### 2.6.3 Enmienda 2026-12-31: se registra por el borde de cada diente
+
+En pacientes simulados, donde se sabe la respuesta, el registro por defecto dejaba las coronas a 23 mm
+de su sitio con la serie completa y a 3,7 mm con huecos
+([`registro-simulado.md`](../research/registro-simulado.md)). Sus dos caminos emparejan puntos, y se
+van de la pose correcta aunque arranquen en ella.
+
+`fusion_agents.bordes` pasa a ser `auto`:
+- busca la pose en la que más baja el gris al cruzar la superficie de la corona, y prueba todas las
+  orientaciones y posiciones: no hay arranque, ni semilla, ni umbral de HU;
+- se veta (confianza 0) si otra pose encaja casi igual o si uno de cada tres dientes no encaja;
+- necesita las etiquetas FDI del escáner; sin ellas se usa el ICP de siempre, y el gate lo dice.
+
+El cambio lo decidió una sola medida en 24 escaneos apartados, con los criterios fijados antes: 0,14 mm
+de error mediano con la serie completa y con huecos, y el peor punto de corona a 0,76 mm.
+`cortes` es lo que hacía `auto` hasta entonces. Diseño y límites:
+[`registro-por-bordes.md`](../research/registro-por-bordes.md).
 
 ### 2.7 El registro se valida en dos niveles
 

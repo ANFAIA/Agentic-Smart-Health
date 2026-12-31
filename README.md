@@ -6,48 +6,38 @@ Multi-agent system for integrating, analysing and representing heterogeneous den
 
 > Open source · Apache 2.0 · Python ≥ 3.13
 
-![uos-viewer demo with the November case](docs/assets/viewer-demo.gif)
+![A simulated patient orbiting in uos-viewer](docs/assets/visor/ejemplo-orbita.gif)
 
-The November case opened in [uos-viewer](https://github.com/lgarbayo/uos-viewer): the loaded
-container, the frontal view with and without gingiva, tooth 11 isolated with the rest in grey,
-the Container and Clinical panels, light mode and the English interface.
+A patient who does not exist, opened in [uos-viewer](https://github.com/lgarbayo/uos-viewer), the open
+viewer for the [UOS format](docs/spec/uos-format-spec-v0.4.tex). The patient is simulated, so showing a
+case does not mean showing a patient. The `.uos` was written by this pipeline
+([`scripts/caso_completo.py`](scripts/caso_completo.py)) as for any other case: it was given a scan, a
+CBCT, five photographs, a report and a record.
 
-### A real case in the viewer
+| Real | Invented |
+|---|---|
+| **The shape of the crowns and the gum.** They are scans of people, from the public dataset [Poseidon3D](docs/research/dataset-poseidon3d.md). The upper and the lower arch belong to two different people | **The roots, the bone and the CBCT**, made by our [simulator](docs/research/registro-simulado.md) |
+| | **The colour.** The program takes it from the photographs, and the photographs are computer renders |
+| | **The report and the record**, written for this |
 
-![A real patient's twin orbiting in uos-viewer](docs/assets/visor/noviembre-orbita.gif)
+The rest is what the program did, mistakes included:
 
-This is a real patient (the "November case"), opened in
-[uos-viewer](https://github.com/lgarbayo/uos-viewer) exactly as this pipeline emits it,
-with the C3 FDI segmentation. Everything on screen belongs to this patient:
-
-- **Crowns:** 3DGS appearance from the intraoral scan, trained on the C3 labels. Their
-  colour is learnt by the fit, not measured, and it is conditioned on each Gaussian's label
-  (enamel where it says tooth, gingiva where not). That is why an appearance trained on
-  other labels is no longer reused: its gingiva kept a band of tooth colour around each
-  crown.
-- **FDI numbering:** Layer 3, `investigational`, from `gaussian-engine.apariencia`. It is
-  what separates the gingiva, which is hidden by default.
-- **Bone and roots:** the measured CBCT density, in a grey display ramp. The CBCT → scan
-  registration reports an rms of 0.56 mm, which is a residual and
-  [not its error](docs/research/registro-simulado.md), and has not been checked by a person. This CBCT
-  arrives with missing slices (65 over 46.5 mm, gaps up to 6.75 mm), so the viewer starts
-  with the layer off and says why.
-- **Nerve canals:** not in this container, and the viewer does not infer them.
+- **A model numbers the teeth.** All fifteen numbers are right, but tooth 28 takes some of the gum behind
+  it: that is why it is badly painted and the odontogram marks it with `!`.
+- **The CBCT is [placed on the scan automatically](docs/research/registro-por-bordes.md).** The right
+  place is known here, because the patient is invented: the median error is 0.2 mm, and 0.5 mm at the
+  worst point. In a person it is not known.
+- **"Roots" also shows pieces of the lower teeth.** The CBCT was taken with the mouth closed, and each
+  point gets the number of the nearest scanned crown.
 
 | Dark mode | Light mode |
 |---|---|
-| ![Front view in dark mode, with the layer panel](docs/assets/visor/noviembre-visor-oscuro.png) | ![The same view in light mode](docs/assets/visor/noviembre-visor-claro.png) |
+| ![Front view in dark mode, with the layer panel](docs/assets/visor/ejemplo-visor-oscuro.png) | ![The same view in light mode](docs/assets/visor/ejemplo-visor-claro.png) |
 | **Tooth 11 isolated** from the odontogram | **Occlusal view** |
-| ![Tooth 11 isolated with its record](docs/assets/visor/noviembre-pieza-11.png) | ![Occlusal view of the upper arch](docs/assets/visor/noviembre-oclusal.png) |
+| ![Tooth 11 isolated with its record](docs/assets/visor/ejemplo-pieza-11.png) | ![Occlusal view of the upper arch](docs/assets/visor/ejemplo-oclusal.png) |
 
-![Layer by layer: gingiva shown, gingiva hidden, bone with its missing slices, tooth 11 with the rest in grey](docs/assets/visor/noviembre-capas.gif)
-
-**Video** (20 s, with Spanish captions):
-[`docs/assets/visor/noviembre-recorrido.mp4`](docs/assets/visor/noviembre-recorrido.mp4).
-
-The clinical team confirmed consent for use and publication. The raw data and the `.uos`
-container are not versioned, and the case identifier is masked in every capture. See
-[`docs/research/dataset-noviembre.md`](docs/research/dataset-noviembre.md).
+The container weighs 206 MB and is not versioned. Anyone using these images has to cite the
+dataset: see [License](#license).
 
 ---
 
@@ -169,7 +159,7 @@ What is **measured**, every number obtained by re-reading what was produced rath
 | What | Measurement | On |
 |---|---|---|
 | Mesh reversibility | **3.8 × 10⁻⁶ mm** maximum deviation, against a budget of **0.1 mm** | real scan, 110,804 vertices | <!--const:REVERSIBILITY_BUDGET_MM-->
-| CBCT ↔ intraoral registration, error | ⚠️ **23 mm** with the full series, **3.7 mm** with missing slices: median, and it does not reach the 1.5 mm it needs <!--const:EPSILON_IOS_CBCT_MM--> | 24 held-out [simulated scans](docs/research/registro-simulado.md), where the answer is known |
+| CBCT ↔ intraoral registration, error | **0.14 mm** median, with the full series and with missing slices; the worst crown point is 0.76 mm off, and it has to be under 1.5 mm <!--const:EPSILON_IOS_CBCT_MM--> | 24 held-out [simulated scans](docs/research/registro-por-bordes.md), where the answer is known. Not measured on a living patient |
 | CBCT ↔ intraoral registration, residual | 0.452 mm over the overlapping population. It does not say how far off the pose is | real patient |
 | Render from the field | **PSNR 102 dB · SSIM 0.99999999**, byte-for-byte reproducible | twin → PLY → render cycle |
 | Printable arch | **0.372 mm (p95) · bias −0.02 mm** — *this is not reversibility*: it measures the root reconstructor against the scanned crown | the only band with two measurements of the same tissue |
@@ -242,7 +232,7 @@ agentic-smart-health/          ← workspace root
 Central orchestrator of the multi-agent system. It coordinates the agents of each pipeline phase:
 
 - **Ingestion** ✅ *(implemented)*: fires the 4 `ingestion-agents` in parallel over one acquisition (STL + CBCT + report + N photos), assembles the `TwinSnapshot` and applies the human review gate; budget of <60 s. <!--const:LATENCY_BUDGET_S-->
-- **Fusion** ✅ *(implemented)*: `IngestionPipeline.fuse()` chains **two** `GeometricFusionAgent` runs — scanner↔scanner registration and the IOS↔CBCT ICP, each with its `rms_error_mm` and its verification status — and the `SemanticFusionAgent`, which hangs the report's findings off FDI codes and flags the conflict when report and geometry disagree.
+- **Fusion** ✅ *(implemented)*: `IngestionPipeline.fuse()` chains **two** `GeometricFusionAgent` runs — scanner↔scanner registration and the scanner↔CBCT one, each with its `rms_error_mm` and its verification status — and the `SemanticFusionAgent`, which hangs the report's findings off FDI codes and flags the conflict when report and geometry disagree.
 - **Analysis** 🟡 *(the anatomical part, yes; the clinical part, no)*: the `segmentation-agent` runs **inside `fuse()`**, between the two fusion stages, and fills `PipelineResult.analysis`. ⚠️ Its quality is measured and is the MVP's main gap: **11 of 14 teeth are discarded on anatomical grounds** ([`docs/research/segmentacion-fdi-escaner.md`](docs/research/segmentacion-fdi-escaner.md)). Clinical reasoning — the `pathology-agent` — is still `planned`, and ships with mandatory human review by design.
 - **Export** ✅ *(all four channels)*: `export-agents` regenerates from the `TwinSnapshot` the **mesh** as STL, the **Gaussian field** as PLY (in the twin's frame or in the CBCT's real millimetres) and a **multi-view render** as PNG by Beer-Lambert, each with its measured error — maximum and mean deviation for geometry, PSNR/SSIM for the image. The orchestrator fires them with `IngestionPipeline.exportar(result, destino)`, and the full path **input → twin → file** is tested end to end in `tests/test_e2e.py`.
 
@@ -378,13 +368,21 @@ with the case. ⚠️ The lists are a proposal: no dentist, technician or data-p
 checked them. See
 [ADR 007](docs/architecture/007-ficha-completa.md).
 
+**Contradictions between sources** (`uos.contradicciones`). The reports, what a model read in them,
+the record, the tooth list, the scan and the CBCT all speak of the same teeth and may disagree. A
+closed table of rules compares them inside the written `.uos`, so whoever receives it can repeat the
+check. It shows what each source states, where and with which layer, and never picks a winner.
+[`scripts/contradicciones.py`](scripts/contradicciones.py) prints it. ⚠️ Checked on invented mouths
+only, and no dentist has reviewed the tables. See
+[ADR 008](docs/architecture/008-contradicciones.md).
+
 ### `fusion-agents`
 
-**Fusion** (ADR 004): geometric registration by ICP, always declaring its `rms_error_mm`
-and whether anyone has verified it, plus anchoring the report's findings to FDI codes,
-with the **conflict** flagged when report and geometry disagree. ⚠️ On simulated patients, where the
-answer is known, the default CBCT ↔ scanner registration leaves the crowns millimetres away from
-their place ([`docs/research/registro-simulado.md`](docs/research/registro-simulado.md)).
+**Fusion** (ADR 004): registers the scan to the CBCT by the edge of each tooth, always declaring its
+`rms_error_mm` and whether anyone has verified it, and anchors the report's findings to FDI codes,
+with the **conflict** flagged when report and geometry disagree. How far from their place it leaves the
+crowns has been measured on simulated patients, not on a living one
+([`docs/research/registro-por-bordes.md`](docs/research/registro-por-bordes.md)).
 
 ### `analysis-agents`
 
@@ -460,6 +458,7 @@ Repository utilities (this table is generated by `docs_sync.py`):
 | [`scripts/altura_corona.py`](scripts/altura_corona.py) | Measures clinical crown height on the intraoral scanner mesh. |
 | [`scripts/audit_pr.py`](scripts/audit_pr.py) | Architecture guardian for pull requests in the monorepo. |
 | [`scripts/benchmark_asistente.py`](scripts/benchmark_asistente.py) | Scores local language models that answer questions about a case over MCP. |
+| [`scripts/benchmark_contradicciones.py`](scripts/benchmark_contradicciones.py) | Checks that seeded contradictions are found and that consistent cases stay silent. |
 | [`scripts/benchmark_control_cbct.py`](scripts/benchmark_control_cbct.py) | Scores the CBCT series check: faults seeded in copies, false alarms on good series and tooth coverage. |
 | [`scripts/benchmark_huecos.py`](scripts/benchmark_huecos.py) | Scores tooth numbering on scans with missing teeth, with and without a tooth list. |
 | [`scripts/benchmark_identidad.py`](scripts/benchmark_identidad.py) | Scores the per-tooth verifier and renumbering against C2, each on its own. |
@@ -473,6 +472,7 @@ Repository utilities (this table is generated by `docs_sync.py`):
 | [`scripts/cbct_simulado.py`](scripts/cbct_simulado.py) | Simulates a dental cone-beam CT of the synthetic patient and writes a DICOM series. |
 | [`scripts/composicion_cbct_ios.py`](scripts/composicion_cbct_ios.py) | Composes CBCT teeth and IOS gum geometry as Gaussians. |
 | [`scripts/consistencia_registro.py`](scripts/consistencia_registro.py) | Measures how much the scan-to-CBCT pose depends on which scan is used. |
+| [`scripts/contradicciones.py`](scripts/contradicciones.py) | Says where the sources of a case contradict each other, without picking a winner. |
 | [`scripts/control_cbct.py`](scripts/control_cbct.py) | Checks a CBCT series before anyone works with it: whether it is usable, what it covers and which regions to read. |
 | [`scripts/data_guard.py`](scripts/data_guard.py) | Blocks third-party, oversized or clinical data from entering the repository. |
 | [`scripts/demo_pipeline_readme.py`](scripts/demo_pipeline_readme.py) | Regenerates the README pipeline animation from the synthetic case. |
@@ -606,6 +606,18 @@ Technical documentation aimed at developers and contributors stays in this READM
 ## License
 
 [Apache License 2.0](LICENSE)
+
+**The images `docs/assets/visor/ejemplo-*` carry one more condition: their source has to be cited.** The
+crowns and the gum come from Poseidon3D, by Tibor Kubík and Michal Španěl, licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/):
+
+> T. Kubík and M. Španěl, *LMVSegRNN and Poseidon3D: Addressing Challenging Teeth Segmentation Cases in
+> 3D Dental Surface Orthodontic Scans*, Bioengineering 11(10), 1014, 2024.
+> [doi:10.3390/bioengineering11101014](https://doi.org/10.3390/bioengineering11101014). Data:
+> <https://zenodo.org/records/15608906>.
+
+**They have been modified.** The model base of arches `000128` and `000101` was removed, they were closed
+together as if they were one mouth, and scanner noise, colour, roots and bone were added.
 
 ---
 

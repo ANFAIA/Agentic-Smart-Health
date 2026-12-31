@@ -57,6 +57,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from glob import escape
 from pathlib import Path
 from typing import Any
 
@@ -345,9 +346,9 @@ class CompositeMeshExportAgent(BaseExportAgent):
         fuentes: dict[str, str | None] = {
             "scanner": snapshot.surface_ref, "reconstructed_root": snapshot.gaussian_field_ref,
         }
+        anadidas = int(cierre.get("caras_anadidas", 0))
         self._procedencia(destination, [
-            (len(caras), "scanner"),
-            (len(caras_base) - len(caras), "synthetic_closure"),
+            (len(caras_base) - anadidas, "scanner"), (anadidas, "synthetic_closure"),
         ], fuentes)
         vuelta = read_stl_triangles(destination)
         formato = float(np.abs(vuelta - base[caras_base]).max())
@@ -356,7 +357,20 @@ class CompositeMeshExportAgent(BaseExportAgent):
             destination, raices, superficie, caras, etiquetas_ios, desviacion, sesgo, fuentes
         )
 
-        motivos: list[str] = []
+        motivos = self._quita_viejas(destination, escritas)
+        if cierre.get("estanca") and not cierre.get("orientada"):
+            motivos.append(
+                "la arcada ha quedado cerrada, pero el escaneo trae caras del revés: el "
+                "programa de impresión puede tomar por fuera lo que es dentro. Repárala "
+                "antes de imprimir."
+            )
+        if cierre.get("tapados_grandes"):
+            motivos.append(
+                f"el escaneo de la arcada trae {cierre['tapados_grandes']} hueco(s) o trozo(s) "
+                f"suelto(s) grandes (el mayor, de {cierre['tapado_mayor_mm']:.0f} mm de contorno) "
+                "y se han tapado donde estaban, con una superficie que el escáner no midió. "
+                "Míralos antes de imprimir: un trozo suelto sale sin base."
+            )
         if not cierre.get("estanca"):
             motivos.append(
                 "la arcada NO ha quedado estanca: "
@@ -544,6 +558,37 @@ class CompositeMeshExportAgent(BaseExportAgent):
             ], fuentes or {})
             escritas.append(ruta)
         return escritas, sin_corona
+
+    @staticmethod
+    def _quita_viejas(destino: Path, escritas: list[Path]) -> list[str]:
+        """Borra las piezas de otra ejecución que este escaneo ya no tiene, y lo dice.
+
+        Se quedaban entre las suyas, con el nombre del mismo caso. Solo se borra la que nadie ha
+        tocado —su `.provenance.json` lleva la huella del STL— y es de la misma arcada: las dos de
+        un caso se hacen por separado y en la misma carpeta.
+        """
+        arriba = {p.stem[-2] in "1256" for p in escritas}
+        borradas, quedan = [], []
+        for stl in sorted(destino.parent.glob(f"{escape(destino.stem)}-pieza-[1-8][1-8].stl")):
+            fdi, ficha = stl.stem[-2:], stl.with_suffix(".provenance.json")
+            if stl in escritas or (fdi[0] in "1256") not in arriba:
+                continue
+            huella = hashlib.sha256(stl.read_bytes()).hexdigest() if stl.is_file() else ""
+            if huella and ficha.is_file() and huella.encode() in ficha.read_bytes():
+                stl.unlink()
+                ficha.unlink()
+                borradas.append(fdi)
+            else:
+                quedan.append(fdi)
+        dice = []
+        if borradas:
+            dice.append("se han borrado de la carpeta piezas de otra ejecución que este escaneo no "
+                        f"trae (FDI {', '.join(borradas)})")
+        if quedan:
+            dice.append("en la carpeta siguen piezas de otra ejecución que este escaneo no trae "
+                        f"(FDI {', '.join(quedan)}): no se borran porque su fichero ha cambiado "
+                        "desde que se escribió o no lleva su `.provenance.json`")
+        return dice
 
     @staticmethod
     def _procedencia(

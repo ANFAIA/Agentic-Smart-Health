@@ -23,9 +23,11 @@ paciente y número de caso; escribirlos aquí los publicaría. Misma regla que e
 from __future__ import annotations
 
 import argparse
+import re
 import subprocess
 import sys
 from dataclasses import replace
+from datetime import UTC, date, datetime
 from pathlib import Path
 from zipfile import BadZipFile
 
@@ -190,6 +192,20 @@ def pesos_de_etiquetas(fdi: Path) -> str | None:
     return sha if isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{64}", sha) else None
 
 
+def con_pesos_de_etiquetas(params: dict, fdi: Path | None) -> dict:
+    """La apariencia copia los códigos FDI del escáner: con ellos va la huella de quien los puso.
+
+    Se guarda con la apariencia y no al exportar, porque puede reutilizarse en otra ejecución que
+    numere con otro modelo. Sin ese dato no queda ninguna, tampoco la que trajera de antes.
+    """
+    import numpy as np
+
+    params = {k: v for k, v in params.items() if k != "labels_weights_sha256"}
+    if pesos := pesos_de_etiquetas(fdi) if fdi else None:
+        params["labels_weights_sha256"] = np.frombuffer(pesos.encode(), dtype=np.uint8)
+    return params
+
+
 def contenedor_escrito(resultado: PipelineResult) -> Path | None:
     """El `.uos` de esta vuelta, o nada si no ha salido.
 
@@ -222,8 +238,6 @@ def registro_ejecucion(argv: list[str], semilla: int, paciente: str | None = Non
 
     La orden se guarda tal cual, salvo `paciente`: el identificador de una persona no se escribe.
     """
-    from datetime import UTC, datetime
-
     from fusion_agents.geometric import GeometricFusionAgent
     from ingestion_agents.cbct_agent import CBCTAgent
     from ingestion_agents.report_agent import ReportAgent
@@ -312,6 +326,34 @@ def _informes(raiz: Path) -> list[Path]:
     return [p for p, _ in sorted(conteo, key=lambda x: -x[1])]
 
 
+def _escaneos(raiz: Path) -> list[Path]:
+    """Los escaneos de la carpeta, por orden de nombre. Los de la mordida no son de una arcada.
+
+    ⚠️ Antes se apartaban las `*DigitalModelUnsectioned*` por «derivadas del CBCT», y no lo son: es
+    el modelo cerrado que el programa del escáner saca de un escaneo. Puede ser el que toca, pero va
+    detrás: por orden de nombre se adelantaba al escaneo de quien se llame Zapata.
+    """
+    # `bite`, `BiteScan1`, `bite_reg`… y no «Bitencourt». Los que empiezan por punto los deja macOS.
+    mordida = re.compile(r"bite(scan|reg|[^a-z]|$)|mordida")
+    return sorted((p for p in raiz.glob("*") if p.suffix.lower() == ".stl"
+                   and not p.name.startswith(".") and not mordida.search(p.stem.lower())),
+                  key=lambda p: ("unsectioned" in p.name.lower(), p.name))
+
+
+def otros_escaneos(elegido: Path, raiz: Path) -> list[Path]:
+    """Los que también podrían ser el escaneo de este recorrido, que trabaja con una arcada.
+
+    No cuentan los que por su nombre son de la otra arcada: los trae cualquier exportación completa.
+    """
+    arcada = arcada_del_nombre(elegido)
+
+    def podria(p: Path) -> bool:
+        suya = arcada_del_nombre(p)
+        return p.name != elegido.name and (arcada is None or suya is None or suya == arcada)
+
+    return [p for p in _escaneos(raiz) if podria(p)]
+
+
 def descubre(raiz: Path) -> CaseInput:
     """Las cuatro modalidades, localizadas por forma y no por nombre.
 
@@ -322,8 +364,7 @@ def descubre(raiz: Path) -> CaseInput:
     """
     cbct = next((d for d in sorted(raiz.glob("*_files")) if d.is_dir()
                  and any(d.glob("*.dcm"))), None)
-    mallas = sorted(p for p in raiz.glob("*.stl")
-                    if "Unsectioned" not in p.name)  # el Unsectioned es derivado del CBCT
+    mallas = _escaneos(raiz)
     informes = _informes(raiz)
     fotos = sorted(p for pat in FOTOS for p in raiz.glob(pat))
 
@@ -554,6 +595,13 @@ def main() -> int:
                     "se escribe en ningún sitio: solo su seudónimo.")
     ap.add_argument("--cbct", type=Path,
                     help="Directorio de una serie CBCT seleccionada explícitamente.")
+    ap.add_argument("--escaneo", type=Path, metavar="STL",
+                    help="Qué escaneo es el del caso. Sin esto se usa el primero de la carpeta por "
+                         "orden de nombre y, si hay otro que podría serlo, queda dicho en la "
+                         "revisión humana.")
+    ap.add_argument("--fecha-visita", type=date.fromisoformat, metavar="AAAA-MM-DD",
+                    help="Cuándo fue la visita. Sin esto se usa la fecha del estudio del CBCT; si "
+                         "no la trae, la de hoy, y queda dicho en la revisión humana.")
     ap.add_argument("--seguir-igual", action="store_true",
                     help="Sigue aunque el control del CBCT diga que la serie no sirve. Queda "
                          "escrito en la revisión humana.")
@@ -673,12 +721,12 @@ def main() -> int:
              "maxilar: en la mandíbula dañó coronas y se usan los umbrales de siempre.",
     )
     ap.add_argument(
-        "--registro", choices=("auto", "anatomico", "clasico"), default="auto",
-        help="Registrador escáner↔CBCT. `auto` (por defecto): por cortes si la serie es "
-             "dispersa, el ICP de siempre si es densa. `anatomico`: "
-             "`fusion_agents.anatomico` para las dos, sin azar y con las vueltas vetadas; "
-             "necesita `--fdi`. Con él se escribe `registro.json` con sus cuencas, "
-             "márgenes de vuelta e incertidumbre por diente. `clasico`: el de siempre.",
+        "--registro", choices=("auto", "cortes", "anatomico", "clasico"), default="auto",
+        help="Registrador escáner↔CBCT. `auto` (por defecto): `fusion_agents.bordes`, que busca "
+             "el borde de cada diente. Necesita `--fdi`; sin él usa el ICP de siempre y lo dice. "
+             "`cortes`: lo que hacía `auto` antes, por cortes si la serie es dispersa y el ICP "
+             "de siempre si es densa. `anatomico`: `fusion_agents.anatomico`, también con "
+             "`--fdi`. `clasico`: el ICP de siempre.",
     )
     ap.add_argument("--mordida", type=Path, metavar="JSON",
                     help="El `mordida.json` de `scripts/mordida.py`: añade al caso el resalte. "
@@ -694,6 +742,8 @@ def main() -> int:
     ap.add_argument("--reusa-apariencia-artefacto", type=Path,
                     help="NPZ archivado que debe coincidir con la apariencia de ese UOS.")
     args = ap.parse_args()
+    if args.fecha_visita and args.fecha_visita > date.today():
+        ap.error(f"--fecha-visita {args.fecha_visita}: ese día aún no ha llegado")
     # «.» y «..» no tienen nombre propio, y con él se busca lo que ya había de este caso.
     if args.caso.name in ("", ".."):
         args.caso = args.caso.resolve()
@@ -723,6 +773,10 @@ def main() -> int:
         if not args.cbct.is_dir():
             ap.error("--cbct debe ser un directorio de una sola serie DICOM")
         caso = replace(caso, cbct=args.cbct)
+    if args.escaneo is not None:
+        if not args.escaneo.is_file() or args.escaneo.suffix.lower() != ".stl":
+            ap.error("--escaneo debe ser el fichero STL de un escaneo")
+        caso = replace(caso, mesh=args.escaneo)
     mordida = lee_mordida(args.mordida, caso.mesh) if args.mordida else None
     # Antes de nada caro: una ficha que no encaja tiraría la exportación, que es lo último.
     ficha = None
@@ -751,12 +805,36 @@ def main() -> int:
                 "cuadra con varias fotos" if len(elegidas) > 1 else "el FDI no es un número")
             raise SystemExit(f"--lado-foto {par!r}: {que}")
         lado_fotos[elegidas[0]] = int(codigo)
+    # Antes iba siempre la de hoy, y un caso de hace un año salía fechado el día en que se exporta.
+    from uos.volumen import fecha_del_estudio
+
+    fecha = args.fecha_visita or (fecha_del_estudio(caso.cbct) if caso.cbct else None)
+    motivos_fecha = [] if fecha else [
+        "Fecha: nadie ha dicho cuándo fue la visita y el CBCT no lo dice. El contenedor lleva la "
+        "del día en que se ha exportado. Se dice con `--fecha-visita`."]
+    if fecha:
+        caso = replace(caso, timestamp=datetime(fecha.year, fecha.month, fecha.day, tzinfo=UTC))
     print("=" * 78)
     print(f"CASO: {args.caso.name}")
     print("=" * 78)
+    print(f"  visita   {fecha or '— sin fecha: irá la de hoy'}"
+          + (" (la del estudio del CBCT)" if fecha and not args.fecha_visita else ""))
     print(f"  CBCT     {caso.cbct.name if caso.cbct else '— no encontrado'}"
           + (f"  ({len(list(caso.cbct.glob('*.dcm')))} cortes)" if caso.cbct else ""))
     print(f"  malla    {'sí' if caso.mesh else '— no encontrada'}")
+    # Elegir por orden de nombre es elegir al azar. Si el escaneo es de otra boca, o de antes de
+    # cambiarle las coronas, el contenedor lleva unas raíces que no son de esos dientes.
+    motivos_escaneo: list[str] = []
+    if args.escaneo is None and caso.mesh:
+        otros = otros_escaneos(caso.mesh, args.caso)
+        if fuera := len(_escaneos(args.caso)) - 1 - len(otros):
+            print(f"           la otra arcada no entra ({fuera} fichero(s)): el recorrido usa una")
+        if otros:
+            print(f"⚠ Se usa {caso.mesh.name}, y también podría ser "
+                  f"{', '.join(p.name for p in otros)}. Elígelo con `--escaneo`.")
+            motivos_escaneo.append(
+                f"Escáner: en la carpeta hay {len(otros) + 1} escaneos que podrían ser el del "
+                "caso, y se ha usado el primero por orden de nombre. Nadie ha dicho cuál es.")
     print(f"  informes {len(caso.reports)} (los ilegibles NO se filtran: los declara "
           f"el `report-agent`)")
     print(f"  fotos    {len(caso.images)}")
@@ -1011,9 +1089,8 @@ def main() -> int:
         # FOV completo trae maxilar y mandíbula, y el escaneo intraoral es de una sola.
         # El dato no puede deducirlo —en oclusión no hay valle que encontrar—, así que lo
         # dice quien tiene el contexto. Ver `fusion_agents.preparacion`.
-        # Con `--fdi`, las etiquetas del escáner dan su base anatómica y el registro va
-        # por cortes: pose inicial medida en las dos modalidades y ajuste solo por encima
-        # de la mordida. Ver `fusion_agents.por_cortes`.
+        # Con `--fdi`, las etiquetas del escáner dicen qué es corona y hacia dónde mira el
+        # paciente, y el registro va por el borde de cada diente. Ver `fusion_agents.bordes`.
         fus = pipe.fuse(r, malla=caso.mesh, dos_arcadas=True, etiquetas_origen=etq_ios,
                         registro=args.registro)
         if fus.registration_report is not None:
@@ -1178,6 +1255,8 @@ def main() -> int:
         )
         if etq_ios is not None:
             import json as _json
+
+            params_ap = con_pesos_de_etiquetas(params_ap, args.fdi)
             antes_ap = _json.loads(bytes(params_ap["processing_json"]).decode())[
                 "parameters"]["fdi_labels_recomputed_changed"]
         ref_ap = pipe.store.put(**params_ap)
@@ -1251,6 +1330,8 @@ def main() -> int:
                         dispositivo="cuda" if torch.cuda.is_available() else "cpu",
                         traza=True,
                     )
+                    if etq_ios is not None:
+                        params_ap = con_pesos_de_etiquetas(params_ap, args.fdi)
 
                     # Guardar el PLY INRIA en el almacén
                     ply_ap = destino_ap / "apariencia.ply"
@@ -1296,8 +1377,8 @@ def main() -> int:
             # pieza que ninguna foto ve son exactamente lo que una persona tiene que mirar.
             fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_color])
 
-    if motivos_margen:
-        fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_margen])
+    if propios := [*motivos_escaneo, *motivos_fecha, *motivos_margen]:
+        fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *propios])
     # La lista de piezas con la que se numeró, y lo que no cuadró con ella. La compuerta lo
     # recibe aquí porque la numeración ocurrió en otra ejecución (`segmentar_fdi.py`).
     denticion = denticion_de_etiquetas(args.fdi) if args.fdi else None
@@ -1411,8 +1492,6 @@ def main() -> int:
         print("  sin motivos: el caso pasaría sin revisión")
     for m in fin.hitl_reasons:
         print(f"  · {m}")
-
-    from datetime import UTC, datetime
 
     registro["finished_at"] = datetime.now(UTC).isoformat()
     ruta = escribe_registro(registro, args.salida)

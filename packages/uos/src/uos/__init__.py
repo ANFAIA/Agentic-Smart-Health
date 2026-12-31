@@ -43,6 +43,7 @@ from uos.agente import UOSExportAgent
 from uos.auditoria import read_fidelity, remove_inference
 from uos.clinico import OBSERVATIONS, clinical_layer
 from uos.contenedor import read_manifest, write_uos
+from uos.contradicciones import compare_sources
 from uos.escena import GSNode, build_glb
 from uos.ficha import RECORD, Record, read_record
 from uos.ficha.falta import missing
@@ -68,5 +69,5 @@ __all__ = [
     "Extension", "GSNode", "OBSERVATIONS", "clinical_layer", "build_glb",
     "describe_series", "validate",
     "read_fidelity", "remove_inference",
-    "RECORD", "Record", "read_record", "missing",
+    "RECORD", "Record", "read_record", "missing", "compare_sources",
 ]

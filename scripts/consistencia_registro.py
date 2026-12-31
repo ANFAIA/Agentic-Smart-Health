@@ -278,7 +278,8 @@ def registra_contra_cbct(nombre: str, escaneo: Path, cbct: Path, salida: Path,
     r = pipe.run(caso)
     if r.snapshot is None:
         raise SystemExit(f"{nombre}: la ingesta no produjo snapshot.")
-    fus = pipe.fuse(r, malla=malla, dos_arcadas=True, etiquetas_origen=etiquetas)
+    # `cortes`: lo que era `auto` cuando se midió.
+    fus = pipe.fuse(r, malla=malla, dos_arcadas=True, etiquetas_origen=etiquetas, registro="cortes")
     t = fus.snapshot.provenance.transform if fus.snapshot else None
     if t is None:
         raise SystemExit(f"{nombre}: la fusión no dejó transformación.")
