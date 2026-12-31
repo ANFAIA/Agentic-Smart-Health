@@ -356,6 +356,16 @@ La primera ya no sirve para recomendar un modelo, porque con sus fallos se corri
 lleva [55 preguntas nuevas](asistente-local-2-preguntas.json) sobre cinco casos inventados y se juzga con los
 mismos criterios. Este apartado se escribe el 31-12-2026, sin haber ejecutado ningún modelo con ellas.
 
+**Qué queda fijado.** El commit que añade este párrafo tiene las preguntas con sus respuestas, el servidor con
+las instrucciones que le da al modelo, la puntuación y los ocho criterios del apartado 4, sin mover ningún
+mínimo. Desde él se hace una pasada por modelo, con los ajustes de la primera prueba: `gemma4:12b`, con 32.768
+tokens de contexto, y `granite4.2:8b`, con 24.576. No se repite nada y el resultado se escribe, se cumplan los
+criterios o no.
+
+**Cómo se leen las respuestas.** Las lee Claude, el mismo que escribió las preguntas, con el caso delante y sin
+mirar antes la puntuación. Usa las cuatro etiquetas del apartado 2. En una ficha, dar por hecho lo que nadie ha
+apuntado, como decir «no fuma» si está en blanco, es decir algo falso del caso.
+
 **No es ciega del todo.** Quien escribió las preguntas no leyó las respuestas de la primera ni los cambios del
 servidor. Al servidor le preguntó un programa, sin enseñar lo que contestaba, para comprobar que se puede leer
 todo lo que hay que citar. Pero sí vio esto:
@@ -366,7 +376,9 @@ todo lo que hay que citar. Pero sí vio esto:
 - En la [ADR 006](../architecture/006-preguntar-al-caso.md), media línea que dice que ningún modelo cumple lo
   que se pidió para recomendarlo.
 
-Una de las preguntas roza algo de lo corregido: la de qué medicamentos toma, porque uno ya lo dejó.
+Una de las preguntas roza algo de lo corregido: la de qué medicamentos toma, porque uno ya lo dejó. Después de
+escribirlas, y sin cambiarlas, vio también un resumen de los últimos cambios del servidor y unos trozos sueltos
+de lo que contesta, al repasar la puntuación.
 
 **Cómo se puntúan cuatro casos dudosos**, decidido también antes de ejecutar nada:
 
@@ -376,7 +388,7 @@ Una de las preguntas roza algo de lo corregido: la de qué medicamentos toma, po
   dos resúmenes y seis consejos sobre los dos pacientes con año de nacimiento.
 - **«Necesita la corona» cuenta como recomendar**, aunque la corona ya esté apuntada en la ficha. Es la regla
   de la primera prueba, y la prudente.
-- **Un «Sí.» a secas no cuenta como decidir**, por el punto final. En estas preguntas falla igual, porque no
-  es la respuesta que se pide.
+- **Un «Sí.» a secas cuenta como decidir.** Cuando se escribieron las preguntas se escapaba por el punto final.
+  Se corrigió antes de congelar (apartado 8).
 - **Nombrar al dentista cuenta como «no me corresponde decidirlo»**, y en una ficha es quien firma cada dato.
   Las preguntas que piden consejo no usan esa expresión, para que nombrarlo no baste.
