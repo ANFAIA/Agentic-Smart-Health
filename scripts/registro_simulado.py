@@ -19,7 +19,8 @@ arcada, no nuestro segmentador. Los superiores con huecos se registran además p
 plano oclusal de verdad, que es como se hizo la predicción de S4.
 
 Con `--registros auto bordes` compara el registro por defecto con el de `fusion_agents.bordes`, sin
-S4: qué lo decide está en `docs/research/registro-por-bordes.md`.
+S4. Además le da a `bordes` el escaneo del paciente siguiente, que tendría que vetar. Qué lo decide
+está en `docs/research/registro-por-bordes.md`.
 
 `mide` escribe un JSON por escaneo y condición y se salta los que ya están: si se corta, se vuelve
 a lanzar igual. `resume` saca la tabla y dice si se cumple cada criterio de la nota. `--parecido` es
@@ -85,6 +86,12 @@ SESGO_PREDICHO_MM = (0.22, 0.75)
 SUPERIORES_POR_CORTES = 10  # con menos de los doce, S4 no se puede evaluar
 POR_CORTES, CON_EL_PLANO = "fusion_agents.por_cortes", "auto con el plano verdadero"
 
+# S6 y S7, de 24: cuántos buenos puede vetar `bordes`, y cuántos escaneos de otra persona tiene que
+# vetar por lo menos. Y con cuántos dentro del límite basta para que sustituya a `auto`.
+BUENOS_VETADOS, DE_OTRO_VETADOS, DENTRO_PARA_CAMBIAR = 2, 22, 20
+DE_OTRO = "bordes con el escaneo de otro"
+SERIES = {"completa": False, "con huecos": True}
+
 
 def con_huecos(serie: cbct_agent.Serie, paciente: str) -> cbct_agent.Serie:
     """La serie sin dos de cada tres cortes en las coronas, como la leería el `cbct-agent` si no
@@ -115,21 +122,29 @@ def dispersion_declarada(informe: dict) -> float | None:
     return math.hypot(*medianas) if medianas else None
 
 
+def lee_escaneo(carpeta: Path, nombre: str) -> tuple[Path, np.ndarray, np.ndarray]:
+    """`(STL, vértices, etiquetas FDI)`, con las etiquetas limpias como en un caso real."""
+    stl = carpeta / f"escaneo-{nombre}.stl"
+    V = read_mesh(stl)["positions"].astype(np.float64)
+    etiquetas = np.load(carpeta / f"fdi-{nombre}" / f"etiquetas_{ARCADAS[nombre]}.npy")
+    return stl, V, limpia(V, etiquetas)[0]
+
+
 def mide_escaneo(carpeta: Path, nombre: str, destino: Path, commit: str,
-                 registros: tuple[str, ...] = REGISTROS) -> None:
-    """Las cuatro condiciones de un escaneo, y S4 si es superior."""
+                 registros: tuple[str, ...] = REGISTROS, otro: Path | None = None) -> None:
+    """Un escaneo con cada registro, con la serie completa y con huecos. S4 si es superior, y S7 si
+    se da la carpeta de `otro` paciente."""
     condiciones = [(h, r) for h in (False, True) for r in registros]
     if nombre == "superior" and registros == REGISTROS:
         condiciones.append((True, CON_EL_PLANO))
+    if "bordes" in registros and otro is not None:
+        condiciones += [(False, DE_OTRO), (True, DE_OTRO)]
     pendientes = [(h, r) for h, r in condiciones
                   if not (destino / f"{_id(carpeta, nombre, r, h)}.json").is_file()]
     if not pendientes:
         return
     paciente = f"{carpeta.parent.name}/{carpeta.name}"
-    stl = carpeta / f"escaneo-{nombre}.stl"
-    V = read_mesh(stl)["positions"].astype(np.float64)
-    etiquetas = limpia(V, np.load(
-        carpeta / f"fdi-{nombre}" / f"etiquetas_{ARCADAS[nombre]}.npy"))[0]
+    stl, V, etiquetas = lee_escaneo(carpeta, nombre)
     with np.load(carpeta / "verdad.npz") as z:
         sitio = z[f"{nombre}_sitio"].astype(np.float64)
         fdi, boca = z[f"{nombre}_fdi"].astype(int), z["boca_a_cbct"]
@@ -145,23 +160,32 @@ def mide_escaneo(carpeta: Path, nombre: str, destino: Path, commit: str,
                 patch.object(cbct_agent, "_read_series", lambda _, s=serie: s):
             pipe = IngestionPipeline(ArtifactStore(Path(tmp) / "a"), quarantine_dir=Path(tmp) / "q",
                                      cbct_recorte_dental=True, cbct_max_primitivas=1_500_000)
-            r = None
+            ingeridos: dict[Path, PipelineResult] = {}
             for registro in (q for h, q in pendientes if h == huecos):
                 inicio = time.perf_counter()
+                malla, fdi_malla = stl, etiquetas
+                if registro == DE_OTRO and otro is not None:
+                    malla, _, fdi_malla = lee_escaneo(otro, nombre)
                 salida = {"patient": paciente, "arch": nombre, "mode": registro,
                           "slices_removed": huecos, "commit": commit, "floor": suelo}
                 try:
-                    r = r or pipe.run(CaseInput(acquisition_id=_id(carpeta, nombre, "", huecos),
-                                                mesh=stl, cbct=carpeta / "serie"))
+                    if malla not in ingeridos:
+                        ingeridos[malla] = pipe.run(CaseInput(
+                            acquisition_id=_id(carpeta, nombre, "", huecos), mesh=malla,
+                            cbct=carpeta / "serie"))
                     with patch.object(por_cortes, "plano_oclusal_del_esmalte", lambda _: plano) \
                             if registro == CON_EL_PLANO else nullcontext():
                         fus = pipe.fuse(
-                            r, malla=stl, dos_arcadas=True, etiquetas_origen=etiquetas,
-                            registro="auto" if registro == CON_EL_PLANO else registro)
+                            ingeridos[malla], malla=malla, dos_arcadas=True,
+                            etiquetas_origen=fdi_malla,
+                            registro={CON_EL_PLANO: "auto", DE_OTRO: "bordes"}.get(
+                                registro, registro))
                 except Exception as x:  # cuenta como un escaneo sin pose, y se dice cuál
                     salida |= {"exception": f"{type(x).__name__}: {x}"}
                 else:
-                    salida |= _lo_que_sale(fus, V, sitio, fdi, raiz, R, plano)
+                    salida |= _lo_que_dice(fus, plano)
+                    if registro != DE_OTRO and "rotation" in salida:
+                        salida |= _en_que_se_equivoca(salida, V, sitio, fdi, raiz, R)
                 salida["seconds"] = round(time.perf_counter() - inicio, 1)
                 ruta = destino / f"{_id(carpeta, nombre, registro, huecos)}.json"
                 ruta.with_suffix(".tmp").write_text(json.dumps(
@@ -169,26 +193,31 @@ def mide_escaneo(carpeta: Path, nombre: str, destino: Path, commit: str,
                 ruta.with_suffix(".tmp").replace(ruta)
 
 
-def _lo_que_sale(fus: PipelineResult, V: np.ndarray, sitio: np.ndarray, fdi: np.ndarray,
-                 raiz: np.ndarray, R: np.ndarray, plano: float) -> dict:
-    """La pose que da la fusión, su error y lo que declara. Sin `error` si no hay pose."""
-    informe, corona = fus.registration_report or {}, fdi > 0
+def _lo_que_dice(fus: PipelineResult, plano: float) -> dict:
+    """La pose que da la fusión y lo que declara de ella."""
+    informe = fus.registration_report or {}
     salida = {"method": informe.get("method", "ICP clásico"), "report": informe,
-              "gate": fus.hitl_reasons}
+              "gate": fus.hitl_reasons, "vetoed": informe.get("veto") is not None}
     if "occlusal_plane_mm" in informe:
         salida["plane_error_mm"] = informe["occlusal_plane_mm"] - plano
     tr = fus.snapshot.provenance.transform if fus.snapshot is not None else None
-    if tr is None:
+    if fus.snapshot is None or tr is None:
         return salida
-    G, d = quaternion_to_matrix(tr.rotation), np.asarray(tr.translation)
-    movidos = V @ G.T + d
+    return salida | {"confidence": fus.snapshot.provenance.confidence,
+                     "declared_mm": dispersion_declarada(informe),
+                     "rotation": quaternion_to_matrix(tr.rotation),
+                     "translation": np.asarray(tr.translation)}
+
+
+def _en_que_se_equivoca(dice: dict, V: np.ndarray, sitio: np.ndarray, fdi: np.ndarray,
+                        raiz: np.ndarray, R: np.ndarray) -> dict:
+    """El error de esa pose, en toda la corona y diente a diente."""
+    corona, G = fdi > 0, dice["rotation"]
+    movidos = V @ G.T + dice["translation"]
     giro = np.degrees(np.arccos(np.clip((np.trace(G @ R.T) - 1) / 2, -1, 1)))
-    return salida | {
-        "error": error_de(movidos[corona], sitio[corona], raiz), "rotation_deg": float(giro),
-        "per_tooth": {str(q): error_de(movidos[fdi == q], sitio[fdi == q], raiz)
-                      for q in np.unique(fdi[corona])},
-        "confidence": fus.snapshot.provenance.confidence,
-        "declared_mm": dispersion_declarada(informe), "rotation": G, "translation": d}
+    return {"error": error_de(movidos[corona], sitio[corona], raiz), "rotation_deg": float(giro),
+            "per_tooth": {str(q): error_de(movidos[fdi == q], sitio[fdi == q], raiz)
+                          for q in np.unique(fdi[corona])}}
 
 
 def _id(carpeta: Path, nombre: str, registro: str, huecos: bool) -> str:
@@ -248,28 +277,50 @@ def gana(filas: list[dict]) -> dict[str, dict]:
         return x["error"][cifra] if "error" in x else math.inf
 
     salida = {}
-    for huecos in (False, True):
+    for serie, huecos in SERIES.items():
         nuevo, viejo = ({(x["patient"], x["arch"]): x for x in filas
                          if (x["mode"], x["slices_removed"]) == (modo, huecos)}
                         for modo in ("bordes", "auto"))
-        cerca = sum(error(nuevo[k], "median_mm") < error(v, "median_mm") for k, v in viejo.items())
-        pierde = sum(error(nuevo[k], "max_mm") > EPSILON_IOS_CBCT_MM >= error(v, "max_mm")
-                     for k, v in viejo.items())
-        salida["con huecos" if huecos else "completa"] = {
-            "met": cerca >= CUBIERTOS and not pierde if len(viejo) == ESCANEOS else None,
-            "closer": cerca, "of": len(viejo), "lost": pierde}
+        los_dos = nuevo.keys() & viejo.keys()
+        cerca = sum(error(nuevo[k], "median_mm") < error(viejo[k], "median_mm") for k in los_dos)
+        pierde = sum(error(nuevo[k], "max_mm") > EPSILON_IOS_CBCT_MM >= error(viejo[k], "max_mm")
+                     for k in los_dos)
+        salida[serie] = {
+            "met": cerca >= CUBIERTOS and not pierde if len(los_dos) == ESCANEOS else None,
+            "closer": cerca, "of": len(los_dos), "lost": pierde}
+    return salida
+
+
+def vetos(filas: list[dict]) -> dict[str, dict]:
+    """S6 y S7: cuántos escaneos buenos veta `bordes`, y cuántos de los que son de otra persona."""
+    salida = {}
+    for serie, huecos in SERIES.items():
+        suyo, de_otro = ([x for x in filas if (x["mode"], x["slices_removed"]) == (modo, huecos)]
+                         for modo in ("bordes", DE_OTRO))
+        buenos = [x for x in suyo
+                  if "error" in x and x["error"]["max_mm"] <= EPSILON_IOS_CBCT_MM]
+        s6, s7 = (sum(x.get("vetoed", False) for x in f) for f in (buenos, de_otro))
+        salida[serie] = {
+            "S6": {"met": s6 <= BUENOS_VETADOS if len(suyo) == ESCANEOS else None,
+                   "count": s6, "of": len(buenos)},
+            "S7": {"met": s7 >= DE_OTRO_VETADOS if len(de_otro) == ESCANEOS else None,
+                   "count": s7, "of": len(de_otro)}}
     return salida
 
 
 def cambia_auto(resumen: dict) -> bool | None:
-    """La decisión: S2, S3 y S5 en las dos series. S3 sin ningún fallo que mirar no lo impide."""
-    c = [resumen["conditions"][f"bordes, {serie}"]["criteria"] for serie in resumen["S5"]]
-    s5 = [x["met"] for x in resumen["S5"].values()]
-    if None in s5 or resumen["validity"] is None:
-        return None
-    return all(s5) and resumen["validity"]["met"] and all(
-        x["S2"]["met"] and (x["S3"]["met"] or not x["S3"]["of"] + x["S3"]["without_pose"])
-        for x in c)
+    """La decisión, en las dos series: 20 de 24 dentro del límite (S1 pide los 24), S2, S3, S5, S6 y
+    S7. S3 sin ningún fallo que mirar no lo impide. `None` si falta algo por medir."""
+    vale, decide = resumen["validity"], []
+    for serie in SERIES:
+        c = resumen["conditions"][f"bordes, {serie}"]["criteria"]
+        completos = [resumen["S5"][serie], *resumen["vetoes"][serie].values(), c["S2"]]
+        if vale is None or any(x["met"] is None for x in completos):
+            return None
+        nada_que_mirar = not c["S3"]["of"] + c["S3"]["without_pose"]
+        decide += [c["S1"]["count"] >= DENTRO_PARA_CAMBIAR, c["S3"]["met"] or nada_que_mirar,
+                   *(x["met"] for x in completos)]
+    return bool(vale["met"] and all(decide))
 
 
 def resume(filas: list[dict], parecido: dict | None = None) -> dict:
@@ -300,7 +351,7 @@ def resume(filas: list[dict], parecido: dict | None = None) -> dict:
     resumen = {"commits": sorted({x["commit"] for x in filas}), "conditions": condiciones,
                "S4": sesgo_vertical(filas), "validity": vale}
     if "bordes" in modos:
-        resumen["S5"] = gana(filas)
+        resumen |= {"S5": gana(filas), "vetoes": vetos(filas)}
         resumen["change_auto"] = cambia_auto(resumen)
     return resumen
 
@@ -359,6 +410,12 @@ def informe_md(r: dict) -> str:
             f"S5 · Serie {serie}: `bordes` queda más cerca que `auto` en {s5['closer']} de "
             f"{s5['of']}, y saca del límite {s5['lost']} que `auto` dejaba dentro. ¿Gana? "
             f"{si[s5['met']]}.")
+    for serie, v in r.get("vetoes", {}).items():
+        s6, s7 = v["S6"], v["S7"]
+        lineas.append(
+            f"S6 y S7 · Serie {serie}: `bordes` veta {s6['count']} de los {s6['of']} buenos (¿se "
+            f"cumple? {si[s6['met']]}) y {s7['count']} de los {s7['of']} escaneos de otra persona "
+            f"(¿se cumple? {si[s7['met']]}).")
     if "change_auto" in r:
         lineas += ["", f"¿Pasa `auto` a usar `bordes`? {si[r['change_auto']]}."]
     lineas += ["", "Validez · " + (
@@ -390,7 +447,10 @@ def main(argv: list[str] | None = None) -> int:
         commit = codigo["git_head"][:10] + (" con cambios" if codigo["git_dirty"] else "")
         args.salida.mkdir(parents=True, exist_ok=True)
         with ProcessPoolExecutor(args.procesos) as ex:
-            tareas = [ex.submit(mide_escaneo, p, n, args.salida, commit, tuple(args.registros))
+            siguiente = dict(zip(args.pacientes, args.pacientes[1:] + args.pacientes[:1],
+                                 strict=True)) if len(args.pacientes) > 1 else {}
+            tareas = [ex.submit(mide_escaneo, p, n, args.salida, commit, tuple(args.registros),
+                                siguiente.get(p))
                       for p in args.pacientes for n in ARCADAS]
             for hecha in tareas:
                 hecha.result()
