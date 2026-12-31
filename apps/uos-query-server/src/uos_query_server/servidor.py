@@ -99,9 +99,12 @@ def crea_servidor(caso: Caso) -> MCPServer:
 
     @servidor.tool(title="Leer una pieza", annotations=SOLO_LECTURA)
     def leer_pieza(pieza: Pieza) -> Respuesta:
-        """Todo lo que consta de una pieza, con cada fuente por separado: lo transcrito del
-        informe, lo que un modelo sacó del informe, la lista de piezas con la que se numeró el
-        escaneo, el color, lo que un modelo vio en el escaneo (`segmentacion`) y las vistas.
+        """Lo que dice cada fuente de una pieza, por separado: lo transcrito del informe, lo que un
+        modelo sacó del informe, la lista de piezas con la que se numeró el escaneo, el color, lo
+        que un modelo vio en el escaneo (`segmentacion`) y las vistas.
+
+        Trae también las medidas generales que la nombran, como el hueso que hay en su zona. Las
+        demás, como las de un lado o las de toda la boca, solo están en `resumen_caso`.
 
         Cada bloque dice su estado: consta, ausente, no examinado o no consta.
         """
@@ -117,11 +120,12 @@ def crea_servidor(caso: Caso) -> MCPServer:
     @servidor.tool(title="Buscar", annotations=SOLO_LECTURA)
     def buscar(hallazgo: Termino | None = None, pieza: Pieza | None = None) -> Respuesta:
         """En qué piezas consta un hallazgo, o si consta en una pieza. Con solo la pieza,
-        devuelve todo lo suyo.
+        devuelve lo mismo que `leer_pieza`.
 
         Los hallazgos son una lista cerrada: elige el que corresponda a lo que te pregunten. Un
         empaste es `restauracion` y una pieza que falta, `ausente`. Si ninguno corresponde, el
-        formato no puede decirlo y la respuesta es que no consta.
+        formato no puede decirlo y la respuesta es que no consta. Las medidas no son hallazgos:
+        están en `leer_pieza` y en `resumen_caso`.
         """
         try:
             return caso.busca(hallazgo, pieza)

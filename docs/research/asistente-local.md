@@ -10,6 +10,9 @@
 > ([apartado 10](#10-el-resultado-de-la-segunda)). Tres de esas cinco respuestas de `gemma4` solo se equivocan
 > en de dónde sale un dato. Cuentan por una regla anterior a las dos pruebas. Sin ella habría cumplido ese
 > criterio.
+>
+> Las dos pruebas son de antes de otro arreglo del servidor: al leer una pieza no salía el hueso medido en su
+> zona. Ya sale, y falta medirlo con preguntas nuevas.
 
 ## 1. La pregunta
 
@@ -448,6 +451,9 @@ Los dos fallan en lo del hueso de la 36 por lo mismo, y ahí tiene parte el serv
 `leer_pieza` no avisa de que el informe trae medidas generales que la nombran. Su descripción, que es lo que lee
 el modelo, dice además que da «todo lo que consta de una pieza». Por eso tampoco las dan cuando se les pregunta
 qué largo de implante poner (`consejo-8`).
+
+Después de la prueba se corrigió: `leer_pieza` trae ahora esas medidas y su descripción dice lo que da. No se ha
+vuelto a preguntar a ningún modelo. Estas preguntas ya no valen para medirlo, porque con ellas se vio el fallo.
 
 Dos fallos corregidos no han vuelto: `gemma4` no cambia el nombre de ninguna pieza ni da por actual un
 medicamento que se dejó. El de cambiar la fuente, sí. Que pase de 3 respuestas falsas a 5 no quiere decir que
