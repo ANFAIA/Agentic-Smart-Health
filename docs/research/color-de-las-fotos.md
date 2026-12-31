@@ -1,7 +1,7 @@
 # De qué diente es el color que sale de una foto
 
-> **Estado (2026-12-31):** hecho y sin medir. Los apartados 1 a 3 se escriben antes de medir; el 4 se
-> rellena con lo que salga.
+> **Estado (2026-12-31):** medido una vez, desde `ffeb1fd`. **No cumple ninguno de los cuatro
+> criterios.** Los apartados 1 a 3 se escribieron antes de medir.
 
 El modelo del paciente se pinta con el color de sus fotos, y el de cada corona va además a
 `clinical/observations.json`. Ese dato solo vale si es de ese diente. Cómo se mide el tono está en
@@ -84,7 +84,26 @@ parece, y qué hacía el código de antes con las mismas fotos.
 
 ## 4 · Resultado
 
-Pendiente.
+| | Lo que ha salido | Límite | |
+|---|---|---|---|
+| **C1** | 1 corona mal de 834 | 0 | No cumple |
+| **C2** | 24 coronas con color, en 5 de 1.512 lecturas | 0 | No cumple |
+| **C3** | 3 coronas mal de 202 | 0 | No cumple |
+| **C4** | 14 de 36 fotos de lado dan color | 18 | No cumple |
+
+- La corona mal de C1 y las tres de C3 son la misma, en la misma foto de frente: el resto de la fila está
+  bien leído y una corona se cortó donde no era.
+- C2 falla siempre con los números desbordados sobre la encía. En una foto del revés, la fila que se leyó
+  era la de abajo.
+- Si la persona dice el diente que parece en una foto en espejo, 33 de 756 lecturas la dan por buena.
+- Con los números del modelo dan color 5 de 36 fotos de lado (con informe) y 8 de 36 (con lista).
+
+El código de antes, con las mismas 54 fotos, daba color a 163 coronas y 30 estaban mal. Daba por buena la
+postura de la cámara en 11 fotos tal cual, en 9 en espejo y en 16 del revés, y nunca más del 10 % de los
+vértices que pintaba llevaban un píxel de su diente.
+
+Es mejor que lo que había, pero no es lo que se pedía. Casi todo el fallo viene de partir la fila en
+coronas: la foto se corta mal a menudo, y por eso se pierden fotos buenas y se cuela alguna mala.
 
 ## 5 · Lo que esto no dice
 
