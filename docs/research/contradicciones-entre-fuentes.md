@@ -1,9 +1,9 @@
 # Contradicciones entre las fuentes de un caso
 
-> **Estado (2026-12-31): medido una vez, se cumplen los siete criterios (§8). Después se corrigió el
-> programa, y la medida se repite con otras semillas (§9): pendiente de ejecutar.** Los límites de §5
-> entraron en el historial el 30-12, antes de medir nada, y no se han tocado. Las bocas son inventadas:
-> no se ha usado ningún caso real.
+> **Estado (2026-12-31): medido dos veces, y las dos se cumplen los siete criterios.** Entre una y otra
+> se corrigió el programa y se endureció el banco (§9). Lo que vale para el programa de ahora es la
+> segunda (§10). Los límites de §5 entraron en el historial el 30-12, antes de medir nada, y no se han
+> tocado. Las bocas son inventadas: no se ha usado ningún caso real.
 
 ## 1. El problema
 
@@ -257,4 +257,23 @@ son de la misma mano.
 
 ## 10. Resultado de la segunda medida
 
-Pendiente de ejecutar.
+**Se cumplen los siete.** Se ejecutó una sola vez con estas semillas, el 31-12-2026, desde el commit
+`2027322` y con el árbol limpio: `uv run python scripts/benchmark_contradicciones.py medida`.
+
+| | Qué se mira | Resultado | Límite |
+|---|---|---|---|
+| C1 | Sembradas que salen como deben | **2.225 de 2.225**, 25 de 25 en cada una de las 89 variantes | 2.225 |
+| C2 | Casos limpios con algún aviso | **0 de 2.000** | 0 |
+| C3 | Sembrados con un aviso de más | **0 de 2.225** | 0 |
+| C4 | Afirmaciones con mala ruta o mala capa | **0 de 7.373** | 0 |
+| C5 | Repetidas o perdidas en la compuerta | **0**. Otras 232 se callaron porque otro agente ya las había dicho enteras | 0 |
+| C6 | Contenedores de `fixtures/` mal tratados | **0 de 16** | 0 |
+| C7 | Casos limpios que avisarían sin cada excepción | Implantes, prótesis y demás: **934**. Fechas y visitas: **1.061**. Lo que pasa al crecer: **191**. Dientes de leche: **266**. Motas: **432** | 100 con cada una |
+
+De los 2.000 casos limpios, en 790 nadie había escrito ninguna fecha, y 204 de esos eran niños. En 346 la
+ficha decía que las arcadas iban adjuntas, a 279 niños les había salido una pieza después del informe y
+en 149 había un tratamiento cancelado.
+
+**Lo que se puede decir** es lo mismo que en §8: que el programa hace lo que se pensó en las bocas que
+inventa este banco. La revisión enseñó que pasar esta prueba no basta para saber que lo pensado está bien.
+Sigue faltando que un dentista mire las tablas y probarlo con casos de verdad.
