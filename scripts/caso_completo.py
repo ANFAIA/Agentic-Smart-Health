@@ -45,7 +45,7 @@ from agent_orchestrator import (  # noqa: E402
     PipelineResult,
     codigo_de_carpeta,
 )
-from core_schemas import ContratoEtapa, revisa_conservacion  # noqa: E402
+from core_schemas import ContratoEtapa, Medida, revisa_conservacion  # noqa: E402
 from export_agents import ExportOutput  # noqa: E402
 from fusion_agents import arcada_del_nombre  # noqa: E402
 from ingestion_agents import ArtifactStore  # noqa: E402
@@ -154,6 +154,24 @@ def aviso_sin_lista(ausentes: list[str], etiquetas: list[int]) -> str | None:
             "diente el modelo corre los números: comprobar los de detrás del hueco, o volver a "
             "numerar con la lista de piezas (`denticion.py` la saca de los informes y "
             "`segmentar_fdi.py --denticion` la usa)")
+
+
+def lee_mordida(fichero: Path, malla: Path | None) -> tuple[list[Medida], list[str]]:
+    """Las medidas de `scripts/mordida.py` y lo que tiene que mirar una persona.
+
+    Se niega si no salieron del escaneo de este caso: serían la mordida de otro. Y un fichero viejo
+    puede traer una medida que hoy está desactivada: esa no entra.
+    """
+    import hashlib
+    import json
+
+    from analysis_agents.mordida import ACTIVAS
+
+    datos = json.loads(fichero.read_text(encoding="utf-8"))
+    if malla is None or hashlib.sha256(malla.read_bytes()).hexdigest() not in datos["escaneos"]:
+        raise SystemExit(f"--mordida {fichero}: no salió del escaneo de este caso")
+    medidas = [Medida.model_validate(m) for m in datos["medidas"]]
+    return [m for m in medidas if m.nombre.startswith(ACTIVAS)], datos["motivos"]
 
 
 def pesos_de_etiquetas(fdi: Path) -> str | None:
@@ -647,6 +665,15 @@ def main() -> int:
              "necesita `--fdi`. Con él se escribe `registro.json` con sus cuencas, "
              "márgenes de vuelta e incertidumbre por diente. `clasico`: el de siempre.",
     )
+    ap.add_argument("--mordida", type=Path, metavar="JSON",
+                    help="El `mordida.json` de `scripts/mordida.py`: añade al caso el resalte. "
+                         "Ver docs/research/mordida.md.")
+    ap.add_argument(
+        "--ficha", type=Path, default=None,
+        help="La ficha del caso, rellena: por qué viene el paciente, su salud y lo que se "
+             "pide. La plantilla la escribe `scripts/ficha.py plantilla`. Viaja en "
+             "`clinical/record.json`, y lo que falte para su destino sale por la compuerta.",
+    )
     ap.add_argument("--reusa-apariencia-uos", type=Path,
                     help="UOS anterior del mismo escaneo; recupera sus tonos sin reentrenar.")
     ap.add_argument("--reusa-apariencia-artefacto", type=Path,
@@ -673,6 +700,19 @@ def main() -> int:
         if not args.cbct.is_dir():
             ap.error("--cbct debe ser un directorio de una sola serie DICOM")
         caso = replace(caso, cbct=args.cbct)
+    mordida = lee_mordida(args.mordida, caso.mesh) if args.mordida else None
+    # Antes de nada caro: una ficha que no encaja tiraría la exportación, que es lo último.
+    ficha = None
+    if args.ficha is not None:
+        from uos.ficha import read_record, unknown_files
+
+        try:
+            ficha = read_record(args.ficha)
+        except (OSError, ValueError) as e:
+            ap.error(f"--ficha {args.ficha}:\n{e}")
+        if ajenos := unknown_files(ficha, [p.name for p in (*caso.images, *caso.reports,
+                                                            caso.mesh) if p is not None]):
+            ap.error("--ficha nombra ficheros que no están en el caso, en " + ", ".join(ajenos))
     lado_fotos: dict[Path, int] = {}
     for par in args.lado_foto:
         nombre, _, codigo = par.partition("=")
@@ -697,6 +737,7 @@ def main() -> int:
     print(f"  informes {len(caso.reports)} (los ilegibles NO se filtran: los declara "
           f"el `report-agent`)")
     print(f"  fotos    {len(caso.images)}")
+    print(f"  ficha    {'— sin ficha' if ficha is None else f'{len(ficha.entries)} entradas'}")
 
     # Se pasa una FÁBRICA, no un `Segmenter`: la segmentación necesita las coronas ya
     # movidas al marco del CBCT, y esa pose no existe hasta que `fuse()` registra.
@@ -1205,6 +1246,10 @@ def main() -> int:
         fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_numeracion])
     if motivos_cbct:
         fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_cbct])
+    if mordida and fus.snapshot is not None:
+        medidas = [*fus.snapshot.medidas, *mordida[0]]
+        fus = replace(fus, snapshot=fus.snapshot.model_copy(update={"medidas": medidas}),
+                      hitl_reasons=[*fus.hitl_reasons, *mordida[1]])
 
     print("\n--- 4 · EXPORTACIÓN ---")
     pesos_escaner = pesos_de_etiquetas(args.fdi) if args.fdi else None
@@ -1236,6 +1281,7 @@ def main() -> int:
         pesos_segmentacion_sha256=pesos_escaner,
         margen_gingival=margen_gingival,
         denticion=denticion,
+        ficha=ficha,
         # El campo ajustado va APARTE en el `.uos`: el twin lleva la semilla medida
         # (en `fus.snapshot.gaussian_field_ref`) y el ajustado como `asset.field_fit`.
         campo_ajustado=campo_ajustado_ref,

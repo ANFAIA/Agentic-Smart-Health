@@ -63,7 +63,10 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 #         pidió la numeración del escáner, que se equivoca donde falta un diente
 #         (`docs/research/numeracion-con-huecos.md`). Es un tipo nuevo y no entra en
 #         `TwinSnapshot`: un JSON 1.6.0 sigue validando.
-SCHEMA_VERSION = "1.7.0"
+# 1.8.0 — `RecordEntry` y su `RecordTarget`, en `ficha.py`: la ficha dental, con una sola
+#         forma para todos los datos (ADR 007). Tipos nuevos que no entran en
+#         `TwinSnapshot`: un JSON 1.7.0 sigue validando.
+SCHEMA_VERSION = "1.8.0"
 
 
 # --------------------------------------------------------------------------- #

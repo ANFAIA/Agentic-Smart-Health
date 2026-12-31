@@ -56,13 +56,25 @@ from uos.derivados import (
     sha256_de_fichero,
 )
 from uos.escena import MEDIA_GLB, GSNode, build_glb, columnas_de, lee_stl_binario
+from uos.ficha import (
+    RECORD,
+    Record,
+    identifying,
+    name_files,
+    prefill,
+    problems,
+    ready,
+    to_json,
+)
+from uos.ficha.falta import facts, missing, notices
 from uos.fidelidad import Process
-from uos.identificadores import normaliza_perfil
+from uos.identificadores import ESQUEMA_RECORD, EXT_RECORD, normaliza_perfil
 from uos.manifiesto import (
     MEDIA_TYPE,
     UOS_VERSION,
     Acquisition,
     AssetKind,
+    Consent,
     Deidentification,
     Extension,
     FHIRResource,
@@ -72,6 +84,7 @@ from uos.manifiesto import (
     PHIState,
     Projection,
     Provenance,
+    PurposeOfUse,
     Registration,
     RegistrationFitness,
     Regulatory,
@@ -263,7 +276,7 @@ class UOSExportAgent(BaseExportAgent):
     """
 
     name = "uos-export-agent"
-    version = "0.19.0"
+    version = "0.20.0"
 
     def __init__(self, store: Any, **kwargs: Any) -> None:
         super().__init__(**kwargs)
@@ -356,6 +369,9 @@ class UOSExportAgent(BaseExportAgent):
         # para no acoplarlo a `gaussian_engine`). Se vuelca tal cual en el sidecar.
         campo_ajustado_descriptor: dict | None = None,
         process_records: dict[str, Process] | None = None,
+        # La ficha del caso (`uos.ficha.read_record`): lo que rellenó una persona. De ella
+        # salen también `purpose_of_use` y `subject.consent`. `None` = el caso no la lleva.
+        ficha: Record | None = None,
     ) -> ExportOutput:
         if not pseudonimo:
             # ⚠️ **No se cae al `acquisition_id`**, y es deliberado: ese identificador sale
@@ -1184,6 +1200,40 @@ class UOSExportAgent(BaseExportAgent):
                 media_type="application/json", load_priority=15,
             ))
 
+        case_id = f"urn:uuid:{uuid.uuid5(uuid.NAMESPACE_URL, snapshot.acquisition_id)}"
+        _medidas_de_volumen = [
+            a.id for a in assets
+            if a.kind == AssetKind.MESH_GS_SCENE
+            and isinstance(extras_escena.get(a.sidecar_uri or ""), str)
+            and '"measured": true' in extras_escena[a.sidecar_uri or ""].lower()
+        ]
+        # ⚠️ Sin consentimiento declarado no se inventa un alcance: `purpose_of_use` se
+        # queda a `None` y el validador avisa. Ponerle `treatment` por defecto seria
+        # afirmar un acto juridico que nadie ha consentido.
+        proposito: PurposeOfUse | None = None
+        consentimiento: Consent | None = None
+        # El número de serie de un implante lleva hasta el paciente, así que con él dentro el
+        # caso no se puede declarar seudonimizado.
+        identifican = identifying(ficha) if ficha is not None else []
+        if ficha is not None:
+            originales = [
+                ("cbct", "asset.ct_001"), (malla.name, "asset.ios"),
+                *((f.name, f"asset.img_{i:03d}") for i, f in enumerate(imagenes or [])),
+                *((d.name, f"asset.doc_{i:03d}") for i, d in enumerate(informes or [])),
+            ]
+            crudo_ficha, proposito, consentimiento, _motivos_ficha = self._ficha(
+                ficha, snapshot, assets, {**extras_escena, **extras}, originales=originales,
+                denticion=denticion, case_id=case_id,
+                identificado=bool(_medidas_de_volumen or identifican),
+            )
+            extras_escena[RECORD] = crudo_ficha
+            assets.append(asset_de_bytes(
+                crudo_ficha.encode("utf-8"), RECORD, id_="asset.record",
+                kind=AssetKind.DOCUMENT, visit=visita.id, frame=FRAME_IOS,
+                media_type="application/json", load_priority=15,
+            ))
+            motivos = [*(motivos or []), *_motivos_ficha]
+
         fhir = self._fhir(assets)
         extensiones = self._extensiones(assets)
         records = build_records(
@@ -1230,7 +1280,8 @@ class UOSExportAgent(BaseExportAgent):
                      "pacientes puede comprobar cual es" if sal_publica else
                      "con sal por emisor (`ASH_PSEUDONYM_SALT`), estable entre adquisiciones "
                      "y no invertible sin la sal")
-                  + ". NO se limpian descriptores ni rasgos visuales reconocibles"),
+                  + ". NO se limpian descriptores ni rasgos visuales reconocibles"
+                  + (", y las fechas de la ficha van exactas, sin desplazar" if ficha else "")),
         )
         if sal_publica:
             motivos = list(motivos or []) + [
@@ -1238,12 +1289,6 @@ class UOSExportAgent(BaseExportAgent):
                 "quien tenga una lista de pacientes puede comprobar de cual es el caso. Antes "
                 "de compartirlo, definir `ASH_PSEUDONYM_SALT` y repetir la ejecucion"
             ]
-        _medidas_de_volumen = [
-            a.id for a in assets
-            if a.kind == AssetKind.MESH_GS_SCENE
-            and isinstance(extras_escena.get(a.sidecar_uri or ""), str)
-            and '"measured": true' in extras_escena[a.sidecar_uri or ""].lower()
-        ]
         phi = PHIState.PSEUDONYMIZED
         if _medidas_de_volumen:
             phi = PHIState.IDENTIFIED
@@ -1255,16 +1300,19 @@ class UOSExportAgent(BaseExportAgent):
                 "poder declarar `pseudonymized` hace falta limpiar rasgos reconocibles "
                 "(defacing, PS3.15 E) ANTES de generar la capa, y no esta implementado"
             ]
-        # ⚠️ Sin consentimiento declarado no se inventa un alcance: `purpose_of_use` se
-        # queda a `None` y el validador avisa. Ponerle `treatment` por defecto seria
-        # afirmar un acto juridico que nadie ha consentido.
-        proposito = None
-        consentimiento = None
+        if identifican:
+            phi = PHIState.IDENTIFIED
+            motivos = list(motivos or []) + [
+                "phi_state: identified — la ficha lleva "
+                f"{', '.join(f'`{c}`' for c in identifican)}, y por ese numero se llega al "
+                "paciente. Para que el caso pueda salir, identificar el implante por su nombre "
+                "comercial y su lote"
+            ]
 
         previo_sha, cadena_previa = _prev_sha, _prev_cadena
         manifiesto = Manifest(
             uos_version=UOS_VERSION,
-            case_id=f"urn:uuid:{uuid.uuid5(uuid.NAMESPACE_URL, snapshot.acquisition_id)}",
+            case_id=case_id,
             generator={"name": "agentic-smart-health", "version": self.version},
             # ⚠️ **Lo que se declara depende de lo que se lleve dentro (B-3).** El
             # pipeline seudonimiza el identificador del paciente con HMAC, y eso basta
@@ -1384,6 +1432,53 @@ class UOSExportAgent(BaseExportAgent):
                 f"{FRAME_IOS}"
             ),
         )
+
+    def _ficha(
+        self, ficha: Record, snapshot: TwinSnapshot, assets: list, dentro: dict, *,
+        originales: list[tuple[str, str]], denticion: dict[str, Any] | None, case_id: str,
+        identificado: bool,
+    ) -> tuple[str, PurposeOfUse | None, Consent | None, list[str]]:
+        """El `record.json`, para qué se envía el caso, con qué permiso y qué hay que mirar.
+
+        ⚠️ Lo que falta viaja dentro del fichero, para que lo lea quien lo recibe, y sale además
+        por la compuerta. Un bloqueo no impide escribir el `.uos`, que es también el registro de
+        la clínica: lo que hace es que no sea `UOS-Distributable`.
+        """
+        uris = {a.id: a.uri for a in assets}
+        nombres = [(nombre, uris[id_]) for nombre, id_ in originales if id_ in uris]
+        # Un nombre que llevan dos ficheros distintos no dice cuál es: se pide otro.
+        unicos = {n: u for n, u in nombres if {v for m, v in nombres if m == n} == {u}}
+        if fallos := problems(ficha):
+            raise ValueError("la ficha no encaja con el catálogo: " + "; ".join(fallos))
+        permiso, destino = ficha.consent or [], ficha.purpose
+        del_cbct = sorted({f"`{e.field}`" for e in ficha.entries
+                           if e.source_ref == "cbct" and not e.personal})
+        ficha, motivos = prefill(name_files(ficha, unicos), snapshot, denticion,
+                                 [a.uri for a in assets if a.kind is AssetKind.VOLUME])
+        if del_cbct and "cbct" not in unicos:
+            motivos.append(f"la ficha saca del CBCT {', '.join(del_cbct)}, y su serie no va en el "
+                           "`.uos`: viaja sin decir de dónde sale")
+        ficha = ready(ficha, case_id)
+        if fallos := problems(ficha, uris.values()):
+            raise ValueError("la ficha no puede viajar: " + "; ".join(fallos))
+        faltas = [] if destino is None else missing(ficha, destino, facts(
+            assets, dentro.__getitem__, declared=identificado, consent=permiso, purpose=destino))
+        avisos = notices(faltas)
+        if destino is None:
+            motivos.append("la ficha no dice para qué se envía el caso (`purpose`), así que no "
+                           "se ha comprobado qué le falta")
+        elif destino not in permiso:
+            motivos.append(f"el contenedor no declara `purpose_of_use`: la ficha es para "
+                           f"`{destino}` y su `consent` no dice que el paciente lo permita")
+        for accion, que in (("block", "a la ficha le falta"),
+                            ("unchecked", "en la ficha queda sin comprobar")):
+            if suyas := [str(f) for f in faltas if f.action == accion]:
+                motivos.append(f"{que}, para `{destino}`: " + "; ".join(suyas))
+        if avisos:
+            motivos.append(f"la ficha viaja con {len(avisos)} aviso(s) de lo que falta para "
+                           f"`{destino}` (`notices` en {RECORD})")
+        return (to_json(ficha, avisos), destino if destino in permiso else None,
+                Consent(scope=permiso) if permiso else None, motivos)
 
     def _escribe_ply(self, destino: Path, datos: dict) -> Path:
         """PLY binario little-endian desde los arrays de un campo gaussiano.
@@ -1793,6 +1888,17 @@ class UOSExportAgent(BaseExportAgent):
                     "medidas no regionales, con la procedencia de cada valor. El borrador "
                     "los manda a FHIR (§9) y entonces un .uos suelto no puede contestar "
                     "que dice el informe de una pieza"
+                ),
+            )
+        if "asset.record" in ids:
+            fuera[EXT_RECORD] = Extension(
+                name=EXT_RECORD, version="1.0", uri=ids["asset.record"],
+                schema_id=ESQUEMA_RECORD,
+                description=(
+                    "la ficha del caso, que rellena una persona: por que viene el paciente, "
+                    "su salud, el estado de la boca y lo que se pide. Cada dato dice si "
+                    "consta, si no lo tiene, si no se sabe o si no se pregunto, y viaja con "
+                    "los avisos de lo que falta para su destino"
                 ),
             )
         if any(a.id.startswith("asset.clinical_inferred_") for a in assets):

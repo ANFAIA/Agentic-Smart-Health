@@ -14,10 +14,12 @@ color en el snapshot.
 from __future__ import annotations
 
 import importlib.util
+import sys
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
 from core_schemas import (
     ClinicalAttributes,
     Derivation,
@@ -228,3 +230,53 @@ def test_si_la_malla_mejorada_no_se_escribe_se_ve_el_error() -> None:
     mal = dicho(1, "leyendo\n", "Traceback\n  …\nValueError: no hay campo\n")
     assert mal.endswith("no se ha escrito: ValueError: no hay campo") and "Traceback" not in mal
     assert "no se ha escrito" not in dicho(0, "hecho\n", "un aviso cualquiera\n")
+
+
+@pytest.mark.parametrize(("entrada", "porque"), [
+    ({"field": "mobility", "value": "2", "target": {"tooth": "16"}}, "sin su escala"),
+    ({"field": "lesion_photo", "value": "otra.jpg", "target": {"lesion": 1}},
+     "no están en el caso, en `lesion_photo` (lesion 1)"),
+])
+def test_una_ficha_que_no_encaja_se_dice_antes_de_empezar(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+        entrada: dict, porque: str) -> None:
+    """La exportación es lo último: enterarse allí tira todo lo anterior."""
+    import json
+
+    ficha = tmp_path / "ficha.json"
+    ficha.write_text(json.dumps({"schema": "uos-record/1.0", "entries": [entrada]}),
+                     encoding="utf-8")
+    (tmp_path / "caso").mkdir()
+    monkeypatch.setattr(sys, "argv", [
+        "caso_completo.py", "--caso", str(tmp_path / "caso"), "--ficha", str(ficha),
+        "--salida", str(tmp_path / "salida")])
+    with pytest.raises(SystemExit) as fallo:
+        cc.main()
+    assert fallo.value.code == 2
+    dicho = capsys.readouterr().err
+    assert porque in dicho and "otra.jpg" not in dicho  # el nombre suele ser el del paciente
+
+
+def test_la_mordida_solo_entra_si_salio_del_escaneo_de_este_caso(tmp_path: Path) -> None:
+    import hashlib
+    import json
+
+    from core_schemas import Medida
+
+    malla = tmp_path / "arcada.stl"
+    malla.write_bytes(b"solid")
+    medida = Medida(nombre="resalte (overjet)", valor=2.5, unidad="mm",
+                    provenance=Provenance(source_file="x", modality=Modality.MESH, agent="a@0"))
+    # Un fichero de cuando el solapamiento aún se daba: hoy está desactivado y no entra.
+    apagada = medida.model_copy(update={"nombre": "solapamiento (overbite)"})
+    datos = {"escaneos": [hashlib.sha256(b"solid").hexdigest(), "otra arcada"],
+             "medidas": [m.model_dump(mode="json") for m in (medida, apagada)],
+             "motivos": ["revisar"]}
+    fichero = tmp_path / "mordida.json"
+    fichero.write_text(json.dumps(datos), encoding="utf-8")
+    assert cc.lee_mordida(fichero, malla) == ([medida], ["revisar"])
+
+    malla.write_bytes(b"de otra persona")
+    for ajena in (malla, None):
+        with pytest.raises(SystemExit, match="de este caso"):
+            cc.lee_mordida(fichero, ajena)

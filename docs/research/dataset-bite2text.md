@@ -1,8 +1,9 @@
 # Dataset — bite2text (malla intraoral + foto RGB + informe clínico)
 
-> **Estado (2026-12-27):** **descargado**, 997 casos en local, fuera del repositorio. Las
-> mallas vienen en STL, sin color ni etiquetas por diente, y los informes en texto plano. Lo
-> que sigue se escribió el 2026-07-23 a partir de la **página oficial**, antes de bajarlo.
+> **Estado (2026-12-31):** **descargado y en uso**, 997 casos en local, fuera del repositorio.
+> Lo usa la [medida de la mordida](mordida.md), solo para evaluar. Ahí se gastaron 456 casos, entre
+> ellos todos los que tienen un informe de cada uno de los dos clínicos. §2 cuenta lo comprobado sobre
+> los ficheros; el resto se escribió el 2026-07-23 a partir de la página oficial.
 >
 > **Licencia: CC BY-NC-SA 4.0**, la más restrictiva de las dos que declaran sus autores. Se
 > publica solo código y resultados agregados. Ver §3 y su condición de reactivación.
@@ -24,28 +25,25 @@ informe sintético que genera `ingestion_agents/synthetic.py`.
   intraoral y el informe clínico correspondiente.
 - **Aprobación ética** declarada por los autores.
 
-## 2. Contenido y estructura (según la fuente, sin verificar en local)
+## 2. Contenido y estructura (comprobado en local)
 
-Cada caso declara **tres modalidades del mismo paciente**:
+Un directorio por caso, así que todo lo que hay dentro es del mismo paciente:
 
-| Modalidad | Qué es | Soporte en nuestro contrato |
+| Modalidad | Qué hay | Soporte en nuestro contrato |
 |---|---|---|
-| Escaneo intraoral (IOS) | malla 3D, **superior e inferior** | superficial (`mesh`) |
-| Fotografía intraoral RGB | foto 2D **estandarizada** | — (hoy `image`, sin agente) |
-| Informe clínico | texto redactado por el clínico, **italiano original + traducción al inglés** | regional (`report`) |
+| Escaneo intraoral | `ios/ios_{upper,lower}.stl`: STL binario, **sin color y sin etiquetas** | superficial (`mesh`) |
+| Fotografía | `intraoral-photo/`: unas 5 por caso, casi todas JPG | `image` |
+| Informe del escaneo | `reports_ios_it/` en italiano, el original, y `reports_ios_en/` traducido. Texto plano | regional (`report`) |
+| Informe de las fotos | `reports_intraoral-photo_{it,en}/` | regional (`report`) |
 
-**Sin verificar todavía** — y es lo primero que habrá que mirar al descargar:
-
-- Formato exacto de las mallas (¿OBJ/PLY/STL?) y si traen **color por vértice
-  real** o vienen «peladas» como acaba pasando en Teeth3DS+.
-- Si hay **etiquetas FDI** por vértice o por diente, o ninguna.
-- Estructura de directorios y si las tres modalidades comparten identificador de
-  caso.
-- Si los informes están en texto plano o en PDF (el `report-agent` lee `.txt`,
-  `.md` y `.pdf`, este último con el extra `pdf`).
-- Si el pH —o cualquier atributo regional de nuestro `ClinicalAttributes`—
-  aparece de verdad en los informes, o si hay que ampliar la ontología a los
-  atributos que sí reporten.
+- **Las dos arcadas vienen en mordida** y en el mismo marco. Cada caso trae los ejes a su manera, y
+  algunas mallas están cerradas con un zócalo (3 de 80 miradas).
+- 997 casos. En 3, el nombre del fichero no dice qué arcada es, y 6 no tienen informe del escaneo.
+- **1.496 informes del escaneo.** El prefijo del fichero dice quién lo firma: 1.037 el `12`, 452 el
+  `18` y 7 el `1`. Muchos casos tienen uno de cada uno, y eso permite medir cuánto coinciden dos
+  clínicos.
+- **Los informes no traen milímetros.** El resalte y el solapamiento van con palabras: reducido,
+  normal o aumentado.
 
 ## 3. Licencia — CC BY-NC-SA 4.0 (la más restrictiva de las dos que declara)
 
@@ -105,15 +103,14 @@ y no permite compartir derivados. Bite2Text sí, sin fines comerciales y con su 
 - **No cierra el hueco de fondo:** *CBCT + malla intraoral del mismo paciente*, que
   es lo que necesita la fusión geométrica (registro malla↔CBCT, banda ε). Las dos
   rutas siguen siendo el generador sintético o el partner clínico.
-- La **foto 2D** no tiene agente de ingesta: el `image-agent` sigue `planned` y
-  está fuera del hito de Semana 3-4.
+- **No sirve para comprobar milímetros**: los informes traen palabras (§2).
 
 ## 5. Acceso
 
 - Portal: [`ditto.ing.unimore.it/bite2text`](https://ditto.ing.unimore.it/bite2text).
 - Requiere **crear cuenta** («You need to have an account to download the
   dataset»). No consta DUA ni firma adicional, a diferencia de MMDental.
-- Tamaño total **sin confirmar**.
+- 29 GB descomprimido.
 
 ## 6. Referencias
 
