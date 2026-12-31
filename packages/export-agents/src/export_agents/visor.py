@@ -5,7 +5,7 @@
 1. Un **PLY en perfil INRIA** (`<caso>-visor.ply`), que es lo único que un rasterizador de
    splats sabe leer. Es una obra **derivada** del campo del twin, no el campo.
 2. Un **sidecar JSON** (`<caso>-visor.json`) con la capa clínica —dientes, hallazgos,
-   medidas no regionales, motivos del gate— y el `region_id` por gaussiana. Mismo patrón
+   medidas no regionales transcritas, motivos del gate— y el `region_id` por gaussiana. Mismo patrón
    que los `*_cotas.json` que ese visor ya consume.
 
 **Por qué no un visor propio.** Se escribió uno, con WebGL a pelo, y se retiró: dibujaba
@@ -42,7 +42,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from core_schemas import ModalityStatus, TwinSnapshot
+from core_schemas import Derivation, Medida, ModalityStatus, TwinSnapshot
 
 from export_agents.anatomia import (
     anatomical_frame,
@@ -336,6 +336,12 @@ class ViewerExportAgent(BaseExportAgent):
             avisos.append(
                 "el paquete del visor no lleva ni un diente etiquetado: la segmentación "
                 "no corrió o no encontró nada, así que no habrá nada que seleccionar."
+            )
+        if inferidas := dict.fromkeys(m.nombre for m in snapshot.medidas if _inferida(m)):
+            avisos.append(
+                f"fuera del paquete del visor, por inferido: {', '.join(inferidas)}. El visor no "
+                "distingue lo que calculó un modelo de lo que escribió un clínico. Va solo en el "
+                "`.uos`."
             )
         return self._outcome(
             ModalityStatus.OK,
@@ -834,6 +840,11 @@ def _sin_rutas(texto: str) -> str:
     return sin_rutas(_RUTA.sub(lambda m: _fuente(m.group(0)), texto))
 
 
+def _inferida(m: Medida) -> bool:
+    """¿La propuso un modelo? El visor enseña el número a secas y no puede decirlo."""
+    return m.provenance.derivation is Derivation.INFERRED
+
+
 def _sidecar(
     snapshot: TwinSnapshot,
     fdi: np.ndarray,
@@ -919,7 +930,7 @@ def _sidecar(
         "medidas": [
             {"nombre": m.nombre, "valor": m.valor, "unidad": m.unidad, "lado": m.lado,
              "min": m.normal_min, "max": m.normal_max, "fuera": m.fuera_de_rango}
-            for m in snapshot.medidas
+            for m in snapshot.medidas if not _inferida(m)
         ],
         "gate": [_sin_rutas(m) for m in motivos],
         "reversibilidad": {

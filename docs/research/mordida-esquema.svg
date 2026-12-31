@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 330" font-family="sans-serif" font-size="15" role="img" aria-label="Dos incisivos vistos de lado: el resalte es la distancia horizontal y el solapamiento, la vertical">
+  <rect width="560" height="330" fill="#ffffff"/>
+  <!-- Incisivo superior: el borde está abajo, en (196, 206). -->
+  <path d="M250 20 C222 60 196 120 188 202 Q191 209 199 206 C222 170 262 140 292 118 C306 92 306 50 300 20 Z" fill="#f4ead2" stroke="#5b5346" stroke-width="2"/>
+  <!-- Incisivo inferior, detrás: el borde está arriba, en (292, 146). -->
+  <path d="M283 150 Q290 141 300 147 C322 190 340 240 338 310 L276 310 C268 260 272 200 283 150 Z" fill="#dfe8ef" stroke="#4c5a66" stroke-width="2"/>
+  <text x="312" y="66" fill="#5b5346">incisivo de arriba</text>
+  <text x="352" y="262" fill="#4c5a66">incisivo de abajo</text>
+  <!-- Solapamiento: vertical entre los dos bordes. -->
+  <g stroke="#b4462b" stroke-width="1.5">
+    <path d="M110 206 H186 M110 145 H280" stroke-dasharray="4 4"/>
+    <path d="M124 150 V201 M120 156 L124 147 L128 156 M120 195 L124 204 L128 195" fill="none" stroke-width="2.5"/>
+  </g>
+  <text x="12" y="181" fill="#b4462b" font-weight="bold">solapamiento</text>
+  <!-- Resalte: horizontal, a la altura del borde de arriba, hasta la cara del de abajo. -->
+  <g stroke="#1f6aa5" stroke-width="1.5">
+    <path d="M190 212 V252 M274 206 V252" stroke-dasharray="4 4"/>
+    <path d="M195 242 H269 M201 238 L192 242 L201 246 M263 238 L272 242 L263 246" fill="none" stroke-width="2.5"/>
+  </g>
+  <text x="206" y="272" fill="#1f6aa5" font-weight="bold">resalte</text>
+  <text x="12" y="312" fill="#777777">← delante</text>
+</svg>
