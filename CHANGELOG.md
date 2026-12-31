@@ -50,6 +50,21 @@ human-readable and linked to the relevant pull request or issue where applicable
   inside it. "Absent", "not examined" and "not on record" are different answers. No network, no
   writes, no format change. Whatever it returns is read by the assistant, which may be a cloud
   service. See [ADR 006](docs/architecture/006-preguntar-al-caso.md).
+- **Check a CBCT before working with it** ([`scripts/control_cbct.py`](scripts/control_cbct.py)). One
+  command says whether the series is usable, what it covers and which regions a person still has to
+  read. It finds missing, repeated, blank or misplaced slices, mixed series, unsupported
+  orientations and clipped greys, and names the parts of the pipeline each one breaks. It also says
+  which crowns fall inside the field, but only once a person has checked that the scan fits the CBCT
+  (`--encaja si`, kept in `verified_by`) or a landmark error backs it. The reading list comes from a
+  published guideline, starts "not reviewed" and is marked only by a person; it has no field for a
+  finding, and its marks hold only for the images they were made on. `caso_completo.py` runs the
+  check first and stops if the series cannot be used, unless it gets `--seguir-igual`. In the `.uos`
+  it leaves two optional extensions, `uos_volume_check` and `uos_volume_reading`; the manifest
+  contract does not change. In its pre-registered test it found all 735 seeded faults and met four
+  of five criteria. It fails the one on extra warnings: 2 of 10 good public series get a true note
+  about three blank edge slices. After a review found faults that test could not see, the synthetic
+  half was measured again and met every criterion. See
+  [the research note](docs/research/control-cbct.md).
 - **The dental record and what it lacks** ([`uos.ficha`](packages/uos/src/uos/ficha/__init__.py)). A
   `.uos` can carry `clinical/record.json`: why the patient came, health, teeth, gum and bone,
   diagnoses, treatments and the laboratory order. Every answer is an entry of the same shape
