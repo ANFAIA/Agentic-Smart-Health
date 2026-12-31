@@ -31,7 +31,9 @@ human-readable and linked to the relevant pull request or issue where applicable
   registration failed, and has been replaced** (see Fixed). On 24 held-out scans, with the criteria
   fixed before opening them, its median error was 23 mm with the full series and 3.7 mm with missing
   slices, and the uncertainty it declared did not cover it. The confidence did fall below the review
-  gate every time. It is a simulator: it says nothing certain about a living patient.
+  gate every time. The anatomical registration (`--registro anatomico`), measured for comparison, has
+  a median error of 1 mm, but half the scans miss the limit and it does not always say so. It is a
+  simulator: it says nothing certain about a living patient.
 - **Reports in prose, read without leaving the machine** (`--informes-en-prosa` in
   `caso_completo.py` and `denticion.py`; `--modelo-informes` picks another model). The code finds
   which teeth each sentence names and a local model answers about each one from a closed list, so it
@@ -158,6 +160,10 @@ human-readable and linked to the relevant pull request or issue where applicable
   to look at. On 98 arches labelled by an expert, split crowns go from 105 to 28 of 1,293 and 8 more carry
   their own number. The first version failed its criterion and the fixed one was measured on the same
   arches, so this still needs confirming on others. See [the note](docs/research/dientes-partidos.md).
+- **The registration figures of the second clinical case (case A) are withdrawn.** Its upper scan does not
+  fit its CBCT, so no registration could be right with it and nothing measured on that pair says anything
+  about a method, good or bad. The research notes that use it now say so at the top. What was measured on
+  the scan alone still stands. See [the dataset card](docs/research/dataset-noviembre.md), section 6.
 - **The visit no longer carries the date of the export.** `visits[].date` and the capture time of the scan
   and the CBCT were always the day the program ran. The date now comes from `--fecha-visita` or from the
   CBCT's `StudyDate`, and if nobody knows it the review gate says so. A `StudyDate` that the header

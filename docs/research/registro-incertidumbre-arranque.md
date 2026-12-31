@@ -1,5 +1,9 @@
 # Registro por cortes: declarar cuánto depende la pose del arranque, y si lo declarado cubre el error del fantasma
 
+> ⚠️ **2026-12-31: el caso A no vale para esto.** El escaneo con el que se hizo
+> [no encaja en ese CBCT](dataset-noviembre.md#6--el-escaneo-de-arriba-no-era-el-de-ese-cbct).
+> Lo que esta nota dice del caso A no mide el registro, ni a favor ni en contra.
+>
 > **Estado (2026-11-28): ejecutado; resultados en §9.** P1, P3 y P4 pasan: la declaración del
 > arranque **se queda**, encendida por defecto. **P2 falla (0 de 7)**: lo declarado no cubre el
 > error del fantasma, así que la línea del umbral dice ya que es precisión y no acota el error.
