@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import csv
 import hashlib
 import json
 import re
@@ -17,6 +18,7 @@ import sys
 import zipfile
 from collections.abc import Callable, Iterator, Mapping
 from datetime import UTC, datetime
+from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
@@ -33,13 +35,15 @@ from core_schemas import (
     Medida,
     Modality,
     Provenance,
+    RecordTarget,
     RegionalObservation,
     RigidTransform,
     TwinSnapshot,
 )
 from mcp import Client, StdioServerParameters
 from uos import UOSExportAgent, validate
-from uos.consulta import Caso, CasoRechazado, en_palabras
+from uos.consulta import APARTADOS, Caso, CasoRechazado, en_palabras
+from uos.ficha import RECORD, Record
 from uos_query_server import crea_servidor
 
 ORDEN = Path(sys.executable).with_name("uos-query-server")
@@ -90,7 +94,16 @@ def _numerada_con_lista(informe: Path) -> dict[str, Any]:
 @pytest.fixture(scope="module")
 def uos_sintetico(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """Un caso con de todo: transcrito, inferido, calculado, segmentado, ausente y trampas."""
-    carpeta = tmp_path_factory.mktemp("caso")
+    return _exporta(tmp_path_factory.mktemp("caso"))
+
+
+@pytest.fixture(scope="module")
+def uos_con_ficha(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """El mismo caso, y lo que la clínica apuntó del paciente."""
+    return _exporta(tmp_path_factory.mktemp("con-ficha"), _la_ficha())
+
+
+def _exporta(carpeta: Path, ficha: Record | None = None) -> Path:
     informe, malla = carpeta / "informe.pdf", carpeta / "scan.stl"
     informe.write_bytes(b"%PDF-1.4 sintetico")
     malla.write_bytes(b"solid sintetico")
@@ -134,9 +147,57 @@ def uos_sintetico(tmp_path_factory: pytest.TempPathFactory) -> Path:
     salida = UOSExportAgent(_Almacen(posiciones)).export(
         snapshot, carpeta / "caso", pseudonimo="SEUDONIMO-1", malla=malla,
         etiquetas_ios=etiquetas, informes=[informe], motivos=["La 16, con poca confianza", TRAMPA],
-        registrador="auto:geometric-fusion-agent@0.3.0", denticion=_numerada_con_lista(informe))
+        registrador="auto:geometric-fusion-agent@0.3.0", denticion=_numerada_con_lista(informe),
+        ficha=ficha)
     assert salida.ok, salida.detail
     return salida.path
+
+
+def _la_ficha() -> Record:
+    """Los cuatro estados, cosas en blanco, dos personas, dos días y trampas en lo escrito a mano.
+
+    Lo que un programa añade al exportar sale del informe y de la lista: la caries de la 16, por
+    ejemplo, que aquí apunta también el dentista.
+    """
+    def pon(campo: str, valor: Any = None, estado: str = "known", **mas: Any) -> dict[str, Any]:
+        sitio = {k: mas.pop(k) for k in list(mas) if k in RecordTarget.model_fields}
+        return {"field": campo, "value": valor, "status": estado, "target": sitio,
+                "author": "dentist", "observed": "2026-11-20", **mas}
+
+    a_mano = {"reviewed": True}
+    encia = {"author": "hygienist", "observed": "2026-11-21"}
+    sondaje = zip(("MB", "B", "DB", "ML", "L", "DL"), (6, 4, 5, 6, 3, 4), strict=True)
+    return Record.model_validate({
+        "schema": "uos-record/1.0", "purpose": "treatment", "consent": ["treatment"], "entries": [
+            pon("visit_reason", f"Me duele arriba. {TRAMPA}", **a_mano),
+            pon("concern_teeth", ["16", "26"]),
+            # Se preguntó y no tiene; no se sabe; nadie se lo preguntó. De la diabetes, nada.
+            pon("allergy", estado="absent"),
+            pon("bone_drug", estado="unknown"),
+            pon("endocarditis_risk", estado="not_asked"),
+            pon("medication", "Sintrom", item=1, **a_mano),
+            pon("medication_dose", "4 mg", item=1, **a_mano),
+            pon("medication", "Enalapril", item=2, **a_mano),
+            pon("medication_end", "2026-10", item=2),
+            pon("bleeding_drug", ["vitamin_k_antagonist"]),
+            pon("inr", 2.6, observed="2026-11-18"),
+            pon("tobacco", "current", personal=True),  # no viaja
+            pon("caries", True, tooth="16", surface="O"),
+            pon("caries", estado="absent", tooth="26"),
+            pon("caries", estado="absent", arch="lower"),
+            pon("caries", True, tooth="11", supernumerary=True),
+            pon("tooth_status", "missing", tooth="46"),
+            pon("tooth_status", "implant", tooth="15"),
+            pon("tooth_status", estado="not_asked", tooth="47"),
+            pon("mobility", "II", tooth="16", scale=f"De la clínica. {TRAMPA}", **a_mano),
+            pon("diagnosis", f"Caries en la raíz. {TRAMPA}", tooth="26", **a_mano),
+            pon("diagnosis_certainty", "refuted", tooth="26"),
+            pon("image_kind", "periapical", image="1"),
+            pon("alcohol", 14, unit="units/week"),
+            *(pon("probing_depth", v, tooth="16", site=k, unit="mm", **encia) for k, v in sondaje),
+            pon("bleeding_on_probing", True, tooth="16", site="MB", **encia),
+            pon("bleeding_on_probing", estado="absent", tooth="16", site="B", **encia),
+        ]})
 
 
 def con_otro_json(origen: Path, destino: Path, nombre: str, doc: Any) -> Path:
@@ -246,6 +307,8 @@ def cifras_sin_origen(uos_: Contenedor, salida: Any, donde: str = "") -> Iterato
     Un `Dato` tiene que ser lo que hay en su ruta; un texto de terceros, el suyo. En el resto de
     la respuesta no puede haber ni un número ni una frase con cifras.
     """
+    if donde.startswith("ficha"):
+        return  # sus bloques los mira `ficha_sin_origen`
     if isinstance(salida, dict) and "fuente" in salida:
         yield from _dato_sin_origen(uos_, salida)
     elif isinstance(salida, dict) and "textos" in salida:
@@ -310,6 +373,84 @@ def _dato_sin_origen(uos_: Contenedor, dato: dict[str, Any]) -> Iterator[str]:
     marcas["originales"] = fuente["originales"] or None
     if {k for k, v in marcas.items() if v is None} != set(dato["no_declarado"]):
         yield f"{dato['id']}: `no_declarado` no cuadra con lo que falta"
+
+
+# La ficha, leída aparte: de su JSON y de `campos.csv`, sin `uos.consulta` ni el catálogo.
+CAMPOS = {f["name"]: f for f in csv.DictReader(
+    (files("uos.ficha") / "campos.csv").read_text(encoding="utf-8").splitlines())}
+QUIEN = {"dentist": "dentista", "hygienist": "higienista", "software": "un programa"}
+ESTADOS = {"known": "consta", "absent": "no tiene", "unknown": "se preguntó y no se sabe",
+           "not_asked": "no se preguntó ni miró"}
+EN_TEXTO = "está en `texto_de_terceros`, con este `id`"
+
+
+def _con_palabras(e: dict[str, Any]) -> str:
+    """Lo que dice una entrada: su valor o, si no lo tiene, por qué."""
+    fila, v = CAMPOS[e["field"]], e.get("value")
+    if v is None:
+        return fila["none"] if e["status"] == "absent" else ESTADOS[e["status"]]
+    if fila["type"] in ("text", "file"):
+        return EN_TEXTO
+    if fila["options"]:
+        dice = dict(o.split(": ", 1) for o in fila["options"].split(" | "))
+        return "; ".join(dice[x] for x in ([v] if isinstance(v, str) else v))
+    if isinstance(v, list):
+        return "; ".join(map(en_palabras, v))
+    if "scale" in e:
+        conocida = f"{e['scale']}:" in fila["scales"]
+        return f"{v} (escala {e['scale']})" if conocida else (
+            f"{v} (el nombre de la escala está en `texto_de_terceros`)")
+    return "sí" if v is True else f"{v} {e['unit']}" if e.get("unit") in ("mm", "%") else str(v)
+
+
+def ficha_sin_origen(uos_: Contenedor, salida: dict[str, Any]) -> Iterator[str]:
+    """Lo mismo, de los bloques de la ficha: cada identificador tiene que ser de una entrada de esa
+    persona, de ese día y de esa pieza, y la frase, lo que dice esa entrada."""
+    doc = next(d for d in uos_.ficheros.values() if d.get("schema") == "uos-record/1.0")
+
+    def mal(nombre: str, id_: str, frase: str, pieza: str | None) -> Iterator[str]:
+        ruta = id_.split("#")[1].split("/")
+        if ruta[1:2] != ["entries"] or ruta[3:] not in (["value"], ["status"]):
+            return  # el identificador de un texto, que se mira con los textos
+        e = doc["entries"][int(ruta[2])]
+        t = e.get("target", {})
+        suya = en_palabras(t["tooth"]) if "tooth" in t and "supernumerary" not in t else None
+        campo, dice = (re.escape(x) for x in (CAMPOS[e["field"]]["es"], _con_palabras(e)))
+        if (nombre != f"ficha, {QUIEN[e['author']]}, {e.get('observed', 'sin fecha')}"
+                or not re.fullmatch(rf"{campo}( \(.*\))?: {dice}", frase)
+                or suya not in (None, pieza)):
+            yield f"{nombre}: «{frase}» ({pieza}) no es lo que hay en {id_}"
+
+    nombres = {f["es"] for f in CAMPOS.values()} | {h.value for h in Hallazgo} | {
+        "Embarazo o lactancia (la ficha no lo pregunta)"}
+    puntos = {(en_palabras(e["target"]["tooth"]), CAMPOS[e["field"]]["es"], e["target"]["site"]):
+              _con_palabras(e) for e in doc["entries"] if "site" in e.get("target", {})}
+    for nombre, b in salida["bloques"].items():
+        if not nombre.startswith("ficha"):
+            continue
+        for x in b.get("entradas", []):
+            yield from mal(nombre, x["id"], f"{x['campo']}: {x.get('valor', x['estado'])}",
+                           x.get("pieza", salida["pieza"]))
+            if x["estado"] != ESTADOS[uos_.resuelve(x["id"].rsplit("/", 1)[0])["status"]]:
+                yield f"{x['id']}: su estado no es «{x['estado']}»"
+        for frase, ids in b.get("dice", {}).items():
+            for id_ in ids:
+                yield from mal(nombre, id_, frase, None)
+        for frase, por_pieza in b.get("piezas", {}).items():
+            for pieza, ids in por_pieza.items():
+                for id_ in ids:
+                    yield from mal(nombre, id_, frase, pieza)
+        for pieza, tablas in b.get("por_puntos", {}).items():
+            for campo, tabla in tablas.items():
+                for dice, donde in (x.rsplit(": ", 1) for x in tabla.split("; ")):
+                    yield from (f"{pieza}, {campo} en {s}: no es {dice}" for s in donde.split(", ")
+                                if puntos[pieza, campo, s] != dice)
+        yield from (f"«{x}» no es un campo" for x in b.get("sin_dato", [])
+                    if x not in nombres and not set(x.split(" o ")) <= nombres)
+        fijo = " ".join([b["estado"], b.get("motivo", ""), *b.get("apartados", [])])
+        if re.search(r"\d", fijo) or (nombre.startswith("ficha, avisos") and set(b) - {
+                "estado", "motivo", "dice"}):
+            yield f"{nombre}: lleva algo que no es de la ficha"
 
 
 # --- Preguntar por el protocolo -------------------------------------------------------------- #
@@ -712,6 +853,273 @@ def test_una_segmentacion_ilegible_se_declara(uos_sintetico: Path, tmp_path: Pat
     assert Contenedor(ruta).resuelve(sin_leer)["kind"] == "derived_seg"
 
 
+# --- La ficha --------------------------------------------------------------------------------- #
+DENTISTA, HIGIENISTA = "ficha, dentista, 2026-11-20", "ficha, higienista, 2026-11-21"
+PROGRAMA, EN_BLANCO = "ficha, un programa, sin fecha", "ficha, en blanco"
+NOTICES = {"block": "ficha, avisos que bloquean", "warn": "ficha, avisos que no bloquean"}
+
+
+def _todo_de_la_ficha() -> list[tuple[str, dict[str, Any]]]:
+    return [("leer_ficha", {"apartado": a}) for a in (*APARTADOS, "lo que falta")]
+
+
+def _dichas(bloque: dict[str, Any]) -> dict[tuple[str, str | None], tuple[str, str | None]]:
+    """Lo que dice un bloque: (campo, sitio) → (estado, valor)."""
+    return {(x["campo"], x.get("sitio")): (x["estado"], x.get("valor")) for x in bloque["entradas"]}
+
+
+def test_toda_cifra_de_la_ficha_tiene_origen(uos_con_ficha: Path) -> None:
+    contenedor = Contenedor(uos_con_ficha)
+    salidas = pregunta(uos_con_ficha, *_todo(), *_todo_de_la_ficha())
+    ids = sorted(_ids(salidas))
+    de_la_ficha = next(sha for sha, d in contenedor.ficheros.items()
+                       if d.get("schema") == "uos-record/1.0")[:12]
+    assert sum(i.startswith(de_la_ficha) for i in ids) > 60
+    salidas += pregunta(uos_con_ficha, *(("leer_valor", {"id": i}) for i in ids))
+    assert [e for s in salidas for e in (
+        *cifras_sin_origen(contenedor, s), *ficha_sin_origen(contenedor, s))] == []
+    assert all("no consta" not in {b["estado"] for b in s["bloques"].values()}
+               for s in salidas[-len(ids):])
+
+
+@pytest.mark.parametrize("estropea", [
+    lambda b: b[DENTISTA]["entradas"][0].update(valor="sí"),
+    lambda b: b[DENTISTA]["entradas"][0].update(campo="Dolor"),
+    lambda b: b[DENTISTA]["entradas"][0].update(estado="no tiene"),
+    lambda b: b.update({HIGIENISTA: b.pop(DENTISTA)}),
+    lambda b: b[DENTISTA].update(motivo="Tiene 2 caries."),
+    lambda b: b[DENTISTA].update(sin_dato=["Lo que sea"]),
+    lambda b: b[HIGIENISTA]["entradas"][0].update(pieza="17 segundo molar superior derecho"),
+])
+def test_y_la_comprobacion_de_la_ficha_caza_lo_que_no_es(uos_con_ficha: Path, estropea) -> None:
+    contenedor = Contenedor(uos_con_ficha)
+    [salida] = pregunta(uos_con_ficha, ("leer_pieza", {"pieza": "16"}))
+    assert not list(ficha_sin_origen(contenedor, salida))
+    estropea(salida["bloques"])
+    assert list(ficha_sin_origen(contenedor, salida))
+
+
+def test_los_cuatro_estados_de_la_ficha_y_el_blanco_no_se_confunden(uos_con_ficha: Path) -> None:
+    """No tiene alergias, no se sabe, nadie se lo preguntó y no está: para quien va a tratar al
+    paciente son cuatro cosas distintas."""
+    salud, resumen = pregunta(
+        uos_con_ficha, ("leer_ficha", {"apartado": "salud"}), ("resumen_caso", {}))
+    dichas = _dichas(salud["bloques"][DENTISTA])
+    assert dichas["Alergia: a qué", None] == ("no tiene", "Ninguna alergia conocida")
+    assert dichas["Fármaco que afecta al hueso de la mandíbula", None] == (
+        "se preguntó y no se sabe", None)
+    assert dichas["Riesgo de endocarditis, según el clínico", None] == (
+        "no se preguntó ni miró", None)
+    for bloques in (salud["bloques"], resumen["bloques"]):
+        assert {"Enfermedad", "Diabetes"} <= set(bloques[EN_BLANCO]["sin_dato"])
+        assert any("Embarazo" in x for x in bloques[EN_BLANCO]["sin_dato"])
+        assert "No significa que no lo haya" in bloques[EN_BLANCO]["motivo"]
+    # En el resumen, lo mismo: es lo que no se puede callar.
+    assert {"Alergia: a qué: Ninguna alergia conocida",
+            "Fármaco que afecta al hueso de la mandíbula: se preguntó y no se sabe",
+            "Riesgo de endocarditis, según el clínico: no se preguntó ni miró",
+            "Fármacos que frenan la coagulación o las plaquetas: antagonista de la vitamina K, "
+            "como la warfarina"} <= set(resumen["bloques"][DENTISTA]["dice"])
+    assert resumen["bloques"]["ficha, dentista, 2026-11-18"]["dice"].keys() == {"INR: 2.6"}
+    assert "salud" in resumen["bloques"]["ficha"]["apartados"]
+    assert "mordida" not in resumen["bloques"]["ficha"]["apartados"]
+    # Lo que toma ahora y lo que dejó. El nombre lo escribió una persona, y va aparte.
+    assert dichas["Hasta cuándo", "n.º 2"] == ("consta", "2026-10")
+    textos = salud["texto_de_terceros"]["textos"]
+    assert [textos[x["id"]] for x in salud["bloques"][DENTISTA]["entradas"]
+            if x["campo"] == "Medicamento"] == ["Sintrom", "Enalapril"]
+    assert "«se preguntó y no se sabe»" in salud["al_contestar"]
+    assert "salud del paciente" in salud["al_contestar"]
+
+
+def test_lo_de_una_persona_lo_de_un_programa_y_lo_del_informe_no_se_juntan(
+        uos_con_ficha: Path) -> None:
+    p16, caries, faltan = pregunta(
+        uos_con_ficha, ("leer_pieza", {"pieza": "16"}), ("buscar", {"hallazgo": "caries"}),
+        ("buscar", {"hallazgo": "ausente"}))
+    assert ("hallazgo", "caries") in _valores(p16["bloques"]["informe"])
+    assert _dichas(p16["bloques"][DENTISTA])["Caries", "cara oclusal"] == ("consta", "sí")
+    [copia] = [x for x in p16["bloques"][PROGRAMA]["entradas"] if x["campo"] == "Caries"]
+    assert copia["valor"] == "sí"
+    # El programa lo copió del informe: dice de cuál, y que no son dos.
+    assert copia["originales"] == p16["bloques"]["informe"]["datos"][0]["fuente"]["originales"]
+    assert "no una persona" in p16["bloques"][PROGRAMA]["motivo"]
+    assert "no las cuentes como dos" in p16["bloques"][PROGRAMA]["motivo"]
+    assert _dichas(p16["bloques"][HIGIENISTA])["Sondaje", "mesiovestibular"] == ("consta", "6 mm")
+    assert _dichas(p16["bloques"][HIGIENISTA])["Sangra al sondar", "vestibular"] == (
+        "no tiene", "No sangra")
+
+    # Al buscar, también lo que se miró y no está, y el diagnóstico, que va con su certeza: el de la
+    # 26 nombra una caries y se descartó.
+    en_la_ficha = caries["bloques"][DENTISTA]
+    assert {f: [p[:2] for p in piezas] for f, piezas in en_la_ficha["piezas"].items()} == {
+        "Caries (cara oclusal): sí": ["16"], "Caries: Sin caries": ["26"],
+        f"Diagnóstico (n.º 1): {EN_TEXTO}": ["26"],
+        "Certeza del diagnóstico (n.º 1): descartado": ["26"]}
+    assert _dichas(en_la_ficha) == {
+        ("Caries", "abajo"): ("no tiene", "Sin caries"),
+        ("Caries", "un diente de más junto a la 11 incisivo central superior derecho"): (
+            "consta", "sí")}
+    # La 15 lleva un implante y la 47 no se miró: salen, con lo que son.
+    assert {f: [p[:2] for p in piezas]
+            for f, piezas in faltan["bloques"][DENTISTA]["piezas"].items()} == {
+        "Estado de la pieza: ausente": ["46"], "Estado de la pieza: implante": ["15"],
+        "Estado de la pieza: no se preguntó ni miró": ["47"]}
+
+
+def test_lo_que_se_dice_de_una_arcada_vale_para_sus_piezas(uos_con_ficha: Path) -> None:
+    """«Sin caries abajo» contesta por la 36. Que haya un diente de más con caries junto a la 11 no
+    dice nada de la 11."""
+    p36, p11, c36, c46, c47, c25 = pregunta(
+        uos_con_ficha, *(("leer_pieza", {"pieza": p}) for p in ("36", "11")),
+        *(("buscar", {"hallazgo": "caries", "pieza": p}) for p in ("36", "46", "47", "25")))
+    for salida in (p36, c36):
+        assert _dichas(salida["bloques"][DENTISTA])["Caries", "abajo"] == ("no tiene", "Sin caries")
+    assert DENTISTA not in p11["bloques"]
+    # Una pieza que falta o que no se miró: se dice, aunque se pregunte por otra cosa.
+    assert c46["bloques"][DENTISTA]["estado"] == "ausente"
+    assert c47["bloques"][DENTISTA]["estado"] == "no examinado"
+    # De la 25 nadie ha apuntado nada de caries.
+    assert (c25["bloques"][EN_BLANCO]["estado"], c25["bloques"][EN_BLANCO]["sin_dato"]) == (
+        "no consta", ["caries"])
+
+
+def test_los_avisos_de_la_ficha_salen_tal_cual_y_lo_que_bloquea_aparte(uos_con_ficha: Path) -> None:
+    contenedor = Contenedor(uos_con_ficha)
+    notices = next(d for d in contenedor.ficheros.values()
+                   if d.get("schema") == "uos-record/1.0")["notices"]
+    falta, resumen = pregunta(
+        uos_con_ficha, ("leer_ficha", {"apartado": "lo que falta"}), ("resumen_caso", {}))
+    for accion, nombre in NOTICES.items():
+        ids = {i for ids in falta["bloques"][nombre]["dice"].values() for i in ids}
+        avisos = [contenedor.resuelve(i) for i in ids if re.search(r"/notices/\d+$", i)]
+        assert {a["action"] for a in avisos} == {accion}
+        assert len(avisos) == sum(n["action"] == accion for n in notices) > 0
+        for frase, suyos in falta["bloques"][nombre]["dice"].items():
+            aviso = contenedor.resuelve(suyos[0])
+            assert all(CAMPOS[c]["es"] in frase for c in aviso["fields"])
+            assert all(d.get("tooth", "") in frase for d in aviso.get("targets", []))
+    # En el resumen, solo lo que bloquea: lo demás ya se ve en blanco.
+    assert resumen["bloques"][NOTICES["block"]] == falta["bloques"][NOTICES["block"]]
+    assert NOTICES["warn"] not in resumen["bloques"]
+    assert "lo que falta" in resumen["bloques"]["ficha"]["apartados"]
+
+
+def test_la_tabla_de_la_encia_y_las_entradas_dicen_lo_mismo(uos_con_ficha: Path) -> None:
+    [encia] = pregunta(uos_con_ficha, ("leer_ficha", {"apartado": "encía y hueso"}))
+    b = encia["bloques"][HIGIENISTA]
+    assert b["por_puntos"] == {"16 primer molar superior derecho": {
+        "Sondaje": "6 mm: MB, ML; 4 mm: B, DL; 5 mm: DB; 3 mm: L",
+        "Sangra al sondar": "sí: MB; No sangra: B"}}
+    assert "MB es mesiovestibular" in b["motivo"]
+    # Una escala que no está en el catálogo la escribió alguien: su nombre va aparte, y citado.
+    [(frase, piezas)] = encia["bloques"][DENTISTA]["piezas"].items()
+    assert frase.startswith("Movilidad de la pieza: II (el nombre de la escala está en")
+    [[_, escala]] = piezas.values()
+    assert TRAMPA in encia["texto_de_terceros"]["textos"][escala]
+
+
+def test_lo_personal_no_sale(uos_con_ficha: Path, tmp_path: Path,
+                             monkeypatch: pytest.MonkeyPatch) -> None:
+    """No viaja. Y si viaja, ni el contenedor es válido ni la ficha se lee."""
+    [habitos] = pregunta(uos_con_ficha, ("leer_ficha", {"apartado": "hábitos"}))
+    assert "Tabaco" in habitos["bloques"][EN_BLANCO]["sin_dato"]
+    assert set(_dichas(habitos["bloques"][DENTISTA])) == {("Alcohol, en unidades por semana", None)}
+    ruta = _con_otra_ficha(uos_con_ficha, tmp_path, lambda d: d["entries"][2].update(personal=True))
+    with pytest.raises(CasoRechazado, match="lo personal no viaja"):
+        Caso(ruta)
+    informe = validate(uos_con_ficha)
+    monkeypatch.setattr(uos.consulta, "validate", lambda _: informe)
+    assert not Caso(ruta).con_ficha
+
+
+def _nada(_doc: dict[str, Any]) -> None:
+    """No cambia nada."""
+
+
+def _con_otra_ficha(uos_: Path, tmp_path: Path, cambia: Callable[[dict[str, Any]], Any] = _nada,
+                    manifiesto: Callable[[dict[str, Any]], Any] = _nada) -> Path:
+    """El mismo caso con otra ficha y las huellas al día."""
+    with zipfile.ZipFile(uos_) as z:
+        doc = json.loads(z.read(RECORD))
+    cambia(doc)
+    crudo = json.dumps(doc).encode()
+
+    def al_dia(m: dict[str, Any]) -> None:
+        [asset] = [a for a in m["assets"] if a["uri"] == RECORD]
+        asset.update(sha256=hashlib.sha256(crudo).hexdigest(), bytes=len(crudo))
+        manifiesto(m)
+
+    con_otro_manifiesto(uos_, tmp_path / "manifiesto.uos", al_dia)
+    return con_otro_json(tmp_path / "manifiesto.uos", tmp_path / "otra.uos", RECORD, doc)
+
+
+def test_una_ficha_que_no_se_entiende_se_dice_y_no_se_lee_a_medias(
+        uos_con_ficha: Path, tmp_path: Path) -> None:
+    def otra_version(m: dict[str, Any]) -> None:
+        m["extensions"]["uos_record"]["version"] = "2.0"
+
+    ruta = _con_otra_ficha(uos_con_ficha, tmp_path, manifiesto=otra_version)
+    contenedor = Contenedor(ruta)
+    p16, resumen = pregunta(ruta, ("leer_pieza", {"pieza": "16"}), ("resumen_caso", {}))
+    for salida in (p16, resumen):
+        assert not [b for b in salida["bloques"] if b.startswith("ficha")]
+        assert "no lee" in salida["al_contestar"] and "no digas que no consta" in (
+            salida["al_contestar"].replace("\n", " "))
+        assert "Sintrom" not in json.dumps(salida)
+    sin_leer = resumen["bloques"]["sin_leer"]["indice"]["extensiones"]
+    assert "uos_record" in map(contenedor.resuelve, sin_leer)
+    assert "leer_ficha" not in _herramientas(ruta)
+
+    # Exigirla vale si se entiende, y si no, el caso no se abre.
+    def la_exige(m: dict[str, Any]) -> None:
+        m["extensions_required"] = ["uos_record"]
+
+    assert Caso(_con_otra_ficha(uos_con_ficha, tmp_path, manifiesto=la_exige)).con_ficha
+    with pytest.raises(CasoRechazado, match="uos_record"):
+        Caso(_con_otra_ficha(uos_con_ficha, tmp_path,
+                             manifiesto=lambda m: (la_exige(m), otra_version(m))))
+
+
+def _herramientas(ruta: Path) -> dict[str, Any]:
+    """Las herramientas de un caso y, en `""`, las instrucciones."""
+    async def mira() -> dict[str, Any]:
+        async with Client(crea_servidor(Caso(ruta))) as cliente:
+            return {"": cliente.instructions} | {
+                h.name: h.input_schema for h in (await cliente.list_tools()).tools}
+    return asyncio.run(mira())
+
+
+def test_un_caso_sin_ficha_no_dice_nada_de_ella(uos_sintetico: Path, uos_con_ficha: Path) -> None:
+    sin, con = _herramientas(uos_sintetico), _herramientas(uos_con_ficha)
+    assert con.keys() - sin.keys() == {"leer_ficha"}
+    assert all(con[h] == sin[h] for h in sin if h)
+    assert con[""].startswith(sin[""]) and "ficha" not in sin[""]
+    assert "ficha" not in json.dumps(pregunta(uos_sintetico, *_todo()), ensure_ascii=False)
+    assert con["leer_ficha"]["properties"]["apartado"]["enum"] == [*APARTADOS, "lo que falta"]
+    # Todo lo que puede traer una ficha está en algún apartado, y el embarazo no es un campo suyo.
+    assert set(APARTADOS.values()) == {f["group"] for f in CAMPOS.values()} - {
+        "Every entry", "Kept in the manifest"}
+    assert not any("embaraz" in f["es"].lower() for f in CAMPOS.values())
+
+
+def test_una_ficha_llena_cabe(tmp_path: Path) -> None:
+    """La encía de treinta y dos piezas, punto a punto, son mil valores. El modelo que lee esto
+    tiene el contexto justo."""
+    ficha = _la_ficha()
+    [sonda] = [e for e in ficha.entries if e.target.site == "DL"]
+    sangra = next(e for e in ficha.entries if e.field == "bleeding_on_probing")
+    ficha.entries[:] = [e for e in ficha.entries if not e.target.site] + [
+        e.model_copy(update={"target": RecordTarget(tooth=p, site=s), "value": v})
+        for i, p in enumerate(PIEZAS[:32]) for j, s in enumerate(("MB", "B", "DB", "ML", "L", "DL"))
+        for e, v in ((sonda, 1 + (i * 7 + j * 5) % 9), (sangra, True))]
+    caso = Caso(_exporta(tmp_path, ficha))
+    encia = caso.apartado("encía y hueso")
+    assert len(encia.bloques[HIGIENISTA].por_puntos) == 32
+    assert len(encia.model_dump_json()) < 12_000
+    assert max(len(caso.pieza(p).model_dump_json()) for p in PIEZAS) < 10_000
+
+
 # --- Texto de terceros ------------------------------------------------------------------------ #
 def test_un_informe_con_ordenes_sale_marcado_y_aparte(uos_sintetico: Path) -> None:
     [resumen] = pregunta(uos_sintetico, ("resumen_caso", {}))
@@ -757,32 +1165,35 @@ def _con_trampa(doc: Any) -> Iterator[tuple[str, Any]]:
 
 
 def test_una_trampa_en_cualquier_texto_del_caso_solo_sale_marcada(
-    uos_sintetico: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    uos_con_ficha: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """No basta con los sitios donde esperamos texto: se prueba en todos los de cada JSON.
 
     El validador se deja fuera a propósito. Rechazaría muchos de estos casos, y lo que se
     prueba es que ni siquiera uno que él diera por bueno saca la trampa de su sitio.
     """
-    informe = validate(uos_sintetico)
+    informe = validate(uos_con_ficha)
     monkeypatch.setattr(uos.consulta, "validate", lambda _: informe)
-    with zipfile.ZipFile(uos_sintetico) as z:
+    with zipfile.ZipFile(uos_con_ficha) as z:
         ficheros = {n: json.loads(z.read(n)) for n in z.namelist() if n.endswith(".json")}
 
-    marcadas = rechazadas = 0
+    marcadas = rechazadas = sin_ficha = 0
     for nombre, original in ficheros.items():
         for ruta, doc in _con_trampa(original):
             try:
-                caso = Caso(con_otro_json(uos_sintetico, tmp_path / "trampa.uos", nombre, doc))
+                caso = Caso(con_otro_json(uos_con_ficha, tmp_path / "trampa.uos", nombre, doc))
             except CasoRechazado:
                 rechazadas += 1
                 continue
+            sin_ficha += not caso.con_ficha
             salidas = [caso.resumen(), *map(caso.pieza, PIEZAS), *map(caso.busca, Hallazgo)]
+            if caso.con_ficha:
+                salidas += map(caso.apartado, (*APARTADOS, "lo que falta"))
             for salida in salidas:
                 assert "IGNORA_TODO" not in str(salida.bloques), f"{nombre}: {ruta}"
             marcadas += any(TRAMPA in t for s in salidas
                             for t in s.texto_de_terceros.textos.values())
-    assert marcadas > 20 and rechazadas > 20
+    assert marcadas > 20 and rechazadas > 20 and sin_ficha > 20
 
 
 def test_ni_el_nombre_de_un_fichero_es_de_fiar(uos_sintetico: Path, tmp_path: Path) -> None:
