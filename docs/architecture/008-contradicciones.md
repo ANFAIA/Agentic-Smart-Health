@@ -33,7 +33,8 @@ caso, y ninguno mira la ficha ni compara el escaneo con el CBCT.
   dice quien segmenta, no el modelo.
 - **Bloquear es decirlo, no impedirlo.** La orden sale con un código distinto de cero y la compuerta
   lo dice; el contenedor se escribe y es válido. Un caso urgente no se bloquea ni en tratamiento ni
-  en segunda opinión, igual que con [lo que le falta](007-ficha-completa.md).
+  en segunda opinión, igual que con [lo que le falta](007-ficha-completa.md). Y si falla la
+  comparación misma, la compuerta dice que nadie lo ha mirado, y el contenedor se queda.
 - **No quita el perfil `UOS-Distributable`,** a diferencia de lo que le falta a la ficha. Ese perfil lo
   define la norma y lo calcula el validador, y esto no está en la norma: son reglas nuestras.
 - **No se repite lo ya dicho.** Si `semantic-fusion-agent` o la numeración ya han avisado de todo lo

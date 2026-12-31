@@ -8,6 +8,7 @@ nuestro escritor no hace, como uno con las dos arcadas escaneadas o con dos visi
 from __future__ import annotations
 
 import re
+import struct
 from collections.abc import Iterable
 from datetime import UTC, date, datetime
 from itertools import product
@@ -15,8 +16,26 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from core_schemas import Hallazgo, RecordEntry, RecordTarget
-from uos import Asset, Frame, Manifest, Record, Subject, Visit, compare_sources, validate, write_uos
+from core_schemas import (
+    Hallazgo,
+    Modality,
+    Provenance,
+    RecordEntry,
+    RecordTarget,
+    TwinSnapshot,
+)
+from uos import (
+    Asset,
+    Frame,
+    Manifest,
+    Record,
+    Subject,
+    UOSExportAgent,
+    Visit,
+    compare_sources,
+    validate,
+    write_uos,
+)
 from uos.contenedor import asset_de_bytes, json_de
 from uos.contradicciones import RULES, Contradiction, _choque, _regla, review_reasons
 from uos.contradicciones.fuentes import DICE, FUENTES, Statement
@@ -439,6 +458,26 @@ def test_la_compuerta_no_repite_lo_que_otro_agente_ya_dijo(tmp_path: Path) -> No
         dato("tooth_status", "present", tooth="36")]))
     [aviso] = review_reasons(hallado, [fusion, numerar])
     assert aviso.startswith("contradicción que hay que aclarar") and "la ficha" in aviso
+
+
+def test_si_la_comparacion_falla_el_contenedor_no_se_pierde(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ya está escrito y es válido. Lo que falta es haberlo mirado, y eso se dice."""
+    def falla(_: Path) -> None:
+        raise KeyError("Ana Garcia")
+
+    monkeypatch.setattr("uos.agente.compare_sources", falla)
+    malla = tmp_path / "escaneo.stl"
+    malla.write_bytes(b"UOS".ljust(80, b"\0") + struct.pack("<I", 1) + bytes(50))
+    salida = UOSExportAgent(None).export(
+        TwinSnapshot(
+            acquisition_id="acq-1", timestamp=datetime(2026, 12, 1, tzinfo=UTC),
+            gaussian_field_ref="sha256:0",
+            provenance=Provenance(source_file="x", modality=Modality.CBCT, agent="a@0")),
+        tmp_path / "caso", pseudonimo="P-1", malla=malla)
+    assert salida.ok and salida.path is not None and validate(salida.path).valid
+    [motivo] = [m for m in salida.hitl_reasons if "comparar las fuentes" in m]
+    assert "KeyError" in motivo and "Garcia" not in motivo
 
 
 def test_lo_que_no_se_sabe_leer_se_dice(tmp_path: Path) -> None:

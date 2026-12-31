@@ -1403,10 +1403,15 @@ class UOSExportAgent(BaseExportAgent):
         finally:
             provisional.unlink(missing_ok=True)
 
-        # Se comparan las fuentes en el contenedor escrito, como hará quien lo reciba.
+        # Se comparan las fuentes en el contenedor escrito, como hará quien lo reciba. ⚠️ Ya es
+        # válido y está en su sitio: si esto falla se dice, y el caso no se pierde.
+        try:
+            choques = review_reasons(compare_sources(salida), motivos or [])
+        except Exception as e:
+            choques = ["no se han podido comparar las fuentes del caso, así que nadie ha mirado si "
+                       f"se contradicen ({type(e).__name__})"]
         avisos = (list(motivos or []) + aviso_vistas + aviso_volumen
-                  + aviso_derivados + list(informe.warnings)
-                  + review_reasons(compare_sources(salida), motivos or []))
+                  + aviso_derivados + list(informe.warnings) + choques)
         if not informe.distributable:
             avisos.append(
                 "NO es UOS-Distributable, asi que no debe salir de la organizacion que lo "
