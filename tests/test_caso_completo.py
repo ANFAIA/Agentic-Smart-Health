@@ -189,7 +189,7 @@ def test_avisa_si_el_informe_da_ausentes_y_se_numero_sin_lista() -> None:
 @pytest.mark.parametrize(("entrada", "porque"), [
     ({"field": "mobility", "value": "2", "target": {"tooth": "16"}}, "sin su escala"),
     ({"field": "lesion_photo", "value": "otra.jpg", "target": {"lesion": 1}},
-     "no están en el caso: otra.jpg"),
+     "no están en el caso, en `lesion_photo` (lesion 1)"),
 ])
 def test_una_ficha_que_no_encaja_se_dice_antes_de_empezar(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
@@ -207,4 +207,5 @@ def test_una_ficha_que_no_encaja_se_dice_antes_de_empezar(
     with pytest.raises(SystemExit) as fallo:
         cc.main()
     assert fallo.value.code == 2
-    assert porque in capsys.readouterr().err
+    dicho = capsys.readouterr().err
+    assert porque in dicho and "otra.jpg" not in dicho  # el nombre suele ser el del paciente

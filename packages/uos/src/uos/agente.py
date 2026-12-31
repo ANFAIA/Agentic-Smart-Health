@@ -1330,14 +1330,18 @@ class UOSExportAgent(BaseExportAgent):
         nombres = [(nombre, uris[id_]) for nombre, id_ in originales if id_ in uris]
         # Un nombre que llevan dos ficheros distintos no dice cuál es: se pide otro.
         unicos = {n: u for n, u in nombres if {v for m, v in nombres if m == n} == {u}}
-        # Un JPG puede ser una foto o una radiografía: qué es lo dice quien rellena la ficha.
-        tipos = {a.uri: "cbct" if a.kind is AssetKind.VOLUME else None for a in assets
-                 if a.kind in (AssetKind.VOLUME, AssetKind.IMAGE2D)}
         if fallos := problems(ficha):
             raise ValueError("la ficha no encaja con el catálogo: " + "; ".join(fallos))
         permiso, destino = ficha.consent or [], ficha.purpose
-        ficha, motivos = prefill(name_files(ficha, unicos), snapshot, denticion, tipos)
+        del_cbct = sorted({f"`{e.field}`" for e in ficha.entries if e.source_ref == "cbct"})
+        ficha, motivos = prefill(name_files(ficha, unicos), snapshot, denticion,
+                                 [a.uri for a in assets if a.kind is AssetKind.VOLUME])
+        if del_cbct and "cbct" not in unicos:
+            motivos.append(f"la ficha saca del CBCT {', '.join(del_cbct)}, y el CBCT no está en el "
+                           "caso: viaja sin decir de dónde sale")
         ficha = ready(ficha, case_id)
+        if fallos := problems(ficha, uris.values()):
+            raise ValueError("la ficha no puede viajar: " + "; ".join(fallos))
         faltas = [] if destino is None else missing(ficha, destino, facts(
             assets, dentro.__getitem__, declared=identificado, consent=permiso, purpose=destino))
         avisos = notices(faltas)

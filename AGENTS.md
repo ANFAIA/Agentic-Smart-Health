@@ -1619,14 +1619,16 @@ wrote.
   `uos.ficha.Record`; without one the container comes out as before. Every answer is a
   `core_schemas.RecordEntry` with one of four states, checked against the catalogue
   (`ficha/campos.csv`). What the case already knows fills the blanks as `author: software`: the tooth
-  list, the findings a pattern transcribed and which images travel. Where it disagrees with the
-  person, the person's answer travels and the gate says so. What a model proposed stays in `derived/`.
+  list, the findings a pattern transcribed and that a CBCT is one. A JPG may be a photograph or a
+  radiograph, so somebody has to say it. Where the person disagrees, their answer travels and the gate
+  says so. What a model proposed stays in `derived/`.
 - **A gap never stops the writer.** The container is also the clinic's own record. Every gap travels
   as a `notice` that says whether it blocks or warns, and what blocks, or could not be checked, also
   goes to the review gate. While a notice blocks, or free text is unreviewed, the container is not
   `UOS-Distributable`; sending it is a person's decision. An answer that does not fit the catalogue,
   or that names a file that is not in the case, does stop it, and the error names the field and never
-  the value: it is written to quarantine. File names do not travel: files are named by content. An
+  the value: it is written to quarantine. File names do not travel: a file is named by the `uri` of
+  its asset. A record written under other sign conventions is rejected, not relabelled. An
   implant's serial number or UDI makes the case `identified`. It stores what the clinician writes and
   computes no stage, grade or risk.
 - **The manifest declares its extensions** (`extensions`, `extensions_used`,

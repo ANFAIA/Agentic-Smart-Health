@@ -33,10 +33,12 @@ SYSTEMS = {
 }
 
 #: Qué forma tienen los códigos que puede escribir una persona, por sistema: un nombre propio no
-#: la tiene. Los de `hl7` no están: son caras de un diente, y salen del sitio.
+#: la tiene. Los de `hl7` no están: son caras de un diente, y salen del sitio. De `icd10es` valen
+#: los diagnósticos y los procedimientos, que son siete caracteres sin I ni O; se pide además
+#: alguna cifra, porque si no cabría un apellido.
 CODE_SHAPES = {
     "snomed": r"\d{6,18}", "loinc": r"\d{1,7}-\d",
-    "icd10es": r"[A-Z]\d[0-9A-Z](\.[0-9A-Z]{1,4})?",
+    "icd10es": r"[A-Z]\d[0-9A-Z](\.[0-9A-Z]{1,4})?|(?=.*\d)[0-9A-HJ-NP-Z]{7}",
     "atc": r"[A-Z](\d\d([A-Z]([A-Z](\d\d)?)?)?)?", "omd": r"\d\d\.(\d\d|[A-Z]\d)\.\d\d\.\d\d",
 }
 

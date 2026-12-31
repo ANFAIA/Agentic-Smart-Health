@@ -663,7 +663,7 @@ def main() -> int:
             ap.error(f"--ficha {args.ficha}:\n{e}")
         if ajenos := unknown_files(ficha, [p.name for p in (*caso.images, *caso.reports,
                                                             caso.mesh) if p is not None]):
-            ap.error(f"--ficha nombra ficheros que no están en el caso: {', '.join(ajenos)}")
+            ap.error("--ficha nombra ficheros que no están en el caso, en " + ", ".join(ajenos))
     lado_fotos: dict[Path, int] = {}
     for par in args.lado_foto:
         nombre, _, codigo = par.partition("=")
