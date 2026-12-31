@@ -231,18 +231,21 @@ def test_una_registracion_que_no_es_un_giro_y_una_traslacion_es_un_error(matriz,
     assert [(e.check, e.path) for e in validate(ruta).errors] == [("15", "registrations[r2]")]
 
 
-@pytest.mark.parametrize("mano, giro", [
-    ("right", [[-.538, .334, -.775], [-.238, .821, .519], [.809, .463, -.362]]),
-    ("left", [[1, 0, 0], [0, 1, 0], [0, 0, -1]])])
-def test_una_matriz_buena_no_se_rechaza(mano, giro, tmp_path):
-    """Un giro escrito con tres decimales, y el espejo que pide un marco de mano izquierda."""
+ESPEJO = [[1, 0, 0], [0, 1, 0], [0, 0, -1]]
+
+
+@pytest.mark.parametrize("mano, giro, codigos", [
+    ("right", [[-.538, .334, -.775], [-.238, .821, .519], [.809, .463, -.362]], set()),
+    ("left", ESPEJO, set()), ("Right", ESPEJO, {"15"})])
+def test_un_giro_con_tres_decimales_vale_y_un_espejo_solo_entre_manos_distintas(
+        mano, giro, codigos, tmp_path):
     e = _nube()
     matriz = [*giro[0], 10, *giro[1], 20, *giro[2], 30, 0, 0, 0, 1]
     r = {"id": "r1", "source_frame": "g", "target_frame": "f", "method": "manual",
          "operator": "user:x", "transform_4x4_row_major": matriz}
     ruta = _caja(tmp_path / "x.uos", [_asset("asset.e", ESCENA, e, frame="g")], [(ESCENA, e)],
                  frames=[{"id": "g", "handedness": mano}], registrations=[r])
-    assert not _codigos(ruta)
+    assert _codigos(ruta) == codigos
 
 
 def _etiquetas(ruta: Path, escena: bytes, codigos: tuple[int, int] = (11, 12), de: str = "asset.e",
@@ -261,9 +264,10 @@ def test_una_segmentacion_en_otro_formato_vale_y_se_dice_que_no_se_ha_comprobado
         informe = validate(_etiquetas(tmp_path / "x.uos", _nube(), uri=uri, dtype=None,
                                       format=formato))
         assert informe.valid and [w for w in informe.warnings if w.check == "17j"]
-    # Si se llama `seg_*`, tiene que serlo.
-    assert _codigos(_etiquetas(tmp_path / "x.uos", _nube(), uri="derived/seg_x.bin",
-                               dtype=None)) == {"17j"}
+    # Si se llama `seg_*`, tiene que serlo, y no decir que sus números son de otro tamaño.
+    for encoding in ({"dtype": None}, {"dtype": "uint8", "count": 2}):
+        assert _codigos(_etiquetas(tmp_path / "x.uos", _nube(), uri="derived/seg_x.bin",
+                                   **encoding)) == {"17j"}
 
 
 def test_lo_que_no_se_puede_leer_no_se_da_por_bueno(tmp_path):

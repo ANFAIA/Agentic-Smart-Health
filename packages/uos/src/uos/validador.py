@@ -724,7 +724,7 @@ def _valida_frames(m: Manifest, inf: Report) -> None:
         giro = t[:3, :3]
         lejos = max(np.abs(giro @ giro.T - np.eye(3)).max(), np.abs(t[3] - [0, 0, 0, 1]).max())
         # Entre un marco de mano derecha y uno de mano izquierda, la matriz buena es un espejo.
-        espejo = manos.get(r.source_frame, "right") != manos.get(r.target_frame, "right")
+        espejo = {manos.get(f) for f in (r.source_frame, r.target_frame)} == {"right", "left"}
         if not (np.isfinite(t).all() and lejos <= TOLERANCIA_RIGIDEZ
                 and (espejo or np.linalg.det(giro) > 0)):
             rigidas = False
@@ -1147,8 +1147,13 @@ def _valida_union_segmentacion(z: zipfile.ZipFile, m: Manifest, inf: Report) -> 
                 , path=f"assets[{a.id}]")
         # Una etiqueta por vertice, en `int16`. Una segmentacion puede ir en otro formato (un
         # volumen con etiquetas, un STL por diente), y ahi no hay nada que contar.
-        if not (a.uri.rpartition("/")[2].startswith("seg_")
-                or codificacion.get("dtype") == "int16-le"):
+        tipo, es_lista = codificacion.get("dtype"), a.uri.rpartition("/")[2].startswith("seg_")
+        if es_lista and tipo not in (None, "int16-le"):
+            inf.error("17j", f"asset {a.id}: un `seg_*` va en `int16-le` y su sidecar declara otro "
+                      "`dtype`: leido como dice, cada codigo sale en otro sitio",
+                      path=f"assets[{a.id}]")
+            continue
+        if not es_lista and tipo != "int16-le":
             if a.kind is AssetKind.DERIVED_SEG:
                 inf.warn("17j", f"asset {a.id}: su sidecar no dice que sea una lista de codigos "
                          "(`dtype: int16-le`), asi que no se ha comprobado que cada uno caiga en "

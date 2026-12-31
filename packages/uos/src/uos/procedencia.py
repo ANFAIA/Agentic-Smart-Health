@@ -82,7 +82,7 @@ def de_otro_paciente(ruta: Path, pseudonimo: str | None) -> str | None:
         return None
     return ("ya hay un contenedor con ese nombre y es de otro paciente, o se hizo con otra clave o "
             "con otro identificador. No se toca nada: hay que elegir otra carpeta de salida, o "
-            "mover aquel")
+            "mover antes todos los ficheros de aquel caso")
 
 
 def lee_version_previa(ruta: Path) -> tuple[str | None, Chain | None, str | None]:
