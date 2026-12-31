@@ -1,0 +1,391 @@
+"""Registrar el escáner poniendo la corona donde el gris del CBCT baja más al cruzarla.
+
+**Por qué existe.** En un simulador que da la respuesta exacta
+(`docs/research/registro-simulado.md`), los registros anteriores dejan las coronas a varios
+milímetros de su sitio, y no por el arranque: puestos en la pose correcta, se van de ella. El ICP
+clásico tira también de la encía y del paladar, que en el CBCT no tienen pareja, y el registro por
+cortes supone que el plano oclusal es horizontal.
+
+**Cómo registra.** Con una sola medida: cuánto baja el gris al cruzar la superficie de la corona de
+dentro afuera, de media en toda ella. Donde la corona está en su sitio, su superficie es el borde de
+los dientes y el gris cae de golpe; en cualquier otro, no.
+
+1 · **Prueba todas las poses.** Para cada giro alrededor de la orientación anatómica puntúa a la vez
+todas las traslaciones, en el volumen emborronado. No arranca de ningún sitio, así que no puede
+quedarse atascado ni depender de una semilla.
+
+2 · **Afina las mejores**, mirando cada vez más de cerca. No hay ningún umbral: a uno fijo, el
+contorno cae dentro del diente, y más cuanto menos denso es el esmalte.
+
+3 · **Gana la pose en que más baja.**
+
+**Con una serie incompleta** es lo mismo. Entre dos cortes el volumen se interpola solo mientras se
+mira de lejos; al final cuenta lo que cae en un corte y nada más. Emparejar cada vértice con su
+borde, que es lo que hace un ICP, ahí no sirve: con pocos cortes la altura casi no se ve, y desde la
+pose correcta el ajuste se iba hasta 4 mm hacia la raíz.
+
+**Lo que supone.** Que la cabeza está más o menos derecha en el equipo: hasta 30 grados de cabeceo y
+unos 15 de ladeo o de giro. Y que hay etiquetas FDI del escáner: dicen qué es corona y hacia dónde
+mira el paciente. Que incluyan algo de encía no importa, porque ahí no hay borde.
+
+**Lo que declara no es el error de este paciente.** Es una estimación: lo que se movería cada
+diente si se le dejara buscar su sitio solo, más `SISTEMATICO_MM`, que es lo que en el simulador se
+mueve la boca entera sin que ningún cálculo sobre la imagen lo pueda ver.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from itertools import product
+from typing import Any
+
+import numpy as np
+from scipy import fft
+from scipy.ndimage import gaussian_filter, gaussian_filter1d, map_coordinates
+from scipy.optimize import minimize
+
+from fusion_agents.por_cortes import EJES_LPS, pose_inicial
+from fusion_agents.registration import (
+    DEFAULT_OVERLAP_MM,
+    Registrar,
+    RegistrationResult,
+    matrix_to_quaternion,
+    rotacion_de_vector,
+)
+
+# --- la búsqueda ------------------------------------------------------------ #
+CELDA_MM, EMBORRONADO_MM = 1.5, 1.2
+# Giros desde la orientación anatómica, en grados. El ajuste alcanza algo más allá del último.
+CABECEOS = np.arange(-30.0, 31.0, 7.5)
+LADEOS = GIROS = (-10.0, 0.0, 10.0)
+CANDIDATAS = 8
+VERTICES_BUSQUEDA = 3000
+
+# --- el ajuste -------------------------------------------------------------- #
+# Cuántos mm a cada lado de la superficie se compara el gris, y si entre dos cortes se interpola.
+SALTOS = ((1.2, True), (0.6, True), (0.3, False))
+# El campo solo guarda lo que pasa de 300: lo que falta se toma a medio camino de cero.
+FUERA = 150.0
+# Entre dos cortes separados más de `HUECO_MM` solo vale lo que está pegado a uno de ellos.
+HUECO_MM, PEGADO_MM = 1.25, 0.16
+INCLINADA = 0.35  # por debajo, la superficie va casi a lo largo del corte y no deja contorno en él
+MINIMO_VERTICES, MINIMO_VERTICES_DIENTE = 200, 30
+BRAZO_MM = 25.0  # media arcada: a esa distancia, girar 1/25 de radián mueve 1 mm
+TOL_MM = 0.01
+
+# --- el residuo ------------------------------------------------------------- #
+PASO_MM = 0.15
+MEDIA_PENDIENTE = 2  # pasos a cada lado: la pendiente se mide sobre 0,6 mm
+# En gris por mm. Un borde de esmalte da unos 1500, y uno de dentina, 1000.
+PENDIENTE_MINIMA = 400.0
+
+# --- lo que se declara ------------------------------------------------------ #
+# Lo que el paciente se mueve durante la toma y el desenfoque de las cúspides desplazan la boca
+# entera, en los seis pacientes de diseño del simulador (`docs/research/registro-simulado.md`).
+SISTEMATICO_MM = 0.25
+# Hasta dónde se deja ir a un diente suelto, y a partir de cuánto se nombra: menos de 1 mm lo mueve
+# también la deformación de un escaneo de arcada completa.
+DIENTE_ALCANCE_MM, DIENTE_SUELTO_MM = 2.0, 1.0
+# Si ni en su mejor sitio el gris baja esto, ahí no hay diente. Los de verdad pasan de 400.
+DIENTE_SIN_BORDE = 250.0
+# Dos poses a más de `OTRA_POSE_MM` que encajan casi igual: los datos no deciden cuál es.
+OTRA_POSE_MM, EMPATE = 2.0, 0.9
+# Si no encaja al menos uno de cada tres dientes, puede que el escaneo no sea de esa boca. Con el
+# escaneo de otra persona pasa siempre; con el suyo, como mucho dos de catorce.
+NO_ENCAJAN = 1 / 3
+
+
+@dataclass(frozen=True)
+class Rejilla:
+    """El campo del CBCT como volumen: regular en el plano y con los cortes donde estén."""
+
+    gris: np.ndarray  # (cortes, filas, columnas)
+    z: np.ndarray
+    origen: np.ndarray  # (y, x)
+    paso: np.ndarray  # (y, x)
+
+    @classmethod
+    def del_campo(cls, campo: Mapping[str, np.ndarray], hu: np.ndarray) -> Rejilla:
+        p = np.asarray(campo["centers"], dtype=np.float64) + campo.get("origin", 0.0)
+        z, k = np.unique(np.round(p[:, 2], 3), return_inverse=True)
+        yx = p[:, 1::-1]
+        paso = np.array([np.median(np.diff(np.unique(np.round(q, 2)))) for q in yx.T])
+        origen = yx.min(axis=0)
+        i, j = np.round((yx - origen) / paso).astype(int).T
+        gris = np.full((len(z), i.max() + 1, j.max() + 1), FUERA, dtype=np.float32)
+        gris[k, i, j] = hu
+        return cls(gris, z, origen, paso)
+
+    def en(self, q: np.ndarray, rellena: bool = False) -> np.ndarray:
+        """El gris en los puntos `q` (…, 3), en mm. Donde faltan cortes, NaN; o con `rellena`, lo
+        que sale de interpolar entre los dos que haya."""
+        z = q[..., 2]
+        indices = [np.interp(z, self.z, np.arange(len(self.z))),
+                   (q[..., 1] - self.origen[0]) / self.paso[0],
+                   (q[..., 0] - self.origen[1]) / self.paso[1]]
+        gris = map_coordinates(self.gris, indices, order=1, cval=FUERA)
+        if rellena:
+            return np.where((z >= self.z[0]) & (z <= self.z[-1]), gris, FUERA)
+        k = np.clip(np.searchsorted(self.z, z), 1, len(self.z) - 1)
+        a, b = self.z[k - 1], self.z[k]
+        pegado = np.minimum(np.abs(z - a), np.abs(z - b)) <= PEGADO_MM
+        return np.where(pegado | ((b - a <= HUECO_MM) & (z >= a) & (z <= b)), gris, np.nan)
+
+    def gradiente(self) -> tuple[np.ndarray, np.ndarray]:
+        """`(gradiente (3, z, y, x), dónde está la primera celda)`, emborronado y en celdas de
+        `CELDA_MM`. Aquí sí se rellenan los huecos entre cortes: solo sirve para empezar."""
+        lados = (self.z[-1] - self.z[0], *(np.array(self.gris.shape[1:]) * self.paso))
+        z, y, x = (np.arange(0.0, lado, CELDA_MM) for lado in lados)
+        suave = gaussian_filter(self.gris, (0.0, *(EMBORRONADO_MM / self.paso)), mode="nearest")
+        indices = (np.interp(z + self.z[0], self.z, np.arange(len(self.z))),
+                   y / self.paso[0], x / self.paso[1])
+        v = map_coordinates(suave, np.meshgrid(*indices, indexing="ij"), order=1, cval=FUERA)
+        v = gaussian_filter1d(v, EMBORRONADO_MM / CELDA_MM, axis=0, mode="nearest")
+        return np.stack(np.gradient(v, CELDA_MM)), np.array([self.z[0], *self.origen])
+
+
+def busca(
+    rejilla: Rejilla, P: np.ndarray, N: np.ndarray, rot0: np.ndarray
+) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Las `CANDIDATAS` mejores poses `(R, t)`, probando todos los giros y todos los sitios.
+
+    Para un giro dado, la puntuación de todas las traslaciones a la vez es la correlación de las
+    normales de la corona con el gradiente del CBCT, y se calcula con FFT.
+    """
+    grad, primera = rejilla.gradiente()
+    centro = P.mean(axis=0)
+    largo = int(2 * np.linalg.norm(P - centro, axis=1).max() / CELDA_MM) + 2
+    forma = [fft.next_fast_len(n + largo, real=True) for n in grad.shape[1:]]
+    espectro = fft.rfftn(-grad, forma, axes=(1, 2, 3))
+    derecha, anterior, superior = EJES_LPS
+    poses = []
+    for grados in product(CABECEOS, LADEOS, GIROS):
+        cabeceo, ladeo, giro = np.radians(grados)
+        rot = (rotacion_de_vector(derecha * cabeceo) @ rotacion_de_vector(anterior * ladeo)
+               @ rotacion_de_vector(superior * giro) @ rot0)
+        p, n = ((P - centro) @ rot.T)[:, ::-1], (N @ rot.T)[:, ::-1]  # en (z, y, x)
+        esquina = p.min(axis=0)
+        celda = np.ravel_multi_index(np.round((p - esquina) / CELDA_MM).astype(int).T, forma)
+        corona = np.stack([np.bincount(celda, q, np.prod(forma)).reshape(forma) for q in n.T])
+        puntos = fft.irfftn((espectro * np.conj(fft.rfftn(corona, axes=(1, 2, 3)))).sum(0), forma)
+        mejor = np.array(np.unravel_index(int(np.argmax(puntos)), forma))
+        mejor = np.where(mejor >= grad.shape[1:], mejor - forma, mejor)  # la FFT da la vuelta
+        t = (primera + mejor * CELDA_MM - esquina)[::-1] - rot @ centro
+        poses.append((float(puntos.max()), rot, t))
+    poses.sort(key=lambda q: -q[0])
+    return [(rot, t) for _, rot, t in poses[:CANDIDATAS]]
+
+
+def caida(
+    rejilla: Rejilla, p: np.ndarray, n: np.ndarray, salto: float, rellena: bool = False
+) -> tuple[float, float]:
+    """`(cuánto baja el gris por mm al cruzar la superficie, qué parte de ella se ha medido)`."""
+
+    def cruza(p: np.ndarray, n: np.ndarray) -> np.ndarray:
+        dentro, fuera = (rejilla.en(p + lado * salto * n, rellena) for lado in (-1, 1))
+        return (dentro - fuera) / (2 * salto)
+
+    baja = cruza(p, n)
+    # En un corte suelto la normal se sale de él: ahí se cruza el contorno dentro del corte.
+    falta = np.flatnonzero(np.isnan(baja))
+    en_corte = n[falta] * (1.0, 1.0, 0.0)
+    largo = np.linalg.norm(en_corte, axis=1)
+    vale = largo > INCLINADA
+    baja[falta[vale]] = cruza(p[falta[vale]], en_corte[vale] / largo[vale, None])
+    medido = np.isfinite(baja)
+    return float(baja[medido].mean()) if medido.any() else 0.0, float(medido.mean())
+
+
+@dataclass(frozen=True)
+class Pose:
+    rot: np.ndarray
+    tras: np.ndarray
+    caida: float
+    evaluaciones: int
+    convergida: bool
+
+    def lleva(self, P: np.ndarray) -> np.ndarray:
+        return P @ self.rot.T + self.tras
+
+
+def _mueve(
+    x: np.ndarray, centro: np.ndarray, rot: np.ndarray, tras: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """La pose tras girar `x[:3]` alrededor de `centro` y desplazar `x[3:]`, todo en mm."""
+    giro = rotacion_de_vector(x[:3] / BRAZO_MM)
+    return giro @ rot, giro @ (tras - centro) + centro + x[3:]
+
+
+def afina(
+    rejilla: Rejilla, P: np.ndarray, N: np.ndarray, rot: np.ndarray, tras: np.ndarray,
+    saltos: tuple[tuple[float, bool], ...] = SALTOS,
+) -> Pose:
+    """Mueve y gira la corona hasta que el gris baja lo más posible al cruzarla."""
+
+    def sube(x: np.ndarray, *args: Any) -> float:
+        salto, rellena, *pose = args
+        r, t = _mueve(x, *pose)
+        baja, medido = caida(rejilla, P @ r.T + t, N @ r.T, salto, rellena)
+        return -baja if medido * len(P) >= MINIMO_VERTICES else 0.0
+
+    veces, bien = 0, True
+    for salto, rellena in saltos:
+        pose = (P.mean(axis=0) @ rot.T + tras, rot, tras)
+        r = minimize(sube, np.zeros(6), args=(salto, rellena, *pose), method="Powell",
+                     options={"xtol": TOL_MM, "ftol": 1e-4, "direc": np.eye(6) * salto})
+        rot, tras = _mueve(r.x, *pose)
+        veces, bien = veces + r.nfev, bien and bool(r.success)
+    return Pose(rot, tras, -float(r.fun), veces, bien)
+
+
+def busca_borde(
+    rejilla: Rejilla, p: np.ndarray, n: np.ndarray, alcance: float = DEFAULT_OVERLAP_MM
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """`(a cuántos mm está el borde, si lo hay, si se ha podido medir)` de cada punto.
+
+    El borde es donde el gris baja más deprisa hacia fuera del diente, a `alcance` mm como mucho.
+    """
+    k, m = round(alcance / PASO_MM), MEDIA_PENDIENTE
+    pasos = np.arange(-k - m, k + m + 1) * PASO_MM
+    perfil = rejilla.en(p[:, None] + pasos[:, None] * n[:, None])
+    baja = (perfil[:, :-2 * m] - perfil[:, 2 * m:]) / (2 * m * PASO_MM)
+    medido = np.isfinite(baja[:, k])
+    baja = np.nan_to_num(baja, nan=-1e6)
+    filas = np.arange(len(p))
+    i = np.argmax(baja, axis=1)
+    # Entre dos pasos, el vértice de la parábola que pasa por el máximo y sus dos vecinos.
+    j = np.clip(i, 1, baja.shape[1] - 2)
+    a, b, c = (baja[filas, j + q] for q in (-1, 0, 1))
+    curva = np.minimum(a - 2 * b + c, -1e-9)
+    fino = np.where(i == j, np.clip(0.5 * (a - c) / curva, -0.5, 0.5), 0.0)
+    return (i - k + fino) * PASO_MM, baja[filas, i] >= PENDIENTE_MINIMA, medido
+
+
+def suelta_cada_diente(
+    rejilla: Rejilla, P: np.ndarray, N: np.ndarray, fdi: np.ndarray
+) -> dict[int, float | None]:
+    """Cuántos mm se movería cada diente si buscara su sitio él solo, sin girar. `None` si no se le
+    ve el borde: o cae donde faltan cortes, o no es un diente. `P` y `N`, ya en el CBCT."""
+    salto, _ = SALTOS[-1]
+
+    def sube(d: np.ndarray, p: np.ndarray, n: np.ndarray) -> float:
+        return -caida(rejilla, p + d, n, salto)[0]
+
+    salida: dict[int, float | None] = {}
+    for diente in np.unique(fdi):
+        suyos = np.flatnonzero(fdi == diente)
+        suyos = suyos[:: max(1, len(suyos) // 400)]
+        p, n = P[suyos], N[suyos]
+        if caida(rejilla, p, n, salto)[1] * len(p) < MINIMO_VERTICES_DIENTE:
+            salida[int(diente)] = None
+            continue
+        r = minimize(sube, np.zeros(3), args=(p, n), method="Powell",
+                     bounds=[(-DIENTE_ALCANCE_MM, DIENTE_ALCANCE_MM)] * 3,
+                     options={"xtol": TOL_MM, "ftol": 1e-3})
+        # Si acaba en el tope no ha encontrado su sitio: se iba hacia el borde de un vecino.
+        lo_ve = -r.fun > DIENTE_SIN_BORDE and np.abs(r.x).max() < 0.95 * DIENTE_ALCANCE_MM
+        salida[int(diente)] = float(np.linalg.norm(r.x)) if lo_ve else None
+    return salida
+
+
+def corona_del_escaner(
+    V: np.ndarray, F: np.ndarray, etiquetas: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """`(vértices, normales hacia fuera, código FDI)` de la corona.
+
+    El sentido de las normales de un STL lo pone quien lo escribe. Aquí se mira si se alejan del
+    centro de cada diente, y si no, se les da la vuelta.
+    """
+    cara = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
+    N: np.ndarray = np.stack(
+        [np.bincount(F.ravel(), np.repeat(q, 3), len(V)) for q in cara.T], axis=1)
+    N = N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12)
+    corona = etiquetas > 0
+    P, N, fdi = V[corona], N[corona], etiquetas[corona]
+    centros = {int(d): P[fdi == d].mean(axis=0) for d in np.unique(fdi)}
+    hacia_fuera = P - np.stack([centros[int(d)] for d in fdi])
+    return P, N if np.einsum("ij,ij->", hacia_fuera, N) > 0 else -N, fdi
+
+
+def prepara_bordes(
+    campo: Mapping[str, np.ndarray], hu: np.ndarray, V: np.ndarray, F: np.ndarray,
+    etiquetas: np.ndarray, ejes: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, Registrar, dict[str, Any]]:
+    """`(origen, destino, registrador, informe)` para `GeometricFusionAgent`.
+
+    `ejes` tiene por filas derecha, anterior y superior del paciente en el marco del escáner. El
+    registro ya está hecho al volver: el registrador solo lo entrega. Lanza `ValueError` si no se
+    puede, y quien llama decide qué hacer entonces.
+    """
+    P, N, fdi = corona_del_escaner(np.asarray(V, dtype=np.float64), np.asarray(F), etiquetas)
+    rejilla = Rejilla.del_campo(campo, hu)
+    pocos = slice(None, None, max(1, len(P) // VERTICES_BUSQUEDA))
+    poses = [afina(rejilla, P[pocos], N[pocos], *pose)
+             for pose in busca(rejilla, P[pocos], N[pocos], pose_inicial(ejes))]
+    mejor = max(poses, key=lambda q: q.caida)
+    final = afina(rejilla, P, N, mejor.rot, mejor.tras, SALTOS[-1:])
+    p, n = final.lleva(P), N @ final.rot.T
+    r, hay, medido = busca_borde(rejilla, p, n)
+    if hay.sum() < MINIMO_VERTICES:
+        raise ValueError(f"solo {int(hay.sum())} vértices de corona tienen un borde en el CBCT")
+
+    # (a cuántos mm está, qué parte de la caída de la elegida tiene)
+    otras = [(float(np.linalg.norm(q.lleva(P) - p, axis=1).mean()), q.caida / mejor.caida)
+             for q in poses]
+    rival = max((o for o in otras if o[0] > OTRA_POSE_MM), key=lambda o: o[1], default=None)
+    sueltos = suelta_cada_diente(rejilla, p, n, fdi)
+    con_borde = [s for s in sueltos.values() if s is not None]
+    if not con_borde:
+        raise ValueError("no se ve el borde de ningún diente en el CBCT")
+    no_encajan = sum(s > DIENTE_SUELTO_MM for s in con_borde)
+    veto = None
+    if rival is not None and rival[1] >= EMPATE:
+        veto = (f"otra pose a {rival[0]:.1f} mm encaja casi igual ({rival[1]:.0%}): los datos no "
+                "dicen cuál es la buena")
+    elif no_encajan >= NO_ENCAJAN * len(con_borde):
+        veto = (f"{no_encajan} de {len(con_borde)} dientes no encajan donde los pone el registro: "
+                "puede que el escaneo y el CBCT no sean de la misma boca o de la misma época")
+    rms = float(np.sqrt(np.mean(r[hay] ** 2)))
+    resultado = RegistrationResult(
+        rotation=matrix_to_quaternion(final.rot),
+        translation=(float(final.tras[0]), float(final.tras[1]), float(final.tras[2])),
+        rms_mm=rms, rms_overlap_mm=rms, overlap_fraction=float(hay[medido].mean()),
+        iterations=final.evaluaciones, converged=final.convergida, veto=veto,
+    )
+    declara = {d: None if s is None else float(np.hypot(s, SISTEMATICO_MM))
+               for d, s in sueltos.items()}
+    informe = {
+        "method": "fusion_agents.bordes",
+        "edge_slope": final.caida, "edges": int(hay.sum()), "crown_vertices": len(P),
+        "measured_fraction": float(medido.mean()),
+        "runner_up": None if rival is None else {"apart_mm": rival[0], "relative_fit": rival[1]},
+        "tooth_shift_mm": {str(d): s for d, s in sueltos.items()},
+        "uncertainty": {"U_median_mm": float(np.hypot(np.median(con_borde), SISTEMATICO_MM)),
+                        "systematic_mm": SISTEMATICO_MM,
+                        "per_tooth": {str(d): u for d, u in declara.items()}},
+    }
+    return P, (p + r[:, None] * n)[hay], lambda *_: resultado, informe
+
+
+def motivos(informe: Mapping[str, Any]) -> list[str]:
+    """Lo que el gate tiene que saber de un registro por bordes."""
+    u = informe["uncertainty"]["U_median_mm"]
+    salida = [
+        "registro escáner↔CBCT por el borde de cada diente: se estima que las coronas quedan a "
+        f"{u:.2f} mm de su sitio, de mediana. Es una estimación hecha con un simulador, no el "
+        "error medido en este paciente"
+    ]
+    desplazados = {d: s for d, s in informe["tooth_shift_mm"].items()
+                   if s is not None and s > DIENTE_SUELTO_MM}
+    if desplazados:
+        salida.append(
+            "estos dientes no encajan donde los pone el registro, y por su cuenta se irían a "
+            + ", ".join(f"{s:.1f} mm ({d})" for d, s in desplazados.items())
+            + ": o se han movido entre el escaneo y el CBCT, o están mal etiquetados")
+    sin_borde = [d for d, s in informe["tooth_shift_mm"].items() if s is None]
+    if sin_borde:
+        salida.append(
+            f"en el CBCT no se ve ningún diente donde el escáner tiene {', '.join(sin_borde)}: o "
+            "no son dientes, o no estaban cuando se hizo, o caen donde faltan cortes")
+    return salida
