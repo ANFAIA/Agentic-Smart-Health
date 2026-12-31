@@ -1,12 +1,12 @@
 #!/usr/bin/env python
 """parecido_cbct.py — ¿Se parece un CBCT simulado a uno de verdad? Con la misma regla para los dos.
 
-    uv run python scripts/parecido_cbct.py --reales SERIE_A=A.uos SERIE_B=B.uos \\
-        --simulados data/processed/registro-simulado/diseno/* --salida parecido.json
+    uv run python scripts/parecido_cbct.py --reales SERIE_A SERIE_B \\
+        --simulados data/processed/registro-simulado/diseno/*/serie --salida parecido.json
 
-Cada caso es una serie DICOM y su escaneo superior ya colocado en ella: en los reales, el de su
-`.uos`; en los simulados, el de `verdad.npz`. El escaneo solo sirve para saber qué bordes del CBCT
-son de una corona. El borde se busca en la imagen, así que no hace falta que esté bien colocado.
+Solo mira la serie DICOM. No usa ningún escaneo, porque para eso habría que registrarlo, y el
+registro es justo lo que está en duda. Los bordes de corona son los que hay a `ALTO_MM` del plano
+oclusal y pegados al esmalte, y el plano sale del propio esmalte.
 
 Corte a corte, y sin que nadie marque nada, se mide:
 
@@ -44,7 +44,9 @@ METAL = 3500.0
 UMBRALES = (1100.0, 1400.0, 1900.0)  # los del contorno en `fusion_agents.por_cortes`
 S = np.arange(-4.0, 3.0001, 0.05)    # mm a lo largo de la normal: negativo, hacia dentro
 DENTRO, FUERA = (S >= -1.5) & (S <= 0.0), (S >= 0.8) & (S <= 1.6)
-BUSCA_MM = 2.0                       # cuánto se puede apartar el borde de donde dice el escaneo
+ALTO_MM, VECINO_MM = 5.0, 4.0        # dónde hay corona: desde el plano oclusal y desde el esmalte
+HUESO_MM = (12.0, 20.0)              # dónde hay hueso del maxilar, desde el plano oclusal
+BUSCA_MM = 2.0                       # cuánto se puede apartar el borde de su contorno a 700
 SALTO_MINIMO = 800.0
 FUERA_MAXIMO = 500.0                 # por encima, lo de fuera no es blando: otro diente o hueso
 SEMILLA = 0
@@ -55,27 +57,19 @@ TOLERANCIAS = {"width_mm": ("x", 1.25), "noise": ("x", 1.5), "enamel": ("+", 200
                "offset_1400_mm": ("+", 0.1), "offset_1900_mm": ("+", 0.1)}
 
 
-def a_paso_comun(serie: cbct_agent.Serie) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """`(volumen, z, origen xy)` a 0,3 mm: promedia píxeles y cortes si la serie es más fina."""
-    v, z, origen = serie.volume, serie.z, np.array(serie.origin_xy)
+def a_paso_comun(serie: cbct_agent.Serie) -> tuple[np.ndarray, int]:
+    """`(volumen a 0,3 mm en el plano, cuántos píxeles se han promediado por lado)`."""
     k = max(1, round(PASO_MM / serie.spacing[0]))
-    if k > 1:
-        filas, columnas = (n // k * k for n in v.shape[1:])
-        v = v[:, :filas, :columnas].reshape(len(v), filas // k, k, columnas // k, k).mean((2, 4))
-        paso = float(np.median(np.diff(z)))
-        juntos = [i for i in range(0, len(z) - k + 1)
-                  if z[i + k - 1] - z[i] < 1.5 * paso * (k - 1)][::k]
-        v = np.stack([v[i:i + k].mean(0) for i in juntos])
-        z = np.array([z[i:i + k].mean() for i in juntos])
-        origen = origen + (k - 1) / 2 * serie.spacing[0]
-    return v, z, origen
+    v = serie.volume
+    filas, columnas = (n // k * k for n in v.shape[1:])
+    return v[:, :filas, :columnas].reshape(
+        len(v), filas // k, k, columnas // k, k).mean((2, 4)), k
 
 
-def perfiles(corte: np.ndarray, puntos: np.ndarray, normales: np.ndarray,
-             origen: np.ndarray) -> np.ndarray:
+def perfiles(corte: np.ndarray, puntos: np.ndarray, normales: np.ndarray) -> np.ndarray:
     """`(n, len(S))`: el corte a lo largo de cada normal, centrado en el borde más fuerte."""
     largo = np.arange(S[0] - BUSCA_MM, S[-1] + BUSCA_MM + 0.01, 0.05)
-    xy = puntos[:, None, :] + normales[:, None, :] * largo[None, :, None] - origen
+    xy = puntos[:, None, :] + normales[:, None, :] * largo[None, :, None]
     crudo = ndi.map_coordinates(corte, xy[..., ::-1].reshape(-1, 2).T / PASO_MM, order=1,
                                 mode="nearest").reshape(len(puntos), len(largo))
     baja = np.gradient(ndi.gaussian_filter1d(crudo, 4, axis=1), axis=1)
@@ -101,47 +95,47 @@ def limpios(p: np.ndarray) -> np.ndarray:
              & (fuera.max(1) < FUERA_MAXIMO)]
 
 
-def mide(serie: cbct_agent.Serie, V: np.ndarray, F: np.ndarray, fdi: np.ndarray) -> dict:
-    """Las cifras de una serie. `V`, `F`, `fdi`: el escaneo superior en el marco del CBCT."""
+def mide(serie: cbct_agent.Serie) -> dict:
+    """Las cifras de una serie."""
     rng = np.random.default_rng(SEMILLA)
-    v, z, origen = a_paso_comun(serie)
-    N = np.zeros_like(V)
-    for k in range(3):
-        np.add.at(N, F[:, k], np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]))
-    corona = fdi > 0
-    # Hacia fuera del diente, lo diga como lo diga el fichero.
-    centros = {q: V[fdi == q].mean(0) for q in np.unique(fdi[corona])}
-    afuera = V[corona] - np.array([centros[q] for q in fdi[corona]])
-    N *= np.sign(np.einsum("ij,ij->i", afuera, N[corona]).sum())
-    N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
-    planas = np.linalg.norm(N[:, :2], axis=1, keepdims=True)
-    pared = corona & (np.abs(N[:, 2]) < 0.5)
-    lo, hi = V[corona].min(0), V[corona].max(0)
-    y, x = (np.arange(n) * PASO_MM + o for n, o in zip(v.shape[1:], origen[::-1], strict=True))
-    cerca = (((y > lo[1] - 12) & (y < hi[1] + 12))[:, None]
-             & ((x > lo[0] - 12) & (x < hi[0] + 12))[None, :])
+    (v, juntos), z = a_paso_comun(serie), serie.z
+    # La dentadura, como la localiza la ingesta, sin el margen que le deja para las raíces.
+    caja = cbct_agent._caja_dental(v, (PASO_MM,) * 3, z)
+    assert caja is not None, "no se encuentra la dentadura"
+    lo, hi = caja[0] + cbct_agent.MARGEN_RAIZ_MM, caja[1] - cbct_agent.MARGEN_RAIZ_MM
+    k, i, j = np.nonzero((v >= cbct_agent.HU_ESMALTE) & (v < METAL))
+    esmalte = np.c_[j * PASO_MM, i * PASO_MM, z[k]]
+    dentro = ((esmalte >= lo) & (esmalte <= hi)).all(1)
+    centro = esmalte[dentro].mean(0)
+    # El plano oclusal: por donde el esmalte de las dos arcadas es más delgado.
+    eje = np.linalg.svd(esmalte[dentro] - centro, full_matrices=False)[2][2]
+    eje *= np.sign(eje[2])
+    lejos = np.ones(v.shape[1:], dtype=bool)
+    lejos[i[dentro], j[dentro]] = False
+    junto = ndi.distance_transform_edt(lejos) * PASO_MM <= VECINO_MM
+    y, x = np.indices(v.shape[1:]) * PASO_MM
+    cerca = (x > lo[0] - 12) & (x < hi[0] + 12) & (y > lo[1] - 12) & (y < hi[1] + 12)
     de_corona, de_hueso, ruido, blando = [], [], [], []
     for corte, zk in zip(v, z, strict=True):
-        en = pared & (np.abs(V[:, 2] - zk) < PASO_MM / 2)
-        if en.any():
-            de_corona.append(perfiles(corte, V[en, :2], N[en, :2] / planas[en], origen))
-        if not lo[2] - 12 < zk < hi[2] + 12:
+        if not lo[2] - 12 < zk < hi[2] + 25:
             continue
+        alto = np.tensordot(eje, np.stack([x, y, np.full_like(x, zk)]) - centro[:, None, None], 1)
+        suave = ndi.gaussian_filter(corte, 1.0)
+        g = np.stack(np.gradient(suave), -1)
+        g /= -np.maximum(np.linalg.norm(g, axis=2, keepdims=True), 1e-9)
+        for nivel, donde, lista in ((700, junto & (np.abs(alto) <= ALTO_MM), de_corona),
+                                    (500, cerca & (alto > HUESO_MM[0]) & (alto < HUESO_MM[1]),
+                                     de_hueso)):
+            borde = np.argwhere((suave >= nivel) & donde & ~ndi.binary_erosion(suave >= nivel))
+            borde = borde[rng.permutation(len(borde))[:300]]
+            if len(borde):
+                lista.append(perfiles(corte, borde[:, ::-1] * PASO_MM, g[tuple(borde.T)][:, ::-1]))
         media = ndi.gaussian_filter(corte, 1.0 / PASO_MM)
         lado = round(3 / PASO_MM)
         liso = cerca & (np.abs(media) < 300) & (
             ndi.maximum_filter(media, lado) - ndi.minimum_filter(media, lado) < 200)
         ruido.append((corte - media)[liso])
         blando.append(media[liso])
-        if zk > np.percentile(V[corona, 2], 99) + 2:
-            suave = ndi.gaussian_filter(corte, 1.0)
-            borde = np.argwhere((suave >= 500) & cerca & ~ndi.binary_erosion(suave >= 500))
-            borde = borde[rng.permutation(len(borde))[:300]]
-            g = np.stack(np.gradient(suave), -1)[tuple(borde.T)]
-            g /= -np.maximum(np.linalg.norm(g, axis=1, keepdims=True), 1e-9)
-            if len(borde):
-                de_hueso.append(perfiles(corte, borde[:, ::-1] * PASO_MM + origen, g[:, ::-1],
-                                         origen))
     todos = np.vstack(de_corona)
     c = limpios(todos)
     # Cada perfil se centra en la mitad de su propio salto y se toma la mediana de todos.
@@ -155,6 +149,8 @@ def mide(serie: cbct_agent.Serie, V: np.ndarray, F: np.ndarray, fdi: np.ndarray)
     r, b = np.concatenate(ruido), np.concatenate(blando)
     return {
         "n_edges": len(c), "clean_share": len(c) / len(todos),
+        "metal_share": float((todos.max(1) >= METAL).mean()),
+        "occlusal_tilt_deg": float(np.degrees(np.arccos(eje[2]))),
         "width_mm": en_nivel[0.1] - en_nivel[0.9],
         "enamel": float(np.median(pico)), "dentin": float(np.interp(-3.0, S, perfil)),
         **{f"offset_{u:.0f}_mm": float(np.nanmedian([cruce(p, u) for p in c[pico > u]]))
@@ -162,7 +158,8 @@ def mide(serie: cbct_agent.Serie, V: np.ndarray, F: np.ndarray, fdi: np.ndarray)
         **{f"reach_{u:.0f}": float((pico > u).mean()) for u in UMBRALES},
         "bone": float(np.median(h[:, DENTRO].max(1))),
         "outside": float(bajo), "soft": float(np.median(b)),
-        "noise": 1.4826 * float(np.median(np.abs(r - np.median(r)))),
+        # Los cortes no se promedian, porque pueden faltar: su parte del ruido se quita aquí.
+        "noise": 1.4826 * float(np.median(np.abs(r - np.median(r)))) / juntos**0.5,
         "enamel_percentiles": [round(float(q)) for q in np.percentile(pico, [5, 25, 75, 95])],
         "profile": [round(float(q)) for q in perfil[::5]],
     }
@@ -181,36 +178,15 @@ def compara(reales: list[dict], simulados: list[dict]) -> dict[str, dict]:
     return salida
 
 
-def caso_real(texto: str) -> tuple[Path, np.ndarray, np.ndarray, np.ndarray]:
-    """`SERIE=CASO.uos`: el escaneo del contenedor, llevado al CBCT con su propio registro."""
-    from puntua_margen import lee_candidato
-    from registro_navaja_arranques import lee_contenedor
-
-    serie, _, uos = texto.rpartition("=")
-    _, V, F, fdi = lee_candidato(f"caso={uos}")
-    T = lee_contenedor(Path(uos))[0]
-    return Path(serie), V @ T[:3, :3].T + T[:3, 3], F, fdi
-
-
-def caso_simulado(carpeta: Path) -> tuple[Path, np.ndarray, np.ndarray, np.ndarray]:
-    with np.load(carpeta / "verdad.npz") as z:
-        return (carpeta / "serie", z["superior_sitio"].astype(np.float64), z["superior_caras"],
-                z["superior_fdi"].astype(np.int64))
-
-
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--reales", nargs="+", required=True, metavar="SERIE=CASO.uos")
-    ap.add_argument("--simulados", type=Path, nargs="*", default=[], metavar="CARPETA")
+    ap.add_argument("--reales", type=Path, nargs="+", required=True, metavar="SERIE")
+    ap.add_argument("--simulados", type=Path, nargs="*", default=[], metavar="SERIE")
     ap.add_argument("--salida", type=Path, required=True)
     args = ap.parse_args()
-
-    def cifras(caso: tuple[Path, np.ndarray, np.ndarray, np.ndarray]) -> dict:
-        return mide(cbct_agent._read_series(caso[0]), *caso[1:])
-
-    reales = [cifras(caso_real(t)) for t in args.reales]
-    simulados = [cifras(caso_simulado(d)) for d in args.simulados]
+    reales, simulados = ([mide(cbct_agent._read_series(d)) for d in series]
+                         for series in (args.reales, args.simulados))
     tabla = compara(reales, simulados)
     args.salida.parent.mkdir(parents=True, exist_ok=True)
     args.salida.write_text(json.dumps(

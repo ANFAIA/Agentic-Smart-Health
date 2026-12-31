@@ -24,12 +24,12 @@ def serie(cortes=100, paso=0.3):
                  patient_id="", z=-30.0 + np.arange(cortes) * paso, huecos=0, z_es_superior=True)
 
 
-def test_con_huecos_deja_un_tercio_de_los_cortes_en_tandas():
-    s = rs.con_huecos(serie())
-    assert len(s.z) / 100 == pytest.approx(1 / 3, abs=0.07)
-    saltos = np.diff(s.z)
-    assert s.huecos > 0 and saltos.max() == pytest.approx(2.1, abs=0.31)
-    assert s.spacing[2] == pytest.approx(0.3) and len(s.volume) == len(s.z)
+def test_con_huecos_deja_un_tercio_de_los_cortes_sueltos():
+    s = rs.con_huecos(serie(), 0)
+    assert len(s.z) / 100 == pytest.approx(1 / 3, abs=0.1)
+    assert s.huecos > 0 and np.diff(s.z).max() > 1.2 and len(s.volume) == len(s.z)
+    assert set(np.round(s.z, 3)) <= set(np.round(serie().z, 3))
+    assert not np.array_equal(s.z, rs.con_huecos(serie(), 1).z)  # cada paciente, los suyos
 
 
 def test_el_error_vertical_es_positivo_hacia_la_raiz():

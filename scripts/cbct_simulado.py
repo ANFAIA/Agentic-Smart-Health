@@ -56,11 +56,11 @@ APARATO = {
     "kv": 120.0, "filtro_al_mm": 2.5, "filtro_cu_mm": 0.3, "centelleador_mm": 0.6,
     "dispersion": 0.05,        # la que queda tras corregirla: un 17 % de la señal directa
     "ancho_dispersion": 45.0,  # mm en el detector
-    "desenfoque": 0.35,        # sigma en el detector (mm): foco, centelleador y suavizado
+    "desenfoque": 0.15,        # sigma en el detector (mm): foco y centelleador
     "movimiento": (0.0, 0.30),  # sigma del vaivén del paciente (mm); cada uno, el suyo
-    "fotones": 2.0e5,          # por píxel sin nada delante
+    "fotones": 2.5e5,          # por píxel sin nada delante
     "electronica": 8.0,        # ruido de lectura, en fotones
-    "ganancia": 0.74, "base": -50.0,  # gris = ganancia · HU + base
+    "ganancia": 0.85, "base": -50.0,  # gris = ganancia · HU + base
 }
 METALES = {  # g/cm³ y composición en peso
     "amalgama": (10.6, {"Hg": 0.50, "Ag": 0.26, "Sn": 0.14, "Cu": 0.10}),

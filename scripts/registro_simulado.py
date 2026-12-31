@@ -62,14 +62,14 @@ RESUMEN_EN = "Measures the CBCT-to-scanner registration error on simulated patie
 ARCADAS = {"superior": "upper", "inferior": "lower"}
 REGISTROS = ("auto", "anatomico")
 
-# La serie incompleta del caso clínico conserva en las coronas un tercio de los cortes, en tandas
-# seguidas separadas por saltos de unos 2 mm.
-DEJA_MM, QUITA_MM = 1.0, 2.0
+# La serie incompleta del caso clínico conserva en las coronas uno de cada tres o cuatro cortes,
+# sueltos y sin orden.
+SE_QUEDAN = 1 / 3
 
 
-def con_huecos(serie: cbct_agent.Serie) -> cbct_agent.Serie:
+def con_huecos(serie: cbct_agent.Serie, semilla: int) -> cbct_agent.Serie:
     """La serie sin parte de sus cortes, como la leería el `cbct-agent` si no estuvieran."""
-    quedan = (serie.z - serie.z[0]) % (DEJA_MM + QUITA_MM) < DEJA_MM - 1e-6
+    quedan = np.random.default_rng(semilla).random(len(serie.z)) < SE_QUEDAN
     z = serie.z[quedan]
     return replace(serie, volume=serie.volume[quedan], z=z, huecos=cbct_agent.cuenta_huecos(z),
                    spacing=(*serie.spacing[:2], float(np.median(np.diff(z)))))
@@ -112,7 +112,7 @@ def mide_escaneo(carpeta: Path, nombre: str, destino: Path) -> None:
     suelo = error_de(V[corona] @ R.T + t, sitio[corona], raiz)
     completa = cbct_agent._read_series(carpeta / "serie")
     for huecos in sorted({h for h, _ in pendientes}):
-        serie = con_huecos(completa) if huecos else completa
+        serie = con_huecos(completa, int(carpeta.name)) if huecos else completa
         with TemporaryDirectory(dir=destino) as tmp, \
                 patch.object(cbct_agent, "_read_series", lambda _, s=serie: s):
             pipe = IngestionPipeline(ArtifactStore(Path(tmp) / "a"), quarantine_dir=Path(tmp) / "q",

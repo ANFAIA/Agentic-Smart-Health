@@ -47,12 +47,12 @@ declara como incertidumbre cubre ese error.
 ([`scripts/paciente_simulado.py`](../../scripts/paciente_simulado.py)): una, dos o tres raíces según
 la pieza, con la longitud y la anchura del cuello de los libros de anatomía dental; esmalte que se
 adelgaza hasta desaparecer en el cuello, dentina, pulpa y ligamento; hueso con cortical y trabécula; y
-la rama de la mandíbula, las vértebras, los senos y la faringe. Uno de cada tres pacientes lleva
-empastes de amalgama o coronas de metal o de circonio.
+la rama de la mandíbula, las vértebras, los senos y la faringe. La mitad de los pacientes lleva
+empastes de amalgama o coronas de metal o de circonio; los dos casos reales también tienen metal.
 
-**La cabeza va como en los dos casos reales**: el plano oclusal cae hacia delante entre 4 y 20 grados
-(en ellos, 9 y 20), la boca está unos 37 mm por delante del eje de giro y entre 8 y 34 por debajo del
-centro del campo. En el maniquí de elipsoides iba recta. El cero de z de la serie también está donde en
+**La cabeza va como en los dos casos reales**, medida en su esmalte. El plano oclusal cae hacia delante
+entre −2 y 10 grados (en ellos, 1 y 5). La boca está unos 43 mm por delante del eje de giro (40 y 46) y
+entre 8 y 36 por debajo del centro del campo (8 y 37). El cero de z de la serie también está donde en
 ellos: el registro clásico arranca sin centrar las dos nubes, y dónde esté ese cero cambia lo que sale.
 
 ## 3 · Cuánto se tiene que parecer el CBCT simulado a los de verdad
@@ -94,22 +94,38 @@ cambia qué bordes se miden, porque la regla suponía dos cosas que en ellos no 
   mucho. En los simulados, donde los pone la verdad. El borde se centra en la imagen, así que un
   escaneo mal puesto no cambia la cifra.
 
+**Enmienda 2, antes de abrir ningún paciente apartado.** Con los pacientes de diseño se vio que el
+registro del producto deja las coronas a varios milímetros. La referencia de los dos casos reales se
+había sacado con ese registro, así que no valía. Ahora el parecido se mide **solo en el CBCT**: los
+bordes de corona son los que hay a 5 mm o menos del plano oclusal y pegados al esmalte, y el plano sale
+del propio esmalte. Las tolerancias no cambian. Con la referencia nueva se volvió a ajustar el aparato y
+se corrigieron cuatro cosas del simulador que venían del mismo error o de haber mirado mal los casos:
+
+| | Antes | Ahora | En los dos casos reales |
+|---|---|---|---|
+| Inclinación del plano oclusal | 4 a 20 grados | −2 a 10 | 1 y 5 |
+| Marco del escáner respecto a ese plano | nivelado | caído de 5 a 22 grados | 9 y 20 |
+| Pacientes con metal | un tercio | la mitad, y en más piezas | los dos |
+| Cortes que faltan en la serie con huecos | en tandas de 2 mm | dos de cada tres, al azar | al azar |
+
+Los tres pacientes apartados que ya estaban fabricados con la versión anterior se descartaron sin medir
+nada en ellos.
+
 Lo que dan los dos casos reales, y lo que se admite:
 
 | Cifra | Reales | Se admite |
 |---|---|---|
-| Anchura del borde | 0,77 y 1,05 mm | 0,62–1,31 |
-| Sitio del borde a 1100 | −0,17 y −0,08 mm | −0,27 a 0,02 |
-| Sitio del borde a 1400 | −0,33 y −0,24 mm | −0,43 a −0,14 |
-| Sitio del borde a 1900 | −0,47 y −0,23 mm | −0,57 a −0,13 |
-| Ruido | 17 y 22 | 12–33 |
-| Esmalte | 1422 y 1803 | 1222–2003 |
-| Dentina | 1275 y 1479 | 1075–1679 |
-| Hueso cortical | 994 y 1109 | 794–1309 |
+| Anchura del borde | 0,63 y 0,82 mm | 0,50–1,02 |
+| Sitio del borde a 1100 | −0,12 y 0,01 mm | −0,22 a 0,11 |
+| Sitio del borde a 1400 | −0,22 y −0,07 mm | −0,32 a 0,03 |
+| Sitio del borde a 1900 | −0,29 y −0,22 mm | −0,39 a −0,12 |
+| Ruido | 17 y 17 | 11–25 |
+| Esmalte | 1561 y 2249 | 1361–2449 |
+| Dentina | 1330 y 1401 | 1130–1601 |
+| Hueso cortical | 983 y 1134 | 783–1334 |
 
 El signo menos dice que el contorno cae hacia dentro del diente: a 1400, el umbral con el que
-registra el producto, el diente se dibuja unos 0,3 mm más estrecho de lo que es por cada lado. Es
-el primer sesgo que el simulador tiene que reproducir.
+registra el producto, el diente se dibuja entre 0,1 y 0,2 mm más estrecho de lo que es por cada lado.
 
 ## 4 · El aparato y el escáner
 
@@ -143,8 +159,8 @@ con las etiquetas que `segmentar_fdi.py` pone sobre el escaneo simulado, como en
 ([`scripts/registro_simulado.py`](../../scripts/registro_simulado.py)). El error de un vértice de corona
 es la distancia entre dónde lo deja el registro y dónde está de verdad en el paciente. Qué vértices
 son corona lo dice el clínico que etiquetó la arcada, no nuestro modelo. Cuatro condiciones: el
-registro por defecto (`auto`) y el anatómico, con la serie completa y con huecos (se deja 1 mm y se
-quitan 2, una y otra vez, que en las coronas es lo que le falta a la serie del caso clínico).
+registro por defecto (`auto`) y el anatómico, con la serie completa y con huecos (se queda uno de cada
+tres cortes, al azar, que es más o menos lo que conserva en las coronas la serie del caso clínico).
 
 **Los pacientes.** Seis de diseño, para construir el simulador y buscar causas, y dos grupos apartados
 de doce. El reparto lo hace una semilla (`reparto` en `paciente_simulado.py`), cada arcada se usa una
@@ -182,3 +198,18 @@ El segundo grupo solo se abre si hay que confirmar un arreglo, con estos mismos 
 ## 7 · Resultados
 
 *(pendientes)*
+
+## 8 · Cómo se repite
+
+```bash
+scripts/fabrica_simulados.sh diseno        # y apartados-1; unos 5 minutos por paciente
+D=data/processed/registro-simulado
+uv run python scripts/parecido_cbct.py --reales SERIE_A SERIE_B --simulados $D/diseno/*/serie \
+    --salida $D/parecido-diseno.json
+uv run python scripts/registro_simulado.py mide $D/apartados-1/* --salida $D/medida-1
+```
+
+Todo es reanudable: si se corta, se vuelve a lanzar igual. Hace falta Poseidon3D en disco
+([`scripts/fetch_poseidon3d.py`](../../scripts/fetch_poseidon3d.py)). Las mallas y los volúmenes no van
+al repositorio; [`scripts/fabrica_simulados.sh`](../../scripts/fabrica_simulados.sh) los vuelve a hacer
+iguales, con semilla fija.

@@ -103,13 +103,12 @@ def test_el_escaneo_se_deforma_lo_que_dice_la_bibliografia():
     assert np.mean(errores) == pytest.approx(ps.ERROR_DISTANCIAS_MM, rel=0.1)
 
 
-def test_la_boca_va_por_delante_del_eje_e_inclinada_hacia_delante():
+def test_la_boca_va_por_delante_del_eje_y_casi_horizontal():
     for semilla in range(20):
         R, t = ps.postura(np.random.default_rng(semilla))
         assert np.linalg.det(R) == pytest.approx(1.0)
-        normal = R @ np.array([0.0, 0.0, 1.0])
-        assert normal[1] < 0 < normal[2]  # la parte de delante del plano oclusal, más baja
-        assert -48 < t[1] < -26 and (t == np.round(t)).all()
+        assert np.degrees(np.arccos(R[2, 2])) < 14
+        assert -54 < t[1] < -32 and (t == np.round(t)).all()
 
 
 def test_los_grupos_no_comparten_arcadas(monkeypatch):

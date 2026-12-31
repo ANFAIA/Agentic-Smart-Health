@@ -15,10 +15,10 @@ tocan. Debajo de cada corona se pone lo que el escáner no ve:
   de anatomía dental; esmalte que se adelgaza hasta el cuello, dentina y pulpa;
 - el hueso alrededor de las raíces, con cortical por fuera y trabécula por dentro, y el ligamento
   entre los dos; la rama de la mandíbula, las vértebras, los senos y la faringe, más bastos;
-- en algunos pacientes, empastes o coronas de metal.
+- en la mitad de los pacientes, empastes o coronas de metal.
 
-El paciente se coloca en el equipo como los dos casos reales: la boca unos 37 mm por delante del
-eje de giro y la cabeza inclinada de 4 a 20 grados.
+El paciente se coloca en el equipo como los dos casos reales: la boca unos 43 mm por delante del
+eje de giro y el plano oclusal casi horizontal.
 
 Escribe `paciente.npz` (los volúmenes de densidad), los dos escaneos en STL y `verdad.npz`: dónde
 está de verdad cada vértice de cada escaneo en el marco del CBCT. El escaneo no es exacto: lleva el
@@ -611,7 +611,7 @@ def _elige_metal(dientes: list[dict[int, Pieza]], metal: str | None, rng: np.ran
     if metal is None:
         return {}
     muelas = [q for a in dientes for q in a if q % 10 >= 4]
-    cuantas = int(rng.integers(2, 6)) if metal == "amalgama" else int(rng.integers(1, 4))
+    cuantas = int(rng.integers(3, 8)) if metal == "amalgama" else int(rng.integers(2, 6))
     elegidas = rng.choice(muelas, size=min(cuantas, len(muelas)), replace=False)
     return {int(q): "empaste" if metal == "amalgama" else "corona" for q in elegidas}
 
@@ -658,7 +658,8 @@ def escanea(V: np.ndarray, F: np.ndarray, fdi: np.ndarray, rng: np.random.Genera
 
 
 # El marco en que el escáner de los dos casos reales escribe su STL: x a la izquierda del
-# paciente, y hacia arriba, z hacia delante.
+# paciente, y hacia arriba, z hacia delante. No está nivelado con el plano oclusal: su eje de arriba
+# cae hacia delante 9 y 20 grados.
 EJES_ESCANER = np.array([[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]])
 
 # El cero de z de la serie: en los dos casos reales está 37 y 75 mm por debajo del centro del campo.
@@ -672,15 +673,15 @@ CERO_Z_MM = 56.0
 def postura(rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
     """`(R, t)` de la boca al CBCT, con el eje de giro en x = y = 0 y el foco en z = 0.
 
-    En los dos casos reales el plano oclusal cae hacia delante 9 y 20 grados, la boca está unos
-    37 mm por delante del eje y entre 8 y 34 mm por debajo del centro del campo.
+    En los dos casos reales, medido en el esmalte del CBCT, el plano oclusal cae hacia delante 1 y 5
+    grados, y la boca está 40 y 46 mm por delante del eje y 8 y 37 por debajo del centro del campo.
     """
-    cabeceo, ladeo, giro = rng.uniform(4.0, 20.0), rng.normal(0.0, 3.0), rng.normal(0.0, 3.0)
+    cabeceo, ladeo, giro = rng.uniform(-2.0, 10.0), rng.normal(0.0, 2.0), rng.normal(0.0, 2.0)
     R = (rotacion_de_vector(np.radians([cabeceo, 0.0, 0.0]))
          @ rotacion_de_vector(np.radians([0.0, ladeo, 0.0]))
          @ rotacion_de_vector(np.radians([0.0, 0.0, giro])))
     # En milímetros enteros, para que las dos rejillas encajen sin dejar una rendija.
-    return R, np.round([rng.normal(0.0, 4.0), rng.normal(-37.0, 3.0), rng.uniform(-34.0, -8.0)])
+    return R, np.round([rng.normal(0.0, 4.0), rng.normal(-43.0, 3.0), rng.uniform(-36.0, -8.0)])
 
 
 def fabrica(grupo: str, k: int) -> dict:
@@ -690,7 +691,7 @@ def fabrica(grupo: str, k: int) -> dict:
     sup, inf = en_boca(superior, "upper"), en_boca(inferior, "lower")
     arcadas = [sup, (cierra(sup, inf), inf[1], inf[2])]
     R, t = postura(rng)
-    metal = METALES[k // 3 % 3] if k % 3 == 1 else None  # uno de cada tres lleva metal
+    metal = METALES[k // 2 % 3] if k % 2 else None  # la mitad lleva metal
     return {"arcadas": arcadas, "R": R, "t": t, "metal": metal, "rng": rng,
             "origen": (superior, inferior)}
 
@@ -719,7 +720,8 @@ def main() -> int:
     np.savez(args.salida / "paciente.npz", **vol, paso=PASO_FINO, paso_basto=PASO_BASTO,
              metal_tipo=c["metal"] or "")
     # El escáner pone el origen cerca del centro de la boca y las dos arcadas en el mismo marco.
-    giro = EJES_ESCANER @ rotacion_de_vector(np.radians(rng.normal(0.0, 3.0, 3)))
+    giro = EJES_ESCANER @ rotacion_de_vector(np.radians(
+        [-rng.uniform(5.0, 22.0), *rng.normal(0.0, 3.0, 2)]))
     origen = rng.normal(0.0, 5.0, 3)
     en_serie = t + np.array([0.0, 0.0, CERO_Z_MM])
     verdad = {"boca_a_cbct": np.c_[R, en_serie]}
