@@ -83,6 +83,8 @@ def test_con_una_sola_arcada_no_se_parte_y_se_dice():
         ("caso UpperJawScan.stl", "maxilar"),
         ("modelo_maxilar_01.ply", "maxilar"),
         ("arcada inferior.obj", "mandibular"),
+        ("Mandíbula.stl", "mandibular"),
+        ("Mandi\u0301bula.stl", "mandibular"),  # así escribe macOS la misma palabra
         ("Visualization_DigitalModelUnsectioned_18-28.stl", "maxilar"),
         ("Visualization_DigitalModelUnsectioned_38-48.stl", "mandibular"),
     ],

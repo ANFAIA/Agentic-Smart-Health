@@ -362,6 +362,15 @@ MODELO = "Visualization_DigitalModelUnsectioned_18-28.stl"
     # Dos de arriba. El modelo cerrado se apartaba sin decirlo.
     (["7 UpperJawScan.stl", MODELO], "7 UpperJawScan.stl", [MODELO]),
     ([MODELO], MODELO, []),
+    # «Visualization» va antes que «Zapata», y el modelo cerrado no se prefiere al escaneo.
+    (["Zapata UpperJawScan.stl", MODELO], "Zapata UpperJawScan.stl", [MODELO]),
+    (["a UpperJawScan.stl", "b UpperJawScan.STL", "._a UpperJawScan.stl"], "a UpperJawScan.stl",
+     ["b UpperJawScan.STL"]),
+    # Un apellido no es la mordida, y la mordida sola no es el escaneo de una arcada.
+    (["Bitencourt BiteScan1.stl", "Bitencourt UpperJawScan 2.stl", "Bitencourt UpperJawScan.stl"],
+     "Bitencourt UpperJawScan 2.stl", ["Bitencourt UpperJawScan.stl"]),
+    (["bite.stl", "registro de mordida.stl"], None, []),
+    (["Mandíbula.stl", "Maxilar.stl"], "Mandíbula.stl", []),
     # Una exportación completa del escáner: ni la otra arcada ni la mordida son una duda.
     (["A BiteScan1.stl", "A BiteScan2.stl", "A LowerJawScan.stl", "A UpperJawScan.stl"],
      "A LowerJawScan.stl", []),
@@ -423,8 +432,9 @@ def test_se_puede_elegir_el_escaneo_y_si_nadie_lo_elige_lo_sabe_quien_revisa(
     dicho, usado, _ = corre("--escaneo", str(caso / MODELO))
     assert usado == huella(MODELO) and "Escáner:" not in dicho and "podría ser" not in dicho
 
-    monkeypatch.setattr(sys, "argv", ["caso_completo.py", "--caso", str(caso), "--salida",
-                                      str(tmp_path / "x"), "--escaneo", str(caso / "no.stl")])
-    with pytest.raises(SystemExit) as fallo:
-        cc.main()
-    assert fallo.value.code == 2
+    for no_vale in (caso / "no.stl", next(caso.glob("*.obj"))):
+        monkeypatch.setattr(sys, "argv", ["caso_completo.py", "--caso", str(caso), "--salida",
+                                          str(tmp_path / "x"), "--escaneo", str(no_vale)])
+        with pytest.raises(SystemExit) as fallo:
+            cc.main()
+        assert fallo.value.code == 2
