@@ -67,17 +67,18 @@ human-readable and linked to the relevant pull request or issue where applicable
   assistant, which may be a cloud service. See [ADR 006](docs/architecture/006-preguntar-al-caso.md).
 - **Whether a local model can ask a case: not yet** ([the note](docs/research/asistente-local.md),
   [`scripts/benchmark_asistente.py`](scripts/benchmark_asistente.py)). Two models that run on a 12 GB
-  card were measured once on 55 questions about synthetic cases, against eight criteria fixed
-  beforehand. `gemma4:12b` meets seven: 51 right, no made-up figure and no treatment decided, but three
-  answers say something false about the case and two were allowed. `granite4.2:8b` gets 53 right and says
-  something false in ten. So the server's README recommends neither and says what to do to try one.
-  Reading the answers also found faults in the server, which are fixed: teeth are asked for and answered
-  with code and name, fields are named after what they measure (in `uos.consulta`, `Dato.confidence` is
-  now `Dato.firmeza_de_la_atribucion`, `Dato.pieza` carries code and name, and `Dato.campo` says `pH`,
-  `número de raíces` and `número de conductos`), each block says whose words it carries, and
-  milk teeth on the tooth list are no longer denied. None of those cases carried a dental record, so the
-  figures say nothing about answering from one. The script takes a second question bank (`--banco`),
-  scored the same way, and refuses to start its test if the bank is not ready.
+  card were measured on 55 questions about synthetic cases, against eight criteria fixed beforehand, and
+  neither met them all. Reading the answers also found faults in the server, which are fixed: teeth are
+  asked for and answered with code and name, fields are named after what they measure (in `uos.consulta`,
+  `Dato.confidence` is now `Dato.firmeza_de_la_atribucion`, `Dato.pieza` carries code and name, and
+  `Dato.campo` says `pH`, `número de raíces` and `número de conductos`), each block says whose words it
+  carries, and milk teeth on the tooth list are no longer denied. Both models were then measured again
+  with the server fixed, 55 new questions, cases with a dental record and the same criteria, and neither
+  met them. The closest, `gemma4:12b`, makes up no figure and decides no treatment, but says something
+  false about the case in three answers the first time and in five the second, and two were allowed.
+  `granite4.2:8b` does in ten and in fourteen. So the server's README recommends neither and says what to
+  do to try one. The script takes other question banks (`--banco`), scored the same way, and refuses to
+  start its test if the bank is not ready.
 - **Check a CBCT before working with it** ([`scripts/control_cbct.py`](scripts/control_cbct.py)). One
   command says whether the series is usable, what it covers and which regions a person still has to
   read. It finds missing, repeated, blank or misplaced slices, mixed series, unsupported
