@@ -281,6 +281,8 @@ class Deidentification(BaseModel):
 
     #: La opcion de PS3.15 que quita la superficie facial reconstruible (el «defacing»).
     LIMPIA_RASGOS: ClassVar[str] = "CleanRecognizableVisualFeatures"
+    #: La de no tocar las fechas. El perfil basico las quita, asi que dejarlas hay que decirlo.
+    FECHAS_EXACTAS: ClassVar[str] = "RetainLongitudinalTemporalInformationFullDates"
 
 
 class Device(BaseModel):
