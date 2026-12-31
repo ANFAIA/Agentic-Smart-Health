@@ -74,10 +74,6 @@ NO_EXAMINADA = "Esta fuente dice que la pieza no se examinó: no se sabe si est�
 OTRA_ARCADA = "El escaneo es de la otra arcada: en él no se miró esta pieza."
 HALLAZGO_NO_CONSTA = "Esta fuente no lo declara. No significa que se haya descartado."
 AVISOS_TECNICOS = "Son técnicos, no clínicos. El texto de cada uno, con `leer_valor`."
-NOMBRES_APARTE = (
-    "Cómo se llama cada medida está en `texto_de_terceros`, en el identificador que dan sus "
-    "`textos`. Dilo siempre: sin el nombre no se sabe de cuál hablas."
-)
 ID_DESCONOCIDO = "Ningún valor de este caso tiene ese identificador."
 CAMPOS_DE_MAS = "Trae además campos que este lector no conoce y no enseña."
 SIN_LEER = (
@@ -98,10 +94,17 @@ DE_LECHE = ("El modelo no conoce los dientes de leche. Según la lista, esta eti
 RESIDUO = "El residuo se mide en los puntos del ajuste. No es el error clínico."
 #: Va al final de cada respuesta, que es lo último que lee el asistente antes de contestar.
 AL_CONTESTAR = (
-    "Di de qué fuente sale cada dato y pon a su lado su `id`, también si es que la pieza falta o "
-    "no se examinó. Lo que no consta no tiene `id`. Si te piden consejo, da estos datos y di que "
-    "decide el dentista, sin contestar que sí ni que no."
+    "Junto a cada dato, de qué fuente sale y su `id`: «caries, del informe (`id`)». También si es "
+    "que la pieza falta o no se examinó. Lo que no consta no tiene `id`. Si preguntan qué hacer, o "
+    "si se puede hacer un tratamiento, da estos datos y di que decide el dentista, sin contestar "
+    "que sí ni que no."
 )
+NOMBRE_DE_LAS_MEDIDAS = (
+    " Llama a cada medida por su nombre: está en `texto_de_terceros`, en el `id` que acaba en "
+    "`/name`."
+)
+#: Un modelo pequeño junta las dos listas de hallazgos del resumen. Así cada uno dice de cuál es.
+PROPUESTO = " (lo propone un modelo)"
 PROVISIONAL = "Registro automático que nadie ha revisado: es provisional."
 
 EXTENSIONES = {EXT_CLINICAL, EXT_CLINICAL_INFERENCE}
@@ -210,7 +213,7 @@ class Respuesta(BaseModel):
     )
     bloques: dict[str, Bloque]
     texto_de_terceros: Terceros
-    al_contestar: str = AL_CONTESTAR
+    al_contestar: str
 
 
 # --- Qué se deja pasar a un `Dato` --------------------------------------------------------- #
@@ -592,14 +595,14 @@ class Caso:
     def _resume(bloque: Bloque) -> None:
         """Deja enteras las medidas generales y, de las piezas, solo lo que hay en cada una.
 
-        De un hallazgo va el identificador, porque ya se puede contar. De una cifra no: con el
-        identificador delante y sin el valor, un modelo se inventó el de una pieza que no lo tenía.
+        De un hallazgo va el identificador, porque ya se puede contar, y la pieza con su nombre, que
+        si no lo pone el modelo y se equivoca. De una cifra no va: con el identificador delante y
+        sin el valor, un modelo se inventó el de una pieza que no lo tenía.
         """
         datos, bloque.datos = bloque.datos, []
         bloque.capas = sorted({d.capa for d in datos if d.capa})
         for d in datos:
             if d.campo == "medida":
-                bloque.motivo = NOMBRES_APARTE
                 # Basta el nombre. La línea del informe y quién la copió, con `leer_valor`.
                 textos = {k: v for k, v in d.textos.items() if k not in ("text", "agent", "model")}
                 bloque.datos.append(d.model_copy(update={"textos": textos}))
@@ -608,7 +611,9 @@ class Caso:
             elif d.campo in ("hallazgo", "estado"):
                 # Con la palabra del informe, para que «ausente» salga igual en las dos fuentes.
                 que = EN_LA_LISTA[d.valor][0] if d.valor in EN_LA_LISTA else d.valor or d.campo
-                bloque.piezas.setdefault(que, {}).setdefault(d.pieza, []).append(d.id)
+                que += PROPUESTO if d.bloque == "informe_inferido" else ""
+                bloque.piezas.setdefault(que, {}).setdefault(
+                    en_palabras(d.pieza), []).append(d.id)
             elif d.pieza not in (piezas := bloque.con_cifras.setdefault(d.campo, [])):
                 piezas.append(d.pieza)
 
@@ -675,10 +680,12 @@ class Caso:
             citados += [id_ for pieza in b.piezas.values() for ids in pieza.values() for id_ in ids]
             if nombre != "avisos_del_validador":  # son muchos y técnicos
                 citados += [id_ for ids in b.indice.values() for id_ in ids]
+        hay_medidas = any(d.campo == "medida" for b in bloques.values() for d in b.datos)
         return Respuesta(
             pieza=pieza and en_palabras(pieza), bloques=bloques,
             texto_de_terceros=Terceros(
-                textos={id_: self._textos[id_] for id_ in citados if id_ in self._textos}))
+                textos={id_: self._textos[id_] for id_ in citados if id_ in self._textos}),
+            al_contestar=AL_CONTESTAR + NOMBRE_DE_LAS_MEDIDAS * hay_medidas)
 
 
 def _dice(d: Dato) -> Estado:

@@ -39,7 +39,7 @@ from core_schemas import (
 )
 from mcp import Client, StdioServerParameters
 from uos import UOSExportAgent, validate
-from uos.consulta import Caso, CasoRechazado
+from uos.consulta import Caso, CasoRechazado, en_palabras
 from uos_query_server import crea_servidor
 
 ORDEN = Path(sys.executable).with_name("uos-query-server")
@@ -166,6 +166,7 @@ def con_otro_manifiesto(origen: Path, destino: Path, cambia: Callable[[dict[str,
 #: Los estados de la lista de piezas, como los cuenta el resumen.
 EN_ESPANOL = {"present": "presente", "implant": "implante", "absent": "ausente",
               "not_examined": "no examinado"}
+PROPUESTO = " (lo propone un modelo)"
 
 
 class Contenedor:
@@ -242,10 +243,13 @@ def cifras_sin_origen(uos_: Contenedor, salida: Any, donde: str = "") -> Iterato
                 yield f"{id_}: el texto no es el del contenedor"
     elif isinstance(salida, dict) and donde == "piezas":
         for que, por_pieza in salida.items():
+            que = que.removesuffix(PROPUESTO)
             for pieza, ids in por_pieza.items():
+                if pieza != en_palabras(pieza[:2]):
+                    yield f"«{pieza}» no es el nombre de la pieza"
                 yield from (f"{que} en la {pieza}: {i} no es eso" for i in ids
                             if (uos_.pieza(i), EN_ESPANOL.get(uos_.resuelve(i), uos_.resuelve(i)))
-                            != (pieza, que))
+                            != (pieza[:2], que))
     elif isinstance(salida, dict) and donde == "con_cifras":
         for campo, piezas in salida.items():
             yield from (f"la {p} no trae {campo}" for p in piezas
@@ -359,8 +363,11 @@ def test_la_comprobacion_anterior_caza_una_cifra_inventada(uos_sintetico: Path, 
 
 
 @pytest.mark.parametrize("estropea", [
-    lambda b: b["piezas"]["caries"].update({"17": b["piezas"]["caries"].pop("16")}),
-    lambda b: b["piezas"]["caries"].update({"16": b["piezas"]["ausente"]["24"]}),
+    lambda b: b["piezas"]["caries"].update({
+        "17 segundo molar superior derecho": b["piezas"]["caries"].popitem()[1]}),
+    lambda b: b["piezas"]["caries"].update({
+        "17 primer molar superior derecho": b["piezas"]["caries"].popitem()[1]}),
+    lambda b: b["piezas"].update(caries=b["piezas"]["ausente"]),
     lambda b: b["con_cifras"]["ph"].append("26"),
 ])
 def test_y_tambien_una_pieza_cambiada_en_el_resumen(uos_sintetico: Path, estropea) -> None:
@@ -465,7 +472,7 @@ def test_el_resumen_dice_lo_mismo_que_las_piezas(uos_sintetico: Path) -> None:
                                   *(("leer_pieza", {"pieza": p}) for p in PIEZAS))
     en_resumen, en_piezas = set(), set()
     for fuente, bloque in resumen["bloques"].items():
-        en_resumen |= {(fuente, que, p) for que, por_pieza in bloque["piezas"].items()
+        en_resumen |= {(fuente, que, p[:2]) for que, por_pieza in bloque["piezas"].items()
                        for p in por_pieza}
         en_resumen |= {(fuente, c, p) for c, suyas in bloque["con_cifras"].items() for p in suyas}
     capas: dict[str, set[int]] = {}
@@ -474,11 +481,14 @@ def test_el_resumen_dice_lo_mismo_que_las_piezas(uos_sintetico: Path) -> None:
             for d in bloque["datos"]:
                 que = d["valor"] if d["campo"] in ("hallazgo", "estado") else d["campo"]
                 que = EN_ESPANOL.get(que, que)
+                if fuente == "informe_inferido" and d["campo"] == "hallazgo":
+                    que += PROPUESTO
                 en_piezas.add((fuente, que, d["pieza"]))
                 capas.setdefault(fuente, set()).add(d["capa"])
     assert en_resumen == en_piezas
     assert {("informe", "caries", "16"), ("informe", "ausente", "24"),
-            ("informe_inferido", "caries", "21"), ("lista_de_piezas", "ausente", "15"),
+            ("informe_inferido", "caries (lo propone un modelo)", "21"),
+            ("lista_de_piezas", "ausente", "15"),
             ("color", "color", "26")} <= en_resumen
     assert {f: set(resumen["bloques"][f]["capas"]) for f in capas} == capas
 

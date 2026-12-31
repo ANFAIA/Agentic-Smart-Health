@@ -33,7 +33,7 @@ sigue por donde iba:
 
 ```bash
 cd data/processed/benchmark-asistente/scripts-de-trabajo
-./cola.sh d6                                             # espera turno en la tarjeta
+./cola.sh d7                                             # espera turno en la tarjeta
 tail ../noche.log                                        # por dónde va la noche
 cd -; uv run python scripts/benchmark_asistente.py puntua --parte diseno
 
