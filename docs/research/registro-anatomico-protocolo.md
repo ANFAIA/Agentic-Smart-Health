@@ -6,6 +6,10 @@
 > ejecutar**: se recalculan y el protocolo se congela en un commit propio, antes de registrar
 > ningún escaneo del caso B con `fusion_agents.anatomico`.
 >
+> **2026-12-31:** el par de la medida primaria (PREVIO y ESCANEADO PREVIO, §2) tampoco vale. Es de antes
+> de que cambiaran las coronas de arriba, y el CBCT es de después
+> ([consistencia §6](consistencia-registro-caso-b.md)). Si esto se retoma, hace falta otro par.
+>
 > Lo que sigue es el diseño de la evaluación. Cuando se congele, se congelará en un commit
 > propio. Cada prueba se ejecuta una sola vez, desde ese commit y
 > con el árbol limpio. Las enmiendas siguen el procedimiento de §8.
