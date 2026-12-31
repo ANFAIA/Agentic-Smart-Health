@@ -112,7 +112,7 @@ def lee_version_previa(ruta: Path) -> tuple[str | None, Chain | None, str | None
     )
     if roturas:
         return None, None, (
-            f"la version anterior de {ruta.name} tiene la cadena de procedencia ROTA "
+            "la version anterior de este contenedor tiene la cadena de procedencia ROTA "
             f"({roturas[0]}). No se encadena encima de eso: esta version empieza cadena "
             "nueva y la anterior queda como esta, que es lo que hay que poder auditar."
         )

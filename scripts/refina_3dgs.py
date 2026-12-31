@@ -251,6 +251,9 @@ def refina(
         "density": torch.clamp(d_d.detach(), min=0.0).cpu().numpy(),
         "origin": campo["origin"],
         "hu_range": campo["hu_range"],
+        # Con qué paso y qué umbral se eligieron: afinarlas no cambia cuáles son, y sin esto el
+        # contenedor no lo puede declarar.
+        **{k: campo[k] for k in ("paso", "n_origen") if k in campo},
     }
     informe = {
         "psnr_semilla_db": base_ret,
