@@ -10,7 +10,7 @@
   classifying missing teeth*, de L. Feng, Z. Li, Q. Gu y colaboradores.
 - **Fuente:** <https://doi.org/10.57760/sciencedb.26465> (ScienceDB), fichero
   `Dataset_repaired.zip`: 23,5 GB, MD5 `e7dd6e6372aa6b966730bea8a01c2c99` según la página.
-- **Contenido:** 158 volúmenes en DICOM, un fichero por corte, de equipos de tres marcas, y las
+- **Contenido:** 158 volúmenes en DICOM, un fichero por corte, de equipos de varias marcas, y las
   regiones sin diente marcadas por los autores. Aquí solo se usan las imágenes.
 - **Por qué interesa:** para saber si un control avisa cuando no debe hacen falta series de equipos
   de verdad, y casi todos los conjuntos públicos de CBCT vienen ya convertidos a otro formato, sin
@@ -42,14 +42,13 @@ ningún píxel.
 
 ## 4. Lo que se sabe de él
 
+Las series se eligieron entre las de estas dos marcas:
+
 | Marca | Volúmenes | Campo | Vóxel |
 |---|---:|---|---|
 | Kavo (K) | 35 | 16 cm de ancho; 10, 11,2 o 13,2 de alto | 0,25 mm |
 | NewTom (N) | 25 | 12,3 cm de ancho y 7,6 de alto | 0,15 mm |
 | NewTom (N) | 4 | 15,4 cm de ancho y 15,3 de alto | 0,3 mm |
-
-Solo se usan esas dos marcas. La tercera se descartó antes de abrir ningún píxel, por un motivo que
-no tiene que ver con la imagen ni con esta prueba.
 
 - El campo es un cilindro dentro de una matriz cuadrada, y las esquinas son relleno.
 - ⚠️ **El diámetro que declara la cabecera de Kavo no es el de la imagen.** Dice 100, 110 o 160 mm,

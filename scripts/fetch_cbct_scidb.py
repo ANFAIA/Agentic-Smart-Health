@@ -16,8 +16,8 @@ peticiones; con cuatro conexiones son unos 100-300 KB/s, y se reanuda donde se q
 La elección está fijada con semilla **antes** de mirar un solo píxel: `diseno` es para ajustar y
 `medida` para medir una sola vez.
 
-Solo se usan dos de los tres equipos del conjunto (ver la ficha). Nada de esto se
-versiona. Los ficheros son de terceros: se leen con `python -I` y cada serie va a su carpeta.
+Nada de esto se versiona. Los ficheros son de terceros: se leen con `python -I` y cada serie va a
+su carpeta.
 """
 
 from __future__ import annotations
