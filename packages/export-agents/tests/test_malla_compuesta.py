@@ -307,6 +307,27 @@ def test_las_piezas_de_otra_ejecucion_no_se_quedan_en_la_carpeta(tmp_path):
     assert ajeno.exists()
 
 
+def test_solo_se_borran_las_piezas_viejas_que_nadie_ha_tocado(tmp_path):
+    """La otra arcada no es vieja: las dos de un caso se hacen por separado y en la misma carpeta.
+    Y una pieza que alguien ha retocado ya no es la que dejó el programa."""
+    def exporta(*piezas):
+        almacen = _almacen(piezas=piezas)
+        salida = CompositeMeshExportAgent(almacen).export(
+            _snapshot(), tmp_path / "c.stl", etiquetas_ios=almacen.etiquetas_ios)
+        assert salida.ok, salida.detail
+        return [m for m in salida.hitl_reasons if "otra ejecución" in m]
+
+    exporta(16)
+    assert exporta(36, 46, 47) == []
+    (tmp_path / "c-pieza-46.stl").write_text("retocada")
+    borrada, queda = exporta(36)
+
+    assert sorted(p.name for p in tmp_path.glob("c-pieza-*.stl")) == [
+        "c-pieza-16.stl", "c-pieza-36.stl", "c-pieza-46.stl"]
+    assert "borrado" in borrada and "FDI 47)" in borrada
+    assert "no se borran" in queda and "FDI 46)" in queda
+
+
 def test_la_corona_de_la_pieza_sale_del_ESCANER(tmp_path):
     """Donde ambas modalidades ven la misma superficie manda la que la mide a decenas de
     micras, no la de 0,4 mm de vóxel. Misma regla que aplica el `viewer-export-agent`."""
