@@ -62,6 +62,10 @@ el desync (`uos-viewer/src/app/Apariencia.ts`).
 
 ## 4 · Palanca 3 — textura real desde las fotos: FALSIFICADA
 
+> **2026-12-31:** la postura de la cámara se ha quitado del programa, y con ella `estima_pose`,
+> `pose_refina.py` y `pose_diagnostico.json`. El tope de 0,9 mm no distinguía una postura buena de una mala:
+> véase [`color-de-las-fotos.md`](color-de-las-fotos.md). Lo que sigue se queda como se escribió.
+
 La única vía con fundamento: proyectar píxeles de las fotos intraorales sobre la malla
 (necesita pose de cámara < 0,9 mm por foto — guard de fidelidad clínica: textura nítida
 pero desplazada es errónea). Hoy 1 de 9 fotos daba pose (0,845 mm / 87 %).
