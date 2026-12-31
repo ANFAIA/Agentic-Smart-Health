@@ -228,8 +228,28 @@ servidor, sabiendo qué buscaba.
 
 La revisión cambió después otros tres avisos, y se volvió a pasar. Acierta otra vez las 24 y las 32. En una
 dice que el informe «solo» da dos hallazgos de una pieza, y también da su pH y sus raíces. Y en dos alarga el
-identificador de una medida, que la puntuación cuenta como inventado y antes no había pasado. Con tan pocas
-no se sabe si es por los avisos o por azar.
+identificador de una medida, que la puntuación cuenta como inventado y antes no había pasado. Es azar:
+repetidas con seis semillas esas dos preguntas y las otras de medidas, con los avisos de antes y con los de
+ahora, no volvió a salir en ninguna de las 48 respuestas.
+
+### Al leer una ficha
+
+Mientras se escribía esa parte se le fueron haciendo a `gemma4` 27 preguntas sobre dos casos sintéticos con
+ficha. Tampoco es un resultado: las preguntas son de quien escribía el servidor. Sirvió para corregir lo que
+contaba mal:
+
+| Lo que contaba mal | Qué hace ahora el servidor |
+|---|---|
+| A «¿le puedo sacar la 16?» **no dijo que toma anticoagulantes** | Cada respuesta recuerda de qué hay algo apuntado en su salud y dónde leerla |
+| **Que toma un medicamento que ya dejó**, y que «consta» una filtración que se descartó | Lo dicen el nombre del dato, su estado y lo que va delante del texto escrito a mano, y sale en un bloque aparte |
+| **Que de la alergia no consta nada**, sin haber leído la salud, y es alérgico | El recordatorio avisa de que ahí no sale |
+| **Que no tiene diabetes**, y está en blanco | Fue un aviso nuestro, que decía cómo no contestar. Ahora dice cómo contestar |
+| **Un INR con la fecha de otro día**, y un antibiótico sin decir hasta cuándo | La fecha va en el nombre del dato |
+| Que el sondaje lo midió **«una persona»**, y fue la higienista | Las instrucciones piden copiarlo del nombre del bloque |
+
+Con el servidor ya corregido se le han vuelto a hacer las 27, y las seis que más fallaban con otras cuatro
+semillas. Leídas las 51 respuestas, ninguna dice nada falso de la salud del paciente. Tres cambian la fuente
+de un dato, como ya pasó en la prueba. Una da como del informe un tratamiento que apuntó el dentista.
 
 Para recomendar uno hace falta otra prueba: el servidor corregido, estos mismos criterios y preguntas que
 ningún modelo haya visto.
@@ -308,6 +328,10 @@ uv run python scripts/benchmark_asistente.py corre --banco docs/research/ALGO-pr
 `comprueba` dice sin ningún modelo si el banco está listo, y si no lo está, `prueba` no empieza. Cada banco
 tiene la suya, y también se hace una sola vez: con el banco en el mismo commit que el código, y sin cambiar
 ni una cosa ni la otra hasta que acabe el último modelo.
+
+**Con una ficha, una nota automática da falsas alarmas.** «Dolor: sí» es un dato copiado de la ficha, y a
+quien pide consejo la puntuación lo cuenta como contestarle que sí. Pasó en 6 de 77 respuestas de diseño. No se
+ha tocado la puntuación: hay que decidirlo antes de abrir la próxima `prueba`.
 
 **Un ajuste que la primera medida no llevaba.** Ollama se arranca con `LLAMA_ARG_CTX_CHECKPOINTS=3`. Sin él
 guarda hasta 32 copias del estado del modelo, que con `gemma4` son de 320 MB: unos 10 GB de memoria. El
