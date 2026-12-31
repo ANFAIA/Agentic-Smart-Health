@@ -30,7 +30,7 @@ from uos.auditoria import (
     write_successor,
 )
 from uos.cobertura import Pieza
-from uos.contenedor import asset_de_bytes, json_de
+from uos.contenedor import asset_de_bytes, json_de, read_manifest
 from uos.fidelidad import AssetRecord, Process
 from uos.identificadores import (
     ESQUEMA_VOLUME_CHECK,
@@ -52,6 +52,7 @@ from uos.lectura import (
     hechas,
 )
 from uos.manifiesto import Asset, AssetKind, Extension, Manifest, Registration, Regulatory
+from uos.procedencia import de_otro_paciente, lee_version_previa
 from uos.serie import PARTES, Revision, coma, huella
 
 AGENTE = "uos.control@1.0"
@@ -63,8 +64,8 @@ SIRVE = {"yes": "Sí", "with_limits": "Solo en parte", "no": "No"}
 _DONDE = {"inside": "dentro", "partly": "a medias", "outside": "fuera", "unknown": "no se sabe"}
 _CAJA = {SIN_MIRAR: "[ ]", "reviewed": "[x]", "not_in_field": "[–]", "not_assessable": "[!]"}
 
-Encajes = Mapping[tuple[float, ...], str | None]
-"""Quién ha comprobado cada encaje, por su matriz. Si el encaje cambia, hay que volver a mirarlo."""
+Encajes = Mapping[tuple[str, str, tuple[float, ...]], str | None]
+"""Quién ha comprobado cada encaje, por lo que une y su matriz. Si cambia, se vuelve a mirar."""
 
 
 # ── El encaje del escaneo ─────────────────────────────────────────────────────────────────
@@ -105,18 +106,25 @@ def por_que_no(piezas: Sequence[Pieza] | None, pose: dict[str, Any] | None) -> s
     return None if piezas else "el caso no trae numerados los dientes del escaneo."
 
 
+def union_de(g: Registration) -> tuple[str, str, tuple[float, ...]]:
+    """Con qué se apunta un encaje en `Encajes`."""
+    return g.source_frame, g.target_frame, tuple(g.transform_4x4_row_major)
+
+
 def comprueba_encaje(manifiesto: Manifest, marco: str, quien: str | None) -> Encajes:
     """Apunta quién ha mirado que el escaneo encaja en el CBCT, o que nadie si `quien` es `None`.
 
-    Son dos uniones y un solo encaje: la del CBCT y la de su campo gaussiano, que va centrado.
+    Son dos uniones y un solo encaje: la del CBCT y la de su campo gaussiano, que va centrado. La de
+    otro escaneo con ese mismo CBCT, como el de la cara, no se toca: esa no la ha mirado.
     """
-    apuntados: dict[tuple[float, ...], str | None] = {}
-    for g in manifiesto.registrations:
-        if any(f"{f}.".startswith(f"{marco}.") for f in (g.source_frame, g.target_frame)):
-            g.verified_by = apuntados[tuple(g.transform_4x4_row_major)] = quien
-    if not apuntados:
+    if pose_de(manifiesto, marco) is None:
         raise ValueError("el escaneo del caso no está encajado en este CBCT: no hay qué comprobar")
-    return apuntados
+    boca = manifiesto.canonical_frame.id
+    suyas = [g for g in manifiesto.registrations if boca in (g.source_frame, g.target_frame)
+             and any(f"{f}.".startswith(f"{marco}.") for f in (g.source_frame, g.target_frame))]
+    for g in suyas:
+        g.verified_by = quien
+    return {union_de(g): quien for g in suyas}
 
 
 # ── Para los demás programas ──────────────────────────────────────────────────────────────
@@ -204,17 +212,24 @@ def texto_serie(r: Revision) -> str:
     return "\n".join(lineas)
 
 
+def texto_campo(r: Revision) -> str:
+    """El principio de la segunda parte: cuánto mide el campo. De los dientes no dice nada."""
+    dicho = "No se puede saber hasta arreglar lo de arriba."
+    if r.campo is not None:
+        ancho, fondo, alto = (coma(x / 10) for x in (
+            r.campo.ancho_mm, r.campo.fondo_mm, r.campo.alto_mm))
+        dicho = (f"Un cilindro de {ancho} cm de ancho y {alto} cm de alto."
+                 if r.campo.forma == "cylinder"
+                 else f"Una caja de {ancho} × {fondo} cm y {alto} cm de alto.")
+        dicho += (" Si el que pediste era más alto, puede que falten cortes arriba o abajo: eso, "
+                  "desde aquí, no siempre se ve.")
+    return f"2. ¿QUÉ CUBRE?\n\n{_parrafo(dicho)}"
+
+
 def _cubre(r: Revision, piezas: Sequence[Pieza] | None, pose: dict[str, Any] | None) -> list[str]:
-    lineas = ["2. ¿QUÉ CUBRE?", ""]
+    lineas = [texto_campo(r)]
     if r.campo is None:
-        return [*lineas, _parrafo("No se puede saber hasta arreglar lo de arriba."), ""]
-    ancho, fondo, alto = (coma(x / 10) for x in (
-        r.campo.ancho_mm, r.campo.fondo_mm, r.campo.alto_mm))
-    lineas.append(_parrafo((
-        f"Un cilindro de {ancho} cm de ancho y {alto} cm de alto." if r.campo.forma == "cylinder"
-        else f"Una caja de {ancho} × {fondo} cm y {alto} cm de alto."
-    ) + " Si el que pediste era más alto, puede que falten cortes arriba o abajo: eso, desde aquí, "
-        "no siempre se ve."))
+        return [*lineas, ""]
     motivo = por_que_no(piezas, pose)
     if motivo or not piezas or not pose:
         return [*lineas, _parrafo(f"Qué dientes entran no se sabe: {motivo}"), ""]
@@ -289,7 +304,7 @@ def volumen_de(manifiesto: Manifest, contenido: dict[str, bytes], r: Revision) -
     suya = suyas = None
     if volumen is not None and volumen.sidecar_uri is not None:
         suya = clave(json.loads(contenido[volumen.sidecar_uri]).get("series_instance_uid"))
-        suyas = huella(volumen.parts or ())
+        suyas = huella(p.pixel_data_sha256 for p in volumen.parts or ())
     if volumen is None or not (suya or suyas):
         raise ValueError(
             "el caso no lleva constancia de ningún CBCT, así que no se puede comprobar que sea el "
@@ -328,8 +343,28 @@ def lo_anterior(caso: Path, r: Revision) -> tuple[Lectura, str | None, Encajes]:
     """
     manifiesto, contenido = open_for_rewrite(caso)
     return (*lectura_del_caso(contenido, r), {
-        tuple(g.transform_4x4_row_major): g.verified_by
+        union_de(g): g.verified_by
         for g in manifiesto.registrations if es_persona(g.verified_by)})
+
+
+def ultima_version(caso: Path, destino: Path) -> Path:
+    """De dónde sale la versión que se va a escribir en `destino`: de la que ya haya ahí, si la hay.
+
+    Así, repetir la orden otro día no borra lo que se marcó el primero. Y si lo que hay es de otro
+    paciente, o no viene de `caso`, se niega: se perdería.
+    """
+    suya, _, _ = lee_version_previa(caso)
+    if suya is None or not destino.exists():
+        return caso      # si no se puede leer, ya lo dirá quien lo abra
+    esta, cadena, _ = lee_version_previa(destino)
+    if esta == suya:
+        return caso
+    if (cadena is None or suya not in {e.manifest_sha256 for e in cadena.links}
+            or de_otro_paciente(destino, read_manifest(caso).subject.pseudonym)):
+        raise ValueError(
+            f"{destino.name} ya existe, y no es una versión posterior del caso que has dado: no lo "
+            "piso, porque se perdería lo que lleva. Elige otro nombre.")
+    return destino
 
 
 def adjunta(caso: Path, destino: Path, r: Revision, lectura: Lectura,
@@ -338,7 +373,7 @@ def adjunta(caso: Path, destino: Path, r: Revision, lectura: Lectura,
     manifiesto, contenido = open_for_rewrite(caso)
     volumen = volumen_de(manifiesto, contenido, r)
     for g in manifiesto.registrations:
-        g.verified_by = (encajes or {}).get(tuple(g.transform_4x4_row_major), g.verified_by)
+        g.verified_by = (encajes or {}).get(union_de(g), g.verified_by)
     auditoria = read_fidelity(caso) if EXTENSION in manifiesto.extensions else None
     origen: Literal["computed", "transcribed"]
     for id_, uri, doc, capa, origen, ext, esquema, que in (
