@@ -57,6 +57,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from glob import escape
 from pathlib import Path
 from typing import Any
 
@@ -356,7 +357,7 @@ class CompositeMeshExportAgent(BaseExportAgent):
             destination, raices, superficie, caras, etiquetas_ios, desviacion, sesgo, fuentes
         )
 
-        motivos: list[str] = []
+        motivos = self._quita_viejas(destination, escritas)
         if not cierre.get("estanca"):
             motivos.append(
                 "la arcada NO ha quedado estanca: "
@@ -544,6 +545,37 @@ class CompositeMeshExportAgent(BaseExportAgent):
             ], fuentes or {})
             escritas.append(ruta)
         return escritas, sin_corona
+
+    @staticmethod
+    def _quita_viejas(destino: Path, escritas: list[Path]) -> list[str]:
+        """Borra las piezas de otra ejecución que este escaneo ya no tiene, y lo dice.
+
+        Se quedaban entre las suyas, con el nombre del mismo caso. Solo se borra la que nadie ha
+        tocado —su `.provenance.json` lleva la huella del STL— y es de la misma arcada: las dos de
+        un caso se hacen por separado y en la misma carpeta.
+        """
+        arriba = {p.stem[-2] in "1256" for p in escritas}
+        borradas, quedan = [], []
+        for stl in sorted(destino.parent.glob(f"{escape(destino.stem)}-pieza-[1-8][1-8].stl")):
+            fdi, ficha = stl.stem[-2:], stl.with_suffix(".provenance.json")
+            if stl in escritas or (fdi[0] in "1256") not in arriba:
+                continue
+            huella = hashlib.sha256(stl.read_bytes()).hexdigest() if stl.is_file() else ""
+            if huella and ficha.is_file() and huella.encode() in ficha.read_bytes():
+                stl.unlink()
+                ficha.unlink()
+                borradas.append(fdi)
+            else:
+                quedan.append(fdi)
+        dice = []
+        if borradas:
+            dice.append("se han borrado de la carpeta piezas de otra ejecución que este escaneo no "
+                        f"trae (FDI {', '.join(borradas)})")
+        if quedan:
+            dice.append("en la carpeta siguen piezas de otra ejecución que este escaneo no trae "
+                        f"(FDI {', '.join(quedan)}): no se borran porque su fichero ha cambiado "
+                        "desde que se escribió o no lleva su `.provenance.json`")
+        return dice
 
     @staticmethod
     def _procedencia(
