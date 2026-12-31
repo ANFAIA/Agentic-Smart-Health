@@ -479,6 +479,7 @@ def test_un_DICOMDIR_en_la_carpeta_no_es_un_corte(serie, malla, tmp_path):
     ("Ana {}.dcm", None, True), ("Núñez/IM{}.dcm", None, True),
     ("I{}", "LEEME Quintiliana.txt", True), ("I{}", "Quintiliana/visor.ini", True),
     ("CORTES_{}.dcm", None, True), ("LI_XU_{}.dcm", None, True), ("ZANONI_{}", None, True),
+    ("SERRANO_{}.dcm", None, True), ("O\u0308z_{}.dcm", None, True),
     ("Nu\u0301n\u0303ez_{}.dcm", None, True), ("I{}.QUINTILIANA", None, True),
     ("SER01IMG{}.dcm", None, False), ("I{}", "DICOMDIR", False),
     ("12345678Z_{}.dcm", None, True), ("20240510T10101{}.dcm", None, False),

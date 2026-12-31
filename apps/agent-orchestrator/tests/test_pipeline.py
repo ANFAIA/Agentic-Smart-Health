@@ -249,6 +249,26 @@ def test_sin_paciente_no_hay_uos_ni_serie(
     assert not list((tmp_path / "export").glob("*.uos"))
 
 
+def test_en_la_carpeta_de_otro_paciente_no_se_escribe_nada(
+    pipeline: IngestionPipeline, case_dir: Path, tmp_path: Path
+) -> None:
+    """Los demás canales no miran de quién es: quedaban los STL de uno junto al `.uos` de otro."""
+    def exporta(paciente: str):
+        caso = CaseInput.from_case_dir(case_dir, patient_id=paciente)
+        return pipeline.exportar(pipeline.run(caso), tmp_path / "export", nombre="visita.1",
+                                 render=False, malla=caso.mesh)
+
+    def escrito() -> dict:
+        return {f: f.read_bytes() for f in (tmp_path / "export").rglob("*") if f.is_file()}
+
+    assert exporta("ANA").export("uos-export-agent").ok
+    antes = escrito()
+    fuera = exporta("EVA")
+    assert [e.status for e in fuera.exports] == [ModalityStatus.FAILED] and not fuera.reversible
+    assert any("es de otro paciente" in m for m in fuera.hitl_reasons)
+    assert escrito() == antes
+
+
 def test_los_ficheros_se_llaman_como_se_pida_y_dentro_va_el_codigo(
     pipeline: IngestionPipeline, case_dir: Path, tmp_path: Path
 ) -> None:

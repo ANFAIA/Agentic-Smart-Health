@@ -314,7 +314,8 @@ class ViewerExportAgent(BaseExportAgent):
         capas += self._capas_apariencia(snapshot, campo, gs_apariencia, destination)
         encuadre, aviso_encuadre = _encuadre(pos, fdi, es_ios)
         ply = destination.with_name(f"{destination.name}-coronas.ply")
-        destination.with_suffix(".json").write_text(
+        # Sin `with_suffix`: quitaría lo que va detrás de un punto en el nombre del caso.
+        destination.with_name(f"{destination.name}.json").write_text(
             json.dumps(
                 _sidecar(snapshot, fdi, recorte, motivos or [], factor,
                          # Los centroides salen de las CORONAS del escaner si las hay:

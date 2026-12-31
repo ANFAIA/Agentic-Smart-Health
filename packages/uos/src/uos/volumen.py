@@ -20,6 +20,7 @@ volumen al que se le supone la orientacion se renderiza igual de bien y espejado
 from __future__ import annotations
 
 import re
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -330,6 +331,7 @@ def nombres_con_palabras(carpeta: Path) -> int:
     def raro(f: Path) -> bool:
         nombre = re.sub(r"\.(?:dcm|dicom|ima)$", "", f.relative_to(carpeta).as_posix(),
                         flags=re.IGNORECASE)
+        nombre = unicodedata.normalize("NFC", nombre)  # un Mac guarda la tilde aparte: «O¨z»
         return bool(_DNI.search(nombre)) or any(
             not _DE_LA_MAQUINA.fullmatch(p) for p in re.findall(r"[^\W\d_]{2,}", nombre))
 

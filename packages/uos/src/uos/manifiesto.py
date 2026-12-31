@@ -576,7 +576,7 @@ class Asset(BaseModel):
             return v
         if not v.isascii() or v.startswith("/") or ".." in v.split("/"):
             raise ValueError(
-                f"uri {v!r}: las rutas internas son relativas, ASCII y sin '..'"
+                "las rutas internas son relativas, ASCII y sin '..'"
             )
         return v
 
@@ -603,7 +603,7 @@ class Asset(BaseModel):
         es_direccion = bool(DIRECCION.fullmatch(self.uri))
         if self.external and not es_direccion:
             raise ValueError(
-                f"asset {self.id}: es externo y su uri {self.uri!r} es una ruta. Un asset "
+                f"asset {self.id}: es externo y su uri es una ruta. Un asset "
                 "que no viaja se nombra por su contenido: `sha256:<hex>`."
             )
         if es_direccion:

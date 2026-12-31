@@ -12,9 +12,12 @@ import hashlib
 import json
 import re
 import zipfile
+from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
+from typing import Any
 
 from pydantic import ValidationError
 
@@ -160,27 +163,78 @@ class Report:
         }
 
 
+class _Contenedor(zipfile.ZipFile):
+    """Recuerda qué entrada se leyó la última, para poder decir cuál es la que está mal."""
+
+    leida: str | None = None
+
+    def read(self, name: str | zipfile.ZipInfo, pwd: bytes | None = None) -> bytes:
+        self.leida = name if isinstance(name, str) else name.filename
+        return super().read(name, pwd)
+
+
+def _revisa(inf: Report, z: _Contenedor, check: str, comprueba: Callable[..., Any],
+            *args: Any) -> Any:
+    """Lo que no se puede comprobar es un error del contenedor, no una excepción nuestra (G-4).
+
+    Lo que llega lo ha escrito otro: puede venir dañado, cifrado o con otra forma. Se dice de qué
+    fichero y no qué ponía, que puede ser un dato del paciente.
+    """
+    z.leida = None
+    try:
+        return comprueba(*args)
+    except (MemoryError, OSError):  # eso es de la máquina, no del fichero
+        raise
+    except Exception as e:  # noqa: BLE001
+        inf.error(check, f"no se ha podido comprobar: {z.leida or 'el contenedor'} está dañado o "
+                  f"no tiene la forma que pide el formato ({type(e).__name__})", path=z.leida)
+        return None
+
+
+def _glb(z: zipfile.ZipFile, uri: str) -> tuple[dict, bytes]:
+    """El JSON y el binario de un GLB. Cortado o de otra cosa, es un `ValueError`."""
+    crudo = z.read(uri)
+    if crudo[:4] != b"glTF" or len(crudo) < int.from_bytes(crudo[8:12], "little"):
+        raise ValueError("no es un GLB entero")
+    largo = int.from_bytes(crudo[12:16], "little")
+    return json.loads(crudo[20:20 + largo]), crudo[20 + largo + 8:]
+
+
+def _extras(x: dict) -> dict:
+    """Los `extras` de un objeto glTF. El estandar admite cualquier JSON, no solo un objeto."""
+    extras = x.get("extras")
+    return extras if isinstance(extras, dict) else {}
+
+
+def _motivo(e: Exception) -> str:
+    """Qué no encaja, sin citar el valor."""
+    return shape_errors(e) if isinstance(e, ValidationError) else str(e)
+
+
 def validate(ruta: Path) -> Report:
     """Estructura, hashes, cadena de procedencia, vistas, frames y reglas regulatorias."""
     inf = Report()
-    with zipfile.ZipFile(ruta) as z:
+    try:
+        z = _Contenedor(ruta)
+    except (zipfile.BadZipFile, NotImplementedError, UnicodeDecodeError):
+        inf.error("1", "no es un ZIP, o está cortado: no se puede leer ninguna entrada")
+        return inf
+    with z:
+        # Un desplazamiento negativo da `OSError` al leer, y no es de la máquina.
+        if any(i.header_offset < 0 for i in z.infolist()):
+            inf.error("1", "no es un ZIP, o está cortado: no se puede leer ninguna entrada")
+            return inf
         nombres = z.namelist()
         if not nombres or nombres[0] != MANIFIESTO:
-            inf.error(
-                "1",
-                f"la primera entrada del ZIP es {nombres[0] if nombres else 'ninguna'!r}, "
-                f"y el spec exige {MANIFIESTO!r}",
-            )
+            # Sin decir cual es: si alguien comprime la carpeta a mano, se llama como el paciente.
+            inf.error("1", f"la primera entrada del ZIP no es {MANIFIESTO!r}, y el spec lo exige")
             return inf
-        for zi in z.infolist():
-            if zi.compress_type != zipfile.ZIP_STORED:
-                inf.error("2", f"{zi.filename} esta comprimido; el spec exige STORE para que el "
-                    "acceso aleatorio por rangos funcione"
-                )
-                # Y se para: una entrada comprimida puede ocupar en memoria mil veces lo que
-                # ocupa en disco, y lo que sigue las lee enteras.
-                return inf
-        crudo = z.read(MANIFIESTO)
+        if comprimidas := sum(i.compress_type != zipfile.ZIP_STORED for i in z.infolist()):
+            inf.error("2", f"{comprimidas} de {len(nombres)} entradas van comprimidas; el spec "
+                      "exige STORE para que el acceso aleatorio por rangos funcione")
+            # Y se para: una entrada comprimida puede ocupar en memoria mil veces lo que
+            # ocupa en disco, y lo que sigue las lee enteras.
+            return inf
         # ⚠️ La rama de version PRIMERO: si el contenedor declara una mayor superior esto
         # eleva, y es lo correcto — no se valida lo que no se sabe interpretar (§15).
         # ⚠️ **Un manifiesto ilegible es un ERROR, no una excepcion.** Esto reventaba con
@@ -190,9 +244,10 @@ def validate(ruta: Path) -> Report:
         # que existe: lo que le llega es, por definicion, dato en el que no se confia.
         # Lo encontro el banco de conformidad la primera vez que se ejecuto (G-4).
         try:
-            m, ignorados = read_manifest_from(crudo, nombre=ruta.name)
-        except ValueError as e:
-            inf.error("4", f"{MANIFIESTO} no encaja en el contrato del formato: {e}")
+            crudo = z.read(MANIFIESTO)
+            m, ignorados = read_manifest_from(crudo, nombre=MANIFIESTO)
+        except (ValueError, RuntimeError, zipfile.BadZipFile) as e:
+            inf.error("4", f"{MANIFIESTO} no encaja en el contrato del formato: {_motivo(e)}")
             return inf
         if ignorados:
             inf.warn("4", f"el contenedor declara uos_version {m.uos_version!r} y este validador "
@@ -219,27 +274,27 @@ def validate(ruta: Path) -> Report:
             inf.warn("4", "no se contrasta contra el JSON Schema publicado: el contenedor declara "
                 "una version menor superior y sus campos nuevos saldrian como desconocidos"
             )
-        _valida_assets(z, m, inf)
-        _valida_capas_en_la_escena(z, m, inf)
-        _valida_capas_clinicas(z, inf)
-        ficha = _valida_ficha(z, m, inf)
-        _valida_derivados(z, m, inf)
         from uos.auditoria import validate_audit
 
-        validate_audit(z, m, inf)
-        _valida_gs(z, m, inf)
-        _valida_matrices_gs(z, m, inf)
-        _valida_uid_del_sidecar(z, m, inf)
-        _valida_union_segmentacion(z, m, inf)
-        _valida_entradas_declaradas(z, m, inf)
-        _valida_phi(z, m, inf)
-        _valida_procedencia(z, m, hashlib.sha256(crudo).hexdigest(), inf)
-        _valida_vistas(z, m, inf)
+        _revisa(inf, z, "5", _valida_assets, z, m, inf)
+        _revisa(inf, z, "17b", _valida_capas_en_la_escena, z, m, inf)
+        _revisa(inf, z, "17d", _valida_capas_clinicas, z, inf)
+        ficha = _revisa(inf, z, "17p", _valida_ficha, z, m, inf)
+        _revisa(inf, z, "17f", _valida_derivados, z, m, inf)
+        _revisa(inf, z, "20", validate_audit, z, m, inf)
+        _revisa(inf, z, "17i", _valida_gs, z, m, inf)
+        _revisa(inf, z, "17m", _valida_matrices_gs, z, m, inf)
+        _revisa(inf, z, "17q", _valida_uid_del_sidecar, z, m, inf)
+        _revisa(inf, z, "17j", _valida_union_segmentacion, z, m, inf)
+        _revisa(inf, z, "17g", _valida_entradas_declaradas, z, m, inf)
+        _revisa(inf, z, "17e", _valida_phi, z, m, inf)
+        _revisa(inf, z, "9", _valida_procedencia, z, m, hashlib.sha256(crudo).hexdigest(), inf)
+        _revisa(inf, z, "13", _valida_vistas, z, m, inf)
 
-    _valida_frames(m, inf)
-    _valida_regulatorio(m, inf)
-    _valida_locators(m, inf)
-    _valida_extensiones(m, inf)
+    _revisa(inf, z, "15", _valida_frames, m, inf)
+    _revisa(inf, z, "17", _valida_regulatorio, m, inf)
+    _revisa(inf, z, "17o", _valida_locators, m, inf)
+    _revisa(inf, z, "18", _valida_extensiones, m, inf)
     if m.canonical_frame.units != "mm":
         inf.error("20", f"el frame canonico declara unidades {m.canonical_frame.units!r}; "
             "la convencion del spec es milimetros"
@@ -281,6 +336,14 @@ def _perfil_distribuible(m: Manifest, inf: Report, ficha: Record | None = None) 
         faltan.append(
             f"lleva capa 3 fuera de derived/ ({', '.join(fuera)}): borrar ese directorio "
             "no quitaria la inferencia"
+        )
+    # Una capa de gaussianas es un `.ply` con su descriptor. Sin el nadie sabe si es una medida, y
+    # la regla de la cara (17e) no se puede comprobar.
+    if mudas := [a.id for a in m.assets if a.kind is AssetKind.MESH_GS_SCENE and not a.external
+                 and not a.sidecar_uri and a.uri.endswith(".ply")]:
+        faltan.append(
+            f"{', '.join(mudas)} no lleva descriptor (`.gs.json`) y no se sabe si es una medida: "
+            "de la densidad de un CBCT se reconstruye la cara"
         )
     # Los errores del propio validador cuentan: un contenedor que no cuadra consigo mismo
     # no se manda a nadie, por muy declarado que este todo lo demas.
@@ -341,6 +404,17 @@ def _valida_assets(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
     dentro = set(z.namelist())
     referenciados: list[str] = []
     for a in m.assets:
+        if a.sidecar_uri and a.sidecar_uri not in dentro:
+            inf.error("8", f"asset {a.id}: declara el sidecar {a.sidecar_uri} y no esta en el "
+                      "contenedor", path=f"assets[{a.id}]")
+        elif a.sidecar_uri:
+            try:
+                legible = isinstance(json.loads(z.read(a.sidecar_uri)), dict)
+            except (ValueError, RuntimeError, zipfile.BadZipFile):
+                legible = False
+            if not legible:
+                inf.error("8", f"asset {a.id}: su sidecar esta dañado o no es un objeto JSON",
+                          path=f"assets[{a.id}]")
         if a.external:
             referenciados.append(a.id)
             # ⚠️ **Del externo no se comprueba nada AQUI, y no es un hueco (T-3).** La
@@ -362,7 +436,12 @@ def _valida_assets(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
                 path=f"assets[{a.id}]",
             )
             continue
-        crudo = z.read(a.uri)
+        try:
+            crudo = z.read(a.uri)
+        except (RuntimeError, zipfile.BadZipFile):
+            inf.error("5", f"asset {a.id}: {a.uri} esta dañado o cifrado y no se puede leer",
+                      path=f"assets[{a.id}]")
+            continue
         if (real := hashlib.sha256(crudo).hexdigest()) != a.sha256:
             inf.error("5", f"asset {a.id}: el sha256 declarado no es el del fichero "
                 f"({a.sha256[:12]}… vs {real[:12]}…)"
@@ -421,7 +500,12 @@ def _valida_serie(z: zipfile.ZipFile, a, dentro: set[str], inf: Report) -> None:
                 path=f"assets[{a.id}]",
             )
             continue
-        crudo = z.read(ruta)
+        try:
+            crudo = z.read(ruta)
+        except (RuntimeError, zipfile.BadZipFile):
+            inf.error("7", f"asset {a.id}: {parte.name} esta dañado o cifrado y no se puede leer",
+                      path=f"assets[{a.id}]")
+            continue
         # UID y PixelData almacenado son comprobaciones parciales, no identidad semantica.
         identidad_ok = None
         if parte.sop_instance_uid and parte.pixel_data_sha256:
@@ -465,12 +549,6 @@ def _valida_serie(z: zipfile.ZipFile, a, dentro: set[str], inf: Report) -> None:
         inf.error("7", f"asset {a.id}: declara {a.bytes} bytes y sus partes suman "
             f"{sum(p.bytes for p in a.parts)}"
         , path=f"assets[{a.id}]")
-    if a.sidecar_uri is not None and a.sidecar_uri not in dentro:
-        inf.error(
-            "7",
-            f"asset {a.id}: declara el sidecar {a.sidecar_uri} y no esta en el contenedor",
-            path=f"assets[{a.id}]",
-        )
 
 
 _FDI = {str(x) for x in (
@@ -531,6 +609,11 @@ def _valida_derivados(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
                 "sin entradas declaradas no se puede rehacer",
                 path=f"assets[{a.id}]",
             )
+        colgando = [f for f in meta.get("source_assets") or []
+                    if str(f).startswith("asset.") and f not in ids]
+        if colgando:
+            inf.error("17f", f"asset {a.id}: su sidecar dice que sale de {', '.join(colgando)}, "
+                      "que el manifiesto no declara", path=f"assets[{a.id}]")
         if not meta.get("encoding"):
             inf.error(
                 "17f",
@@ -592,6 +675,14 @@ def _valida_entradas_declaradas(z: zipfile.ZipFile, m: Manifest, inf: Report) ->
             + ", ".join(sorted(sobran))
             + ". Todo lo que viaja tiene que estar declarado (§14.6)"
         )
+    # Por nombre solo se lee la ultima, y otro lector puede leer la primera.
+    if repetidas := sorted(n for n, k in Counter(z.namelist()).items() if k > 1):
+        inf.error("17g", f"hay mas de una entrada llamada {', '.join(repetidas)}: solo se "
+                  "comprueba una, y otro programa puede leer la otra")
+    if llenas := sorted(i.filename for i in z.infolist()
+                        if i.filename.endswith("/") and i.file_size):
+        inf.error("17g", f"{', '.join(llenas)} tiene nombre de directorio y lleva contenido, que "
+                  "ningun asset declara")
 
 
 def _valida_frames(m: Manifest, inf: Report) -> None:
@@ -600,6 +691,8 @@ def _valida_frames(m: Manifest, inf: Report) -> None:
     Sin esto un asset puede declarar un frame que no se sabe alinear con nada, y el visor
     lo colocaria en el sitio equivocado sin poder detectarlo.
     """
+    from uos.marcos import TOLERANCIA_COEFICIENTES, TOLERANCIA_RIGIDEZ, discrepancia_maxima
+
     canonico = m.canonical_frame.id
     alcanzables = {canonico}
     aristas = [(r.source_frame, r.target_frame) for r in m.registrations]
@@ -618,18 +711,33 @@ def _valida_frames(m: Manifest, inf: Report) -> None:
                 f"asset {asset.id}: su frame {asset.frame!r} no conecta con el canonico "
                 f"{canonico!r} por ninguna registracion",
             )
+    import numpy as np
+
+    rigidas = True
+    manos = {f.id: f.handedness for f in (*m.frames, m.canonical_frame)}
     for r in m.registrations:
         if r.provisional:
             inf.warn("16", f"registro {r.id}: automatico y sin `verified_by` — el visor debe "
                 "presentarlo como PROVISIONAL"
             , path=f"registrations[{r.id}]")
+        t = np.asarray(r.transform_4x4_row_major, dtype=np.float64).reshape(4, 4)
+        giro = t[:3, :3]
+        lejos = max(np.abs(giro @ giro.T - np.eye(3)).max(), np.abs(t[3] - [0, 0, 0, 1]).max())
+        # Entre un marco de mano derecha y uno de mano izquierda, la matriz buena es un espejo.
+        espejo = manos.get(r.source_frame, "right") != manos.get(r.target_frame, "right")
+        if not (np.isfinite(t).all() and lejos <= TOLERANCIA_RIGIDEZ
+                and (espejo or np.linalg.det(giro) > 0)):
+            rigidas = False
+            inf.error("15", f"registro {r.id}: su matriz no es solo un giro y una traslacion. Con "
+                      "escala, espejo o ceros coloca las piezas donde no estan",
+                      path=f"registrations[{r.id}]")
+    if not rigidas:
+        return
 
     # ⚠️ **Dos caminos al canonico que no coinciden (15b).** El grafo se recorre como no
     # dirigido, asi que nada impide que haya mas de un camino; lo que no puede es que dos
     # den poses distintas y el visor elija una en silencio. Se declara, que es lo que el
     # formato hace con todo lo que no se puede resolver por el.
-    from uos.marcos import TOLERANCIA_COEFICIENTES, discrepancia_maxima
-
     for marco in sorted({a.frame for a in m.assets} & alcanzables):
         d = discrepancia_maxima(m, marco)
         if d is not None and d > TOLERANCIA_COEFICIENTES:
@@ -658,8 +766,8 @@ def _valida_regulatorio(m: Manifest, inf: Report) -> None:
         # para sacar el asset del escrutinio que tendria como capa 3.
         if (a.regulatory.layer == 2 and not a.derived_from
                 and "uos_fidelity_provenance" not in m.extensions):
-            inf.error("17", f"asset {a.id}: declara layer 2 y no dice `derived_from`. La capa 2 es "
-                "computo reproducible; sin sus fuentes esa afirmacion no se puede "
+            inf.error("17c", f"asset {a.id}: declara layer 2 y no dice `derived_from`. La capa 2 "
+                "es computo reproducible; sin sus fuentes esa afirmacion no se puede "
                 "comprobar"
             , path=f"assets[{a.id}]")
         # `clearances: []` significa NO DECLARADO, por definicion escrita. En un asset de
@@ -682,7 +790,7 @@ def _valida_regulatorio(m: Manifest, inf: Report) -> None:
         # lector que no tenga esta lista no puede distinguirlo — supondra, que es lo que
         # hay que impedir.
         if r.fit_for and RegistrationFitness.CIRUGIA_GUIADA in r.fit_for and r.max_error_mm is None:
-            inf.error("17", f"registro {r.id}: se declara apto para cirugia guiada y no trae "
+            inf.error("17q", f"registro {r.id}: se declara apto para cirugia guiada y no trae "
                 "`max_error_mm`. Para ese uso decide el error maximo local, no el promedio"
             , path=f"registrations[{r.id}]")
         if not r.fit_for:
@@ -698,13 +806,13 @@ def _valida_regulatorio(m: Manifest, inf: Report) -> None:
     for f in [m.canonical_frame, *m.frames]:
         if f.id in de_volumen:
             if not f.dicom_frame_of_reference_uid:
-                inf.error("17", f"frame {f.id}: lo declara un asset `volume` y no trae "
+                inf.error("17q", f"frame {f.id}: lo declara un asset `volume` y no trae "
                     "`dicom_frame_of_reference_uid`. DICOM ya identifica un sistema de "
                     "coordenadas con `(0020,0052)`; sin el, un lector que reciba la serie "
                     "por otro canal solo puede fiarse del nombre"
                 )
             if f.anatomical != AnatomicalConvention.LPS:
-                inf.error("17", f"frame {f.id}: lo declara un asset `volume` y su `anatomical` es "
+                inf.error("17q", f"frame {f.id}: lo declara un asset `volume` y su `anatomical` es "
                     f"{f.anatomical or 'null'}. DICOM impone LPS; «diestro» fija la "
                     "quiralidad, no que direccion es anterior o superior del paciente"
                 )
@@ -727,7 +835,7 @@ def _valida_regulatorio(m: Manifest, inf: Report) -> None:
         # dato medido, y nadie podia ver la diferencia porque no habia diferencia escrita.
         if r.operator and r.operator.startswith(r.AUTO) and r.regulatory is None:
             inf.error(
-                "17",
+                "17c",
                 f"registro {r.id}: lo calculo `{r.operator}` y no declara `regulatory`. "
                 "Un alineamiento automatico es computo (layer 2), no adquisicion",
                 path=f"registrations[{r.id}]",
@@ -755,12 +863,14 @@ def _valida_capas_en_la_escena(z: zipfile.ZipFile, m: Manifest, inf: Report) -> 
             continue
         if a.uri.endswith(".ply"):
             try:
-                cabecera = z.read(a.uri).split(b"end_header")[0].decode("ascii", "replace")
+                cabecera, final, _ = z.read(a.uri).partition(b"end_header")
             except KeyError:
                 continue
+            if not (final and cabecera.startswith(b"ply")):
+                raise ValueError("no es un PLY")
             if any(
                 lin.startswith("property ") and lin.split()[-1] == "region_id"
-                for lin in cabecera.splitlines()
+                for lin in cabecera.decode("ascii", "replace").splitlines()
             ):
                 inf.error(
                     "17b",
@@ -773,15 +883,12 @@ def _valida_capas_en_la_escena(z: zipfile.ZipFile, m: Manifest, inf: Report) -> 
         if not a.uri.endswith(".glb"):
             continue
         try:
-            crudo = z.read(a.uri)
-            largo = int.from_bytes(crudo[12:16], "little")
-            doc = json.loads(crudo[20:20 + largo])
-        except (KeyError, ValueError):
-            # Que el GLB no se pueda leer ya lo dice `_valida_assets`; aqui no se repite.
+            doc, _ = _glb(z, a.uri)
+        except KeyError:  # que no este ya lo dice `_valida_assets`
             continue
         for malla in doc.get("meshes", []):
             for pr in malla.get("primitives", []):
-                if "uos_fdi" in (pr.get("extras") or {}):
+                if "uos_fdi" in _extras(pr):
                     inf.error(
                         "17b",
                         f"asset {a.id}: un primitive de {a.uri} declara `extras.uos_fdi` "
@@ -797,6 +904,15 @@ def _valida_capas_en_la_escena(z: zipfile.ZipFile, m: Manifest, inf: Report) -> 
                         "salida de modelo y no puede viajar en un plano que no se desmonta",
                         path=f"assets[{a.id}]",
                     )
+
+
+def _aparte(doc: dict, indice: int) -> bool:
+    """Si los datos de un accesor no estan, sin mas, en el binario del GLB. Es glTF correcto."""
+    acc = doc["accessors"][indice]
+    if "sparse" in acc or "bufferView" not in acc:
+        return True
+    buffer = doc["bufferViews"][acc["bufferView"]].get("buffer", 0)
+    return buffer != 0 or "uri" in doc["buffers"][buffer]
 
 
 def _valida_gs(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
@@ -817,30 +933,34 @@ def _valida_gs(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
         if not a.uri.endswith(".glb") or a.external:
             continue
         try:
-            crudo = z.read(a.uri)
-            largo = int.from_bytes(crudo[12:16], "little")
-            doc = json.loads(crudo[20:20 + largo])
-            binario = crudo[20 + largo + 8:]
-        except (KeyError, ValueError, IndexError):
+            doc, binario = _glb(z, a.uri)
+        except KeyError:
             continue
 
-        def _lee(indice: int, doc: dict = doc, binario: bytes = binario) -> np.ndarray | None:
-            try:
-                acc = doc["accessors"][indice]
-                vista = doc["bufferViews"][acc["bufferView"]]
-                tipos = {5121: "u1", 5122: "<i2", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
-                n = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}[acc["type"]]
-                dt = np.dtype(tipos[acc["componentType"]])
-                off = vista.get("byteOffset", 0) + acc.get("byteOffset", 0)
-                arr = np.frombuffer(binario, dt, count=acc["count"] * n, offset=off)
-                return arr.reshape(-1, n) if n > 1 else arr
-            except (KeyError, IndexError, ValueError):
-                return None
+        def _lee(indice: int, doc: dict = doc, binario: bytes = binario) -> np.ndarray:
+            acc = doc["accessors"][indice]
+            vista = doc["bufferViews"][acc["bufferView"]]
+            tipos = {5120: "i1", 5121: "u1", 5122: "<i2", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
+            n = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}[acc["type"]]
+            dt = np.dtype(tipos[acc["componentType"]])
+            off = vista.get("byteOffset", 0) + acc.get("byteOffset", 0)
+            arr = np.ndarray((acc["count"], n), dt, binario, off,
+                             (vista.get("byteStride", dt.itemsize * n), dt.itemsize))
+            if acc.get("normalized"):
+                arr = np.maximum(arr / np.iinfo(dt).max, -1.0)
+            if not np.isfinite(arr).all():
+                raise ValueError("hay valores que no son un número")
+            return arr
 
         for malla in doc.get("meshes", []):
             for pr in malla.get("primitives", []):
                 attrs = pr.get("attributes") or {}
                 if not any(k.startswith("KHR_gaussian_splatting:") for k in attrs):
+                    continue
+                if ((pr.get("extensions") or {}).get("KHR_gaussian_splatting") or {}).get(
+                        "extensions") or any(_aparte(doc, i) for i in attrs.values()):
+                    inf.warn("17i", f"asset {a.id}: sus gaussianas van comprimidas, o sus datos "
+                             "estan fuera del GLB, y no se comprueban", path=f"assets[{a.id}]")
                     continue
                 escala = _lee(attrs["KHR_gaussian_splatting:SCALE"]) \
                     if "KHR_gaussian_splatting:SCALE" in attrs else None
@@ -865,7 +985,9 @@ def _valida_gs(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
                     if "KHR_gaussian_splatting:ROTATION" in attrs else None
                 if rot is not None and rot.size:
                     largos = np.linalg.norm(rot, axis=1)
-                    if float(np.max(np.abs(largos - 1.0))) > 1e-3:
+                    # En 8 bits, un cuaternion unitario se queda a menos de una centesima.
+                    if float(np.max(np.abs(largos - 1.0))) > (
+                            1e-3 if rot.dtype == np.float32 else 1e-2):
                         inf.error(
                             "17i",
                             f"asset {a.id}: `ROTATION` no es unitario. Un cuaternion sin "
@@ -895,31 +1017,20 @@ def _valida_gs(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
                             break
 
 
-def _cuenta_vertices(z: zipfile.ZipFile, a) -> int | None:
+def _cuenta_vertices(z: zipfile.ZipFile, a) -> int:
     """Cuantos vertices declara el accesor `POSITION` de un GLB."""
-    try:
-        crudo = z.read(a.uri)
-        largo = int.from_bytes(crudo[12:16], "little")
-        doc = json.loads(crudo[20:20 + largo])
-        idx = doc["meshes"][0]["primitives"][0]["attributes"]["POSITION"]
-        return int(doc["accessors"][idx]["count"])
-    except (KeyError, IndexError, ValueError):
-        return None
+    doc, _ = _glb(z, a.uri)
+    idx = doc["meshes"][0]["primitives"][0]["attributes"]["POSITION"]
+    return int(doc["accessors"][idx]["count"])
 
 
-def _hash_posiciones(z: zipfile.ZipFile, a) -> str | None:
+def _hash_posiciones(z: zipfile.ZipFile, a) -> str:
     """SHA-256 del accesor `POSITION` de un GLB, en el orden declarado (T-4)."""
-    try:
-        crudo = z.read(a.uri)
-        largo = int.from_bytes(crudo[12:16], "little")
-        doc = json.loads(crudo[20:20 + largo])
-        binario = crudo[20 + largo + 8:]
-        acc = doc["accessors"][doc["meshes"][0]["primitives"][0]["attributes"]["POSITION"]]
-        vista = doc["bufferViews"][acc["bufferView"]]
-        off = vista.get("byteOffset", 0) + acc.get("byteOffset", 0)
-        return hashlib.sha256(binario[off:off + acc["count"] * 12]).hexdigest()
-    except (KeyError, IndexError, ValueError):
-        return None
+    doc, binario = _glb(z, a.uri)
+    acc = doc["accessors"][doc["meshes"][0]["primitives"][0]["attributes"]["POSITION"]]
+    vista = doc["bufferViews"][acc["bufferView"]]
+    off = vista.get("byteOffset", 0) + acc.get("byteOffset", 0)
+    return hashlib.sha256(binario[off:off + acc["count"] * 12]).hexdigest()
 
 
 def _valida_uid_del_sidecar(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
@@ -934,14 +1045,14 @@ def _valida_uid_del_sidecar(z: zipfile.ZipFile, m: Manifest, inf: Report) -> Non
             continue
         try:
             sc = json.loads(z.read(a.sidecar_uri))
-        except (KeyError, ValueError):
+        except KeyError:
             continue
         frame = next((f for f in [m.canonical_frame, *m.frames] if f.id == a.frame), None)
         suyo = sc.get("dicom_frame_of_reference_uid")
         if (frame is not None and suyo and frame.dicom_frame_of_reference_uid
                 and suyo != frame.dicom_frame_of_reference_uid):
             inf.error(
-                "17b",
+                "17q",
                 f"asset {a.id}: su sidecar declara el frame of reference {suyo} y el frame "
                 f"{frame.id} declara {frame.dicom_frame_of_reference_uid}. Uno de los dos "
                 "miente",
@@ -968,14 +1079,12 @@ def _valida_matrices_gs(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
         if not a.uri.endswith(".glb") or a.external:
             continue
         try:
-            crudo = z.read(a.uri)
-            largo = int.from_bytes(crudo[12:16], "little")
-            doc = json.loads(crudo[20:20 + largo])
-        except (KeyError, ValueError):
+            doc, _ = _glb(z, a.uri)
+        except KeyError:
             continue
         canonico = m.canonical_frame.id
         for nodo in doc.get("nodes", []):
-            uri_gs = (nodo.get("extras") or {}).get("uos_gs_uri")
+            uri_gs = _extras(nodo).get("uos_gs_uri")
             if uri_gs is None or "matrix" not in nodo:
                 continue
             capa = next((x for x in m.assets if x.uri == uri_gs), None)
@@ -1036,11 +1145,25 @@ def _valida_union_segmentacion(z: zipfile.ZipFile, m: Manifest, inf: Report) -> 
                     "posicional: con el orden cambiado, las etiquetas se pintan sobre las "
                     "piezas equivocadas"
                 , path=f"assets[{a.id}]")
-        cuenta = codificacion.get("count")
-        if cuenta is None:
+        # Una etiqueta por vertice, en `int16`. Una segmentacion puede ir en otro formato (un
+        # volumen con etiquetas, un STL por diente), y ahi no hay nada que contar.
+        if not (a.uri.rpartition("/")[2].startswith("seg_")
+                or codificacion.get("dtype") == "int16-le"):
+            if a.kind is AssetKind.DERIVED_SEG:
+                inf.warn("17j", f"asset {a.id}: su sidecar no dice que sea una lista de codigos "
+                         "(`dtype: int16-le`), asi que no se ha comprobado que cada uno caiga en "
+                         "su sitio", path=f"assets[{a.id}]")
             continue
-        # `int16` little-endian: dos bytes por codigo. Es lo que declara el propio sidecar.
-        esperados = int(cuenta) * 2
+        cuenta = codificacion.get("count")
+        if isinstance(cuenta, float) and cuenta.is_integer():
+            cuenta = int(cuenta)
+        if not isinstance(cuenta, int):
+            inf.error("17j", f"asset {a.id}: su sidecar no dice en `encoding.count` cuantos "
+                      "codigos lleva, asi que no se sabe si cada uno cae en su sitio",
+                      path=f"assets[{a.id}]")
+            continue
+        # `int16` little-endian: dos bytes por codigo.
+        esperados = cuenta * 2
         crudo_seg = z.read(a.uri)
         if len(crudo_seg) != esperados:
             inf.error(
@@ -1058,7 +1181,7 @@ def _valida_union_segmentacion(z: zipfile.ZipFile, m: Manifest, inf: Report) -> 
         # coincida con los vertices de la escena que dice indexar.
         if fuente is not None:
             vertices = _cuenta_vertices(z, fuente)
-            if vertices is not None and vertices != int(cuenta):
+            if vertices != cuenta:
                 inf.error("17j", f"asset {a.id}: indexa {cuenta} elementos y {fuente.id} declara "
                     f"{vertices} vertices. La union es por indice: con recuentos distintos "
                     "no existe"
@@ -1096,8 +1219,8 @@ def _valida_capas_clinicas(z: zipfile.ZipFile, inf: Report) -> None:
        porque es lo unico que hace cierto que borrar ese directorio quita la inferencia.
     """
     try:
-        doc = json.loads(z.read("clinical/observations.json"))
-    except (KeyError, ValueError):
+        doc = json.loads(z.read(OBSERVATIONS))
+    except KeyError:
         return
     for pieza in doc.get("teeth", []):
         fdi = pieza.get("fdi", "?")
@@ -1194,13 +1317,19 @@ def _valida_procedencia(
     `provenance.chain` da por hecho que puede recorrer el historial del caso.
     """
     dentro = set(z.namelist())
+    # ⚠️ Las firmas no se verifican, y por eso se AVISAN. Ignorarlas en silencio dejaria
+    # un `.uos` que parece firmado ante quien lo abra y que nadie ha comprobado.
+    if firmas := [n for n in dentro if n.startswith(SIGNATURES) and not n.endswith("/")]:
+        inf.warn("12", f"{len(firmas)} firma(s) en {SIGNATURES} que este validador NO comprueba: "
+            "la verificacion Ed25519 del spec §8 no esta implementada"
+        )
     if m.provenance.chain is None:
         if m.provenance.prev_manifest_sha256 is not None:
             inf.warn("10", "el manifiesto viene de una version anterior y no declara "
                 f"`chain`: el historial existe pero no hay {CHAIN} que recorrer"
             )
         if CHAIN in dentro:
-            inf.error("9", f"el contenedor lleva {CHAIN} y el manifiesto no lo declara: "
+            inf.error("11", f"el contenedor lleva {CHAIN} y el manifiesto no lo declara: "
                 "una cadena que nadie referencia no se puede verificar"
             )
         return
@@ -1215,7 +1344,7 @@ def _valida_procedencia(
     try:
         cadena = Chain.model_validate_json(z.read(CHAIN))
     except ValueError as e:
-        inf.error("9", f"{CHAIN} no es una cadena valida: {e}")
+        inf.error("9", f"{CHAIN} no es una cadena valida: {_motivo(e)}")
         return
     # Por `inf.error` y no `inf.errors +=`: `revisa_cadena` devuelve frases, y metidas
     # crudas en la lista se quedaban sin `code`, sin `severity` y sin `path` —
@@ -1227,13 +1356,6 @@ def _valida_procedencia(
         inf.error("9", fallo, path=CHAIN)
     _valida_cadena_ordenada(cadena, inf)
     inf.version = len(cadena.links)
-
-    # ⚠️ Las firmas no se verifican, y por eso se AVISAN. Ignorarlas en silencio dejaria
-    # un `.uos` que parece firmado ante quien lo abra y que nadie ha comprobado.
-    if firmas := [n for n in dentro if n.startswith(SIGNATURES) and not n.endswith("/")]:
-        inf.warn("12", f"{len(firmas)} firma(s) en {SIGNATURES} que este validador NO comprueba: "
-            "la verificacion Ed25519 del spec §8 no esta implementada"
-        )
 
 
 def _valida_cadena_ordenada(cadena, inf: Report) -> None:
@@ -1264,7 +1386,7 @@ def _valida_vistas(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
         crudo = json.loads(z.read(VIEWS))
         vistas = [View.model_validate(v) for v in crudo.get("views", [])]
     except (ValueError, AttributeError) as e:
-        inf.error("13", f"{VIEWS} no es una lista de vistas valida: {e}")
+        inf.error("13", f"{VIEWS} no es una lista de vistas valida: {_motivo(e)}")
         return
     visitas = {v.id for v in m.visits}
     hay_volumen = any(a.kind == AssetKind.VOLUME for a in m.assets)
@@ -1287,7 +1409,7 @@ def _valida_vistas(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
         # normativo. Una vista con controles de volumen en un contenedor sin volumen le
         # promete a un visor una capa que no existe.
         if (v.mpr is not None or v.clip_planes is not None) != hay_volumen:
-            inf.error("13", f"vista {v.id}: declara controles de volumen (`mpr`/`clip_planes`) "
+            inf.error("17k", f"vista {v.id}: declara controles de volumen (`mpr`/`clip_planes`) "
                 + ("y el contenedor no lleva ninguno" if not hay_volumen
                    else "que faltan, y el contenedor SI lleva volumen")
             , path=f"views[{v.id}]")
@@ -1326,7 +1448,7 @@ def _es_medida(z: zipfile.ZipFile, a) -> bool:
         return False
     try:
         return bool(json.loads(z.read(a.sidecar_uri)).get("measured"))
-    except (KeyError, ValueError):
+    except KeyError:
         return False
 
 
@@ -1439,11 +1561,11 @@ def _valida_extensiones(m: Manifest, inf: Report) -> None:
     """
     declaradas = set(m.extensions)
     if huerfanas := set(m.extensions_used) - declaradas:
-        inf.error("19", f"el manifiesto usa {sorted(huerfanas)} y no las declara en `extensions`: "
+        inf.error("18", f"el manifiesto usa {sorted(huerfanas)} y no las declara en `extensions`: "
             "un lector no tiene forma de saber que son"
         )
     if fuera := set(m.extensions_required) - set(m.extensions_used):
-        inf.error("19", f"el manifiesto EXIGE {sorted(fuera)} y no las declara como usadas: "
+        inf.error("18", f"el manifiesto EXIGE {sorted(fuera)} y no las declara como usadas: "
             "exigir algo que el fichero no usa deja el caso sin abrir para nada"
         )
     if sobran := declaradas - set(m.extensions_used):
@@ -1462,6 +1584,6 @@ def _valida_extensiones(m: Manifest, inf: Report) -> None:
         if dentro is None:
             dentro = {a.uri for a in m.assets}
         if ext.uri not in dentro:
-            inf.error("19", f"la extension `{nombre}` apunta a `{ext.uri}`, que no es ningun asset "
+            inf.error("18", f"la extension `{nombre}` apunta a `{ext.uri}`, que no es ningun asset "
                 "declarado: una extension que referencia lo que no esta no se puede leer"
             )
