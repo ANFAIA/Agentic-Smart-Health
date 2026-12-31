@@ -119,9 +119,10 @@ human-readable and linked to the relevant pull request or issue where applicable
 - **A value that belongs to no tooth keeps its confidence and its source.** Occlusion indices and the
   other measurements of the whole mouth reached the `.uos` without `confidence`, and without their
   source when it was more than one file. Both now travel with the value.
-- **The viewer package no longer passes a model's measurement off as the report's.** Its sidecar listed
-  every measurement of the whole mouth as a bare number, inferred or not. The inferred ones now travel
-  only in the `.uos`, and the review gate says so.
+- **The viewer package no longer passes what a model produced off as the report's.** Its sidecar listed
+  every measurement of the whole mouth as a bare number, inferred or not, and the findings a model
+  read in the report next to the transcribed ones. The inferred ones now travel only in the `.uos`,
+  and the review gate says so.
 - **A scan without `FrameOfReferenceUID` no longer costs the whole case.** The manifest did not
   validate without it, so the mesh, the photographs, the report and the density field were lost with
   the series. Now only the series stays out, and the gate and the container say why. A `DICOMDIR`
