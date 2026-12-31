@@ -961,7 +961,7 @@ LO_CAMBIA = {
     "bone_drug": "bone_drug_end", "bone_drug_class": "bone_drug_end",
     "planned_procedure": "planned_procedure_status",
     "planned_procedure_code": "planned_procedure_status",
-}
+} | {n: "implant_removed" for n in CATALOG if re.match("implant_(?!remov)", n)}
 DE_PROGRAMA = ("Lo rellenó un programa, no una persona. Si otra fuente dice lo mismo, puede "
                "haberlo copiado de ella: no las cuentes como dos.")
 EN_BLANCO = ("En la ficha esto está en blanco. No significa que no lo haya ni que esté sano, y "
@@ -996,7 +996,8 @@ class _Ficha:
                  texto: Callable[[_Fichero, str], str | None]) -> None:
         self._f, self._huellas, self._texto = f, huellas, texto
         self._entradas = [(e, self._entrada(i, e)) for i, e in enumerate(record.entries)]
-        dichas = {(e.field, mismo_sitio(e.target)): _que_dice(x) for e, x in self._entradas}
+        dichas = {(e.field, mismo_sitio(e.target)): _que_dice(x) for e, x in self._entradas
+                  if e.status is EntryStatus.KNOWN}
         for e, x in self._entradas:
             cambia = dichas.get((LO_CAMBIA.get(e.field, ""), mismo_sitio(e.target)))
             if cambia and e.status is EntryStatus.KNOWN:

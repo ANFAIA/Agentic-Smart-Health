@@ -194,6 +194,10 @@ def _la_ficha() -> Record:
             pon("mobility", "II", tooth="16", scale=f"De la clínica. {TRAMPA}", **a_mano),
             pon("diagnosis", f"Caries en la raíz. {TRAMPA}", tooth="26", **a_mano),
             pon("diagnosis_certainty", "refuted", tooth="26"),
+            pon("planned_procedure", "Raspado", tooth="14", **a_mano),
+            pon("planned_procedure_status", "cancelled", tooth="14", item=1),
+            pon("implant_placed", "2019", tooth="34"),
+            pon("implant_removed", "2025-03", tooth="34"),
             pon("image_kind", "periapical", image="1"),
             pon("alcohol", 14, unit="units/week"),
             *(pon("probing_depth", v, tooth="16", site=k, unit="mm", **encia) for k, v in sondaje),
@@ -386,7 +390,8 @@ ESTADOS = {"known": "consta", "absent": "no tiene", "unknown": "se preguntó y n
 EN_TEXTO = "está en `texto_de_terceros`, con este `id`"
 #: Lo que puede dar la vuelta a otra entrada, que tiene que decirlo.
 LO_CAMBIA = {"diagnosis": "diagnosis_certainty", "medication": "medication_end",
-             "bone_drug": "bone_drug_end", "planned_procedure": "planned_procedure_status"}
+             "bone_drug": "bone_drug_end", "planned_procedure": "planned_procedure_status",
+             "implant_placed": "implant_removed"}
 
 
 def _todo_lo_que_dice(e: dict[str, Any], entradas: list[dict[str, Any]]) -> str:
@@ -395,7 +400,7 @@ def _todo_lo_que_dice(e: dict[str, Any], entradas: list[dict[str, Any]]) -> str:
         return {"item": 1} | x.get("target", {})
 
     suyo = next((x for x in entradas if x["field"] == LO_CAMBIA.get(e["field"].split("_code")[0])
-                 and sitio(x) == sitio(e) and e["status"] == "known"), None)
+                 and sitio(x) == sitio(e) and e["status"] == x["status"] == "known"), None)
     delante = f"{CAMPOS[suyo['field']]['es']}: {_con_palabras(suyo)}; " if suyo else ""
     return delante + _con_palabras(e)
 
@@ -954,15 +959,29 @@ def test_los_cuatro_estados_de_la_ficha_y_el_blanco_no_se_confunden(uos_con_fich
     assert resumen["bloques"]["ficha, dentista, 2026-11-18"]["dice"].keys() == {"INR: 2.6"}
     assert "salud" in resumen["bloques"]["ficha"]["apartados"]
     assert "mordida" not in resumen["bloques"]["ficha"]["apartados"]
-    # Lo que toma ahora y lo que dejó, dicho en cada uno. El nombre lo escribió una persona, y va
-    # aparte.
-    assert dichas["Medicamento", "n.º 1"] == ("consta", EN_TEXTO)
-    assert dichas["Medicamento", "n.º 2"] == (
-        "consta", f"Hasta cuándo lo tomó: 2026-10; {EN_TEXTO}")
+    # El nombre de un medicamento lo escribió una persona, y va aparte.
     textos = salud["texto_de_terceros"]["textos"]
     assert [textos[x["id"]] for x in salud["bloques"][DENTISTA]["entradas"]
             if x["campo"] == "Medicamento"] == ["Sintrom", "Enalapril"]
     assert "«se preguntó y no se sabe»" in salud["al_contestar"]
+
+
+def test_lo_que_da_la_vuelta_a_un_dato_va_en_el(uos_con_ficha: Path) -> None:
+    """Con eso al lado, un modelo contó un diagnóstico descartado, un tratamiento cancelado y un
+    medicamento que ya se dejó como si no."""
+    p26, p14, p34, salud = pregunta(
+        uos_con_ficha, *(("leer_pieza", {"pieza": p}) for p in ("26", "14", "34")),
+        ("leer_ficha", {"apartado": "salud"}))
+    dichas = {k: v for s in (p26, p14, p34, salud)
+              for k, v in _dichas(s["bloques"][DENTISTA]).items()}
+    for campo, valor in {
+            ("Diagnóstico", "n.º 1"): f"Certeza del diagnóstico: descartado; {EN_TEXTO}",
+            ("Tratamiento que queda por hacer", "n.º 1"):
+                f"Tratamiento previsto o cancelado: cancelado; {EN_TEXTO}",
+            ("Cuándo se colocó el implante", None): "Cuándo se quitó el implante: 2025-03; 2019",
+            ("Medicamento", "n.º 2"): f"Hasta cuándo lo tomó: 2026-10; {EN_TEXTO}",
+            ("Medicamento", "n.º 1"): EN_TEXTO}.items():
+        assert dichas[campo] == ("consta", valor)
 
 
 def test_de_un_tratamiento_se_recuerda_la_salud_del_paciente(uos_con_ficha: Path) -> None:
