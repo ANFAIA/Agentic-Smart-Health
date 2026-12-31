@@ -228,6 +228,24 @@ suspendido y sin congelar. El cambio de valor por defecto, si algún día se jus
 en un commit aparte. Diseño:
 [`registro-anatomico.md`](../research/registro-anatomico.md).
 
+### 2.6.3 Enmienda 2026-12-31: se registra por el borde de cada diente
+
+En pacientes simulados, donde se sabe la respuesta, el registro por defecto dejaba las coronas a 23 mm
+de su sitio con la serie completa y a 3,7 mm con huecos
+([`registro-simulado.md`](../research/registro-simulado.md)). Sus dos caminos emparejan puntos, y se
+van de la pose correcta aunque arranquen en ella.
+
+`fusion_agents.bordes` pasa a ser `auto`:
+- busca la pose en la que más baja el gris al cruzar la superficie de la corona, y prueba todas las
+  orientaciones y posiciones: no hay arranque, ni semilla, ni umbral de HU;
+- se veta (confianza 0) si otra pose encaja casi igual o si uno de cada tres dientes no encaja;
+- necesita las etiquetas FDI del escáner; sin ellas se usa el ICP de siempre, y el gate lo dice.
+
+El cambio lo decidió una sola medida en 24 escaneos apartados, con los criterios fijados antes: 0,14 mm
+de error mediano con la serie completa y con huecos, y el peor punto de corona a 0,76 mm.
+`cortes` es lo que hacía `auto` hasta entonces. Diseño y límites:
+[`registro-por-bordes.md`](../research/registro-por-bordes.md).
+
 ### 2.7 El registro se valida en dos niveles
 
 Separar **corrección del algoritmo** de **calidad sobre dato clínico**, porque fallan por
