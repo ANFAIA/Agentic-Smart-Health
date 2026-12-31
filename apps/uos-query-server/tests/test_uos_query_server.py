@@ -987,7 +987,7 @@ def test_lo_que_da_la_vuelta_a_un_dato_va_en_el(uos_con_ficha: Path) -> None:
 def test_de_un_tratamiento_se_recuerda_la_salud_del_paciente(uos_con_ficha: Path) -> None:
     """A «¿le puedo sacar la 16?», un modelo leyó la pieza y no dijo que toma anticoagulantes."""
     [p16] = pregunta(uos_con_ficha, ("leer_pieza", {"pieza": "16"}))
-    assert p16["al_contestar"].split("Hay algo de: ")[1] == (
+    assert p16["al_contestar"].split("Hay algo apuntado de: ")[1] == (
         "Fármaco que afecta al hueso de la mandíbula; Riesgo de endocarditis, según el clínico; "
         "Medicamento; Fármacos que frenan la coagulación o las plaquetas.")
     assert "qué está en blanco" in p16["al_contestar"]

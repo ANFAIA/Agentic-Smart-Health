@@ -1927,7 +1927,10 @@ whether the file reproduces the twin, not whether the twin is well registered.
 - ⚠️ **"Has no allergies", "nobody knows", "nobody asked" and a blank are four different answers**, and
   the dental record (`uos_record`) can give any of them. The summary carries health and what
   `ficha/reglas.csv` always asks for before treating someone, and says which of those are blank. The
-  rest comes by tooth or by section.
+  rest comes by tooth or by section, and every answer recalls what is written about the patient's health.
+- **What turns an entry around goes in the entry itself**: a diagnosis that was ruled out, a cancelled
+  treatment, a medicine no longer taken, an implant that was removed. Written next to it was not enough:
+  a model told the first three as if they still held.
 - **What a person wrote and what a program filled in never share a block.** The program may have copied
   the report, and the answer says not to count that as two sources. When the record and the report
   both speak of a tooth, both come out and nobody chooses.

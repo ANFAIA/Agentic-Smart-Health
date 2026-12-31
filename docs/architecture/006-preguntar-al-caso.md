@@ -80,6 +80,12 @@ medicación, el sondaje. Se rige por lo mismo que lo demás, y además:
   para tratar a alguien. Si algo de eso está en blanco, también lo dice. El resto, que pueden ser cientos
   de entradas, sale con cada pieza o por apartados, con `leer_ficha`. Esa herramienta solo aparece si hay
   ficha.
+- **Cada respuesta recuerda la salud del paciente.** A «¿le puedo sacar la 16?», `gemma4` leyó la pieza y
+  contestó sin decir que toma anticoagulantes. Ahora, al final de cada una va de qué hay algo apuntado en
+  su salud, y lo mira.
+- **Lo que da la vuelta a un dato va en el propio dato:** que un diagnóstico se descartó, que un tratamiento
+  se canceló, que un medicamento se dejó o que un implante se quitó. Son entradas aparte, y con ellas al
+  lado `gemma4` contó los tres primeros como si no.
 - **Los avisos que la ficha lleva dentro salen tal cual,** y los que bloquean, aparte. El servidor no
   calcula ninguno ni compara unas fuentes con otras.
 - **O se entiende entera o no se lee.** Si es de otra versión, cada respuesta dice que la ficha está y no

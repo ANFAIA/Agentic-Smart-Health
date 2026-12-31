@@ -106,8 +106,9 @@ suyo. Cada cosa trae una de estas respuestas, y no son lo mismo:
 - `no se preguntó ni miró`: y así está apuntado.
 
 Lo que está en blanco sale aparte, en `sin_dato`. El resumen trae siempre la visita, las alergias, la
-medicación y el resto de la salud, y dice qué falta de eso. También trae los avisos de la ficha que
-bloquean el envío. Si la ficha es de otra versión, no se lee nada de ella, y cada respuesta lo avisa.
+medicación y el resto de la salud, y dice qué falta de eso. Las demás respuestas recuerdan de qué hay algo
+apuntado en su salud, por si preguntan por un tratamiento. El resumen trae también los avisos de la ficha
+que bloquean el envío. Si la ficha es de otra versión, no se lee nada de ella, y cada respuesta lo avisa.
 
 ## Un ejemplo
 

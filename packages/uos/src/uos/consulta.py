@@ -1008,7 +1008,7 @@ class _Ficha:
             CATALOG[e.field].es for e in record.entries if e.field in siempre
             and CATALOG[e.field].group == APARTADOS["salud"] and e.status is not EntryStatus.ABSENT)
         self.al_contestar = FICHA_LEIDA + SU_SALUD + (
-            f" Hay algo de: {'; '.join(salud)}." if salud else "")
+            f" Hay algo apuntado de: {'; '.join(salud)}." if salud else "")
 
     # --- Con palabras ---------------------------------------------------------------------- #
     def _entrada(self, i: int, e: RecordEntry) -> Entrada:
