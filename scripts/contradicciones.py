@@ -73,7 +73,8 @@ def dibuja(c: Comparison) -> str:
     lineas.append(
         "\nEsto no dice quién tiene razón: lo decide una persona. Si las dos cosas son ciertas, "
         "apuntar en la ficha lo que lo explica (una extracción con su fecha, un implante, un "
-        "puente) quita el aviso." if c.contradictions else
+        "puente, el día del escaneo, el año en que nació un niño) quita el aviso."
+        if c.contradictions else
         "\nLas fuentes que hay no se contradicen en lo que miran las reglas.")
     return "\n".join(lineas)
 
@@ -96,7 +97,7 @@ def main() -> int:
     except (OSError, ValueError, zipfile.BadZipFile) as e:
         print(_visible(f"no se puede comparar {args.ruta}: {e}"), file=sys.stderr)
         return 2
-    except (AttributeError, KeyError, TypeError) as e:
+    except (AttributeError, LookupError, TypeError) as e:
         # El validador no mira la forma de todo lo que se lee aquí.
         print(_visible(f"no se puede comparar {args.ruta}: alguno de sus ficheros no tiene la "
                        f"forma que debería ({type(e).__name__}: {e})"), file=sys.stderr)

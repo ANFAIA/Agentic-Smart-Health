@@ -13,7 +13,7 @@ from collections.abc import Iterable
 from datetime import UTC, date, datetime
 from itertools import product
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import pytest
 from core_schemas import (
@@ -54,10 +54,10 @@ from uos.manifiesto import (
 )
 
 CASO = "urn:uuid:00000000-0000-4000-8000-000000000001"
-INFORME, OTRO, ESCANEO = (f"sha256:{x * 64}" for x in "abc")
+INFORME, OTRO, ESCANEO, TAC = (f"sha256:{x * 64}" for x in "abce")
 HOY = date(2026, 12, 20)
 IOS, CBCT = "frame.ios_master", "frame.cbct"
-ABAJO = {c: 20 for c in ARCO["lower"] if c[1] != "8"}
+ARRIBA, ABAJO = ({c: 20 for c in ARCO[x] if c[1] != "8"} for x in ("upper", "lower"))
 
 
 # ── Escribir un caso a mano ────────────────────────────────────────────────────────────
@@ -86,19 +86,33 @@ def lista(applied: bool = True, conflicts: Iterable[tuple[int, str]] = (),
             "conflicts": [{"fdi": f, "kind": k} for f, k in conflicts]}
 
 
+class Toma(NamedTuple):
+    """Un escaneo con algo más que sus dientes: su visita, su marco, su lista."""
+
+    codigos: dict[str, int]                         # {código: vértices}; vacío, sin numerar
+    visita: str = "v1"
+    marco: str = IOS
+    lista: dict[str, Any] | None = None
+    sin_decir: bool = False                         # el sidecar no dice qué códigos hay
+    capa: int = 1                                   # 2, si su malla sale de la del primero
+
+
 def caso(carpeta: Path, *, informe: Iterable[dict[str, Any]] = (),
          modelo: Iterable[dict[str, Any]] = (), ficha: Iterable[RecordEntry] | None = None,
-         denticion: dict[str, Any] | None = None, escaneos: Iterable[dict[str, int]] = (),
+         denticion: dict[str, Any] | None = None, escaneos: Iterable[dict[str, int] | Toma] = (),
          cbct: dict[str, int] | None = None, visitas: tuple[str, ...] = ("2026-12-20",),
          ficha_en: str = "v1", destino: PurposeOfUse | None = None, foto: bool = False,
          esquema: str = "uos-clinical/2.0", **manifiesto: Any) -> Path:
-    """Un `.uos` con lo que dice cada fuente. `escaneos` es `{código: vértices}`, uno por malla."""
+    """Un `.uos` con lo que dice cada fuente. De un escaneo bastan sus `{código: vértices}`."""
     extras: dict[str, str | bytes] = {}
     assets: list[Asset] = []
 
-    def fuera(uri: str, id_: str, media: str, kind: AssetKind = AssetKind.DOCUMENT) -> None:
-        assets.append(Asset(id=id_, kind=kind, visit="v1", uri=uri, media_type=media, bytes=1,
-                            sha256=uri.removeprefix("sha256:"), frame=IOS, external=True))
+    def fuera(uri: str, id_: str, media: str, kind: AssetKind = AssetKind.DOCUMENT,
+              frame: str = IOS, visit: str = "v1", capa: int = 1) -> None:
+        assets.append(Asset(id=id_, kind=kind, visit=visit, uri=uri, media_type=media, bytes=1,
+                            sha256=uri.removeprefix("sha256:"), frame=frame, external=True,
+                            regulatory=Regulatory(layer=capa),
+                            derived_from=[] if capa == 1 else ["asset.ios"]))
 
     def dentro(uri: str, crudo: str | bytes, id_: str, visit: str = "v1", frame: str = IOS,
                meta: dict[str, Any] | None = None, **kw: Any) -> None:
@@ -115,6 +129,8 @@ def caso(carpeta: Path, *, informe: Iterable[dict[str, Any]] = (),
     fuera(ESCANEO, "asset.ios", "model/stl")
     if foto:
         fuera(f"sha256:{'d' * 64}", "asset.img_000", "image/jpeg", AssetKind.IMAGE2D)
+    if cbct:
+        fuera(TAC, "asset.ct_001", "application/dicom", AssetKind.VOLUME, CBCT)
     doc = {"schema": esquema, "regulatory": {"layer": 1}}
     if informe := list(informe):
         dentro("clinical/observations.json", json_de({**doc, "teeth": informe}), "asset.clinical",
@@ -125,15 +141,24 @@ def caso(carpeta: Path, *, informe: Iterable[dict[str, Any]] = (),
                derived_from=["asset.doc_000"], meta={
                    "schema": "uos-clinical-inference/1.0", "model": {"name": "m"},
                    "source_assets": ["asset.doc_000"], "encoding": {"format": "json"}})
-    for i, (codigos, frame, bloque) in enumerate([
-            *((x, IOS, denticion if k == 0 else None) for k, x in enumerate(escaneos)),
-            *([(cbct, CBCT, None)] if cbct else [])]):
-        etiquetas = [int(c) for c, n in codigos.items() for _ in range(n)] + [0] * 9
-        dentro(f"derived/seg_{i}.bin", codifica_etiquetas(etiquetas), f"asset.seg_{i}",
-               frame=frame, kind=AssetKind.DERIVED_SEG, regulatory=INVESTIGACIONAL,
-               derived_from=["asset.ios"], meta=meta_segmentacion(
-                   etiquetas, asset_origen="asset.ios", modelo="m", version=None,
-                   denticion=bloque))
+    tomas = [x if isinstance(x, Toma) else Toma(x, lista=denticion if k == 0 else None)
+             for k, x in enumerate(escaneos)] + ([Toma(cbct, marco=CBCT)] if cbct else [])
+    for i, x in enumerate(tomas):
+        etiquetas = [int(c) for c, n in x.codigos.items() for _ in range(n)] + [0] * 9
+        origen = "asset.ct_001" if x.marco == CBCT else f"asset.ios_{i}" if i else "asset.ios"
+        if i and x.marco != CBCT:
+            fuera(f"sha256:{i:064}", origen, "model/stl", frame=x.marco, visit=x.visita,
+                  capa=x.capa)
+        if not x.codigos:
+            continue
+        meta = meta_segmentacion(
+            etiquetas, asset_origen=origen, modelo="m", version=None, denticion=x.lista)
+        if x.sin_decir:
+            del meta["labels"]
+        dentro(f"derived/seg_{i}.bin", codifica_etiquetas(etiquetas), f"asset.seg_{i}", x.visita,
+               x.marco, meta, kind=AssetKind.DERIVED_SEG, regulatory=INVESTIGACIONAL,
+               derived_from=[origen])
+    otros = sorted({x.marco for x in tomas} - {IOS, CBCT})
     extensiones = {}
     if ficha is not None:
         r = ready(Record(schema="uos-record/1.0", entries=list(ficha)),
@@ -145,12 +170,14 @@ def caso(carpeta: Path, *, informe: Iterable[dict[str, Any]] = (),
         "created": datetime(2026, 12, 20, 12, tzinfo=UTC), "phi_state": PHIState.IDENTIFIED,
         "subject": Subject(pseudonym="P-1", consent=None if destino is None else {
             "scope": [destino]}), "purpose_of_use": destino,
-        "canonical_frame": Frame(id=IOS), "frames": [Frame(id=CBCT)],
+        "canonical_frame": Frame(id=IOS), "frames": [
+            Frame(id=CBCT, anatomical="LPS", dicom_frame_of_reference_uid="2.25.1"),
+            *(Frame(id=x) for x in otros)],
         "visits": [Visit(id=f"v{i}", date=v) for i, v in enumerate(visitas, 1)],
         "registrations": [Registration(
-            id="reg.ct_to_ios", source_frame=CBCT, target_frame=IOS, method="manual",
+            id=f"reg.{x}", source_frame=x, target_frame=IOS, method="manual",
             transform_4x4_row_major=[1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
-            regulatory=Regulatory(layer=2))],
+            regulatory=Regulatory(layer=2)) for x in (CBCT, *otros)],
         "assets": assets, "extensions": extensiones, "extensions_used": sorted(extensiones),
         **manifiesto})
     ruta = write_uos(carpeta / "caso.uos", m, [], extras=extras)
@@ -289,6 +316,30 @@ SIN_36 = {c: n for c, n in ABAJO.items() if c != "36"}
      {"escaneos": [ABAJO], "cbct": SIN_36,
       "ficha": [dato("procedure", "Exodoncia", tooth="36"),
                 dato("procedure_date", "2026-12-10", tooth="36")]}),
+    # Sin la fecha del escaneo, la lista es posterior al informe y anterior a la ficha.
+    ("presence-lost", "warn", {"report": "SÍ", "list": "NO", "scan": "NO"},
+     {"informe": [dice("36", "caries")], "denticion": lista(p36="absent"), "escaneos": [SIN_36]}),
+    ("presence-lost", "warn", {"list": "SÍ", "record": "NO", "scan": "SÍ"},
+     {"denticion": SI_EN_LA_LISTA, "escaneos": [ABAJO],
+      "ficha": [dato("tooth_status", "missing", tooth="36")]}),
+    ("presence-people", "block", {"record": "SÍ", "list": "NO", "scan": "NO"},
+     {"denticion": lista(p36="absent"), "escaneos": [SIN_36],
+      "ficha": [dato("tooth_status", "present", tooth="36")]}),
+    ("presence-lost", "warn", {"record": "SÍ", "list": "NO", "scan": "NO"},
+     {"denticion": lista(p36="absent"), "escaneos": [SIN_36], "ficha": [
+         dato("procedure", "Endodoncia", tooth="36"), dato("procedure_date", "2019", tooth="36")]}),
+    # El puente se apoya en ella: no explica que otro la dé por ausente.
+    ("presence-people", "block", {"report": "NO", "record": "SÍ"},
+     {"informe": [dice("36", "ausente")], "ficha": [
+         dato("tooth_status", "present", tooth="36"),
+         dato("restoration_type", "bridge_unit", tooth="36")]}),
+    # A los 17 ya había salido, y a un niño no le sale el mismo día.
+    ("presence-people", "block", {"report": "NO", "record": "SÍ"},
+     {"informe": [dice("36", "ausente", el="2020-10-01")], "ficha": [
+         dato("tooth_status", "present", tooth="36"), dato("birth_year", 2003)]}),
+    ("presence-people", "block", {"report": "NO", "record": "SÍ"},
+     {"informe": [dice("36", "ausente", el=str(HOY))], "ficha": [
+         dato("tooth_status", "present", tooth="36"), dato("birth_year", 2020)]}),
     ("roots-people", "warn", {"report": "", "record": ""},
      {"informe": [dice("36", n_roots=1)],
       "ficha": [dato("furcation", "II", tooth="36", entrance="B", scale="Glickman")]}),
@@ -330,6 +381,17 @@ def test_lo_que_se_pide_y_no_esta_en_el_escaneo(tmp_path: Path, regla: str, teet
     assert "abajo" in c.statements[-1].text
 
 
+def test_de_un_escaneo_sin_numerar_no_se_sabe_la_zona(tmp_path: Path) -> None:
+    """Puede ser la otra arcada. Decir que no está escaneada bloquearía un caso que la lleva."""
+    pide = [dato("work_teeth", ["16"], order=1)]
+    hallado = compare_sources(caso(
+        tmp_path, escaneos=[ABAJO, Toma({}, marco="frame.arriba")], ficha=pide))
+    assert hallado.contradictions == [] and "sin numerar" in hallado.notes[0]
+    # Otra versión de la misma malla no es otro escaneo.
+    [c] = halla(tmp_path, escaneos=[ABAJO, Toma({}, capa=2)], ficha=pide)
+    assert c.rules == ("area-order",)
+
+
 @pytest.mark.parametrize(("regla", "que"), [
     ("date-future", {"ficha": [dato("allergy", "Látex", observed=date(2027, 12, 20)),
                                dato("problem_onset", "2027-02")]}),
@@ -348,6 +410,7 @@ def test_fechas_que_no_pueden_ser(tmp_path: Path, regla: str, que: dict[str, Any
 
 # ── Lo que parece una contradicción y no lo es ─────────────────────────────────────────
 AUSENTE = {"informe": [dice("36", "ausente")]}
+CON_LA_75 = {"75" if c == "35" else c: n for c, n in ABAJO.items()}
 
 
 @pytest.mark.parametrize("que", [
@@ -377,6 +440,21 @@ AUSENTE = {"informe": [dice("36", "ausente")]}
                  id="diente de leche en su sitio"),
     pytest.param({"escaneos": [ABAJO], "denticion": lista(p35="absent", primary={"75": 35})},
                  id="diente de leche en la lista"),
+    pytest.param({"informe": [dice("35", n_roots=1)], "escaneos": [ABAJO], "ficha": [
+        dato("tooth_status", "unerupted", tooth="35"),
+        dato("tooth_status", "present", tooth="75")]}, id="diente de leche, y el que viene debajo"),
+    pytest.param({"escaneos": [CON_LA_75], "ficha": [dato("tooth_status", "present", tooth="75")]},
+                 id="diente de leche en las etiquetas"),
+    pytest.param({"informe": [dice("75", "caries")], "escaneos": [ABAJO],
+                  "ficha": [dato("tooth_status", "missing", tooth="75")]},
+                 id="diente de leche que se cayó"),
+    pytest.param({"informe": [dice("35", "ausente", el="2025-10-01")], "escaneos": [ABAJO],
+                  "ficha": [dato("tooth_status", "present", tooth="35"), dato("birth_year", 2015),
+                            dato("image_date", "2026-12-01", image=ESCANEO)]},
+                 id="un niño, y ya ha salido"),
+    pytest.param({"informe": [dice("18", "ausente", el="2020-10-01")], "ficha": [
+        dato("tooth_status", "present", tooth="18"), dato("birth_year", 2003)]},
+                 id="una muela del juicio, después"),
     pytest.param({"informe": [dice("33", "ausente")], "cbct": ABAJO, "escaneos": [
         {c: n for c, n in ABAJO.items() if c != "33"}], "ficha": [
             dato("tooth_status", "impacted", tooth="33")]}, id="canino sin salir"),
@@ -396,6 +474,10 @@ AUSENTE = {"informe": [dice("36", "ausente")]}
                   "ficha": [dato("tooth_status", "present", tooth="36")]}, id="escaneo parcial"),
     pytest.param({"informe": [dice("36", "caries")], "ficha": [
         dato("procedure", "Limpieza, sin extracciones", tooth="36")]}, id="lo que no se hizo"),
+    pytest.param({**AUSENTE, "ficha": [
+        dato("planned_procedure", "Extracción de los puntos", tooth="36")]}, id="unos puntos"),
+    pytest.param({"informe": [dice("11", n_roots=1)], "ficha": [
+        dato("procedure", "Reimplante del 11 tras el golpe", tooth="11")]}, id="reimplante"),
     pytest.param({**AUSENTE, "denticion": lista(p36="not_examined"), "escaneos": [SIN_36]},
                  id="no examinada"),
     pytest.param({"informe": [dice("36", n_roots=2, n_canals=3)], "ficha": [
@@ -427,6 +509,44 @@ def test_una_copia_del_programa_no_es_otra_fuente(tmp_path: Path) -> None:
     assert halla(tmp_path, informe=caries, ficha=[copia], escaneos=[ABAJO],
                  denticion=lista(p35="present")) == []
     assert halla(tmp_path, **AUSENTE, ficha=[copia]) == []
+
+
+def test_cada_toma_va_en_su_marco_y_el_escaner_es_el_escaner(tmp_path: Path) -> None:
+    """La norma da un marco a cada toma: ni la otra arcada ni la otra visita van en el canónico."""
+    [c] = halla(tmp_path, **AUSENTE, escaneos=[ARRIBA, Toma(ABAJO, marco="frame.abajo")],
+                ficha=[dato("work_teeth", ["37"], order=1)])
+    assert [s.who for s in c.statements] == ["el informe", "el escaneo"]
+    assert c.statements[1].path == "derived/seg_1.meta.json#/labels/present/5"
+    # La 36 se quitó entre las dos visitas, y cada una trae su escaneo.
+    ficha = {"visitas": ("2026-06-01", "2026-12-19"), "ficha_en": "v2",
+             "ficha": [dato("tooth_status", "missing", tooth="36")]}
+    assert halla(tmp_path, escaneos=[ABAJO, Toma(SIN_36, "v2", "frame.v2")], **ficha) == []
+    [c] = halla(tmp_path, escaneos=[ABAJO, Toma(ABAJO, "v2", "frame.v2")], **ficha)
+    assert quien(c) == {"record": "NO", "scan": "SÍ"}
+
+
+def test_cada_arcada_trae_su_lista(tmp_path: Path) -> None:
+    [c] = halla(tmp_path, ficha=[dato("tooth_status", "present", tooth="36")], escaneos=[
+        Toma(ARRIBA, lista=lista(p16="present")), Toma(SIN_36, lista=lista(p36="absent"))])
+    # Y de lo que no enseña se cita el fichero que sí enseña las de los lados.
+    assert [s.path for s in c.statements[1:]] == [
+        "derived/seg_1.meta.json#/dentition/states/36", "derived/seg_1.meta.json#/labels/present"]
+
+
+def test_de_la_que_quito_la_lista_no_se_dice_que_no_este(tmp_path: Path) -> None:
+    [c] = halla(tmp_path, escaneos=[SIN_36], denticion=NO_EN_LA_LISTA,
+                ficha=[dato("tooth_status", "present", tooth="36")])
+    assert [c.said(s) for s in c.statements] == [
+        "SÍ la ficha (2026-12-20): presente", "NO la lista de piezas: ausente",
+        "SÍ el escaneo, sin la lista: el modelo ve ahí un diente"]
+
+
+def test_unas_etiquetas_de_otro_programa(tmp_path: Path) -> None:
+    """La norma deja no repetir los códigos en el sidecar y usar los de los dientes de leche."""
+    [c] = halla(tmp_path, informe=[dice("75", "ausente")],
+                escaneos=[Toma(CON_LA_75, sin_decir=True)])
+    assert quien(c) == {"report": "NO", "scan": "SÍ"}
+    assert c.statements[1].path == "derived/seg_0.bin"
 
 
 def test_dos_informes_se_distinguen(tmp_path: Path) -> None:

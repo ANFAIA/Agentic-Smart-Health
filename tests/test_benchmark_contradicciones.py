@@ -40,6 +40,14 @@ def test_los_casos_limpios_callan_y_ponen_a_prueba_las_excepciones() -> None:
         assert any(f["avisa_sin"][excepcion] for f in filas), excepcion
 
 
+@pytest.mark.parametrize("variante", [
+    "presence-seen escaneo:hay informe:falta", "presence-seen escaneo:hay lista:falta"])
+def test_se_calla_lo_que_otro_agente_ya_dijo_con_sus_palabras_de_ahora(variante: str) -> None:
+    """La compuerta reconoce sus avisos por el texto: si cambiara, saldrían dos veces."""
+    k = next(k for k in range(len(banco.VARIANTES)) if banco.nombre_de(k) == variante)
+    assert any(banco.evalua((SEMILLA + i, k))["calladas"] for i in range(12))
+
+
 def test_si_el_programa_no_encontrara_nada_el_banco_lo_diria(
         monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(banco.contradicciones, "_choque", lambda _a, _b: "")

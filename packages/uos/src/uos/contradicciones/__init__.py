@@ -28,6 +28,7 @@ from uos.contradicciones.fuentes import (
     Fuentes,
     Statement,
     antes,
+    cuadrante,
     filas,
     zona,
 )
@@ -44,6 +45,9 @@ _RESPUESTAS = {"presence": ("SÍ", "NO"), "implant": ("DIENTE", "IMPLANTE")}
 _EXPLICA = {"implant": {"missing", "shown", "not_shown"},
             "replaced": {"present", "shown", "not_shown"},
             "root": {"missing", "shown", "not_shown"}, "hidden": {"missing", "not_shown"}}
+#: Lo escrito, en el orden en que se suele escribir. Vale cuando falta alguna fecha: la lista es del
+#: día del escaneo, y ese día solo lo dice la ficha.
+_ESCRITO = ("report", "list", "record")
 _ARCADAS = {"upper": {"1", "2"}, "lower": {"3", "4"}}  # los cuadrantes de cada una
 #: Los campos de la ficha que cuentan algo que ya pasó.
 _YA_PASO = {
@@ -80,7 +84,8 @@ class Contradiction:
 
     @property
     def title(self) -> str:
-        return " · ".join(filter(None, [" y ".join(self.teeth), RULES[self.rules[0]].es]))
+        piezas = " y ".join(filter(None, [", ".join(self.teeth[:-1]), *self.teeth[-1:]]))
+        return " · ".join(filter(None, [piezas, RULES[self.rules[0]].es]))
 
     def said(self, s: Statement) -> str:
         """Lo que dice una fuente, con lo que eso contesta: `NO  el informe: ausente`."""
@@ -126,9 +131,8 @@ def review_reasons(found: Comparison, said: Iterable[str]) -> list[str]:
     ve = ("scan", "cbct")
 
     def ya(c: Contradiction) -> set[frozenset[str]]:
-        cuadrantes = {(int(t[0]) - 1) % 4 + 1 for t in c.teeth}
         informe = all(f"FDI {t}: el informe lo " in dicho for t in c.teeth)
-        lista = all(f"cuadrante {q}: la lista de piezas" in dicho for q in cuadrantes)
+        lista = all(f"cuadrante {cuadrante(t)}: la lista de piezas" in dicho for t in c.teeth)
         return {frozenset((x, y)) for y in ve for x in (
             *(("report", "model") if informe else ()), *(("list",) if lista else ()))}
 
@@ -198,14 +202,15 @@ def _piezas(f: Fuentes) -> Iterator[Contradiction]:
 def _vigente(dichos: list[Statement]) -> list[Statement]:
     """De lo que una fuente dice de una pieza, lo que cuenta.
 
-    Si afirma cómo está, sobra deducirlo de lo que apunta. Y de un implante que se quitó ya no
-    se habla.
+    Si afirma cómo está, sobra deducirlo de lo que apunta. Un puente solo explica algo si no dice
+    que ahí está la pieza: entonces se apoya en ella. Y de un implante que se quitó ya no se habla.
     """
     if any(d.says == "missing" and d.noted and not d.past for d in dichos):
         dichos = [d for d in dichos if d.says != "implant" or not d.noted]
     claro = {d.says for d in dichos if not d.noted}
-    cuenta = {"replaced", "implant"} if claro == {"missing"} else {"replaced"}
-    return [d for d in dichos if not claro or not d.noted or d.says in cuenta]
+    cuenta = {"missing": {"replaced", "implant"}, "present": set()}
+    return [d for d in dichos if not claro or not d.noted
+            or all(d.says in cuenta.get(x, {"replaced"}) for x in claro)]
 
 
 def _choque(a: Statement, b: Statement) -> str:
@@ -231,12 +236,30 @@ def _en_el_tiempo(f: Fuentes, a: Statement, b: Statement, pregunta: str) -> str:
     escrito sobre el diente es más antiguo y nadie apuntó que se quitara.
     """
     quitada = f.quitada.get(a.tooth)  # None: nadie apunta que se quitara
-    if a.visit < b.visit or (a.past and (quitada is not None or antes(a.date, b.date))):
+    if a.visit < b.visit or (a.past and (quitada is not None or antes(a.date, b.date))) or (
+            pregunta != "implant" and _crecer(f, a, b)):
         return ""
     if quitada is not None:
         return "" if antes(a.date, quitada) else "removed"
-    escrito = {a.source, b.source} <= {"report", "record", "list"}
-    return "lost" if escrito and antes(a.date, b.date) else pregunta
+    if not {a.source, b.source} <= set(_ESCRITO):
+        return pregunta
+    if a.date and b.date:
+        primero = antes(a.date, b.date)
+    else:
+        primero = (a.past and a.date != "") or _ESCRITO.index(a.source) < _ESCRITO.index(b.source)
+    return "lost" if primero else pregunta
+
+
+def _crecer(f: Fuentes, a: Statement, b: Statement) -> bool:
+    """Si es lo que pasa al crecer: el de leche se cae solo y el definitivo sale después.
+
+    Lo segundo pide que conste el año de nacimiento. La 7, la última, sale hacia los 13 años, y las
+    muelas del juicio, hasta los 25.
+    """
+    if a.tooth[0] > "4":
+        return antes(a.date, b.date)
+    return f.nacio is not None and antes(b.date, a.date) and (
+        int(b.date[:4]) - f.nacio <= (25 if a.tooth[1] == "8" else 14))
 
 
 # ── Raíces y conductos ─────────────────────────────────────────────────────────────────
@@ -263,9 +286,12 @@ def _zonas(f: Fuentes) -> Iterator[Contradiction]:
     """La ficha pide algo de un sitio que no está en el escaneo."""
     if f.escaneo is None or not f.cuadrantes:
         return
+    if f.sin_numerar:
+        f.notas.append("si lo que se pide está en lo escaneado: hay otro escaneo sin numerar, y no "
+                       "se sabe de qué zona es")
+        return
     escaneo = f.escaneo
-    escaneos = {a.uri for a in f.m.assets
-                if a.media_type.startswith("model/") and a.frame == f.m.canonical_frame.id}
+    escaneos = f.mallas()
     con_imagen = "cbct" in f.hay or any(
         a.kind in (AssetKind.VOLUME, AssetKind.IMAGE2D) for a in f.m.assets)
     sin_diente = {d.tooth for d in f.dichos if d.says in ("missing", "implant", "replaced")}
@@ -285,9 +311,9 @@ def _zonas(f: Fuentes) -> Iterator[Contradiction]:
 
     def fuera(pieza: str) -> bool:
         """Un cuadrante vacío puede ser que no tenga dientes, y no que no se haya escaneado."""
-        cuadrante = str((int(pieza[0]) - 1) % 4 + 1)
-        arcada = next(a for a, suyos in _ARCADAS.items() if cuadrante in suyos)
-        return falta(arcada) or (arcada not in resueltas and cuadrante not in f.cuadrantes
+        suyo = cuadrante(pieza)
+        arcada = next(a for a, suyos in _ARCADAS.items() if suyo in suyos)
+        return falta(arcada) or (arcada not in resueltas and suyo not in f.cuadrantes
                                  and pieza not in sin_diente)
 
     for i, e in f.entradas:
@@ -302,7 +328,7 @@ def _zonas(f: Fuentes) -> Iterator[Contradiction]:
             regla, que = (("area-order", "el encargo es") if e.field == "work_teeth"
                           else ("area-concern", "el caso trata"))
             if suyas:
-                sitio = zona(str((int(p[0]) - 1) % 4 + 1) for p in suyas)
+                sitio = zona(map(cuadrante, suyas))
                 yield _hallada([regla], suyas, [(f.apunte(i, f"{que} de {sitio}"), escaneo)])
 
 

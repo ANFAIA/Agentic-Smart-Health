@@ -137,6 +137,7 @@ class Caso:
     cbct: dict[str, int] | None = None
     sigue_la_lista: bool = True
     foto: bool = False
+    nino: bool = False
     dos_visitas: bool = False                       # la ficha es de una visita posterior
     trampas: Counter[str] = field(default_factory=Counter)
 
@@ -151,7 +152,7 @@ class Caso:
 
 # ── Una boca y lo que se diría de ella ─────────────────────────────────────────────────
 #: Lo que solo se entiende sabiendo de cuándo es cada cosa.
-CON_FECHA = ("implante_nuevo", "extraida", "tratada_y_perdida")
+CON_FECHA = ("implante_nuevo", "extraida", "tratada_y_perdida", "recien_salida")
 RARAS = ("falta", "implante", "puente", "quita_y_pon", "sin_salir", "resto", "de_leche",
          "entre_visitas", *CON_FECHA)
 
@@ -171,6 +172,7 @@ def limpia(rng: random.Random, con: Iterable[str] = (), naturales: Iterable[str]
         hay |= {"lista", "escaneo"}
     c = Caso(hoy, arcada or rng.choice(["upper", "lower"]), {}, {},
              foto=rng.random() < .5, sigue_la_lista=rng.random() < .7,
+             nino="ficha" in hay and not con and rng.random() < .15,
              dos_visitas="ficha" in hay and not con and rng.random() < .1)
     # Lo que se presta a confusión tiene que estar apuntado en algún sitio: si no, no es limpio.
     for p in (*ARCADAS["upper"], *ARCADAS["lower"]):
@@ -178,7 +180,9 @@ def limpia(rng: random.Random, con: Iterable[str] = (), naturales: Iterable[str]
         if p not in naturales and rng.random() < (.5 if p[1] == "8" else .2):
             posibles = {"falta"}
             if "ficha" in hay:
-                posibles |= set(RARAS) - {"entre_visitas", "sin_salir", "de_leche"}
+                posibles |= set(RARAS) - {
+                    "entre_visitas", "sin_salir", "de_leche", "recien_salida"}
+                posibles |= {"recien_salida"} if c.nino else set()
                 posibles |= {"entre_visitas"} if c.dos_visitas else set()
                 posibles |= {"sin_salir"} if p[1] in "3578" else set()
             elif "lista" in hay and arcada_de(p) == c.arcada:
@@ -215,6 +219,9 @@ def _informe_dice(c: Caso, p: str, rng: random.Random) -> dict[str, dict[str, An
     if que == "de_leche":
         return {de_leche(p): rng.choice([restauracion, {"hallazgos": [Hallazgo.CARIES]}]),
                 **({p: ausente} if rng.random() < .4 else {})}
+    if que == "recien_salida":
+        antes = {de_leche(p): {"hallazgos": [Hallazgo.CARIES]}} if p[1] <= "5" else {}
+        return {p: ausente} | (antes if rng.random() < .5 else {})
     opciones = {
         "falta": [ausente, {"ph": 6.2}], "tratada_y_perdida": [ausente], "quita_y_pon": [ausente],
         "puente": [ausente, restauracion], "sin_salir": [ausente, {}],
@@ -314,6 +321,10 @@ def _ficha_dice(c: Caso, rng: random.Random, hay: set[str]) -> list[RecordEntry]
                      dato("procedure_date", str(quitada), dia, tooth=p)]
         elif que == "entre_visitas":
             estado(p, "missing", siempre=True)
+        elif que == "recien_salida":
+            estado(p, "present")
+            if p[1] <= "5" and rng.random() < .3:
+                sale.append(dato("tooth_status", "missing", dia, tooth=de_leche(p)))
 
     # La fecha de las imágenes: hace falta para saber que una extracción es posterior.
     pide = any(q in CON_FECHA for q in c.verdad.values())
@@ -322,8 +333,9 @@ def _ficha_dice(c: Caso, rng: random.Random, hay: set[str]) -> list[RecordEntry]
             sale.append(dato("image_date", str(c.dia_escaneo), dia, image=imagen))
         if imagen == "cbct":
             sale.append(dato("image_kind", "cbct", dia, image=imagen))
-    if rng.random() < .5:
-        sale.append(dato("birth_year", c.hoy.year - rng.randint(8, 80), dia))
+    if c.nino or rng.random() < .5:
+        anos = rng.randint(9, 12) if c.nino else rng.randint(40, 80)
+        sale.append(dato("birth_year", c.hoy.year - anos, dia))
     if rng.random() < .1:
         sale.append(dato("priority", "urgent", dia))
         c.destino = PurposeOfUse.TRATAMIENTO
@@ -374,7 +386,8 @@ def _lista_dice(c: Caso, rng: random.Random) -> dict[str, str]:
     for p in ARCADAS[c.arcada]:
         que = c.verdad[p]
         sale[p] = {"natural": "presente", "extraida": "presente", "entre_visitas": "presente",
-                   "implante_nuevo": "presente", "implante": "implante",
+                   "implante_nuevo": "presente", "recien_salida": "presente",
+                   "implante": "implante",
                    **dict.fromkeys(("resto", "puente", "quita_y_pon"),
                                    rng.choice(["presente", "ausente"])),
                    "sin_salir": rng.choice(["ausente", "ausente", "presente"])}.get(que, "ausente")
@@ -389,7 +402,8 @@ def _se_ve(c: Caso, rng: random.Random, *, cbct: bool = False, parcial: bool = F
            ) -> dict[str, int]:
     """Los códigos que pone el modelo. El CBCT se toma el mismo día que el escaneo."""
     prob = {"natural": 1.0, "extraida": 1.0, "entre_visitas": 1.0, "implante_nuevo": 1.0,
-            "de_leche": 1.0, "implante": .7, "puente": 1.0, "quita_y_pon": .5, "resto": .3}
+            "recien_salida": 1.0, "de_leche": 1.0, "implante": .7, "puente": 1.0,
+            "quita_y_pon": .5, "resto": .3}
     if cbct:
         prob |= {"implante": .5, "puente": .7, "quita_y_pon": 0.0, "resto": .5, "sin_salir": .4}
     arcos = ARCADAS.values() if cbct and rng.random() < .3 else [ARCADAS[c.arcada]]
@@ -666,16 +680,17 @@ def _pieza(rng: random.Random, digitos: str = "3456") -> tuple[str, set[str]]:
 
 
 def _ordena(c: Caso, si: str, no: str, antes: bool) -> None:
-    """Que conste que lo que habla del diente es anterior a lo que lo niega, o que no conste."""
+    """Que conste que lo que habla del diente es anterior a lo que lo niega, o que no lo es."""
     if si in DOCS and not antes:
         c.informes[si].fecha = c.hoy - timedelta(days=1)
     elif si in DOCS and no in DOCS:
         c.informes[si].fecha = c.informes[no].fecha - timedelta(days=200)
-    if (si, no) == ("lista", "ficha") or (antes and no == "lista"):
+    if no == "lista" or (si, no) == ("lista", "ficha"):
         # La lista es del día del escaneo, y ese día solo lo dice la ficha.
         assert c.ficha is not None
+        dia = c.dia_ficha if si == "lista" and not antes else c.dia_escaneo
         c.ficha = [e for e in c.ficha if e.target.image != "escaneo.stl"] + [
-            dato("image_date", str(c.dia_escaneo), c.dia_ficha, image="escaneo.stl")] * antes
+            dato("image_date", str(dia), c.dia_ficha, image="escaneo.stl")]
 
 
 def siembra_par(rng: random.Random, regla: str, si: str, no: str) -> tuple[Caso, Esperado]:
@@ -684,7 +699,8 @@ def siembra_par(rng: random.Random, regla: str, si: str, no: str) -> tuple[Caso,
     perdida = regla == "presence-lost"
     sin_fecha = que_no == "quitada"                  # nadie dice de cuándo es el escaneo
     en_orden = perdida or RULES[regla].action == "block"
-    c = limpia(rng, con={quien_si, quien_no, *(["ficha"] if perdida else [])}, naturales=cerca,
+    c = limpia(rng, con={quien_si, quien_no, *(
+        ["ficha"] if perdida or (en_orden and quien_no == "lista") else [])}, naturales=cerca,
                arcada=arcada_de(p), sin=CON_FECHA if sin_fecha or en_orden else ())
     if rng.random() < .5:                            # solo hablan de ella las dos que chocan
         calla(c, p, *DOCS, "ficha", "lista")

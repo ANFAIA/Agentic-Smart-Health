@@ -1,9 +1,9 @@
 id,question,a,b,action,es
 presence-people,presence,report record list,report record list,block,Dos fuentes escritas no coinciden en si la pieza está.
-presence-seen,presence,model scan cbct,report record list,warn,Lo escrito y lo que ve un modelo no coinciden en si la pieza está.
-presence-models,presence,model scan cbct,model scan cbct,warn,Dos modelos no coinciden en si la pieza está.
 presence-lost,lost,report record list,report record list,warn,"Una fuente habla del diente y otra posterior dice que ya no está. Si se quitó entre medias, falta apuntarlo."
 presence-removed,removed,report model record list scan cbct,report model record list scan cbct,warn,"Consta que la pieza se quitó, y las fechas no dicen que lo demás sea de antes."
+presence-seen,presence,model scan cbct,report record list,warn,Lo escrito y lo que ve un modelo no coinciden en si la pieza está.
+presence-models,presence,model scan cbct,model scan cbct,warn,Dos modelos no coinciden en si la pieza está.
 needs-people,needs,report record,report record list,block,Hay algo apuntado que necesita la pieza y otra fuente la da por ausente.
 needs-model,needs,model,report record list model,warn,"Hay algo apuntado que necesita la pieza y otra fuente la da por ausente. Una de las dos cosas la leyó un modelo."
 implant-people,implant,report record list,report record list,block,"Para una fuente es un implante y para otra, un diente natural."

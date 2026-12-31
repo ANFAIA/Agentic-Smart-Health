@@ -53,13 +53,13 @@ record,implant_removed,,missing,
 record,work_type,crown veneer inlay,natural,
 record,work_type,implant_crown,implant,
 record,bridge_role,abutment,any,
-record,procedure,\bsin\b|\bno\b|retir|quita|remov,,
-record,procedure,implant,implant,implante
+record,procedure,\bsin\b|\bno\b|retir|quita|remov|extracc\w*( del?)?( l[ao]s?)? (punto|sutura|poste|perno),,
+record,procedure,(?<!re)implant,implant,implante
 record,procedure,extracc|exodonc|extraction,missing,extracción
 record,procedure,endodon|conducto|root canal|pulpotom|pulpectom|apicectom|apicoect,natural,endodoncia
 record,procedure,obturacion|empaste|incrustacion|carilla|sellador|filling|inlay|onlay|veneer|sealant,natural,obturación
 record,procedure,\bcoronas?\b|\bcrowns?\b,visible,corona
-record,planned_procedure,\bsin\b|\bno\b|retir|quita|remov|implant,,
+record,planned_procedure,\bsin\b|\bno\b|retir|quita|remov|implant|extracc\w*( del?)?( l[ao]s?)? (punto|sutura|poste|perno),,
 record,planned_procedure,extracc|exodonc|extraction,any,extracción
 record,planned_procedure,endodon|conducto|root canal|pulpotom|pulpectom|apicectom|apicoect,natural,endodoncia
 record,planned_procedure,obturacion|empaste|incrustacion|carilla|sellador|filling|inlay|onlay|veneer|sealant,natural,obturación

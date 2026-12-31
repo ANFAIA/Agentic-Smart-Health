@@ -102,6 +102,11 @@ def antes(a: str, b: str) -> bool:
     return a[:n] < b[:n]
 
 
+def cuadrante(pieza: str) -> str:
+    """El suyo, del 1 al 4. El de un diente de leche es el de su sitio."""
+    return str((int(pieza[0]) - 1) % 4 + 1)
+
+
 def zona(cuadrantes: Iterable[str]) -> str:
     """`{"1", "2"}` es arriba; `{"3"}`, abajo a la izquierda."""
     suyos = set(cuadrantes)
@@ -142,16 +147,22 @@ class Fuentes:
         self.fechados: dict[str, tuple[str, Statement]] = {}  # la fecha de cada informe
         self.quitada: dict[str, str] = {}               # pieza -> cuándo se quitó, si se sabe
         self.cuadrantes: set[str] = set()               # los que tienen dientes en el escaneo
+        self.sin_numerar = False                        # si hay otro escaneo sin etiquetas
         self.escaneo: Statement | None = None           # de qué zona es
         self.entradas: list[tuple[int, RecordEntry]] = []
         self.ficha: Record | None = None
-        self.lista: dict[str, Any] = {}
+        self.nacio: int | None = None                   # el año, si la ficha lo dice
         self.notas: list[str] = []
         self.hay: set[str] = set()                      # qué fuentes trae el caso
         with zipfile.ZipFile(ruta) as z:
             self.m = read_manifest_from(z.read(MANIFIESTO))[0]
             self.visitas = sorted(self.m.visits, key=lambda v: v.date)
-            self._lee(z, set(z.namelist()))
+            dentro = set(z.namelist())
+            # Un CBCT es un volumen o una capa que mide densidad.
+            self.medidos = {a.id: a.frame for a in self.m.assets if a.kind is AssetKind.VOLUME or (
+                a.kind is AssetKind.MESH_GS_SCENE and a.sidecar_uri in dentro
+                and json.loads(z.read(a.sidecar_uri)).get("measured"))}
+            self._lee(z, dentro)
 
     def _lee(self, z: zipfile.ZipFile, dentro: set[str]) -> None:
         informes, etiquetas = [], []
@@ -165,9 +176,8 @@ class Fuentes:
                     informes.append((a, doc, inferido))
                 else:
                     self.notas.append(f"{a.uri}: es de una versión que este programa no conoce")
-            elif a.kind is AssetKind.DERIVED_SEG and (meta.get("labels") or {}).get("present"):
-                etiquetas.append((a, meta, _tamanos(z.read(a.uri), meta)
-                                  if a.uri in dentro else {}))
+            elif a.kind is AssetKind.DERIVED_SEG:
+                etiquetas.append(_codigos(a, meta, z.read(a.uri) if a.uri in dentro else b""))
         if RECORD in dentro:
             try:
                 self.ficha = Record.model_validate_json(z.read(RECORD))
@@ -179,19 +189,36 @@ class Fuentes:
 
         # El orden importa: lo que muestra el escaneo se lee sabiendo qué dientes son de leche.
         self._informes(informes)
-        con_lista = [(a, meta["dentition"]) for a, meta, _ in etiquetas if meta.get("dentition")]
-        if con_lista:
-            asset, self.lista = con_lista[0]
-            self._lista(asset)
+        for x in etiquetas:
+            if x.lista:
+                self._lista(x)
         if self.ficha:
             self._ficha()
-        for fuente in ("scan", "cbct"):
-            if suyas := [x for x in etiquetas if (fuente == "scan") == (
-                    x[0].frame == self.m.canonical_frame.id)]:
-                self._etiquetas(fuente, suyas)
+        tomas = defaultdict(list)  # por visita: una pieza puede estar en una y en la siguiente no
+        for x in etiquetas:
+            if x.donde:
+                tomas["cbct" if self.es_cbct(x.asset) else "scan", x.asset.visit].append(x)
+        for (fuente, _), suyas in tomas.items():
+            self._etiquetas(fuente, suyas)
+        # Las etiquetas van sobre la malla convertida, y esa sale de la del escáner, que es capa 1.
+        numeradas = {i for x in etiquetas if x.donde for i in x.asset.derived_from}
+        numeradas |= {i for a in self.m.assets if a.id in numeradas for i in a.derived_from}
+        self.sin_numerar = any(a.uri in self.mallas() and a.regulatory.layer == 1
+                               and a.id not in numeradas for a in self.m.assets)
 
     def _es(self, doc: dict[str, Any], esquema: str) -> bool:
         return canonico(doc.get("schema"), self.m.uos_version) == esquema
+
+    def es_cbct(self, a: Asset) -> bool:
+        """Si sale del CBCT y no del escáner. Cada toma va en su marco: la de otra arcada o la de
+        otra visita tampoco van en el canónico."""
+        return bool(self.medidos.keys() & {a.id, *a.derived_from}) or (
+            a.frame != self.m.canonical_frame.id and a.frame in self.medidos.values())
+
+    def mallas(self, visita: str = "") -> set[str]:
+        """Las `uri` de los escaneos, o los de esa visita."""
+        return {a.uri for a in self.m.assets if a.media_type.startswith("model/")
+                and not self.es_cbct(a) and visita in ("", a.visit)}
 
     def _visita(self, a: Asset, fecha: str = "") -> int:
         """El orden de la visita. Lo que lleva fecha es de la última que ya había sido."""
@@ -237,8 +264,11 @@ class Fuentes:
 
     def _ficha(self) -> None:
         asset = next(a for a in self.m.assets if a.uri == RECORD)
+        viaja_la_lista = "list" in self.hay
         self.hay.add("record")
         valor = {(e.field, mismo_sitio(e.target)): e.value for _, e in self.entradas}
+        self.nacio = next((e.value for _, e in self.entradas if e.field == "birth_year"
+                           and isinstance(e.value, int)), None)
         encargos = {e.target.order: (i, e.value) for i, e in self.entradas
                     if e.field == "work_teeth" and isinstance(e.value, list)}
         for i, e in self.entradas:
@@ -251,7 +281,7 @@ class Fuentes:
             if e.author is AuthorRole.SOFTWARE:
                 # Una copia de la lista de piezas o de un informe, que ya hablan por sí mismos.
                 # Solo cuenta si la lista no viaja en otro sitio.
-                if not claro or self.lista or any(
+                if not claro or viaja_la_lista or any(
                         d.tooth == t.tooth and d.says == "missing" for d in self.dichos):
                     continue
                 dicho = replace(dicho, source="list", who=FUENTES["list"], date="")
@@ -290,14 +320,12 @@ class Fuentes:
                 self.apunte(max(raices.values()), texto, "target/root"), tooth=pieza,
                 says="n_roots" if unica else "at_least"), len(raices)))
 
-    def _tomada(self, fuente: str) -> str:
-        """Cuándo se tomó el escaneo o el CBCT, si la ficha lo dice."""
-        suyas = {a.uri for a in self.m.assets if (
-            a.media_type.startswith("model/") and a.frame == self.m.canonical_frame.id
-            if fuente == "scan" else a.kind is AssetKind.VOLUME)}
-        if fuente == "cbct":
-            suyas |= {e.target.image or "" for _, e in self.entradas
-                      if e.field == "image_kind" and e.value == "cbct"}
+    def _tomada(self, fuente: str, visita: str) -> str:
+        """Cuándo se tomó el escaneo o el CBCT de esa visita, si la ficha lo dice."""
+        suyas = self.mallas(visita) if fuente == "scan" else {
+            *(a.uri for a in self.m.assets if a.kind is AssetKind.VOLUME and a.visit == visita),
+            *(e.target.image or "" for _, e in self.entradas
+              if e.field == "image_kind" and e.value == "cbct")}
         return next((str(e.value) for _, e in self.entradas
                      if e.field == "image_date" and e.target.image in suyas), "")
 
@@ -307,61 +335,69 @@ class Fuentes:
         self.hay.add(fuente)
         return Statement(
             fuente, FUENTES[fuente], "", "", "", f"{a.sidecar_uri}#/{clave}", a.regulatory.layer,
-            date=self._tomada("cbct" if fuente == "cbct" else "scan"), visit=self._visita(a))
+            date=self._tomada("cbct" if fuente == "cbct" else "scan", a.visit),
+            visit=self._visita(a))
 
-    def _lista(self, a: Asset) -> None:
-        base = self._imagen("list", a, "dentition")
-        de_leche_ahi = {c: "present" for c in self.lista.get("primary_teeth") or {}}
-        for clave, estados in (("states", self.lista.get("states") or {}),
-                               ("primary_teeth", de_leche_ahi)):
+    def _lista(self, x: _Etiquetas) -> None:
+        base = self._imagen("list", x.asset, "dentition")
+        leche = {c: "present" for c in x.lista.get("primary_teeth") or {}}
+        for clave, estados in (("states", x.lista.get("states") or {}), ("primary_teeth", leche)):
             for c, estado in estados.items():
                 for _, says, es in DICE.get(("list", estado), []):
                     self.dichos.append(replace(
                         base, tooth=c, says=says, text=es, path=f"{base.path}/{clave}/{c}"))
 
-    def _etiquetas(self, fuente: str, suyas: list[tuple[Asset, dict[str, Any], dict[int, int]]]
-                   ) -> None:
-        base = self._imagen(fuente, suyas[0][0], "labels/present")
-        puestos: set[str] = set()     # los códigos que hay, aunque sean motas
-        vistos: dict[str, str] = {}   # los que tienen tamaño de diente, y dónde se dice
-        for a, meta, tamano in suyas:
-            minimo = MOTA * max(tamano.values(), default=0)
-            for i, c in enumerate(meta["labels"]["present"]):
-                puestos.add(str(c))
-                if tamano.get(c, minimo) >= minimo:
-                    vistos.setdefault(str(c), f"{a.sidecar_uri}#/labels/present/{i}")
-        # El modelo no conoce los dientes de leche: a un 55 le pone 15.
-        dicen_que_esta = {d.tooth for d in self.dichos
-                          if d.says in ("present", "natural", "any", "visible")}
+    def _etiquetas(self, fuente: str, suyas: list[_Etiquetas]) -> None:
+        base = self._imagen(fuente, suyas[0].asset, "labels/present")
+        puestos = {c for x in suyas for c in x.donde}  # los códigos que hay, aunque sean motas
+        vistos = {c: x.donde[c] for x in reversed(suyas) for c in x.enteros}
+        # Los que quitó la lista: el modelo los veía, así que no se dice que no estén.
+        puestos |= {str(k["fdi"]) for x in suyas for k in x.lista.get("conflicts") or []
+                    if k["kind"] == "absent_but_found"}
+        # Nuestro modelo no conoce los dientes de leche: a un 55 le pone 15. Otros sí. El 15 es el
+        # 55 si alguien habla de él, nadie dice que se cayera, y nadie da el 15 por salido.
+        conoce = any(c > "5" for c in puestos)
+        dicen: dict[str, set[str]] = defaultdict(set)
+        for d in self.dichos:
+            dicen[d.says].add(d.tooth)
+        de_leche_ahi = (dicen["present"] | dicen["natural"] | dicen["any"] | dicen["visible"]
+                        ) - dicen["missing"]
         dentro: set[str] = set()  # con piezas a los dos lados: hasta ahí el escaneo llega
         for orden in ARCO.values():
             # Sin los 8: el modelo pone a menudo uno sobre la encía de detrás del último molar.
             orden = [c for c in orden if c[1] != "8"]
-            sitios = [i for i, c in enumerate(orden) if c in vistos] or [0]
+            sitios = {i: vistos[x] for i, c in enumerate(orden)
+                      for x in (c, de_leche(c)) if x in vistos}
             for i, c in enumerate(orden):
-                pieza = de_leche(c) if de_leche(c) in dicen_que_esta else c
-                if sitios[0] < i < sitios[-1]:
-                    dentro.add(pieza)
-                if c in vistos:
-                    self.dichos.append(replace(
-                        base, tooth=pieza, says="shown", text="la muestra", path=vistos[c]))
-                elif pieza in dentro and c not in puestos:
-                    self.dichos.append(replace(
-                        base, tooth=pieza, says="not_shown",
-                        text="no la muestra, y sí piezas a los dos lados"))
+                leche = de_leche(c)
+                hay_leche = leche in vistos or (
+                    leche in de_leche_ahi and c not in dicen["present"])
+                piezas = [(c, c)] if conoce or not hay_leche else []
+                piezas += [(leche, leche if conoce else c)] if hay_leche else []
+                for pieza, codigo in piezas:
+                    if sitios and min(sitios) < i < max(sitios):
+                        dentro.add(pieza)
+                    if codigo in vistos:
+                        self.dichos.append(replace(
+                            base, tooth=pieza, says="shown", text="la muestra",
+                            path=vistos[codigo]))
+                    elif pieza in dentro and codigo not in puestos:
+                        self.dichos.append(replace(
+                            base, tooth=pieza, says="not_shown",
+                            text="no la muestra, y sí piezas a los dos lados",
+                            path=re.sub(r"/\d+$", "", sitios[min(sitios)])))
         if fuente == "scan":
-            self.cuadrantes = {c[0] for c in vistos if c[1] != "8"}
+            self.cuadrantes |= {cuadrante(c) for c in vistos if c[1] != "8"}
             self.escaneo = replace(base, text=f"solo trae dientes de {zona(self.cuadrantes)}")
             self._sin_lista(suyas, dentro)
 
-    def _sin_lista(self, suyas: list[tuple[Asset, dict[str, Any], dict[int, int]]],
-                   dentro: set[str]) -> None:
+    def _sin_lista(self, suyas: list[_Etiquetas], dentro: set[str]) -> None:
         """Lo que el modelo ve sin la lista: con ella puesta no la puede contradecir."""
-        for a, meta, _ in suyas:
-            base = replace(self._imagen("scan", a, "dentition/conflicts"), who=SIN_LISTA)
-            for i, x in enumerate((meta.get("dentition") or {}).get("conflicts") or []):
-                pieza = str(x["fdi"])
-                if x["kind"] == "absent_but_found":
+        for x in suyas:
+            base = replace(self._imagen("scan", x.asset, "dentition/conflicts"), who=SIN_LISTA)
+            for i, k in enumerate(x.lista.get("conflicts") or []):
+                pieza = str(k["fdi"])
+                if k["kind"] == "absent_but_found":
                     says, texto = "shown", "el modelo ve ahí un diente"
                 elif pieza in dentro:
                     says, texto = "not_shown", "el modelo no la encuentra"
@@ -371,12 +407,27 @@ class Fuentes:
                     base, tooth=pieza, says=says, text=texto, path=f"{base.path}/{i}"))
 
 
-def _tamanos(crudo: bytes, meta: dict[str, Any]) -> dict[int, int]:
-    """`código -> cuántas primitivas lo llevan`. Vacío si no se sabe leer."""
-    if (meta.get("encoding") or {}).get("dtype") != "int16-le":
-        return {}
-    codigos, cuantas = np.unique(np.frombuffer(crudo, dtype="<i2"), return_counts=True)
-    return {int(c): int(n) for c, n in zip(codigos, cuantas, strict=True) if c > 0}
+class _Etiquetas(NamedTuple):
+    """Las etiquetas de un escaneo o de un CBCT, y la lista con la que se numeraron."""
+
+    asset: Asset
+    lista: dict[str, Any]
+    donde: dict[str, str]     # cada código que hay, y en qué sitio del contenedor lo pone
+    enteros: set[str]         # los que tienen tamaño de diente: los demás son motas
+
+
+def _codigos(a: Asset, meta: dict[str, Any], crudo: bytes) -> _Etiquetas:
+    """Los códigos de unas etiquetas. El sidecar puede no decirlos: entonces, los del fichero."""
+    tamano: dict[str, int] = {}
+    if (meta.get("encoding") or {}).get("dtype") == "int16-le":
+        codigos, cuantas = np.unique(np.frombuffer(crudo, dtype="<i2"), return_counts=True)
+        tamano = {str(c): int(n) for c, n in zip(codigos, cuantas, strict=True) if c > 0}
+    dichos = (meta.get("labels") or {}).get("present") or []
+    donde = {str(c): f"{a.sidecar_uri}#/labels/present/{i}"
+             for i, c in enumerate(dichos)} or dict.fromkeys(tamano, a.uri)
+    minimo = MOTA * max(tamano.values(), default=0)
+    return _Etiquetas(a, meta.get("dentition") or {}, donde,
+                      {c for c in donde if not tamano or tamano.get(c, 0) >= minimo})
 
 
 class _Valor(NamedTuple):

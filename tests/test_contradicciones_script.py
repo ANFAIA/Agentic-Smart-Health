@@ -70,23 +70,28 @@ def test_lo_que_no_se_puede_leer_sale_con_dos(
     assert "no se puede comparar" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(("si", "no", "fichero", "roto"), [
+    ("ficha:apunta", "informe:falta", "clinical/observations.json",
+     {"teeth": [{"fdi": "36", "findings": {"value": 5}}]}),
+    ("escaneo:hay", "lista:falta", "derived/seg_teeth.meta.json", {"dentition": {
+        "states": {"": "absent"}, "conflicts": [{"fdi": "", "kind": "absent_but_found"}]}}),
+])
 def test_un_fichero_con_otra_forma_se_dice_y_no_se_cae(
-        tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture[str]) -> None:
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+        si: str, no: str, fichero: str, roto: dict[str, object]) -> None:
     """La huella cuadra y el validador lo da por bueno, pero dentro no hay lo que se espera."""
-    uos, _ = _caso(tmp_path, "ficha:apunta", "informe:falta")
+    uos, _ = _caso(tmp_path, si, no)
     with zipfile.ZipFile(uos) as z:
         dentro = {n: z.read(n) for n in z.namelist()}
-    clinica, m = json.loads(dentro["clinical/observations.json"]), json.loads(
-        dentro["manifest.json"])
-    clinica["teeth"][0]["findings"] = {"value": 5}
-    crudo = json.dumps(clinica).encode()
-    [a] = [a for a in m["assets"] if a["uri"] == "clinical/observations.json"]
-    a["sha256"], a["bytes"] = hashlib.sha256(crudo).hexdigest(), len(crudo)
+    m, crudo = json.loads(dentro["manifest.json"]), json.dumps(
+        json.loads(dentro[fichero]) | roto).encode()
+    for a in m["assets"]:
+        if a["uri"] == fichero:
+            a["sha256"], a["bytes"] = hashlib.sha256(crudo).hexdigest(), len(crudo)
     m["provenance"] = {"chain": None, "prev_manifest_sha256": None}
     with zipfile.ZipFile(uos, "w") as z:
-        for nombre, x in {**dentro, "manifest.json": json.dumps(m).encode(),
-                          "clinical/observations.json": crudo}.items():
+        for nombre, x in {
+                **dentro, "manifest.json": json.dumps(m).encode(), fichero: crudo}.items():
             if not nombre.startswith("provenance/"):
                 z.writestr(nombre, x)
     assert banco.validate(uos).valid
