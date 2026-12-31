@@ -640,9 +640,10 @@ def main() -> int:
              "maxilar: en la mandíbula dañó coronas y se usan los umbrales de siempre.",
     )
     ap.add_argument(
-        "--registro", choices=("auto", "anatomico", "clasico"), default="auto",
+        "--registro", choices=("auto", "bordes", "anatomico", "clasico"), default="auto",
         help="Registrador escáner↔CBCT. `auto` (por defecto): por cortes si la serie es "
-             "dispersa, el ICP de siempre si es densa. `anatomico`: "
+             "dispersa, el ICP de siempre si es densa. `bordes`: `fusion_agents.bordes`, que "
+             "busca el borde de cada diente y necesita `--fdi`. `anatomico`: "
              "`fusion_agents.anatomico` para las dos, sin azar y con las vueltas vetadas; "
              "necesita `--fdi`. Con él se escribe `registro.json` con sus cuencas, "
              "márgenes de vuelta e incertidumbre por diente. `clasico`: el de siempre.",

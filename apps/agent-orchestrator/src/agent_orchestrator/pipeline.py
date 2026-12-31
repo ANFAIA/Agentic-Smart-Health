@@ -539,10 +539,12 @@ class IngestionPipeline:
         - `"auto"` (por defecto): lo de arriba — por cortes si la serie es dispersa y hay
           etiquetas, el de siempre si es densa. No cambia hasta que el protocolo de
           `docs/research/registro-anatomico-protocolo.md` lo justifique, y en commit aparte.
+        - `"bordes"`: `fusion_agents.bordes`, que prueba todas las poses y ajusta la corona al
+          borde de cada diente. Vale para series densas **y** dispersas. Necesita etiquetas.
         - `"anatomico"`: `fusion_agents.anatomico` para series densas **y** dispersas,
           siempre que las etiquetas den ejes. Sin azar, con vueltas vetadas y con su
-          incertidumbre por diente en el informe. Si no se puede, cae al de siempre y lo
-          declara.
+          incertidumbre por diente en el informe.
+          Si con uno de estos dos no se puede, cae al de siempre y lo declara.
         - `"clasico"`: el de siempre, aunque la serie sea dispersa.
 
         **En el camino de siempre se declara cuánto depende la pose de la semilla**
@@ -551,9 +553,9 @@ class IngestionPipeline:
         (las de `etiquetas_origen`, o todo el escaneo si no las hay). Las nubes y la pose
         que se devuelven son las mismas con la medida y sin ella.
         """
-        if registro not in ("auto", "anatomico", "clasico"):
+        if registro not in ("auto", "bordes", "anatomico", "clasico"):
             raise ValueError(
-                f"registro desconocido: {registro!r} (se espera auto, anatomico o clasico)"
+                f"registro desconocido: {registro!r} (se espera auto, bordes, anatomico o clasico)"
             )
         import numpy as np
         from export_agents import densidad_a_hu
@@ -577,19 +579,20 @@ class IngestionPipeline:
         if arcada is None and malla is not None:
             arcada = arcada_del_nombre(malla)
 
-        sin_anatomico: str | None = None
+        no_se_pudo: str | None = None
         registrador: Any
-        if registro == "anatomico":
+        if registro in ("bordes", "anatomico"):
             from fusion_agents.anatomico import prepara_anatomico
+            from fusion_agents.bordes import prepara_bordes
 
             if etiquetas_origen is None or hu is None:
-                sin_anatomico = (
+                no_se_pudo = (
                     "faltan las etiquetas FDI del escáner"
                     if etiquetas_origen is None
                     else "el campo no trae HU"
                 )
             elif "faces" not in superficie:
-                sin_anatomico = "la superficie del escáner no trae caras"
+                no_se_pudo = "la superficie del escáner no trae caras"
             else:
                 etq = np.asarray(etiquetas_origen, dtype=np.int64)
                 base, motivo = (
@@ -599,16 +602,22 @@ class IngestionPipeline:
                                 f"sus {len(vertices)} vértices")
                 )
                 if base is None:
-                    sin_anatomico = motivo
+                    no_se_pudo = motivo
                 else:
                     try:
-                        origen, destino, registrador, informe = prepara_anatomico(
-                            campo, hu, np.asarray(vertices), np.asarray(superficie["faces"]),
-                            etq, base, normales=superficie.get("normals"),
-                            arcada_nombre=arcada,
-                        )
+                        if registro == "bordes":
+                            origen, destino, registrador, informe = prepara_bordes(
+                                campo, hu, np.asarray(vertices), np.asarray(superficie["faces"]),
+                                etq, np.stack([base.derecha, base.anterior, base.superior]),
+                            )
+                        else:
+                            origen, destino, registrador, informe = prepara_anatomico(
+                                campo, hu, np.asarray(vertices), np.asarray(superficie["faces"]),
+                                etq, base, normales=superficie.get("normals"),
+                                arcada_nombre=arcada,
+                            )
                     except ValueError as exc:
-                        sin_anatomico = str(exc)
+                        no_se_pudo = str(exc)
                     else:
                         informe["registrador"] = registrador
                         informe["arcada"] = arcada or (
@@ -664,9 +673,9 @@ class IngestionPipeline:
             mide_semilla=mide_semilla,
             registrar=self.fusion_ios_cbct.registrar,
         )
-        if sin_anatomico is not None:
-            informe["sin_anatomico"] = (
-                f"se pidió el registro anatómico y no se pudo ({sin_anatomico}): se usa el "
+        if no_se_pudo is not None:
+            informe[f"sin_{registro}"] = (
+                f"se pidió el registro `{registro}` y no se pudo ({no_se_pudo}): se usa el "
                 "ICP de siempre, que varía con la semilla y puede dar la vuelta sin que el "
                 "residuo lo note"
             )
@@ -703,10 +712,14 @@ class IngestionPipeline:
                 from fusion_agents.anatomico import motivos as motivos_anatomico
 
                 return motivos + motivos_anatomico(informe)
+            if informe.get("method") == "fusion_agents.bordes":
+                from fusion_agents.bordes import motivos as motivos_bordes
+
+                return motivos + motivos_bordes(informe)
             return motivos_por_cortes(informe)
         for clave in (
-            "no_se_parte", "sin_corona", "sin_arbitro", "sin_por_cortes", "sin_anatomico",
-            "sin_dispersion_semilla",
+            "no_se_parte", "sin_corona", "sin_arbitro", "sin_por_cortes", "sin_bordes",
+            "sin_anatomico", "sin_dispersion_semilla",
         ):
             if clave in informe:
                 motivos.append(str(informe[clave]))

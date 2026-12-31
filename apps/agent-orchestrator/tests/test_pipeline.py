@@ -1143,18 +1143,19 @@ def test_el_registro_clasico_es_el_camino_de_siempre_aunque_haya_etiquetas(
     assert "sin_por_cortes" in auto[2]
 
 
-def test_el_registro_anatomico_sin_etiquetas_cae_al_de_siempre_y_lo_dice(
-    pipeline: IngestionPipeline, case_dir: Path
+@pytest.mark.parametrize("registro", ["bordes", "anatomico"])
+def test_un_registro_que_necesita_etiquetas_cae_al_de_siempre_y_lo_dice(
+    pipeline: IngestionPipeline, case_dir: Path, registro: str
 ) -> None:
     result = pipeline.run(CaseInput.from_case_dir(case_dir, patient_id="PAC-001"))
     fusionado = pipeline.fuse(
-        result, malla=case_dir / "arcada.obj", registro="anatomico", mide_semilla=False
+        result, malla=case_dir / "arcada.obj", registro=registro, mide_semilla=False
     )
 
     assert fusionado.snapshot.provenance.transform is not None
-    assert any("se pidió el registro anatómico" in m for m in fusionado.hitl_reasons)
+    assert any(f"se pidió el registro `{registro}`" in m for m in fusionado.hitl_reasons)
     assert fusionado.registration_report is not None
-    assert "sin_anatomico" in fusionado.registration_report
+    assert f"sin_{registro}" in fusionado.registration_report
     assert "registrador" not in fusionado.registration_report
 
 
@@ -1210,6 +1211,39 @@ def test_el_registro_anatomico_pasa_por_fusion_agents_anatomico(
     assert any("no un TRE" in m for m in fusionado.hitl_reasons)
     # Ni el registro por cortes ni el de siempre se intentaron.
     assert not any("por cortes" in m for m in fusionado.hitl_reasons)
+
+
+def test_el_registro_por_bordes_llega_al_gate_con_lo_que_declara(
+    pipeline: IngestionPipeline, case_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """El cableado. El método se prueba en `packages/fusion-agents/tests/test_bordes.py`."""
+    import export_agents.anatomia as anatomia
+    import fusion_agents.bordes as bordes
+    from fusion_agents import RegistrationResult
+
+    result = pipeline.run(CaseInput.from_case_dir(case_dir, patient_id="PAC-001"))
+    superficie = pipeline.store.load(result.snapshot.surface_ref)
+    etiquetas = np.ones(len(superficie["positions"]), dtype=int)
+    ejes = {"derecha": np.eye(3)[0], "anterior": np.eye(3)[1], "superior": np.eye(3)[2]}
+    base = type("Base", (), {"arcada": "upper"} | ejes)()
+    nube = _nube()
+
+    def prepara(campo, hu, V, F, etq, ejes):
+        assert np.array_equal(F, superficie["faces"]) and np.array_equal(ejes, np.eye(3))
+        return nube, nube, lambda *_: RegistrationResult(
+            (1.0, 0.0, 0.0, 0.0), (0.0, 0.0, 0.0), 0.2, 1, True, overlap_fraction=0.9,
+        ), {"method": "fusion_agents.bordes", "tooth_shift_mm": {"13": 1.4, "21": 0.1},
+            "uncertainty": {"U_median_mm": 0.27}}
+
+    monkeypatch.setattr(anatomia, "anatomical_frame", lambda V, etq: (base, ""))
+    monkeypatch.setattr(bordes, "prepara_bordes", prepara)
+    fusionado = pipeline.fuse(
+        result, malla=case_dir / "arcada.obj", etiquetas_origen=etiquetas, registro="bordes"
+    )
+    assert fusionado.registration_report["method"] == "fusion_agents.bordes"
+    assert fusionado.snapshot.provenance.confidence == pytest.approx(1 - 0.2 / 1.5)
+    assert any("0.27 mm de su sitio" in m for m in fusionado.hitl_reasons)
+    assert any("1.4 mm (13)" in m for m in fusionado.hitl_reasons)
 
 
 # --- la semilla del camino clásico (`fusion_agents.semilla`) ---------------- #
