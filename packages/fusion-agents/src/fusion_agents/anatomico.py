@@ -4,8 +4,8 @@
 dos cosas medidas sobre el camino de siempre para series densas (`preparacion` + ICP
 desde la identidad sobre una submuestra aleatoria de 4.000 vértices + árbitro de umbral):
 
-- la pose cambia 1–3 mm con la **semilla** de la submuestra y con el **orden** de los
-  vértices del fichero, sin que cambie ningún dato;
+- la pose cambia con la **semilla** de la submuestra (0,3–2,1 mm con el escaneo que va con ese
+  CBCT) y con el **orden** de los vértices del fichero, sin que cambie ningún dato;
 - en ~30 % de semillas da la **vuelta** (≈180°), y el rms del ICP no lo nota (0,679 frente
   a 0,664–0,680 mm). Lo nota el solapamiento, pero nadie lo usaba para elegir.
 
