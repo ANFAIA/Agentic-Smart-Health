@@ -1264,7 +1264,7 @@ them.
 
 A frame id such as \code{frame.ct\_001} is a string the writer invented. DICOM already
 identifies a coordinate system globally and uniquely --- the
-\textbf{Frame of Reference UID}, tag \code{(0020,0052)}, which every CBCT series carries --- and a reader that
+\textbf{Frame of Reference UID}, tag \code{(0020,0052)}, which every conformant CBCT series carries --- and a reader that
 receives the series through another channel has no way to know that \code{frame.ct\_001}
 is \emph{that} series except by trust.
 
@@ -1787,9 +1787,9 @@ expecting three distinct errors.
 \newpage
 Slice names travel verbatim in \code{parts[]}. Renaming them to \code{IM0001.dcm} would
 change the digest and describe a series nobody has, and the ordering of a series is clinical
-data. Names produced by CBCT exports are equipment-generated (\code{3DSlice100.dcm}); a
-vendor emitting patient identifiers in filenames is an ingestion problem, not a container
-problem, by then the DICOM carries them in its tags anyway.
+data. Names produced by CBCT exports are usually equipment-generated (\code{3DSlice100.dcm}),
+but erasing a patient from the headers does not erase them from a filename. Whoever exports
+the container has to look at the names before sharing it.
 
 \subsection{The volume sidecar}
 
@@ -2014,22 +2014,28 @@ Appendix~\ref{app:record}.
   the same are an error. When a field repeats, \code{item} tells its entries apart, and an
   entry without it is number 1. A detail carries the number of what it details: the outcome of
   the first treatment says nothing about the second.
+  \item In a field that repeats and holds text, such as \code{allergy} or \code{medication},
+  \code{absent} says that there is none. With another entry of the same field and
+  \code{target} that has a value, whatever its \code{item}, it is an error: the patient has no
+  allergies or is allergic to penicillin, not both.
   \item A value holds something to read. Text, a \code{scale} or a file name made only of
   spaces or invisible characters is an error, and text stops at 2,000 characters.
   \item A grade \MUST{} name its \code{scale}: mobility ``2'' is not the same movement on
   every scale. On a scale of the table, the value is one of those the table lists. Where the
   table gives a unit, it \MUST{} be written.
-  \item A typed code is \code{system|code}, or \code{system|version|code} with a version that
-  starts with a digit. The systems are those of Appendix~\ref{app:record}, and the code has the
-  shape its system gives it.
+  \item A typed code is \code{system|code}, or \code{system|version|code}. The version starts
+  with a digit and has up to 20 letters, digits, dots, hyphens or underscores. The systems are
+  those of Appendix~\ref{app:record}, and the code matches the pattern printed there.
   \item \code{conventions} \MUST{} travel in every file with exactly the keys and the text of
   Appendix~\ref{app:record}. It fixes the sign of \code{gingival\_margin}, \code{overjet} and
   \code{overbite}; receded gum is positive. A reader \MUST{} reject any other text: a sign
   that has to be guessed can be guessed backwards.
   \item The record stores what the clinician wrote. A writer \MUSTNOT{} compute a stage, a
   grade or a risk.
-  \item A file of the case is named by its content, \code{sha256:<hex>}, never by its file
-  name. An image that is described but is not in the case is a number.
+  \item A file of the case is named by the \code{uri} of its asset: \code{sha256:<hex>} for an
+  original that stays out, its path for one that travels inside. Never by the name the clinic
+  gave it, which often holds the patient's. An image that is described but is not in the case is
+  a number, in \code{target.image}; a number names no other file.
   \item Nothing in it identifies: no names, no professional number, no date of birth. Those
   go in the signed document that travels apart. The exception is a field the table marks as
   identifying the patient, such as the serial number of an implant: with one of them the
@@ -2556,11 +2562,12 @@ error; an \code{identifying} one in a container declaring \code{pseudonymized} o
 container and nobody has checked that it answers.\\
 17p & E/W & The dental record (\S\ref{sec:record}): the file and its extension come together;
 every entry fits the table of Appendix~\ref{app:record}, carries its \code{id} and names files
-by content; no two answer the same; \code{conventions} is the exact text; the files it names
-are declared assets; \code{purpose} does not contradict the manifest; and a container that is
+by the \code{uri} of a declared asset; no two answer the same or contradict each other in one
+field; \code{conventions} is the exact text; \code{purpose} does not contradict the manifest;
+and a container that is
 not \code{identified} carries no field that identifies the patient (E). Free text nobody
-reviewed in a container that is not \code{identified}, or a \code{source\_ref} that no asset
-declares (W). A gap is not a finding.\\
+reviewed in a container that is not \code{identified}, or a \code{source\_ref} with the hash of
+a document no asset declares (W). A gap is not a finding.\\
 19 & E/W & Extensions declared but unused; and one warning per required extension, since a
 reader that does not implement it must not open the container.\\
 20 & E & \code{canonical\_frame.units == "mm"}.\\
@@ -3686,21 +3693,24 @@ Each of its \code{codes}:
 
 \subsection{Code systems}
 
-A code somebody types comes from one of the systems marked \emph{yes}. The others only appear
-in \code{vocabulary}.
+A code somebody types matches the whole pattern of its system. A system without one only
+appears in \code{vocabulary}. The last digit of a SNOMED CT identifier is its check digit
+(Verhoeff), and it has to agree. \code{icd10es} takes diagnoses, such as K02.51, and
+procedures, such as 0CDWXZ0: seven characters, never I or O. They have to include a digit, so
+that a surname is not taken for a code.
 
 % generado: ficha-sistemas — no editar a mano
-\begin{longtable}{L{2.4cm} L{10.4cm} L{2.4cm}}
+\begin{longtable}{L{1.6cm} L{7.2cm} L{6.4cm}}
 \toprule
-\textbf{Name} & \textbf{System} & \textbf{Typed by hand}\\
+\textbf{Name} & \textbf{System} & \textbf{Pattern of a typed code}\\
 \midrule
 \endhead
-\code{snomed} & \url{http://snomed.info/sct} & yes\\
-\code{loinc} & \url{http://loinc.org} & yes\\
-\code{icd10es} & \url{https://www.sanidad.gob.es/estadEstudios/estadisticas/normalizacion/CIE10/2026/} & yes\\
-\code{hl7} & \url{http://terminology.hl7.org/CodeSystem/FDI-surface} & no\\
-\code{atc} & \url{http://www.whocc.no/atc} & yes\\
-\code{omd} & \url{https://www.omd.pt/content/uploads/2026/05/Tabela-Nomenclatura-OMD_2026.pdf} & yes\\
+\code{snomed} & \url{http://snomed.info/sct} & \code{\textbackslash{}d\{6,18\}}\\
+\code{loinc} & \url{http://loinc.org} & \code{\textbackslash{}d\{1,7\}-\textbackslash{}d}\\
+\code{icd10es} & \url{https://www.sanidad.gob.es/estadEstudios/estadisticas/normalizacion/CIE10/2026/} & \code{[A-Z]\textbackslash{}d[0-9A-Z](\textbackslash{}.[0-9A-Z]\{1,4\})?|\allowbreak{}(?=.*\textbackslash{}d)[0-9A-HJ-NP-Z]\{7\}}\\
+\code{hl7} & \url{http://terminology.hl7.org/CodeSystem/FDI-surface} & never typed\\
+\code{atc} & \url{http://www.whocc.no/atc} & \code{[A-Z](\textbackslash{}d\textbackslash{}d([A-Z]([A-Z](\textbackslash{}d\textbackslash{}d)?)?)?)?}\\
+\code{omd} & \url{https://www.omd.pt/content/uploads/2026/05/Tabela-Nomenclatura-OMD_2026.pdf} & \code{\textbackslash{}d\textbackslash{}d\textbackslash{}.(\textbackslash{}d\textbackslash{}d|\allowbreak{}[A-Z]\textbackslash{}d)\textbackslash{}.\textbackslash{}d\textbackslash{}d\textbackslash{}.\textbackslash{}d\textbackslash{}d}\\
 \bottomrule
 \end{longtable}
 % /generado: ficha-sistemas
@@ -3708,7 +3718,8 @@ in \code{vocabulary}.
 \subsection{Scales}
 
 Where a field admits \emph{any other named scale}, the grade is up to ten characters with no
-spaces: a number, a roman numeral or up to three capital letters.
+spaces: with at least one digit, such as 2, ND3 or BL2; or a roman numeral; or up to three
+capital letters.
 
 % generado: ficha-escalas — no editar a mano
 \begin{longtable}{L{4.2cm} L{11.2cm}}
@@ -3734,8 +3745,10 @@ IPS Natural Die Material & \code{ND1}, \code{ND2}, \code{ND3}, \code{ND4}, \code
 \subsection{Fields}
 
 \emph{Target} lists the parts of \code{target} that a value carries; \emph{case} is an empty
-one. An entry with no value may refer to something wider: one \code{not\_asked} for the whole
-case says that nobody probed. A field that \emph{repeats} tells its entries apart with
+one. An entry with no value may refer to something wider: it leaves parts out, or gives the
+\code{sextant} or the \code{arch} instead of what is inside. One \code{not\_asked} for the
+whole case says that nobody probed; one for \code{arch: upper}, that nobody looked at the upper
+gum. A field that \emph{repeats} tells its entries apart with
 \code{item}, and related fields share it: the dose of medicine 2 is \code{medication\_dose}
 with \code{item: 2}. \code{absent} is an answer only where the table says so. Years go from
 1900 to 2100, here and in \code{observed}.
@@ -4006,7 +4019,8 @@ block & \code{specialty} & always\\
 block & \code{probing\_\allowbreak{}depth} & \code{specialty = periodontics}; \code{gum\_\allowbreak{}screening = 3, 4, 3*, 4*}; each site\\
 warn & \code{probing\_\allowbreak{}depth} & \code{specialty = periodontics}; older than 9 months\\
 warn & \code{periodontitis\_\allowbreak{}stage}; \code{periodontitis\_\allowbreak{}grade} & \code{specialty = periodontics}\\
-block & \code{image\_\allowbreak{}kind} or \code{no\_\allowbreak{}images\_\allowbreak{}reason} with \code{periapical} or \code{cbct} & \code{specialty = endodontics}\\
+block & \code{image\_\allowbreak{}kind} with \code{periapical} or \code{cbct} & \code{specialty = endodontics}\\
+block & \code{image\_\allowbreak{}kind} or \code{no\_\allowbreak{}images\_\allowbreak{}reason} with \code{periapical} or \code{panoramic} or \code{cbct} & \code{specialty = apical\_\allowbreak{}surgery}\\
 warn & \code{pulp\_\allowbreak{}vitality}; \code{percussion\_\allowbreak{}pain}; \code{mobility} & \code{specialty = apical\_\allowbreak{}surgery}; the tooth and its neighbours\\
 warn & \code{probing\_\allowbreak{}depth} & \code{specialty = apical\_\allowbreak{}surgery}; the six sites of the tooth the case is about\\
 warn & \code{image\_\allowbreak{}kind} with \code{panoramic} & \code{specialty = third\_\allowbreak{}molar}\\
@@ -4026,8 +4040,8 @@ block & \code{work\_\allowbreak{}purpose}; \code{work\_\allowbreak{}material} & 
 block & \code{work\_\allowbreak{}teeth} & \code{work\_\allowbreak{}type != complete\_\allowbreak{}denture, splint, orthodontic\_\allowbreak{}appliance, aligners, repair}\\
 block & \code{shade} & \code{work\_\allowbreak{}type = crown, bridge, veneer, inlay, implant\_\allowbreak{}crown}; \code{work\_\allowbreak{}material != gold, metal}; each tooth\\
 block & \code{enclosure} with \code{upper\_\allowbreak{}arch} or \code{lower\_\allowbreak{}arch} & \code{work\_\allowbreak{}type != repair}\\
-block & \code{enclosure} with \code{upper\_\allowbreak{}arch} & \code{work\_\allowbreak{}arch = upper}\\
-block & \code{enclosure} with \code{lower\_\allowbreak{}arch} & \code{work\_\allowbreak{}arch = lower}\\
+block & \code{enclosure} with \code{upper\_\allowbreak{}arch} & \code{work\_\allowbreak{}arch = upper}; \code{work\_\allowbreak{}type != repair}\\
+block & \code{enclosure} with \code{lower\_\allowbreak{}arch} & \code{work\_\allowbreak{}arch = lower}; \code{work\_\allowbreak{}type != repair}\\
 block & \code{enclosure} with \code{upper\_\allowbreak{}arch}, \code{lower\_\allowbreak{}arch}, \code{bite} & \code{opposing\_\allowbreak{}teeth != absent}; \code{work\_\allowbreak{}type != repair}\\
 warn & \code{delivery\_\allowbreak{}date}; \code{contact\_\allowbreak{}instructions} & always\\
 warn & \code{allergy} & always\\

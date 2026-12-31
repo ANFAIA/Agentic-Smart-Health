@@ -20,7 +20,7 @@ from pydantic import ValidationError
 
 from uos.clinico import OBSERVATIONS
 from uos.contenedor import MANIFIESTO, identidad_dicom_de, read_manifest_from
-from uos.ficha import RECORD, Record, identifying, named_files, problems
+from uos.ficha import RECORD, Record, identifying, problems, shape_errors
 from uos.identificadores import (
     ESQUEMA_CLINICAL_INFERENCE,
     ESQUEMA_RECORD,
@@ -1155,15 +1155,13 @@ def _valida_ficha(z: zipfile.ZipFile, m: Manifest, inf: Report) -> Record | None
     try:
         ficha = Record.model_validate_json(z.read(RECORD))
     except ValidationError as e:
-        # Sin el valor: el informe se guarda y se manda, y dentro hay dato clínico.
-        inf.error("17p", f"{RECORD} no tiene la forma de `{ESQUEMA_RECORD}`: " + "; ".join(
-            f"{'.'.join(map(str, x['loc']))}: {x['msg']}"
-            for x in e.errors(include_url=False, include_input=False)[:5]))
+        inf.error("17p", f"{RECORD} no tiene la forma de `{ESQUEMA_RECORD}`: {shape_errors(e)}")
         return None
     except KeyError:
         inf.error("17p", f"el manifiesto declara {RECORD} y no está en el contenedor")
         return None
-    for fallo in problems(ficha, container=True):
+    uris = {a.uri for a in m.assets}
+    for fallo in problems(ficha, uris):
         inf.error("17p", f"{RECORD}: {fallo}")
     if ficha.purpose and m.purpose_of_use and ficha.purpose != m.purpose_of_use:
         inf.error("17p", f"{RECORD} se comprobó para `{ficha.purpose}` y el contenedor se "
@@ -1179,16 +1177,10 @@ def _valida_ficha(z: zipfile.ZipFile, m: Manifest, inf: Report) -> Record | None
         inf.warn("17p", f"{RECORD} lleva {sin_revisar} texto(s) libre(s) sin revisar, que pueden "
             f"nombrar a alguien, y el contenedor declara `phi_state: {m.phi_state}`"
         )
-    uris = {a.uri for a in m.assets}
     for dato in ficha.entries:
-        for ref in named_files(dato):
-            if ref.startswith("sha256:") and ref not in uris:
-                inf.error("17p", f"{RECORD}: `{dato.field}` nombra {ref}, y ningún asset lo "
-                    "declara"
-                )
-        if dato.source_ref and dato.source_ref not in uris:
-            inf.warn("17p", f"{RECORD}: `{dato.field}` sale de {dato.source_ref}, y ningún "
-                "asset lo declara: no se puede seguir hasta su documento"
+        if (dato.source_ref or "").startswith("sha256:") and dato.source_ref not in uris:
+            inf.warn("17p", f"{RECORD}: `{dato.field}` sale de un documento que ningún asset "
+                "declara: no se puede seguir hasta él"
             )
     return ficha
 

@@ -206,7 +206,7 @@ def plantilla(destino: PurposeOfUse, trabajo: str | None = None, fecha: date | N
 
 # ── ¿Falta algo? ───────────────────────────────────────────────────────────────────────
 def de_contenedor(ruta: Path, destino: PurposeOfUse | None
-                  ) -> tuple[Record, PurposeOfUse | None, dict[str, bool]]:
+                  ) -> tuple[Record, PurposeOfUse | None, dict[str, Any]]:
     """La ficha de un `.uos`, para qué se envía y lo que el propio contenedor ya dice."""
     informe = validate(ruta)
     if not informe.valid:

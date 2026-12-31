@@ -46,8 +46,10 @@ quien trata al paciente son lo contrario.
   mientras haya uno que bloquee el caso no es `UOS-Distributable`. Sale también por la compuerta, y
   enviar o no lo decide una persona.
 - **Lo que nadie preguntó también se dice.** Si una regla depende de una pregunta en blanco, no se
-  sabe si falta algo: va como `unchecked`, con lo que depende de ella. Y toda pregunta de la que
-  depende una regla la pide otra; si no, una regla no saltaría nunca y nadie se enteraría.
+  sabe si falta algo: va como `unchecked`, con lo que depende de ella. Y la pregunta que enciende una
+  regla la pide otra; si no, esa regla no saltaría nunca y nadie se enteraría. Las que solo la apagan
+  no se piden, como si hay dientes enfrente (`opposing_teeth`) o si el implante lo puso otro
+  (`implant_placed_elsewhere`): en blanco, la regla sigue puesta.
 - **Una regla que solo se apoya en este documento avisa, y no bloquea.** Son dos: una imagen anterior
   al último tratamiento, y el estado de cada pieza en investigación y entrenamiento, porque un diente
   que falta sin decirlo se aprende como si estuviera.
@@ -67,7 +69,7 @@ quien trata al paciente son lo contrario.
   [guía dental alemana](https://fhir.cognovis.de/dental/0.68.0/periodontal-measurements.html), en
   positivo. Por eso va sin código, y un fichero con otro texto se rechaza.
 - **Nada que identifique.** Ni nombres, ni número de colegiado, ni fecha de nacimiento. Los ficheros
-  se nombran por su contenido, porque el nombre que les puso la clínica lleva a menudo el del
+  se nombran por la `uri` de su asset, porque el nombre que les puso la clínica lleva a menudo el del
   paciente, y ningún error repite un valor ni un nombre: los errores se guardan. Con el número de
   serie o el UDI de un implante, el caso se declara `identified`. Lo escrito a mano dice si alguien lo
   ha revisado, y sin revisar el caso no es `UOS-Distributable`.
@@ -79,11 +81,13 @@ quien trata al paciente son lo contrario.
 
 Al escribir el `.uos`, la ficha se completa con lo que ya consta: qué piezas hay, cuáles faltan y
 cuáles son implantes, de la lista de piezas; las caries y las piezas ausentes que un patrón leyó en
-los informes, y qué imágenes viajan. De un JPG no se dice si es una foto o una radiografía: nadie lo ha
-mirado. Lo que propuso un modelo se queda en `derived/`.
+los informes, y que el CBCT es un CBCT. De un JPG no dice nada, porque puede ser una foto o una
+radiografía: lo tiene que decir una persona, y mientras no lo diga falta. Lo que propuso un modelo se
+queda en `derived/`.
 
 Esas entradas llevan `author: software` y no llevan fecha, porque nadie ha leído la del documento. Si
 no coinciden con lo que puso la persona, viaja lo de la persona y la diferencia sale por la compuerta.
+También si lo dijo de toda la boca: «sin caries» choca con la caries que un informe da en la 16.
 De si una pieza está se ocupa el [ADR 008](008-contradicciones.md), que sabe cuándo no chocan.
 
 ## 4. Lo que se descartó
@@ -114,8 +118,7 @@ Y esto está visto y sin hacer:
 
 - **El validador se fía de `notices`.** No vuelve a calcular lo que falta, así que un programa que lo
   escriba vacío pasa por completo. Tampoco comprueba que estén los avisos de las licencias.
-- **Un número vale como fichero.** El dibujo «7» contesta por el diseño aunque no viaje, y nadie
-  compara lo que dice `enclosure` con las mallas que van en el caso.
+- **Nadie compara lo que dice `enclosure` con las mallas que van en el caso.**
 - **Sin saber qué piezas hay, un solo punto de sondaje contesta por todo el sextante.** Los seis puntos
   se piden por pieza presente.
 - **Un resultado dicho para todo el caso contesta por los tratamientos de varias piezas.**

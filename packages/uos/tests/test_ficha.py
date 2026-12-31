@@ -41,6 +41,7 @@ from uos.ficha import (
     mismo_sitio,
     problems,
     ready,
+    unknown_files,
 )
 from uos.ficha.catalogo import (
     CATALOG,
@@ -88,7 +89,7 @@ def ejemplo(field: str, valores: tuple[str, ...] = ()) -> dict[str, Any]:
         return {"value": admite[0] if admite else "1", "scale": escala}
     elegidos = list(dict.fromkeys(v.split("|")[0] for v in valores)) or list(c.options)[:1]
     return {"value": {
-        "text": "un texto", "file": "1", "code": elegidos[0] if elegidos else None,
+        "text": "un texto", "file": "foto.jpg", "code": elegidos[0] if elegidos else None,
         "codes": elegidos, "teeth": ["16"], "coding": "snomed|80967001", "date": "2026-12-01",
         "day": "2026-12-01", "flag": True, "number": c.min if c.min is not None else 1,
         "integer": 1980,
@@ -127,7 +128,7 @@ def test_cada_fila_del_catalogo_tiene_tipo_nivel_y_fuente() -> None:
     # `facts` tiene que saber de cada dato que vive en el manifiesto, y de ninguno más.
     del_manifiesto = {c.name for c in CATALOG.values() if c.type == "manifest"}
     assert facts([], lambda _: "", declared=False, consent=[], purpose=LABORATORIO).keys() == (
-        del_manifiesto | {"@scan", "@cbct"})
+        del_manifiesto | {"@scan", "@cbct", "@images"})
 
 
 def test_cada_campo_admite_lo_que_dice_y_una_fila_nueva_basta(
@@ -234,6 +235,9 @@ def test_una_nota_sin_su_escala_se_rechaza() -> None:
     assert len(sin) == 1 and "sin su escala" in sin[0]
     assert problems(ficha(dato("mobility", "2", tooth="16", scale="Miller"))) == []
     assert problems(ficha(dato("mobility", "2", tooth="16", scale="la de mi clínica"))) == []
+    # En otra guía de color la nota mezcla letras y cifras.
+    assert problems(ficha(dato("shade", "BL2", order=1, scale="Ivoclar Bleach"))) == []
+    assert problems(ficha(dato("shade", "BL\u00a02", order=1, scale="Ivoclar Bleach")))
     assert "no es de la escala" in problems(
         ficha(dato("mobility", "7", tooth="16", scale="Miller")))[0]
     # La revisión rápida se usa con dos escalas, y ninguna más.
@@ -248,7 +252,25 @@ def test_el_signo_de_la_encia_retirada_es_positivo_y_se_escribe() -> None:
     for mm in (3, -2):
         assert problems(ficha(dato("gingival_margin", mm, tooth="16", site="B"))) == []
     sin_convenio = ficha(dato("gingival_margin", 3, tooth="16", site="B"))
-    assert any("se puede leer al revés" in p for p in problems(sin_convenio, container=True))
+    assert any("`conventions`" in p for p in problems(sin_convenio, []))
+
+
+@pytest.mark.parametrize(("clave", "texto", "entrada"), [
+    ("gingival_margin", "negative when the gum has receded",
+     dato("gingival_margin", -4, tooth="11", site="B")),
+    ("tooth", "Universal Numbering System", dato("concern_teeth", ["14"])),  # la 26 en FDI
+])
+def test_una_ficha_con_otro_convenio_se_rechaza(
+        tmp_path: Path, caso: dict[str, Any], clave: str, texto: str, entrada: RecordEntry) -> None:
+    """Al escribirla se le ponía encima el texto de la norma, y los valores decían otra cosa."""
+    ruta, otra = tmp_path / "ficha.json", ficha(entrada, conventions={clave: texto})
+    ruta.write_text(otra.model_dump_json(by_alias=True, exclude_defaults=True), encoding="utf-8")
+    with pytest.raises(ValueError, match=f"`conventions` .* {clave}"):
+        read_record(ruta)
+    salida = UOSExportAgent(None).export(_snapshot(), tmp_path / "caso", ficha=otra, **caso)
+    assert not salida.ok and "`conventions`" in salida.detail
+    # Decir el de la norma vale, aunque no se digan los demás.
+    assert problems(ficha(entrada, conventions={clave: CONVENTIONS[clave]})) == []
 
 
 @pytest.mark.parametrize(("entrada", "porque"), [
@@ -314,6 +336,9 @@ def test_un_espacio_o_un_color_que_no_existe_no_es_un_dato(entrada: RecordEntry)
     ("diagnosis_code", "icd10es|2026|K02.3", "snomed|Ana-García-López"),
     ("medication_code", "atc|B01AA07", "atc|sintrom"),
     ("condition_code", "loinc|4548-4", "hl7|MOD"), ("procedure_code", "omd|01.A1.02.03", "omd|16"),
+    # Los procedimientos de la CIE-10-ES: siete caracteres, sin I ni O. Un apellido no lo es.
+    ("procedure_code", "icd10es|0CDWXZ0", "icd10es|0CDWXO0"),
+    ("procedure_code", "icd10es|2026|0CDWXZ0", "icd10es|SANCHEZ"),
 ])
 def test_anos_fechas_y_codigos_se_comprueban_al_leer(
         tmp_path: Path, campo: str, bien: Any, mal: Any) -> None:
@@ -328,6 +353,29 @@ def test_anos_fechas_y_codigos_se_comprueban_al_leer(
         else:
             with pytest.raises(ValueError, match=f"`{campo}`"):
                 read_record(ruta)
+
+
+def test_un_numero_no_nombra_un_fichero() -> None:
+    """Vale para una imagen que se describe y no está, y no para un dibujo que hay que adjuntar."""
+    for entrada in (dato("work_design_drawing", "7", order=1), dato("lesion_photo", "1", lesion=1)):
+        [fallo] = problems(ficha(entrada))
+        assert "un fichero del caso" in fallo
+    assert problems(ficha(dato("image_kind", "photo", image="7"))) == []
+
+
+@pytest.mark.parametrize("entrada", [
+    {"field": "allergy", "status": "absent", "value": "Ninguna, dice Ana Garcia"},
+    {"field": "visit_reason", "status": "known", "valor": "Ana Garcia, tel. 600 000 000"},
+    {"field": "symptoms", "value": "Dolor", "observed": "Garcia"},
+])
+def test_un_error_al_leer_dice_el_campo_y_no_el_valor(
+        tmp_path: Path, entrada: dict[str, Any]) -> None:
+    ruta = tmp_path / "ficha.json"
+    ruta.write_text(json.dumps({"schema": "uos-record/1.0", "entries": [
+        {"field": "sex", "value": None}, entrada]}), encoding="utf-8")
+    with pytest.raises(ValueError, match=f"`{entrada['field']}`") as fallo:
+        read_record(ruta)
+    assert "Garcia" not in str(fallo.value) and fallo.value.__suppress_context__
 
 
 def test_un_codigo_solo_va_donde_dice_lo_mismo() -> None:
@@ -373,6 +421,16 @@ def test_lo_que_no_se_miro_se_puede_decir_de_una_vez() -> None:
     assert problems(f) == []
     [sondaje] = [x for x in missing(f, OPINION, HECHOS, HOY) if x.fields == "probing_depth"]
     assert (sondaje.action, sondaje.state) == ("warn", "not_asked")
+    # Y de una arcada: lo que se dice de ella vale para lo que tiene dentro.
+    arriba = ficha(dato("gum_screening", status="not_asked", arch="upper"),
+                   dato("shade_incisal", status="absent", order=1, arch="upper"))
+    assert problems(arriba) == []
+    dicho = {str(t.sextant): x.state for x in missing(arriba, OPINION, HECHOS, HOY)
+             if x.fields == "gum_screening" for t in x.targets}
+    assert {s: e == "not_asked" for s, e in dicho.items()} == {
+        s: s.startswith("upper") for s in dicho} and len(dicho) == 6
+    # Un valor no: el código es de un sextante.
+    assert problems(ficha(dato("gum_screening", "1", scale="BPE", arch="upper")))
 
 
 # ── Las reglas, por destino ────────────────────────────────────────────────────────────
@@ -638,6 +696,7 @@ def _encargo(tipo: str, material: str, piezas: list[str], *mas: RecordEntry) -> 
               dato("prescription_date", "2026-12-28", order=1),
               dato("signed_prescription", True, order=1)),
      {*CATALOG}),  # con lo que pide la ley no bloquea nada
+    (_encargo("repair", "acrylic", ["47"]), {"enclosure"}),  # tampoco si dice las piezas
 ])
 def test_el_laboratorio_no_bloquea_por_lo_que_el_trabajo_no_tiene(
         encargo: Record, no_pide: set[str]) -> None:
@@ -660,8 +719,18 @@ def test_al_diente_falso_de_un_puente_no_se_le_pide_un_munon() -> None:
         assert forma.targets == (RecordTarget(order=1, tooth="15"),)
 
 
+def _pide_radiografia(*entradas: RecordEntry) -> bool:
+    return any(x.action == "block" and x.values and "image_kind" in x.fields
+               for x in missing(ficha(*entradas), OPINION, HECHOS, HOY))
+
+
+FOTO, PERIAPICAL, PANORAMICA, CON_CBCT = (
+    dato("image_kind", tipo, image="1") for tipo in ("photo", "periapical", "panoramic", "cbct"))
+MOTIVO = dato("no_images_reason", "Embarazo: se hará al llegar")
+
+
 def test_en_cirugia_apical_se_pide_lo_que_pide_su_formulario() -> None:
-    """Sondaje de seis puntos solo en la pieza, y cualquier radiografía o por qué no la hay."""
+    """Sondaje de seis puntos solo en la pieza, y una radiografía o por qué no la hay."""
     base = [dato("specialty", "apical_surgery"), dato("concern_teeth", ["36"]),
             dato("tooth_status", "missing", tooth="37"),
             dato("tooth_status", "present", tooth="35")]
@@ -671,17 +740,24 @@ def test_en_cirugia_apical_se_pide_lo_que_pide_su_formulario() -> None:
         ("36", x) for x in ("MB", "B", "DB", "ML", "L", "DL")]
     [vitalidad] = [x for x in faltas if x.fields == "pulp_vitality"]
     assert {t.tooth for t in vitalidad.targets} == {"35", "36"}  # la 37 no está
-    panoramica = [dato("image_kind", "panoramic", image="1"), dato("image_date", "2026", image="1")]
-    for imagen in (panoramica, [dato("no_images_reason", "Embarazo: se hará al llegar")]):
-        bloquea = lo_que(missing(ficha(*base, *imagen), OPINION, HECHOS, HOY), "block")
-        assert not any("image" in x for x in bloquea)
-    # En endodoncia sí hace falta la periapical, o decir por qué no va.
-    endo = [dato("specialty", "endodontics")]
-    foto = dato("image_kind", "photo", image="1")
-    motivo = dato("no_images_reason", "Embarazo")
-    pide = "image_kind|no_images_reason"
-    assert pide in lo_que(missing(ficha(*endo, foto), OPINION, HECHOS, HOY), "block")
-    assert pide not in lo_que(missing(ficha(*endo, motivo), OPINION, HECHOS, HOY), "block")
+    assert _pide_radiografia(*base) and _pide_radiografia(*base, FOTO)
+    for vale in (PERIAPICAL, PANORAMICA, CON_CBCT, MOTIVO):
+        assert not _pide_radiografia(*base, vale)
+
+
+def test_en_endodoncia_no_vale_decir_por_que_no_hay_radiografia() -> None:
+    """Su formulario: «referrals WILL NOT be accepted without radiographs»."""
+    endo = dato("specialty", "endodontics")
+    for falta in (FOTO, PANORAMICA, MOTIVO):
+        assert _pide_radiografia(endo, falta)
+    assert not _pide_radiografia(endo, PERIAPICAL) and not _pide_radiografia(endo, CON_CBCT)
+
+
+def test_ser_menor_es_tener_menos_de_dieciocho() -> None:
+    """La edad es el año de hoy menos el de nacimiento, como dice la norma."""
+    for anos, pide in ((18, False), (17, True)):
+        faltas = missing(ficha(dato("birth_year", HOY.year - anos)), TRATAMIENTO, HECHOS, HOY)
+        assert any(x.values == ("responsible_adult",) for x in faltas) is pide
 
 
 def test_confirmar_el_plan_pide_el_plan() -> None:
@@ -720,6 +796,17 @@ def caso(tmp_path: Path) -> dict[str, Any]:
     foto.write_bytes(b"\xff\xd8\xff\xe0 foto")
     informe.write_bytes(b"%PDF-1.4 informe")
     return {"pseudonimo": "P-1", "malla": malla, "imagenes": [foto], "informes": [informe]}
+
+
+def _obs(informe: Path, fdi: str, hallazgo: Hallazgo,
+         derivation: Derivation = Derivation.DETERMINISTIC) -> RegionalObservation:
+    """Un hallazgo del informe, leído por un patrón o por un modelo."""
+    return RegionalObservation(
+        region_id=fdi, attributes=ClinicalAttributes(hallazgos=[hallazgo]),
+        timestamp=datetime(2026, 12, 1, tzinfo=UTC),
+        provenance=Provenance(source_file=str(informe), modality=Modality.REPORT, agent="r@0",
+                              derivation=derivation,
+                              model="m" if derivation is Derivation.INFERRED else None))
 
 
 def _uri(ruta: Path) -> str:
@@ -773,12 +860,10 @@ def test_ida_y_vuelta_por_el_contenedor(tmp_path: Path, caso: dict[str, Any]) ->
     ida = {(e.field, e.target.order, e.target.tooth): (e.status, e.value) for e in f.entries}
     traidas = {(e.field, e.target.order, e.target.tooth): (e.status, e.value)
                for e in vuelta.entries}
-    assert ida.keys() < traidas.keys()  # la foto, además, la pone el programa
+    # De un JPG no se sabe si es una foto o una radiografía, así que el programa no dice nada.
+    assert ida.keys() == traidas.keys()
     assert traidas[("upper_arch_file", None, None)] == ("known", _uri(caso["malla"]))
     assert traidas[("work_teeth", 1, None)] == ("known", ["16"])
-    # De un JPG no se sabe si es una foto o una radiografía, así que no se dice.
-    [imagen] = [e for e in vuelta.entries if e.field == "image_kind"]
-    assert (imagen.status, imagen.author) == (EntryStatus.NOT_ASKED, AuthorRole.SOFTWARE)
     # Lo que ya no falta no se avisa, y los códigos van con su atribución y como propuestos.
     assert doc["notices"] == []
     assert doc["vocabulary"]["mapping"].startswith("proposed")
@@ -827,6 +912,26 @@ def test_lo_que_nadie_pregunto_sale_por_la_compuerta_y_viaja(
     avisos = _lee(_exporta(tmp_path / "encias", caso, f).path)["notices"]
     assert ("block", ["specialty"], "blank") in [
         (n["action"], n["fields"], n["state"]) for n in avisos]
+
+
+def test_una_imagen_que_nadie_dice_que_es_no_cuenta_como_radiografia(
+        tmp_path: Path, caso: dict[str, Any]) -> None:
+    """El caso lleva un JPG. Puede ser una foto, y con su fecha no basta."""
+    [foto] = caso["imagenes"]
+    f = ficha(dato("specialty", "endodontics"), dato("image_date", "2026-12", image=foto.name),
+              purpose=OPINION, consent=[OPINION])
+    avisos = [(n["action"], n["fields"], n.get("targets"))
+              for n in _lee(_exporta(tmp_path / "caso", caso, f).path)["notices"]]
+    assert ("block", ["image_kind"], None) in avisos
+    assert ("warn", ["image_kind"], [{"image": _uri(foto)}]) in avisos
+    # De la que viaja y la ficha no nombra se pide también la fecha.
+    f = ficha(dato("specialty", "endodontics"), purpose=OPINION, consent=[OPINION])
+    salida = _exporta(tmp_path / "otro", caso, f)
+    avisos = [(n["action"], n["fields"], n.get("targets")) for n in _lee(salida.path)["notices"]]
+    assert ("block", ["image_date"], [{"image": _uri(foto)}]) in avisos
+    # La compuerta dice cuál es por su huella, y no por el nombre que le puso la clínica.
+    [falta] = [m for m in salida.hitl_reasons if m.startswith("a la ficha le falta")]
+    assert "imagen sha256:" in falta and "Garcia" not in falta
 
 
 @pytest.mark.parametrize("campo", ["implant_serial", "implant_udi"])
@@ -938,29 +1043,56 @@ def test_dos_fotos_iguales_no_pierden_respuestas(tmp_path: Path, caso: dict[str,
 
 def test_el_cbct_que_no_viaja_no_se_confunde_con_otra_imagen(
         tmp_path: Path, caso: dict[str, Any]) -> None:
-    f = ficha(dato("lesion_photo", "1", lesion=1), dato("image_kind", "cbct", image="cbct"))
-    entradas = _lee(_exporta(tmp_path / "caso", caso, f).path)["entries"]
-    [foto] = [e["value"] for e in entradas if e["field"] == "lesion_photo"]
-    [cbct] = [e["target"]["image"] for e in entradas if e.get("value") == "cbct"]
-    assert (foto, cbct) == ("1", "2")
+    f = ficha(dato("image_kind", "photo", image="1"), dato("image_kind", "cbct", image="cbct"),
+              dato("diagnosis", "Canino incluido", source_ref="cbct"))
+    salida = _exporta(tmp_path / "caso", caso, f)
+    entradas = _lee(salida.path)["entries"]
+    assert {e["target"]["image"]: e["value"] for e in entradas if e["field"] == "image_kind"} == {
+        "1": "photo", "2": "cbct"}
+    # `source_ref` es la `uri` de un asset, y ese no está: no se puede escribir, y se avisa.
+    assert not any("source_ref" in e for e in entradas)
+    assert any("saca del CBCT `diagnosis`" in m for m in salida.hitl_reasons)
+
+
+def test_antes_de_empezar_se_dice_que_fichero_no_es_del_caso() -> None:
+    """Lo que ya es la `uri` de un asset se mira al escribir. Una carpeta de la clínica no lo es."""
+    f = ficha(dato("diagnosis", "Caries", source_ref="clinical/observations.json"),
+              dato("symptoms", "Dolor", source_ref="sha256:" + "0" * 64),
+              dato("image_kind", "cbct", image="cbct"), dato("image_kind", "photo", image="a.jpg"),
+              dato("lesion_photo", "fotos/Ana Garcia.jpg", lesion=1))
+    assert unknown_files(f, ["a.jpg"]) == ["`lesion_photo` (lesion 1)"]
+
+
+def test_se_puede_nombrar_cualquier_asset_del_caso(tmp_path: Path, caso: dict[str, Any]) -> None:
+    """La norma dice «la `uri` de un asset», y los que viajan dentro no se llaman por su huella."""
+    snapshot = _snapshot(_obs(caso["informes"][0], "24", Hallazgo.CARIES))
+    f = ficha(dato("diagnosis", "Caries", source_ref="clinical/observations.json"),
+              dato("upper_arch_file", "scene/scene.glb"))
+    salida = _exporta(tmp_path / "caso", caso, f, snapshot=snapshot)
+    assert not [w for w in validate(salida.path).warnings if w.check == "17p"]
+
+    # Otro programa puede llevar la foto dentro, y la ficha tiene que poder hablar de ella.
+    foto = caso["imagenes"][0].read_bytes()
+
+    def dentro(m: dict[str, Any]) -> None:
+        [a] = [a for a in m["assets"] if a["id"] == "asset.img_000"]
+        a |= {"uri": "images/img_000.jpg", "external": False}
+
+    informe = validate(_cambia(
+        salida.path, tmp_path / "b.uos", manifiesto=dentro, mas={"images/img_000.jpg": foto},
+        registro=lambda doc: doc["entries"].append({
+            "id": "5f0c3f0e-0f3b-4b52-9d0e-2f3f0a7f2c11", "field": "image_kind",
+            "status": "known", "value": "photo", "target": {"image": "images/img_000.jpg"}})))
+    assert informe.valid, informe.errors
 
 
 def test_lo_que_ya_se_sabe_rellena_y_dice_de_donde_sale(
         tmp_path: Path, caso: dict[str, Any]) -> None:
-    informe = str(caso["informes"][0])
-
-    def obs(fdi: str, hallazgo: Hallazgo, derivation: Derivation) -> RegionalObservation:
-        return RegionalObservation(
-            region_id=fdi, attributes=ClinicalAttributes(hallazgos=[hallazgo]),
-            timestamp=datetime(2026, 12, 1, tzinfo=UTC),
-            provenance=Provenance(source_file=informe, modality=Modality.REPORT, agent="r@0",
-                                  derivation=derivation,
-                                  model="m" if derivation is Derivation.INFERRED else None))
-
+    informe = caso["informes"][0]
     snapshot = _snapshot(
-        obs("24", Hallazgo.CARIES, Derivation.DETERMINISTIC),
-        obs("25", Hallazgo.CARIES, Derivation.INFERRED),
-        obs("36", Hallazgo.AUSENTE, Derivation.DETERMINISTIC))
+        _obs(informe, "24", Hallazgo.CARIES),
+        _obs(informe, "25", Hallazgo.CARIES, Derivation.INFERRED),
+        _obs(informe, "36", Hallazgo.AUSENTE))
     lista = {"source": "informe", "source_refs": [_uri(caso["informes"][0])],
              "states": {"14": "absent", "15": "present", "17": "not_examined", "46": "implant"}}
     f = ficha(dato("tooth_status", "present", tooth="36"), purpose=TRATAMIENTO)
@@ -982,6 +1114,21 @@ def test_lo_que_ya_se_sabe_rellena_y_dice_de_donde_sale(
     assert "SÍ la ficha" in choca and "NO el informe" in choca
 
 
+@pytest.mark.parametrize(("sitio", "choca"), [
+    ({}, True), ({"arch": "upper"}, True), ({"sextant": "upper_right"}, True),
+    ({"tooth": "16"}, True), ({"arch": "lower"}, False), ({"tooth": "16", "surface": "M"}, False),
+])
+def test_sin_caries_choca_con_la_del_informe_si_habla_de_esa_pieza(
+        tmp_path: Path, caso: dict[str, Any], sitio: dict[str, Any], choca: bool) -> None:
+    snapshot = _snapshot(_obs(caso["informes"][0], "16", Hallazgo.CARIES))
+    f = ficha(dato("caries", status="absent", **sitio))
+    salida = _exporta(tmp_path / "caso", caso, f, snapshot=snapshot)
+    assert any("`caries` (tooth 16)" in m for m in salida.hitl_reasons) is choca
+    # Donde chocan viaja lo de la persona, y no las dos cosas.
+    caries = [e["status"] for e in _lee(salida.path)["entries"] if e["field"] == "caries"]
+    assert caries == (["absent"] if choca else ["absent", "known"])
+
+
 def test_quitar_la_inferencia_conserva_la_ficha(tmp_path: Path, caso: dict[str, Any]) -> None:
     salida = _exporta(tmp_path / "caso", caso, ficha(dato("sex", "female")))
     limpio = remove_inference(salida.path, tmp_path / "limpio.uos")
@@ -989,10 +1136,12 @@ def test_quitar_la_inferencia_conserva_la_ficha(tmp_path: Path, caso: dict[str, 
 
 
 # ── El validador ───────────────────────────────────────────────────────────────────────
-def _cambia(uos: Path, destino: Path, registro: Any = None, manifiesto: Any = None) -> Path:
+def _cambia(uos: Path, destino: Path, registro: Any = None, manifiesto: Any = None,
+            mas: dict[str, bytes] | None = None) -> Path:
     """El contenedor con un cambio y las huellas al día: lo raro es solo lo que se cambia."""
     with zipfile.ZipFile(uos) as z:
         dentro = {n: z.read(n) for n in z.namelist() if not n.startswith("provenance/")}
+    dentro |= mas or {}
     m = json.loads(dentro["manifest.json"])
     m["provenance"] = {"chain": None, "prev_manifest_sha256": None}
     if registro:
@@ -1020,14 +1169,15 @@ def _pone(**cambios: Any) -> Any:
     (_pone(id=None), "no lleva `id`"),
     (_pone(personal=True), "lo personal no viaja"),
     (_pone(author="model"), "derived/"),
-    (_pone(source_ref="Garcia informe.pdf"), "por su contenido"),
+    (_pone(source_ref="Garcia informe.pdf"), "por la `uri` de su asset"),
     (_pone(field="image_kind", value="photo", target={"image": "sha256:" + "0" * 64}),
-     "ningún asset lo declara"),
+     "por la `uri` de su asset"),
+    (_pone(field="lesion_photo", value="1", target={"lesion": 1}), "un fichero del caso"),
     (_pone(risk="high"), "no tiene la forma"),
-    (lambda doc: doc.pop("conventions"), "se puede leer al revés"),
-    (lambda doc: doc["conventions"].pop("tooth"), "['tooth']"),
+    (lambda doc: doc.pop("conventions"), "en gingival_margin, overbite, overjet, tooth:"),
+    (lambda doc: doc["conventions"].pop("tooth"), "en tooth:"),
     (lambda doc: doc["conventions"].update(gingival_margin="negative when the gum has receded"),
-     "['gingival_margin']"),
+     "en gingival_margin:"),
     (lambda doc: doc.update(vocabulary={"patient": "x"}), "no tiene la forma"),
     (lambda doc: doc["notices"][0].update(fields=["patient_name"]), "no están en el catálogo"),
     (lambda doc: doc["notices"][0].update(source=["un libro"]), "no tiene la forma"),
@@ -1043,6 +1193,7 @@ def test_un_record_que_no_encaja_invalida_el_contenedor(
     informe = validate(_cambia(bueno, tmp_path / "malo.uos", registro))
     assert {e.code for e in informe.errors} == {"UOS-E-017p"}
     assert any(porque in e for e in informe.errors), informe.errors
+    assert not any("Garcia" in x for x in (*informe.errors, *informe.warnings))
 
 
 def test_el_fichero_y_la_extension_van_juntos(tmp_path: Path, caso: dict[str, Any]) -> None:

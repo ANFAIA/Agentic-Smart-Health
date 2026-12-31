@@ -1161,12 +1161,17 @@ def tabla_convenios() -> str:
 
 
 def tabla_sistemas() -> str:
-    """De qué sistemas puede ser un código escrito a mano, y cuáles solo salen del programa."""
+    """De qué sistemas puede ser un código escrito a mano y qué forma tiene, tal como la comprueba
+    el programa. Los que no la tienen solo salen de él."""
     from uos.ficha.catalogo import CODE_SHAPES, SYSTEMS
 
-    return _tabla_tex("L{2.4cm} L{10.4cm} L{2.4cm}", ("Name", "System", "Typed by hand"), [
-        f"\\code{{{k}}} & \\url{{{v}}} & {'yes' if k in CODE_SHAPES else 'no'}\\\\"
-        for k, v in SYSTEMS.items()])
+    # Una expresión regular en LaTeX, que se pueda partir detrás de cada alternativa.
+    escapa = str.maketrans({"\\": "\\textbackslash{}", "{": "\\{", "}": "\\}",
+                            "|": "|\\allowbreak{}"})
+    return _tabla_tex("L{1.6cm} L{7.2cm} L{6.4cm}", ("Name", "System", "Pattern of a typed code"), [
+        f"\\code{{{k}}} & \\url{{{v}}} & "
+        + (f"\\code{{{CODE_SHAPES[k].translate(escapa)}}}" if k in CODE_SHAPES else "never typed")
+        + "\\\\" for k, v in SYSTEMS.items()])
 
 
 def tabla_reglas() -> str:

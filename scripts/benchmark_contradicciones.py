@@ -357,11 +357,12 @@ def _encargos(c: Caso, rng: random.Random) -> list[RecordEntry]:
     if rng.random() < .1:
         # De la otra arcada, y su fichero va con el caso.
         c.trampas["encargo de la otra arcada, adjunta"] += 1
+        c.foto = True
         otra = "lower" if c.arcada == "upper" else "upper"
         sanas = [p for p in ARCADAS[otra] if c.verdad[p] == "natural"]
         sale += [dato("work_type", "crown", dia, order=5),
                  dato("work_teeth", [rng.choice(sanas)], dia, order=5),
-                 dato(f"{otra}_arch_file", "cbct", dia, order=5)]
+                 dato(f"{otra}_arch_file", "foto.jpg", dia, order=5)]
     if rng.random() < .3 and por_estado["natural"]:
         sale.append(dato("concern_teeth", [rng.choice(por_estado["natural"])], dia))
     return sale

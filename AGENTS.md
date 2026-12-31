@@ -1417,8 +1417,9 @@ dimensions over the model and per-case framing.
   by the golden angle, so the same tooth comes out the same colour in any case and any
   visit, with no table to maintain.
 - **The patient's name does not travel**, neither in the PLY nor in the sidecar: the gate
-  reasons have their path stripped and the hash remains, which identifies the file without
-  identifying anyone.
+  reasons have their paths stripped, the package's own files are named after the case's code and
+  not after its folder, and a finding names its report by a hash, which identifies the file
+  without identifying anyone.
 - **The package is NOT reversible and declares it.** It is decimated on purpose, and its
   opacity and colour are interpretation. The reversible files are the twin's STL and PLY,
   with their measured deviation.
@@ -1489,7 +1490,8 @@ wrote.
   was called `1574 UpperJawScan.stl` and `1574` is the case number. Inside, everything is
   named by its role: `scene/scan.stl`, `scene/appearance.ply`, `images/img_000.jpg`.
   Traceability comes from the `sha256`, which is stronger than a name and identifies
-  nobody.
+  nobody. The review reasons are free text and cite the file that failed, so their paths are
+  stripped before they enter (`export_agents.sin_rutas`).
 - **The canonical frame is the SCANNER, not the CBCT**, and that inverts what the pipeline
   does. Here we work centred on the CBCT because that is where the Gaussian field lives;
   UOS makes the scanner the hub because it is a dental case's reference geometry — microns
@@ -1568,7 +1570,12 @@ wrote.
   out invalid and nobody would know which of the two was right.
 - **Slice names DO travel, and that is correct** even though elsewhere in the container it
   would not be: the ordering of a DICOM series is clinical data, and renaming them to
-  `IM0001.dcm…` would be rewriting the file we claim to deliver intact.
+  `IM0001.dcm…` would be rewriting the file we claim to deliver intact. Erasing the patient
+  from the headers does not erase them from a file name, so names with words that no device
+  writes go to the gate. That covers every file in the folder, because all of them travel.
+- ⚠️ **A series without `FrameOfReferenceUID` stays out, and the rest of the case ships.** It is
+  how DICOM names a coordinate system, and a volume without it does not validate. Until
+  2026-12-31 that one missing tag left the whole case without a container.
 - **The volume's sidecar (§5.2) is read from the same bytes that travel**, not from a
   derived copy computed earlier somewhere else. It exists so that a web viewer does not
   need a full DICOM parser just to know what it is getting, and it declares the frame and
@@ -1588,11 +1595,14 @@ wrote.
   never its value. `PatientID` is deliberately off the list: an anonymised export fills it
   with an opaque identifier, and demanding that it be empty would reject perfectly
   anonymous series.
-- ⚠️ **With no registration, the volume stays out and the rest of the case ships anyway.**
-  Its frame would not connect to the canonical one, so a viewer would place it in the wrong
-  spot with no way to detect it — worse than not carrying it. And killing the whole export
-  over that would be disproportionate: the mesh, the photos and the views are fine. It is
-  declared and the case drops to UOS-Core.
+- ⚠️ **With no registration, nothing from the CBCT travels and the rest of the case ships
+  anyway**: neither the series nor the density field, fitted or not. Its frame would not
+  connect to the canonical one, so a viewer would place it in the wrong spot with no way to
+  detect it — worse than not carrying it. And killing the whole export over that would be
+  disproportionate: the mesh, the photos and the views are fine. It is declared and the case
+  drops to UOS-Core, inside the container too: in the review reasons and in the note of the
+  chain. Until 2026-12-30 only the series stayed out: the field went in, the manifest did not
+  validate, and the case wrote no container at all.
 - **The volume sits behind a flag** (`--con-volumen`), because of weight: hundreds of
   megabytes that multiply the container tenfold. Carrying them is the exporter's decision.
 - **The clinical layer is OUR extension, and is declared as such.** The draft does not
@@ -1619,14 +1629,16 @@ wrote.
   `uos.ficha.Record`; without one the container comes out as before. Every answer is a
   `core_schemas.RecordEntry` with one of four states, checked against the catalogue
   (`ficha/campos.csv`). What the case already knows fills the blanks as `author: software`: the tooth
-  list, the findings a pattern transcribed and which images travel. Where it disagrees with the
-  person, the person's answer travels and the gate says so. What a model proposed stays in `derived/`.
+  list, the findings a pattern transcribed and that a CBCT is one. A JPG may be a photograph or a
+  radiograph, so somebody has to say it. Where the person disagrees, their answer travels and the gate
+  says so. What a model proposed stays in `derived/`.
 - **A gap never stops the writer.** The container is also the clinic's own record. Every gap travels
   as a `notice` that says whether it blocks or warns, and what blocks, or could not be checked, also
   goes to the review gate. While a notice blocks, or free text is unreviewed, the container is not
   `UOS-Distributable`; sending it is a person's decision. An answer that does not fit the catalogue,
   or that names a file that is not in the case, does stop it, and the error names the field and never
-  the value: it is written to quarantine. File names do not travel: files are named by content. An
+  the value: it is written to quarantine. File names do not travel: a file is named by the `uri` of
+  its asset. A record written under other sign conventions is rejected, not relabelled. An
   implant's serial number or UDI makes the case `identified`. It stores what the clinician writes and
   computes no stage, grade or risk.
 - ⚠️ **It says where the sources disagree, and picks no winner** (`contradicciones/`,
@@ -1670,8 +1682,10 @@ wrote.
 
 | Date | Version | Change |
 |---|---|---|
-| 2026-12-30 | 0.21.0 | **Contradictions between the sources of a case** (`uos.contradicciones`), compared inside the written container and sent to the review gate; `scripts/contradicciones.py` prints them. Nineteen rules in a CSV table, seven of which block. It replaces the line that completing the record wrote whenever a tooth's status differed from the report or the list, even when an implant or a bridge explained it. Closes architecture decision D4. No contract or format change. Checked on invented mouths with criteria fixed beforehand ([the note](docs/research/contradicciones-entre-fuentes.md)); no real case used and no dentist has reviewed the tables. |
-| 2026-12-28 | 0.20.0 | **The dental record.** `clinical/record.json` (`uos-record/1.0`, extension `uos_record`, not required) holds why the patient came, health, teeth, gum, diagnoses, treatments and the laboratory order. The fields, codes, rules and sources are CSV tables in `ficha/`; `uos.ficha.falta` says what blocks and what warns for each `purpose_of_use`; both travel in `notices`, and a blocking one, or unreviewed free text, takes the container out of `UOS-Distributable`. Validator check `17p` rejects a record that does not fit the catalogue, and one with an implant's serial number in a container that is not `identified`. `scripts/ficha.py` writes a template and lists what is missing; `caso_completo.py --ficha` exports it. `purpose_of_use` is declared only when the patient's consent covers it. The record's JSON Schema is generated by code and not published, because the tag that serves the published ones cannot move. The lists are a proposal nobody clinical has reviewed. Contract 1.7.0 → 1.8.0; format version unchanged. |
+| 2026-12-31 | 0.21.0 | **Contradictions between the sources of a case** (`uos.contradicciones`), compared inside the written container and sent to the review gate; `scripts/contradicciones.py` prints them. Nineteen rules in a CSV table, seven of which block. It replaces the line that completing the record wrote whenever a tooth's status differed from the report or the list, even when an implant or a bridge explained it. Closes architecture decision D4. No contract or format change. Checked on invented mouths with criteria fixed beforehand ([the note](docs/research/contradicciones-entre-fuentes.md)); no real case used and no dentist has reviewed the tables. |
+| 2026-12-31 | 0.20.0 | **The dental record.** `clinical/record.json` (`uos-record/1.0`, extension `uos_record`, not required) holds why the patient came, health, teeth, gum, diagnoses, treatments and the laboratory order. The fields, codes, rules and sources are CSV tables in `ficha/`; `uos.ficha.falta` says what blocks and what warns for each `purpose_of_use`; both travel in `notices`, and a blocking one, or unreviewed free text, takes the container out of `UOS-Distributable`. Validator check `17p` rejects a record that does not fit the catalogue, and one with an implant's serial number in a container that is not `identified`. `scripts/ficha.py` writes a template and lists what is missing; `caso_completo.py --ficha` exports it. `purpose_of_use` is declared only when the patient's consent covers it. The record's JSON Schema is generated by code and not published, because the tag that serves the published ones cannot move. The lists are a proposal nobody clinical has reviewed. Contract 1.7.0 → 1.8.0; format version unchanged. |
+| 2026-12-31 | 0.19.0 | **One missing DICOM tag left a case without its container.** A series without `FrameOfReferenceUID` made the manifest fail its own validation, and the mesh, the photographs, the report and the density field were lost with it. The series now stays out, and the gate and the note of the chain say why. It is read from any slice that has it, not only from the first. File names in the DICOM folder with words that no device writes are now sent to the gate: they travel in `parts[]`, and a de-identified header says nothing about them. The path of the artifact store is also stripped from the reasons that travel. A `DICOMDIR` in the folder is no longer taken for a slice: it left the case without a container too. No contract change. |
+| 2026-12-30 | 0.19.0 | **A case with a scan and a CBCT nobody had registered wrote no container.** The series stayed out, as this card says, but the density field went in with a frame that connects to nothing and the manifest did not validate. Now nothing from the CBCT travels without a registration, and both the gate and the container say what stayed out; if that leaves neither a mesh nor Gaussians, there is no container and the agent answers `MISSING`. An export that does not validate no longer overwrites the previous container. Each layer's descriptor now comes from its own file: the fitted field declares the `region_id` column a segmented case carries, the composite declares the occupancy threshold its profile requires (§5.3), an INRIA PLY is described as appearance and not as a density field, the appearance is described as the glTF stores it, its colour is what the file says it is, and a layer whose file says it is not in millimetres stays out. The two real containers were missing one or both of the first two. **And the patient's name could still travel**: a review reason cites the file that failed, with its path, and those reasons go inside. An unreadable photograph put the case folder's name into a container that declared itself pseudonymised, and so did a broken chain in the previous one. Paths and file names are now stripped from the reasons that travel. No contract change. |
 | 2026-12-28 | 0.19.0 | **Every container declared the same patient.** The clinical runner never passed a patient and the pipeline had a default, so the containers of two different people carried the same `subject.pseudonym`. The pseudonym now comes from the DICOM `PatientID` (`cbct-agent`) or from `caso_completo.py --paciente`, an erased `PatientID` does not count, and without one no `.uos` is written. Two more on the same subject: the case folder's name, often the patient's, went in clear text into the PLY headers inside the container and unsalted into `case_id`, and is now a salted code; and `sal_publica` makes the container say so when the salt is the development one, which is public. Containers written before this have to be exported again. No format change. |
 | 2026-12-11 | 0.19.0 | **The format's identifiers stop naming a company: UOS 0.4.** Version 0.3 named its extensions `histora_*` and its profiles `histora-*/x.y` after the trademark of a company that does not use this code, so a reader would take the format for theirs. They become `uos_clinical`, `uos_clinical_inference`, `uos_gs_measured`, `uos_reversible`, `uos-clinical/2.0`, `uos-clinical-inference/1.0`, `uos-reversible/1.0`, `uos-twin/1.0`, `uos-twin-fitted/1.0` and `uos-gs-appearance/1.0`, under the prefix `uos_fidelity_provenance` already used, so there is one prefix where there were two. The proposed media type is `application/vnd.uos+zip` (vendor tree, product-name form, intended registrant Gemedata Inc.); the model name in `derived/` is `ash-seg-teeth`. No identifier changes meaning. Reading: a 0.3 container's old names are translated only when it declares `0.3`, and check 4 warns with the list; `remove_inference` recognises the old inference extension in a 0.3 source. A snapshot persisted before the change still says `histora-twin/1.0`; the writer normalises it so a 0.4 container never carries a 0.3 name. The specification names Histora (Gemedata Inc.) as maintainer, with copyright and licence unchanged. Contract change: format 0.3 → 0.4. |
 | 2026-11-26 | 0.18.0 | **`derived/seg_teeth` declared the wrong weights.** `caso_completo.py` passed `--modelo`, the CBCT segmenter, as the model that produced the scanner labels, so every complete-case container attributed `seg_teeth` to the CBCT checkpoint (`ec4558…`). The scanner labels come from `segmentar_fdi.py` through `--fdi`. `segmentar_fdi.py` now writes its checkpoint sha256 into `fdi_<arch>.json`. The runner reads it from there and passes it as `pesos_segmentacion_sha256`, which takes precedence over `modelo_segmentacion`. Without it, `weights_sha256` is null, never another model's hash. Containers written before this keep the wrong value. No contract change. |

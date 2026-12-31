@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import re
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import date
 from itertools import count
 from pathlib import Path
@@ -30,7 +30,7 @@ from core_schemas import (
     RecordTarget,
     TwinSnapshot,
 )
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from uos.ficha.catalogo import (
     ATTRIBUTION,
@@ -65,11 +65,13 @@ FDI = re.compile(r"[1-4][1-8]|[5-8][1-5]")
 _FECHA = re.compile(r"\d{4}(-\d{2}){0,2}", re.ASCII)
 #: Una nota de una escala que no está en el catálogo: corta, sin espacios, y con cifras, en
 #: números romanos o con tres mayúsculas como mucho. Un nombre no cabe.
-_NOTA = re.compile(r"(?=.{1,10}$)(\S*\d\S*|[IVX]+|[A-Z]{1,3})", re.ASCII)
+_NOTA = re.compile(r"(?=.{1,10}$)(\S*[0-9]\S*|[IVX]+|[A-Z]{1,3})")
 _ANOS = range(1900, 2101)
-#: Cómo se nombra dentro del contenedor un fichero del caso: por su contenido. O con un
-#: número, si es una imagen que se describe y no está en el caso.
-_FICHERO = re.compile(r"sha256:[0-9a-f]{64}|[1-9]\d*")
+#: Cómo se nombra un fichero: por la `uri` de su asset, que es una huella si el original no viaja y
+#: un sitio dentro del contenedor si viaja. Y con un número, una imagen que no está en el caso.
+_HUELLA = re.compile(r"sha256:[0-9a-f]{64}")
+_DENTRO = re.compile(r"(scene|volume|images|clinical|derived)/.+")
+_NUMERO = re.compile(r"[1-9]\d*", re.ASCII)
 
 
 class Notice(BaseModel):
@@ -156,41 +158,85 @@ def read_record(ruta: Path) -> Record:
             e["status"] = "known"
         if e.get("status") is not None:
             entradas.append(e)
-    record = Record.model_validate({**doc, "entries": entradas})
+    try:
+        record = Record.model_validate({**doc, "entries": entradas})
+    except ValidationError as e:
+        raise ValueError(shape_errors(e, [x.get("field") for x in entradas])) from None
     if fallos := problems(record):
         raise ValueError("\n".join(fallos))
     return record
 
 
+def shape_errors(e: ValidationError, fields: Sequence[object] = ()) -> str:
+    """Qué no tiene la forma que debe, y dónde. Sin el valor: suele llevar el nombre del paciente.
+
+    Con `fields`, cada entrada se dice por su campo y no por su número.
+    """
+    def sitio(loc: tuple[int | str, ...]) -> str:
+        if fields and loc[0] == "entries" and len(loc) > 1:
+            loc = (f"`{fields[int(loc[1])]}`", *loc[2:])
+        return ".".join(map(str, loc))
+
+    return "; ".join(": ".join(filter(None, (sitio(x["loc"]), x["msg"])))
+                     for x in e.errors(include_url=False, include_input=False)[:5])
+
+
 # ── Comprobar contra el catálogo ───────────────────────────────────────────────────────
-def problems(record: Record, *, container: bool = False) -> list[str]:
+def problems(record: Record, assets: Collection[str] | None = None) -> list[str]:
     """Lo que no encaja con el catálogo. Un dato que falta no es un problema: es un hueco.
 
-    `container=True` añade lo que solo se exige a lo que ya viaja: identificador en cada
-    entrada, ficheros nombrados por su contenido, los convenios y nada marcado como personal.
+    `assets` son las `uri` del manifiesto, si la ficha ya va dentro de un contenedor. Entonces se
+    exige además lo que solo se pide a lo que viaja: identificador en cada entrada, los convenios,
+    nada personal, y que los ficheros que nombra estén declarados.
 
     ⚠️ Cada fallo dice el campo y nunca el valor ni el nombre de un fichero: el mensaje puede
     acabar guardado, y ahí suele ir el nombre del paciente.
     """
     fallos: list[str] = []
     for e in record.entries:
-        fallos += [f"`{e.field}`{_en(e.target)}: {f}" for f in _fallos(e, container)]
+        fallos += [f"`{e.field}`{_en(e.target)}: {f}" for f in _fallos(e, assets)]
     veces = Counter((e.field, mismo_sitio(e.target)) for e in record.entries)
     fallos += [f"`{campo}`{_en(sitio)}: está dos veces; si son dos cosas distintas, numéralas "
                "con `item`" for (campo, sitio), n in veces.items() if n > 1]
     fallos += _ninguno_y_alguno(record)
-    if container:
+    # ⚠️ También en una ficha a mano: con otro convenio, los valores que trae dicen otra cosa.
+    suyos, manda = record.conventions.items(), CONVENTIONS.items()
+    if mal := {k for k, _ in (suyos - manda if assets is None else suyos ^ manda)}:
+        cuales = sorted({k if k in CONVENTIONS else "una clave que no existe" for k in mal})
+        fallos.append(f"`conventions` no es el de la norma, letra por letra, en "
+                      f"{', '.join(cuales)}: con otro convenio los valores dicen otra cosa, así "
+                      "que hay que pasarlos antes al de la norma")
+    if assets is not None:
         ids = [e.id for e in record.entries]
         if len(set(ids)) != len(ids):
             fallos.append("hay dos entradas con el mismo `id`, o alguna sin él")
         if record.consent is not None:
             fallos.append("`consent` no viaja aquí: su sitio es `subject.consent` del manifiesto")
-        if mal := {k for k, _ in record.conventions.items() ^ CONVENTIONS.items()}:
-            fallos.append(f"`conventions` no dice lo que manda la norma, letra por letra, en "
-                          f"{sorted(mal)}: el signo de un número se puede leer al revés")
         if ajenos := {n for x in record.notices for n in x.fields} - CATALOG.keys():
             fallos.append(f"`notices` habla de {len(ajenos)} campo(s) que no están en el catálogo")
     return fallos
+
+
+def sextante(fdi: str) -> str:
+    cuadrante = (int(fdi[0]) - 1) % 4 + 1
+    if int(fdi[1]) <= 3:
+        return "upper_front" if cuadrante <= 2 else "lower_front"
+    return ("upper_right", "upper_left", "lower_left", "lower_right")[cuadrante - 1]
+
+
+def sitio_entero(t: RecordTarget) -> dict[str, object]:
+    """El sitio con todo lo que implica: la 16 es de arriba y de su sextante.
+
+    Sin el número de `item`: ese no dice dónde, dice cuál.
+    """
+    d = t.model_dump(exclude_defaults=True, exclude={"item"})
+    if t.tooth:
+        d["sextant"] = sextante(t.tooth)
+        if d.pop("supernumerary", False):
+            d["tooth"] = f"{t.tooth}+"  # el diente de más no es su vecino
+    if "sextant" in d:
+        d["arch"] = str(d["sextant"]).split("_")[0]
+    return d
 
 
 def mismo_sitio(t: RecordTarget) -> RecordTarget:
@@ -219,12 +265,12 @@ def _ninguno_y_alguno(record: Record) -> Iterable[str]:
 def _en(t: RecordTarget) -> str:
     """El sitio, para un mensaje. El nombre que le puso la clínica a una imagen no se repite."""
     partes = t.model_dump(exclude_defaults=True)
-    if t.image and not _FICHERO.fullmatch(t.image):
+    if t.image and not (_HUELLA.fullmatch(t.image) or _NUMERO.fullmatch(t.image)):
         partes["image"] = "…"
     return " (" + ", ".join(f"{k} {v}" for k, v in partes.items()) + ")" if partes else ""
 
 
-def _fallos(e: RecordEntry, container: bool) -> Iterable[str]:
+def _fallos(e: RecordEntry, assets: Collection[str] | None) -> Iterable[str]:
     c = CATALOG.get(e.field)
     if c is None:
         yield "no está en el catálogo"
@@ -248,15 +294,15 @@ def _fallos(e: RecordEntry, container: bool) -> Iterable[str]:
         yield from filter(None, (_mal_valor(c, e.value) or _mala_escala(c, e), _mala_unidad(c, e)))
         if e.reviewed is not None and not (c.type == "text" or c.open_scale):
             yield "`reviewed` es solo para lo que se escribe a mano"
-    if container:
+    if assets is not None:
         if e.id is None:
             yield "no lleva `id`"
         if e.personal:
             yield "es una anotación personal, y lo personal no viaja"
         if free_text(e) and e.reviewed is None:
             yield "no dice si alguien ha revisado el texto (`reviewed`)"
-        if any(not _FICHERO.fullmatch(r) for r in (*named_files(e), *filter(None, [e.source_ref]))):
-            yield "nombra un fichero por su nombre y no por su contenido (`sha256:…`)"
+        if _ajeno(e, assets):
+            yield "nombra un fichero que no es del caso, o no lo nombra por la `uri` de su asset"
 
 
 def free_text(e: RecordEntry) -> bool:
@@ -273,15 +319,27 @@ def identifying(record: Record) -> list[str]:
                    and not e.personal and e.field in CATALOG and CATALOG[e.field].identifies})
 
 
-def named_files(e: RecordEntry) -> list[str]:
-    """Los ficheros del caso de los que habla. El documento del que sale va en `source_ref`."""
+def _fichero(e: RecordEntry) -> str | None:
+    """El fichero que es la respuesta: el dibujo del diseño, la foto de la lesión."""
     campo = CATALOG.get(e.field)
-    valor = e.value if campo and campo.type == "file" else None
-    return [str(ref) for ref in (e.target.image, valor) if ref is not None]
+    return e.value if campo and campo.type == "file" and isinstance(e.value, str) else None
+
+
+def _ajeno(e: RecordEntry, caso: Collection[str]) -> bool:
+    """Si nombra un fichero que no está entre los del `caso`.
+
+    Un número solo vale para una imagen que se describe y no está. Y la huella de un documento que
+    aquí no se declara no nombra a nadie: el validador la señala, y no la rechaza.
+    """
+    respuesta, imagen, de = _fichero(e), e.target.image, e.source_ref
+    return ((respuesta is not None and respuesta not in caso)
+            or (imagen is not None and imagen not in caso and not _NUMERO.fullmatch(imagen))
+            or (de is not None and de not in caso and not _HUELLA.fullmatch(de)))
 
 
 def _mal_sitio(c: Campo, e: RecordEntry) -> str | None:
-    """Un valor va en su nivel. Sin valor puede ir más arriba: «no se sondó» es del caso."""
+    """Un valor va en su nivel. Sin valor puede hablar de algo más ancho: «no se sondó» es del
+    caso, y «no se revisó la encía de arriba», de tres sextantes."""
     claves = set(e.target.model_dump(exclude_defaults=True)) - {"supernumerary"}
     if "item" in claves and not c.repeat:
         return "no se repite, así que no lleva `item`"
@@ -289,12 +347,18 @@ def _mal_sitio(c: Campo, e: RecordEntry) -> str | None:
     niveles = [set(LEVELS[n]) for n in c.levels]
     if claves in niveles:
         return None
-    if e.status is not EntryStatus.KNOWN:
-        if any(claves <= n for n in niveles):
-            return None
-        if claves in ({"arch"}, {"sextant"}) and any("tooth" in n for n in niveles):
-            return None
+    if e.status is not EntryStatus.KNOWN and any(claves <= x for n in niveles for x in _ancho(n)):
+        return None
     return f"su `target` es: {places(c)}"
+
+
+def _ancho(nivel: set[str]) -> Iterable[set[str]]:
+    """Las partes que nombran ese nivel o algo que lo contiene: la pieza, su sextante, su arcada."""
+    yield nivel
+    if "tooth" in nivel:
+        yield (nivel & {"order"}) | {"sextant"}
+    if nivel & {"tooth", "sextant"}:
+        yield (nivel & {"order"}) | {"arch"}
 
 
 def places(c: Campo) -> str:
@@ -315,7 +379,7 @@ def _mal_valor(c: Campo, v: Any) -> str | None:
               and (c.min is None or c.min <= v) and (c.max is None or v <= c.max))
     vale = {
         "text": texto and len(v.strip()) <= 2000,
-        "file": texto,
+        "file": texto and v != "cbct" and not _NUMERO.fullmatch(v),
         "code": texto and v in c.options,
         "codes": lista and set(v) <= set(c.options),
         "teeth": lista and all(FDI.fullmatch(x) for x in v),
@@ -412,15 +476,14 @@ _DE_LA_LISTA: dict[str, dict[str, Any]] = {
 
 def prefill(
     record: Record, snapshot: TwinSnapshot, denticion: Mapping[str, Any] | None,
-    images: Mapping[str, str | None],
+    cbct: Iterable[str],
 ) -> tuple[Record, list[str]]:
     """La ficha con lo que ya consta, solo donde ella calla, y dónde no coinciden.
 
-    `images` es `{uri: tipo}`, y el tipo es `None` si no se sabe: un JPG puede ser una foto o
-    una radiografía. De los informes salen las piezas ausentes y las caries que
-    transcribió un patrón; lo que propuso un modelo se queda en `derived/`. Todo va con
-    `author: software` y sin fecha: nadie ha leído la del documento, y la del caso es la de
-    esta ejecución.
+    `cbct` son las `uri` de los volúmenes. De un JPG no se dice nada: puede ser una foto o una
+    radiografía. De los informes salen las piezas ausentes y las caries que transcribió un
+    patrón; lo que propuso un modelo se queda en `derived/`. Todo va con `author: software` y
+    sin fecha: nadie ha leído la del documento, y la del caso es la de esta ejecución.
     """
     propuestas: list[RecordEntry] = []
 
@@ -428,9 +491,8 @@ def prefill(
         propuestas.append(RecordEntry(
             field=campo, target=sitio, source_ref=ref, author=AuthorRole.SOFTWARE, **dato))
 
-    for uri, tipo in images.items():
-        propone("image_kind", RecordTarget(image=uri), None, value=tipo,
-                status="known" if tipo else "not_asked")
+    for uri in cbct:
+        propone("image_kind", RecordTarget(image=uri), None, status="known", value="cbct")
     refs = (denticion or {}).get("source_refs") or []
     unico = refs[0] if len(refs) == 1 else None  # de varios, no consta de cuál salió cada pieza
     for fdi, estado in ((denticion or {}).get("states") or {}).items():
@@ -449,7 +511,11 @@ def prefill(
     puestas = {(e.field, e.target): e for e in record.entries}
     avisos = []
     for nueva in propuestas:
-        vieja = puestas.setdefault((nueva.field, nueva.target), nueva)
+        # «Sin caries» dicho de toda la boca también habla de la 16.
+        entero = sitio_entero(nueva.target).items()
+        niega = next((e for e in record.entries if (e.field, e.status) == (
+            nueva.field, EntryStatus.ABSENT) and sitio_entero(e.target).items() <= entero), None)
+        vieja = niega or puestas.setdefault((nueva.field, nueva.target), nueva)
         # Si la pieza está o no lo compara `uos.contradicciones`, que sabe cuándo no chocan.
         if nueva.field != "tooth_status" and nueva.status is not EntryStatus.NOT_ASKED and (
                 vieja.status, vieja.value) != (nueva.status, nueva.value):
@@ -462,48 +528,48 @@ def prefill(
 
 # ── Escribir ───────────────────────────────────────────────────────────────────────────
 def unknown_files(record: Record, names: Iterable[str]) -> list[str]:
-    """Los ficheros que la ficha nombra y no están entre los del caso (`names`)."""
-    citados = {r for e in record.entries for r in (*named_files(e), e.source_ref) if r}
-    return sorted({r for r in citados if not _FICHERO.fullmatch(r)} - {"cbct", *names})
+    """Los campos que nombran un fichero que no está entre los del caso (`names`).
+
+    ⚠️ Dice el campo y no el nombre: se lo puso la clínica y suele llevar el del paciente. Las
+    `uri` se comprueban al escribir, que es cuando se conocen las del caso.
+    """
+    citados = {r for e in record.entries for r in (_fichero(e), e.target.image, e.source_ref) if r}
+    caso = {"cbct", *names, *(r for r in citados if _HUELLA.fullmatch(r) or _DENTRO.fullmatch(r))}
+    return [f"`{e.field}`{_en(e.target)}" for e in record.entries if _ajeno(e, caso)]
 
 
 def name_files(record: Record, names: Mapping[str, str]) -> Record:
-    """Cambia los nombres de fichero por su contenido. `names` es `{nombre: uri}`.
+    """Cambia los nombres de fichero por la `uri` de su asset. `names` es `{nombre: uri}`.
 
     ⚠️ El nombre de un fichero de la clínica lleva a menudo el del paciente, así que ninguno
-    viaja, ni sale en el error. Uno que no se reconoce para la escritura en vez de colarse.
-    `cbct` se puede nombrar siempre: si el volumen no está en el contenedor, es una imagen que
-    se describe y no viaja, con un número que no tenga otra.
+    viaja: el que no se reconoce se queda como está, y `problems` lo rechaza sin decirlo.
+    `cbct` se puede nombrar siempre. Si el volumen no está en el contenedor, la imagen se describe
+    con un número que no tenga otra, y de lo que salió de él no se dice de dónde.
     """
-    if ajenos := set(unknown_files(record, names)):
-        raise ValueError("la ficha nombra ficheros que no son de este caso, en " + _campos(
-            e for e in record.entries if ajenos & {*named_files(e), e.source_ref}))
-    usados = {r for e in record.entries for r in named_files(e)}
-    uris = {"cbct": next(str(n) for n in count(1) if str(n) not in usados), **names}
+    usados = {e.target.image for e in record.entries}
+    numero = next(str(n) for n in count(1) if str(n) not in usados)
 
-    def uri(ref: Any) -> Any:
-        return uris.get(ref, ref) if isinstance(ref, str) else ref
+    def uri(ref: str | None, sin_cbct: str | None) -> str | None:
+        return names.get(ref, sin_cbct if ref == "cbct" else ref) if ref else None
 
     entradas = [
         e.model_copy(update={
-            "target": e.target.model_copy(update={"image": uri(e.target.image)}),
-            "source_ref": uri(e.source_ref),
-            "value": uri(e.value) if CATALOG[e.field].type == "file" else e.value,
+            "target": e.target.model_copy(update={"image": uri(e.target.image, numero)}),
+            "source_ref": uri(e.source_ref, None),
+            "value": names.get(f, f) if (f := _fichero(e)) else e.value,
         }) for e in record.entries
     ]
     veces = Counter((e.field, mismo_sitio(e.target)) for e in entradas)
-    if dobles := [e for e in entradas if veces[e.field, mismo_sitio(e.target)] > 1]:
+    if dobles := sorted({f"`{e.field}`" for e in entradas
+                         if veces[e.field, mismo_sitio(e.target)] > 1}):
         raise ValueError("dos ficheros del caso tienen el mismo contenido, y la ficha contesta "
-                         f"por los dos en {_campos(dobles)}: deja solo lo de uno")
+                         f"por los dos en {', '.join(dobles)}: deja solo lo de uno")
     return record.model_copy(update={"entries": entradas})
 
 
-def _campos(entradas: Iterable[RecordEntry]) -> str:
-    return ", ".join(sorted({f"`{e.field}`" for e in entradas}))
-
-
 def ready(record: Record, case_id: str) -> Record:
-    """Las entradas como van a viajar: sin lo personal, con su `id` y con la marca del texto.
+    """La ficha como va a viajar: con los convenios, sin lo personal, y cada entrada con su `id` y
+    con la marca del texto.
 
     El `id` que falte sale del caso, el campo y el sitio, así que la siguiente versión del
     caso le da el mismo.
@@ -521,7 +587,8 @@ def ready(record: Record, case_id: str) -> Record:
             "scale": e.scale if con_valor else None,
             "reviewed": bool(e.reviewed) if free_text(e) else None,
         }))
-    return record.model_copy(update={"entries": entradas, "consent": None})
+    return record.model_copy(update={
+        "entries": entradas, "consent": None, "conventions": CONVENTIONS})
 
 
 def to_json(record: Record, notices: list[Notice]) -> str:
@@ -529,7 +596,7 @@ def to_json(record: Record, notices: list[Notice]) -> str:
     return json.dumps({
         "schema": ESQUEMA_RECORD,
         **({"purpose": record.purpose.value} if record.purpose else {}),
-        "conventions": CONVENTIONS,
+        "conventions": record.conventions,
         "vocabulary": _vocabulario(record.entries),
         "notices": [n.model_dump(mode="json", exclude_defaults=True) for n in notices],
         "entries": [e.model_dump(mode="json", exclude_defaults=True) for e in record.entries],

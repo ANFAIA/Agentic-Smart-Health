@@ -23,6 +23,7 @@ paciente y número de caso; escribirlos aquí los publicaría. Misma regla que e
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -41,9 +42,11 @@ sys.path.insert(0, str(RAIZ / "apps/agent-orchestrator/src"))
 from agent_orchestrator import (  # noqa: E402
     CaseInput,
     IngestionPipeline,
+    PipelineResult,
     codigo_de_carpeta,
 )
 from core_schemas import ContratoEtapa, revisa_conservacion  # noqa: E402
+from export_agents import ExportOutput  # noqa: E402
 from fusion_agents import arcada_del_nombre  # noqa: E402
 from ingestion_agents import ArtifactStore  # noqa: E402
 
@@ -62,8 +65,6 @@ CARPETAS_DE_CODIGO = ("scripts", "packages", "apps")
 
 
 def _git(*argumentos: str, raiz: Path) -> str | None:
-    import subprocess
-
     try:
         hecho = subprocess.run(["git", *argumentos], cwd=raiz, capture_output=True,
                                timeout=30, check=True)
@@ -170,6 +171,33 @@ def pesos_de_etiquetas(fdi: Path) -> str | None:
     return sha if isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{64}", sha) else None
 
 
+def contenedor_escrito(resultado: PipelineResult) -> Path | None:
+    """El `.uos` de esta vuelta, o nada si no ha salido.
+
+    Se cogía el primero de la carpeta: si la exportación no escribía ninguno, la malla mejorada
+    salía del contenedor de la vuelta anterior y se daba por nueva.
+    """
+    salida = resultado.export("uos-export-agent")
+    return salida.path if salida is not None and salida.ok else None
+
+
+def linea_de_canal(e: ExportOutput) -> str:
+    """Qué ha sido de un canal. Si falta, por qué: eso no llega a la compuerta."""
+    return (f"  {e.agent.split('@')[0]:<24} {e.status.value:<8} "
+            f"{'' if e.max_deviation_mm is None else f'{e.max_deviation_mm:.6f} mm'}"
+            f"{'' if e.psnr_db is None else f'PSNR {e.psnr_db:.1f} dB'}"
+            f"{e.detail if e.status.value == 'missing' and e.detail else ''}")
+
+
+def di_malla_mejorada(hecho: subprocess.CompletedProcess[str]) -> str:
+    """Lo que cuenta `malla_mejorada.py`, y el error si no la ha escrito."""
+    dicho = "\n--- 4b · MALLA MEJORADA (desde el `.uos`) ---\n" + hecho.stdout.rstrip()
+    if hecho.returncode and hecho.stderr.strip():
+        dicho += ("\n  ✗ la malla mejorada no se ha escrito: "
+                  + hecho.stderr.strip().splitlines()[-1])
+    return dicho
+
+
 def registro_ejecucion(argv: list[str], semilla: int, paciente: str | None = None) -> dict:
     """Lo que identifica una ejecución: orden, semilla, código, entorno y versiones.
 
@@ -236,7 +264,6 @@ def _submuestreo_desde(store: ArtifactStore, snapshot: object, n_final: int) -> 
 
 def _texto_extraible(pdf: Path) -> int:
     """Caracteres que `pdftotext` saca del PDF, o 0 si no hay binario ni texto."""
-    import subprocess
     try:
         r = subprocess.run(["pdftotext", str(pdf), "-"], capture_output=True, timeout=60)
     except (OSError, subprocess.SubprocessError):
@@ -663,7 +690,7 @@ def main() -> int:
             ap.error(f"--ficha {args.ficha}:\n{e}")
         if ajenos := unknown_files(ficha, [p.name for p in (*caso.images, *caso.reports,
                                                             caso.mesh) if p is not None]):
-            ap.error(f"--ficha nombra ficheros que no están en el caso: {', '.join(ajenos)}")
+            ap.error("--ficha nombra ficheros que no están en el caso, en " + ", ".join(ajenos))
     lado_fotos: dict[Path, int] = {}
     for par in args.lado_foto:
         nombre, _, codigo = par.partition("=")
@@ -1236,9 +1263,7 @@ def main() -> int:
         campo_ajustado_descriptor=descriptor_ajustado,
     )
     for e in fin.exports:
-        print(f"  {e.agent.split('@')[0]:<24} {e.status.value:<8} "
-              f"{'' if e.max_deviation_mm is None else f'{e.max_deviation_mm:.6f} mm'}"
-              f"{'' if e.psnr_db is None else f'PSNR {e.psnr_db:.1f} dB'}")
+        print(linea_de_canal(e))
     print(f"  → reversible: {'sí' if fin.reversible else 'NO'}")
 
     # ── La malla mejorada: la arcada que entró, con el color que el campo mide ──
@@ -1248,17 +1273,14 @@ def main() -> int:
     # repositorio: si el color no se puede leer del fichero entregado, el campo gaussiano
     # no está aportando nada y la reversibilidad no cierra. Leerlo de `vcol`, que está a
     # dos variables de distancia, sería más rápido y no demostraría eso.
-    contenedor = next(iter(sorted(args.salida.glob("export/*.uos"))), None)
+    contenedor = contenedor_escrito(fin)
     if contenedor is not None:
-        import subprocess
-
         hecho = subprocess.run(
             [sys.executable, str(RAIZ / "scripts" / "malla_mejorada.py"),
              "--uos", str(contenedor)],
             capture_output=True, text=True,
         )
-        print("\n--- 4b · MALLA MEJORADA (desde el `.uos`) ---")
-        print(hecho.stdout.rstrip() or f"  ⚠ {hecho.stderr.strip().splitlines()[-1:]}")
+        print(di_malla_mejorada(hecho))
         registro["mesh_regeneration_exit_code"] = hecho.returncode
 
     print("\n--- 5 · GATE DE REVISIÓN HUMANA ---")

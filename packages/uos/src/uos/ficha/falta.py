@@ -16,10 +16,11 @@ import json
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date
+from typing import Any
 
 from core_schemas import AuthorRole, EntryStatus, RecordEntry, RecordTarget
 
-from uos.ficha import Notice, Record, dice, free_text
+from uos.ficha import Notice, Record, dice, free_text, sextante, sitio_entero
 from uos.ficha.catalogo import CATALOG, LEVELS, RULES, Campo, Condicion, Regla, cita
 from uos.manifiesto import Asset, AssetKind, PurposeOfUse
 
@@ -110,29 +111,7 @@ def _sitio(t: RecordTarget) -> str:
     return " ".join(boca) or ", ".join(numerados)
 
 
-def _sextante(fdi: str) -> str:
-    cuadrante = (int(fdi[0]) - 1) % 4 + 1
-    if int(fdi[1]) <= 3:
-        return "upper_front" if cuadrante <= 2 else "lower_front"
-    return ("upper_right", "upper_left", "lower_left", "lower_right")[cuadrante - 1]
-
-
-_SEXTANTES = tuple(dict.fromkeys(_sextante(p) for p in ARCO["upper"] + ARCO["lower"][::-1]))
-
-
-def _claves(t: RecordTarget) -> dict[str, object]:
-    """El sitio con todo lo que implica: la 16 es de arriba y de su sextante.
-
-    Sin el número de `item`: ese no dice dónde, dice cuál (`_numero`).
-    """
-    d = t.model_dump(exclude_defaults=True, exclude={"item"})
-    if t.tooth:
-        d["sextant"] = _sextante(t.tooth)
-        if d.pop("supernumerary", False):
-            d["tooth"] = f"{t.tooth}+"  # el diente de más no es su vecino
-    if "sextant" in d:
-        d["arch"] = str(d["sextant"]).split("_")[0]
-    return d
+_SEXTANTES = tuple(dict.fromkeys(sextante(p) for p in ARCO["upper"] + ARCO["lower"][::-1]))
 
 
 def _casan(a: Mapping[str, object], b: Mapping[str, object]) -> bool:
@@ -163,15 +142,15 @@ def _recorta(campos: str, t: RecordTarget) -> RecordTarget:
 
 
 class _Caso:
-    def __init__(self, record: Record, hechos: Mapping[str, bool], hoy: date) -> None:
+    def __init__(self, record: Record, hechos: Mapping[str, Any], hoy: date) -> None:
         # Lo personal no se envía, así que para quien recibe el caso no está.
-        self.entradas = [(e, _claves(e.target)) for e in record.entries if not e.personal]
+        self.entradas = [(e, sitio_entero(e.target)) for e in record.entries if not e.personal]
         self.hechos, self.hoy = hechos, hoy
 
     def de(self, campos: str, sitio: RecordTarget = CASO) -> list[RecordEntry]:
         """Las entradas de `campos` que dicen algo de `sitio`. El resultado del primer
         tratamiento no lo es del segundo."""
-        nombres, claves = campos.split("|"), _claves(sitio)
+        nombres, claves = campos.split("|"), sitio_entero(sitio)
         return [e for e, suyas in self.entradas if e.field in nombres and _casan(suyas, claves)
                 and (sitio.item is None or _numero(e) in (None, sitio.item))]
 
@@ -209,11 +188,11 @@ class _Caso:
             nacido = self.valores("birth_year")
             if not nacido:
                 return None
-            # Con solo el año, la edad baila uno: en la duda, la condición se da.
+            # Los años que hay entre los dos: sin el día no se sabe si ya los ha cumplido.
             edad, limite = self.hoy.year - int(nacido[0]), int(c.values[0])
-            return [sitio] if (edad <= limite if c.op == "<" else edad >= limite) else []
+            return [sitio] if (edad < limite if c.op == "<" else edad >= limite) else []
         if c.field == "work_arch":  # si no constan las piezas, ya se piden por su lado
-            suyas = {_sextante(p).split("_")[0] for p in self.valores("work_teeth", sitio)}
+            suyas = {sextante(p).split("_")[0] for p in self.valores("work_teeth", sitio)}
             for v in self.valores("splint_arch", sitio):
                 suyas |= {"upper", "lower"} if v == "both" else {v}
             return [sitio] if suyas & set(c.values) else []
@@ -248,7 +227,9 @@ class _Caso:
                 return [RecordTarget.model_validate({"tooth": p, "site": x})
                         for p in presentes for x in _PUNTOS] or [s]
             case ("image",):
-                nombres = {e.target.image for e, _ in self.entradas if e.target.image}
+                # También las que viajan y la ficha no nombra: hay que decir qué son.
+                nombres = {*self.hechos.get("@images", ()), *(
+                    e.target.image for e, _ in self.entradas if e.target.image)}
                 return [RecordTarget(image=n) for n in sorted(nombres)]
             case ("lesion",):
                 numeros = {e.target.lesion for e, _ in self.entradas if e.target.lesion}
@@ -348,7 +329,7 @@ def urgent(record: Record, purpose: PurposeOfUse | None) -> bool:
 
 
 def missing(
-    record: Record, purpose: PurposeOfUse, facts: Mapping[str, bool] | None = None,
+    record: Record, purpose: PurposeOfUse, facts: Mapping[str, Any] | None = None,
     today: date | None = None,
 ) -> list[Falta]:
     """Lo que falta para enviar el caso a `purpose`, lo más grave primero.
@@ -446,11 +427,11 @@ def notices(faltas: Iterable[Falta]) -> list[Notice]:
 def facts(
     assets: Iterable[Asset], read: Callable[[str], str | bytes], *, declared: bool,
     consent: Iterable[PurposeOfUse], purpose: PurposeOfUse,
-) -> dict[str, bool]:
+) -> dict[str, Any]:
     """Lo que el contenedor ya dice y ninguna entrada tiene que repetir.
 
     `declared` es si el manifiesto dice qué pasa con la cara del paciente: o se declara
-    `identified`, o declara que se limpió.
+    `identified`, o declara que se limpió. `@images` son las imágenes que lleva.
     """
     assets = list(assets)
     volumenes = [a for a in assets if a.kind is AssetKind.VOLUME]
@@ -461,6 +442,7 @@ def facts(
     return {
         "@scan": any(a.kind in (AssetKind.VOLUME, AssetKind.MESH_GS_SCENE) for a in assets),
         "@cbct": medido or bool(volumenes),
+        "@images": [a.uri for a in assets if a.kind in (AssetKind.VOLUME, AssetKind.IMAGE2D)],
         "patient_code": True,  # `subject.pseudonym` es obligatorio
         "consent_scope": purpose in consent,
         "recognizable_person": declared or not dentro,
