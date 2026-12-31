@@ -2,7 +2,8 @@
 """registro_simulado.py — A qué distancia de su sitio deja el registro las coronas de un simulado.
 
     R=data/processed/registro-simulado
-    uv run python scripts/registro_simulado.py mide $R/apartados-1/* --salida $R/medida-1
+    uv run python scripts/registro_simulado.py mide $R/apartados-1/* --salida $R/medida-1 \\
+        --parecido $R/parecido-1.json
     uv run python scripts/registro_simulado.py resume $R/medida-1 --parecido $R/parecido-1.json
 
 Los pacientes los fabrican `scripts/paciente_simulado.py` y `scripts/cbct_simulado.py`, y las
@@ -14,11 +15,13 @@ Cada escaneo pasa por la ingesta y la fusión de `caso_completo.py`, sin cambiar
 cuatro condiciones: el registro por defecto (`auto`) y el anatómico, con la serie CBCT completa y
 con huecos. El error de cada vértice de corona es la distancia entre dónde lo deja el registro y
 dónde está de verdad en el paciente. Qué vértices son corona lo dice el clínico que etiquetó la
-arcada, no nuestro segmentador.
+arcada, no nuestro segmentador. Los superiores con huecos se registran además por cortes con el
+plano oclusal de verdad, que es como se hizo la predicción de S4.
 
 `mide` escribe un JSON por escaneo y condición y se salta los que ya están: si se corta, se vuelve
-a lanzar igual. `resume` saca la tabla y dice si se cumple cada criterio de la nota. Con
-`--parecido`, que es lo que escribe `scripts/parecido_cbct.py`, dice también si el simulador vale.
+a lanzar igual. `resume` saca la tabla y dice si se cumple cada criterio de la nota. `--parecido` es
+lo que escribe `scripts/parecido_cbct.py` con esos pacientes, y dice si el simulador vale: se pasa
+antes de medir.
 """
 
 from __future__ import annotations
@@ -28,7 +31,9 @@ import json
 import math
 import sys
 import time
+from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
+from contextlib import nullcontext
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -47,8 +52,10 @@ from agent_orchestrator.pipeline import (  # noqa: E402
     DEFAULT_HITL_THRESHOLD,
     CaseInput,
     IngestionPipeline,
+    PipelineResult,
 )
 from caso_completo import escribe_registro, registro_ejecucion  # noqa: E402
+from fusion_agents import por_cortes  # noqa: E402
 from fusion_agents.registration import (  # noqa: E402
     EPSILON_IOS_CBCT_MM,
     kabsch,
@@ -63,17 +70,25 @@ RESUMEN_EN = "Measures the CBCT-to-scanner registration error on simulated patie
 ARCADAS = {"superior": "upper", "inferior": "lower"}
 REGISTROS = ("auto", "anatomico")
 
-# La serie incompleta del caso clínico conserva en las coronas uno de cada tres o cuatro cortes,
-# sueltos y sin orden.
-SE_QUEDAN = 1 / 3
+ESCANEOS, CUBIERTOS = 24, 20  # un grupo apartado son doce pacientes con dos arcadas; S2 pide 20
 
-# S4: lo que `docs/research/registro-sesgo-vertical.md` predijo que se irían hacia la raíz.
+# La serie incompleta del caso clínico está casi entera fuera de las coronas. En ellas conserva uno
+# de cada tres cortes, sueltos.
+MEDIO_ALTO_CORONAS_MM, UNO_DE_CADA = 12.0, 3
+
+# S4: lo que `docs/research/registro-sesgo-vertical.md` predijo que se irían hacia la raíz. Se
+# predijo con el plano oclusal exacto; el producto lo busca en el esmalte.
 SESGO_PREDICHO_MM = (0.22, 0.75)
+POR_CORTES, CON_EL_PLANO = "fusion_agents.por_cortes", "auto con el plano verdadero"
 
 
-def con_huecos(serie: cbct_agent.Serie, semilla: int) -> cbct_agent.Serie:
-    """La serie sin parte de sus cortes, como la leería el `cbct-agent` si no estuvieran."""
-    quedan = np.random.default_rng(semilla).random(len(serie.z)) < SE_QUEDAN
+def con_huecos(serie: cbct_agent.Serie, paciente: str) -> cbct_agent.Serie:
+    """La serie sin dos de cada tres cortes en las coronas, como la leería el `cbct-agent` si no
+    estuvieran. Cada paciente (`grupo/número`) pierde los suyos."""
+    rng = np.random.default_rng(list(paciente.encode()))
+    quedan = np.abs(serie.z - serie.z.mean()) > MEDIO_ALTO_CORONAS_MM
+    ternas = np.arange(0, len(serie.z) - UNO_DE_CADA + 1, UNO_DE_CADA)
+    quedan[ternas + rng.integers(0, UNO_DE_CADA, len(ternas))] = True
     z = serie.z[quedan]
     return replace(serie, volume=serie.volume[quedan], z=z, huecos=cbct_agent.cuenta_huecos(z),
                    spacing=(*serie.spacing[:2], float(np.median(np.diff(z)))))
@@ -96,92 +111,129 @@ def dispersion_declarada(informe: dict) -> float | None:
     return math.hypot(*medianas) if medianas else None
 
 
-def mide_escaneo(carpeta: Path, nombre: str, destino: Path) -> None:
-    """Las cuatro condiciones de un escaneo."""
-    pendientes = [(h, r) for h in (False, True) for r in REGISTROS
+def mide_escaneo(carpeta: Path, nombre: str, destino: Path, commit: str) -> None:
+    """Las cuatro condiciones de un escaneo, y S4 si es superior."""
+    condiciones = [(h, r) for h in (False, True) for r in REGISTROS]
+    if nombre == "superior":
+        condiciones.append((True, CON_EL_PLANO))
+    pendientes = [(h, r) for h, r in condiciones
                   if not (destino / f"{_id(carpeta, nombre, r, h)}.json").is_file()]
     if not pendientes:
         return
+    paciente = f"{carpeta.parent.name}/{carpeta.name}"
     stl = carpeta / f"escaneo-{nombre}.stl"
     V = read_mesh(stl)["positions"].astype(np.float64)
     etiquetas = limpia(V, np.load(
         carpeta / f"fdi-{nombre}" / f"etiquetas_{ARCADAS[nombre]}.npy"))[0]
     with np.load(carpeta / "verdad.npz") as z:
         sitio = z[f"{nombre}_sitio"].astype(np.float64)
-        fdi, boca = z[f"{nombre}_fdi"].astype(int), z["boca_a_cbct"][:, :3]
-    corona = fdi > 0
-    raiz = boca @ np.array([0.0, 0.0, 1.0 if nombre == "superior" else -1.0])
+        fdi, boca = z[f"{nombre}_fdi"].astype(int), z["boca_a_cbct"]
+    corona, plano = fdi > 0, float(boca[2, 3])
+    raiz = boca[:, :3] @ np.array([0.0, 0.0, 1.0 if nombre == "superior" else -1.0])
     # Lo mejor que puede hacer un movimiento rígido: lo que queda es la deformación del escaneo.
     R, t = kabsch(V[corona], sitio[corona])
     suelo = error_de(V[corona] @ R.T + t, sitio[corona], raiz)
     completa = cbct_agent._read_series(carpeta / "serie")
     for huecos in sorted({h for h, _ in pendientes}):
-        serie = con_huecos(completa, int(carpeta.name)) if huecos else completa
+        serie = con_huecos(completa, paciente) if huecos else completa
         with TemporaryDirectory(dir=destino) as tmp, \
                 patch.object(cbct_agent, "_read_series", lambda _, s=serie: s):
             pipe = IngestionPipeline(ArtifactStore(Path(tmp) / "a"), quarantine_dir=Path(tmp) / "q",
                                      cbct_recorte_dental=True, cbct_max_primitivas=1_500_000)
-            r = pipe.run(CaseInput(acquisition_id=_id(carpeta, nombre, "", huecos), mesh=stl,
-                                   cbct=carpeta / "serie"))
+            r = None
             for registro in (q for h, q in pendientes if h == huecos):
                 inicio = time.perf_counter()
-                fus = pipe.fuse(r, malla=stl, dos_arcadas=True, etiquetas_origen=etiquetas,
-                                registro=registro)
-                informe = fus.registration_report or {}
-                salida = {"patient": f"{carpeta.parent.name}/{carpeta.name}", "arch": nombre,
-                          "mode": registro, "slices_removed": huecos,
-                          "method": informe.get("method", "ICP clásico"),
-                          "seconds": round(time.perf_counter() - inicio, 1), "floor": suelo,
-                          "report": informe, "gate": fus.hitl_reasons}
-                tr = fus.snapshot.provenance.transform if fus.snapshot is not None else None
-                if tr is not None:
-                    G, d = quaternion_to_matrix(tr.rotation), np.asarray(tr.translation)
-                    movidos = V @ G.T + d
-                    declarada = dispersion_declarada(informe)
-                    salida |= {
-                        "error": error_de(movidos[corona], sitio[corona], raiz),
-                        "rotation_deg": float(np.degrees(np.arccos(np.clip(
-                            (np.trace(G @ R.T) - 1) / 2, -1, 1)))),
-                        "per_tooth": {str(q): error_de(movidos[fdi == q], sitio[fdi == q], raiz)
-                                      for q in np.unique(fdi[corona])},
-                        "confidence": fus.snapshot.provenance.confidence, "declared_mm": declarada,
-                        "rotation": G, "translation": d}
+                salida = {"patient": paciente, "arch": nombre, "mode": registro,
+                          "slices_removed": huecos, "commit": commit, "floor": suelo}
+                try:
+                    r = r or pipe.run(CaseInput(acquisition_id=_id(carpeta, nombre, "", huecos),
+                                                mesh=stl, cbct=carpeta / "serie"))
+                    with patch.object(por_cortes, "plano_oclusal_del_esmalte", lambda _: plano) \
+                            if registro == CON_EL_PLANO else nullcontext():
+                        fus = pipe.fuse(
+                            r, malla=stl, dos_arcadas=True, etiquetas_origen=etiquetas,
+                            registro="auto" if registro == CON_EL_PLANO else registro)
+                except Exception as x:  # cuenta como un escaneo sin pose, y se dice cuál
+                    salida |= {"exception": f"{type(x).__name__}: {x}"}
+                else:
+                    salida |= _lo_que_sale(fus, V, sitio, fdi, raiz, R, plano)
+                salida["seconds"] = round(time.perf_counter() - inicio, 1)
                 ruta = destino / f"{_id(carpeta, nombre, registro, huecos)}.json"
                 ruta.with_suffix(".tmp").write_text(json.dumps(
                     _a_json(salida), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
                 ruta.with_suffix(".tmp").replace(ruta)
 
 
+def _lo_que_sale(fus: PipelineResult, V: np.ndarray, sitio: np.ndarray, fdi: np.ndarray,
+                 raiz: np.ndarray, R: np.ndarray, plano: float) -> dict:
+    """La pose que da la fusión, su error y lo que declara. Sin `error` si no hay pose."""
+    informe, corona = fus.registration_report or {}, fdi > 0
+    salida = {"method": informe.get("method", "ICP clásico"), "report": informe,
+              "gate": fus.hitl_reasons}
+    if "occlusal_plane_mm" in informe:
+        salida["plane_error_mm"] = informe["occlusal_plane_mm"] - plano
+    tr = fus.snapshot.provenance.transform if fus.snapshot is not None else None
+    if tr is None:
+        return salida
+    G, d = quaternion_to_matrix(tr.rotation), np.asarray(tr.translation)
+    movidos = V @ G.T + d
+    giro = np.degrees(np.arccos(np.clip((np.trace(G @ R.T) - 1) / 2, -1, 1)))
+    return salida | {
+        "error": error_de(movidos[corona], sitio[corona], raiz), "rotation_deg": float(giro),
+        "per_tooth": {str(q): error_de(movidos[fdi == q], sitio[fdi == q], raiz)
+                      for q in np.unique(fdi[corona])},
+        "confidence": fus.snapshot.provenance.confidence,
+        "declared_mm": dispersion_declarada(informe), "rotation": G, "translation": d}
+
+
 def _id(carpeta: Path, nombre: str, registro: str, huecos: bool) -> str:
-    return "-".join(p for p in (carpeta.parent.name, carpeta.name, nombre, registro,
-                                "huecos" if huecos else "completa") if p)
+    partes = (carpeta.parent.name, carpeta.name, nombre, registro.replace(" ", "-"),
+              "huecos" if huecos else "completa")
+    return "-".join(p for p in partes if p)
 
 
 def criterios(f: list[dict]) -> dict[str, dict]:
-    """S1, S2 y S3 de la nota (§5) en una condición. Un escaneo sin pose falla S1 y en S3 va aparte;
-    el que no declara ninguna incertidumbre no cubre."""
+    """S1, S2 y S3 de la nota (§5) en una condición. `met` es `None` si no se puede decir: faltan
+    escaneos, o para S3 no hay fallos que mirar.
+
+    Un escaneo sin pose falla S1 y en S3 va aparte. Uno vetado cuenta por su error, como todos. El
+    que no declara ninguna incertidumbre no cubre.
+    """
     con_pose = [x for x in f if "error" in x]
     mal = [x for x in con_pose if x["error"]["max_mm"] > EPSILON_IOS_CBCT_MM]
     dentro = len(con_pose) - len(mal)
+    declarado = [x["declared_mm"] for x in con_pose if x["declared_mm"] is not None]
     cubre = sum(x["declared_mm"] is not None and x["error"]["median_mm"] <= x["declared_mm"]
                 for x in con_pose)
     avisa = sum(x["confidence"] < DEFAULT_HITL_THRESHOLD for x in mal)
-    return {"S1": {"met": dentro == len(f), "count": dentro, "of": len(f)},
-            "S2": {"met": 24 * cubre >= 20 * len(f), "count": cubre, "of": len(f)},
-            "S3": {"met": 10 * avisa >= 9 * len(mal), "count": avisa, "of": len(mal),
-                   "without_pose": len(f) - len(con_pose)}}
+    estan = len(f) == ESCANEOS
+    return {"S1": {"met": dentro == ESCANEOS if estan else None, "count": dentro, "of": len(f)},
+            "S2": {"met": cubre >= CUBIERTOS if estan else None, "count": cubre, "of": len(f),
+                   "declared_median_mm": float(np.median(declarado)) if declarado else None},
+            "S3": {"met": 10 * avisa >= 9 * len(mal) if estan and mal else None, "count": avisa,
+                   "of": len(mal), "without_pose": len(f) - len(con_pose),
+                   "trusted": sum(x["confidence"] >= DEFAULT_HITL_THRESHOLD for x in con_pose)}}
 
 
-def sesgo_vertical(filas: list[dict]) -> dict | None:
-    """S4: cuánto deja hacia la raíz las coronas superiores el registro `auto` con huecos."""
-    f = [x for x in filas
-         if (x["mode"], x["slices_removed"], x["arch"]) == ("auto", True, "superior")]
-    e = [x["error"]["vertical_mm"] for x in f if "error" in x]
-    if not e:
-        return None
-    media = float(np.mean(e))
-    return {"met": SESGO_PREDICHO_MM[0] <= media <= SESGO_PREDICHO_MM[1], "mean_mm": media,
-            "predicted_mm": list(SESGO_PREDICHO_MM), "n": len(e), "without_pose": len(f) - len(e)}
+def sesgo_vertical(filas: list[dict]) -> dict[str, dict]:
+    """S4: cuánto deja hacia la raíz las coronas superiores el registro por cortes.
+
+    Lo decide el plano oclusal verdadero, que es como se hizo la predicción. Al lado va el mismo
+    número con el plano que busca el producto, y cuánto se equivoca al buscarlo.
+    """
+    salida = {}
+    for modo in (CON_EL_PLANO, "auto"):
+        f = [x for x in filas
+             if (x["mode"], x["slices_removed"], x["arch"]) == (modo, True, "superior")]
+        e = [x for x in f if "error" in x and x["method"] == POR_CORTES]
+        alturas = [x["error"]["vertical_mm"] for x in e]
+        salida[modo] = {"n": len(e), "of": len(f),
+                        "mean_mm": float(np.mean(alturas)) if e else None,
+                        "plane_error_mm": sorted(round(x["plane_error_mm"], 1) for x in e)}
+    s = salida[CON_EL_PLANO]
+    lo, hi = SESGO_PREDICHO_MM
+    s["met"] = lo <= s["mean_mm"] <= hi if s["n"] and s["of"] == ESCANEOS // 2 else None
+    return salida
 
 
 def resume(filas: list[dict], parecido: dict | None = None) -> dict:
@@ -190,22 +242,17 @@ def resume(filas: list[dict], parecido: dict | None = None) -> dict:
     for registro in REGISTROS:
         for huecos in (False, True):
             f = [x for x in filas if (x["mode"], x["slices_removed"]) == (registro, huecos)]
-            e = [x for x in f if "error" in x]
+            e = [x["error"] for x in f if "error" in x]
             if not f:
                 continue
-            c = {"criteria": criterios(f),
+            c = {"criteria": criterios(f), "methods": Counter(x.get("method", "—") for x in f),
                  "seconds_median": float(np.median([x["seconds"] for x in f]))}
             if e:
-                maximos = np.array([x["error"]["max_mm"] for x in e])
-                medianas = np.array([x["error"]["median_mm"] for x in e])
-                bien = [x for x in e if x["error"]["max_mm"] <= EPSILON_IOS_CBCT_MM]
+                maximos, medianas = ([x[q] for x in e] for q in ("max_mm", "median_mm"))
                 c |= {"median_mm": float(np.median(medianas)),
-                      "median_range_mm": [float(medianas.min()), float(medianas.max())],
-                      "max_median_mm": float(np.median(maximos)),
-                      "max_worst_mm": float(maximos.max()),
-                      "vertical_mean_mm": float(np.mean([x["error"]["vertical_mm"] for x in e])),
-                      "good_sent_to_review": [sum(x["confidence"] < DEFAULT_HITL_THRESHOLD
-                                                  for x in bien), len(bien)]}
+                      "median_range_mm": [min(medianas), max(medianas)],
+                      "max_median_mm": float(np.median(maximos)), "max_worst_mm": max(maximos),
+                      "vertical_mean_mm": float(np.mean([x["vertical_mm"] for x in e]))}
             condiciones[f"{registro}, {'con huecos' if huecos else 'completa'}"] = c
     vale = None
     if parecido is not None:
@@ -213,7 +260,8 @@ def resume(filas: list[dict], parecido: dict | None = None) -> dict:
             raise ValueError("el parecido no es de estos pacientes: no son los mismos")
         fuera = [k for k, v in parecido["comparison"].items() if not v["ok"]]
         vale = {"met": not fuera, "outside": fuera}
-    return {"conditions": condiciones, "S4": sesgo_vertical(filas), "validity": vale}
+    return {"commits": sorted({x["commit"] for x in filas}), "conditions": condiciones,
+            "S4": sesgo_vertical(filas), "validity": vale}
 
 
 def _fila(*celdas: str) -> str:
@@ -221,38 +269,50 @@ def _fila(*celdas: str) -> str:
 
 
 def informe_md(r: dict) -> str:
-    """Las dos tablas y las dos frases que van a la nota."""
-    si = {True: "sí", False: "no"}
-    cifras = [_fila("Registro y serie", "Error mediano (mm)", "Peor punto, mediana",
-                    "Peor punto, peor caso", "Hacia la raíz (+)",
-                    "Buenos que también manda a revisión"), "|---|---|---|---|---|---|"]
+    """Las dos tablas y las frases que van a la nota."""
+    si = {True: "sí", False: "no", None: "no evaluable"}
+    cifras = [_fila("Registro y serie", "Con qué método", "Error mediano (mm)",
+                    "Peor punto, mediana", "Peor punto, peor caso", "Hacia la raíz (+)"),
+              "|---|---|---|---|---|---|"]
     cumple = [_fila("Registro y serie", "S1 · El registro es aceptable",
                     "S2 · Lo que declara es honesto", "S3 · Avisa cuando falla"),
               "|---|---|---|---|"]
     for k, c in r["conditions"].items():
+        como = ", ".join(f"{n} {m.removeprefix('fusion_agents.')}" for m, n in c["methods"].items())
         if "median_mm" in c:
             cifras.append(_fila(
-                f"`{k}`", "{:.2f} ({:.2f}–{:.2f})".format(c["median_mm"], *c["median_range_mm"]),
+                f"`{k}`", como,
+                "{:.2f} ({:.2f}–{:.2f})".format(c["median_mm"], *c["median_range_mm"]),
                 f"{c['max_median_mm']:.2f}", f"{c['max_worst_mm']:.2f}",
-                f"{c['vertical_mean_mm']:+.2f}", "{} de {}".format(*c["good_sent_to_review"])))
+                f"{c['vertical_mean_mm']:+.2f}"))
         else:
-            cifras.append(_fila(f"`{k}`", "ninguno da pose", "", "", "", ""))
+            cifras.append(_fila(f"`{k}`", como, "ninguno da pose", "", "", ""))
         s1, s2, s3 = (c["criteria"][q] for q in ("S1", "S2", "S3"))
-        aparte = f"; {s3['without_pose']} sin pose, aparte" if s3["without_pose"] else ""
+        declara = s2["declared_median_mm"]
         cumple.append(_fila(
             f"`{k}`",
             f"{si[s1['met']]}: dentro de {EPSILON_IOS_CBCT_MM} mm en toda la corona, "
             f"{s1['count']} de {s1['of']}",
-            f"{si[s2['met']]}: lo declarado cubre el error mediano en {s2['count']} de {s2['of']}",
-            f"{si[s3['met']]}: avisa en {s3['count']} de los {s3['of']} que fallan{aparte}"))
-    lineas = [*cifras, "", *cumple]
-    s4, vale = r["S4"], r["validity"]
-    if s4 is not None:
-        lineas += ["", f"S4 · Las {s4['n']} superiores en `auto` con huecos quedan de media a "
-                   f"{s4['mean_mm']:+.2f} mm hacia la raíz. Se predijo entre "
-                   f"{s4['predicted_mm'][0]:+.2f} y {s4['predicted_mm'][1]:+.2f}: "
-                   f"{'se sostiene' if s4['met'] else 'no se sostiene'}."
-                   + (f" {s4['without_pose']} sin pose no cuentan." if s4["without_pose"] else "")]
+            f"{si[s2['met']]}: lo declarado cubre el error mediano en {s2['count']} de {s2['of']}"
+            + (f"; declara {declara:.2f} mm de mediana" if declara is not None else ""),
+            f"{si[s3['met']]}: {s3['count']} de los {s3['of']} que fallan tienen confianza por "
+            f"debajo de {DEFAULT_HITL_THRESHOLD}; sin pose, {s3['without_pose']}; llegan a "
+            f"{DEFAULT_HITL_THRESHOLD}, {s3['trusted']} de {s3['of'] + s1['count']}"))
+    lineas = [f"Medido con el código de {', '.join(f'`{c}`' for c in r['commits'])}.", "",
+              *cifras, "", *cumple, ""]
+    s4, producto, vale = r["S4"][CON_EL_PLANO], r["S4"]["auto"], r["validity"]
+    lo, hi = SESGO_PREDICHO_MM
+    if s4["n"]:
+        lineas.append(
+            f"S4 · Con el plano oclusal verdadero, {s4['n']} de {s4['of']} superiores van por "
+            f"cortes y quedan de media a {s4['mean_mm']:+.2f} mm hacia la raíz. Se predijo entre "
+            f"{lo:+.2f} y {hi:+.2f}. ¿Se sostiene? {si[s4['met']]}.")
+    if producto["n"]:
+        e = producto["plane_error_mm"]
+        lineas.append(
+            f"Con el plano que busca el producto, que no decide: {producto['n']} de "
+            f"{producto['of']} van por cortes y quedan a {producto['mean_mm']:+.2f} mm. Al "
+            f"buscarlo se equivoca entre {e[0]:+.1f} y {e[-1]:+.1f} mm.")
     lineas += ["", "Validez · " + (
         "sin comprobar: falta `--parecido`." if vale is None else
         "todas las cifras del §3 caen dentro de lo admitido en estos pacientes." if vale["met"] else
@@ -268,28 +328,31 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("pacientes", type=Path, nargs="+")
     m.add_argument("--salida", type=Path, required=True)
     m.add_argument("--procesos", type=int, default=1)
-    s = orden.add_parser("resume", help="La tabla y los criterios de una carpeta ya medida.")
-    s.add_argument("carpeta", type=Path)
-    s.add_argument("--parecido", type=Path, help="Lo que escribe parecido_cbct.py con ellos.")
+    r = orden.add_parser("resume", help="La tabla y los criterios de una carpeta ya medida.")
+    r.add_argument("salida", type=Path)
+    for q in (m, r):
+        q.add_argument("--parecido", type=Path, help="Lo que escribe parecido_cbct.py con ellos.")
     args = ap.parse_args(argv)
+    parecido = args.parecido and json.loads(args.parecido.read_text(encoding="utf-8"))
     if args.orden == "mide":
         ejecucion = registro_ejecucion(sys.argv if argv is None else argv, 0)
+        codigo = ejecucion["code"]
+        commit = codigo["git_head"][:10] + (" con cambios" if codigo["git_dirty"] else "")
         args.salida.mkdir(parents=True, exist_ok=True)
         with ProcessPoolExecutor(args.procesos) as ex:
-            tareas = [ex.submit(mide_escaneo, p, n, args.salida)
+            tareas = [ex.submit(mide_escaneo, p, n, args.salida, commit)
                       for p in args.pacientes for n in ARCADAS]
             for hecha in tareas:
                 hecha.result()
         ejecucion["finished_at"] = datetime.now(UTC).isoformat()
         escribe_registro(ejecucion, args.salida)
-    carpeta = args.salida if args.orden == "mide" else args.carpeta
-    filas = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(carpeta.glob("*-*.json"))
+    filas = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(args.salida.glob("*-*.json"))
              if p.name != "run-record.json"]
-    parecido = getattr(args, "parecido", None)
-    resumen = resume(filas, parecido and json.loads(parecido.read_text(encoding="utf-8")))
-    (carpeta / "resumen.json").write_text(json.dumps(resumen, indent=2) + "\n", encoding="utf-8")
-    (carpeta / "resumen.md").write_text(informe_md(resumen), encoding="utf-8")
-    print(informe_md(resumen))
+    resumen = resume(filas, parecido)
+    for nombre, texto in (("resumen.json", json.dumps(resumen, indent=2) + "\n"),
+                          ("resumen.md", informe_md(resumen))):
+        (args.salida / nombre).write_text(texto, encoding="utf-8")
+    print(texto)
     return 0
 
 

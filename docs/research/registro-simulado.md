@@ -1,7 +1,7 @@
 # ¿A qué distancia de su sitio deja nuestro registro las coronas? Medido en un simulador
 
 > **Estado (2026-12-31): simulador congelado y criterios fijados (§5) antes de abrir ningún paciente
-> apartado. Resultados, en §7, cuando los haya.**
+> apartado, con una revisión aparte ya recogida (enmienda 3). Resultados, en §7, cuando los haya.**
 >
 > **Qué es esto y qué no.** Es un simulador. Se fabrica un paciente con dientes y encía de
 > escaneos reales, se le hace un CBCT y un escaneo intraoral en el ordenador, y se le pasan al
@@ -71,10 +71,12 @@ ver que mide lo que dice. Todo se compara a 0,3 mm de vóxel.
 | Gris de la dentina | el perfil a 3 mm del borde | 200 |
 | Gris del hueso cortical | el pico de los bordes de hueso, lejos del esmalte | 200 |
 
-- **Por qué esas cifras.** Lo que mueve el registro es dónde cae el contorno del diente. 0,1 mm es
-  la quinceava parte del límite de 1,5 mm, y no puede decidir nada. En un borde que sube 3000 grises
-  o más en 0,7 mm, un esmalte 200 grises más claro mueve el contorno menos de 0,05 mm. El ruido
-  pesa menos: el contorno se promedia entre miles de puntos.
+- **Por qué esas cifras.** Lo que mueve el registro es dónde cae el contorno del diente. En un borde
+  que sube 3000 grises o más en 0,7 mm, un esmalte 200 grises más claro mueve el contorno menos de
+  0,05 mm. El ruido pesa menos: el contorno se promedia entre miles de puntos.
+- **0,1 mm de contorno es poco en horizontal, pero no en altura.** En el registro por cortes mueve la
+  arcada hasta 0,7 mm hacia arriba o hacia abajo (medido en los de diseño). Que el simulador se parezca
+  dentro de lo admitido no basta para fiarse de la altura al medio milímetro.
 - **1100, 1400 y 1900 son los umbrales del producto** (`fusion_agents.por_cortes`), no unos
   elegidos aquí.
 - **Los parámetros del aparato que no se saben** (desenfoque, ruido, dispersión que queda después de
@@ -108,22 +110,24 @@ se corrigieron cuatro cosas del simulador que venían del mismo error o de haber
 | Pacientes con metal | un tercio | la mitad, y en más piezas | los dos |
 | Cortes que faltan en la serie con huecos | en tandas de 2 mm | dos de cada tres, al azar | al azar |
 
-Los tres pacientes apartados que ya estaban fabricados con la versión anterior se descartaron sin medir
-nada en ellos.
+La enmienda favorece al registro en dos cosas: la cabeza va menos inclinada y el contorno a 1400 cae
+menos hacia dentro del diente (−0,14 mm en vez de −0,28). El metal va en contra. Los tres pacientes
+apartados que ya estaban fabricados con la versión anterior se descartaron sin medir nada en ellos.
 
-Lo que dan los dos casos reales, lo que se admite y la mediana de los seis pacientes de diseño. Con las
-ocho dentro, el simulador queda congelado:
+Lo que dan los dos casos reales, lo que se admite y la mediana de los seis pacientes de diseño. Las
+tolerancias son las mismas, pero lo admitido se movió al cambiar la referencia, y por eso van las dos.
+Con las ocho dentro, el simulador queda congelado:
 
-| Cifra | Reales | Se admite | Seis de diseño |
-|---|---|---|---|
-| Anchura del borde | 0,63 y 0,82 mm | 0,50–1,02 | 0,79 |
-| Sitio del borde a 1100 | −0,12 y 0,01 mm | −0,22 a 0,11 | −0,03 |
-| Sitio del borde a 1400 | −0,22 y −0,07 mm | −0,32 a 0,03 | −0,14 |
-| Sitio del borde a 1900 | −0,29 y −0,22 mm | −0,39 a −0,12 | −0,32 |
-| Ruido | 17 y 17 | 11–25 | 18 |
-| Esmalte | 1561 y 2249 | 1361–2449 | 2042 |
-| Dentina | 1330 y 1401 | 1130–1601 | 1284 |
-| Hueso cortical | 983 y 1134 | 783–1334 | 1072 |
+| Cifra | Reales, con la referencia mala | Se admitía | Reales | Se admite | Seis de diseño |
+|---|---|---|---|---|---|
+| Anchura del borde | 0,77 y 1,05 mm | 0,62–1,31 | 0,63 y 0,82 mm | 0,50–1,02 | 0,79 |
+| Sitio del borde a 1100 | −0,17 y −0,08 mm | −0,27 a 0,02 | −0,12 y 0,01 mm | −0,22 a 0,11 | −0,03 |
+| Sitio del borde a 1400 | −0,33 y −0,24 mm | −0,43 a −0,14 | −0,22 y −0,07 mm | −0,32 a 0,03 | −0,14 |
+| Sitio del borde a 1900 | −0,47 y −0,23 mm | −0,57 a −0,13 | −0,29 y −0,22 mm | −0,39 a −0,12 | −0,32 |
+| Ruido | 17 y 22 | 12–33 | 17 y 17 | 11–25 | 18 |
+| Esmalte | 1422 y 1803 | 1222–2003 | 1561 y 2249 | 1361–2449 | 2042 |
+| Dentina | 1275 y 1479 | 1075–1679 | 1330 y 1401 | 1130–1601 | 1284 |
+| Hueso cortical | 994 y 1109 | 794–1309 | 983 y 1134 | 783–1334 | 1072 |
 
 El signo menos dice que el contorno cae hacia dentro del diente: a 1400, el umbral con el que
 registra el producto, el diente se dibuja entre 0,1 y 0,2 mm más estrecho de lo que es por cada lado.
@@ -143,7 +147,9 @@ gVirtualXRay (BSD) necesita OpenGL.
 
 *Comprobación de la geometría.* Con bolas de esmalte de centro conocido en un cilindro de agua, el
 centro sale a menos de 0,01 mm de su sitio, y si el paciente se mueve 0,5 mm la imagen se mueve
-0,5 mm. El simulador no añade un desplazamiento propio que se pueda confundir con error del registro.
+0,5 mm. El vaivén del paciente sí desplaza la imagen entera, solo en horizontal: entre 0,07 y 0,18 mm
+en los de diseño, y podría llegar a 0,3. Aquí cuenta como error del registro, aunque ningún registro lo
+pueda ver.
 
 **Escáner.** La superficie de las dos arcadas con ruido de 12 µm y una deformación suave a lo largo
 del arco. Su tamaño se escala para dar el error publicado en bocas de verdad: 76,6 µm de media en las
@@ -160,9 +166,13 @@ con las etiquetas que `segmentar_fdi.py` pone sobre el escaneo simulado, como en
 ([`scripts/registro_simulado.py`](../../scripts/registro_simulado.py)). El error de un vértice de corona
 es la distancia entre dónde lo deja el registro y dónde está de verdad en el paciente. Qué vértices
 son corona lo dice el clínico que etiquetó la arcada, no nuestro modelo. Cuatro condiciones: el
-registro por defecto (`auto`) y el anatómico, con la serie completa y con huecos. Con huecos se queda uno
-de cada tres cortes, al azar: 1,1 cortes por milímetro en las coronas y un hueco mayor de 2,1 mm, de
-mediana. En el caso clínico son 1,1–1,2 y 1,95.
+registro por defecto (`auto`) y el anatómico, con la serie completa y con huecos. **La respuesta es la
+de `auto`**, que es lo que hace el producto; el anatómico va de comparación.
+
+**Los huecos** son los de la serie incompleta del caso clínico: está casi entera fuera de las coronas, y
+en ellas conserva uno de cada tres cortes, sueltos. En los simulados, en los 24 mm del centro queda uno
+de cada tres seguidos, al azar, y cada paciente pierde los suyos. El hueco mayor es de 1,5 mm; en el
+caso clínico, 1,95.
 
 **Los pacientes.** Seis de diseño, para construir el simulador y buscar causas, y dos grupos apartados
 de doce. El reparto lo hace una semilla (`reparto` en `paciente_simulado.py`), cada arcada se usa una
@@ -174,20 +184,42 @@ vez y ningún grupo ve a otro. Doce pacientes son 24 escaneos: 12 superiores y 1
 |---|---|---|
 | **S1** | El registro es aceptable | el peor punto de corona queda a 1,5 mm o menos en **los 24** escaneos |
 | **S2** | Lo que declara es honesto | lo declarado cubre el error mediano en 20 de 24 o más |
-| **S3** | Avisa cuando falla | de los que fallan S1, al menos 9 de cada 10 salen con confianza por debajo de 0,7, que es lo que los manda a revisión |
+| **S3** | Avisa cuando falla | de los que fallan S1, al menos 9 de cada 10 salen con confianza por debajo de 0,7 |
 
 - **1,5 mm** es el criterio A1 del [uso previsto](../spec/uos-uso-previsto-v0.1.md), en el peor punto y
   no en la mediana. Es el mismo que se fijó para el modelo con bolas.
-- Un escaneo sin pose cuenta como fallo de S1, y en S3 se dice aparte. Un registro que no declara ninguna
-  incertidumbre no cubre.
-- Con 24 de 24, la tasa de fallo real todavía podría llegar al 12 % (intervalo del 95 %).
+- **S1.** Un escaneo sin pose cuenta como fallo, también si el programa se rompe con él. Uno que el
+  registro veta cuenta por su error, como los demás. Con 24 de 24 la tasa de fallo real todavía podría
+  llegar al 22 %: son doce pacientes, no 24 escaneos independientes.
+- **S2.** Lo declarado es, con el ICP clásico, cuánto se mueven las coronas al cambiar la semilla; por
+  cortes, al cambiar el umbral y el arranque; y con el anatómico, su incertidumbre por diente. Siempre la
+  mediana. Quien no declara nada no cubre. Junto al criterio va la mediana de lo declarado, porque se
+  puede cubrir cualquier error declarando mucho.
+- **S3.** 0,7 es el umbral de confianza del producto. No es lo único que manda un caso a revisión: el
+  producto la pide por cualquier motivo, y siempre hay alguno. Los que no dan pose van aparte. Si no
+  falla ninguno, no hay nada que mirar y es «no evaluable», no «sí». Se dice también cuántos llegan a 0,7.
 - **S4, sobre una predicción.** [`registro-sesgo-vertical.md`](registro-sesgo-vertical.md) dice que el
-  registro por cortes deja las coronas superiores +0,64 mm hacia la raíz, entre +0,22 y +0,75. Se
-  sostiene con anatomía real si la media de los 12 superiores en `auto` con huecos cae en ese
-  intervalo.
-- **Validez.** Nada de esto vale si las cifras de §3 se salen en los pacientes apartados.
+  registro por cortes deja las coronas superiores +0,64 mm hacia la raíz, entre +0,22 y +0,75. Lo
+  predijo sabiendo dónde está el plano oclusal, así que se pone a prueba igual: los 12 superiores con
+  huecos, por cortes y con el plano verdadero. Se sostiene si su media cae en ese intervalo. Solo
+  cuentan los que de verdad van por cortes. Al lado, sin decidir nada, va el mismo número con el plano
+  que busca el producto y cuánto se equivoca al buscarlo.
+- **Validez.** Nada de esto vale si las cifras de §3 se salen en los pacientes apartados. Se comprueba
+  **antes** de medir, para no decidirlo con los errores a la vista.
 
-Si se cumple cada uno lo dice el programa (`registro_simulado.py resume`), no una cuenta a mano.
+Si se cumple cada uno lo dice el programa (`registro_simulado.py resume`), no una cuenta a mano. Se mide
+desde una copia aparte en el commit congelado, y cada resultado guarda ese commit.
+
+**Enmienda 3, antes de medir ningún apartado.** La motiva una revisión de otro agente, no de una
+persona, que solo ha mirado los pacientes de diseño. Los límites no cambian. Cambia esto:
+
+| | Antes | Ahora | Por qué |
+|---|---|---|---|
+| Cortes que faltan | un tercio al azar en toda la serie | uno de cada tres solo en las coronas | con lo de antes, `auto` iba por cortes en el 46 % de los sorteos; en el caso clínico sí va |
+| Qué cortes pierde cada uno | los mismos en el paciente 3 de cada grupo | distintos en cada paciente | los grupos no eran independientes |
+| S4 | `auto` con huecos | con el plano oclusal verdadero, y solo los que van por cortes | el producto se equivoca de −2,6 a +3,0 mm al buscar el plano, y eso no estaba en la predicción |
+| S3 sin fallos | «sí» | «no evaluable» | no hay nada que mirar |
+| Parecido | después de medir | antes | ver «Validez» |
 
 **Una sola ejecución por grupo**, desde un commit limpio, y el resultado se escribe salga como salga.
 El segundo grupo solo se abre si hay que confirmar un arreglo, con estos mismos criterios.
@@ -195,9 +227,15 @@ El segundo grupo solo se abre si hay que confirmar un arreglo, con estos mismos 
 ## 6 · Lo que no se podrá afirmar
 
 - **Que ese sea el error en una persona.** Aquí no hay dientes que se muevan entre el CBCT y el
-  escaneo, artefactos que no se hayan simulado ni la variedad de equipos que hay.
+  escaneo, artefactos que no se hayan simulado ni la variedad de equipos que hay. La corona del CBCT y
+  la del escaneo salen además de la misma malla.
+- **Con qué frecuencia da la vuelta el registro clásico.** Con la serie completa, los superiores de
+  diseño salen girados en 53 de 54 pruebas, y el caso real en 7 de 20. El simulador es más duro que la
+  realidad en eso, y no se sabe por qué. A los escaneos superiores les falta el centro del paladar, pero
+  añadirlo no lo cambia.
 - **Nada sobre pacientes sin dientes, con ortodoncia o con implantes**: no los hay en la muestra. Las
-  arcadas tienen 12 piezas o más de la 1 a la 7.
+  arcadas tienen 12 piezas o más de la 1 a la 7, y Poseidon3D se reunió buscando apiñamiento y dientes
+  ausentes.
 - **Validación clínica.** No lo es.
 
 ## 7 · Resultados
@@ -209,10 +247,10 @@ El segundo grupo solo se abre si hay que confirmar un arreglo, con estos mismos 
 ```bash
 scripts/fabrica_simulados.sh apartados-1   # o diseno; unos 7 minutos por paciente
 D=data/processed/registro-simulado
-uv run python scripts/registro_simulado.py mide $D/apartados-1/* --salida $D/medida-1
 uv run python scripts/parecido_cbct.py --reales SERIE_A SERIE_B --simulados $D/apartados-1/*/serie \
     --salida $D/parecido-1.json
-uv run python scripts/registro_simulado.py resume $D/medida-1 --parecido $D/parecido-1.json
+uv run python scripts/registro_simulado.py mide $D/apartados-1/* --salida $D/medida-1 \
+    --parecido $D/parecido-1.json
 ```
 
 Todo es reanudable: si se corta, se vuelve a lanzar igual. Hace falta Poseidon3D en disco
