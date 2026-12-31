@@ -892,6 +892,7 @@ def main() -> int:
     etq_ios = None
     margen_gingival: dict | None = None
     motivos_margen: list[str] = []
+    motivos_piezas: list[str] = []
     if args.fdi and caso.mesh:
         import numpy as _np
         from analysis_agents import absorbe_islas as _absorbe
@@ -899,6 +900,7 @@ def main() -> int:
         from analysis_agents import quita_motas as _motas
         from analysis_agents import rellena_etiquetas as _rellena
         from analysis_agents import rellena_huecos_interiores as _huecos
+        from analysis_agents.separacion import separa_piezas as _separa
         from ingestion_agents.mesh_agent import parse_stl as _stl
 
         _malla_ios = _stl(caso.mesh)
@@ -950,6 +952,24 @@ def main() -> int:
         if _dentro:
             print(f"  huecos de encía en mitad de una corona: {_dentro:,} rellenados "
                   f"(componentes de encía rodeadas de diente)")
+        # La frontera entre dos dientes, al surco que los separa. Va con las coronas ya sin
+        # huecos y antes del margen de la encía, que da por buena la pieza de cada vértice.
+        etq_ios, _parejas = _separa(_V, _Fc, etq_ios)
+        if _movidos := sum(p["moved"] for p in _parejas if p["action"] == "cut"):
+            print(f"  frontera entre dientes llevada a su surco: {_movidos:,} vértices "
+                  "cambian de diente")
+        for _p in _parejas:
+            _a, _b = _p["pair"]
+            if _p["action"] == "joined":
+                motivos_piezas.append(
+                    f"FDI {_a} y {_b}: el modelo les puso dos números y no hay surco entre ellos. "
+                    f"Se quedan en un solo diente, el {_p['kept_code']}: comprobar su número")
+            elif _p["review"]:
+                motivos_piezas.append(
+                    f"FDI {_a} y {_b}: la frontera entre los dos no sigue ningún surco. Uno "
+                    "puede llevar un trozo del otro: comprobarlo en el escaneo")
+        for _m in motivos_piezas:
+            print(f"  ⚠ {_m}")
         # ⚠️ **El recorte al cuello (`recorta_al_cuello`) NO se aplica, y está medido.**
         # Sobre 40 arcadas de Teeth3DS+ acerca el margen al del experto (2,38 → 1,61 mm) y
         # deja 21 piezas de 520 con menos del 85 % de su corona, cinco veces más que antes;
@@ -1377,7 +1397,7 @@ def main() -> int:
             # pieza que ninguna foto ve son exactamente lo que una persona tiene que mirar.
             fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_color])
 
-    if propios := [*motivos_escaneo, *motivos_fecha, *motivos_margen]:
+    if propios := [*motivos_escaneo, *motivos_fecha, *motivos_piezas, *motivos_margen]:
         fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *propios])
     # La lista de piezas con la que se numeró, y lo que no cuadró con ella. La compuerta lo
     # recibe aquí porque la numeración ocurrió en otra ejecución (`segmentar_fdi.py`).
