@@ -47,6 +47,7 @@ from export_agents.base import (
     ExportAgentProtocol,
     ExportOutput,
     SurfaceStore,
+    sin_rutas,
 )
 from export_agents.compuesto import (
     DENSIDAD_ENCIA,
@@ -126,6 +127,7 @@ __all__ = [
     "profundidad_optica",
     "psnr",
     "read_stl_triangles",
+    "sin_rutas",
     "ssim",
     "stl_header",
     "write_binary_stl",

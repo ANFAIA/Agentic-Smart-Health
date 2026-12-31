@@ -123,7 +123,7 @@ def test_sirve_segun_lo_peor_que_tenga():
     def r(**kw) -> str:
         return Revision((Problema("x", "", "", **kw), Problema("y", "", ""))).sirve
     assert r(stops=("load",)) == r(stops=("measures",)) == "no"
-    assert r(stops=("case_file",)) == r(weakens=("measures",)) == "with_limits"
+    assert r(stops=("segmentation",)) == r(weakens=("measures",)) == "with_limits"
     assert r(stops=("case_volume",)) == r() == "yes"
 
 
@@ -323,17 +323,22 @@ def caso(serie, tmp_path_factory) -> Path:
 
 def test_lo_que_dice_del_fichero_del_caso_es_lo_que_hace_el_exportador(serie, tmp_path):
     """`no_frame` y `patient_data` anuncian qué pasa al exportar. Aquí se exporta de verdad."""
-    def exporta(n: str, cambia):
+    def exporta(n: str, cambia, cuales=None) -> tuple[list[tuple[str, ...]], bool]:
         c = banco.Copia(serie, tmp_path / n)
-        c.cambia(cambia)
-        return revisa(c.carpeta), _exporta(tmp_path / f"{n}-caso", c.carpeta)
+        c.cambia(cambia, cuales)
+        salida = _exporta(tmp_path / f"{n}-caso", c.carpeta)
+        assert salida.ok, salida.detail
+        return [p.stops for p in revisa(c.carpeta).problemas], any(
+            a.kind is AssetKind.VOLUME for a in read_manifest(salida.path).assets)
 
-    r, salida = exporta("sin-frame", lambda ds: delattr(ds, "FrameOfReferenceUID"))
-    assert [p.stops for p in r.problemas] == [("case_file",)] and not salida.ok
-
-    r, salida = exporta("con-nombre", lambda ds: setattr(ds, "PatientName", "Apellido^Nombre"))
-    assert [p.stops for p in r.problemas] == [("case_volume",)] and salida.ok
-    assert not any(a.kind is AssetKind.VOLUME for a in read_manifest(salida.path).assets)
+    def sin_marco(ds) -> None:
+        del ds.FrameOfReferenceUID
+    se_queda_fuera = ([("case_volume",)], False)
+    assert exporta("sin-marco", sin_marco) == se_queda_fuera
+    assert exporta("con-nombre", lambda ds: setattr(
+        ds, "PatientName", "Apellido^Nombre")) == se_queda_fuera
+    # Basta con que un corte lo traiga.
+    assert exporta("casi-sin-marco", sin_marco, range(1, banco.CORTES)) == ([], True)
 
 
 def test_la_orden_sin_caso_dice_solo_lo_que_puede_saber(serie, capsys):

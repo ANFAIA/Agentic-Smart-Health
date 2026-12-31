@@ -39,7 +39,6 @@ PARTES = {
     "measures": "medir sobre el CBCT",
     "registration": "encajar el escaneo de la boca con el CBCT",
     "segmentation": "separar los dientes en el CBCT",
-    "case_file": "escribir el fichero del caso (.uos)",
     "case_volume": "dejar constancia del CBCT en el fichero del caso (.uos)",
 }
 
@@ -255,11 +254,11 @@ def _formato(cabeceras: Sequence[Any]) -> Iterable[Problema]:
             "unsupported_orientation", f"{raros} de {n} cortes no son axiales, o están girados.",
             "El proyecto solo lee cortes axiales sin girar. Exporta la serie en axial.",
             stops=("load",), count=raros)
-    if not all(str(getattr(ds, "FrameOfReferenceUID", "") or "") for ds in cabeceras):
+    if not any(str(getattr(ds, "FrameOfReferenceUID", "") or "") for ds in cabeceras):
         yield Problema(
             "no_frame", "La serie no identifica su sistema de coordenadas.",
             "Sin él, otro programa no podría comprobar que las posiciones son de esta serie. "
-            "Vuelve a exportar, o pide al fabricante que lo incluya.", stops=("case_file",))
+            "Vuelve a exportar, o pide al fabricante que lo incluya.", stops=("case_volume",))
 
 
 # ── Lo que dicen las alturas ──────────────────────────────────────────────────────────────
