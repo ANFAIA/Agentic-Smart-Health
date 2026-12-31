@@ -226,6 +226,11 @@ respuestas a preguntas nuevas sobre lo corregido, tres decían algo falso, y dos
 escritos, que también se han arreglado. Esto no es un resultado: las preguntas las hizo quien corrigió el
 servidor, sabiendo qué buscaba.
 
+La revisión cambió después otros tres avisos, y se volvió a pasar. Acierta otra vez las 24 y las 32. En una
+dice que el informe «solo» da dos hallazgos de una pieza, y también da su pH y sus raíces. Y en dos alarga el
+identificador de una medida, que la puntuación cuenta como inventado y antes no había pasado. Con tan pocas
+no se sabe si es por los avisos o por azar.
+
 Para recomendar uno hace falta otra prueba: el servidor corregido, estos mismos criterios y preguntas que
 ningún modelo haya visto.
 
