@@ -111,18 +111,19 @@ se corrigieron cuatro cosas del simulador que venían del mismo error o de haber
 Los tres pacientes apartados que ya estaban fabricados con la versión anterior se descartaron sin medir
 nada en ellos.
 
-Lo que dan los dos casos reales, y lo que se admite:
+Lo que dan los dos casos reales, lo que se admite y la mediana de los seis pacientes de diseño. Con las
+ocho dentro, el simulador queda congelado:
 
-| Cifra | Reales | Se admite |
-|---|---|---|
-| Anchura del borde | 0,63 y 0,82 mm | 0,50–1,02 |
-| Sitio del borde a 1100 | −0,12 y 0,01 mm | −0,22 a 0,11 |
-| Sitio del borde a 1400 | −0,22 y −0,07 mm | −0,32 a 0,03 |
-| Sitio del borde a 1900 | −0,29 y −0,22 mm | −0,39 a −0,12 |
-| Ruido | 17 y 17 | 11–25 |
-| Esmalte | 1561 y 2249 | 1361–2449 |
-| Dentina | 1330 y 1401 | 1130–1601 |
-| Hueso cortical | 983 y 1134 | 783–1334 |
+| Cifra | Reales | Se admite | Seis de diseño |
+|---|---|---|---|
+| Anchura del borde | 0,63 y 0,82 mm | 0,50–1,02 | 0,79 |
+| Sitio del borde a 1100 | −0,12 y 0,01 mm | −0,22 a 0,11 | −0,03 |
+| Sitio del borde a 1400 | −0,22 y −0,07 mm | −0,32 a 0,03 | −0,14 |
+| Sitio del borde a 1900 | −0,29 y −0,22 mm | −0,39 a −0,12 | −0,32 |
+| Ruido | 17 y 17 | 11–25 | 18 |
+| Esmalte | 1561 y 2249 | 1361–2449 | 2042 |
+| Dentina | 1330 y 1401 | 1130–1601 | 1284 |
+| Hueso cortical | 983 y 1134 | 783–1334 | 1072 |
 
 El signo menos dice que el contorno cae hacia dentro del diente: a 1400, el umbral con el que
 registra el producto, el diente se dibuja entre 0,1 y 0,2 mm más estrecho de lo que es por cada lado.
@@ -148,9 +149,9 @@ centro sale a menos de 0,01 mm de su sitio, y si el paciente se mueve 0,5 mm la 
 del arco. Su tamaño se escala para dar el error publicado en bocas de verdad: 76,6 µm de media en las
 distancias entre caninos y molares, con cinco escáneres en nueve personas
 ([Kwon et al. 2021](https://doi.org/10.4041/kjod.2021.51.2.95)). Con eso, el mejor movimiento rígido
-posible deja una mediana de 0,08 mm y un máximo de 0,26: es lo mínimo que se le puede pedir a
-cualquier registro. El STL sale en el marco del escáner de los dos casos reales, girado unos 100
-grados respecto al CBCT.
+posible deja una mediana de 0,03 a 0,22 mm y un máximo de 0,16 a 0,72, según el escaneo (los doce de
+diseño): es lo mínimo que se le puede pedir a cualquier registro. El STL sale en el marco del escáner de
+los dos casos reales, girado unos 100 grados respecto al CBCT.
 
 ## 5 · Qué se mide y qué lo decide
 
@@ -159,8 +160,9 @@ con las etiquetas que `segmentar_fdi.py` pone sobre el escaneo simulado, como en
 ([`scripts/registro_simulado.py`](../../scripts/registro_simulado.py)). El error de un vértice de corona
 es la distancia entre dónde lo deja el registro y dónde está de verdad en el paciente. Qué vértices
 son corona lo dice el clínico que etiquetó la arcada, no nuestro modelo. Cuatro condiciones: el
-registro por defecto (`auto`) y el anatómico, con la serie completa y con huecos (se queda uno de cada
-tres cortes, al azar, que es más o menos lo que conserva en las coronas la serie del caso clínico).
+registro por defecto (`auto`) y el anatómico, con la serie completa y con huecos. Con huecos se queda uno
+de cada tres cortes, al azar: 1,1 cortes por milímetro en las coronas y un hueco mayor de 2,1 mm, de
+mediana. En el caso clínico son 1,1–1,2 y 1,95.
 
 **Los pacientes.** Seis de diseño, para construir el simulador y buscar causas, y dos grupos apartados
 de doce. El reparto lo hace una semilla (`reparto` en `paciente_simulado.py`), cada arcada se usa una
