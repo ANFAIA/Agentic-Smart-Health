@@ -26,10 +26,12 @@ EXT_CLINICAL = "uos_clinical"
 EXT_CLINICAL_INFERENCE = "uos_clinical_inference"
 EXT_GS_MEASURED = "uos_gs_measured"
 EXT_REVERSIBLE = "uos_reversible"
+EXT_RECORD = "uos_record"
 
 ESQUEMA_CLINICAL = "uos-clinical/2.0"
 ESQUEMA_CLINICAL_INFERENCE = "uos-clinical-inference/1.0"
 ESQUEMA_REVERSIBLE = "uos-reversible/1.0"
+ESQUEMA_RECORD = "uos-record/1.0"
 
 PERFIL_TWIN = "uos-twin/1.0"
 PERFIL_TWIN_FITTED = "uos-twin-fitted/1.0"

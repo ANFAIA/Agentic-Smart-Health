@@ -14,10 +14,12 @@ color en el snapshot.
 from __future__ import annotations
 
 import importlib.util
+import sys
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
 from core_schemas import (
     ClinicalAttributes,
     Derivation,
@@ -228,3 +230,28 @@ def test_si_la_malla_mejorada_no_se_escribe_se_ve_el_error() -> None:
     mal = dicho(1, "leyendo\n", "Traceback\n  …\nValueError: no hay campo\n")
     assert mal.endswith("no se ha escrito: ValueError: no hay campo") and "Traceback" not in mal
     assert "no se ha escrito" not in dicho(0, "hecho\n", "un aviso cualquiera\n")
+
+
+@pytest.mark.parametrize(("entrada", "porque"), [
+    ({"field": "mobility", "value": "2", "target": {"tooth": "16"}}, "sin su escala"),
+    ({"field": "lesion_photo", "value": "otra.jpg", "target": {"lesion": 1}},
+     "no están en el caso, en `lesion_photo` (lesion 1)"),
+])
+def test_una_ficha_que_no_encaja_se_dice_antes_de_empezar(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+        entrada: dict, porque: str) -> None:
+    """La exportación es lo último: enterarse allí tira todo lo anterior."""
+    import json
+
+    ficha = tmp_path / "ficha.json"
+    ficha.write_text(json.dumps({"schema": "uos-record/1.0", "entries": [entrada]}),
+                     encoding="utf-8")
+    (tmp_path / "caso").mkdir()
+    monkeypatch.setattr(sys, "argv", [
+        "caso_completo.py", "--caso", str(tmp_path / "caso"), "--ficha", str(ficha),
+        "--salida", str(tmp_path / "salida")])
+    with pytest.raises(SystemExit) as fallo:
+        cc.main()
+    assert fallo.value.code == 2
+    dicho = capsys.readouterr().err
+    assert porque in dicho and "otra.jpg" not in dicho  # el nombre suele ser el del paciente
