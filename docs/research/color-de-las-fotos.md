@@ -119,7 +119,11 @@ corona que menos tiene.
 | **C3** | 33 de 48 fotos de lado dan color | 24 | Cumple |
 
 Cada foto se lee seis veces, una por numeración: con los números del experto son 230 coronas. La que menos
-píxeles suyos tiene llega al 74,5 %. Sin la lista no se ha guardado ningún color, como tiene que ser.
+píxeles suyos tiene llega al 74,5 %.
+
+**Guardar solo con la lista hace falta.** Con los números del modelo y sin ella no se ha guardado ninguno. De
+haberlos guardado, 4 de 123 llevarían el número de otro diente, en 2 de las 24 bocas. Con la lista, ninguno
+de 133. Esta cuenta no estaba prevista: se hizo después, con las mismas lecturas.
 
 Cuántas fotos dan color si la persona dice el primer diente entero:
 
