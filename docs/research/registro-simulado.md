@@ -1,13 +1,14 @@
 # ¿A qué distancia de su sitio deja nuestro registro las coronas? Medido en un simulador
 
-> **En una frase:** en pacientes simulados, el encaje automático que hacemos hoy entre el CBCT y el
-> escaneo **no vale para medir**. Deja los dientes a varios milímetros de su sitio, y a más de dos
-> centímetros cuando los pone del revés. En casi todos los casos avisa de que hay que mirarlo.
+> **En una frase:** en pacientes simulados, el encaje automático que se hacía hasta el 31-12-2026 entre
+> el CBCT y el escaneo **no vale para medir**. Deja los dientes a varios milímetros de su sitio, y a más
+> de dos centímetros cuando los pone del revés. En casi todos los casos avisa de que hay que mirarlo.
+> El que lo sustituye está en [`registro-por-bordes.md`](registro-por-bordes.md); aquí, `auto` es el de antes.
 >
 > **Estado (2026-12-31):** medido una vez en doce pacientes apartados, con los criterios fijados antes
 > (§7). Con la serie completa, 23 mm de error mediano y ninguno de 24 escaneos dentro de 1,5 mm; con
 > huecos, 3,7 mm y 2 de 24. Falta el registro anatómico, que es de comparación y sigue midiéndose. La
-> causa y el arreglo van aparte.
+> causa y el arreglo, en [`registro-por-bordes.md`](registro-por-bordes.md).
 >
 > **Qué es esto y qué no.** Es un simulador. Se fabrica un paciente con dientes y encía de
 > escaneos reales, se le hace un CBCT y un escaneo intraoral en el ordenador, y se le pasan al

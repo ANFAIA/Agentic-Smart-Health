@@ -1,7 +1,11 @@
 # Registrar el escáner por el borde de cada diente
 
-> **Estado (2026-12-31): método congelado y criterios fijados (§5) antes de registrar ninguno de los
-> pacientes que deciden, con una revisión aparte ya recogida (§4). El resultado, en §6, cuando lo haya.**
+> **En una frase:** en pacientes simulados, este registro deja los dientes a décimas de milímetro de su
+> sitio y no los pone nunca del revés. El de antes se iba varios milímetros. En una persona no se ha medido.
+>
+> **Estado (2026-12-31):** medido una vez en doce pacientes apartados, con los criterios fijados antes
+> (§6). Cumple todos los que se podían evaluar, y `auto` pasa a usarlo: 0,14 mm de error mediano, y 0,76
+> en el peor punto de los 24 escaneos. `auto` dejaba 12,4 mm con la serie completa y 2,3 con huecos.
 >
 > **Qué es esto y qué no.** Las cifras salen del simulador de
 > [`registro-simulado.md`](registro-simulado.md): error exacto, con anatomía real e imágenes
@@ -196,7 +200,38 @@ bueno.
 
 ## 6 · Resultado
 
-*(pendiente)*
+Una sola ejecución, desde `345ee76`, con los 24 escaneos de `apartados-2`. El CBCT simulado se miró
+antes y vale: las ocho cifras de [`registro-simulado.md`](registro-simulado.md) §3 caen dentro también en
+estos doce.
+
+| Registro y serie | Error mediano (mm) | Peor punto, mediana | Peor punto, peor caso | Hacia la raíz (+) |
+|---|---|---|---|---|
+| `auto`, completa | 12,39 (0,70–31,38) | 24,83 | 73,00 | +1,46 |
+| `auto`, con huecos | 2,33 (0,78–15,84) | 5,08 | 19,75 | +1,25 |
+| `bordes`, completa | **0,14** (0,06–0,27) | 0,32 | 0,68 | −0,03 |
+| `bordes`, con huecos | **0,14** (0,06–0,30) | 0,33 | 0,76 | −0,04 |
+
+| Criterio, para `bordes` | Serie completa | Con huecos |
+|---|---|---|
+| **S1** · Es aceptable | sí: 24 de 24 dentro de 1,5 mm | sí: 24 de 24 |
+| **S2** · Lo que declara es honesto | sí: cubre el error en 24 de 24; declara 0,27 mm de mediana | sí: en 23 de 24; declara 0,28 mm |
+| **S3** · Avisa cuando falla | no evaluable: no falla ninguno | no evaluable: no falla ninguno |
+| **S5** · Gana a `auto` | sí: más cerca en 24 de 24, y no pierde ninguno | sí: lo mismo |
+| **S6** · No veta al bueno | sí: veta 0 de 24 | sí: 0 de 24 |
+| **S7** · Avisa si el escaneo es de otro | sí: veta 24 de 24 | sí: 24 de 24 |
+
+**`auto` pasa a usar `bordes`.**
+
+- **El escaneo ya trae 0,09 mm de deformación propia.** Ni el mejor registro bajaría de ahí.
+- **La confianza ahora distingue.** Los 24 buenos llegan a 0,7 en las dos series, y los de otra persona
+  salen con cero. Con `auto` no llega ninguno. Aun así el caso sigue pidiendo revisión: el gate lleva
+  siempre lo que el registro declara.
+- **S3 no se ha podido probar.** Sin fallos no hay aviso que juzgar. Que avisa cuando falla solo se ha
+  visto estropeando los pacientes de diseño (§4).
+- **`auto` cambia mucho de un grupo a otro.** Con la serie completa pone del revés a 12 de estos 24
+  escaneos y deja los demás entre 0,7 y 6 mm. En los doce pacientes anteriores fueron 18 de 24.
+
+Las cuentas se han rehecho aparte, desde la verdad y la pose guardadas, y salen iguales.
 
 ## 7 · Lo que no se podrá afirmar
 
