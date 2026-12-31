@@ -1,13 +1,18 @@
 # Dientes partidos: cuando una corona del escaneo lleva dos números
 
 > **Estado (2026-12-31): se aplica en cada caso.** La primera versión no pasó la medida (§5). La corregida
-> cumple todo, pero sobre arcadas que ya se habían visto (§6): no es una confirmación independiente.
+> cumple todo, pero sobre arcadas que ya se habían visto (§6), así que falta confirmarlo en otras.
 
 ## 1 · El fallo
 
 El modelo que numera el escaneo le pone un número a cada punto, y no sabe dónde acaba un diente. A veces la
 frontera entre dos le cae en mitad de una corona: media muela lleva su número y la otra media, el de la
 vecina.
+
+![El mismo escaneo antes y ahora: un incisivo repartido entre dos números, y entero](../assets/dientes-partidos.jpg)
+
+*Cada color es un número. Antes, el incisivo lateral era casi todo del color del canino. Arcada `000013` de
+[Poseidon3D](dataset-poseidon3d.md) (CC BY 4.0), coloreada.*
 
 No es raro. En las 61 arcadas de diseño pasa en 75 coronas de 807, y 40 arcadas tienen alguna. Lo que viene
 detrás lo hereda:
@@ -75,8 +80,8 @@ una persona.
 | De las arcadas que siguen con alguna, se avisa en | – | 10 | 10 | 13 |
 
 La segunda versión añade lo de «el de cerca» y la regla de la muela del juicio; la de ahora, lo de «el recto» y
-el aviso. Avisa en 27 de las 61 arcadas, que son difíciles a propósito. En dos escaneos de la clínica no avisa en
-ninguno, lleva todas las fronteras a su surco y cambia el 3 % de la superficie de los dientes.
+el aviso. Avisa en 27 de las 61 arcadas, que son difíciles a propósito. En un escaneo de la clínica no
+avisa de nada, lleva las doce fronteras a su surco y cambia el 3 % de la superficie de los dientes.
 
 **Lo que se probó y se dejó:**
 
@@ -132,3 +137,28 @@ fijado antes del primer repaso:
 
 **Si los cumple todos, se aplica en cada caso.** Si falla uno, se queda como opción apagada.
 
+Una vez por versión, desde un commit limpio (`e49c42c` y `95763c7`):
+
+| | Antes | 1.ª versión (§5) | 2.ª | La de ahora | ¿Se cumple? |
+|---|---:|---:|---:|---:|---|
+| **P1** Coronas partidas, de 1.293 | 105 | 27 | 29 | 28 | Sí |
+| **P2** Coronas que pierden más de 5 puntos | – | 6 | 5 | 5 (0,39 %) | Sí |
+| **P3** Coronas con su número | 1.197 | 1.194 | 1.205 | 1.205 | Sí |
+| **P4** Dientes que comparten número con otro | 30 | 27 | 25 | 25 | Sí |
+| **P5** Coronas que pierden el número que tenían bien | – | 12 | 2 | 2 (0,15 %) | Sí |
+
+Las arcadas con alguna corona partida pasan de 51 a 24. En 14 de esas 24 se avisa a una persona; en las otras 10
+la corona sigue partida y **nadie lo dice**. Avisa en 30 de las 98, así que más de la mitad de las veces no hay
+ninguna corona partida que mirar.
+
+Lo de «el recto» arregla aquí una corona, y en diseño eran tres. Se queda porque no estropea nada y porque
+avisa de más arcadas partidas (14 en vez de 12).
+
+## 7 · Lo que no arregla
+
+- **No numera.** Un diente con el número del vecino, pero entero, se queda igual.
+- **No toca la encía.** Si la etiqueta se desborda por debajo del margen, sigue desbordada.
+- **Medido con arcadas difíciles.** Poseidon3D se eligió por tener piezas ausentes y dientes apiñados. En una
+  boca completa habrá menos coronas partidas.
+- **Las mallas de Poseidon3D no son las de un escáner de la clínica.** No hay ninguna de esas con etiqueta de un
+  experto.

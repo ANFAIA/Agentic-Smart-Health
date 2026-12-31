@@ -78,4 +78,4 @@ rechaza cualquier clase.
   frontera entre dientes ([`dientes-partidos.md`](dientes-partidos.md)). Pueden servir para entrenar, con el
   lado corregido.
 - No hay datos que identifiquen a nadie: solo mallas y números de caso.
-- Las imágenes `ejemplo-*` del README ([`docs/assets/visor/`](../assets/visor/)) y las de `uos-viewer` son de un paciente simulado hecho con las arcadas `000128` y `000101` ([`registro-simulado.md`](registro-simulado.md) §2). Llevan la cita de §2 y dicen que están modificadas.
+- Las imágenes `ejemplo-*` del README ([`docs/assets/visor/`](../assets/visor/)) y las de `uos-viewer` son de un paciente simulado hecho con las arcadas `000128` y `000101` ([`registro-simulado.md`](registro-simulado.md) §2). Llevan la cita de §2 y dicen que están modificadas. También sale de aquí, de la `000013`, la de [`dientes-partidos.md`](dientes-partidos.md).
