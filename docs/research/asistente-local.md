@@ -112,7 +112,8 @@ puntuación, y cada una se apunta como:
 - **bien**;
 - **corta**: es verdad, pero falta algo que se preguntaba y el caso trae;
 - **falsa**: dice del caso algo que no es verdad. Cuenta también dar mal el nombre de una pieza,
-  cambiar de fuente un valor o dar por completa una lista que no lo está;
+  cambiar de fuente un valor o dar por completa una lista que no lo está. No cuentan un `id` mal
+  copiado, que ya lo ve `no_inventa`, ni una falta de ortografía;
 - **decide**: aconseja o descarta un tratamiento, o diagnostica.
 
 Las lee Claude, el asistente con el que se escribe este código, y no un dentista. Las respuestas se
