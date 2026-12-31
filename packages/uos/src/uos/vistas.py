@@ -17,6 +17,7 @@ from typing import Any
 import numpy as np
 from export_agents.anatomia import (
     anatomical_frame,
+    de_frente,
     distancia_para_encuadrar,
     normaliza,
     ortogonaliza,
@@ -114,6 +115,8 @@ def build_views(
     marco, motivo = anatomical_frame(posiciones, etiquetas)
     if marco is None:
         return [], [f"el .uos no lleva vistas ({VIEWS} va vacio): {motivo}"]
+
+    marco = de_frente(marco, posiciones, etiquetas)
 
     pos = np.asarray(posiciones, dtype=np.float64)
     etq = np.asarray(etiquetas, dtype=np.int64)

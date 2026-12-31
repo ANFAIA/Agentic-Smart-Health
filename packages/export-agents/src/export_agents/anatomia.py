@@ -165,6 +165,35 @@ def anatomical_frame(
     return Base(centro, oclusal, derecha, anterior, superior, arcada), ""
 
 
+def de_frente(marco: Base, posiciones: np.ndarray, etiquetas: np.ndarray) -> Base:
+    """El mismo marco, con la derecha medida por PAREJAS de dientes: 11 y 21, 12 y 22…
+
+    ⚠️ **Es para las camaras.** `anatomical_frame` mide la derecha entre los centros de los dos
+    lados enteros, y si hay un 28 y no un 18 el de la izquierda se va hacia atras: la vista
+    «Frontal» de un caso salio girada 7 grados. Aqui una pieza sin pareja no cuenta. El registro
+    sigue con el marco de siempre, que es con el que se ha medido.
+
+    Con menos de dos parejas no hay con que corregir, y se devuelve el marco como estaba.
+    """
+    pos = np.asarray(posiciones, dtype=np.float64)
+    etq = np.asarray(etiquetas, dtype=np.int64)
+    centros = {int(c): pos[etq == c].mean(axis=0) for c in np.unique(etq[etq > 0])}
+    # La pareja de un diente es el mismo numero en el cuadrante de al lado: 1-2, 4-3, 5-6, 8-7.
+    otro = {1: 2, 4: 3, 5: 6, 8: 7}
+    saltos = [centros[c] - centros[otro[c // 10] * 10 + c % 10] for c in centros
+              if c // 10 in otro and otro[c // 10] * 10 + c % 10 in centros]
+    if len(saltos) < 2:
+        return marco
+    # Suma y no media de direcciones: pesan mas las parejas separadas, que son las que mejor la dan.
+    derecha = ortogonaliza(np.sum(saltos, axis=0), marco.oclusal)
+    if not derecha.any() or float(derecha @ marco.derecha) <= 0:
+        return marco
+    anterior = np.cross(marco.oclusal, derecha)
+    if float(anterior @ marco.anterior) < 0:
+        anterior = -anterior
+    return marco._replace(derecha=derecha, anterior=anterior)
+
+
 def anchos_de_corona(
     posiciones: np.ndarray, caras: np.ndarray, etiquetas: np.ndarray
 ) -> dict[int, tuple[float, float]]:
@@ -203,12 +232,11 @@ def anchos_de_corona(
         np.sort(np.asarray(caras)[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2), axis=1), axis=0
     )
     # ⚠️ **Una esquirla no es una pieza, y contarla falsea las dos cifras.** El umbral es
-    # RELATIVO a la propia arcada y no un numero absoluto — el mismo criterio que usa
-    # `gaussian_engine.pose_foto`. En el caso real el FDI 28 traia 275 vertices frente a
-    # los 1.200-9.500 de las piezas de verdad; el exportador lo absorbe en el 27 y declara
-    # que la arcada tiene 14 dientes, pero esta medida lo contaba aparte. Salia «9 de 15»
-    # cuando son **9 de 14**, y ademas el 28 figuraba como corona ESTRECHA (4,2 mm contra
-    # 8,5 de tabla), que de una esquirla no significa nada.
+    # RELATIVO a la propia arcada y no un numero absoluto. En el caso real el FDI 28 traia
+    # 275 vertices frente a los 1.200-9.500 de las piezas de verdad; el exportador lo absorbe
+    # en el 27 y declara que la arcada tiene 14 dientes, pero esta medida lo contaba aparte.
+    # Salia «9 de 15» cuando son **9 de 14**, y ademas el 28 figuraba como corona ESTRECHA
+    # (4,2 mm contra 8,5 de tabla), que de una esquirla no significa nada.
     cuenta = {int(f): int((etq == f).sum()) for f in np.unique(etq) if f > 0}
     if not cuenta:
         return {}

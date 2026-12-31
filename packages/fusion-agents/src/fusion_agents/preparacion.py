@@ -54,6 +54,7 @@ bastante a otra arcada dental.
 from __future__ import annotations
 
 import re
+import unicodedata
 from pathlib import Path
 
 import numpy as np
@@ -191,12 +192,16 @@ def arcada_del_nombre(ruta: Path | str) -> str | None:
     exportar. Se usa porque la alternativa —deducirla de la geometría— se probó y falla, y
     porque una etiqueta equivocada se destapa comparando los dos ajustes.
 
+    El modelo cerrado que saca el programa de 3Shape no dice la arcada con palabras, sino con sus
+    muelas del juicio: `…DigitalModelUnsectioned_18-28`. Solo se lee así, pegado a ese nombre: un
+    `18-28` suelto puede ser una hora.
+
     No se acepta un fichero que diga las dos cosas ni uno que no diga ninguna. Adivinar
     aquí es lo que dejó un registro de la mandíbula contra el maxilar puntuando 0,452 mm.
     """
-    n = Path(ruta).name.lower()
-    arriba = bool(re.search(r"upper|maxilar|superior", n))
-    abajo = bool(re.search(r"lower|mandibular|inferior", n))
+    n = unicodedata.normalize("NFC", Path(ruta).name).lower()
+    arriba = bool(re.search(r"upper|maxilar|superior|unsectioned_18-28", n))
+    abajo = bool(re.search(r"lower|mand[ií]b|inferior|unsectioned_38-48", n))
     if arriba == abajo:
         return None
     return "maxilar" if arriba else "mandibular"

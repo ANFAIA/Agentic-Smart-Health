@@ -292,6 +292,42 @@ def test_cada_pieza_tiene_su_fichero_con_corona_Y_raiz(export_con_etiquetas):
     assert v[:, 0].max() < 6.0, "el fichero de la 36 arrastra geometría de la vecina"
 
 
+def test_las_piezas_de_otra_ejecucion_no_se_quedan_en_la_carpeta(tmp_path):
+    """El escaneo de antes tenía la 46 y el de ahora no. Su fichero seguía ahí, con el nombre del
+    mismo caso, y quien abre la carpeta no tiene cómo saber que es de otro escaneo."""
+    ajeno = tmp_path / "otro-pieza-46.stl"
+    ajeno.write_text("de otro caso")
+    for piezas in ((36, 46), (36,)):
+        almacen = _almacen(piezas=piezas)
+        salida = CompositeMeshExportAgent(almacen).export(
+            _snapshot(), tmp_path / "c.stl", etiquetas_ios=almacen.etiquetas_ios)
+        assert salida.ok, salida.detail
+        assert sorted(tmp_path.glob("c-pieza-*")) == sorted(
+            [*salida.paths, *(p.with_suffix(".provenance.json") for p in salida.paths)])
+    assert ajeno.exists()
+
+
+def test_solo_se_borran_las_piezas_viejas_que_nadie_ha_tocado(tmp_path):
+    """La otra arcada no es vieja: las dos de un caso se hacen por separado y en la misma carpeta.
+    Y una pieza que alguien ha retocado ya no es la que dejó el programa."""
+    def exporta(*piezas):
+        almacen = _almacen(piezas=piezas)
+        salida = CompositeMeshExportAgent(almacen).export(
+            _snapshot(), tmp_path / "c.stl", etiquetas_ios=almacen.etiquetas_ios)
+        assert salida.ok, salida.detail
+        return [m for m in salida.hitl_reasons if "otra ejecución" in m]
+
+    exporta(16)
+    assert exporta(36, 46, 47) == []
+    (tmp_path / "c-pieza-46.stl").write_text("retocada")
+    borrada, queda = exporta(36)
+
+    assert sorted(p.name for p in tmp_path.glob("c-pieza-*.stl")) == [
+        "c-pieza-16.stl", "c-pieza-36.stl", "c-pieza-46.stl"]
+    assert "borrado" in borrada and "FDI 47)" in borrada
+    assert "no se borran" in queda and "FDI 46)" in queda
+
+
 def test_la_corona_de_la_pieza_sale_del_ESCANER(tmp_path):
     """Donde ambas modalidades ven la misma superficie manda la que la mide a decenas de
     micras, no la de 0,4 mm de vóxel. Misma regla que aplica el `viewer-export-agent`."""
@@ -565,9 +601,9 @@ def test_la_base_cae_al_lado_CONTRARIO_de_las_coronas(export_en_arcada):
     estanca, con volumen positivo y todas las aristas compartidas — y del revés.
 
     Se le estaba pasando el eje SUPERIOR, que en un maxilar es el opuesto del oclusal.
-    El plano caía por delante de los dientes y la falda los envolvía en una caja: 21,7
-    cm³ contra los 11,9 correctos. Un modelo se apoya por donde estaba el hueso y muerde
-    por el otro lado, y eso no lo dice la topología.
+    El plano caía por delante de los dientes y la falda los envolvía en una caja. Un modelo
+    se apoya por donde estaba el hueso y muerde por el otro lado, y eso no lo dice la
+    topología.
     """
     from export_agents.anatomia import anatomical_frame
     from export_agents.stl import read_stl_triangles
@@ -586,6 +622,61 @@ def test_la_base_cae_al_lado_CONTRARIO_de_las_coronas(export_en_arcada):
     assert float((v @ oclusal).max()) <= float(coronas.max()) + 1e-6, (
         "hay geometría nueva POR ENCIMA de las coronas: la base salió del lado equivocado"
     )
+
+
+def _arcada_con(cambia, carpeta):
+    """La arcada de `export_en_arcada`, con las caras del escáner cambiadas por `cambia`."""
+    almacen = _almacen(piezas=(11, 16, 21, 26), en_arcada=True)
+    malla = almacen.load(REF_MALLA)
+    malla["faces"] = cambia(malla["faces"].copy())
+    return malla, CompositeMeshExportAgent(almacen).export(
+        _snapshot(), carpeta / "c.stl", etiquetas_ios=almacen.etiquetas_ios
+    )
+
+
+def test_la_procedencia_cuadra_cara_a_cara_aunque_el_escaneo_traiga_caras_sin_superficie(tmp_path):
+    """Las caras sin superficie no llegan al STL. Contando las que ENTRARON, tantas caras de la
+    base como se hubieran quitado saldrían como medidas por el escáner."""
+    import json
+
+    def mezcla(caras):
+        repite = caras[::200].copy()
+        repite[:, 2] = repite[:, 0]
+        return np.concatenate([repite, caras])
+
+    malla, salida = _arcada_con(mezcla, tmp_path)
+    puntos = malla["positions"][malla["faces"]].astype(np.float32)
+    escaneadas = {tuple(sorted(map(tuple, t))) for t in puntos.tolist()}
+    del_stl = read_stl_triangles(salida.path).astype(np.float32).tolist()
+    son = [tuple(sorted(map(tuple, t))) in escaneadas for t in del_stl]
+
+    escaner, cierre = json.loads(salida.sidecars[0].read_text())["face_ranges"]
+    assert (escaner["origin"], cierre["origin"]) == ("scanner", "synthetic_closure")
+    assert all(son[escaner["start"]:escaner["stop"]])
+    assert not any(son[cierre["start"]:cierre["stop"]])
+
+
+def test_un_escaneo_con_caras_del_reves_va_a_revision(tmp_path):
+    """Cerrada y con una cara del revés, el programa de impresión puede tomar por fuera lo que
+    es dentro. No se arregla aquí: se avisa."""
+    def una_del_reves(caras):
+        caras[400] = caras[400][::-1]
+        return caras
+
+    _, salida = _arcada_con(una_del_reves, tmp_path)
+    assert any("caras del revés" in m for m in salida.hitl_reasons), salida.hitl_reasons
+
+
+def test_un_hueco_grande_tapado_va_a_revision(tmp_path):
+    def con_un_hueco(caras):
+        encia = 2 * 29 * 29  # las de `_encia`, que van primero
+        fila = np.arange(encia) % (29 * 29)
+        dentro = (np.abs(fila // 29 - 4) < 3) & (np.abs(fila % 29 - 14) < 7)
+        return np.concatenate([caras[:encia][~dentro], caras[encia:]])
+
+    _, salida = _arcada_con(con_un_hueco, tmp_path)
+    assert any("hueco(s) o trozo(s)" in m for m in salida.hitl_reasons), salida.hitl_reasons
+    assert not any("NO ha quedado estanca" in m for m in salida.hitl_reasons)
 
 
 def test_sidecars_cubren_todas_las_caras_y_estan_ligados_al_stl(export_con_etiquetas):

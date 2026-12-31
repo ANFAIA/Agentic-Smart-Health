@@ -1,5 +1,14 @@
 # Registro escáner↔CBCT anatómico por banda de escáner
 
+> ⚠️ **2026-12-31: el caso A no vale para esto.** El escaneo con el que se hizo
+> [no encaja en ese CBCT](dataset-noviembre.md#6--el-escaneo-de-arriba-no-era-el-de-ese-cbct).
+> Lo que esta nota dice del caso A no mide el registro, ni a favor ni en contra.
+>
+> **2026-12-31: medido donde se sabe la respuesta.** En 24 escaneos de
+> [pacientes simulados](registro-simulado.md) (§7) deja las coronas a 1 mm de mediana. La mitad se sale de
+> 1,5 mm, y de esos avisa en 7 de 12. El que se usa, [por el borde de cada diente](registro-por-bordes.md),
+> queda a 0,1 mm.
+>
 > **Estado (2026-11-20): implementado en `fusion_agents.anatomico` y opcional
 > (`--registro anatomico`). Funciona en el fantasma y FALLABA en el caso A (§7). La
 > corrección de §8 —solo contorno de corona, el valle solo con otra arcada de verdad, y
@@ -21,7 +30,8 @@ dos hechos medidos sobre el camino que se usaba para series densas (`preparacion
 desde la identidad sobre una submuestra aleatoria de 4.000 vértices + árbitro de umbral):
 
 - la pose del caso B cambia **1–3 mm** con la semilla de la submuestra y con el orden de los
-  vértices del fichero, sin que cambie ningún dato;
+  vértices del fichero, sin que cambie ningún dato (con el escaneo que sí corresponde a ese CBCT,
+  la semilla la mueve 0,3–2,1 mm: §6 de esa nota);
 - en ~30 % de semillas da la **vuelta** (≈180°), con el mismo rms que una pose buena
   (0,679 frente a 0,664–0,680 mm).
 

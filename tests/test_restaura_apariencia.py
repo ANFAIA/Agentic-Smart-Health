@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
+import struct
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -58,3 +62,91 @@ def test_cambiar_de_pieza_no_cruza_la_frontera_diente_encia() -> None:
 
     assert cambian == 6
     assert cruzan == 0
+
+
+def test_un_uos_escrito_hoy_se_puede_reutilizar(tmp_path: Path) -> None:
+    """No se podía con ninguno desde octubre: el color salió de la escena y va en su propio asset, y
+    en la capa clínica cada dato lleva su valor aparte."""
+    from core_schemas import (
+        ClinicalAttributes,
+        ColorCorona,
+        Modality,
+        Provenance,
+        RegionalObservation,
+        TwinSnapshot,
+    )
+    from uos import UOSExportAgent
+
+    apariencia = {
+        "means": np.array([[0, 0, 0], [1, 1, 1]], dtype=np.float32),
+        "quats": np.array([[1, 0, 0, 0]] * 2, dtype=np.float32),
+        "scales": np.full((2, 3), -1, dtype=np.float32),
+        "opacities": np.zeros(2, dtype=np.float32),
+        "colors": np.full((2, 3), 0.5, dtype=np.float32),
+        "region_id": np.array([11, 12], dtype=np.int16),
+        "scan_scale": np.array(1.0), "scan_offset": np.zeros(3),
+        "tonos_contra_escaneo": np.array(1),
+    }
+    np.savez(artefacto := tmp_path / "apariencia.npz", **apariencia)
+    (malla := tmp_path / "escaneo.stl").write_bytes(
+        bytes(80) + struct.pack("<I", 1) + struct.pack("<12fH", *[0] * 5, 1, 0, 0, 0, 1, 0, 0, 0))
+    (foto := tmp_path / "foto.jpg").write_bytes(b"foto")
+    origen = {"source_file": "x", "agent": "a@0"}
+    tono = ColorCorona(cervical=(70, 1, 2), medio=(71, 1, 2), incisal=(72, 1, 2), n_pixeles=9,
+                       foto_sha256=hashlib.sha256(foto.read_bytes()).hexdigest())
+    snapshot = TwinSnapshot(
+        acquisition_id="a", timestamp=datetime.now(UTC), gaussian_field_ref="sha256:0",
+        apariencia_ref="sha256:1", provenance=Provenance(modality=Modality.MESH, **origen),
+        regional=[RegionalObservation(
+            region_id="11", attributes=ClinicalAttributes(color=tono), timestamp=datetime.now(UTC),
+            provenance=Provenance(modality=Modality.IMAGE, **origen))])
+
+    class Almacen:
+        def load(self, _ref: str) -> dict[str, np.ndarray]:
+            return apariencia
+
+    salida = UOSExportAgent(Almacen()).export(
+        snapshot, tmp_path / "caso", malla=malla, imagenes=[foto], pseudonimo="P-1")
+    assert salida.ok, salida.detail
+
+    params, tonos, motivos = ra.restaura(salida.path, artefacto, malla, [foto])
+    assert params["region_id"].tolist() == [11, 12]
+    assert [(t.fdi, t.lab, t.n_pixeles) for t in tonos] == [
+        (11, ((70, 1, 2), (71, 1, 2), (72, 1, 2)), 9)]
+    assert motivos == []
+
+
+def _tonos(*piezas: int) -> list[SimpleNamespace]:
+    return [SimpleNamespace(fdi=f) for f in piezas]
+
+
+def test_un_color_que_nadie_comprobo_contra_el_escaneo_no_se_da_por_bueno() -> None:
+    """Antes del 2026-12-31 el color de una foto se repartía sin mirar qué dientes hay, y donde
+    faltaba uno se quedaba con su número el de detrás. Ya no se puede saber cuáles están bien."""
+    region = np.array([24] * 9 + [25] * 9)
+    valen, motivos = ra.tonos_que_valen({"region_id": region}, _tonos(24, 25), region)
+    assert valen == [] and len(motivos) == 1 and "--entrena-apariencia" in motivos[0]
+    # Si no llevaba ninguno, no hay nada que decir.
+    assert ra.tonos_que_valen({"region_id": region}, [], region) == ([], [])
+
+
+def test_un_color_no_se_queda_con_el_numero_que_ha_pasado_a_otro_diente() -> None:
+    """El escaneo se numeró sin saber que falta el 26 y el 27 llevaba su número. Al corregirlo, el
+    color archivado como «26» es el del 27."""
+    antes = np.array([25] * 9 + [26] * 9 + [0] * 5)
+    ahora = np.array([25] * 9 + [27] * 9 + [0] * 5)
+    ahora[8] = 27  # en el contacto, alguna gaussiana cambia siempre
+    params = {"region_id": ahora, "tonos_contra_escaneo": np.array(1),
+              "n_piezas_con_tono": np.array(2)}
+    valen, motivos = ra.tonos_que_valen(params, _tonos(25, 26), antes)
+    assert [t.fdi for t in valen] == [25]
+    assert len(motivos) == 1 and "26" in motivos[0] and "25" not in motivos[0]
+
+
+def test_si_la_apariencia_lleva_colores_que_no_se_guardaron_se_dice() -> None:
+    """Se entrenó sin lista de dientes. Al reutilizarla con ella, esos colores ya no se saben."""
+    region = np.array([24] * 9 + [25] * 9)
+    params = {"region_id": region, "tonos_contra_escaneo": np.array(1),
+              "n_piezas_con_tono": np.array(2)}
+    valen, motivos = ra.tonos_que_valen(params, [], region)
+    assert valen == [] and len(motivos) == 1 and "2 dientes" in motivos[0]

@@ -86,9 +86,10 @@ los informes, y que el CBCT es un CBCT. De un JPG no dice nada, porque puede ser
 radiografía: lo tiene que decir una persona, y mientras no lo diga falta. Lo que propuso un modelo se
 queda en `derived/`.
 
-Esas entradas llevan `author: software` y no llevan fecha, porque nadie ha leído la del documento. Si
-no coinciden con lo que puso la persona, viaja lo de la persona y la diferencia sale por la compuerta.
-También si lo dijo de toda la boca: «sin caries» choca con la caries que un informe da en la 16.
+Esas entradas llevan `author: software` y no llevan fecha: la del informe viaja con su dato, en
+`observations.json`. Si no coinciden con lo que puso la persona, viaja lo de la persona y la
+diferencia sale por la compuerta. También si lo dijo de toda la boca: «sin caries» choca con la caries
+que un informe da en la 16.
 De si una pieza está se ocupa el [ADR 008](008-contradicciones.md), que sabe cuándo no chocan.
 
 ## 4. Lo que se descartó
@@ -113,8 +114,8 @@ De si una pieza está se ocupa el [ADR 008](008-contradicciones.md), que sabe cu
 - **Hay trabajos a medias.** Las prótesis removibles, la ortodoncia y las guías quirúrgicas se pueden
   encargar, pero sus campos propios no están: solo sale un recordatorio.
 - **Movilidad y furca no tienen escala por defecto.** La tiene que elegir un clínico.
-- **`uos.consulta` todavía no lee la ficha.** Dice que el caso la trae y que no la lee, y pide que no
-  se conteste «no consta» a lo que puede estar en ella.
+- **No pregunta por el embarazo ni la lactancia,** que cambian qué se puede recetar. Mientras no haya un
+  campo, el [servidor de consulta](006-preguntar-al-caso.md) lo dice en cada resumen.
 
 Y esto está visto y sin hacer:
 

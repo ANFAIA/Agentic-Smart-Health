@@ -17,6 +17,7 @@ from export_agents.solido import (
     cierra_en_solido,
     es_estanca,
     lazos_de_borde,
+    mira_a_un_lado,
     volumen_con_signo,
 )
 
@@ -66,6 +67,75 @@ def test_el_volumen_sale_POSITIVO_aunque_la_malla_venga_del_reves():
     assert float(informe["volumen_mm3"]) > 0.0
 
 
+def test_la_base_y_las_paredes_miran_hacia_FUERA_como_el_escaneo():
+    """Cerrada no basta: la falda y la tapa salían mirando hacia dentro, y entonces el
+    volumen que se declaraba tampoco era el del modelo. Media esfera de radio 10 y 2 mm de
+    base son 2.094 + 628 mm³."""
+    pos, caras = _casquete()
+    for entrada in (caras, caras[:, ::-1].copy()):
+        pos2, cerradas, informe = cierra_en_solido(pos, entrada, hacia_las_coronas=ARRIBA)
+
+        assert informe["orientada"] is True
+        assert mira_a_un_lado(cerradas)
+        assert volumen_con_signo(pos2, cerradas) > 0.0, "todas al mismo lado, pero hacia dentro"
+        assert abs(float(informe["volumen_mm3"]) - 2722.0) < 30.0
+
+
+def test_un_borde_que_se_TOCA_a_si_mismo_tambien_se_cierra():
+    """Dos huecos que comparten un vértice, o uno pegado a la apertura, son un ocho y no un
+    anillo. En los escaneos de Poseidon3D hay cientos por arcada, y seguirlos como un anillo
+    solo dejaba abiertas las 36 que se probaron."""
+    pos, caras = _casquete()
+    n = 40
+    vertice = 20 * n + 20
+    toca = (caras == vertice).any(axis=1)
+    # Dos caras opuestas alrededor del mismo vértice, y una pegada al borde de abajo.
+    alrededor = np.flatnonzero(toca)
+    centro = pos[caras[alrededor]].mean(axis=1) - pos[vertice]
+    otra = alrededor[np.argmin(centro @ centro[0])]
+    abajo = np.flatnonzero(((caras >= (n - 1) * n + 10) & (caras < (n - 1) * n + 11)).any(axis=1))
+    del_borde = [i for i in abajo if (caras[i] >= (n - 1) * n).sum() == 1][0]
+    rotas = np.delete(caras, [alrededor[0], otra, del_borde], axis=0)
+
+    lazos = lazos_de_borde(rotas)
+    assert len(lazos) == 4, "dos huecos que se tocan, uno pegado al borde y la apertura"
+    assert all(len(set(x)) == len(x) for x in lazos), "un lazo repite vértice"
+
+    _, cerradas, informe = cierra_en_solido(pos, rotas, hacia_las_coronas=ARRIBA)
+
+    assert informe["huecos_tapados"] == 3
+    assert informe["estanca"] is True
+    assert informe["orientada"] is True
+
+
+def test_una_cara_sin_superficie_no_deja_la_arcada_abierta():
+    """Algún escáner escribe caras con dos vértices iguales. Cuentan dos veces la misma
+    arista, y con una sola la arcada salía abierta."""
+    pos, caras = _casquete()
+    a, b = caras[500, 0], caras[500, 1]
+    _, cerradas, informe = cierra_en_solido(
+        pos, np.concatenate([caras, [[a, a, b]]]), hacia_las_coronas=ARRIBA
+    )
+
+    assert informe["estanca"] is True
+    assert informe["orientada"] is True
+    assert len(cerradas) - informe["caras_anadidas"] == len(caras)
+
+
+def test_un_escaneo_en_dos_trozos_sale_con_dos_bases():
+    """Antes el segundo trozo se quedaba abierto y la arcada no se podía imprimir."""
+    pos, caras = _casquete()
+    lejos = pos + np.array([30.0, 0.0, 0.0])
+    _, _, informe = cierra_en_solido(
+        np.concatenate([pos, lejos]), np.concatenate([caras, caras + len(pos)]),
+        hacia_las_coronas=ARRIBA,
+    )
+
+    assert informe["aperturas"] == 2
+    assert informe["estanca"] is True
+    assert informe["orientada"] is True
+
+
 def test_la_base_es_perpendicular_al_eje_que_se_le_pasa():
     """El eje Z de un escaneo es el que tenía la máquina y no significa nada. Una base
     construida sobre él sale inclinada y el modelo se cae de la bandeja."""
@@ -95,7 +165,35 @@ def test_un_agujero_pequeno_se_tapa_DONDE_ESTA_y_no_baja_al_plano():
     _, cerradas, informe = cierra_en_solido(pos, caras, hacia_las_coronas=ARRIBA)
 
     assert informe["huecos_tapados"] == 1
+    assert informe["tapados_grandes"] == 0
     assert informe["estanca"] is True
+
+
+def test_un_pinchazo_en_un_modelo_que_YA_trae_base_no_baja_al_plano():
+    """Pasa en 4 de 1.992 escaneos de Bite2Text: el modelo sale del escáner con su base y con un
+    agujerito de 2 mm. Bajarlo al plano dejaba el modelo de pie sobre una aguja de 2 mm."""
+    pos, caras = _casquete()
+    pos, con_base, _ = cierra_en_solido(pos, caras, hacia_las_coronas=ARRIBA)
+    pos2, cerradas, informe = cierra_en_solido(
+        pos, np.delete(con_base, 800, axis=0), hacia_las_coronas=ARRIBA
+    )
+
+    assert (informe["aperturas"], informe["huecos_tapados"]) == (0, 1)
+    assert informe["estanca"] is True
+    assert informe["orientada"] is True
+    assert float(pos2[:, 2].min()) == float(pos[:, 2].min()), "la base ya no es la suya"
+
+
+def test_un_hueco_GRANDE_se_tapa_y_se_cuenta():
+    """Tapado queda cerrado, pero ahí hay una superficie que nadie midió: quien imprime tiene
+    que saberlo."""
+    pos, caras = _casquete()
+    de_lado = 10.0 * np.array([-np.sin(0.9), 0.0, np.cos(0.9)])
+    lejos = np.linalg.norm(pos[caras].mean(axis=1) - de_lado, axis=1) > 5.0
+    _, _, informe = cierra_en_solido(pos, caras[lejos], hacia_las_coronas=ARRIBA)
+
+    assert informe["estanca"] is True
+    assert informe["tapados_grandes"] == 1
 
 
 def test_una_malla_YA_cerrada_se_devuelve_intacta():
@@ -105,6 +203,20 @@ def test_una_malla_YA_cerrada_se_devuelve_intacta():
 
     assert informe.get("ya_cerrada") is True
     assert np.array_equal(otra, cerradas)
+
+
+def test_una_superficie_que_se_toca_a_lo_largo_de_una_arista_esta_cerrada():
+    """Dos cuerpos que comparten una arista: ahí hay cuatro caras y ninguna suelta. Pasa en 5 de
+    1.992 escaneos de Bite2Text, y se avisaba de «aristas abiertas» que no había."""
+    tetra = np.array([[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]])
+    juntos = np.concatenate([tetra, np.array([0, 1, 4, 5])[tetra]])
+
+    assert es_estanca(juntos)
+    assert mira_a_un_lado(juntos)
+    assert not es_estanca(juntos[1:])
+    juntos[0] = juntos[0][::-1]
+    assert es_estanca(juntos)
+    assert not mira_a_un_lado(juntos)
 
 
 # --- la tapa, aparte ---------------------------------------------------------- #

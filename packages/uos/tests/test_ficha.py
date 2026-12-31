@@ -897,9 +897,14 @@ def test_ida_y_vuelta_por_el_contenedor(tmp_path: Path, caso: dict[str, Any]) ->
     # Ningún nombre de fichero viaja: suelen llevar el del paciente.
     with zipfile.ZipFile(salida.path) as z:
         assert not any(b"Garcia" in z.read(n) for n in z.namelist())
-    # Quien no conoce la ficha abre el caso igual, y sabe que hay algo que no lee. El asistente que
-    # pregunta también: a «¿es alérgico?» no puede contestar que no consta.
-    leido = Caso(salida.path)
+    # El asistente que pregunta por el caso la lee, y cada cosa dice quién la apuntó y cuándo.
+    caso_leido = Caso(salida.path)
+    assert caso_leido.con_ficha and "ficha, dentista, 2026-12-27" in caso_leido.pieza("16").bloques
+    # Si es de una versión que no entiende, abre el caso igual y sabe que hay algo que no lee: a
+    # «¿es alérgico?» no puede contestar que no consta.
+    leido = Caso(_cambia(salida.path, tmp_path / "otra.uos", manifiesto=lambda m: m["extensions"][
+        "uos_record"].update(version="1.1")))
+    assert not leido.con_ficha
     assert "extensiones" in leido.resumen().bloques["sin_leer"].indice
     assert all("no digas que no consta" in r.al_contestar
                for r in (leido.resumen(), leido.pieza("16")))
@@ -1204,7 +1209,7 @@ def test_lo_que_ya_se_sabe_rellena_y_dice_de_donde_sale(
     assert puesto[("tooth_status", "17")]["status"] == "not_asked"
     assert puesto[("caries", "24")]["author"] == "software"
     assert puesto[("caries", "24")]["source_ref"] == _uri(caso["informes"][0])
-    # Nadie ha leído la fecha del informe, así que no se inventa ninguna.
+    # La fecha del informe viaja con su dato, en `observations.json`.
     assert "observed" not in puesto[("caries", "24")]
     # Lo que propuso un modelo se queda en `derived/`, y donde no coinciden viaja lo de la persona.
     assert ("caries", "25") not in puesto

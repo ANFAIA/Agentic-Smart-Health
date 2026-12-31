@@ -157,7 +157,8 @@ def clinical_layer(
             "agent": obs.provenance.agent,
             "source_ref": (obs.provenance.source_file
                            if obs.provenance.source_file.startswith("sha256:") else None),
-            "observed": obs.timestamp.isoformat(),
+            # `null` si el informe no dice de qué día es. No se pone otra en su lugar.
+            "observed": obs.timestamp and obs.timestamp.isoformat(),
             **({"model": obs.provenance.model} if obs.provenance.model else {}),
         }
         for key, value in (("ph", a.ph), ("n_roots", a.n_raices), ("n_canals", a.n_conductos)):
@@ -183,12 +184,14 @@ def clinical_layer(
                                     "each item preserves its original provenance",
             }
         # ⚠️ **El color es capa 2 y NO capa 1, que es lo que decia el fichero entero.**
-        # Nadie firmo esto: lo calcula el pipeline desde las fotos. Tampoco es capa 3 —la
-        # segmentacion de la foto en coronas es un watershed y el codigo FDI sale de
-        # emparejar una huella de anchuras contra una tabla anatomica, sin modelo
-        # entrenado—, asi que mandarlo a `derived/` lo declararia inferencia y lo haria
-        # desaparecer al distribuir un caso sin IA, cuando aqui no hay ninguna IA.
-        # Computo determinista y reproducible a partir de capa 1: capa 2.
+        # Nadie firmo esto: lo calcula el pipeline desde las fotos, y la medida —la mediana de
+        # los pixeles de una corona— no lleva ningun modelo entrenado.
+        #
+        # ⚠️ **De que diente es, en cambio, ya no es independiente de un modelo.** Desde el
+        # 2026-12-31 la fila de la foto se casa con las piezas del escaneo
+        # (`gaussian_engine.tira_foto`), y el numero de esas piezas lo pone un segmentador. Por
+        # eso `caso_completo.py` solo trae hasta aqui los que confirma la lista de dientes del
+        # paciente. Los demas van pintados en el modelo, y el gate lo dice.
         if a.color is not None:
             color = {
                 "space": "CIELAB",
@@ -213,7 +216,9 @@ def clinical_layer(
                 # nombrada por su contenido porque el nombre del fichero lleva datos del
                 # paciente.
                 "derived_from": [f"sha256:{a.color.foto_sha256}"],
-                "observed": obs.timestamp.isoformat(),
+                # Las fotos no dicen de qué día son. La de la visita puede ser la del CBCT, y la de
+                # `obs` es la del informe que habla de esta pieza.
+                "observed": None,
                 # ⚠️ **Sin `confidence`, y es deliberado.** El del informe mide otra cosa
                 # —el eslabon mas debil hasta la pieza— y ponerlo aqui diria que el color
                 # vale 0,745. Lo que califica a esta medida es su propio soporte:

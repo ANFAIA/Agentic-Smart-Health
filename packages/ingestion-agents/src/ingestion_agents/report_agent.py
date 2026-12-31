@@ -52,7 +52,6 @@ import tempfile
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -69,6 +68,7 @@ from core_schemas import (
 
 from ingestion_agents import lector_local, ontology
 from ingestion_agents.base import BaseIngestionAgent, IngestionOutput
+from ingestion_agents.fecha_informe import report_date
 
 # Valor de pH: "pH 5.4", "pH: 5,4", "pH = 5.4", "pH de 5,4", "pH cercano a 5,4".
 _PH_RE = re.compile(
@@ -203,18 +203,6 @@ def ocr_pdf(path: Path, *, dpi: int = _OCR_DPI, idiomas: str = "spa+eng") -> str
             )
             trozos.append(salida.stdout)
     return "\n".join(trozos)
-
-
-def report_date(text: str) -> datetime | None:
-    """Fecha del informe (`YYYY-MM-DD`), si la declara."""
-    match = _DATE_RE.search(text)
-    if not match:
-        return None
-    year, month, day = (int(group) for group in match.groups())
-    try:
-        return datetime(year, month, day, tzinfo=UTC)
-    except ValueError:
-        return None  # p. ej. "2026-13-45": el patrón encaja pero la fecha no existe
 
 
 # --------------------------------------------------------------------------- #
@@ -1357,7 +1345,7 @@ class ReportAgent(BaseIngestionAgent):
     """Ingiere el informe clínico y produce la capa dispersa de atributos por FDI."""
 
     name = "report-agent"
-    version = "0.3.0"
+    version = "0.3.1"
     modality = Modality.REPORT
     support = Support.REGIONAL
 
@@ -1366,7 +1354,6 @@ class ReportAgent(BaseIngestionAgent):
         *,
         backend: str = "rules",
         model: str | None = None,
-        default_timestamp: datetime | None = None,
         quarantine_dir: str | Path | None = None,
     ) -> None:
         super().__init__(quarantine_dir=quarantine_dir)
@@ -1376,7 +1363,6 @@ class ReportAgent(BaseIngestionAgent):
             )
         self.backend = backend
         self.model = model or {"llm": _LLM_MODEL, "local": lector_local.MODELO}.get(backend, "")
-        self.default_timestamp = default_timestamp
 
     def _derivation(self) -> tuple[Derivation, str | None]:
         """El único agente de ingesta cuya respuesta depende de cómo se le construyó.
@@ -1451,12 +1437,9 @@ class ReportAgent(BaseIngestionAgent):
             )
 
         # La fecha del informe manda: una observación regional es un punto de la
-        # serie temporal del paciente, y fecharla mal desordena la evolución.
-        timestamp = (
-            report_date(text)
-            or self.default_timestamp
-            or datetime.fromtimestamp(source.stat().st_mtime, tz=UTC)
-        )
+        # serie temporal del paciente, y fecharla mal desordena la evolución. Si no la
+        # dice, van sin fecha: la del fichero es la del día en que alguien lo copió.
+        timestamp = report_date(text)
 
         # Los informes de CBCT con IA no traen pH: traen anatomía radicular y hallazgos.
         # No compiten con el pH —son otro campo del mismo `ClinicalAttributes`— y un

@@ -494,8 +494,8 @@ def prefill(
     `cbct` son las `uri` de los volúmenes. De un JPG no se dice nada: puede ser una foto o una
     radiografía. De los informes salen las piezas ausentes y las caries que transcribió un
     patrón; lo que propuso un modelo se queda en `derived/`. Todo va con `author: software` y
-    sin fecha: nadie ha leído la del documento, y la del caso es la de esta ejecución. Lo personal
-    se cae aquí: no viaja, así que no contesta por nada.
+    sin fecha: la del informe viaja con su dato, en `observations.json`. Lo personal se cae aquí: no
+    viaja, así que no contesta por nada.
     """
     propuestas: list[tuple[RecordEntry, bool]] = []
 

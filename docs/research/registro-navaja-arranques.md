@@ -1,5 +1,9 @@
 # Registro escáner↔CBCT sin anotador: navaja por diente y arranques desplazados (casos A y B)
 
+> ⚠️ **2026-12-31: el caso A no vale para esto.** El escaneo con el que se hizo
+> [no encaja en ese CBCT](dataset-noviembre.md#6--el-escaneo-de-arriba-no-era-el-de-ese-cbct).
+> Lo que esta nota dice del caso A no mide el registro, ni a favor ni en contra.
+>
 > **Estado (2026-11-28): ejecutado; resultados en §9.** Caso A: N1 y N2 sí, K1 **no**. Caso B: K1
 > **no**, navaja no atribuible. El pre-registro se fijó en `b16d0fc` **antes de ejecutar nada** sobre
 > los casos A y B. Son las medidas 2 y 3 de las que el proyecto se propuso hacer sin anotador; la

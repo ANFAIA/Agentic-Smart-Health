@@ -1905,7 +1905,7 @@ reproducible. Silence never gets promoted to an assertion.
                                  "provenance": {"regulatory": {"layer": 1}, ...} } ],
                     "regulatory": {"layer": 1}, "derivation": "deterministic",
                     "confidence": 0.745, "agent": "report-agent@0.1.0",
-                    "observed": "2026-08-17T15:39:38.921947+00:00", ... },
+                    "observed": "2024-03-11T00:00:00+00:00", ... },
       "n_roots": { "value": 1, "regulatory": {"layer": 1}, ... },
       "color":   { "regulatory": {"layer": 2}, "derivation": "deterministic",
                    "derived_from": ["sha256:baeb31fa..."],
@@ -1922,6 +1922,15 @@ reproducible. Silence never gets promoted to an assertion.
                                        to each other; the absolute level is not, because
                                        the photograph carries no grey reference" } } } ] }
 \end{lstlisting}
+
+\paragraph{What \code{observed} says.}
+The day the value is from. The reference writer copies the one a report gives as its own, written as
+midnight UTC (\code{2024-03-11T00:00:00+00:00}). When the report gives none, or several and it is not
+clear which is its own, \code{observed} is \code{null}, which means not declared, and the reasons for
+review say which report it is. The date of the report's file does not take its place, because it is often
+the day somebody copied it. Containers written before \code{report-agent} 0.3.1 do carry that date, and
+its time of day gives it away. A \code{color} is measured on a photograph: it is \code{null} while the
+photograph's \code{acquisition.time} is.
 
 \paragraph{Regulatory layer per value, not per file.}
 This file used to declare \code{layer: 1} once, for everything in it, on the grounds that
@@ -2832,10 +2841,11 @@ Gaussian layer would be contributing nothing and the chain would not close.
 
 \paragraph{The \code{measured} column is not decoration.} Without it, ``I have no colour
 here'' and ``I have the wrong colour here'' look identical. On the reference case
-108{,}922 of 112{,}067 vertices take colour from their own tooth; of the remainder, 97
-inherit it from the nearest measured vertex and 3{,}041 are painted with a fallback
-gradient that is \textbf{not the patient's colour}. One byte per vertex turns that from a
-doubt into a question anyone can answer without opening the \code{.uos}.
+108{,}922 of 112{,}067 vertices take the tone of their own tooth or that of the gingiva; of
+the remainder, 7 carry a projected pixel, 97 inherit it from the nearest measured vertex and
+3{,}041 are painted with a flat fallback tone that is \textbf{not the patient's colour}. One
+byte per vertex turns that from a doubt into a question anyone can answer without opening the
+\code{.uos}.
 
 \paragraph{Ambient occlusion is deliberately not applied.} \code{\_AO} is a visualisation
 factor. It has no place in a file somebody may print or take measurements on: darkening a

@@ -6,9 +6,38 @@ Multi-agent system for integrating, analysing and representing heterogeneous den
 
 > Open source · Apache 2.0 · Python ≥ 3.13
 
-Cases open in [uos-viewer](https://github.com/lgarbayo/uos-viewer), the open viewer for the
-[UOS format](docs/spec/uos-format-spec-v0.4.tex). Its captures are being redone with a simulated patient, so that showing
-a case does not mean showing anybody's mouth.
+![A simulated patient orbiting in uos-viewer](docs/assets/visor/ejemplo-orbita.gif)
+
+A patient who does not exist, opened in [uos-viewer](https://github.com/lgarbayo/uos-viewer), the open
+viewer for the [UOS format](docs/spec/uos-format-spec-v0.4.tex). The patient is simulated, so showing a
+case does not mean showing a patient. The `.uos` was written by this pipeline
+([`scripts/caso_completo.py`](scripts/caso_completo.py)) as for any other case: it was given a scan, a
+CBCT, five photographs, a report and a record.
+
+| Real | Invented |
+|---|---|
+| **The shape of the crowns and the gum.** They are scans of people, from the public dataset [Poseidon3D](docs/research/dataset-poseidon3d.md). The upper and the lower arch belong to two different people | **The roots, the bone and the CBCT**, made by our [simulator](docs/research/registro-simulado.md) |
+| | **The colour.** The program takes it from the photographs, and the photographs are computer renders |
+| | **The report and the record**, written for this |
+
+The rest is what the program did, mistakes included:
+
+- **A model numbers the teeth.** All fifteen numbers are right, but tooth 28 takes some of the gum behind
+  it: that is why it is badly painted and the odontogram marks it with `!`.
+- **The CBCT is [placed on the scan automatically](docs/research/registro-por-bordes.md).** The right
+  place is known here, because the patient is invented: the median error is 0.2 mm, and 0.5 mm at the
+  worst point. In a person it is not known.
+- **"Roots" also shows pieces of the lower teeth.** The CBCT was taken with the mouth closed, and each
+  point gets the number of the nearest scanned crown.
+
+| Dark mode | Light mode |
+|---|---|
+| ![Front view in dark mode, with the layer panel](docs/assets/visor/ejemplo-visor-oscuro.png) | ![The same view in light mode](docs/assets/visor/ejemplo-visor-claro.png) |
+| **Tooth 11 isolated** from the odontogram | **Occlusal view** |
+| ![Tooth 11 isolated with its record](docs/assets/visor/ejemplo-pieza-11.png) | ![Occlusal view of the upper arch](docs/assets/visor/ejemplo-oclusal.png) |
+
+The container weighs 206 MB and is not versioned. Anyone using these images has to cite the
+dataset: see [License](#license).
 
 ---
 
@@ -135,7 +164,7 @@ What is **measured**, every number obtained by re-reading what was produced rath
 | Render from the field | **PSNR 102 dB · SSIM 0.99999999**, byte-for-byte reproducible | twin → PLY → render cycle |
 | Printable arch | **0.372 mm (p95) · bias −0.02 mm** — *this is not reversibility*: it measures the root reconstructor against the scanned crown | the only band with two measurements of the same tissue |
 
-**Data contract** — `core-schemas` (Pydantic v2, schema **`1.8.0`**). The <!--const:SCHEMA_VERSION-->
+**Data contract** — `core-schemas` (Pydantic v2, schema **`1.9.0`**). The <!--const:SCHEMA_VERSION-->
 `TwinSnapshot` is the common document, carrying `provenance` per value. Ingestion
 agents are deterministic and *fail-loud*: they never raise, they return status and
 confidence, and there is a **human-in-the-loop gate** on a threshold (0.7). The <!--const:DEFAULT_HITL_THRESHOLD-->
@@ -276,7 +305,9 @@ It does not depend on `core-schemas`; it keeps its own internal models for RAG.
 `.uos` and lets an assistant (Claude, VS Code or any other MCP client) answer questions about it.
 The model chooses what to look up and writes the answer; the code supplies the figures, each with
 its layer, its `derivation`, how firmly it is tied to that tooth and its source. "Absent", "not
-examined" and "not on record" are three different answers.
+examined" and "not on record" are three different answers. If the case carries a dental record, it
+reads that too, and says who wrote each entry and when: "has no allergies", "nobody knows" and
+"nobody asked" do not look the same.
 
 It runs over `stdio` only, opens no connection and writes nothing. ⚠️ But **the assistant reads
 whatever it returns**, and the assistant may be a cloud service. With real patients it would have to
@@ -298,7 +329,7 @@ One sentence per package; the full card for each agent is in [`AGENTS.md`](AGENT
 
 **Single source of truth** for the types: Pydantic v2 schemas shared across the whole
 workspace — `TwinSnapshot`, `Provenance`, per-tooth FDI observations, one entry of the dental
-record — versioned, today `1.8.0`. <!--const:SCHEMA_VERSION-->
+record — versioned, today `1.9.0`. <!--const:SCHEMA_VERSION-->
 
 ### `ingestion-agents`
 
@@ -360,7 +391,9 @@ quality is measured and is the MVP's main gap
 ([`docs/research/segmentacion-fdi-escaner.md`](docs/research/segmentacion-fdi-escaner.md)).
 Where teeth are missing the model shifts their numbers, so a scan can be numbered with the
 patient's tooth list, taken from the reports
-([`docs/research/numeracion-con-huecos.md`](docs/research/numeracion-con-huecos.md)).
+([`docs/research/numeracion-con-huecos.md`](docs/research/numeracion-con-huecos.md)). And where it draws
+the line between two teeth across a crown, that line is moved to the crease between them when there is one
+([`docs/research/dientes-partidos.md`](docs/research/dientes-partidos.md)).
 
 It also **measures the overjet**, in millimetres and with its error, from the two arches scanned in
 occlusion. On whether it is reduced, normal or increased, in 376 cases it agrees with two clinicians as
@@ -427,8 +460,10 @@ Repository utilities (this table is generated by `docs_sync.py`):
 | [`scripts/altura_corona.py`](scripts/altura_corona.py) | Measures clinical crown height on the intraoral scanner mesh. |
 | [`scripts/audit_pr.py`](scripts/audit_pr.py) | Architecture guardian for pull requests in the monorepo. |
 | [`scripts/benchmark_asistente.py`](scripts/benchmark_asistente.py) | Scores local language models that answer questions about a case over MCP. |
+| [`scripts/benchmark_color_fotos.py`](scripts/benchmark_color_fotos.py) | Checks which tooth each photo colour is given to, on simulated mouths where it is known. |
 | [`scripts/benchmark_contradicciones.py`](scripts/benchmark_contradicciones.py) | Checks that seeded contradictions are found and that consistent cases stay silent. |
 | [`scripts/benchmark_control_cbct.py`](scripts/benchmark_control_cbct.py) | Scores the CBCT series check: faults seeded in copies, false alarms on good series and tooth coverage. |
+| [`scripts/benchmark_dientes_partidos.py`](scripts/benchmark_dientes_partidos.py) | Counts scanned crowns split between two tooth numbers, before and after separation. |
 | [`scripts/benchmark_huecos.py`](scripts/benchmark_huecos.py) | Scores tooth numbering on scans with missing teeth, with and without a tooth list. |
 | [`scripts/benchmark_identidad.py`](scripts/benchmark_identidad.py) | Scores the per-tooth verifier and renumbering against C2, each on its own. |
 | [`scripts/benchmark_informes.py`](scripts/benchmark_informes.py) | Scores a local language model reading free-text dental reports, tooth by tooth. |
@@ -471,6 +506,7 @@ Repository utilities (this table is generated by `docs_sync.py`):
 | [`scripts/mide_segmentacion.py`](scripts/mide_segmentacion.py) | Measures how much FDI segmentation can be discarded from a `.uos` file. |
 | [`scripts/mide_toothfairy2_entrenamiento.py`](scripts/mide_toothfairy2_entrenamiento.py) | Measures box height and arch separation over ToothFairy2 training labels. |
 | [`scripts/mordida.py`](scripts/mordida.py) | Measures a case's overjet, in millimetres, from its two numbered arches. |
+| [`scripts/numero_simulado.py`](scripts/numero_simulado.py) | Measures which tooth each numbered CBCT point belongs to, on simulated patients. |
 | [`scripts/paciente_simulado.py`](scripts/paciente_simulado.py) | Builds a synthetic patient with real crowns and gums, plus its two intraoral scans. |
 | [`scripts/parecido_cbct.py`](scripts/parecido_cbct.py) | Compares simulated CBCT series with real ones: crown edge, greys and noise. |
 | [`scripts/precision_registro.py`](scripts/precision_registro.py) | Runs the pre-registered precision evaluation of the anatomical scan-to-CBCT registration. |
@@ -554,6 +590,7 @@ Technical documentation aimed at developers and contributors stays in this READM
 | [`docs/architecture/branching-and-release-workflow.md`](docs/architecture/branching-and-release-workflow.md) | how `develop`, `main`, pull requests, tags and releases are used |
 | [`docs/research/frontera-encia-desde-foto.md`](docs/research/frontera-encia-desde-foto.md) | where the tooth-gum boundary actually is, and what is missing to use it |
 | [`docs/research/color-por-pieza-desde-foto.md`](docs/research/color-por-pieza-desde-foto.md) | the shade of each crown, and how the flash falloff is discounted without inverting it |
+| [`docs/research/color-de-las-fotos.md`](docs/research/color-de-las-fotos.md) | which tooth the colour of a photo belongs to, and when no tooth gets it |
 | [`docs/research/segmentacion-diente-cbct.md`](docs/research/segmentacion-diente-cbct.md) | how far a classifier gets on the CBCT, and where it stops getting there |
 | [`docs/research/mordida.md`](docs/research/mordida.md) | whether measured overjet and overbite agree with two clinicians, and why only the overjet is given |
 | [`docs/spec/uos-uso-previsto-v0.1.md`](docs/spec/uos-uso-previsto-v0.1.md) | the intended use the system is evaluated against, with acceptance criteria fixed before evaluating |
@@ -575,6 +612,18 @@ Technical documentation aimed at developers and contributors stays in this READM
 ## License
 
 [Apache License 2.0](LICENSE)
+
+**The images `docs/assets/visor/ejemplo-*` carry one more condition: their source has to be cited.** The
+crowns and the gum come from Poseidon3D, by Tibor Kubík and Michal Španěl, licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/):
+
+> T. Kubík and M. Španěl, *LMVSegRNN and Poseidon3D: Addressing Challenging Teeth Segmentation Cases in
+> 3D Dental Surface Orthodontic Scans*, Bioengineering 11(10), 1014, 2024.
+> [doi:10.3390/bioengineering11101014](https://doi.org/10.3390/bioengineering11101014). Data:
+> <https://zenodo.org/records/15608906>.
+
+**They have been modified.** The model base of arches `000128` and `000101` was removed, they were closed
+together as if they were one mouth, and scanner noise, colour, roots and bone were added.
 
 ---
 

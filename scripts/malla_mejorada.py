@@ -317,9 +317,10 @@ def main() -> int:
     piezas = [t for t in clinico.get("teeth", []) if t.get("color")]
 
     # ⚠️ **Una pieza que el contenedor NO declara con color no puede salir marcada como
-    # medida.** El campo la pinta igual —con el degradado de respaldo, que no es color de
-    # nadie— y esas gaussianas cubren la superficie perfectamente, así que la prueba de
-    # cobertura dice «sí» y el fichero afirmaría un color inventado. Sobre este caso eran
+    # medida.** El campo la pinta igual —con el tono de respaldo, que no es color de nadie, o
+    # con uno que no se guardó porque su número no estaba comprobado— y esas gaussianas cubren
+    # la superficie perfectamente, así que la prueba de cobertura dice «sí» y el fichero
+    # afirmaría un color que el contenedor no da por bueno. Sobre este caso eran
     # 2.830 vértices, todos del FDI 17: la única pieza que ninguna foto ve con su eje
     # cuello-borde, y el gate del emisor ya lo declara. Quien manda es lo declarado.
     if fdi is not None:
@@ -330,7 +331,7 @@ def main() -> int:
             medido = medido & ~sin_declarar
             print(f"  {int(sin_declarar.sum()):,} vertices de pieza(s) sin color declarado "
                   f"({', '.join(str(f) for f in sorted(set(fdi[sin_declarar].tolist())))}) "
-                  "van en gris: el campo las pinta con el degradado de respaldo")
+                  "van en gris: el contenedor no dice de qué color son")
     comentarios = [
         f"arcada del escaner con el color del campo de apariencia de {manifiesto['case_id']}",
         f"{len(pos)} vertices, {100 * medido.mean():.1f} % con soporte del campo de apariencia",

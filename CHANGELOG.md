@@ -31,7 +31,9 @@ human-readable and linked to the relevant pull request or issue where applicable
   registration failed, and has been replaced** (see Fixed). On 24 held-out scans, with the criteria
   fixed before opening them, its median error was 23 mm with the full series and 3.7 mm with missing
   slices, and the uncertainty it declared did not cover it. The confidence did fall below the review
-  gate every time. It is a simulator: it says nothing certain about a living patient.
+  gate every time. The anatomical registration (`--registro anatomico`), measured for comparison, has
+  a median error of 1 mm, but half the scans miss the limit and it does not always say so. It is a
+  simulator: it says nothing certain about a living patient.
 - **Reports in prose, read without leaving the machine** (`--informes-en-prosa` in
   `caso_completo.py` and `denticion.py`; `--modelo-informes` picks another model). The code finds
   which teeth each sentence names and a local model answers about each one from a closed list, so it
@@ -57,7 +59,11 @@ human-readable and linked to the relevant pull request or issue where applicable
   what to look up; the code (`uos.consulta`) copies the values and gives each one its layer,
   `derivation`, `firmeza_de_la_atribucion` (the format's `confidence`), source and an identifier
   derived from the file's hash and the path inside it. "Absent", "not examined" and "not on record"
-  are different answers. No network, no writes, no format change. Whatever it returns is read by the
+  are different answers. If the case carries a dental record it reads that too: health, medication and
+  what always has to be asked go in the summary, and the rest comes by tooth or by section
+  (`leer_ficha`). Each entry says who wrote it and when, and whether it is known, known until a date, no
+  longer so, not the case, asked and not known, or never asked. A record in another version is not read,
+  and every answer says so. No network, no writes, no format change. Whatever it returns is read by the
   assistant, which may be a cloud service. See [ADR 006](docs/architecture/006-preguntar-al-caso.md).
 - **Whether a local model can ask a case: not yet** ([the note](docs/research/asistente-local.md),
   [`scripts/benchmark_asistente.py`](scripts/benchmark_asistente.py)). Two models that run on a 12 GB
@@ -68,9 +74,10 @@ human-readable and linked to the relevant pull request or issue where applicable
   Reading the answers also found faults in the server, which are fixed: teeth are asked for and answered
   with code and name, fields are named after what they measure (in `uos.consulta`, `Dato.confidence` is
   now `Dato.firmeza_de_la_atribucion`, `Dato.pieza` carries code and name, and `Dato.campo` says `pH`,
-  `número de raíces` and `número de conductos`), each block says whose words it carries,
-  milk teeth on the tooth list are no longer denied, and a case with a dental record warns that this
-  server does not read it, so "not on record" is not the answer to an allergy.
+  `número de raíces` and `número de conductos`), each block says whose words it carries, and
+  milk teeth on the tooth list are no longer denied. None of those cases carried a dental record, so the
+  figures say nothing about answering from one. The script takes a second question bank (`--banco`),
+  scored the same way, and refuses to start its test if the bank is not ready.
 - **Check a CBCT before working with it** ([`scripts/control_cbct.py`](scripts/control_cbct.py)). One
   command says whether the series is usable, what it covers and which regions a person still has to
   read. It finds missing, repeated, blank or misplaced slices, mixed series, unsupported
@@ -152,6 +159,62 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **The colour of a photo no longer ends up on another tooth.** What had no tone of its own was painted
+  through a computed camera position that also accepted mirrored and upside-down photos: that code is gone
+  (`pose_foto`, `pose_refina`). The tones of a side photo were handed out by counting along fourteen teeth,
+  so next to a missing one the colour was stored under its number. Now a person says which tooth comes first
+  (`--lado-foto`), and the outline of the upper teeth has to match the scan clearly better than read any
+  other way or mirrored. Otherwise the photo gives no colour, and the gate says so. The model is painted
+  with those colours, but one is stored in the clinical layer only if the scan was numbered with the
+  patient's tooth list, the two agree and the gate does not ask to check the numbers of that side: without
+  the list, none is. Measured once on 24 simulated mouths, with the criteria fixed beforehand: no wrong
+  tooth in 1,016 crowns read, and no colour in 1,296 readings of mirrored, upside-down or somebody else's
+  photos. The price is coverage: with the model's numbers and the list, 21 of 48 side photos give colour. On
+  830 photos of 153 patients of Bite2Text, 94 do, all on the right tooth, and so does one front photo once
+  it is mirrored. An appearance exported before this loses its colours per tooth when it is reused, and has
+  to be trained again. OpenCV, scikit-image and the `vision` extra are no longer needed.
+  See [the note](docs/research/color-de-las-fotos.md).
+- **A scanned crown no longer carries two numbers so often.** The model sometimes drew the line between
+  two teeth across a crown, so its file came out cut and its root was shared between two numbers. The line
+  now goes to the crease between them when there is one (`analysis_agents.separacion`), and the review
+  gate names the pairs that look wrong, though it misses some. On 98 arches labelled by an expert, split
+  crowns go from 105 to 25 of 1,293 and 8 more carry their own number. The first version failed its
+  criterion and the fixed one was measured on the same arches, so this still needs confirming on others.
+  See [the note](docs/research/dientes-partidos.md).
+- **A CBCT point no longer takes the number of the tooth it bites on.** Each point took the number of the
+  nearest scanned crown, and with the mouth closed the opposite cusps sit inside its grooves. The roots
+  layer showed crowns of the other arch, each tooth file dragged a piece of it, and the warning about roots
+  that are too long fired for no reason. What lies in front of the scanned surface, gum included, now gets
+  no number. On 24 held-out simulated scans the points of the other arch go from 21.2 % to 0.6 % of the
+  numbered ones (median), and to 0.9 % in the worst scan. No tooth loses more than 0.6 % of its points to
+  this. The four criteria fixed beforehand are met. See [the note](docs/research/numero-de-cada-punto.md).
+- **The dental crop cut the tip of the longest roots,** by up to 7 mm. It now leaves 20 mm above and below
+  the enamel instead of 12, and 8 at the sides, and `--max-primitivas` goes from 1.5 to 2.5 million by
+  default so that both arches of a 0.3 mm CBCT fit whole. The files are larger for it.
+- **The arch to print comes out closed, and with its base facing outwards.** In 99 arches from three
+  sources, 44 stayed open: a hole that touches another one, or a face without surface, was enough. The
+  export said so, but the file was not ready to print. In the ones it did close, the walls and the base
+  faced inwards, so a slicer could take the outside for the inside, and the volume it declared was wrong.
+  The 99 now come out closed and facing outwards. An independent review ran it on the 1,992 scans of
+  Bite2Text: they all close, and the four that already bring flipped faces go to review. A hole or a loose
+  piece of more than 20 mm around is covered and goes to review too, because nobody measured that surface.
+- **The registration figures of the second clinical case (case A) are withdrawn.** Its upper scan does not
+  fit its CBCT, so no registration could be right with it and nothing measured on that pair says anything
+  about a method, good or bad. The research notes that use it now say so at the top. What was measured on
+  the scan alone still stands. See [the dataset card](docs/research/dataset-noviembre.md), section 6.
+- **The visit no longer carries the date of the export.** `visits[].date` and the capture time of the scan
+  and the CBCT were always the day the program ran. The date now comes from `--fecha-visita` or from the
+  CBCT's `StudyDate`, and if nobody knows it the review gate says so. A `StudyDate` that the header
+  declares as modified, or that falls on 1 January, does not count: tools that remove patient data leave
+  those. An intraoral scan does not record when it was taken, so its time is `null`.
+  `registrations[].computed` is when it was computed. The container now declares that its dates are exact
+  (`RetainLongitudinalTemporalInformationFullDates`). The record's date for an image without a time is
+  checked against the day the case was written: the visit carries the CBCT's day, and a scan can be later.
+- **The trained colours of a case can be reused again.** `--reusa-apariencia-uos` stopped with an error on
+  every container written since October: it looked for the colours where they used to be.
+- **Teeth of an earlier run no longer stay in the output folder.** If the new scan lacked a tooth, its
+  file from the previous run stayed next to the new ones, under the same case name. A tooth of the other
+  arch, or a file someone has changed since, is left alone. The gate says what was deleted.
 - **The default CBCT ↔ scanner registration left the crowns millimetres from their place.** `auto` now
   registers by the edge of each tooth (`fusion_agents.bordes`): the pose where the grey drops most when
   crossing the crown surface, over every orientation and position. No starting pose, no seed, no HU
@@ -162,6 +225,29 @@ human-readable and linked to the relevant pull request or issue where applicable
   the scan's FDI labels: without them the old ICP runs, and the gate says so. `--registro cortes` is what
   `auto` did before. Not measured on a living patient. See
   [the note](docs/research/registro-por-bordes.md).
+- **The frontal view was turned when a wisdom tooth was on one side only,** 6.2° in a real case. The
+  cameras now take the patient's right from pairs of teeth (11 and 21, 12 and 22), and a tooth without
+  its pair does not count.
+- **With several scans in the folder, the full-case runner used the first by name and did not say so.** It
+  also skipped the scanner program's closed model, wrongly taken for a mesh made from the CBCT, and in a
+  full export it could pick the bite scan. `--escaneo` now chooses the scan. When nobody chooses and
+  another one could be the case's, the review gate says it.
+- **Why the two sets of scans of case B did not match.** The upper crowns were changed between them, and
+  the CBCT was taken afterwards. The published "1–3 mm" was measured by registering crowns that were no
+  longer in the mouth, so it must not be cited as the precision of that case. With the right scan the old
+  registration moved 0.3–2.1 mm with the seed ([the note](docs/research/consistencia-registro-caso-b.md),
+  §6).
+- **A report that says "Fecha: 11/03/2024" was dated the day somebody copied its file.** `report-agent`
+  only understood `2024-03-11`, so the patient's history could come out in the wrong order, and nobody
+  was told. It now reads the usual Spanish ways of writing a date and picks the report's own among the
+  others: not the birth date, an expiry, a treatment or another visit. When it does not know (two dates
+  that differ, one that does not exist, `03/04/2025` in an English report, teeth from two days) the
+  values go without a date, `observed` is `null` in the container, and the review gate says which report
+  it is. What it costs: a report that says "Volver el 15/05/2024", or with the day of a reprint at its
+  foot, may be left without a date. The file's date is no longer used. Contract 1.9.0:
+  `RegionalObservation.timestamp` may be `None`, and has to be written.
+  Nothing else it reads changes. The colour measured on the photographs no longer carries the report's
+  date: like them, it has none.
 - **A registration nobody should trust no longer looks like a good one in the container.** With zero
   confidence `fit_for` is empty and the chain note says so, also when there is no report.
 - **The container said `icp_surface` whatever had registered the scan.** `registrations[].method` now

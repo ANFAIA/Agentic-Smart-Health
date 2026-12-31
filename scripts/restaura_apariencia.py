@@ -44,9 +44,50 @@ def reetiqueta(params: dict, vertices: np.ndarray, etiquetas: np.ndarray) -> tup
     return int((reg != antes).sum()), int(cruzan.sum())
 
 
+def tonos_que_valen(params: dict, tonos: list, antes: np.ndarray) -> tuple[list, list[str]]:
+    """Los colores por pieza archivados que se pueden seguir dando, y por qué no los demás.
+
+    `antes` es el `region_id` con que se archivó. Un color va con el número de su diente, así que
+    si el escaneo se ha vuelto a numerar, el de un número puede ser hoy el de otro diente.
+    """
+    def cuenta(clave: str) -> int:
+        return int(np.asarray(params.get(clave, 0)).reshape(-1)[0])
+
+    otra_vez = "Para tenerlo hay que volver a entrenarla (`--entrena-apariencia`)"
+    if not cuenta("tonos_contra_escaneo"):
+        return [], ([] if not tonos else [
+            "color de las fotos: la apariencia reutilizada es de antes de que se comprobara contra "
+            "el escaneo de qué diente es cada color, así que no se declara el color de ninguna "
+            f"pieza. {otra_vez}"])
+    ahora = np.asarray(params["region_id"]).astype(np.int64)
+    antes = np.asarray(antes).astype(np.int64)
+
+    def el_mismo(fdi: int) -> bool:
+        aqui, alli = ahora[antes == fdi], antes[ahora == fdi]
+        return bool(len(aqui) and len(alli) and (aqui == fdi).mean() > 0.5
+                    and (alli == fdi).mean() > 0.5)
+
+    motivos = []
+    if (sin_guardar := cuenta("n_piezas_con_tono") - len(tonos)) > 0:
+        motivos.append(
+            f"color de las fotos: la apariencia reutilizada va pintada con el de {sin_guardar} "
+            "dientes que el `.uos` anterior no guardó, porque su número no estaba comprobado. "
+            + otra_vez)
+    valen = [t for t in tonos if el_mismo(t.fdi)]
+    if fuera := sorted({t.fdi for t in tonos} - {t.fdi for t in valen}):
+        motivos.append(
+            "color de las fotos: no se declara el de las piezas " + ", ".join(str(f) for f in fuera)
+            + " de la apariencia reutilizada, porque han cambiado de número desde que se entrenó. "
+            + otra_vez)
+    return valen, motivos
+
+
 def restaura(uos: Path, artefacto: Path, malla: Path, fotos: list[Path],
              etiquetas: tuple[np.ndarray, np.ndarray] | None = None):
-    """`etiquetas` = `(vértices, códigos)` de esta ejecución; con ellas se renumera."""
+    """`(arrays, colores por pieza, motivos de revisión)` de una apariencia ya exportada.
+
+    `etiquetas` = `(vértices, códigos)` de esta ejecución; con ellas se renumera.
+    """
     from malla_mejorada import lee_apariencia_glb
     from uos import validate
     from uos.fidelidad import Process
@@ -70,7 +111,9 @@ def restaura(uos: Path, artefacto: Path, malla: Path, fotos: list[Path],
         ios = next(a for a in manifest["assets"] if a["id"] == "asset.ios")
         if hashlib.sha256(malla.read_bytes()).hexdigest() != ios["sha256"]:
             raise ValueError("La apariencia anterior pertenece a otro escaneo")
-        scene = next(a for a in manifest["assets"] if a["id"] == "asset.scene")
+        # Desde el 2026-10-02 la apariencia va en su propio asset. Antes iba dentro de la escena.
+        por_id = {a["id"]: a for a in manifest["assets"]}
+        scene = por_id.get("asset.appearance") or por_id["asset.scene"]
         carried = lee_apariencia_glb(z.read(scene["uri"]))
         clinical = json.loads(z.read("clinical/observations.json"))
     with np.load(artefacto, allow_pickle=False) as data:
@@ -89,6 +132,7 @@ def restaura(uos: Path, artefacto: Path, malla: Path, fotos: list[Path],
         color = tooth.get("color")
         if not color:
             continue
+        color = color.get("value", color)  # desde el 2026-09-02 cada dato lleva su valor aparte
         photo = color["from_photo"].removeprefix("sha256:")
         if photo not in photo_hashes:
             raise ValueError("Falta una foto fuente del color anterior")
@@ -98,8 +142,9 @@ def restaura(uos: Path, artefacto: Path, malla: Path, fotos: list[Path],
             foto_sha256=photo, n_pixeles=color["n_pixels"],
             correccion=color.get("illumination_slope"),
         ))
-    if not tones or "region_id" not in params:
-        raise ValueError("La apariencia anterior no conserva tonos o etiquetas FDI")
+    if "region_id" not in params:
+        raise ValueError("La apariencia anterior no conserva etiquetas FDI")
+    antes = np.array(params["region_id"], copy=True)
     renumeradas = cruzan = None
     if etiquetas is not None:
         renumeradas, cruzan = reetiqueta(params, *etiquetas)
@@ -135,4 +180,4 @@ def restaura(uos: Path, artefacto: Path, malla: Path, fotos: list[Path],
     )
     params["processing_json"] = np.frombuffer(process.model_dump_json().encode(), dtype=np.uint8)
     params["uses_inferred_labels"] = np.asarray(True)
-    return params, tones
+    return params, *tonos_que_valen(params, tones, antes)

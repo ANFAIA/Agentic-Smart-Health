@@ -1,22 +1,20 @@
-"""Color por pieza desde una foto, sin pose. Ver `gaussian_engine.tono_foto`."""
+"""El color de una corona en una foto. Ver `gaussian_engine.tono_foto`.
+
+De qué diente es cada corona se prueba en `test_tira_foto.py`.
+"""
 
 from __future__ import annotations
 
 from pathlib import Path
 
 import numpy as np
-import pytest
 from gaussian_engine.tono_foto import (
     MINIMO_CORONAS_SONDA,
-    NO_ES_TIRA,
-    Alineamiento,
     _lab,
     _lineal,
     _sin_mucosa,
     _srgb,
     ajuste_de_iluminacion,
-    alinea_con_el_arco,
-    anchos_aparentes,
     banda_superior,
     costura_oclusal,
     rgb_de_lab,
@@ -40,8 +38,8 @@ def _dos_arcadas(alto: int = 60, ancho: int = 120, fila: int = 30) -> tuple:
 def test_la_costura_encuentra_la_linea_de_mordida() -> None:
     """Las dos arcadas de una lateral llegan pegadas en UNA sola componente.
 
-    Sin partirlas no se puede hablar de piezas del maxilar: el watershed daria blobs que
-    cruzan la mordida.
+    Sin partirlas no se puede hablar de dientes de arriba: el contorno de la fila seria el de
+    las dos juntas.
     """
     mascara, lum = _dos_arcadas()
     assert (costura_oclusal(mascara, lum) == 30).all()
@@ -68,6 +66,16 @@ def test_la_costura_no_se_escapa_por_fuera_de_la_mascara() -> None:
     assert (costura_oclusal(mascara, lum) == 30).all()
 
 
+def test_en_las_puntas_la_costura_pasa_por_debajo_de_la_corona() -> None:
+    """La ultima corona de arriba no suele tener otra debajo. El camino entraba por donde empieza
+    el diente y bajaba en diagonal: lo partia, y con el la cuenta de las coronas."""
+    mascara, lum = _dos_arcadas(ancho=420)
+    punta = np.s_[:, :25]
+    mascara[30:][punta] = False      # ahi solo hay diente arriba...
+    lum[30:][punta] = 120.0          # ...y debajo, encia
+    assert (costura_oclusal(mascara, lum)[:25] >= 30).all()
+
+
 def test_la_banda_superior_se_retira_de_la_costura() -> None:
     """El pixel pegado a la mordida lleva sombra; se erosiona antes de medir."""
     mascara, lum = _dos_arcadas()
@@ -77,52 +85,17 @@ def test_la_banda_superior_se_retira_de_la_costura() -> None:
     assert banda_superior(mascara, costura, margen=6)[20].all()
 
 
-# --- alinear la tira con el arco --------------------------------------------- #
-def test_alinear_declara_AMBIGUO_cuando_el_arco_es_un_espejo() -> None:
-    """⚠️ **La huella de anchuras no puede decir de que lado de la boca es la foto.**
+# --- que es una foto ---------------------------------------------------------- #
+def test_una_radiografia_se_reconoce_por_no_traer_color(tmp_path) -> None:
+    """⚠️ De nueve «fotos intraorales» de un caso real, TRES eran periapicales. Se
+    triplicaban a RGB y entraban en la mediana del esmalte."""
+    from gaussian_engine.mascara_foto import es_radiografia
+    from PIL import Image
 
-    La tabla anatomica del maxilar leida al derecho y al reves es la MISMA lista, asi que
-    la mejor hipotesis y su imagen especular empatan siempre. No es un fallo del metodo:
-    ninguna medida de anchuras distingue el 16 del 26. Lo que no vale es tragarse el empate
-    y devolver un lado como si se supiera.
-    """
-    arco = [17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27]
-    tabla = np.array([9.0, 10.0, 6.5, 7.0, 7.5, 6.5, 8.5,
-                      8.5, 6.5, 7.5, 7.0, 6.5, 10.0, 9.0])
-    assert np.array_equal(tabla, tabla[::-1]), "el arco tiene que ser un espejo"
-
-    al = alinea_con_el_arco(tabla[6:], arco, tabla)
-    assert isinstance(al, Alineamiento)
-    assert al.ambiguo
-    assert al.margen == pytest.approx(0.0, abs=1e-9)
-
-
-def test_alinear_encuentra_el_tramo_cuando_la_referencia_NO_es_simetrica() -> None:
-    """Con una referencia asimetrica el empate desaparece y el tramo sale identificado."""
-    arco = [1, 2, 3, 4, 5, 6, 7]
-    ref = np.array([3.0, 9.0, 4.0, 4.2, 7.0, 5.0, 6.0])
-    al = alinea_con_el_arco(ref[2:6], arco, ref)
-    assert al.fdis == [3, 4, 5, 6]
-    assert not al.ambiguo
-
-
-def test_alinear_absorbe_el_escorzo_de_una_lateral() -> None:
-    """⚠️ En una lateral el ancho aparente DECRECE hacia los molares mientras el real crece.
-
-    Cada corona esta un poco mas lejos, asi que el ancho se multiplica por un factor casi
-    fijo a cada paso: en log-razon es un sumando constante. Centrando las secuencias
-    desaparece, y sin centrar el alineamiento se va al tramo equivocado.
-    """
-    arco = [1, 2, 3, 4, 5, 6, 7]
-    ref = np.array([3.0, 9.0, 4.0, 4.2, 7.0, 5.0, 6.0])
-    escorzo = 0.82 ** np.arange(4)
-    al = alinea_con_el_arco(ref[2:6] * escorzo, arco, ref)
-    assert al.fdis == [3, 4, 5, 6]
-
-
-def test_alinear_no_inventa_con_menos_de_tres_coronas() -> None:
-    """Con dos coronas hay una sola razon: cualquier tramo la iguala."""
-    assert alinea_con_el_arco(np.array([5.0, 6.0]), [1, 2, 3], np.array([1.0, 2.0, 3.0])) is None
+    gris, color = tmp_path / "rx.jpg", tmp_path / "foto.jpg"
+    Image.fromarray(np.tile(np.arange(256, dtype=np.uint8), (64, 1))).save(gris)
+    Image.fromarray(np.full((64, 64, 3), (200, 90, 0), np.uint8)).save(color)
+    assert es_radiografia(gris) and not es_radiografia(color)
 
 
 # --- el color por tercios ---------------------------------------------------- #
@@ -184,16 +157,6 @@ def test_lab_y_rgb_van_y_vuelven() -> None:
         assert np.abs(rgb_de_lab(ida).astype(int) - np.array(color)).max() <= 1
 
 
-# --- los anchos aparentes ----------------------------------------------------- #
-def test_los_anchos_aparentes_siguen_el_orden_de_la_tira() -> None:
-    etiquetas = np.zeros((10, 60), int)
-    etiquetas[:, 2:12] = 1
-    etiquetas[:, 20:26] = 2
-    etiquetas[:, 30:50] = 3
-    anchos = anchos_aparentes(etiquetas, [1, 2, 3])
-    assert anchos[2] > anchos[0] > anchos[1]
-
-
 # --- que foto sirve para medir tercios ---------------------------------------- #
 def test_una_costura_que_no_es_una_mordida_se_rechaza() -> None:
     """⚠️ En una foto OCLUSAL no existe eje cervical-incisal: se ve la cara de mordida de
@@ -215,13 +178,12 @@ def test_una_costura_que_no_es_una_mordida_se_rechaza() -> None:
     assert not costura_es_real(mascara, sin_linea, costura_oclusal(mascara, sin_linea))
 
 
-# --- juntar varias fotos ------------------------------------------------------ #
+# --- una foto de mentira ------------------------------------------------------- #
 def _lateral_sintetica(destino: Path, anchos: list[int], corona: int = 66) -> Path:
     """Una lateral de mentira: encia roja, dos filas de dientes palidos y su mordida.
 
-    Los dientes van separados por franjas de encia para que el watershed tenga cuellos por
-    donde partir, y el cuello de cada corona es mas rojo que el borde para que los tercios
-    tengan un gradiente que comprobar.
+    Los dientes van separados por franjas de encia, y el cuello de cada corona es mas rojo que
+    el borde.
     """
     from PIL import Image
 
@@ -231,8 +193,7 @@ def _lateral_sintetica(destino: Path, anchos: list[int], corona: int = 66) -> Pa
     img[:, :] = (200, 90, 90)          # encia
     # ⚠️ Las coronas SE TOCAN en el punto de contacto y por eso la arcada es una sola
     # componente. Separandolas del todo con encia, `_arco` —que se queda con la mayor— se
-    # quedaba con UN diente y no habia nada que partir. El hueco va solo por arriba: abajo
-    # queda el puente del contacto, que es el cuello por donde el watershed corta.
+    # quedaba con UN diente. El hueco va solo por arriba.
     for y in range(96 - corona, 96):
         t = (y - (96 - corona)) / max(corona - 1, 1)
         img[y, margen:ancho - margen] = (225, int(180 + 30 * t), int(150 + 45 * t))
@@ -250,129 +211,6 @@ def _lateral_sintetica(destino: Path, anchos: list[int], corona: int = 66) -> Pa
     img[96:99, :] = (25, 20, 20)
     Image.fromarray(img).save(destino, quality=98)
     return destino
-
-
-def test_sin_saber_el_lado_no_se_declara_ni_un_color(tmp_path) -> None:
-    """⚠️ **Jugarse el 16 contra el 26 a cara o cruz no es un error pequeno.**
-
-    El arco es un espejo exacto y una foto intraoral puede estar tomada con espejo, asi
-    que ni la huella de anchuras ni la imagen dicen de que lado es una tira. Aceptar la
-    hipotesis de mas peso seria inventar la mitad de la boca. Se declara y se pregunta.
-    """
-    from gaussian_engine.tono_foto import tonos_de_fotos
-
-    arco = [17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27]
-    tabla = np.array([9.0, 10.0, 6.5, 7.0, 7.5, 6.5, 8.5,
-                      8.5, 6.5, 7.5, 7.0, 6.5, 10.0, 9.0])
-    foto = _lateral_sintetica(tmp_path / "lateral.jpg", [45, 50, 33, 35, 38])
-
-    tonos, motivos = tonos_de_fotos([foto], arco, tabla, esperadas=5)
-    assert tonos == []
-    # ⚠️ Contenido, no recuento: contar motivos falla cada vez que el emisor declara algo
-    # más, que es justo lo que se le pide. Misma lección que en el test del lado declarado.
-    assert any("espejo" in m for m in motivos)
-    assert any("NINGUNA de las" in m for m in motivos)
-    assert "espejo" in motivos[0]
-    # El nombre del fichero NO viaja en el motivo: lleva datos del paciente.
-    assert "lateral.jpg" not in motivos[0]
-    assert "sha256:" in motivos[0]
-
-
-def test_con_el_lado_declarado_cada_pieza_recibe_su_color(tmp_path) -> None:
-    """Un bit de una persona y el resto sigue siendo medido."""
-    from gaussian_engine.tono_foto import tonos_de_fotos
-
-    arco = [17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27]
-    tabla = np.array([9.0, 10.0, 6.5, 7.0, 7.5, 6.5, 8.5,
-                      8.5, 6.5, 7.5, 7.0, 6.5, 10.0, 9.0])
-    foto = _lateral_sintetica(tmp_path / "lateral.jpg", [45, 50, 33, 35, 38])
-
-    tonos, motivos = tonos_de_fotos([foto], arco, tabla, lado_conocido={foto: 17},
-                                    esperadas=5)
-    assert [t.fdi for t in tonos] == [13, 14, 15, 16, 17]  # ordenado por FDI
-    # ⚠️ Y queda UN motivo, que es el correcto: una lateral ve cinco coronas de catorce, y
-    # las nueve que no ve tienen que salir nombradas. Este `assert` decia `motivos == []`
-    # cuando lo unico que se declaraba era la ambiguedad de lado; que una pieza se quede
-    # sin color medido no se declaraba en ninguna parte.
-    # ⚠️ Se comprueba QUE se declara, no CUANTAS cosas se declaran. Este `assert` decia
-    # `motivos == []`, luego `len(motivos) == 1`, y volvio a romperse al empezar a
-    # declararse la correccion de iluminacion — sin que ninguna de las dos veces hubiera
-    # nada mal. Un test que cuenta motivos falla cada vez que el emisor declara algo mas,
-    # que es justo lo que se le pide que haga.
-    assert any("sin color medido" in m for m in motivos)
-    assert any("corregido de iluminacion" in m for m in motivos)
-    assert not any("espejo" in m for m in motivos)
-    for t in tonos:
-        assert t.n_pixeles > 0
-        assert len(t.foto_sha256) == 64
-        # El cuello se pinto mas rojo que el borde: `a*` tiene que decrecer.
-        assert t.lab[0][1] > t.lab[2][1], t.fdi
-
-
-def test_las_piezas_que_ninguna_foto_ve_salen_NOMBRADAS(tmp_path) -> None:
-    """⚠️ **No declarar el color y no tener color son cosas distintas.**
-
-    Quien abre el contenedor ve trece coronas con su color y una sin campo `color`, y no
-    puede distinguir «no se midio» de «se midio y salio asi». Lo que el campo gaussiano
-    tiene para esa pieza es el degradado de respaldo, que no es color de nadie. El caso
-    real es el FDI 17: ninguna de las seis fotos del paciente lo ve con su eje
-    cuello-borde, y el `.uos` no lo decia.
-    """
-    from gaussian_engine.tono_foto import tonos_de_fotos
-
-    arco = [17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27]
-    tabla = np.array([9.0, 10.0, 6.5, 7.0, 7.5, 6.5, 8.5,
-                      8.5, 6.5, 7.5, 7.0, 6.5, 10.0, 9.0])
-    foto = _lateral_sintetica(tmp_path / "lateral.jpg", [45, 50, 33, 35, 38])
-
-    _tonos, motivos = tonos_de_fotos([foto], arco, tabla, lado_conocido={foto: 17},
-                                     esperadas=5)
-    motivo = next(m for m in motivos if "sin color medido" in m)
-    for fdi in (11, 12, 21, 22, 23, 24, 25, 26, 27):
-        assert f"{fdi}" in motivo, fdi
-    # Y NO nombra las que si se midieron.
-    assert "degradado de respaldo" in motivo
-
-
-def test_sin_una_sola_pieza_medida_no_se_declara_cobertura(tmp_path) -> None:
-    """El motivo de cobertura sobra cuando el de verdad es que no se midio NADA.
-
-    Listar las catorce piezas como «sin color» cuando ninguna foto sirvio es ruido encima
-    del motivo que importa, que ya esta declarado aparte.
-    """
-    from gaussian_engine.tono_foto import tonos_de_fotos
-
-    arco = [17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27]
-    tabla = np.array([9.0, 10.0, 6.5, 7.0, 7.5, 6.5, 8.5,
-                      8.5, 6.5, 7.5, 7.0, 6.5, 10.0, 9.0])
-    foto = _lateral_sintetica(tmp_path / "lateral.jpg", [45, 50, 33, 35, 38])
-
-    tonos, motivos = tonos_de_fotos([foto], arco, tabla, esperadas=5)
-    assert tonos == []
-    assert not any("sin color medido" in m for m in motivos)
-
-
-def test_cada_pieza_se_queda_con_la_foto_donde_ocupa_MAS_pixeles(tmp_path) -> None:
-    """⚠️ No la primera ni una media. Una lateral ve la cara vestibular de frente y la
-    oclusal la ve de canto; promediarlas mezcla una medida buena con una estirada."""
-    from gaussian_engine.tono_foto import tonos_de_fotos
-
-    arco = [17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27]
-    tabla = np.array([9.0, 10.0, 6.5, 7.0, 7.5, 6.5, 8.5,
-                      8.5, 6.5, 7.5, 7.0, 6.5, 10.0, 9.0])
-    anchos = [45, 50, 33, 35, 38]
-    # Mismos anchos: lo que cambia es cuanta corona se ve, o sea el area.
-    pequena = _lateral_sintetica(tmp_path / "a.jpg", anchos, corona=26)
-    grande = _lateral_sintetica(tmp_path / "b.jpg", anchos, corona=66)
-    lado = {pequena: 17, grande: 17}
-
-    solo_pequena = tonos_de_fotos([pequena], arco, tabla, lado_conocido=lado,
-                                  esperadas=5)[0]
-    juntas = tonos_de_fotos([pequena, grande], arco, tabla, lado_conocido=lado,
-                            esperadas=5)[0]
-    assert [t.fdi for t in juntas] == [t.fdi for t in solo_pequena]
-    for chica, mezcla in zip(solo_pequena, juntas, strict=True):
-        assert mezcla.n_pixeles > chica.n_pixeles
 
 
 # --- pintar la malla con el color por pieza ----------------------------------- #
@@ -745,27 +583,3 @@ def test_la_papila_es_mucosa_aunque_se_aparte_de_las_demas() -> None:
 
     ok = sondas_de_mucosa([diente] * 6, [*adherida, papila])
     assert ok.all(), "la papila se ha descartado y es encía"
-
-
-def test_una_foto_declarada_como_no_valida_no_aporta_color(tmp_path) -> None:
-    """⚠️ **«No sirve» tiene que poder decirse, y darle un lado sería peor.**
-
-    En un caso real el gate pedía «de qué lado es» a dos fotos que no eran tiras
-    vestibulares de esa arcada: una era de la arcada contraria y otra un primer plano de
-    una sola pieza, cuyas ocho «coronas» detectadas eran sus cúspides. Contestarle un lado
-    a esa segunda repartiría ocho códigos FDI entre las cúspides de un molar y plantaría
-    ese color en el contenedor, sin que nada lo delatara.
-    """
-    from gaussian_engine.tono_foto import tonos_de_fotos
-
-    arco = [17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27]
-    tabla = np.array([9.0, 10.0, 6.5, 7.0, 7.5, 6.5, 8.5,
-                      8.5, 6.5, 7.5, 7.0, 6.5, 10.0, 9.0])
-    foto = _lateral_sintetica(tmp_path / "lateral.jpg", [45, 50, 33, 35, 38])
-
-    tonos, motivos = tonos_de_fotos([foto], arco, tabla,
-                                    lado_conocido={foto: NO_ES_TIRA}, esperadas=5)
-    assert tonos == [], "una foto descartada no puede aportar ni un tono"
-    assert any("NO tira vestibular" in m for m in motivos)
-    # Y no se queda callado: un contenedor sin una sola corona con color tiene que decirlo.
-    assert any("NINGUNA de las" in m for m in motivos)

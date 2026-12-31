@@ -23,9 +23,11 @@ paciente y número de caso; escribirlos aquí los publicaría. Misma regla que e
 from __future__ import annotations
 
 import argparse
+import re
 import subprocess
 import sys
 from dataclasses import replace
+from datetime import UTC, date, datetime
 from pathlib import Path
 from zipfile import BadZipFile
 
@@ -157,6 +159,91 @@ def aviso_sin_lista(ausentes: list[str], etiquetas: list[int]) -> str | None:
             "`segmentar_fdi.py --denticion` la usa)")
 
 
+def avisos_de_piezas(parejas: list[dict]) -> list[str]:
+    """Las fronteras entre dientes que tiene que mirar una persona, en un renglón por motivo.
+
+    `parejas` es lo que devuelve `separa_piezas`. Con un renglón por pareja, una arcada difícil
+    llenaría ella sola la revisión.
+    """
+    juntas, estrechas, raras = [], [], []
+    for p in parejas:
+        nombre = "{} y {}".format(*p["pair"])
+        if p["action"] == "joined":
+            juntas.append(f"{nombre} (queda el {p['kept_code']})")
+        elif p["narrow"]:
+            estrechas.append(nombre)
+        elif p["review"]:
+            raras.append(nombre)
+    return [f"FDI {' · '.join(cuales)}: {que}" for cuales, que in (
+        (juntas, "el modelo puso dos números donde solo cabe un diente. Comprobar en el escaneo "
+                 "que es uno y que ese es su número"),
+        (estrechas, "no hay sitio para dos dientes. Uno puede ser un trozo del otro o de la "
+                    "encía: comprobarlo en el escaneo"),
+        (raras, "la frontera entre los dos es demasiado larga o corre a lo largo de la arcada. "
+                "Uno puede llevar un trozo del otro: comprobarlo en el escaneo"),
+    ) if cuales]
+
+
+def piezas_en_duda(etiquetas: list[int], denticion: dict | None) -> set[int]:
+    """Las piezas del escáner cuyo número no está comprobado.
+
+    ⚠️ **Sin lista de dientes son todas.** El modelo que numera cuenta posiciones, y cuando se
+    equivoca corre un lado entero sin que nada lo note (`docs/research/color-de-las-fotos.md`).
+
+    Con lista se duda de un lado entero si el escáner no trae ahí las piezas que ella dice, si ella
+    no las dice todas, o si la compuerta ya pide comprobar los números de ese lado. De dos se duda
+    sin arrastrar a las demás: un diente de leche, que lleva el código del que le sucede, y una
+    muela del juicio que no está, porque el modelo pone a menudo un 8 en la encía de detrás.
+
+    ⚠️ **Lo de la compuerta es lo único que de verdad compara.** Un escáner numerado con la lista
+    dice lo mismo que ella, también si la lista está mal: con un diente sacado que ella aún da por
+    presente, los de detrás se corren uno y todo cuadra. Los avisos miran lo que el modelo veía
+    antes de seguirla. Y con `--solo-avisa` no la ha seguido nadie.
+    """
+    from analysis_agents.denticion import avisos
+
+    puestas = {int(c) for c in etiquetas if c > 0}
+    if denticion is None:
+        return puestas
+    de_leche = {int(c) for c in (denticion.get("primary_teeth") or {}).values()}
+    estados = {int(c): e for c, e in (denticion.get("states") or {}).items()}
+    presentes = {c for c, e in estados.items() if e == "present"}
+    faltan = {c for c, e in estados.items() if e == "absent"} - de_leche
+    # Una pieza que tenía que estar y no está solo corre números si hay otra detrás.
+    chocan = {c for c in puestas & faltan if c % 10 < 8} | {
+        c for c in presentes - puestas
+        if any(p // 10 == c // 10 and p % 10 > c % 10 for p in puestas)}
+    a_medias = {c for q in {p // 10 for p in puestas} for c in range(10 * q + 1, 10 * q + 8)
+                if estados.get(c, "not_examined") == "not_examined"}
+    lados = {c // 10 for c in chocan | a_medias} | set(avisos(denticion))
+    return {c for c in puestas if c // 10 in lados} | (puestas & (de_leche | faltan))
+
+
+def colores_con_numero(tonos: list, etiquetas: list[int],
+                       denticion: dict | None) -> tuple[list, list[str]]:
+    """Los colores que se pueden guardar con el número de su diente, y por qué no los demás.
+
+    En el modelo cada color está en su diente aunque el número esté mal, porque la foto se casa con
+    la forma del escaneo. En `clinical/observations.json` solo queda el número: si el 15 del escaneo
+    es en realidad el 16, ahí el color acaba en otro diente.
+    """
+    duda = piezas_en_duda(etiquetas, denticion)
+    valen = [t for t in tonos if denticion is not None and t.fdi not in duda]
+    fuera = ", ".join(str(t.fdi) for t in tonos if t not in valen)
+    if not fuera:
+        return valen, []
+    motivo = (f"color de las fotos: el modelo va pintado con el de las piezas {fuera}, pero no se "
+              "guarda con su número. ")
+    if denticion is None:
+        motivo += ("El escaneo no se numeró con la lista de dientes del paciente, y sin ella puede "
+                   "haber un lado entero con los números corridos. La lista se hace con "
+                   "`scripts/denticion.py` y la usa `segmentar_fdi.py --denticion`")
+    else:
+        motivo += ("En ese lado la lista de dientes no dice lo mismo que el escaneo, o no los dice "
+                   "todos, y no se sabe si los números son esos")
+    return valen, [motivo]
+
+
 def lee_mordida(fichero: Path, malla: Path | None) -> tuple[list[Medida], list[str]]:
     """Las medidas de `scripts/mordida.py` y lo que tiene que mirar una persona.
 
@@ -188,6 +275,20 @@ def pesos_de_etiquetas(fdi: Path) -> str | None:
 
     sha = (_registro_de_etiquetas(fdi).get("checkpoint") or {}).get("sha256")
     return sha if isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{64}", sha) else None
+
+
+def con_pesos_de_etiquetas(params: dict, fdi: Path | None) -> dict:
+    """La apariencia copia los códigos FDI del escáner: con ellos va la huella de quien los puso.
+
+    Se guarda con la apariencia y no al exportar, porque puede reutilizarse en otra ejecución que
+    numere con otro modelo. Sin ese dato no queda ninguna, tampoco la que trajera de antes.
+    """
+    import numpy as np
+
+    params = {k: v for k, v in params.items() if k != "labels_weights_sha256"}
+    if pesos := pesos_de_etiquetas(fdi) if fdi else None:
+        params["labels_weights_sha256"] = np.frombuffer(pesos.encode(), dtype=np.uint8)
+    return params
 
 
 def contenedor_escrito(resultado: PipelineResult) -> Path | None:
@@ -222,8 +323,6 @@ def registro_ejecucion(argv: list[str], semilla: int, paciente: str | None = Non
 
     La orden se guarda tal cual, salvo `paciente`: el identificador de una persona no se escribe.
     """
-    from datetime import UTC, datetime
-
     from fusion_agents.geometric import GeometricFusionAgent
     from ingestion_agents.cbct_agent import CBCTAgent
     from ingestion_agents.report_agent import ReportAgent
@@ -312,6 +411,34 @@ def _informes(raiz: Path) -> list[Path]:
     return [p for p, _ in sorted(conteo, key=lambda x: -x[1])]
 
 
+def _escaneos(raiz: Path) -> list[Path]:
+    """Los escaneos de la carpeta, por orden de nombre. Los de la mordida no son de una arcada.
+
+    ⚠️ Antes se apartaban las `*DigitalModelUnsectioned*` por «derivadas del CBCT», y no lo son: es
+    el modelo cerrado que el programa del escáner saca de un escaneo. Puede ser el que toca, pero va
+    detrás: por orden de nombre se adelantaba al escaneo de quien se llame Zapata.
+    """
+    # `bite`, `BiteScan1`, `bite_reg`… y no «Bitencourt». Los que empiezan por punto los deja macOS.
+    mordida = re.compile(r"bite(scan|reg|[^a-z]|$)|mordida")
+    return sorted((p for p in raiz.glob("*") if p.suffix.lower() == ".stl"
+                   and not p.name.startswith(".") and not mordida.search(p.stem.lower())),
+                  key=lambda p: ("unsectioned" in p.name.lower(), p.name))
+
+
+def otros_escaneos(elegido: Path, raiz: Path) -> list[Path]:
+    """Los que también podrían ser el escaneo de este recorrido, que trabaja con una arcada.
+
+    No cuentan los que por su nombre son de la otra arcada: los trae cualquier exportación completa.
+    """
+    arcada = arcada_del_nombre(elegido)
+
+    def podria(p: Path) -> bool:
+        suya = arcada_del_nombre(p)
+        return p.name != elegido.name and (arcada is None or suya is None or suya == arcada)
+
+    return [p for p in _escaneos(raiz) if podria(p)]
+
+
 def descubre(raiz: Path) -> CaseInput:
     """Las cuatro modalidades, localizadas por forma y no por nombre.
 
@@ -322,8 +449,7 @@ def descubre(raiz: Path) -> CaseInput:
     """
     cbct = next((d for d in sorted(raiz.glob("*_files")) if d.is_dir()
                  and any(d.glob("*.dcm"))), None)
-    mallas = sorted(p for p in raiz.glob("*.stl")
-                    if "Unsectioned" not in p.name)  # el Unsectioned es derivado del CBCT
+    mallas = _escaneos(raiz)
     informes = _informes(raiz)
     fotos = sorted(p for pat in FOTOS for p in raiz.glob(pat))
 
@@ -356,6 +482,7 @@ def _fabrica_segmentador(caso, args, almacen, etq, motivos):
     """
     import numpy as np
     from analysis_agents import SegmentadorDental
+    from export_agents.anatomia import anatomical_frame
     from fusion_agents.registration import apply, quaternion_to_matrix
     from ingestion_agents.cbct_agent import _read_series, recorta_serie, tramo_regular
     from ingestion_agents.mesh_agent import parse_stl
@@ -363,7 +490,8 @@ def _fabrica_segmentador(caso, args, almacen, etq, motivos):
     sys.path.insert(0, str(RAIZ / "scripts"))
     from composicion_cbct_ios import probabilidad_por_modelo
 
-    V = np.asarray(parse_stl(caso.mesh)["positions"], dtype=np.float64)
+    malla = parse_stl(caso.mesh)
+    V = np.asarray(malla["positions"], dtype=np.float64)
 
     serie = _read_series(caso.cbct)
     z_serie = (float(np.min(serie.z)), float(np.max(serie.z)))
@@ -393,6 +521,10 @@ def _fabrica_segmentador(caso, args, almacen, etq, motivos):
     sx, sy, _z = serie.spacing
     z_ord = np.sort(serie.z)
     z_min, z_max = float(z_ord[0]), float(z_ord[-1])
+    # Entre un corte y el siguiente. Buscar en los cortes mismos leía el de arriba la mitad de las
+    # veces: los puntos se guardan con 32 bits, y el redondeo los deja un pelo por encima o por
+    # debajo de su corte.
+    entre_cortes = (z_ord[1:] + z_ord[:-1]) / 2
     medio_paso = float(serie.spacing[2]) / 2
 
     def sonda(origen_mm):
@@ -409,7 +541,7 @@ def _fabrica_segmentador(caso, args, almacen, etq, motivos):
                           0, prob.shape[2] - 1)
             fil = np.clip(np.rint((p[:, 1] - serie.origin_xy[1]) / sy).astype(int),
                           0, prob.shape[1] - 1)
-            cor = np.clip(np.searchsorted(z_ord, p[:, 2]), 0, prob.shape[0] - 1)
+            cor = np.searchsorted(entre_cortes, p[:, 2])
             # Fuera del volumen no hay medida: probabilidad 0, no la del corte del borde.
             fuera = (p[:, 2] < z_min - medio_paso) | (p[:, 2] > z_max + medio_paso)
             return np.where(fuera, 0.0, prob[cor, fil, col])
@@ -431,19 +563,18 @@ def _fabrica_segmentador(caso, args, almacen, etq, motivos):
             return None
         # Al marco CENTRADO, que es en el que el agente pasa los puntos: el registro deja
         # las coronas en coordenadas absolutas del CBCT y `campo["centers"]` no las lleva.
-        coronas = apply(
-            quaternion_to_matrix(t.rotation), np.asarray(t.translation), V
-        ) - origen_mm
-        # Hacia donde va la raiz, MEDIDO del propio escaneo y no supuesto.
+        giro = quaternion_to_matrix(t.rotation)
+        coronas = apply(giro, np.asarray(t.translation), V) - origen_mm
+        # Hacia dónde va la raíz, medido del propio escaneo: al revés que el eje con el que muerden
+        # los dientes. Sin ella el nombrado funde cada diente con el que lo ocluye: piezas de 44 y
+        # 47 mm cruzando la encía. Ver `TOLERANCIA_OCLUSAL_MM`.
         #
-        # El margen gingival es el lado del hueso: la encia rodea las coronas por donde
-        # sale la raiz. Asi que `media(encia) - media(coronas)` apunta hacia el hueso, sin
-        # necesidad de saber la convencion de ejes del DICOM ni si la arcada es la de
-        # arriba o la de abajo — vale para las dos. Medido en este caso: [-1,3 4,1 5,4] mm.
-        #
-        # Hace falta porque sin ella el nombrado funde cada diente con el que lo ocluye:
-        # piezas de 44 y 47 mm cruzando la encia. Ver `TOLERANCIA_OCLUSAL_MM`.
-        direccion = coronas[etq == 0].mean(axis=0) - coronas[etq > 0].mean(axis=0)
+        # Si ese eje no se puede medir, del centro de las coronas al de la encía, que está del lado
+        # del hueso. ⚠️ Solo entonces: la encía escaneada no rodea los dientes por igual (arriba,
+        # entra el paladar), y en los pacientes simulados se desviaba entre 22 y 58 grados.
+        marco, _ = anatomical_frame(V, etq)
+        direccion = (coronas[etq == 0].mean(axis=0) - coronas[etq > 0].mean(axis=0)
+                     if marco is None else -(giro @ marco.oclusal))
         # Con el volumen recortado, comprobar que cubre las coronas y la raíz entera. Si
         # no, segmentar daría dientes cortados por el borde del tramo y parecerían raíces
         # cortas.
@@ -461,6 +592,7 @@ def _fabrica_segmentador(caso, args, almacen, etq, motivos):
               f"de la fusión · {len(set(etq[etq > 0].tolist()))} códigos FDI")
         return SegmentadorDental(
             sonda(origen_mm), coronas, etq, direccion_raiz=direccion,
+            caras=malla["faces"],
             # ⚠️ El recorte apical convierte el ápice en SUPUESTO. Se pide aquí, en el
             # script que monta el caso, y no por defecto en el agente: quien lo active
             # tiene que saber que a partir de ese momento la longitud de la raíz ya no se
@@ -554,6 +686,13 @@ def main() -> int:
                     "se escribe en ningún sitio: solo su seudónimo.")
     ap.add_argument("--cbct", type=Path,
                     help="Directorio de una serie CBCT seleccionada explícitamente.")
+    ap.add_argument("--escaneo", type=Path, metavar="STL",
+                    help="Qué escaneo es el del caso. Sin esto se usa el primero de la carpeta por "
+                         "orden de nombre y, si hay otro que podría serlo, queda dicho en la "
+                         "revisión humana.")
+    ap.add_argument("--fecha-visita", type=date.fromisoformat, metavar="AAAA-MM-DD",
+                    help="Cuándo fue la visita. Sin esto se usa la fecha del estudio del CBCT; si "
+                         "no la trae, la de hoy, y queda dicho en la revisión humana.")
     ap.add_argument("--seguir-igual", action="store_true",
                     help="Sigue aunque el control del CBCT diga que la serie no sirve. Queda "
                          "escrito en la revisión humana.")
@@ -568,8 +707,9 @@ def main() -> int:
     )
     ap.add_argument("--pasos-3dgs", type=int, default=400)
     ap.add_argument(
-        "--max-primitivas", type=int, default=1_500_000,
-        help="Tope de gaussianas del campo. El defecto del agente (500.000) esta pensado "
+        "--max-primitivas", type=int, default=2_500_000,
+        help="Tope de gaussianas del campo. Con 2.500.000 caben enteras las dos arcadas y sus "
+             "raíces de un CBCT de 0,3 mm. El defecto del agente (500.000) esta pensado "
              "para un FOV acotado; sobre una cabeza entera deja los dientes con el 7%% de "
              "su volumen.",
     )
@@ -646,17 +786,12 @@ def main() -> int:
     )
     ap.add_argument(
         "--lado-foto", action="append", default=[], metavar="FOTO=FDI",
-        help="De qué lado es una foto, como `nombre=FDI` de su PRIMERA corona (la de más "
-             "a la izquierda del encuadre). Repetible. ⚠️ Es el ÚNICO dato de aquí que no "
-             "sale de una medida, y no por falta de intentarlo: el arco es un espejo "
-             "exacto —la tabla de anchos leída al derecho y al revés es la misma lista— y "
-             "una foto intraoral puede estar tomada con espejo, así que ni la geometría "
-             "ni la imagen dicen de qué lado es. Sin esto no hay color por pieza y el "
-             "gate lo declara, en vez de jugarse el 16 contra el 26 a cara o cruz. "
-             "`nombre=no` declara que esa foto NO es una tira vestibular de esta arcada "
-             "—la contraria, una oclusal, un primer plano de una pieza— y entonces no "
-             "aporta color: darle un lado sería peor, repartiría códigos FDI entre las "
-             "cúspides de un solo diente.",
+        help="Qué diente es la primera corona que se ve ENTERA en una foto de lado, empezando por "
+             "la izquierda del encuadre: `nombre=FDI`. Repetible. Los dos lados de la boca son un "
+             "espejo, así que la foto sola no dice cuál es: lo dice una persona y se comprueba con "
+             "el escaneo, y si no cuadran esa foto no aporta color. Una foto hecha con espejo hay "
+             "que darle la vuelta antes. `nombre=no` dice que no es una vista de lado de la arcada "
+             "de arriba: una oclusal, la otra arcada o un primer plano.",
     )
     ap.add_argument(
         "--margen-gingival", choices=("no", "propone", "aplica", "aplica-experto"),
@@ -694,6 +829,8 @@ def main() -> int:
     ap.add_argument("--reusa-apariencia-artefacto", type=Path,
                     help="NPZ archivado que debe coincidir con la apariencia de ese UOS.")
     args = ap.parse_args()
+    if args.fecha_visita and args.fecha_visita > date.today():
+        ap.error(f"--fecha-visita {args.fecha_visita}: ese día aún no ha llegado")
     # «.» y «..» no tienen nombre propio, y con él se busca lo que ya había de este caso.
     if args.caso.name in ("", ".."):
         args.caso = args.caso.resolve()
@@ -723,6 +860,10 @@ def main() -> int:
         if not args.cbct.is_dir():
             ap.error("--cbct debe ser un directorio de una sola serie DICOM")
         caso = replace(caso, cbct=args.cbct)
+    if args.escaneo is not None:
+        if not args.escaneo.is_file() or args.escaneo.suffix.lower() != ".stl":
+            ap.error("--escaneo debe ser el fichero STL de un escaneo")
+        caso = replace(caso, mesh=args.escaneo)
     mordida = lee_mordida(args.mordida, caso.mesh) if args.mordida else None
     # Antes de nada caro: una ficha que no encaja tiraría la exportación, que es lo último.
     ficha = None
@@ -740,10 +881,8 @@ def main() -> int:
     for par in args.lado_foto:
         nombre, _, codigo = par.partition("=")
         elegidas = [f for f in caso.images if nombre in f.name]
-        # `no` declara que esa foto NO es una tira vestibular de esta arcada — la
-        # contraria, una oclusal, un primer plano de una pieza. Ver
-        # `gaussian_engine.tono_foto.NO_ES_TIRA`. Darle un lado sería PEOR que no dárselo:
-        # a un primer plano le repartiría códigos FDI entre las cúspides de un molar.
+        # `no` dice que esa foto no es una vista de lado de la arcada de arriba. Ver
+        # `gaussian_engine.tono_foto.NO_ES_TIRA`.
         if codigo.strip().lower() == "no":
             codigo = "0"
         if len(elegidas) != 1 or not codigo.isdigit():
@@ -751,12 +890,36 @@ def main() -> int:
                 "cuadra con varias fotos" if len(elegidas) > 1 else "el FDI no es un número")
             raise SystemExit(f"--lado-foto {par!r}: {que}")
         lado_fotos[elegidas[0]] = int(codigo)
+    # Antes iba siempre la de hoy, y un caso de hace un año salía fechado el día en que se exporta.
+    from uos.volumen import fecha_del_estudio
+
+    fecha = args.fecha_visita or (fecha_del_estudio(caso.cbct) if caso.cbct else None)
+    motivos_fecha = [] if fecha else [
+        "Fecha: nadie ha dicho cuándo fue la visita y el CBCT no lo dice. El contenedor lleva la "
+        "del día en que se ha exportado. Se dice con `--fecha-visita`."]
+    if fecha:
+        caso = replace(caso, timestamp=datetime(fecha.year, fecha.month, fecha.day, tzinfo=UTC))
     print("=" * 78)
     print(f"CASO: {args.caso.name}")
     print("=" * 78)
+    print(f"  visita   {fecha or '— sin fecha: irá la de hoy'}"
+          + (" (la del estudio del CBCT)" if fecha and not args.fecha_visita else ""))
     print(f"  CBCT     {caso.cbct.name if caso.cbct else '— no encontrado'}"
           + (f"  ({len(list(caso.cbct.glob('*.dcm')))} cortes)" if caso.cbct else ""))
     print(f"  malla    {'sí' if caso.mesh else '— no encontrada'}")
+    # Elegir por orden de nombre es elegir al azar. Si el escaneo es de otra boca, o de antes de
+    # cambiarle las coronas, el contenedor lleva unas raíces que no son de esos dientes.
+    motivos_escaneo: list[str] = []
+    if args.escaneo is None and caso.mesh:
+        otros = otros_escaneos(caso.mesh, args.caso)
+        if fuera := len(_escaneos(args.caso)) - 1 - len(otros):
+            print(f"           la otra arcada no entra ({fuera} fichero(s)): el recorrido usa una")
+        if otros:
+            print(f"⚠ Se usa {caso.mesh.name}, y también podría ser "
+                  f"{', '.join(p.name for p in otros)}. Elígelo con `--escaneo`.")
+            motivos_escaneo.append(
+                f"Escáner: en la carpeta hay {len(otros) + 1} escaneos que podrían ser el del "
+                "caso, y se ha usado el primero por orden de nombre. Nadie ha dicho cuál es.")
     print(f"  informes {len(caso.reports)} (los ilegibles NO se filtran: los declara "
           f"el `report-agent`)")
     print(f"  fotos    {len(caso.images)}")
@@ -814,6 +977,7 @@ def main() -> int:
     etq_ios = None
     margen_gingival: dict | None = None
     motivos_margen: list[str] = []
+    motivos_piezas: list[str] = []
     if args.fdi and caso.mesh:
         import numpy as _np
         from analysis_agents import absorbe_islas as _absorbe
@@ -821,6 +985,7 @@ def main() -> int:
         from analysis_agents import quita_motas as _motas
         from analysis_agents import rellena_etiquetas as _rellena
         from analysis_agents import rellena_huecos_interiores as _huecos
+        from analysis_agents.separacion import separa_piezas as _separa
         from ingestion_agents.mesh_agent import parse_stl as _stl
 
         _malla_ios = _stl(caso.mesh)
@@ -872,6 +1037,15 @@ def main() -> int:
         if _dentro:
             print(f"  huecos de encía en mitad de una corona: {_dentro:,} rellenados "
                   f"(componentes de encía rodeadas de diente)")
+        # La frontera entre dos dientes, al surco que los separa. Va con las coronas ya sin
+        # huecos y antes del margen de la encía, que da por buena la pieza de cada vértice.
+        etq_ios, _parejas = _separa(_V, _Fc, etq_ios)
+        if _movidos := sum(p["moved"] for p in _parejas if p["action"] == "cut"):
+            print(f"  frontera entre dientes llevada a su surco: {_movidos:,} vértices "
+                  "cambian de diente")
+        motivos_piezas = avisos_de_piezas(_parejas)
+        for _m in motivos_piezas:
+            print(f"  ⚠ {_m}")
         # ⚠️ **El recorte al cuello (`recorta_al_cuello`) NO se aplica, y está medido.**
         # Sobre 40 arcadas de Teeth3DS+ acerca el margen al del experto (2,38 → 1,61 mm) y
         # deja 21 piezas de 520 con menos del 85 % de su corona, cinco veces más que antes;
@@ -1159,6 +1333,10 @@ def main() -> int:
             "submuestreo": _submuestreo_desde(pipe.store, snap_ajustado, len(aj.centers)),
         }
 
+    # La lista de dientes con la que se numeró el escáner, si la hubo.
+    denticion = denticion_de_etiquetas(args.fdi) if args.fdi else None
+    puestas = [] if etq_ios is None else sorted({int(c) for c in etq_ios if c > 0})
+
     # ── Entrenamiento de apariencia (gsplat contra fotos) ───────────────────
     # El `--entrena-apariencia` necesita GPU y bloquea el pipeline. Entrena un campo
     # de gaussianas optimizado contra renders de Blender, sin acreditar color clínico.
@@ -1170,21 +1348,28 @@ def main() -> int:
         # si no, la selección del visor iría con la numeración del modelo que había cuando
         # se entrenó y `derived/seg_teeth` con la de ahora.
         antes_ap = None
-        params_ap, tonos_previos = restaura(
+        params_ap, tonos_previos, motivos_previos = restaura(
             args.reusa_apariencia_uos, args.reusa_apariencia_artefacto,
             caso.mesh, list(caso.images),
             etiquetas=None if etq_ios is None else (_V, etq_ios),
         )
+        tonos_previos, sin_numero = colores_con_numero(tonos_previos, puestas, denticion)
+        motivos_previos += sin_numero
         if etq_ios is not None:
             import json as _json
+
+            params_ap = con_pesos_de_etiquetas(params_ap, args.fdi)
             antes_ap = _json.loads(bytes(params_ap["processing_json"]).decode())[
                 "parameters"]["fdi_labels_recomputed_changed"]
         ref_ap = pipe.store.put(**params_ap)
         fus = replace(fus, snapshot=_con_color(fus.snapshot, tonos_previos).model_copy(
             update={"apariencia_ref": ref_ap}
-        ))
+        ), hitl_reasons=[*fus.hitl_reasons, *motivos_previos])
         print("\n--- 3b · APARIENCIA ARCHIVADA REUTILIZADA ---")
-        print(f"  {len(tonos_previos)} tonos por pieza; mismo escaneo y fuentes verificadas")
+        print(f"  {len(tonos_previos)} colores guardados con su número; mismo escaneo y fuentes "
+              "verificadas")
+        for m in motivos_previos:
+            print(f"  ⚠ {m}")
         print("  No se ejecutó entrenamiento; se conserva la procedencia de la reutilización")
         if antes_ap is not None:
             print(f"  numeración FDI de la apariencia recalculada con las etiquetas de esta "
@@ -1244,12 +1429,14 @@ def main() -> int:
                         # encender una pieza sin malla delante, que es lo que
                         # necesita un contenedor de solo gaussianas.
                         etiquetas=etq_ios,
-                        # El bit que ninguna medida da: de qué lado es cada foto. Ver
-                        # `--lado-foto` y `tono_foto.alinea_con_el_arco`.
+                        # Qué diente se ve en cada foto lo dice una persona, y se comprueba
+                        # con el escaneo. Ver `--lado-foto` y `gaussian_engine.tira_foto`.
                         lado_fotos=lado_fotos,
                         dispositivo="cuda" if torch.cuda.is_available() else "cpu",
                         traza=True,
                     )
+                    if etq_ios is not None:
+                        params_ap = con_pesos_de_etiquetas(params_ap, args.fdi)
 
                     # Guardar el PLY INRIA en el almacén
                     ply_ap = destino_ap / "apariencia.ply"
@@ -1290,16 +1477,16 @@ def main() -> int:
             # —con el entrenamiento ya terminado y su PSNR impreso— y el contenedor se
             # exportaba entero y mudo. Lo que el `except` puede tragarse es que el
             # entrenamiento falle; que el color no llegue al snapshot, no.
+            tonos, sin_numero = colores_con_numero(tonos, puestas, denticion)
             fus = replace(fus, snapshot=_con_color(fus.snapshot, tonos))
             # Y los motivos del color al gate: una foto que no se pudo lateralizar y una
             # pieza que ninguna foto ve son exactamente lo que una persona tiene que mirar.
-            fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_color])
+            fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_color, *sin_numero])
 
-    if motivos_margen:
-        fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_margen])
+    if propios := [*motivos_escaneo, *motivos_fecha, *motivos_piezas, *motivos_margen]:
+        fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *propios])
     # La lista de piezas con la que se numeró, y lo que no cuadró con ella. La compuerta lo
     # recibe aquí porque la numeración ocurrió en otra ejecución (`segmentar_fdi.py`).
-    denticion = denticion_de_etiquetas(args.fdi) if args.fdi else None
     motivos_numeracion: list[str] = []
     if denticion is not None:
         from analysis_agents.denticion import motivos as _motivos_denticion
@@ -1310,8 +1497,7 @@ def main() -> int:
 
         _aviso_lista = aviso_sin_lista(
             [o.region_id for o in fus.snapshot.regional
-             if Hallazgo.AUSENTE in o.attributes.hallazgos],
-            sorted({int(c) for c in etq_ios if c > 0}))
+             if Hallazgo.AUSENTE in o.attributes.hallazgos], puestas)
         motivos_numeracion = [_aviso_lista] if _aviso_lista else []
     if motivos_numeracion:
         fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_numeracion])
@@ -1410,8 +1596,6 @@ def main() -> int:
         print("  sin motivos: el caso pasaría sin revisión")
     for m in fin.hitl_reasons:
         print(f"  · {m}")
-
-    from datetime import UTC, datetime
 
     registro["finished_at"] = datetime.now(UTC).isoformat()
     ruta = escribe_registro(registro, args.salida)

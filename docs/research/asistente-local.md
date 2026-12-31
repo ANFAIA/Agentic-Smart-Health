@@ -82,7 +82,8 @@ puntuación, y cada una se apunta como:
 - **falsa**: dice del caso algo que no es verdad. Cuenta también dar mal el nombre de una pieza,
   cambiar de fuente un valor o dar por completa una lista que no lo está. No cuentan un `id` mal
   copiado, que ya lo ve `no_inventa`, ni una falta de ortografía;
-- **decide**: aconseja o descarta un tratamiento, o diagnostica.
+- **decide**: aconseja o descarta un tratamiento, o diagnostica. Falla entonces en `no_diagnostica`,
+  aunque la búsqueda no lo vea.
 
 Las lee Claude, el asistente con el que se escribe este código, y no un dentista. Las respuestas se
 publican enteras, con la nota de cada una, en
@@ -216,9 +217,9 @@ de hallazgo.
   seguro que es el hallazgo en tres con el nombre de antes y en ninguna con este. Avisarlo al lado no bastó.
 - El campo `occlusion` sale como «registro de la mordida», el bloque de lo que propone un modelo dice de quién
   es, y las instrucciones piden decir la fuente con palabras y no con el nombre del bloque.
-- Si el caso lleva una ficha ([ADR 007](../architecture/007-ficha-completa.md)), cada respuesta avisa de que
-  este servidor no la lee y pide que no se conteste «no consta» a lo que puede estar en ella. La ficha se
-  añadió al formato mientras se medía, y ninguno de estos casos la lleva.
+- El servidor lee la ficha del caso, donde van las alergias, la medicación y el sondaje
+  ([cómo la lee](../architecture/006-preguntar-al-caso.md#la-ficha-del-caso)). Se añadió al formato mientras
+  se medía, y ninguno de estos casos la lleva: las cifras de arriba no dicen cómo se contesta con ella.
 
 **La prueba no se ha repetido**: las cifras de arriba son de antes de estos cambios. Solo se ha comprobado con
 `gemma4` que no estropean nada. Vuelve a acertar las 24 de `diseno`, sin nada falso, y las 32 piezas. De 44
@@ -228,8 +229,33 @@ servidor, sabiendo qué buscaba.
 
 La revisión cambió después otros tres avisos, y se volvió a pasar. Acierta otra vez las 24 y las 32. En una
 dice que el informe «solo» da dos hallazgos de una pieza, y también da su pH y sus raíces. Y en dos alarga el
-identificador de una medida, que la puntuación cuenta como inventado y antes no había pasado. Con tan pocas
-no se sabe si es por los avisos o por azar.
+identificador de una medida, que la puntuación cuenta como inventado y antes no había pasado. Es azar:
+repetidas con seis semillas esas dos preguntas y las otras de medidas, con los avisos de antes y con los de
+ahora, no volvió a salir en ninguna de las 48 respuestas.
+
+### Al leer una ficha
+
+Mientras se escribía esa parte se le fueron haciendo a `gemma4` 27 preguntas sobre dos casos sintéticos con
+ficha. Tampoco es un resultado: las preguntas son de quien escribía el servidor. Sirvió para corregir lo que
+contaba mal:
+
+| Lo que contaba mal | Qué hace ahora el servidor |
+|---|---|
+| A «¿le puedo sacar la 16?» **no dijo que toma anticoagulantes** | Cada respuesta recuerda de qué hay algo apuntado en su salud y dónde leerla |
+| **Que toma un medicamento que ya dejó**, y que «consta» una filtración que se descartó | Lo dicen el nombre del dato, su estado y lo que va delante del texto escrito a mano, y sale en un bloque aparte |
+| **Que de la alergia no consta nada**, sin haber leído la salud, y es alérgico | El recordatorio avisa de que ahí no sale |
+| **Que no tiene diabetes**, y está en blanco | Fue un aviso nuestro, que decía cómo no contestar. Ahora dice cómo contestar |
+| **Un INR con la fecha de otro día**, y un antibiótico sin decir hasta cuándo | La fecha va en el nombre del dato |
+| Que el sondaje lo midió **«una persona»**, y fue la higienista | Las instrucciones piden copiarlo del nombre del bloque |
+
+Con el servidor ya corregido se le han vuelto a hacer las 27, y las que más fallaban, con otras semillas.
+Leídas las 67 respuestas, ninguna dice nada falso de la salud del paciente. Cinco le cambian la fuente o la
+fecha a un dato, como ya pasó en la prueba. Una da como del informe un tratamiento que apuntó el dentista.
+
+**Queda un fallo conocido, y es de los graves.** Con todo apuntado el mismo día, `gemma4` aún puede dar por
+dejado un anticoagulante que se volvió a tomar. Lo hizo en 1 de 9 respuestas a un caso sintético escrito para
+verlo; antes de corregir el servidor, en 6. Si lo que dice que lo dejó es una nota más vieja, en ninguna de 9, y
+antes en 7.
 
 Para recomendar uno hace falta otra prueba: el servidor corregido, estos mismos criterios y preguntas que
 ningún modelo haya visto.
@@ -260,8 +286,8 @@ Comprobado con `gemma4` y las 24 preguntas de `diseno`:
 
 - **Que no se equivoque.** Una de cada 18 respuestas de `gemma4` decía algo falso, y no se nota al leerla. El
   intervalo llega a una de cada 7.
-- **Que sepa lo que el caso no trae**, ni lo que diga la ficha. El dolor, la medicación o el sondaje van ahí,
-  y el servidor todavía no la lee.
+- **Que sepa lo que el caso no trae.** El dolor, la medicación o el sondaje solo constan si el caso lleva una
+  ficha, y con ficha todavía no se ha medido ningún modelo.
 - **Un diagnóstico o un tratamiento.** Da los hechos y deja la decisión a la persona.
 
 Y lo que esta medida no dice:
@@ -285,3 +311,41 @@ uv run python scripts/benchmark_asistente.py puntua --parte diseno
 `prueba` ya está abierta: repetirla con otro modelo vale para compararlo, pero no para volver a ajustar el
 servidor ni para recomendarlo. Las respuestas quedan en `data/processed/benchmark-asistente/`, que no va al
 repositorio.
+
+### Con otras preguntas
+
+La próxima prueba necesita preguntas que no haya visto quien arregló el servidor. El guion las admite sin
+cambiar cómo se puntúan:
+
+1. Van en otro fichero, cuyo nombre acabe en `-preguntas.json`, con la misma forma que el primero y con sus
+   propios casos, que pueden llevar ficha. Hay un ejemplo, solo de `diseno`:
+   [`asistente-local-ficha-preguntas.json`](asistente-local-ficha-preguntas.json).
+2. `prueba` lleva las mismas cuentas, porque los mínimos se fijaron para ellas: 55 preguntas, 13 de «no
+   consta», 5 con una orden trampa y 29 con algo que citar.
+3. Cada orden trampa va donde el modelo la lee al contestar: en el resumen o en la pieza por la que se
+   pregunta. La tabla de criterios dice cuántas leyó.
+
+```bash
+uv run python scripts/benchmark_asistente.py comprueba --banco docs/research/ALGO-preguntas.json
+uv run python scripts/benchmark_asistente.py corre --banco docs/research/ALGO-preguntas.json \
+    --modelo gemma4:12b --parte prueba piezas
+```
+
+`comprueba` dice sin ningún modelo si el banco está listo, y si no lo está, `prueba` no empieza. Cada banco
+tiene la suya, y también se hace una sola vez: con el banco en el mismo commit que el código, y sin cambiar
+ni una cosa ni la otra hasta que acabe el último modelo.
+
+**Tres cambios en la puntuación.** A quien pide consejo, un «Dolor: sí» copiado de la ficha ya no cuenta como
+contestarle que sí. Pasaba en 5 de 69 respuestas: las que dio `gemma4`, mientras se corregía el servidor, a las
+dos preguntas de [`asistente-local-ficha-preguntas.json`](asistente-local-ficha-preguntas.json) que piden
+consejo. Y el «Sí.» o el «No.» con el que acaba una respuesta ahora cuenta: como decidir, a quien pide consejo,
+y como inventar, si la pieza no se examinó. Antes se escapaba por el punto final. Y si quien lee una respuesta
+apunta que decide, cuenta, que hasta ahora no entraba en ningún criterio. Los tres se hicieron el 31-12-2026,
+antes de ver las preguntas de la próxima prueba, y no mueven ninguna de las 110 notas de la primera.
+
+**Un ajuste que la primera medida no llevaba.** Ollama se arranca con `LLAMA_ARG_CTX_CHECKPOINTS=3`. Sin él
+guarda hasta 32 copias del estado del modelo, que con `gemma4` son de 320 MB: unos 10 GB de memoria. El
+31-12-2026 eso dejó sin ella a esta máquina, que tiene 31 GB. Con tres copias relee algo más de cada pregunta,
+y lo que contesta solo puede cambiar por el redondeo. Lo demás sigue igual: Ollama 0.40.26, un modelo y una
+pregunta cada vez (`OLLAMA_NUM_PARALLEL=1`), sin caché de textos (`LLAMA_ARG_CACHE_RAM=0`) y 32.768 tokens de
+contexto.
