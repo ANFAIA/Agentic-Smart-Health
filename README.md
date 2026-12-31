@@ -315,7 +315,9 @@ It does not depend on `core-schemas`; it keeps its own internal models for RAG.
 `.uos` and lets an assistant (Claude, VS Code or any other MCP client) answer questions about it.
 The model chooses what to look up and writes the answer; the code supplies the figures, each with
 its layer, its `derivation`, how firmly it is tied to that tooth and its source. "Absent", "not
-examined" and "not on record" are three different answers.
+examined" and "not on record" are three different answers. If the case carries a dental record, it
+reads that too, and says who wrote each entry and when: "has no allergies", "nobody knows" and
+"nobody asked" do not look the same.
 
 It runs over `stdio` only, opens no connection and writes nothing. ⚠️ But **the assistant reads
 whatever it returns**, and the assistant may be a cloud service. With real patients it would have to

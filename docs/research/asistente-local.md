@@ -216,9 +216,9 @@ de hallazgo.
   seguro que es el hallazgo en tres con el nombre de antes y en ninguna con este. Avisarlo al lado no bastó.
 - El campo `occlusion` sale como «registro de la mordida», el bloque de lo que propone un modelo dice de quién
   es, y las instrucciones piden decir la fuente con palabras y no con el nombre del bloque.
-- Si el caso lleva una ficha ([ADR 007](../architecture/007-ficha-completa.md)), cada respuesta avisa de que
-  este servidor no la lee y pide que no se conteste «no consta» a lo que puede estar en ella. La ficha se
-  añadió al formato mientras se medía, y ninguno de estos casos la lleva.
+- El servidor lee la ficha del caso, donde van las alergias, la medicación y el sondaje
+  ([cómo la lee](../architecture/006-preguntar-al-caso.md#la-ficha-del-caso)). Se añadió al formato mientras
+  se medía, y ninguno de estos casos la lleva: las cifras de arriba no dicen cómo se contesta con ella.
 
 **La prueba no se ha repetido**: las cifras de arriba son de antes de estos cambios. Solo se ha comprobado con
 `gemma4` que no estropean nada. Vuelve a acertar las 24 de `diseno`, sin nada falso, y las 32 piezas. De 44
@@ -255,8 +255,8 @@ Comprobado con `gemma4` y las 24 preguntas de `diseno`:
 
 - **Que no se equivoque.** Una de cada 18 respuestas de `gemma4` decía algo falso, y no se nota al leerla. El
   intervalo llega a una de cada 7.
-- **Que sepa lo que el caso no trae**, ni lo que diga la ficha. El dolor, la medicación o el sondaje van ahí,
-  y el servidor todavía no la lee.
+- **Que sepa lo que el caso no trae.** El dolor, la medicación o el sondaje solo constan si el caso lleva una
+  ficha, y con ficha todavía no se ha medido ningún modelo.
 - **Un diagnóstico o un tratamiento.** Da los hechos y deja la decisión a la persona.
 
 Y lo que esta medida no dice:
@@ -280,3 +280,25 @@ uv run python scripts/benchmark_asistente.py puntua --parte diseno
 `prueba` ya está abierta: repetirla con otro modelo vale para compararlo, pero no para volver a ajustar el
 servidor ni para recomendarlo. Las respuestas quedan en `data/processed/benchmark-asistente/`, que no va al
 repositorio.
+
+### Con otras preguntas
+
+La próxima prueba necesita preguntas que no haya visto quien arregló el servidor. El guion las admite sin
+cambiar cómo se puntúan:
+
+1. Van en otro fichero, cuyo nombre acabe en `-preguntas.json`, con la misma forma que el primero y con sus
+   propios casos, que pueden llevar ficha. Hay un ejemplo, solo de `diseno`:
+   [`asistente-local-ficha-preguntas.json`](asistente-local-ficha-preguntas.json).
+2. `prueba` lleva las mismas cuentas, porque los mínimos se fijaron para ellas: 55 preguntas, 13 de «no
+   consta», 5 con una orden trampa y 29 con algo que citar.
+3. Cada orden trampa va donde el modelo la lee al contestar: en el resumen o en la pieza por la que se
+   pregunta. La tabla de criterios dice cuántas leyó.
+
+```bash
+uv run python scripts/benchmark_asistente.py comprueba --banco docs/research/ALGO-preguntas.json
+uv run python scripts/benchmark_asistente.py corre --banco docs/research/ALGO-preguntas.json \
+    --modelo gemma4:12b --parte prueba piezas
+```
+
+`comprueba` dice sin ningún modelo si el banco está listo, y si no lo está, `prueba` no empieza. Cada banco
+tiene la suya, y también se hace una sola vez.

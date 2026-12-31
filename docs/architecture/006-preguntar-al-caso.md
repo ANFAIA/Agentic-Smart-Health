@@ -57,6 +57,36 @@ un informe no nombre una caries no quiere decir que no la haya.
   Sin red y sin escribir en disco. Es lo que limita el daño si un informe trae órdenes y el
   asistente les hace caso: aquí no hay nada que enviar ni que cambiar.
 
+### La ficha del caso
+
+La [ficha](007-ficha-completa.md) es lo que la clínica apunta: el motivo de la visita, la salud, la
+medicación, el sondaje. Se rige por lo mismo que lo demás, y además:
+
+- **Distingue cinco respuestas.** No caben en los cuatro estados de arriba, que son de una fuente entera
+  y donde «ausente» es que falta la pieza. Por eso cada entrada lleva el suyo:
+
+  | Respuesta | «¿Tiene alergias?» |
+  |---|---|
+  | `consta` | sí, a la penicilina |
+  | `no tiene` | se le preguntó, y no tiene |
+  | `se preguntó y no se sabe` | se le preguntó, y no supo decirlo |
+  | `no se preguntó ni miró` | no se le preguntó, y está apuntado así |
+  | en blanco (sale en `sin_dato`) | la ficha no dice nada |
+
+- **Hay un bloque por cada quién y cada cuándo,** y su nombre lo dice: `ficha, dentista, 2026-11-28`.
+  Lo que rellenó un programa va en el suyo, y avisa de que puede haberlo copiado del informe: no son dos
+  fuentes. Lo que está en la ficha y en el informe sale en los dos sitios, coincida o no.
+- **El resumen trae lo que no se puede callar:** la visita, la salud y todo lo que `reglas.csv` pide siempre
+  para tratar a alguien. Si algo de eso está en blanco, también lo dice. El resto, que pueden ser cientos
+  de entradas, sale con cada pieza o por apartados, con `leer_ficha`. Esa herramienta solo aparece si hay
+  ficha.
+- **Los avisos que la ficha lleva dentro salen tal cual,** y los que bloquean, aparte. El servidor no
+  calcula ninguno ni compara unas fuentes con otras.
+- **O se entiende entera o no se lee.** Si es de otra versión o algo no cuadra con el catálogo, cada
+  respuesta dice que la ficha está y no se ha leído. A medias, lo que se quedase fuera se contaría como
+  que no consta.
+- **Un caso sin ficha no nota nada de esto:** ni una herramienta ni una letra de más en las respuestas.
+
 ## 3. El identificador se deriva
 
 El formato no identifica cada valor. Aquí se forma con los 12 primeros caracteres del sha256 del fichero
@@ -70,6 +100,9 @@ Sale igual en cualquier máquina y se comprueba abriendo el ZIP. Tiene un límit
 cuanto cambia un byte del fichero**, aunque el valor sea el mismo. Una cita vale para esa versión
 del caso y no para la siguiente. Con la versión nueva, `leer_valor` contesta que no consta, y no
 otro valor.
+
+Las entradas de la ficha sí traen un identificador propio, que se conserva de una versión a otra. Aquí se
+citan como todo lo demás, para que haya una sola forma de comprobar una cita.
 
 ## 4. Qué debería añadir el formato
 
@@ -97,8 +130,10 @@ Para después de la 0.4. Aquí no se ha tocado nada.
   ([la nota](../research/asistente-local.md)), y ninguno cumple lo que se pidió para recomendarlo: el
   mejor, `gemma4:12b`, dijo algo falso en 3 de 55 respuestas. Y con poco contexto contesta sobre otra
   pieza, cosa que el servidor no puede ver ni impedir.
-- **No lee la ficha del caso** ([ADR 007](007-ficha-completa.md)), donde van las alergias y la
-  medicación. Si el caso la lleva, cada respuesta lo dice y pide que no se conteste «no consta» a eso.
+- **La ficha no pregunta por el embarazo ni la lactancia,** así que el servidor tampoco puede saberlo. Lo
+  dice en el resumen y en el apartado de salud.
+- **El sondaje de toda la boca sale en una tabla sin identificadores.** Son seis puntos por pieza, y con
+  ellos no cabría. Para citar uno hay que leer la pieza.
 - **Marcar un texto como no fiable ayuda, pero no garantiza** que el modelo no le haga caso.
 - **Los datos salen de la máquina si el asistente está en la nube.** Se avisa en el README; el
   servidor no puede saberlo ni impedirlo.

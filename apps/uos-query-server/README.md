@@ -80,6 +80,7 @@ Para probarlo, con casos que no sean de nadie:
 | `leer_pieza` | todo lo que consta de una pieza |
 | `leer_valor` | un valor por su identificador, para comprobar una cita |
 | `buscar` | en qué piezas consta un hallazgo, o si consta en una |
+| `leer_ficha` | un apartado de la ficha del caso (salud, encía, tratamientos…). Solo aparece si el caso la trae |
 
 Cada fuente (el informe, lo que un modelo sacó de él, la lista de piezas, el color, la segmentación
 y las vistas) contesta por separado, con uno de cuatro estados:
@@ -92,6 +93,22 @@ y las vistas) contesta por separado, con uno de cuatro estados:
 La pieza se elige de una lista que lleva el código y el nombre («14 primer premolar superior
 derecho»), porque al pasar de uno a otro los modelos pequeños se equivocan. Cada dato lleva los dos, y la
 respuesta acaba recordando al asistente que cite y que la decisión es del dentista.
+
+### La ficha
+
+Es lo que apunta la clínica: por qué viene el paciente, su salud, el sondaje, los tratamientos. Hay un
+bloque por cada persona y cada día (`ficha, dentista, 2026-11-28`), y lo que rellenó un programa va en el
+suyo. Cada cosa trae una de estas respuestas, y no son lo mismo:
+
+- `consta`: hay un valor.
+- `no tiene`: se le preguntó, o se miró, y no.
+- `se preguntó y no se sabe`: nadie supo contestar.
+- `no se preguntó ni miró`: y así está apuntado.
+
+Lo que está en blanco sale aparte, en `sin_dato`. El resumen trae siempre la visita, las alergias, la
+medicación y el resto de la salud, y dice qué falta de eso. También trae los avisos de la ficha que
+bloquean el envío. Si la ficha es de otra versión o tiene algo mal escrito, no se lee nada de ella, y cada
+respuesta lo avisa.
 
 ## Un ejemplo
 
@@ -132,14 +149,13 @@ Con eso debería contestar: «El informe da un pH de 5,2 (transcrito, capa 1;
 - No mide, no escribe, no propone cambios y no lee informes.
 - No interpreta la geometría, el volumen ni las imágenes. Lo que no sabe leer lo dice en el resumen,
   en `sin_leer`.
-- **No lee la ficha del caso** (`clinical/record.json`), donde van las alergias, la medicación, el
-  sondaje y lo que una persona apunta de cada diente. Si el caso la lleva, cada respuesta lo dice y pide
-  que no se conteste «no consta» a eso.
+- No comprueba la ficha ni la compara con el informe. Enseña los avisos que ya lleva dentro. Lo que falta
+  lo calcula [`scripts/ficha.py`](../../scripts/ficha.py).
 - No puede impedir que el asistente redacte mal. Por eso cada valor lleva un `id` con el que
   comprobarlo.
 - El resumen no lo cuenta todo, para que quepa en un modelo pequeño. Trae los hallazgos, las piezas
   que faltan y las medidas generales, y dice dónde hay más cifras. Con 31 piezas ocupa unos 22.000
-  caracteres, y una pieza entera, hasta unos 7.000.
+  caracteres, y una pieza entera, hasta unos 7.000. Con una ficha llena, unos 29.000 y 12.000.
 
 El porqué de cada decisión, y qué le falta al formato, está en
 [`docs/architecture/006-preguntar-al-caso.md`](../../docs/architecture/006-preguntar-al-caso.md).
