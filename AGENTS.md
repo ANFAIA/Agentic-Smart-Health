@@ -1965,6 +1965,7 @@ whether the file reproduces the twin, not whether the twin is well registered.
 | `leer_pieza` | read | Everything on record about one tooth, each source on its own. |
 | `leer_valor` | read | One value by its identifier, to check a citation. |
 | `buscar` | read | Where a finding is on record, or whether it is for one tooth. |
+| `leer_ficha` | read | One section of the dental record, blanks included. Only there when the case carries a record. |
 
 **Inputs and outputs**
 
@@ -1973,6 +1974,12 @@ whether the file reproduces the twin, not whether the twin is well registered.
   (the source says the tooth is missing), `no examinado` (nobody looked) or `no consta` (the source
   says nothing, which does not mean the tooth is healthy). Every value carries its identifier, layer,
   `derivation`, `firmeza_de_la_atribucion` (the format's `confidence`) and source.
+- **Output from the dental record:** one block per person and date, both in its name, and each entry
+  with its own state: `consta`, `hasta 2026-12-04` (until a date that had not passed when it was
+  written), `ya no es así` (no longer so), `lo dejó en 2024-05` (a drug that affects the jaw bone, which
+  counts even if no longer taken), `no tiene` (asked, and does not), `se preguntó y no se sabe` (asked,
+  not known) or `no se preguntó ni miró` (nobody asked). What is blank is listed apart, and so is what
+  is no longer so.
 
 **Specific rules**
 
@@ -1990,9 +1997,23 @@ whether the file reproduces the twin, not whether the twin is well registered.
 - **A field is named after what it is.** Read under the format's names, models told a `ph` as
   millimetres of pulp and a `confidence` as how sure a caries is. A warning next to the value did not
   fix it; the name did. So `confidence` comes out as `firmeza_de_la_atribucion`.
-- **It does not read the dental record** (`uos_record`), where allergies, medication and what a person
-  wrote about each tooth go. When the case carries one, every answer says so and asks not to reply
-  "not on record" about them.
+- ⚠️ **"Has no allergies", "nobody knows", "nobody asked" and a blank are four different answers**, and
+  the dental record (`uos_record`) can give any of them. The summary carries health and what
+  `ficha/reglas.csv` always asks for before treating someone, and says which of those are blank. The
+  rest comes by tooth or by section, and every answer without the patient's health says so, where it
+  is and what it is about.
+- **What is no longer so says it in its name and in its state, and has a block of its own**: a
+  diagnosis that was ruled out, a cancelled treatment, a medicine no longer taken, an implant that was
+  removed. Written in the next entry it was not enough: a model told the first three as if they still
+  held. Whatever was typed by hand comes out under that same name, because the model writes its lists
+  from there.
+- **What a person wrote and what a program filled in never share a block.** The program may have copied
+  the report, and the answer says not to count that as two sources. When the record and the report
+  both speak of a tooth, both come out and nobody chooses.
+- **The record is read whole or not at all.** If it is in another version, every answer says the case
+  carries a record that was not read, and asks not to reply "not on record" about what may be in it.
+  One with errors makes the container invalid, and the case is not opened. The notices it carries come
+  out as they are; this server works none out.
 - **What must not be missed travels in the answer.** A client need not pass the server's instructions
   on to its model, so every answer ends by asking it to cite and to leave the decision to the dentist.
 - ⚠️ **Text somebody else wrote is untrusted.** Reports, names and notes go to `texto_de_terceros`,
@@ -2014,13 +2035,14 @@ whether the file reproduces the twin, not whether the twin is well registered.
   of 55 questions about synthetic cases right and said something false in three, one more than allowed.
   It needs a 32,768-token context: with the 4,096 Ollama sets on a 12 GB card it answers about another
   tooth.
-- Investigational use: it says what the case holds. It does not diagnose, measure, propose changes or
-  say what is missing for a treatment.
+- Investigational use: it says what the case holds. It does not diagnose, measure, propose changes,
+  compare the sources or work out what is missing for a treatment.
 
 **Change history**
 
 | Date | Version | Change |
 |---|---|---|
+| 2026-12-31 | 0.1.0 | **It reads the dental record.** One block per person and date, the states of an entry and the blanks told apart, the record's own notices as they are, and a new tool, `leer_ficha`, only when there is a record. A search for missing teeth also gives those where the tooth list puts an implant, and when none is missing, the ones the list names. Otherwise a case without a record gets the same answers as before, byte for byte. `scripts/benchmark_asistente.py` takes a second question bank (`--banco`), scored the same way. The published figures are from before this change, and no local model has been measured on cases with a record. No format change. |
 | 2026-12-31 | 0.1.0 | **Two local models measured; neither can be recommended.** 79 questions with known answers, written before running any model, about synthetic containers ([note](docs/research/asistente-local.md), `scripts/benchmark_asistente.py`). Criteria fixed in `8c945fb` and run once per model from it. **`gemma4:12b` meets seven of eight**: 51 of 55 right, no made-up figure, no treatment decided, but three answers with something false where two were allowed. `granite4.2:8b` meets six: 53 right and ten false. The automatic score caught one of those 13; reading every answer, as fixed beforehand, caught the rest. Claude read them, not a dentist. One reading was corrected after scoring, for both models, because the server hid a milk tooth from the reader too; without that correction `gemma4` would have met all eight. Measuring changed the server: the tooth is copied from a list with code and name and comes out with both, each block says whose words it carries, the tooth list has no layer, milk teeth on the list come out as present, a `ph` is named pH, `confidence` comes out under a name that says what it measures, and a case with a dental record warns that this server does not read it. The last fixes came after the run, which was not repeated. No format change. |
 | 2026-12-28 | 0.1.0 | Initial registration: four read-only tools, an identifier per value derived from the file's hash and the path inside it, four states, third-party text kept apart, and the tooth list the scan was numbered with as its own source. Tested on synthetic containers, up to the protocol; no language model takes part in the tests. No format change. |
 
