@@ -23,8 +23,10 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from analysis_agents.denticion import area_normal, compara, registro
 from core_schemas import (
     ClinicalAttributes,
+    Denticion,
     Derivation,
     Hallazgo,
     Modality,
@@ -247,6 +249,24 @@ def test_donde_el_escaner_y_la_lista_no_cuadran_el_numero_no_es_seguro() -> None
     assert cc.piezas_en_duda(PUESTAS, _lista({"15": "absent"}, primary_teeth={"55": 15})) == {15}
     # Y un 8 que no existe es encía de detrás de la última muela: solo se duda de él.
     assert cc.piezas_en_duda([*PUESTAS, 28], _lista({"28": "absent"})) == {28}
+
+
+@pytest.mark.parametrize("aplicada", [True, False])
+def test_que_el_escaner_siga_la_lista_no_comprueba_los_numeros(aplicada: bool) -> None:
+    """⚠️ La 22 se sacó y la lista aún la da por presente. Al numerar con ella, la 23 pasa a ser la
+    22, la 24 la 23, y así hasta el final: el escáner dice lo mismo que la lista y cinco dientes
+    llevan el número de otro. Lo que veía el modelo sin ella no cuadraba, y la compuerta lo dice.
+
+    Con `--solo-avisa` el escáner lleva los números del modelo, y basta un resto de la 22 para que
+    las piezas sean las mismas."""
+    vieja = Denticion(origen="persona", revisada=True, piezas={str(c): "presente" for c in PUESTAS})
+    areas = {c: area_normal(c) for c in PUESTAS} | {22: 3.0}
+    bloque = registro(vieja, "upper", areas, compara(areas, vieja, "upper"), aplicada=aplicada)
+    assert cc.piezas_en_duda(PUESTAS, bloque) == IZQUIERDA
+    # Si lo que veía el modelo ya era lo que dice la lista, sí están comprobados.
+    areas[22] = area_normal(22)
+    bloque = registro(vieja, "upper", areas, compara(areas, vieja, "upper"), aplicada=aplicada)
+    assert cc.piezas_en_duda(PUESTAS, bloque) == set()
 
 
 def test_un_color_solo_se_guarda_con_un_numero_comprobado() -> None:

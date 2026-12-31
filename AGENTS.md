@@ -1803,8 +1803,9 @@ wrote.
   Layer 2, computed by the pipeline from the photographs, and says so in its own entry. A person
   says which tooth each photo starts with and the shape of the scan has to confirm it. The number of
   that tooth comes from a model, so a colour is stored here only when the scan was numbered with the
-  patient's tooth list and the two agree on that side; otherwise the model is painted with it and the
-  gate says why ([note](docs/research/color-de-las-fotos.md)).
+  patient's tooth list, the two agree on that side and the gate does not ask to check its numbers;
+  otherwise the model is painted with it and the gate says why
+  ([note](docs/research/color-de-las-fotos.md)).
   Every value carries its own `regulatory`, `derivation` and `confidence`; nothing floats
   over the tooth any more. How each value was extracted is stated by its `derivation` —
   `deterministic`, `inferred`, or `null`, which means **not declared** and is not the same

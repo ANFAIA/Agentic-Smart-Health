@@ -164,14 +164,16 @@ human-readable and linked to the relevant pull request or issue where applicable
   (`pose_foto`, `pose_refina`). The tones of a side photo were handed out by counting along fourteen teeth,
   so next to a missing one the colour was stored under its number. Now a person says which tooth comes first
   (`--lado-foto`), and the outline of the upper teeth has to match the scan clearly better than read any
-  other way or mirrored. Otherwise the photo gives no colour, and the gate says so. The model is painted with
-  those colours, but one is stored in the clinical layer only if the scan was numbered with the patient's
-  tooth list and the two agree: without the list, none is. Measured once on 24 simulated mouths, with the
-  criteria fixed beforehand: no wrong tooth in 1,016 crowns read, and no colour in 1,296 readings of
-  mirrored, upside-down or somebody else's photos. The price is coverage: with the model's numbers and the
-  list, 21 of 48 side photos give colour. An appearance exported before this loses its colours per tooth
-  when it is reused, and has to be trained again. OpenCV, scikit-image and the `vision` extra are no longer
-  needed. See [the note](docs/research/color-de-las-fotos.md).
+  other way or mirrored. Otherwise the photo gives no colour, and the gate says so. The model is painted
+  with those colours, but one is stored in the clinical layer only if the scan was numbered with the
+  patient's tooth list, the two agree and the gate does not ask to check the numbers of that side: without
+  the list, none is. Measured once on 24 simulated mouths, with the criteria fixed beforehand: no wrong
+  tooth in 1,016 crowns read, and no colour in 1,296 readings of mirrored, upside-down or somebody else's
+  photos. The price is coverage: with the model's numbers and the list, 21 of 48 side photos give colour. On
+  830 photos of 153 patients of Bite2Text, 94 do, all on the right tooth, and so does one front photo once
+  it is mirrored. An appearance exported before this loses its colours per tooth when it is reused, and has
+  to be trained again. OpenCV, scikit-image and the `vision` extra are no longer needed.
+  See [the note](docs/research/color-de-las-fotos.md).
 - **A scanned crown no longer carries two numbers so often.** The model sometimes drew the line between
   two teeth across a crown, so its file came out cut and its root was shared between two numbers. The line
   now goes to the crease between them when there is one (`analysis_agents.separacion`), and the review

@@ -190,11 +190,18 @@ def piezas_en_duda(etiquetas: list[int], denticion: dict | None) -> set[int]:
     ⚠️ **Sin lista de dientes son todas.** El modelo que numera cuenta posiciones, y cuando se
     equivoca corre un lado entero sin que nada lo note (`docs/research/color-de-las-fotos.md`).
 
-    Con lista se duda de un lado entero si el escáner no trae ahí las piezas que ella dice, o si
-    ella no las dice todas. De dos se duda sin arrastrar a las demás: un diente de leche, que lleva
-    el código del que le sucede, y una muela del juicio que no está, porque el modelo pone a menudo
-    un 8 en la encía de detrás.
+    Con lista se duda de un lado entero si el escáner no trae ahí las piezas que ella dice, si ella
+    no las dice todas, o si la compuerta ya pide comprobar los números de ese lado. De dos se duda
+    sin arrastrar a las demás: un diente de leche, que lleva el código del que le sucede, y una
+    muela del juicio que no está, porque el modelo pone a menudo un 8 en la encía de detrás.
+
+    ⚠️ **Lo de la compuerta es lo único que de verdad compara.** Un escáner numerado con la lista
+    dice lo mismo que ella, también si la lista está mal: con un diente sacado que ella aún da por
+    presente, los de detrás se corren uno y todo cuadra. Los avisos miran lo que el modelo veía
+    antes de seguirla. Y con `--solo-avisa` no la ha seguido nadie.
     """
+    from analysis_agents.denticion import avisos
+
     puestas = {int(c) for c in etiquetas if c > 0}
     if denticion is None:
         return puestas
@@ -208,7 +215,7 @@ def piezas_en_duda(etiquetas: list[int], denticion: dict | None) -> set[int]:
         if any(p // 10 == c // 10 and p % 10 > c % 10 for p in puestas)}
     a_medias = {c for q in {p // 10 for p in puestas} for c in range(10 * q + 1, 10 * q + 8)
                 if estados.get(c, "not_examined") == "not_examined"}
-    lados = {c // 10 for c in chocan | a_medias}
+    lados = {c // 10 for c in chocan | a_medias} | set(avisos(denticion))
     return {c for c in puestas if c // 10 in lados} | (puestas & (de_leche | faltan))
 
 

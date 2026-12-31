@@ -161,8 +161,8 @@ partidas y **nadie lo dice**. Y avisa en 46 de las 98 arcadas, cuando solo 20 ti
 ## 7 · En escaneos de verdad
 
 [Bite2Text](dataset-bite2text.md) son escaneos de pacientes, sin etiqueta de experto. No se puede contar lo que
-acierta, pero sí mirar qué hace. Lo miró quien revisó este cambio, en los 912 que ya tenían los números del
-modelo:
+acierta, pero sí mirar qué hace. Lo miró el agente que revisó este cambio, no un dentista, en los 912 que ya
+tenían los números del modelo:
 
 | | 3.ª versión | La de ahora |
 |---|---:|---:|

@@ -68,7 +68,9 @@ están en `ffeb1fd` y `fb8fac4`.
   `clinical/observations.json` solo queda el número, así que ahí se guarda si está comprobado: el escaneo
   se numeró con la [lista de dientes](numeracion-con-huecos.md) del paciente y los dos dicen lo mismo en
   ese lado. Sin lista no se guarda ninguno, y se dice. El modelo que numera corre a veces un lado entero
-  sin que nada lo note: en una de las 24 bocas del diseño, el color del 16 iba a parar al 15.
+  sin que nada lo note: en una de las 24 bocas del diseño, el color del 16 iba a parar al 15. Tampoco se
+  guarda en un lado donde la compuerta pide comprobar los números: un escaneo numerado con la lista acaba
+  diciendo lo mismo que ella, también si la lista está mal.
 - **Al reutilizar una apariencia ya exportada**, el color de un diente solo se mantiene si en su día se
   comprobó contra el escaneo y si no ha cambiado de número.
 
@@ -126,6 +128,16 @@ haberlos guardado, 4 de 123 llevarían el número de otro diente, en 2 de las 24
 de 133. Esta cuenta no estaba prevista: se hizo después, con las mismas lecturas. Los dientes sin color
 guardado salen en gris en la malla con color que se saca de un `.uos` (`scripts/malla_mejorada.py`).
 
+**Y que el escaneo siga la lista no basta.** Lo de no guardar donde la compuerta pide comprobar los números
+se añadió después de medir. Con una lista en la que sigue puesto un diente que ya se sacó, los de detrás se
+corren un número y el escaneo dice lo mismo que ella. Se vio con las arcadas de arriba, ya abiertas, de
+[numerar con huecos](numeracion-con-huecos.md) y sus listas viejas: en 26 bocas, 22 números que se daban por
+comprobados eran del diente de al lado, en 10 de ellas. Ahora queda 1. Con la lista buena pero sin seguirla
+(`--solo-avisa`) pasaban 10 en 67 bocas, y ahora 2.
+
+A cambio, con la lista buena se guardan menos: en la medida de arriba, 104 colores en vez de 133, y 9 de las
+24 bocas se quedan sin ninguno guardado en vez de 6. Sigue sin haber ninguno mal, de 864 en vez de 893.
+
 Cuántas fotos dan color si la persona dice el primer diente entero:
 
 | Números del escaneo | De lado | De frente | Dientes con color en una boca (mediana) | Bocas sin ninguno |
@@ -137,15 +149,40 @@ Cuántas fotos dan color si la persona dice el primer diente entero:
 
 **Un caso de verdad es la fila «del modelo, con la lista».** Ahí menos de la mitad de las fotos sirven, y en
 una boca de cada cuatro no hay color de ningún diente. El modelo llama diente a parte de la encía, el
-contorno del escaneo sale peor, y una foto que no se distingue bien no da color.
+contorno del escaneo sale peor, y una foto que no se distingue bien no da color. Con fotos de pacientes son
+menos todavía: ver el apartado 6.
 
 Después de medir ha cambiado una cosa: si el fichero de la foto dice que está girada, como hacen los
 móviles, se endereza antes de leerla. Ninguna de las fotos de la medida lo dice, así que no les afecta.
 
-## 6 · Lo que esto no dice
+## 6 · Con fotos de pacientes
 
-- **Las fotos son simuladas.** No tienen saliva, ni brackets, ni un labio delante, ni un espejo sucio. No
-  se ha probado con fotos de pacientes.
+Se probó después de medir, el 2026-12-31, al revisar el cambio, y sin fijar antes ningún criterio. Son 153
+bocas al azar de las 456 de [Bite2Text](dataset-bite2text.md) (CC BY-NC-SA 4.0) que ya estaban numeradas, con
+todas sus fotos, los números del modelo y sin lista de dientes. Se cuenta el peor caso: que la persona diga
+justo el diente con el que la foto se da por buena.
+
+| La foto | Dan color | De |
+|---|---:|---:|
+| Tal cual | 94 | 830 |
+| En espejo | 1 | 830 |
+| Del revés, y del revés y en espejo | 0 | 1.660 |
+| Con el escaneo de otra persona, tal cual y en espejo | 0 | 1.600 |
+
+- **Las 94 están bien.** Las miró una a una el agente que revisó el cambio, no un dentista, con los dientes
+  marcados encima y el escaneo al lado: los 393 colores caen en su diente. Que el número sea ese no se ha
+  podido comprobar, porque no hay quien lo diga.
+- **Son pocas.** 48 son de frente y 46 de lado. Cada boca suele traer una de frente y dos de lado, así que
+  sirven más o menos una de cada tres de frente y una de cada siete de lado. En 81 de las 153 bocas no hay
+  color de ningún diente. Ninguna foto de la arcada vista desde arriba o desde abajo da color.
+- **La que entra en espejo** es de frente, de un niño con dientes de leche. Tal cual casa peor y no entra. El
+  color del 12 acabaría en el 22. Ningún umbral la separa de las buenas: hay una con casi los mismos números.
+
+## 7 · Lo que esto no dice
+
+- **Las fotos de la medida son simuladas.** No tienen saliva, ni brackets, ni un labio delante, ni un espejo
+  sucio. Con fotos de pacientes solo está la prueba de arriba, que no comprueba los números.
+- **Una foto de frente en espejo puede colar**, y quien la mira no lo nota: los dos lados se parecen.
 - **Que no falle en 24 bocas no quiere decir que no falle nunca.** Con ese número todavía podría fallar en
   una de cada ocho (límite del 95 %).
 - **Si los dos lados de la boca son iguales, no hay color.** Una foto en espejo cuadraría tan bien como la
