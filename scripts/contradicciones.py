@@ -75,8 +75,9 @@ def dibuja(c: Comparison) -> str:
             lineas += [linea for x in suyas for linea in _una(x)]
     lineas.append(
         "\nEsto no dice quién tiene razón: lo decide una persona. Si las dos cosas son ciertas, "
-        "apuntar en la ficha lo que lo explica (cómo está la pieza, una extracción con su fecha, "
-        "un implante, un puente, el día del escaneo, el año en que nació un niño) quita el aviso."
+        "el aviso se quita casi siempre apuntando en la ficha lo que lo explica: cómo está la "
+        "pieza, una extracción con su fecha, un implante, un puente, el día del escaneo o el año "
+        "en que nació un niño."
         if c.contradictions else
         "\nLas fuentes que hay no se contradicen en lo que miran las reglas.")
     return "\n".join(lineas)

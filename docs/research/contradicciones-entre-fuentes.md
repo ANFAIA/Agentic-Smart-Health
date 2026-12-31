@@ -1,9 +1,9 @@
 # Contradicciones entre las fuentes de un caso
 
-> **Estado (2026-12-31): medido una vez, se cumplen los siete criterios (§8).** Los límites de §5
-> entraron en el historial el 30-12, antes de ejecutar la parte que decide, y no se han tocado. Las
-> bocas son inventadas: no se ha usado ningún caso real. **El programa ha cambiado después de medir
-> (§9), y falta repetir la medida.**
+> **Estado (2026-12-31): medido una vez, se cumplen los siete criterios (§8). Después se corrigió el
+> programa, y la medida se repite con otras semillas (§9): pendiente de ejecutar.** Los límites de §5
+> entraron en el historial el 30-12, antes de medir nada, y no se han tocado. Las bocas son inventadas:
+> no se ha usado ningún caso real.
 
 ## 1. El problema
 
@@ -31,10 +31,10 @@ algo que nadie ha apuntado: un implante, una prótesis, una extracción con su f
 un niño. Apuntarlo en la ficha apaga el aviso.
 
 Las fuentes son seis: los informes, lo que un modelo leyó en ellos, la ficha, la lista de piezas con
-la que se numeró el escaneo, y lo que un modelo ve en el escaneo y en el CBCT. Se cruzan con las 21
+la que se numeró el escaneo, y lo que un modelo ve en el escaneo y en el CBCT. Se cruzan con las 22
 reglas de [`reglas.csv`](../../packages/uos/src/uos/contradicciones/reglas.csv): si la pieza está, si
 es un implante, si algo apuntado la necesita, si hay un lado cambiado, las raíces y los conductos, la
-zona y las fechas. Siete bloquean y catorce avisan. De si una pieza está, lo que dice un modelo avisa y
+zona y las fechas. Siete bloquean y quince avisan. De si una pieza está, lo que dice un modelo avisa y
 no bloquea.
 
 ## 3. Lo que parece una contradicción y no lo es
@@ -55,14 +55,23 @@ no bloquea.
 | La lista da por presente una pieza que el escaneo no enseña | Solo cuenta si hay dientes a los dos lados: si no, puede que el escaneo no llegue |
 | Falta la pieza y la ficha apunta un supernumerario con su número | Es otro diente, y la ficha lo marca |
 | El informe da el pH de una pieza que falta | Para medirlo no hace falta que haya diente |
+| La ficha apunta una endodoncia prevista y cancelada en una pieza que falta | Ya no se va a hacer |
+| El encargo es una prótesis para un lado donde el escaneo no enseña ningún diente | Va donde no los hay |
 
-Y una que se queda a medias. Si lo que habla del diente es más antiguo que lo que dice que ya no está,
-y nadie apuntó que se quitara, pudo pasar pero no consta. **Avisa y no bloquea**: lo que falta es
-apuntarlo. Cuando no se sabe alguna de las dos fechas, se toma el orden normal: primero los informes,
-después el escaneo con su lista, y al final la ficha. De un informe solo vale la fecha que trae escrita:
-la del fichero suele ser la del día en que se copió.
+Y dos que se quedan a medias: **avisan y no bloquean**.
+
+- Lo que habla del diente es más antiguo que lo que dice que ya no está, y nadie apuntó que se quitara.
+  Pudo pasar, pero no consta: lo que falta es apuntarlo.
+- Un informe anterior da por ausente un canino o una muela del juicio, y ahora está. Pueden salir
+  tarde, y no hay dónde apuntarlo.
+
+Cuando no se sabe alguna de las dos fechas, se toma el orden normal: primero los informes, después el
+escaneo con su lista, y al final la ficha. De un informe solo vale la fecha que trae escrita: la del
+fichero suele ser la del día en que se copió.
 
 ## 4. El banco
+
+Así era en la primera medida. Lo que cambia en la segunda está en §9.
 
 [`scripts/benchmark_contradicciones.py`](../../scripts/benchmark_contradicciones.py) inventa bocas y
 hace que las seis fuentes hablen de cada una. El `.uos` lo escribe `UOSExportAgent`, y los avisos que
@@ -148,6 +157,15 @@ que se sepa qué fue antes. **Las 79 variantes, los límites y las semillas son 
 diseño vuelve a cumplir los siete criterios, y repetida con cinco juegos de semillas de trabajo, 19.875
 casos, no falla ninguno.
 
+**Lo que a esa medida le faltaba** se vio después, en la revisión. Se deja escrito porque prueba menos
+de lo que parece:
+
+- En los niños limpios siempre constaba el día del escaneo, y un informe siempre traía su fecha. En la
+  consulta, lo normal es que no.
+- La otra arcada siempre era un fichero del caso, nunca algo que la ficha dice que va aparte.
+- La gravedad de C1 se comparaba con la de las reglas que salían, y no con la de la que se sembró: si
+  además saltaba por error una regla que bloquea, se daba por bueno.
+
 ## 7. Lo que esto no dice
 
 - **Las bocas las inventa quien escribió las reglas.** Se comprueba que el programa hace lo que se
@@ -157,7 +175,7 @@ casos, no falla ninguno.
   Los errores de la segmentación también salen como contradicciones, y con razón: son dos fuentes que
   no coinciden.
 
-## 8. Resultado
+## 8. Resultado de la primera medida
 
 **Se cumplen los siete.** Se ejecutó una sola vez, el 31-12-2026, desde el commit `80e8e11` y con el
 árbol limpio: `uv run python scripts/benchmark_contradicciones.py medida`.
@@ -183,26 +201,60 @@ dentista mire las tablas y probarlo con casos de verdad.
 Después de medir se trajo `develop` con la medida de la mordida. No toca este código, y una tanda de
 diseño repetida da lo mismo, cifra por cifra.
 
-## 9. Lo que cambió después de medir
+## 9. La segunda medida
 
-Lo de §8 vale para `80e8e11`. Al revisar la rama con casos pensados aparte salieron fallos que este
-banco no podía ver:
+Una revisión independiente, con casos pensados aparte, encontró fallos que este banco no podía ver. El
+programa ha cambiado, así que la medida se repite.
+
+**Qué se corrigió:**
 
 - Un informe sin fecha escrita bloqueaba el caso como si fuera de hoy: valía la del fichero, que suele
   ser la del día en que se copió.
 - Bloqueaba a un niño al que le había salido un diente, si no constaba el día del escaneo o el de la
-  ficha.
-- Bloqueaba un encargo aunque la ficha dijera que esa arcada va adjunta, y también por un tratamiento
-  cancelado.
+  ficha. Y a cualquiera con un canino o una muela del juicio que había salido tarde: ahora avisa.
+- Bloqueaba un encargo aunque la ficha dijera que esa arcada va adjunta, una prótesis para un lado sin
+  dientes, y un tratamiento cancelado.
 - Con el lado cambiado, si la ficha solo hablaba de una de las dos piezas, pedía que se apuntara una
   extracción que nunca hubo. Ahora dice que puede ser el lado.
-- No decía nada de un informe con fecha posterior al caso. Y si la primera fecha del informe era la de
-  nacimiento, tomaba al adulto por un niño y callaba.
+- No decía nada de un informe con fecha posterior al caso. Si la primera fecha del informe era la de
+  nacimiento, tomaba al adulto por un niño y callaba. Y a un niño le callaba una pieza que se quitó y de
+  la que un informe posterior habla.
 - Si la comparación fallaba o la lista de piezas no viajaba, se perdía el aviso que ya daba la ficha.
+- Un informe de antes de la primera visita contaba como de la visita de su fichero.
+- Se veía el nombre del fichero, que suele ser el del caso. Y en un caso escrito por otro programa,
+  también un texto puesto donde va la capa.
 
-Está corregido y cada cosa tiene su prueba. Hay dos reglas más, `side-half` y `area-enclosed`, y el
-banco tiene 83 variantes. La parte de diseño cumple los siete criterios con este código: salen 2.075 de
-2.075 y ninguno de los 2.000 casos limpios avisa.
+Cada cosa tiene su prueba, que falla con el programa de antes.
 
-⚠️ **Falta repetir la medida:** los límites se confirman otra vez antes, y las semillas tienen que ser
-otras.
+**Qué prueba ahora el banco, y antes no:**
+
+- **Nadie ha escrito ninguna fecha,** en cuatro de cada diez casos limpios: ni la del escaneo, ni la del
+  informe, ni en la ficha. Es lo corriente. Algunos son niños a los que les acaba de salir una pieza.
+- **La ficha dice que la otra arcada va adjunta y no hay fichero.** Si hay un encargo para ella, tiene
+  que avisar y no bloquear.
+- **La gravedad se compara con la de la regla que se sembró,** y no con la de las reglas que salen.
+- También hay niños entre los sembrados, tratamientos cancelados, e informes que van en el fichero de la
+  segunda visita. Y las tres reglas nuevas: `side-half`, `area-enclosed` y `presence-late`.
+
+**Los criterios son los de §5, con los mismos límites:** todas las sembradas, y ningún fallo en lo demás.
+Cambia cuántos casos hay.
+
+| | Límite |
+|---|---|
+| C1 y C3 | 89 variantes con 25 casos cada una: **2.225 de 2.225**, y ninguno con un aviso de más |
+| C2 | **0 de 2.000** |
+| C4, C5 y C6 | **0** |
+| C7 | **Al menos 100** con cada excepción. Ahora son cinco: se añade lo que pasa al crecer |
+
+Las semillas empiezan en 11.000.000 y no se han usado para nada. Se ejecuta una sola vez y desde un
+commit limpio, y se escribe lo que salga.
+
+**Lo que ya se sabe antes de ejecutarla.** La parte de diseño, con este mismo código y cinco juegos de
+semillas de trabajo, cumple los siete: 21.125 casos sin un fallo. En esos mismos casos limpios, el
+programa de antes de la revisión avisa en 126 de 2.000, así que el banco ve ahora lo que se le escapaba.
+Lo esperable es que pase, igual que la otra vez. No es una prueba independiente: las bocas y las reglas
+son de la misma mano.
+
+## 10. Resultado de la segunda medida
+
+Pendiente de ejecutar.

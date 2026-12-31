@@ -34,12 +34,12 @@ la ficha con el escaneo ni el escaneo con el CBCT.
   y al final la ficha. El día del escaneo solo lo dice la ficha, así que casi siempre falta. De un
   informe solo vale la fecha que trae escrita: la del fichero suele ser la del día en que se copió.
 - **Crecer no es contradecirse.** Los dientes de leche se caen solos. Y si consta el año de nacimiento,
-  a un niño le puede haber salido la pieza que faltaba en el informe. Los caninos y las muelas del
-  juicio salen tarde y no hay dónde apuntarlo: si un informe anterior los daba por ausentes, avisa a
+  a un niño le puede haber salido la pieza que faltaba en el informe. Un canino o una muela del juicio
+  puede salir tarde, y no hay dónde apuntarlo: si un informe anterior lo daba por ausente, avisa a
   cualquier edad y no bloquea.
-- **Algo apuntado en una pieza que otro da por ausente bloquea, y el aviso dice cómo se aclara.** Una
-  extracción prevista puede ser de una raíz que queda o de una muela incluida: basta con apuntar en la
-  ficha el estado de la pieza.
+- **Si algo apuntado necesita la pieza y otra fuente la da por ausente, bloquea, y el aviso dice cómo se
+  aclara.** Una extracción prevista puede ser de una raíz que queda o de una muela incluida: basta con
+  apuntar en la ficha el estado de la pieza.
 - **Bloquea también un encargo para una zona sin escanear,** porque no se puede fabricar. La arcada la
   dice quien segmenta, no el modelo. Si la ficha dice que esa arcada va adjunta, solo avisa: puede ir
   en otro fichero o en escayola.
