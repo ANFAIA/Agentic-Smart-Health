@@ -1,7 +1,10 @@
 # La mordida: resalte y solapamiento en milímetros
 
-> **Estado (2026-12-31): criterios y método fijados, sin medir.** El método se volvió a congelar
-> ese día, tras una revisión y antes de ver ningún número (§4.4).
+> **Estado (2026-12-31): medido. El resalte cumple su criterio y se da; el solapamiento no lo cumple y se
+> queda desactivado.** En 376 casos que no se usaron para diseñarlo, al decir si el resalte es reducido,
+> normal o aumentado el programa coincide con dos clínicos tanto como ellos entre sí (κ 0,72 y 0,74;
+> entre ellos, 0,71). En el solapamiento coincide menos (0,63 y 0,67; entre ellos, 0,75). Se comparan
+> palabras: de la exactitud en milímetros no dice nada (§6).
 
 ## 1. Qué se mide y para qué
 
@@ -40,7 +43,7 @@ manera.
    se ha podido medir un incisivo, no se conoce, y se dice.
 5. **No mide, y dice por qué**, si faltan los dos incisivos centrales, si hay menos de seis dientes en
    una arcada, si los lados están cambiados, si las arcadas no se tocan o si las muelas de una se
-   meten más de 1,5 mm en las de la otra.
+   meten más de 1,5 mm en las de la otra. <!--const:ATRAVIESAN_MAXIMO_MM-->
 
 Los dos números salen negativos cuando la relación se invierte: los de abajo muerden por delante, o
 la mordida está abierta.
@@ -135,9 +138,12 @@ sí casos sin mirar con el informe de un solo clínico.
 ### 4.4 Lo que cambió el 31 de diciembre, antes de evaluar
 
 El método se congeló el 28 en `a488f91`. Mientras se numeraban las arcadas de `medida`, una revisión
-independiente del código pidió estos cambios y se volvió a congelar. **Nadie había visto ningún número
-de `medida`.** En los 80 casos de diseño sale exactamente lo mismo que antes, y no cambian ni el
-reparto, ni el criterio, ni los límites de cada palabra.
+independiente dijo que ya se podía evaluar y que los cambios de geometría de esta tabla hacían falta
+antes de fusionar. **Hacerlos ya y volver a congelar en `b2972a7` fue decisión nuestra**: así se evalúa
+lo mismo que se entrega. Una segunda revisión, de ese commit, no encontró nada que lo impidiera.
+
+**Nadie había visto ningún número de `medida`.** En los 80 casos de diseño sale exactamente lo mismo
+que antes, y no cambian ni el reparto, ni el criterio, ni los límites de cada palabra.
 
 | Qué cambia | Por qué |
 |---|---|
@@ -145,7 +151,7 @@ reparto, ni el criterio, ni los límites de cada palabra.
 | No se mide si las muelas de una arcada se meten más de 1,5 mm en las de la otra | Subiendo la de abajo 3 mm, medía en 67 de 78 bocas y daba 3 mm de más. Se mira la décima parte de la superficie donde más se meten: en las 78 buenas, 0,05 mm en el percentil 95 y 0,63 como mucho; subidas 3 mm, 1,74 como poco |
 | No se mide si cada arcada pone la derecha en un lado | Con los lados cambiados solo en la de abajo, medía en 61 de 78. Las dos derechas difieren 9° como mucho en las buenas, hasta 32° si un lado está corrido uno o dos dientes y más de 170° con los lados cambiados |
 | El lector no da por buena una palabra negada, ni toma la de la otra medida cuando la suya no se entiende | «Non è nella norma» salía normal. No cambia ninguno de los 744 informes repasados |
-| Si una arcada falla por la máquina y no por el escaneo, no se evalúa | Contaba como sin medir, y sin decirlo |
+| Si una arcada falla por la máquina y no por el escaneo, no se evalúa | Contaba como sin medir. Se veía en la lista de motivos, pero la evaluación seguía |
 | Se puede evaluar desde otro commit si lo que numera es idéntico byte a byte | Las arcadas se numeraron desde `a488f91`. Se comprueba solo, y los dos commits quedan en el registro |
 
 Se añadieron también pruebas que ejecutan la evaluación entera con datos inventados: hasta entonces
@@ -167,3 +173,91 @@ Sirvió para elegir, así que **no cuenta como prueba**.
 - **Tres fallos que se arreglaron ahí:** encía pintada con el número del incisivo, por eso solo se
   miran los 3 mm que muerden; mordidas tan profundas que el de arriba tapa entero al de abajo; y
   mallas con triángulos grandes, por eso se mide sobre la superficie y no sobre los vértices.
+
+## 6. El resultado
+
+Una sola ejecución, el 31 de diciembre de 2026, desde `b2972a7` y con el criterio de §4.2. Las 752
+arcadas se numeraron desde `a488f91` y ninguna acabó en error.
+
+| | Casos | κ con el `12` | κ con el `18` | κ entre ellos | Δ | Límite inferior | Tenía que pasar de −0,10 |
+|---|---:|---:|---:|---:|---:|---:|---|
+| Resalte | 374 | 0,72 | 0,74 | 0,71 | +0,021 | −0,027 | **Cumple** |
+| Solapamiento | 369 | 0,63 | 0,67 | 0,75 | −0,098 | −0,155 | **No cumple** |
+
+**El resalte se da por bueno. El solapamiento no, y queda desactivado** (`ACTIVAS`, en
+`analysis_agents.mordida`): se calcula, porque el banco lo necesita, pero no sale en las medidas.
+
+### 6.1 Lo que se informa sin criterio
+
+| | Resalte | Solapamiento |
+|---|---:|---:|
+| Misma palabra que el `12` | 314 de 374 (84 %) | 286 de 369 (78 %) |
+| Misma palabra que el `18` | 321 (86 %) | 296 (80 %) |
+| Los dos clínicos entre sí | 312 (83 %) | 311 (84 %) |
+| Donde los dos dicen lo mismo, el programa también | 288 de 312 (92 %) | 263 de 311 (85 %) |
+| Dice lo contrario que los dos: reducido por aumentado, o al revés | 0 | 0 |
+| Error declarado, mediana y percentil 90 | 0,24 y 0,79 mm | 0,26 y 0,69 mm |
+
+- **No mide 3 de 376**, los tres porque la numeración deja menos de seis dientes en alguna arcada. En
+  otros dos solo pudo medir un incisivo.
+- **Qué confunde con qué.** Cada caso cuenta dos veces, una por clínico:
+
+| El programa dice | Resalte: el clínico dice reducido | normal | aumentado | Solapamiento: reducido | normal | aumentado |
+|---|---:|---:|---:|---:|---:|---:|
+| Reducido | 35 | 1 | 0 | 63 | 6 | 1 |
+| Normal | 20 | 324 | 64 | 41 | 216 | 15 |
+| Aumentado | 0 | 22 | 276 | 1 | 86 | 303 |
+| Sin medida | 0 | 2 | 4 | 0 | 2 | 4 |
+
+- **Los milímetros que hay detrás de cada palabra del clínico**, en los percentiles 10, 50 y 90:
+
+| | Reducido | Normal | Aumentado |
+|---|---|---|---|
+| Resalte | −2,8 · 0,5 · 1,7 | 1,7 · 2,5 · 3,3 | 3,1 · 4,4 · 7,0 |
+| Solapamiento | −2,3 · 0,4 · 1,2 | 1,2 · 2,5 · 3,4 | 3,4 · 4,4 · 5,8 |
+
+### 6.2 Por qué no cumple el solapamiento
+
+Falla casi siempre hacia el mismo lado: de las 150 veces en que lo mide y no coincide con un clínico, en
+128 dice de más. Apunta a los límites, que salieron de solo 80 casos. En aquellos, el 5 % de los «normal»
+pasaba de 3 mm; en estos, el 28 %.
+
+Con los límites medio milímetro más arriba, de 1 a 3,5 mm, habría cumplido (Δ +0,015, límite −0,030).
+**Eso no vale como prueba:** es elegirlos después de ver el resultado. Así que no se mueven, y el
+solapamiento sigue desactivado mientras no lo cumpla con casos nuevos.
+
+## 7. Qué se da y cuándo lo mira una persona
+
+`scripts/mordida.py` da el resalte con su error, lo que mide cada incisivo, la confianza de la
+numeración, los pesos que la hicieron y la huella de los dos escaneos. Va marcado como inferido, porque
+cuelga de qué diente es cada uno y eso lo dijo un modelo. `caso_completo.py --mordida` lo añade al caso
+y en el `.uos` queda en `derived/`.
+
+Pide que lo mire una persona si la confianza baja de 0,7, si solo pudo medir un incisivo o si el 11 y el <!--const:DEFAULT_HITL_THRESHOLD-->
+21 difieren en más de 1,5 mm. Aquí habrían sido 56 de los 373 que mide. ⚠️ Esos avisos no señalan los <!--const:DISTINTOS_MM-->
+casos en que falla: discrepa de un clínico igual con aviso que sin él, el 15 % de las veces.
+
+## 8. Límites
+
+- **Son palabras, no milímetros.** Nadie ha medido estas bocas con calibre. Que el error declarado sea de
+  0,24 mm dice cuánto se mueve el número, no cuánto se equivoca.
+- **Si las arcadas no están bien colocadas, puede salir un número sin que nada avise.** Cambiándolas a
+  propósito en las 78 bocas de diseño:
+
+| Qué se cambió | Da un número en | Cuánto se equivoca |
+|---|---:|---|
+| La de abajo, 1,5 mm hacia arriba | 71 de 78 | 1,5 mm en el solapamiento |
+| La de abajo, 2 mm hacia arriba | 17 de 78 | 2 mm en el solapamiento |
+| La de abajo, 2 mm hacia delante o hacia atrás | 78 de 78 | 2 mm en el resalte |
+| Los números de los dientes de arriba, corridos un puesto | 78 de 78 | Resalte: 0,5 mm de mediana y 1,8 en el percentil 95. Solapamiento: 0,7 y 2,3 |
+
+  El error declarado no cubre los tres primeros (en 1 boca de 78, como mucho). El último, en el resalte,
+  lo cubre en menos de la mitad. Y mirando las mallas no se puede saber: una mandíbula 2 mm más adelante
+  también es una mordida posible.
+- **Las mallas cerradas con un zócalo se numeran peor.** De las 22 arcadas así, 2 acaban con menos de
+  seis dientes; de las otras 730, también 2.
+- **No distingue los incisivos de leche**, que el modelo que numera no conoce.
+- **No se sabe cuánto cambia al volver a escanear** al mismo paciente.
+- **Es un solo conjunto de datos y dos clínicos.** No es una validación clínica.
+- **Estos 376 casos ya están gastados**, y con ellos todos los que tenían un informe de cada clínico.
+  Quedan 533 con el escaneo sin mirar, casi todos con informes de uno solo.

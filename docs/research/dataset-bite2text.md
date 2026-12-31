@@ -1,7 +1,8 @@
 # Dataset — bite2text (malla intraoral + foto RGB + informe clínico)
 
-> **Estado (2026-12-28):** **descargado y en uso**, 997 casos en local, fuera del repositorio.
-> Lo usa la [medida de la mordida](mordida.md), solo para evaluar. §2 cuenta lo comprobado sobre
+> **Estado (2026-12-31):** **descargado y en uso**, 997 casos en local, fuera del repositorio.
+> Lo usa la [medida de la mordida](mordida.md), solo para evaluar. Ahí se gastaron 456 casos, entre
+> ellos todos los que tienen un informe de cada uno de los dos clínicos. §2 cuenta lo comprobado sobre
 > los ficheros; el resto se escribió el 2026-07-23 a partir de la página oficial.
 >
 > **Licencia: CC BY-NC-SA 4.0**, la más restrictiva de las dos que declaran sus autores. Se

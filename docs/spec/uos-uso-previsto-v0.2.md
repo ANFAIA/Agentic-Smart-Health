@@ -1,8 +1,9 @@
 # Ficha de uso previsto, versión 0.2
 
-**Fecha:** 28 de diciembre de 2026. **Estado:** borrador para ratificar con un especialista.
-**Alcance:** añade **un** uso, medir la mordida. La [versión 0.1](uos-uso-previsto-v0.1.md) sigue
-vigente tal como está para todo lo demás.
+**Fecha:** 28 de diciembre de 2026, con B1 medido el 31. **Estado:** borrador para ratificar con un
+especialista. **Alcance:** añade **un** uso, medir el resalte. También se propuso el solapamiento, que
+no cumplió su criterio y queda fuera (§4). La [versión 0.1](uos-uso-previsto-v0.1.md) sigue vigente tal
+como está para todo lo demás.
 
 La 0.1 deja fuera medir distancias anatómicas y dice que ampliar el uso exige una ficha nueva con
 criterios propios. Es esta. Los criterios se fijan **antes** de medir.
@@ -12,14 +13,15 @@ criterios propios. Es esta. Los criterios se fijan **antes** de medir.
 | Campo | Valor |
 |---|---|
 | Usuario | Odontólogo u ortodoncista que revisa las dos arcadas de un paciente. |
-| Tarea | Leer cuánto miden el **resalte** (overjet) y el **solapamiento** (overbite) y si eso es reducido, normal o aumentado, para contrastarlo con lo que ve. |
+| Tarea | Leer cuánto mide el **resalte** (overjet) y si eso es reducido, normal o aumentado, para contrastarlo con lo que ve. |
 | Datos necesarios | Las dos arcadas del mismo paciente y visita, escaneadas **en mordida** y en el mismo marco, como las deja el escáner al registrar el cierre. |
-| Resultado esperado | Dos números en milímetros con su error y con lo que da cada incisivo, marcados como inferidos. O «sin medir», con el motivo. |
+| Resultado esperado | Un número en milímetros con su error y con lo que da cada incisivo, marcado como inferido. O «sin medir», con el motivo. |
 | Contexto | Investigacional y demostrador. El usuario conserva su método habitual y decide con él. |
 
 ### Fuera del uso previsto
 
-- Diagnosticar o indicar un tratamiento a partir de estas medidas.
+- Diagnosticar o indicar un tratamiento a partir de esta medida.
+- El **solapamiento** (overbite): no cumplió B1 y está desactivado (§4).
 - Clase molar, mordida cruzada, línea media, curva de Spee y análisis de Bolton.
 - Seguir a un paciente entre visitas: no se ha medido cuánto cambia el número al volver a escanear.
 - Incisivos de leche, que el modelo que numera no conoce.
@@ -49,8 +51,8 @@ B1 compara palabras, porque Bite2Text no trae milímetros. Que se cumpla no dice
 
 | Id | Estado |
 |---|---|
-| B1 | **Sin medir.** |
-| B2 | Implementado. |
+| B1 | **Resalte: cumple**, con el límite en −0,027 (374 casos). **Solapamiento: no cumple**, en −0,155 (369 casos). Una sola ejecución, el 31 de diciembre de 2026 ([la nota](../research/mordida.md), §6). |
+| B2 | Cumple: 3 de 376 casos sin medir, los tres con su motivo. |
 | B3 | **Sin umbral ni datos.** Hace falta un especialista que mida. |
 
 ## 5. Encuadre regulatorio
