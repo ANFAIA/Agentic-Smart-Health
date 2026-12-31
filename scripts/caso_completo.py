@@ -27,6 +27,7 @@ import re
 import subprocess
 import sys
 from dataclasses import replace
+from datetime import UTC, date, datetime
 from pathlib import Path
 from zipfile import BadZipFile
 
@@ -237,8 +238,6 @@ def registro_ejecucion(argv: list[str], semilla: int, paciente: str | None = Non
 
     La orden se guarda tal cual, salvo `paciente`: el identificador de una persona no se escribe.
     """
-    from datetime import UTC, datetime
-
     from fusion_agents.geometric import GeometricFusionAgent
     from ingestion_agents.cbct_agent import CBCTAgent
     from ingestion_agents.report_agent import ReportAgent
@@ -600,6 +599,9 @@ def main() -> int:
                     help="Qué escaneo es el del caso. Sin esto se usa el primero de la carpeta por "
                          "orden de nombre y, si hay otro que podría serlo, queda dicho en la "
                          "revisión humana.")
+    ap.add_argument("--fecha-visita", type=date.fromisoformat, metavar="AAAA-MM-DD",
+                    help="Cuándo fue la visita. Sin esto se usa la fecha del estudio del CBCT; si "
+                         "no la trae, la de hoy, y queda dicho en la revisión humana.")
     ap.add_argument("--seguir-igual", action="store_true",
                     help="Sigue aunque el control del CBCT diga que la serie no sirve. Queda "
                          "escrito en la revisión humana.")
@@ -740,6 +742,8 @@ def main() -> int:
     ap.add_argument("--reusa-apariencia-artefacto", type=Path,
                     help="NPZ archivado que debe coincidir con la apariencia de ese UOS.")
     args = ap.parse_args()
+    if args.fecha_visita and args.fecha_visita > date.today():
+        ap.error(f"--fecha-visita {args.fecha_visita}: ese día aún no ha llegado")
     # «.» y «..» no tienen nombre propio, y con él se busca lo que ya había de este caso.
     if args.caso.name in ("", ".."):
         args.caso = args.caso.resolve()
@@ -801,9 +805,20 @@ def main() -> int:
                 "cuadra con varias fotos" if len(elegidas) > 1 else "el FDI no es un número")
             raise SystemExit(f"--lado-foto {par!r}: {que}")
         lado_fotos[elegidas[0]] = int(codigo)
+    # Antes iba siempre la de hoy, y un caso de hace un año salía fechado el día en que se exporta.
+    from uos.volumen import fecha_del_estudio
+
+    fecha = args.fecha_visita or (fecha_del_estudio(caso.cbct) if caso.cbct else None)
+    motivos_fecha = [] if fecha else [
+        "Fecha: nadie ha dicho cuándo fue la visita y el CBCT no lo dice. El contenedor lleva la "
+        "del día en que se ha exportado. Se dice con `--fecha-visita`."]
+    if fecha:
+        caso = replace(caso, timestamp=datetime(fecha.year, fecha.month, fecha.day, tzinfo=UTC))
     print("=" * 78)
     print(f"CASO: {args.caso.name}")
     print("=" * 78)
+    print(f"  visita   {fecha or '— sin fecha: irá la de hoy'}"
+          + (" (la del estudio del CBCT)" if fecha and not args.fecha_visita else ""))
     print(f"  CBCT     {caso.cbct.name if caso.cbct else '— no encontrado'}"
           + (f"  ({len(list(caso.cbct.glob('*.dcm')))} cortes)" if caso.cbct else ""))
     print(f"  malla    {'sí' if caso.mesh else '— no encontrada'}")
@@ -1362,8 +1377,8 @@ def main() -> int:
             # pieza que ninguna foto ve son exactamente lo que una persona tiene que mirar.
             fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_color])
 
-    if motivos_escaneo or motivos_margen:
-        fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_escaneo, *motivos_margen])
+    if propios := [*motivos_escaneo, *motivos_fecha, *motivos_margen]:
+        fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *propios])
     # La lista de piezas con la que se numeró, y lo que no cuadró con ella. La compuerta lo
     # recibe aquí porque la numeración ocurrió en otra ejecución (`segmentar_fdi.py`).
     denticion = denticion_de_etiquetas(args.fdi) if args.fdi else None
@@ -1477,8 +1492,6 @@ def main() -> int:
         print("  sin motivos: el caso pasaría sin revisión")
     for m in fin.hitl_reasons:
         print(f"  · {m}")
-
-    from datetime import UTC, datetime
 
     registro["finished_at"] = datetime.now(UTC).isoformat()
     ruta = escribe_registro(registro, args.salida)

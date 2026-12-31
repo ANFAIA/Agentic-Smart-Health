@@ -1,5 +1,10 @@
 # Pre-registro: TRE del caso A con puntos anatómicos
 
+> ⚠️ **2026-12-31: sin efecto.** No llegó ningún punto, y el escaneo del caso A
+> [no encaja en ese CBCT](dataset-noviembre.md#6--el-escaneo-de-arriba-no-era-el-de-ese-cbct):
+> medir su error no diría nada del registro. El error se mide ahora en
+> [pacientes simulados](registro-simulado.md).
+
 **Fecha:** 2026-11-20. **Estado:** fijado **antes de recibir ningún punto**. A la fecha de
 este commit no se ha enviado el encargo a nadie y la carpeta de anotaciones está vacía.
 Enmendado el 2026-11-28 (§5.1, §10 y §11), también antes de recibir ningún punto.

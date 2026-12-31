@@ -2840,10 +2840,11 @@ Gaussian layer would be contributing nothing and the chain would not close.
 
 \paragraph{The \code{measured} column is not decoration.} Without it, ``I have no colour
 here'' and ``I have the wrong colour here'' look identical. On the reference case
-108{,}922 of 112{,}067 vertices take colour from their own tooth; of the remainder, 97
-inherit it from the nearest measured vertex and 3{,}041 are painted with a fallback
-gradient that is \textbf{not the patient's colour}. One byte per vertex turns that from a
-doubt into a question anyone can answer without opening the \code{.uos}.
+108{,}922 of 112{,}067 vertices take the tone of their own tooth or that of the gingiva; of
+the remainder, 7 carry a projected pixel, 97 inherit it from the nearest measured vertex and
+3{,}041 are painted with a flat fallback tone that is \textbf{not the patient's colour}. One
+byte per vertex turns that from a doubt into a question anyone can answer without opening the
+\code{.uos}.
 
 \paragraph{Ambient occlusion is deliberately not applied.} \code{\_AO} is a visualisation
 factor. It has no place in a file somebody may print or take measurements on: darkening a

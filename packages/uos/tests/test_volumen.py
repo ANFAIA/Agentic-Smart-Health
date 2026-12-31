@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import json
 import zipfile
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
@@ -38,7 +38,12 @@ from uos import UOSExportAgent, read_manifest, validate
 from uos.contenedor import asset_de_directorio
 from uos.manifiesto import AssetKind, Deidentification, digesto_de_partes
 from uos.validador import Conformance
-from uos.volumen import SIDECAR, describe_series, marco_de_referencia
+from uos.volumen import (
+    SIDECAR,
+    describe_series,
+    fecha_del_estudio,
+    marco_de_referencia,
+)
 
 
 @pytest.fixture(scope="module")
@@ -95,6 +100,42 @@ def test_el_sidecar_describe_la_serie_sin_abrir_un_solo_pixel(serie):
     assert sidecar["origin_mm"] is not None
     assert "registrations" in sidecar["nota"]
     assert isinstance(avisos, list)
+
+
+def test_la_fecha_del_estudio_se_LEE_y_la_del_escaneo_no_se_inventa(serie, malla, tmp_path):
+    """Los dos salían tomados el día en que se exportaba el caso."""
+    import shutil
+
+    import pydicom
+
+    serie = Path(shutil.copytree(serie, tmp_path / "serie"))
+
+    def pon(fecha: str, cambiada: str = "UNMODIFIED") -> None:
+        for f in serie.glob("*.dcm"):
+            ds = pydicom.dcmread(str(f))
+            ds.StudyDate, ds.LongitudinalTemporalInformationModified = fecha, cambiada
+            ds.save_as(f)
+
+    # La del 2000 es la que pone DicomCleaner, y la última la ha movido alguien que lo dice.
+    for falsa in (("",), ("19000101",), ("29990101",), ("20000101",), ("20180722", "MODIFIED")):
+        pon(*falsa)
+        assert fecha_del_estudio(serie) is None
+    pon("20250304")
+    assert fecha_del_estudio(serie) == date(2025, 3, 4)
+
+    hace_mucho = _snapshot().model_copy(update={"timestamp": datetime(2025, 3, 4, tzinfo=UTC)})
+    salida = UOSExportAgent(None).export(
+        hace_mucho, tmp_path / "caso", malla=malla, cbct=serie, pseudonimo="P-1")
+    assert salida.ok, salida.detail
+    with zipfile.ZipFile(salida.path) as z:
+        m = json.loads(z.read("manifest.json"))
+    tomado = {x["id"]: x["acquisition"]["time"] for x in m["assets"] if "acquisition" in x}
+    assert tomado["asset.ct_001"].startswith("2025-03-04") and tomado["asset.ios"] is None
+    assert m["visits"][0]["date"] == "2025-03-04"
+    # El perfil que declara quita las fechas. Si van exactas, tiene que decirlo.
+    assert "RetainLongitudinalTemporalInformationFullDates" in m["deidentification"]["options"]
+    # El registro se ha calculado hoy, no el día de la visita.
+    assert not m["registrations"][0]["computed"].startswith("2025")
 
 
 def test_la_orientacion_se_LEE_y_suponerla_se_declara_como_aviso(serie, tmp_path):
