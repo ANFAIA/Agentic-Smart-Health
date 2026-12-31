@@ -1,12 +1,13 @@
 # Revisar un CBCT antes de trabajar con él
 
-> **Estado (2026-12-31): medido, cumple cuatro de cinco criterios, y cambiado después.**
+> **Estado (2026-12-31): medido dos veces, y no cumple uno de los criterios.**
 > `scripts/control_cbct.py` dice si la serie sirve, qué cubre y qué regiones hay que mirar. En la
 > primera medida encontró los 735 fallos sembrados y no anunció ninguna consecuencia falsa. **No
 > cumple C2:** en 2 de las 10 series públicas buenas da un aviso. Es cierto y no cambia el
 > veredicto, pero la regla fijada antes lo cuenta como de más (§7). Después, una revisión
-> independiente encontró fallos que esa prueba no podía ver. Están arreglados, y lo sintético se
-> vuelve a medir (§8, todavía sin resultado).
+> independiente encontró fallos que esa prueba no podía ver. Se arreglaron y se volvió a medir la
+> parte sintética, con más fallos y con huecos: ahí cumple los seis criterios (§8). La pública no se
+> ha vuelto a medir, así que C2 sigue sin cumplirse.
 
 ## 1. El problema
 
@@ -295,7 +296,31 @@ los había vuelto a numerar, el control culpaba también al final; se corrigió 
 la semilla 101, el código de la primera medida deja 44 fallos sin encontrar y da 66 veredictos falsos,
 55 consecuencias falsas y, en 60 arcadas, 32 ápices falsos. Esta prueba sí los ve.
 
-**Resultado:** pendiente.
+**Resultado.** Ejecutado una vez, el 31 de diciembre de 2026, desde `ca3c3ba` y con el árbol limpio.
+En lo sintético cumple los seis:
+
+| | Límite | Sintéticas | |
+|---|---:|---:|---|
+| C1 · Fallos sin encontrar | 0 | 0 de 462 | cumple |
+| C2 · Series buenas con algún aviso | 0 | 0 de 11 | cumple |
+| C2 · Fallos con otro aviso de más al lado | 0 | 0 de 462 | cumple |
+| C3 · Consecuencias falsas | 0 | 0 de 473 | cumple |
+| C4 · Error del tamaño del campo | 0,5 mm | 0,01 mm | cumple |
+| C4 · Error de la distancia al borde | 0,5 mm | 0,1 mm | cumple |
+| C4 · Error de la corona sin cortes | 0,5 mm | 0,01 mm | cumple |
+| C4 · Coronas mal clasificadas | 0 | 0 de 4.800 | cumple |
+| C4 · Ápices de los que afirma algo falso | 0 | 0 de 2.513 | cumple |
+| C5 · Segundos por serie | 60 | 0,6 | cumple |
+| C6 · Veredictos falsos | 0 | 0 de 473 | cumple |
+
+De los 252 ápices que caían donde faltan cortes, siempre dice «no se sabe». A cambio calla más: en
+2.287 de los 4.800 dientes (48 %) no dice si el ápice cabe.
+
+**Qué no dice este resultado.** Son las mismas once series con las que se corrigió, con otra semilla.
+Prueba que los arreglos hacen lo que dicen, no que no quede otro fallo como los que encontró la
+revisión. Y no arregla C2 en las series públicas: sin fallos sembrados, el código de ahora dice de
+las trece lo mismo que entonces, incluidos los tres cortes vacíos de K02 y K18. Eso es una
+comprobación y no una medida, porque ya se habían abierto.
 
 ## 9. Lo que no puede ver
 
