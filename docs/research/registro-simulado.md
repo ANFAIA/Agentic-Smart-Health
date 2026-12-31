@@ -1,8 +1,8 @@
 # ¿A qué distancia de su sitio deja nuestro registro las coronas? Medido en un simulador
 
 > **En una frase:** en pacientes simulados, el encaje automático que hacemos hoy entre el CBCT y el
-> escaneo **no vale para medir**. Deja los dientes a milímetros de su sitio, y en casi todos los casos
-> avisa de que hay que mirarlo.
+> escaneo **no vale para medir**. Deja los dientes a varios milímetros de su sitio, y a más de dos
+> centímetros cuando los pone del revés. En casi todos los casos avisa de que hay que mirarlo.
 >
 > **Estado (2026-12-31):** medido una vez en doce pacientes apartados, con los criterios fijados antes
 > (§7). Con la serie completa, 23 mm de error mediano y ninguno de 24 escaneos dentro de 1,5 mm; con
