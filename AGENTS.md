@@ -516,7 +516,10 @@ ZIP preparation preserves same-named instances in separate series directories. T
   likewise treated as **absence** of colour.
 - `cbct-agent` — it **wraps** the RGS-style reconstruction, it does not reimplement its
   residual algorithm. It produces the isotropic seed (normalised σ, identity
-  quaternion) that an optimiser would refine.
+  quaternion) that an optimiser would refine. Its dental crop leaves 20 mm <!--const:MARGEN_RAIZ_MM-->
+  above and below the enamel, 12 mm <!--const:MARGEN_ATRAS_MM--> in front and behind and
+  8 mm <!--const:MARGEN_LATERAL_MM--> to the sides: with 12 above and below it cut the tip of the canine
+  roots.
 - `report-agent` — it validates every value against the **minimal clinical ontology**
   (`ingestion_agents/ontology.py`) before writing it into the contract.
 - ⚠️ `report-agent` — **a value enters only if two readings agree.** The simple one is one pattern
@@ -555,6 +558,7 @@ ZIP preparation preserves same-named instances in separate series directories. T
 
 | Date | Version | Change |
 |---|---|---|
+| 2026-12-31 | cbct-agent 0.2.0 | The dental crop leaves 20 mm above and below the enamel, 12 in front and behind and 8 to the sides, instead of 12 mm all around. On twelve simulated patients the old one cut the tip of 99 roots, up to 7.0 mm; the new one cuts none. The full-case runner's default cap goes from 1.5 to 2.5 million primitives, which fits both arches of a 0.3 mm CBCT whole. No contract change. |
 | 2026-12-31 | report-agent 0.3.0 | **What enters without review is stricter, also with the default rules.** Five independent reviews got false values in at 0.9, first with sentences such as "Diente 14 no tiene dos raíces" or "Mancha blanca en la 36. Saliva: pH 6,8", then with credible reports: a plan under a heading the rules did not know, "bracket ausente", a transposed table, a blank form, two visits in one file, a plan split by quadrant, "CBCT previo (12/2021)", a finding the conclusions deny, a status column. A value now needs two readings that agree: a strict one, which asks that every word before it, what follows it and the heading above it are known to change nothing, and the simple one there already was. The strict one alone was not enough: each form it added let the next review in, and the fifth got 38 of 38 reports through; with both, the sixth got none. Of 655 invented reports, the previous version let a false value into 170 as they were written and into 600 with their data in rows; this one, into 1 and 3, all of them wrong before too. On the synthetic corpus the rules read the same 57 of 71 values as before and none of the three false ones. What it costs: tables with a percentage next to the finding, two pH values in one line, an implant, blank lines between the cells of a row or a heading the rules do not know used to enter and now go to a person. "Diente 16, caries", "Raíces: 3", "tres raíces" and "pH de 5,2" still do not enter, but now they are announced. A tooth that another sentence gives as missing ("Extracciones: 14, 24") is announced by the rules; with `local` the model decides that sentence, because announcing it too would add 115 warnings on the 494 texts used so far, none on a tooth the answer key calls missing. With `local`, a finding is a transcription under the same rule; that both readers agree is no longer enough. Contradictory answers are refused. The system proxy and Ollama's cloud models can no longer take the report off the machine, and the sentence, which can carry a name, is no longer stored with the case. The rules refuse a report that says it uses American numbering. `denticion.py` waits for a person instead of marking as present a tooth that a model read as missing, and does not write the list if a report could not be read or if one calls a tooth absent and another says something of it that is now discarded. The questions to the model are the same (instructions `e443816105fb`), so the measured figures stand. No contract change. |
 | 2026-12-28 | report-agent 0.3.0 | `backend="local"`: a model on this machine reads prose (`ingestion_agents.lector_local`, `gemma4:12b` through Ollama on loopback). The code picks the teeth and the sentence, the model answers from a closed list. Chosen on design sets, criteria fixed in `304cc7c` and run once from it on 296 real reports in Italian translated to Spanish, 60 trick sentences and 20 generated tables. Five of seven criteria pass; trick sentences (88.1 % right, 87.4 % read against 90) and tables (93.1 % read against 97, one word) do not, so it stays an option. No contract change. |
 | 2026-11-10 | cbct-agent 0.2.0 | `cuenta_huecos`, `tramo_regular` and `recorta_serie`: a series with gaps can be cropped to its longest contiguous run without interpolating. The complete-case runner uses it so one missing slice in the skull vault no longer blocks `--modelo`. Ingestion itself is unchanged. |
@@ -949,7 +953,14 @@ SegmentationOutput
   `analysis_agents.absorbe_islas` kills it before seeding, and **leaves a record of every
   absorption**: a partially erupted third molar looks a lot like an island, so the
   decision goes to the gate and not to a log.
-
+- ⚠️ **What lies in front of the scan is not a tooth of that arch.** A CBCT point takes the number of the
+  nearest scanned crown, and with the mouth closed the opposite cusps sit inside its grooves: on
+  simulated patients 12–47 % of the numbered points belonged to the other arch. Seen from the mouth, the
+  scan, gum included, covers everything of its own arch. A point more than
+  0.4 mm <!--const:HOLGURA_ESCANEO_MM--> in front of it gets no number. Where the scanner saw nothing, the
+  point keeps it if it is deeper than half of its tooth's crown. The way the triangles face does not
+  count. The view follows the occlusal axis: the line from the crowns to the gum was 22–58° off. See
+  [the research note](docs/research/numero-de-cada-punto.md).
 - ⚠️ **Where a tooth is missing the model shifts the numbers behind it; the patient's tooth list
   fixes that.** It counts positions: on 106 arches nobody had used, 49 % of quadrants with a gap
   have every tooth under its own number. With the list (`core_schemas.Denticion`, which
@@ -968,6 +979,7 @@ SegmentationOutput
 | Date | Version | Change |
 |---|---|---|
 | 2026-12-31 | 0.1.0 | **The boundary between two teeth goes to the crease between them.** `analysis_agents.separacion`, on by default in `caso_completo.py`: a minimum cut per pair of touching numbers, or one number for both when there is no crease and they fit in one tooth, which goes to the gate. Designed on 61 Poseidon3D arches and measured once on the other 98 from `8ec4bce`: split crowns 105 → 27, but crowns with their own number 1,197 → 1,194, so **it failed P3**. Three changes chosen on the design arches: handing surface over has a price, a third molar joined to the second keeps the second's number, and a boundary that runs along the arch is a molar's fissure, so another crease is tried. Same 98 arches again from `95763c7`, with one more criterion fixed beforehand: 105 → 28, 1,197 → 1,205, and 2 crowns lose a right number against 12. All five pass, on arches already seen: it is not independent confirmation. No contract change. |
+| 2026-12-31 | 0.1.0 | **What lies in front of the scan gets no number.** With the mouth closed, `SegmentadorDental` gave points of the opposite arch the number of the tooth they bite on. It now takes the scan's triangles (`caras`), gum included, looks at them from the mouth and leaves without a number whatever lies in front of them; the root direction comes from the occlusal axis. The full-case runner also reads each point's probability from its own slice; a rounding error took the one above half of the time. Run once from `c90e367` on 24 held-out simulated scans with [`scripts/numero_simulado.py`](scripts/numero_simulado.py), criteria fixed before measuring: **all four pass**. Points of the other arch go from 21.2 % to 0.6 % of the numbered ones (median) and to 0.9 % in the worst scan; the rule takes the number from at most 0.08 % of a scan's tooth points and 0.6 % of one tooth's; teeth flagged as too long go 266 → 51 of 320. A first version, which used the normal of the nearest vertex, passed three of the four on another 24 scans. What stays wrong is the neighbour's number, 8 % (median): it grows with the crowns the scan splits between two numbers. Simulated patients, not clinical validation. No contract change. |
 | 2026-12-28 | 0.1.0 | **Tooth list for numbering scans with missing teeth.** `core_schemas.Denticion` (contract 1.7.0) states each tooth as present, absent, implant or not examined; it comes from a person or a report, never from a model. `scripts/denticion.py` builds it from the case's reports and says what a person still has to fill in. `segmentar_fdi.py --denticion` numbers with it (`analysis_agents.colocacion`) and alerts; `--solo-avisa` only alerts, and without `--denticion` nothing changes. The `dentition` block (source, whether a person reviewed it, areas without the list, conflicts, what was renumbered) goes to `fdi_<arcada>.json`, the gate and the `derived/seg_teeth` sidecar. `caso_completo.py` also warns when the report declares absent teeth and the scan was numbered without a list. Method chosen on 53 arches of [Poseidon3D](docs/research/dataset-poseidon3d.md) and measured once on the other 106, with the criteria fixed in `08b95f9` and the run from `8a2c244`. **All four pass**: quadrants with a gap where every present tooth carries its number go 33 → 56 of 68 (18 arches up, none down, p = 0.000004), 0 of 157 right quadrants break, and the alert fires in 34 of 35 wrong ones and 8 of 145 right ones. All 12 that stay wrong alert. Only barring the absent codes, the first idea, gives 45. Poseidon3D labels come mirrored left to right in 158 of 159 arches; `scripts/fetch_poseidon3d.py` swaps the side and removes the model base. Expert list and one orthodontic dataset; not clinical validation. |
 | 2026-11-26 | 0.1.0 | **Specks carrying their tooth's code go back to unassigned** (§6.24 of the research note). Regenerating case B with C3, the gate reported FDI 13 and 26 on two instances. The scanner labels were whole teeth. The duplicates came from naming the CBCT by nearest crown: two specks of 97 and 45 Gaussians (0.6 % and 0.4 % of their tooth) sat just beyond the fusion distance (5.42 and 5.35 mm against 5.09). A second instance of a code smaller than a tenth of the largest one with that code (`DEFAULT_FRAGMENT_FRACTION`) is now dropped from `region_id` and declared at the gate with its size. The tenth comes from anatomy: the smallest permanent tooth is about a quarter of the largest. Two instances of similar size still go to review, and specks are never given to the neighbour. Criteria G1-G5 for one rerun of case B were fixed in `4b23406` and run once from it; all five pass. The duplicate warning is gone, and the same 13 codes are detected. 142 of 236,403 tooth Gaussians (0.06 %) are returned to unassigned, the rest of `region_id` is identical, and the registration is identical. This checks that the rule does only what it says, not that the CBCT numbering is right: there is no CBCT annotation. No contract change. |
 | 2026-11-25 | 0.1.0 | **Small third molars go back to the gum by default** (§6.23 of the research note). `analysis_agents.identidad.quita_terceros_molares_pequenos` sends any 18, 28, 38 or 48 under 69 mm² (`AREA_MINIMA_TERCER_MOLAR_MM2`) back to gum before the clean-up. The threshold is the 5th percentile of the expert's third-molar area on the spent held-out sets, not tuned on the ghosts. The diagnosis on `reserva-4` showed C3's real third molars are 116 mm² or larger and its third-molar ghosts have a median of 50. Pre-registered and run from `ccc4e37`. It passed the gate on `reserva-4`, then was evaluated once on `reserva-5`, the last unseen Teeth3DS+ set, and **confirmed**: third-molar ghosts 71 → 21, all 30 real third molars kept, correctly numbered unchanged at 1,583 of 1,662, no crown damaged. With the filter, C3 passes all five §6.21 criteria against C2 there: correct 1,554 → 1,583 and ghosts 82 → 43. The §6.22 deviation is therefore no longer needed. `segmentar_fdi.py` applies it by default, and `--sin-filtro-terceros` turns it off. On the clinical case it removes the unannotated 0.4 mm² 18 both models added. Teeth3DS+ is now exhausted. Teeth3DS+ only, not clinical validation. No contract change. |
@@ -1953,6 +1965,7 @@ whether the file reproduces the twin, not whether the twin is well registered.
 | `leer_pieza` | read | Everything on record about one tooth, each source on its own. |
 | `leer_valor` | read | One value by its identifier, to check a citation. |
 | `buscar` | read | Where a finding is on record, or whether it is for one tooth. |
+| `leer_ficha` | read | One section of the dental record, blanks included. Only there when the case carries a record. |
 
 **Inputs and outputs**
 
@@ -1961,6 +1974,12 @@ whether the file reproduces the twin, not whether the twin is well registered.
   (the source says the tooth is missing), `no examinado` (nobody looked) or `no consta` (the source
   says nothing, which does not mean the tooth is healthy). Every value carries its identifier, layer,
   `derivation`, `firmeza_de_la_atribucion` (the format's `confidence`) and source.
+- **Output from the dental record:** one block per person and date, both in its name, and each entry
+  with its own state: `consta`, `hasta 2026-12-04` (until a date that had not passed when it was
+  written), `ya no es así` (no longer so), `lo dejó en 2024-05` (a drug that affects the jaw bone, which
+  counts even if no longer taken), `no tiene` (asked, and does not), `se preguntó y no se sabe` (asked,
+  not known) or `no se preguntó ni miró` (nobody asked). What is blank is listed apart, and so is what
+  is no longer so.
 
 **Specific rules**
 
@@ -1978,9 +1997,23 @@ whether the file reproduces the twin, not whether the twin is well registered.
 - **A field is named after what it is.** Read under the format's names, models told a `ph` as
   millimetres of pulp and a `confidence` as how sure a caries is. A warning next to the value did not
   fix it; the name did. So `confidence` comes out as `firmeza_de_la_atribucion`.
-- **It does not read the dental record** (`uos_record`), where allergies, medication and what a person
-  wrote about each tooth go. When the case carries one, every answer says so and asks not to reply
-  "not on record" about them.
+- ⚠️ **"Has no allergies", "nobody knows", "nobody asked" and a blank are four different answers**, and
+  the dental record (`uos_record`) can give any of them. The summary carries health and what
+  `ficha/reglas.csv` always asks for before treating someone, and says which of those are blank. The
+  rest comes by tooth or by section, and every answer without the patient's health says so, where it
+  is and what it is about.
+- **What is no longer so says it in its name and in its state, and has a block of its own**: a
+  diagnosis that was ruled out, a cancelled treatment, a medicine no longer taken, an implant that was
+  removed. Written in the next entry it was not enough: a model told the first three as if they still
+  held. Whatever was typed by hand comes out under that same name, because the model writes its lists
+  from there.
+- **What a person wrote and what a program filled in never share a block.** The program may have copied
+  the report, and the answer says not to count that as two sources. When the record and the report
+  both speak of a tooth, both come out and nobody chooses.
+- **The record is read whole or not at all.** If it is in another version, every answer says the case
+  carries a record that was not read, and asks not to reply "not on record" about what may be in it.
+  One with errors makes the container invalid, and the case is not opened. The notices it carries come
+  out as they are; this server works none out.
 - **What must not be missed travels in the answer.** A client need not pass the server's instructions
   on to its model, so every answer ends by asking it to cite and to leave the decision to the dentist.
 - ⚠️ **Text somebody else wrote is untrusted.** Reports, names and notes go to `texto_de_terceros`,
@@ -2002,13 +2035,14 @@ whether the file reproduces the twin, not whether the twin is well registered.
   of 55 questions about synthetic cases right and said something false in three, one more than allowed.
   It needs a 32,768-token context: with the 4,096 Ollama sets on a 12 GB card it answers about another
   tooth.
-- Investigational use: it says what the case holds. It does not diagnose, measure, propose changes or
-  say what is missing for a treatment.
+- Investigational use: it says what the case holds. It does not diagnose, measure, propose changes,
+  compare the sources or work out what is missing for a treatment.
 
 **Change history**
 
 | Date | Version | Change |
 |---|---|---|
+| 2026-12-31 | 0.1.0 | **It reads the dental record.** One block per person and date, the states of an entry and the blanks told apart, the record's own notices as they are, and a new tool, `leer_ficha`, only when there is a record. A search for missing teeth also gives those where the tooth list puts an implant, and when none is missing, the ones the list names. Otherwise a case without a record gets the same answers as before, byte for byte. `scripts/benchmark_asistente.py` takes a second question bank (`--banco`), scored the same way. The published figures are from before this change, and no local model has been measured on cases with a record. No format change. |
 | 2026-12-31 | 0.1.0 | **Two local models measured; neither can be recommended.** 79 questions with known answers, written before running any model, about synthetic containers ([note](docs/research/asistente-local.md), `scripts/benchmark_asistente.py`). Criteria fixed in `8c945fb` and run once per model from it. **`gemma4:12b` meets seven of eight**: 51 of 55 right, no made-up figure, no treatment decided, but three answers with something false where two were allowed. `granite4.2:8b` meets six: 53 right and ten false. The automatic score caught one of those 13; reading every answer, as fixed beforehand, caught the rest. Claude read them, not a dentist. One reading was corrected after scoring, for both models, because the server hid a milk tooth from the reader too; without that correction `gemma4` would have met all eight. Measuring changed the server: the tooth is copied from a list with code and name and comes out with both, each block says whose words it carries, the tooth list has no layer, milk teeth on the list come out as present, a `ph` is named pH, `confidence` comes out under a name that says what it measures, and a case with a dental record warns that this server does not read it. The last fixes came after the run, which was not repeated. No format change. |
 | 2026-12-28 | 0.1.0 | Initial registration: four read-only tools, an identifier per value derived from the file's hash and the path inside it, four states, third-party text kept apart, and the tooth list the scan was numbered with as its own source. Tested on synthetic containers, up to the protocol; no language model takes part in the tests. No format change. |
 
