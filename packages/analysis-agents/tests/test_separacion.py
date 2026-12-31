@@ -8,8 +8,13 @@ from analysis_agents.separacion import separa_piezas
 PASO = 0.25
 
 
-def _arcada(centros: list[float], ancho: float = 9.0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Unas coronas en fila sobre la encía. Donde se juntan dos queda un surco, como en la boca."""
+def _arcada(
+    centros: list[float], ancho: float = 9.0, fisura: float = 0.0,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Unas coronas en fila sobre la encía. Donde se juntan dos queda un surco, como en la boca.
+
+    `fisura` es lo que se hunde la cara de morder a lo largo de la última corona, en mm.
+    """
     borde = ancho / 2 + 2.5
     x = np.arange(centros[0] - borde, centros[-1] + borde, PASO)
     y = np.arange(-7.0, 7.0, PASO)
@@ -19,6 +24,8 @@ def _arcada(centros: list[float], ancho: float = 9.0) -> tuple[np.ndarray, np.nd
     for k, c in enumerate(centros):
         r = ((X - c) / (ancho / 2)) ** 4 + (Y / 4.5) ** 4
         h = 6.0 * np.sqrt(np.clip(1.0 - r, 0.0, None))
+        if k == len(centros) - 1:
+            h = np.maximum(h - fisura * np.exp(-((Y / 0.5) ** 2)), np.minimum(h, 0.3))
         cual[h > np.maximum(alto, 0.2)] = k + 1
         alto = np.maximum(alto, h)
     n, m = X.shape
@@ -85,6 +92,29 @@ def test_no_se_le_da_al_vecino_una_corona_entera() -> None:
 
     assert np.mean(despues[cual == 2] == 12) > 0.98
     assert np.mean(despues[cual == 3] == 11) > 0.98
+
+
+def test_la_fisura_de_una_muela_no_es_una_frontera() -> None:
+    """El 35 se había quedado con media muela, hasta la fisura. La fisura también es un surco."""
+    pos, tri, cual = _arcada([0.0, 8.8], fisura=1.0)
+    bien = np.where(cual == 1, 35, np.where(cual == 2, 36, 0))
+    mal = np.where((cual == 2) & (pos[:, 1] < 0.0), 35, bien)
+
+    despues, parejas = separa_piezas(pos, tri, mal)
+
+    assert np.mean(mal[cual == 2] == 35) > 0.4, "el ejemplo no partía la muela"
+    assert np.mean(despues[cual == 2] == 36) > 0.98
+    assert parejas[0]["review"] is False
+
+
+def test_una_frontera_que_corre_por_encima_de_una_corona_se_avisa() -> None:
+    """No hay surco recto que la arregle: se queda como estaba, y lo tiene que ver alguien."""
+    pos, tri, cual = _arcada([0.0], ancho=18.0)
+    antes = np.where(cual == 0, 0, np.where(pos[:, 1] + 0.3 * pos[:, 0] < 0.0, 16, 17))
+
+    _, parejas = separa_piezas(pos, tri, antes)
+
+    assert parejas[0]["action"] == "kept" and parejas[0]["review"] is True
 
 
 def test_sin_surco_y_demasiado_ancho_no_se_junta() -> None:

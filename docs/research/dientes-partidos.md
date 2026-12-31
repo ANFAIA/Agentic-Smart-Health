@@ -21,18 +21,21 @@ El programa ya repasaba esa frontera, pero solo por votación entre puntos cerca
 ## 2 · El arreglo
 
 `analysis_agents.separacion`, que corre en cada caso después de las limpiezas de siempre. No usa tarjeta
-gráfica y tarda un segundo por arcada.
+gráfica y tarda uno o dos segundos por arcada.
 
 - **La frontera va al surco.** Entre dos coronas hay un surco que da la vuelta al contacto. De cada diente se
   deja fija la punta de fuera (el 40 %), y lo de en medio se reparte por el corte más barato, con el surco
   casi gratis. Si el corte no cae en un surco, no se mueve nada.
-- **Cambiar de diente cuesta.** Cada mm² que pasa al vecino vale 0,05 mm de frontera. Sirve para elegir entre
-  dos surcos: el que está cerca o el que le regala al vecino una corona entera.
+- **Entre dos surcos, el de cerca.** Cada mm² que cambia de diente cuesta 0,05 mm de frontera. Sin eso, el
+  corte se iba a veces a un surco más allá y le regalaba al vecino una corona entera.
+- **Y el recto.** La fisura de una muela también es un surco, pero corre a lo largo de la arcada, y la
+  frontera entre dos dientes la cruza. Si el corte corre más de 2 mm, se prueba el surco más barato esté donde
+  esté, y se coge si es recto y el que crece sigue siendo un solo diente.
 - **Si no hay surco, quizá no hay dos dientes.** Donde falta una pieza, el modelo le pone su número a un trozo
   de la de al lado. Si los dos trozos juntos caben en un diente, se quedan con el número del mayor, y se
   avisa a una persona. Si uno de los dos es una muela del juicio, manda la de delante.
-- **Lo que no se arregla, se avisa.** Una frontera de más de 35 mm va a trompicones por encima de una corona.
-  Entre dos dientes mide de 8 a 25.
+- **Lo que no se arregla, se avisa.** Si la frontera que queda mide más de 30 mm, o corre más de 5 a lo largo
+  de la arcada, va por encima de una corona. De las buenas, el 99 % mide menos de 28 y corre menos de 4.
 
 No corrige números. Si el modelo se salta una pieza y corre los demás, eso lo arregla
 [la lista de piezas del paciente](numeracion-con-huecos.md).
@@ -61,14 +64,19 @@ una persona.
 
 ## 4 · Con qué se ha construido
 
-| En las 61 de diseño | Antes | Primera versión | La de ahora |
-|---|---:|---:|---:|
-| Coronas partidas, de 807 | 75 | 16 | 20 |
-| Arcadas con alguna | 40 | 16 | 17 |
-| Coronas con su número | 724 | 725 | 729 |
-| Coronas que pierden el número que tenían bien | – | 6 | 1 |
-| Coronas que pierden más de 5 puntos | – | 3 | 0 |
-| Dientes que comparten número con otro | 16 | 13 | 12 |
+| En las 61 de diseño | Antes | 1.ª versión | 2.ª | La de ahora |
+|---|---:|---:|---:|---:|
+| Coronas partidas, de 807 | 75 | 16 | 20 | 17 |
+| Arcadas con alguna | 40 | 16 | 17 | 14 |
+| Coronas con su número | 724 | 725 | 729 | 729 |
+| Coronas que pierden el número que tenían bien | – | 6 | 1 | 1 |
+| Coronas que pierden más de 5 puntos | – | 3 | 0 | 0 |
+| Dientes que comparten número con otro | 16 | 13 | 12 | 12 |
+| De las arcadas que siguen con alguna, se avisa en | – | 10 | 10 | 13 |
+
+La segunda versión añade lo de «el de cerca» y la regla de la muela del juicio; la de ahora, lo de «el recto» y
+el aviso. Avisa en 27 de las 61 arcadas, que son difíciles a propósito. En dos escaneos de la clínica no avisa en
+ninguno, lleva todas las fronteras a su surco y cambia el 3 % de la superficie de los dientes.
 
 **Lo que se probó y se dejó:**
 
@@ -79,6 +87,8 @@ una persona.
   trompicones se equivoca más que la línea que une los dos centros.
 - **Juntar dos trozos hasta 1,5 veces el ancho de un diente**, y no 1,35. Arregla tres coronas más, pero deja
   poco sitio: dos vecinos de verdad suman 1,6.
+- **Juntar siempre que quepan en un diente**, aunque haya surco. Arregla tres más y se come una muela del
+  juicio pequeña.
 - **Otros precios por mm²** (0,02, 0,03, 0,1 y 0,2). Por debajo de 0,05 se arreglan más coronas y se pierden
   más números; por encima no se salva ninguno más.
 
@@ -106,15 +116,15 @@ Se ha mirado qué pasa en esas doce:
 Las dos cosas estaban ya en las arcadas de diseño: seis coronas perdían su número, y dos de las seis veces que
 se juntaron un 7 y un 8 quedó el 8. No se vieron porque se miraba el saldo.
 
-## 6 · Segunda mirada, con la versión corregida
+## 6 · Repaso con las versiones corregidas
 
-Los dos cambios de §2 salen de ahí: el precio por mm² y la regla del 8. Los valores se han elegido **solo con
-las 61 de diseño**. En ellas se juntan un 7 y un 8 cinco veces, y en las cinco el experto dice que los dos
-trozos son el 7.
+Los cambios de §2 salen de mirar lo que falló en §5. Los valores se han elegido **solo con las 61 de diseño**. En
+ellas se juntan un 7 y un 8 cinco veces, y en las cinco el experto dice que los dos trozos son el 7. Lo de «el
+recto» vino de ver, en una de las 98, una muela cortada por su fisura.
 
-⚠️ **No es una confirmación independiente.** Las 98 arcadas ya se habían visto. Quedan 40 sin abrir, pero están
+⚠️ **Esto no confirma nada.** Las 98 arcadas ya se habían visto. Quedan 40 sin abrir, pero están
 [guardadas](dataset-poseidon3d.md) para otra cosa. Por eso se piden los cuatro criterios de antes y uno más,
-fijado antes de mirar:
+fijado antes del primer repaso:
 
 | | Qué | Se cumple si |
 |---|---|---|
@@ -122,24 +132,3 @@ fijado antes de mirar:
 
 **Si los cumple todos, se aplica en cada caso.** Si falla uno, se queda como opción apagada.
 
-Una vez, desde el commit `e49c42c`:
-
-| | Antes | Primera versión | La de ahora | ¿Se cumple? |
-|---|---:|---:|---:|---|
-| **P1** Coronas partidas, de 1.293 | 105 | 27 | 29 | Sí |
-| **P2** Coronas que pierden más de 5 puntos | – | 6 | 5 (0,39 %) | Sí |
-| **P3** Coronas con su número | 1.197 | 1.194 | 1.205 | Sí |
-| **P4** Dientes que comparten número con otro | 30 | 27 | 25 | Sí |
-| **P5** Coronas que pierden el número que tenían bien | – | 12 | 2 (0,15 %) | Sí |
-
-Las arcadas con alguna corona partida pasan de 51 a 24. En 12 de esas 24 se avisa a una persona; en las otras 12
-la corona sigue partida y **nadie lo dice**.
-
-## 7 · Lo que no arregla
-
-- **No numera.** Un diente con el número del vecino, pero entero, se queda igual.
-- **No toca la encía.** Si la etiqueta se desborda por debajo del margen, sigue desbordada.
-- **Medido con arcadas difíciles.** Poseidon3D se eligió por tener piezas ausentes y dientes apiñados. En una
-  boca completa habrá menos coronas partidas.
-- **Las mallas de Poseidon3D no son las de un escáner de la clínica.** No hay ninguna de esas con etiqueta de un
-  experto.
