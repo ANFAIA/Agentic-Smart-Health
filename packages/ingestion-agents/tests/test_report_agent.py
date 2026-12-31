@@ -228,18 +228,55 @@ def test_una_palabra_que_no_se_reconoce_lo_manda_a_revision(frase: str, campo: s
     "Valores de referencia", "pH de la saliva:",
     # No se entiende entero.
     "Evaluación del riesgo de caries", "Resultado esperado", "Diagnóstico provisional",
-    "Exploración de la madre", "Medidas preventivas",
-    "Alternativa terapéutica\n=====", "Conducta a seguir", "Leyenda de colores", "Dra. Ana Ejemplo",
+    "Exploración de la madre", "Medidas preventivas", "Resultados del grupo de control",
+    "Observaciones: pendiente de cirugía",
+    "Alternativa terapéutica\n=====", "Conducta a seguir", "Leyenda de colores", "Trabajos",
+    # Un título que solo dice dónde, o de qué es cada columna, no quita el que lleva encima.
+    *(f"Plan de tratamiento\n{x}" for x in (
+        "Cuadrante 1", "1er cuadrante", "Maxilar superior", "Pieza | Descripción", "Dr. Pérez",
+        "Nº  Descripción", "Detalle por diente", "Informe dental 2/3", "2 de 3", "(continuación)")),
+    "Antecedentes\nDiente | Hallazgos", "Plan de tratamiento: 12/03/2024\nPaciente: Ana López",
+    "Presupuesto nº 1234\nEdad: 45", "Se recomienda realizar los siguientes tratamientos.",
+    # Y lo que va entre el título y la tabla, tampoco.
+    *(f"Estimación de trabajos\n{x}" for x in (
+        "Paciente: Ana López\nEdad: 45", "Se adjunta el detalle que pidió el paciente.",
+        "Pieza | Descripción")),
+    # El número del apartado, o la pieza que nombra el título.
+    "3.2 Plan de tratamiento", "12. Plan de tratamiento", "2.2 Antecedentes odontológicos",
+    "Plan de tratamiento de la 16", "Estado previo de la pieza 16",
+    # De otro día, sin decir el día exacto.
+    "Radiografías anteriores", "Hallazgos anteriores", "CBCT previo (12/2021)", "Control 1",
+    "Visita anterior: mayo de 2019", "CBCT previo: Clínica Robles", "2º control",
+    "Estado inicial: enero de 2023", "Estado hace 5 años", "Última revisión: marzo de 2021",
+    "En observación", "Caries en estudio",
 ])
 def test_lo_que_va_bajo_un_titulo_de_otra_cosa_no_entra(titulo: str, tmp_path: Path) -> None:
     """En un plan, «Diente 16, restauración» todavía no ha pasado."""
     texto = (f"{titulo}\n\nDiente 16, restauración, 3 raíces.\nDiente 26: pH 5,4\n\n"
-             "Exploración\nDiente 36, restauración.\nDiente 46: pH 6,8")
+             "Exploración actual\nDiente 36, restauración.\nDiente 46: pH 6,8")
     ruta = tmp_path / "informe.txt"
     ruta.write_text(texto, encoding="utf-8")
     salida = ReportAgent().ingest(ruta)
     assert {o.region_id for o in salida.regional} == {"36", "46"}
     assert salida.provenance.confidence < 0.7 and "mira el título" in salida.detail
+
+
+@pytest.mark.parametrize(("titulo", "otro", "entra"), [
+    # Un plan o unos antecedentes acaban en el apartado que sigue. Una visita anterior, no: ese día
+    # también se exploró.
+    ("Plan de tratamiento", "Exploración", True), ("Antecedentes", "Hallazgos", True),
+    ("Última visita: 12/05/2023", "Hallazgos", True), ("Trabajos", "CBCT", True),
+    ("Visita anterior", "Exploración", False), ("CBCT previo (12/2021)", "Hallazgos", False),
+    ("Control 1", "Exploración", False), ("Antecedentes", "Estado dental", False),
+    ("Plan de tratamiento", "CBCT", False), ("Trabajos", "Cuadrante 1", False),
+])
+def test_que_titulo_cierra_el_apartado_de_encima(titulo: str, otro: str, entra: bool) -> None:
+    assert bool(_lee(f"{titulo}\n{otro}\nDiente 16: pH 5,4")) is entra
+
+
+def test_una_frase_de_otro_dia_solo_pone_en_duda_su_pieza() -> None:
+    tabla = lee_tabla("En la visita anterior, Diente 16 caries\nDiente 26 Diente, 3 raíces.")
+    assert list(tabla.piezas) == ["26"] and list(tabla.dudosos) == [("16", Hallazgo.CARIES)]
 
 
 def test_un_plan_en_la_misma_linea_que_su_primera_pieza_tambien_es_un_titulo() -> None:
@@ -257,6 +294,14 @@ def test_un_plan_en_la_misma_linea_que_su_primera_pieza_tambien_es_un_titulo() -
     "Fecha de la visita: 12/03/2024",
     "Colores del dibujo\nA B C D", "Plan de tratamiento: ninguno",
     "Por ahora no precisa ningún tratamiento.",
+    # El membrete, con el nombre del paciente suelto si detrás viene el título del informe.
+    "CLÍNICA ROBLES\nC/ Mayor 3, 28001 Madrid\nTel. 910 000 000\nDra. Ana Ejemplo",
+    "Ana López\nInforme dental", "Ana López, 45 años", "Referencia: 12/2024", "Voxel 0,2 mm",
+    "Informe de CBCT AI\nAna López, 12 may 1990, 34 y.o.\nFecha del estudio\n12 may 2024, 11\x0026",
+    "Dientes anteriores", "1er cuadrante", "Nº | pH | Raíces", "Hallazgos patológicos",
+    "Análisis diente a diente", "Grupo anterior", "Informe nº 1234\nFecha: 12/05/2024",
+    "*** HALLAZGOS ***", "A) Hallazgos", "Antecedentes\nNo refiere.\nExploración",
+    "Actuaciones\nExploración",
 ])
 def test_lo_que_no_cambia_lo_de_debajo_no_estorba(linea: str) -> None:
     assert _lee(f"{linea}\nDiente 16: pH 5,4, 3 raíces") == {"16": {"ph": 5.4, "n_raices": 3}}
@@ -298,6 +343,13 @@ _AUSENTE, _CARIES, _RESTAURACION = Hallazgo.AUSENTE, Hallazgo.CARIES, Hallazgo.R
     ("16", _CARIES, "Fecha: 2019-05-10\nDiente 16, caries.\n"
                     "Fecha: 2024-05-10\nDiente 16, restauración."),
     ("16", "ph", "Visita 1\nDiente 16: pH 5,2\nVisita 2\nDiente 26: pH 6,8"),
+    *(("16", _CARIES, f"{a}\nDiente 16, caries.\n{b}\nDiente 16, restauración.") for a, b in (
+        ("Dr. Pérez, 12/03/2019", "Dr. Gil, 20/04/2024"), ("2019", "2024"), ("11/2019", "05/2024"),
+        ("Fecha: 20/04/2024\nControl del 12/03/2019", "Control del 20/04/2024"))),
+    # Dos pacientes en el mismo informe.
+    ("26", _CARIES, "Paciente: Ana López\nDiente 16, caries.\n"
+                    "Paciente: Luis Gil\nDiente 26, caries."),
+    ("16", "ph", "Paciente 1\nDiente 16: pH 5,4\nPaciente 2\nDiente 26: pH 6,8"),
     # Lo que lo cambia va en la casilla de al lado.
     *(("16", _CARIES, f"Diente 16{x}") for x in (
         " | Caries | Posible", " | Caries | 2019", " Diente, caries, descartada.",
@@ -306,10 +358,40 @@ _AUSENTE, _CARIES, _RESTAURACION = Hallazgo.AUSENTE, Hallazgo.CARIES, Hallazgo.R
     # Lo dice y luego lo niega.
     ("16", _CARIES, "Diente 16 Diente, caries.\n\nConclusión\nDiente 16, sin caries."),
     ("16", _CARIES, "Diente 16 Diente, caries.\n\nConclusión\nDiente 16, sano."),
+    ("16", _CARIES, "Diente 16 Diente, caries.\n\nConclusión\nDiente 16. Sano."),
+    ("16", _CARIES, "Diente 16 Diente, caries.\nDiente 16 Diente, caries dudosa."),
     ("16", _CARIES, "Diente 16 Diente, caries.\nDiente 16: no se confirma la caries."),
     # Un título que no se conoce, aunque se repita.
     ("26", _RESTAURACION, "Actuaciones\nDiente 16, sano.\nActuaciones\nDiente 26, restauración."),
+    # Otra frase lo niega, aunque no llame a la pieza por su nombre.
+    *(("36", _CARIES, f"Diente 36 Diente, caries.\n\nConclusión\n{x}") for x in (
+        "En la 36 no se confirma la caries.", "36: sin caries.", "Caries en 36: descartada.",
+        "La 36 está sana.", "Falso positivo en la 36.", "No hay caries.",
+        "Ninguna pieza con caries.")),
+    # O la nota que va debajo.
+    ("16", _CARIES, "Diente 16 Caries.\nNota: descartada en la exploración clínica"),
+    ("36", _CARIES, "Diente 36 Diente, caries.\nExploración: no hay caries."),
+    ("16", _AUSENTE, "Diente 16 Ausente\nComentario: pieza incluida, no ausente\nDiente 26 Sano"),
+    # Lo dice la columna del estado, o la caries es la razón de la restauración.
+    *(("16", _CARIES, f"Diente 16 | Caries | Oclusal | {x}") for x in (
+        "Resuelta", "No confirmada", "En duda", "Por comprobar", "No")),
+    ("16", _RESTAURACION, "Diente 16  Restauración  Oclusal  Pendiente"),
+    *(("16", h, "Diente 16, restauración por caries.") for h in (_CARIES, _RESTAURACION)),
+    # Un formulario con cada cosa en su renglón y las raíces de cada pieza.
+    ("16", _CARIES, "\n".join(f"Diente {x}\nCaries\nRestauración" for x in (
+        "16\n3 raíces", "14\n2 raíces", "11\n1 raíz"))),
     # Un plan en una sola línea.
+    ("26", _RESTAURACION, "Diente 16 sano. Se recomienda Diente 26, restauración."),
+    ("27", _RESTAURACION, "Diente 16 sano. Plan: Diente 26, corona.\nDiente 27, restauración."),
+    ("27", _RESTAURACION, "Se recomienda Diente 26, restauración.\nDiente 27, restauración."),
+    ("26", _RESTAURACION, "Diente 16 caries, plan Diente 26 restauración."),
+    ("26", _RESTAURACION, "hallazgos:\nDiente 16, caries\nplan:\nDiente 26, restauración"),
+    # El título de la hoja, que vuelve a salir debajo del plan.
+    ("36", _RESTAURACION, "Hallazgos\nDiente 16, caries.\nPlan de tratamiento\n"
+                          "Diente 26, corona.\nHallazgos\nDiente 36, restauración."),
+    ("36", _RESTAURACION, "Trabajos\nDiente 16, corona.\nHallazgos\nDiente 26, caries.\n"
+                          "Trabajos\nDiente 36, restauración."),
+    ("16", _CARIES, "Contiguo al Diente 16, caries."),
     ("16", _RESTAURACION, "Recomiendo: Diente 16 restauración, Diente 26 restauración."),
     ("26", _RESTAURACION, "Se recomienda: Diente 16, restauración; Diente 26, restauración."),
     ("16", _RESTAURACION, "Se recomienda en el Diente 16, restauración."),
@@ -318,6 +400,8 @@ _AUSENTE, _CARIES, _RESTAURACION = Hallazgo.AUSENTE, Hallazgo.CARIES, Hallazgo.R
     ("36", "ph", "Exploración\nDiente 36: caries oclusal\npH: 6,8\nPlaca: moderada"),
     ("16", "ph", "pH 6,8 en boca, diente 16 con caries."),
     ("16", "ph", "Diente 16 con caries, pH 6,8 en boca."),
+    ("16", "ph", "Diente 16 sano, pH 6,8. En boca."),
+    ("16", "ph", "Diente 16: caries. pH: 6,8. Placa: moderada."),
     ("12", "ph", "11. Placa: moderada\n12. pH: 6,8\n13. Sangrado: no"),
 ])
 def test_lo_que_no_es_de_esa_pieza_o_no_es_de_hoy_lo_mira_alguien(
@@ -335,11 +419,16 @@ def test_lo_que_no_es_de_esa_pieza_o_no_es_de_hoy_lo_mira_alguien(
 @pytest.mark.parametrize(("texto", "piezas"), [
     ("Dientes 14 y 15 ausentes.\nDiente 16 Diente, 3 raíces.", ["14", "15"]),
     ("Diente 16 Diente, 3 raíces.\n\nFaltan:\n24 y 25", ["24", "25"]),
+    ("Piezas ausentes\n18 y 28", ["18", "28"]),
     ("Pieza 14: ausente\nPieza 16: sana", ["14"]),
+    ("Diente 14: no presente\nDiente 16 Diente, 3 raíces.", ["14"]),
+    ("Extracciones: 14, 24", ["14", "24"]), ("Se extrajo la 14 en 2019.", ["14"]),
+    ("Faltan del 14 al 16.", ["16", "15", "14"]),
     # La que ya se ha leído o descartado no se repite, y perder hueso no es faltar.
     ("Diente 38 Ausente.\n\nConclusión: ausencia de la 38.", []),
     ("Diente 46 Ausente.\nDiente 46 Diente, 2 raíces.", []),
     ("Diente 16 Diente, 3 raíces.\n\nLa 26 ha perdido hueso por mesial.", []),
+    ("La 26 no está cariada.", []),
 ])
 def test_si_el_informe_dice_que_falta_una_pieza_y_no_se_lee_se_avisa(
     texto: str, piezas: list[str]
@@ -352,11 +441,21 @@ def test_si_el_informe_dice_que_falta_una_pieza_y_no_se_lee_se_avisa(
     "1) Diente 16: pH 5,4\n12) Diente 26: pH 6,1", "**Diente 16**: pH 5,4\n**Diente 26**: pH 6,1",
     "12/03/2024  Diente 16: pH 5,4\n12/03/2024  Diente 26: pH 6,1",
     "Página 1\nDiente 16: pH 5,4\nPágina 2\nDiente 26: pH 6,1",
+    "Paciente: Ana López\nDiente 16: pH 5,4\nPaciente: Ana López  Hoja 2\nDiente 26: pH 6,1",
     # La cabecera de cada hoja.
     "Clínica Robles\nHallazgos\nDiente 16: pH 5,4\nClínica Robles\nDiente 26: pH 6,1",
+    "Ana López\nHallazgos\nDiente 16: pH 5,4\nAna López\nDiente 26: pH 6,1",
+    "Hallazgos\nDiente 16: pH 5,4\nHallazgos (cont.)\nDiente 26: pH 6,1",
+    "Hallazgos\nDiente 16: pH 5,4\nImpreso el 14/05/2024\n9 de 10\nDiente 26: pH 6,1",
     "Cuadrante 1\nDiente 16: pH 5,4\nCuadrante 2\nDiente 26: pH 6,1",
-    "Diente 16: pH 5,4,\nDiente 26: pH 6,1", "Diente 16  pH 5,4  bajo\nDiente 26  pH 6,1  normal",
+    "16 Restauración, pH 5,4\n26 Caries, pH 6,1", "Diente 16: pH 5,4,\nDiente 26: pH 6,1",
+    "Diente 16  pH 5,4  bajo\nDiente 26  pH 6,1  normal",
     "Fecha: 12/03/2024\nDiente 16: pH 5,4\nInforme del 12/03/2024\nDiente 26: pH 6,1",
+    "Clínica Robles, 12/03/2024\nDiente 16: pH 5,4\nFecha: 12/03/2024\nDiente 26: pH 6,1",
+    "Fecha: 12/03/2024\nFecha de nacimiento: 01/02/1980\nDiente 16: pH 5,4\n"
+    "Informe del 12/03/2024\nDiente 26: pH 6,1",
+    "Informe del 14/03/2024\nCBCT del 12/03/2024\nDiente 16: pH 5,4\nInforme del 14/03/2024\n"
+    "Diente 26: pH 6,1",
 ])
 def test_la_forma_de_la_tabla_no_estorba(texto: str) -> None:
     assert _lee(texto) == {"16": {"ph": 5.4}, "26": {"ph": 6.1}}
@@ -365,6 +464,14 @@ def test_la_forma_de_la_tabla_no_estorba(texto: str) -> None:
 @pytest.mark.parametrize("texto", [
     # Sola en su renglón parecía el título de la fila siguiente.
     "Diente 16 Diente, 3 raíces,\nCaries\nDiente 26 Diente, 3 raíces.",
+    "Diente 16 Diente, 3 raíces, caries (dentina,\nEsmalte)\nDiente 26 Diente, 3 raíces.",
+    "Diente 16 Diente, 3 raíces, caries.\nwww.robles.example\nDiente 26 Diente, 3 raíces.",
+    "Diente 16\n3 raíces\nCaries\nEndodoncia\nDiente 26\n3 raíces",
+    "Diente 16 Diente, 3 raíces, caries.\nObservaciones: ninguna\nDiente 26 Diente, 3 raíces.",
+    "Diente 16 Diente, 3 raíces, caries\nNota: ver la imagen 4\nDiente 26 Diente, 3 raíces.",
+    # Lo que se aconseja para una pieza acaba en la frase siguiente.
+    "Diente 16 Diente, 3 raíces, caries.\nSe recomienda extraer la 18.\n"
+    "Se observan artefactos en la zona.\nDiente 26 Diente, 3 raíces.",
     # Los iconos de un odontograma, entre fila y fila.
     "Diente 16 Diente, 3 raíces, caries\nE A D\nDiente 26 Diente, 3 raíces.",
     # Cada cosa en su renglón, y una que no se conoce en dos dientes.
@@ -373,6 +480,19 @@ def test_la_forma_de_la_tabla_no_estorba(texto: str) -> None:
 def test_lo_que_hay_entre_dos_filas_no_estorba(texto: str) -> None:
     piezas = lee_tabla(texto).piezas
     assert piezas["16"]["hallazgos"] == [Hallazgo.CARIES] and piezas["26"]["n_raices"] == 3
+
+
+@pytest.mark.parametrize("texto", [
+    # Dos piezas con los mismos hallazgos no son un formulario sin rellenar. Tres distintas, menos.
+    "Diente 16, 3 raíces, caries, restauración\nDiente 36, 2 raíces, caries, restauración",
+    "Diente 16 caries, restauración\nDiente 17 caries, cálculo pulpar\n"
+    "Diente 18 restauración, cálculo pulpar",
+    # Una endodoncia no es un plan para la pieza que sigue.
+    "Diente 15 tratamiento endodóntico, Diente 16 caries",
+])
+def test_lo_que_se_parece_a_un_formulario_o_a_un_plan_se_lee(texto: str) -> None:
+    tabla = lee_tabla(texto)
+    assert _CARIES in tabla.piezas["16"]["hallazgos"] and not tabla.dudosos and not tabla.discards
 
 
 @pytest.mark.parametrize("frase", [
@@ -401,6 +521,16 @@ def test_lo_que_el_informe_niega_no_entra_ni_hay_que_revisarlo(frase: str) -> No
     tabla = lee_tabla(frase)
     assert not tabla.dudosos and not tabla.discards
     assert not tabla.piezas.get("36", {}).get("hallazgos")
+
+
+@pytest.mark.parametrize("frase", [
+    "Diente 37 Diente, sin caries.", "Diente 37\nSin caries", "\nNo se observan otras caries.",
+    "\nDiente 35 sano, Diente 36 caries, Diente 37 sano.",
+    "\nNo se observan caries en la arcada superior.", "\nLa 35, sin caries.",
+    "\nNo valorado Sano Caries",  # la leyenda del dibujo
+])
+def test_lo_que_se_niega_de_otra_pieza_no_quita_el_hallazgo(frase: str) -> None:
+    assert lee_tabla(f"Diente 36 Diente, caries.\n{frase}").piezas["36"]["hallazgos"] == [_CARIES]
 
 
 def test_lo_que_ya_ha_entrado_no_se_revisa_porque_el_informe_lo_repita() -> None:

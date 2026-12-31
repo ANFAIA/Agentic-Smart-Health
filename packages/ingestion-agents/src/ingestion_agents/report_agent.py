@@ -263,11 +263,17 @@ def _solo(*que: str, signos: str = r"[\s,.;:)\]|/#•·□–—-]|\*\s|\((?!\s*
 _RELLENO = (
     r"\b(?:el|la|un|una|su|se|ha|est[áa]|con|y|e|tiene|presenta|muestra|da|marca|registra|mide"
     r"|midi[óo]|medido|registr[óo]|obtuvo)\b")
+# «Restauración por caries»: la caries es la razón, y ya no está.
+_NO_ES_LA_RAZON = (r"(?!\s+(?:la\s+|una?\s+)?(?:signos|caries|restauraci|c[áa]lculo|p[ée]rdida"
+                   r"|aparato))")
+_ES_LA_RAZON = re.compile(
+    r"(?:\bpor|(?<!signos )\bde|\bdel|\btras)\s+(?:la\s+|una?\s+)?(?:signos\s+de\s+)?$",
+    re.IGNORECASE)
 _COMO_ES = (
-    r"\b(?:en|del?|presente|suave|leve|ligera|incipiente|moderad[oa]|sever[oa]|grave|avanzad[oa]"
-    r"|dentina|esmalte|pulpa|cara|tercio|(?:oclusal|mesial|distal|vestibular|lingual|cervical"
-    r"|proximal|interproximal|radicular)(?:es)?|palatin[oa]s?|furca|banda|brackets?|composite"
-    r"|amalgama)\b")
+    rf"\b(?:en|del?{_NO_ES_LA_RAZON}|presente|suave|leve|ligera|incipiente|moderad[oa]"
+    r"|sever[oa]|grave|avanzad[oa]|dentina|esmalte|pulpa|cara|tercio|(?:oclusal|mesial|distal"
+    r"|vestibular|lingual|cervical|proximal|interproximal|radicular)(?:es)?|palatin[oa]s?|furca"
+    r"|banda|brackets?|composite|amalgama)\b")
 # El nombre de una pieza solo vale pegado a su número. Suelto, «Tercer molar: caries» es de otra.
 _NOMBRE = (
     r"\b(?:dientes?|piezas?|elemento|dental|primer|segundo|tercer|premolar|molar|incisivo|canino"
@@ -279,7 +285,7 @@ _SU_DETALLE = (
     rf"(?:{_COMO_ES}|\b(?:la|con|y|bajo|clase\s+[iv\d]+|grado\s+[1-9]|icdas\s+[1-6]|profund[oa]"
     r"|superficial|secundari[oa]|recurrente|extens[oa]|activ[oa]|afectaci[óo]n|pulpar|met[áa]lic[oa]"
     r"|cer[áa]mic[oa]|est[ée]tic[oa]|resina|horizontal|vertical|angular|localizad[oa]"
-    r"|generalizad[oa]|por|extra[íi]d[oa]|extracci[óo]n|agenesia)\b)")
+    rf"|generalizad[oa]|por{_NO_ES_LA_RAZON}|extra[íi]d[oa]|extracci[óo]n|agenesia)\b)")
 _OTROS_HALLAZGOS = (
     r"\b(?:signos\s+de\s+)?(?:" + "|".join(p.pattern for p, h in _HALLAZGOS_RE
                                            if h is not Hallazgo.AUSENTE)
@@ -312,54 +318,134 @@ _EN_DUDA = re.compile(
 _CAMBIA = re.compile(r"\b(?:hoy|ahora|actual\w*|tratad\w*|curad\w*|saliva\w*|gel|colutorio|enjuague"
                      r"|agua)\b", re.IGNORECASE)
 _NIEGA = re.compile(r"\b(?:sin|ni|no)\b[^.;\n]*$", re.IGNORECASE)
+# En cualquier frase del informe, aunque no sea la fila de la pieza.
+_NO_HAY = r"sin|descart\w+|ning[úu]n[oa]?|libres? de|ausencia de"
+_LO_NIEGA = re.compile(rf"\b(?:no|ni|confirmar|{_NO_HAY})\b[^.;\n]*$", re.IGNORECASE)
+# De todas las piezas, con su verbo: en la leyenda de un dibujo, «No valorado · Sano · Ausente».
+_LO_NIEGA_DE_TODAS = re.compile(
+    rf"\b(?:no (?:se|hay|exist\w+|presenta|tiene|muestra|refiere)|{_NO_HAY})\b[^.;\n]*$",
+    re.IGNORECASE)
+_NEGADO_DETRAS = re.compile(
+    r"[^.,;\n\w]*no\b|[^.;\n]{0,40}?\b(?:descartad|resuelt|curad|eliminad|no se)", re.IGNORECASE)
+_FRASE = re.compile(
+    r"(?<=[.;])\s|,\s+(?=(?:el |la )?(?:diente|pieza|elemento)\s+\d)", re.IGNORECASE)
+_ERA_UN_ERROR = re.compile(r"\bfals[oa]\b|\bartefacto|\berr[óo]ne|\bpor error\b", re.IGNORECASE)
+_NO_ES_DE_TODAS = re.compile(
+    r"\b(?:otr[oa]s?|m[áa]s|resto|dem[áa]s|salvo|excepto|nuev[oa]s?|previ[oa]s?|arcada|sector"
+    r"|cuadrante|maxilar|mand[íi]bula|lado|superior|inferior|anterior|posterior|zona|\w*molar"
+    r"|incisivo|canino)", re.IGNORECASE)
 _SIN_ESTO = re.compile(r"\bsin\s+(?:signos\s+de\s+)?$", re.IGNORECASE)
 # La casilla de al lado de un hallazgo puede ser su respuesta: «Caries | No», «Caries | | …».
 _RESPUESTA = re.compile(r"\s*(?:\||(?:no|s[ií]|x|0)\b|[-–—]\s*(?:$|\n))", re.IGNORECASE)
 # Y tiene que entenderse: «caries, descartada», «restauración, 60 €».
 _AL_LADO = _solo(*_NO_CAMBIAN, _SU_DETALLE)
+# Las demás de su fila basta con que no digan que está por hacer o que ya no está.
+_YA_NO = re.compile(
+    r"(?:[|,;.•·(:–—-]\s*|(?<!\s)(?:\t|\s\s)\s*+)(?:pendiente|previst|propuest|presupuest"
+    r"|sospech|dudos|posible|probable|antigu|en (?:duda|estudio|observaci)|(?:a|por) \w+[aei]r\b"
+    r"|(?:(?:no )?(?!(?:realiz|termin|coloc|moder|avanz|localiz|generaliz|impact|inclu)[ai]d)"
+    r"\w+(?:[ai]d|uelt)[oa]s?|no)\s*(?:$|[|\t.,;)]|\s\s))", re.IGNORECASE)
 # La de un número basta con que no lo anule: ahí suele venir un hallazgo que no está en la lista.
 _NO_LO_ANULA = re.compile(
     r"(?!\W*\d*\s*(?:posible|probable|seg[úu]n|estimad|te[óo]ric|objetivo|descart|error|repet"
     r"|promedio|media\b|calibra|lo normal|esperad|ausente|visible|extra[íi]d"
     r"|no (?:v[áa]lid|visible|medid|confirm|concluy)))[\s\S]*", re.IGNORECASE)
+# O que lo diga la nota de debajo: «Nota: descartada en la exploración clínica».
+_NOTA = re.compile(
+    r"\n\W*(?:nota|observaci|comentario|aclaraci|correcci)[^\n]*\b(?:no\b|descart|artefact|fals"
+    r"|err[óo]|dud|posible|probable|confirm|revis|corr[ei]g|repet|antigu|previ|pendient)",
+    re.IGNORECASE)
 # Un dato solo en su renglón: puede ser el título de la lista que sigue.
 _RENGLON_SOLO = re.compile(r"\n[\s•*-]*(?:signos de )?$", re.IGNORECASE)
+# El pH de una lista de datos de la boca: «Diente 16: caries. pH: 6,8. Placa: moderada».
+_DE_LA_BOCA = re.compile(r"\bboca\b|\b(?:placa|higiene|flujo|saliva\w*)\s*:", re.IGNORECASE)
 # Y detrás de un pH, si es otro número: «pH 5,4 | 6,8» son dos medidas.
 _OTRO_NUMERO = re.compile(rf"\s*\d[\d.,]*+(?!\s*{_COSA})", re.IGNORECASE)
 
 # Con los títulos, lo mismo. Los que dicen que lo de debajo no es lo que hay hoy (un plan, una
 # sospecha, la visita de hace cinco años) no se acaban nunca: vale el que se entiende entero.
 _DE_TITULO = """
-    hallazgo estudio exploraci[óo]n an[áa]lisi resultado ex[áa]men odontograma medici[óo]n
-    medid diagn[óo]stic descripci[óo]n informe detalle registro tabla lista listado dato
-    valoraci[óo]n evaluaci[óo]n resumen conclusi[óo]n observacione estado situaci[óo]n anatom[íi]
-    numeraci[óo]n control seguimiento im[áa]gen radiograf[íi] ortopantomograf[íi] tomograf[íi]
-    cbct tac rx esc[áa]ner ph ra[íi]z ra[íi]c conducto canal diente pieza dentici[óo]n maxilar
-    mand[íi]bul arcad cuadrante sextante sector lado boc superficie oclusi[óo]n cl[íi]nic
-    radiol[óo]gic radiogr[áa]fic odontol[óo]gic dental periodontal radicular endod[óo]ntic bucal
-    oral intraoral oclusal general complet actual hoy autom[áa]tic detectad encontrad observad
-    registrad permanente temporal superior inferior anterior posterior derech izquierd primer
-    segund tercer cuart i{1,3} iv iso fdi ia inteligencia artificial caso sint[ée]tic
-    por de del l el en con y cad""".split()
-_TITULO_CLARO = _solo(rf"\b(?:{'|'.join(_DE_TITULO)})(?:e?s|[ao]s?)?\b", r"\b\d\b")
+    hallazgo estudio exploraci[óo]n an[áa]lisi resultado ex[áa]men odontograma periodontograma
+    medici[óo]n medid valor lectur diagn[óo]stic impresi[óo]n interpretaci[óo]n descripci[óo]n
+    informe detalle registro tabla lista listado relaci[óo]n dato valoraci[óo]n evaluaci[óo]n
+    resumen conclusi[óo]n observacione comentario nota estado situaci[óo]n anatom[íi]
+    morfolog[íi] patolog[íi] caries numeraci[óo]n n[úu]mero c[óo]digo control seguimiento
+    im[áa]gen radiograf[íi] ortopantomograf[íi] tomograf[íi] cbct tac rx esc[áa]ner ph ra[íi]z
+    ra[íi]c conducto canal diente pieza dentici[óo]n maxilar mand[íi]bul arcad hemiarcad
+    cuadrante sextante sector zona regi[óo]n lado boc superficie car localizaci[óo]n grado
+    severidad oclusi[óo]n cl[íi]nic f[íi]sic radiol[óo]gic radiogr[áa]fic odontol[óo]gic
+    patol[óo]gic dental dentari periodontal radicular endod[óo]ntic bucal bucodental oral
+    intraoral oclusal general complet panor[áa]mic principal relevante actual hoy autom[áa]tic
+    presente detectad encontrad observad registrad examinad evaluad analizad explorad permanente
+    temporal superior inferior anterior posterior derech izquierd primer segund tercer cuart
+    i{1,3} iv iso fdi ia inteligencia artificial caso sint[ée]tic continuaci[óo]n cont por de
+    del l el en con y cad""".split()
+_TITULO_CLARO = _solo(
+    r"\b(?:diente a diente|pieza a pieza|grupo (?:ant|post)erior|\d(?:er)?|[23]d|ai)\b|\d[ºª°]"
+    r"|\bn(?:[.º°]|[úu]m\b)+\s*\d*|\b[a-h][.)]",
+    rf"\b(?:{'|'.join(_DE_TITULO)})(?:e?s|[ao]s?)?\b", signos=r"[^\w?¿]|_")
+# De los que se entienden, los que cierran un plan o unos antecedentes. Bajo «Visita anterior» no
+# valen: también se explora ese día.
+_OTRO_APARTADO = re.compile(
+    r"\b(?:hallazgo|exploraci|ex[áa]men|odontograma|periodontograma|diagn[óo]stic|medici|resultado"
+    r"|an[áa]lisi|actual|hoy)", re.IGNORECASE)
+_ES_DE_HOY = re.compile(r"\b(?:actual|hoy)", re.IGNORECASE)
+# Y los que valen de título cuando el de encima no se conoce. Los demás solo dicen dónde («Cuadrante
+# 1»), de qué es cada columna o cómo sigue, y mandan los que llevan encima.
+_ES_UN_TITULO = re.compile(
+    rf"{_OTRO_APARTADO.pattern}|\b(?:informe|estado|situaci|anatom|morfolog|patolog|medid|lectur"
+    r"|estudio|valoraci|evaluaci|impresi|interpretaci|radiograf|ortopanto|tomograf|cbct|tac|rx"
+    r"|esc[áa]ner|ph|dientes\s+(?:\w+[ao]d|pres)|piezas\s+(?:\w+[ao]d|pres))", re.IGNORECASE)
+_COLUMNAS = re.compile(
+    r"[|\t]|\S {2,}\S|^\W*(?:n(?:[.º°]|[úu]m)|c[óo]digo\b|fdi\b|(?:diente|pieza|elemento)\b)",
+    re.IGNORECASE)
+# De quién es el informe y quién lo hace.
+_MEMBRETE = re.compile(
+    r"^\W*(?:cl[íi]nica|centro|consulta|consultorio|hospital|instituto|policl[íi]nica|laboratorio"
+    r"|gabinete|dra?|paciente|nombre|colegiad[oa]|fdo|firmado|calle|avda|avenida|plaza|c/"
+    r"|\w+[ai]do por|contin[úu]a en|ref(?:erencia)?\s*[.:]\s*\S+)(?!\w)"
+    r"|\b(?:tel[ée]fono|telf?|m[óo]vil|confidencial|www|https?|fov|v[óo]xel|kvp?|\d{5})\b|@"
+    r"|(?<!hace )\b\d\d?\d?\s*(?:a[ñn]os\b|y\.\s*o\b)", re.IGNORECASE)
 # Lo que sigue mandando aunque haya otra cosa en medio. En una frase, solo lo que está por hacer.
 _POR_HACER = re.compile(
-    r"\btratamiento|\bplan\b|\bfases?\b|presupuest|recom|aconsej|propuest|propon|indicaci|necesi"
-    r"|precis|requier|pendient|previst|\bpr[óo]xim|\b(?:a|por) \w+[aei]r\b|sospech|posible"
-    r"|probab|descart", re.IGNORECASE)
+    r"\btratamiento(?!s? (?:endod|de conducto))|\bplan\b|\bfases?\b|presupuest|recom|aconsej"
+    r"|propuest|propon|indicaci|necesi|precis|requier|pendient|previst|\bpr[óo]xim"
+    r"|\b(?:a|por) \w+[aei]r\b|sospech|posible|probab|descart", re.IGNORECASE)
+_PACIENTE = re.compile(
+    r"^\W*paciente\s*(?::|(?=n?[.º°]*\s*\d))\W*(\w+(?:\W+\w+)?)", re.IGNORECASE)
+_VISITA = r"(?:visita|control|revisi[óo]n|cita|sesi[óo]n|consulta)"
+# «Anterior» es de antes, salvo que diga dónde: «dientes anteriores», «anterior superior».
+_DE_ANTES = re.compile(
+    r"inicial|\bprevi[oa]|\bantigu"
+    r"|(?<!sector )(?<!sectores )(?<!dientes )(?<!diente )(?<!piezas )(?<!pieza )(?<!zona )"
+    r"(?<!regi[óo]n )(?<!grupo )(?<!maxilar )(?<!superior )(?<!inferior )(?<!cara )"
+    r"\banterior(?:es)?\b(?! superior| inferior)"
+    rf"|\b{_VISITA}\s*(?:n[.º°]+\s*)?\d"
+    rf"|(?:\b(?:primer|segund|tercer|[úu]ltim)[oa]?|\d[ºª°])\s+{_VISITA}", re.IGNORECASE)
 _DE_OTRO_DIA = re.compile(
-    r"antecedent|histori|anamnesis|inicial|\bprevi[oa]"
-    r"|(?<!sector )\banterior\b(?! superior| inferior)|\b(?:primera|[úu]ltima) visita|\bvisita \d"
-    r"|dudos|diferencial|referencia|valores normales|objetivo|ejemplo|leyenda|saliva",
+    rf"{_DE_ANTES.pattern}|antecedent|histori|anamnesis|dudos|diferencial|\bde referencia"
+    r"|^\W*referencias?\s*$|valores normales|objetivo|leyenda|saliva|^\W*ejemplo\b"
+    r"|\b(?:de|por) ejemplo\b|\ben (?:estudio|control|seguimiento|observaci[óo]n|duda)\b",
     re.IGNORECASE)
+_UN_ESTUDIO = re.compile(
+    rf"\b(?:cbct|tac|rx|radiograf|ortopanto|tomograf|esc[áa]ner|estudio|informe|exploraci|estado"
+    rf"|situaci|{_VISITA})", re.IGNORECASE)
+_DICE_QUE_NO = re.compile(r"[^:]*:\s*(?:no|sin|ningun[oa]?)\b", re.IGNORECASE)
 _DICE_LA_FECHA = re.compile(r"\W*fecha\b", re.IGNORECASE)
 # Una fecha, con la hora si la lleva. A un PDF se le caen los dos puntos, y «11 26» no son piezas.
 _FECHA = re.compile(
     r"\b(\d{4}-\d\d-\d\d|\d\d?[/.-]\d\d?[/.-](?:\d{4}|\d\d)"
-    r"|\d\d? (?:de )?[a-z]{3,10}\.? (?:de )?\d{4})\b"
+    r"|(?:0?[1-9]|1[0-2])[/-](?:19|20)\d\d|\d\d? (?:de )?[a-z]{3,10}\.? (?:de )?\d{4}"
+    r"|(?<=^)(?:19|20)\d\d(?=\W*$))\b"
     r"(?:[\s,]+\d\d?(?:(?::\d\d){1,2}\b|\W\d\d\s*$))?", re.IGNORECASE)
 _FECHA_DELANTE = re.compile(rf"^\W*(?:fecha:?\s*)?{_FECHA.pattern}[\s:,–—-]*", re.IGNORECASE)
-_HOJA = re.compile(r"\bp[áa]g(?:ina|\.)?\s*\d", re.IGNORECASE)
+_HOJA = re.compile(r"\b(?:p[áa]g(?:ina|\.)?|hoja)\s*\d|^\W*\d\d?\s*(?:/|de)\s*\d\d?\W*$"
+                   r"|^\W*(?:impreso|emitido)\b|\bgenerad[oa]\b", re.IGNORECASE)
+_UN_DATO = re.compile("|".join((_PH_RE.pattern, _CUENTA, *(p.pattern for p, _ in _HALLAZGOS_RE))),
+                      re.IGNORECASE)
+_NO_ES_LA_DE_LAS_FILAS = re.compile(rf"{_HOJA.pattern}|\bnac(?:\.|imiento)", re.IGNORECASE)
+# El número de un apartado no es una pieza: «3.2 Plan de tratamiento».
+_DE_APARTADO = re.compile(r"^\W*\d\d?(?:\.\d\d?)*[.)]?\s+(?=[^\W\d_]{3})")
 _PUNTO = re.compile(r"^\W*\d\d?[.)]\s+")  # el número del punto de una lista
 
 _ERRATAS = re.compile(r"\bfe de erratas\b|\bdonde (?:dice|pone)\b|\bdebe decir\b", re.IGNORECASE)
@@ -381,69 +467,92 @@ def _dudosos(renglones: Sequence[str]) -> list[bool]:
     """De cada renglón, si lo que dice de una pieza puede no ser lo que hay hoy.
 
     Puede no serlo bajo un título que no se conoce, si delante de la pieza hay algo que no se
-    reconoce, y en todo un informe que junta varias fechas.
+    reconoce, y en todo un informe que junta varias fechas o varios pacientes.
     """
     renglones = [r.strip() for r in renglones]
-    con_texto = [r.lower() for r in renglones if r]
-    repetidos = {r for r, veces in Counter(con_texto).items() if veces > 1}
-    debajo = dict(zip(con_texto[-2::-1], con_texto[:0:-1], strict=True))  # de la primera vez
-    # La cabecera de cada hoja se repite, y la primera vez no va encima de unos dientes.
-    de_cada_hoja = {r for r in repetidos if not lector_local.codigos_de(debajo[r])}
+    repetidos = {r for r, veces in Counter(r.lower() for r in renglones).items() if veces > 1}
     fuera: list[bool] = []
-    otra = encima = ficha = False  # el apartado es otro · no se conoce el título de justo encima
+    otra = visita = False  # el apartado es un plan, unos antecedentes… · es de una visita anterior
+    raro = aviso = False  # su título no se conoce · la frase de encima habla de algo por hacer
+    ficha = False  # va debajo de una pieza sola
+    vistos: set[str] = set()  # lo que ya ha salido: si vuelve a salir, es la cabecera de la hoja
+    raros: set[str] = set()  # los que no se conocen y no tienen debajo ninguna fila
+    de_hoja: set[str] = set()  # de esos, los que un título claro dejó atrás: es una cabecera
     cabecera: set[str] = set()
     fechas: set[str] = set()  # las de cada fila de dientes
     fecha = ""
     for r in renglones:
         suyas = _FECHA.findall(r)
         limpio = _FECHA.sub("", r)
-        codigos = lector_local.codigos_de(limpio)
+        vacio = not _UN_DATO.search(limpio)
+        if vacio:
+            limpio = _DE_APARTADO.sub("", limpio)
+        codigos = lector_local.codigos_de(  # «Presupuesto nº 1234» no nombra la 12
+            re.sub(r"\d{3,}", lambda m: "#" * len(m[0]), limpio))
         tapado = _tapa(limpio, codigos)
         antes, pieza, _ = tapado.partition("□")
+        una_frase = limpio.endswith(".") and len(limpio.split()) > 3
+        if vacio and (_POR_HACER.search(antes) or _DE_OTRO_DIA.search(antes)):
+            limpio, pieza = antes, ""  # «Plan de tratamiento de la 16» es un título
         # Una fila es de una pieza: empieza por ella o la llama por su nombre, «Diente 16».
-        fila = bool(pieza) and (not re.search(r"\w", antes) or len(antes) < codigos[0][0]
-                                ) and not re.match(r"\d{3}", limpio[codigos[0][0]:])
+        fila = bool(pieza) and (not re.search(r"\w", antes) or len(antes) < codigos[0][0])
         texto = (antes if fila else limpio).strip()
         propio = False
         if fila:
             fechas.add(suyas[0] if _FECHA_DELANTE.match(r) else fecha)
             ficha = not re.search(r"[^\W\d_]{2}", tapado)
             propio = not (_CONOCIDO.fullmatch(f"{texto} ") or texto.endswith(":"))
+            raros.clear()
         elif not r:
             ficha = False
         otra_cosa = _POR_HACER.search(texto) or _DE_OTRO_DIA.search(texto)
         # Debajo de una pieza sola en su renglón va lo que tiene: se conoce, o se repite en otras.
         hoja = not otra_cosa and bool(
-            _HOJA.search(r) or r.lower() in (repetidos if ficha else de_cada_hoja)
-            or ficha and _AL_LADO.fullmatch(texto))
-        if not texto or fila and texto[-1] != ":":
+            _HOJA.search(r) or r.lower() in (repetidos if ficha else de_hoja)
+            or ficha and _AL_LADO.fullmatch(texto) or not fila and _MEMBRETE.search(r))
+        if not texto:
             pass
+        elif fila and texto[-1] != ":":
+            aviso = aviso or bool(_POR_HACER.search(texto))  # «Se recomienda en el Diente 16»
         elif not re.search(r"[^\W\d_]{2}", texto):
             # Letras sueltas son los iconos de un odontograma, y el título de encima era el suyo.
             # Una raya, no: subraya el título.
-            encima = encima and not re.search(r"[^\W\d_]", texto)
+            if re.search(r"[^\W\d_]", texto):
+                raro = aviso = False
         elif hoja:
             pass
         elif clave := re.match(r"([^:]+):\s*\S", texto):  # «Paciente: …», «Plan: …»
-            encima = not ficha and bool(_POR_HACER.search(clave[1])) and not re.search(
-                r":\s*(?:no|sin|ningun[oa]?)\b", texto, re.IGNORECASE)
-        elif pieza and not fila or len(texto) > 80 or (
-                texto[-1] == "." and len(texto.split()) > 3):  # una frase
-            encima = bool(_POR_HACER.search(re.sub(r"\b(?:sin|no)\b.*", "", texto)))
+            si = not ficha and not _DICE_QUE_NO.match(texto)
+            aviso = si and bool(_POR_HACER.search(texto))
+            if si and _DE_OTRO_DIA.search(clave[1]) and _UN_ESTUDIO.search(clave[1]):
+                otra = True  # «CBCT previo: Clínica Robles»
+        elif pieza and not fila or len(texto) > 80 or una_frase:
+            aviso = bool(_POR_HACER.search(re.sub(r"\b(?:sin|no)\b.*", "", texto)))
         elif otra_cosa:
-            otra = encima = True
+            otra = True  # y si es un campo con su fecha, «Última visita: 12/05/2023», nada más
+            visita = visita or bool(_DE_ANTES.search(texto)) and not re.search(r":\s*\S", r)
         elif _DICE_LA_FECHA.match(texto):
-            encima = False
-        elif _TITULO_CLARO.fullmatch(texto):
-            otra = encima = False
-        else:
-            encima = True
-        if not fila and not hoja:
-            if fechas:
-                fecha = next((f for f in suyas if f not in cabecera), fecha)
+            pass
+        elif not _TITULO_CLARO.fullmatch(texto):
+            raro = True
+            raros.add(r.lower())
+        elif not _COLUMNAS.search(texto) and r.lower() not in vistos:
+            if _ES_DE_HOY.search(texto) or not visita and _OTRO_APARTADO.search(texto):
+                otra = visita = aviso = False
+            if _ES_UN_TITULO.search(texto):
+                raro = False
+                de_hoja |= raros
+        if suyas and not fila and not _NO_ES_LA_DE_LAS_FILAS.search(r):
+            nueva = next((f for f in suyas if f not in cabecera), "")
+            if ":" not in r and r.lower() not in vistos or _DICE_LA_FECHA.match(r) and not fechas:
+                fecha = nueva or suyas[-1]  # «Control del 12/03/2019», y la del informe
+            elif fechas:
+                fecha = nueva or fecha
             cabecera.update(suyas)
-        fuera.append(otra or encima or propio)
-    return [True] * len(fuera) if len(fechas) > 1 else fuera
+        vistos.add(r.lower())
+        fuera.append(otra or raro or aviso or propio)
+    pacientes = {m[1].lower() for m in map(_PACIENTE.match, renglones) if m}
+    return [True] * len(fuera) if len(fechas) > 1 or len(pacientes) > 1 else fuera
 
 
 def _es_dato_suelto(frase: str, ini: int, fin: int, antes: re.Pattern[str],
@@ -471,9 +580,12 @@ _ANTES_DE_PIEZA = re.compile(r"(?:^|[^\w\s]|\b(?:el|la|en|del?))\s*$", re.IGNORE
 
 def _prepara(text: str) -> str:
     """El informe sin lo que estorba para leerlo por filas: la negrita, el número del punto y la
-    coma final."""
+    coma final. Un título en minúsculas («plan:») o a mitad de línea va en su renglón."""
     text = text.replace("**", "")
     text = re.sub(r"(?mi)^([ \t]*)\d\d?[.)][ \t]+(?=(?:diente|pieza|elemento)\b)", r"\1", text)
+    text = re.sub(r"(?m)^[ \t]*[a-zñáéíóú](?=[^\n:.]{0,40}:[ \t]*$)", lambda m: m[0].upper(), text)
+    text = re.sub(r"(?i)(?<=[.;])[ \t]+(\w)(?=[^\n.:;]+:?[ \t]+(?:diente|pieza|elemento)[ \t]+\d)",
+                  lambda m: f"\n{m[1].upper()}", text)
     return re.sub(r"(?i),[ \t]*(?=\n[ \t]*(?:diente|pieza|elemento)\b)", "", text)
 
 
@@ -520,8 +632,8 @@ def extract_ph_by_rules(text: str) -> RuleExtraction:
                 motivo = "la frase nombra varias piezas"
             elif americana and frase[: codigos[0][0]].endswith("#"):
                 motivo = "la pieza puede ir en numeración americana"
-            elif _CAMBIA.search(frase) or _PUNTO.match(frase) or corte and _OTRO_NUMERO.match(
-                    tapada, corte.end()) or not (
+            elif _CAMBIA.search(frase) or _PUNTO.match(frase) or _DE_LA_BOCA.search(
+                    lineas[n]) or corte and _OTRO_NUMERO.match(tapada, corte.end()) or not (
                     (con_nombre or _ANTES_DE_PIEZA.search(frase[: codigos[0][0]]))
                     and _CONOCIDO.fullmatch(tapada, m.end(), hasta)
                     and _es_dato_suelto(tapada, m.start(), hasta, _CONOCIDO, _TRAS_PH)):
@@ -549,8 +661,11 @@ _DIENTE = r"\b(?:Diente|DIENTE)\s+(?:[Nn][.º°]+\s*)?(?=\d{2}(?!\d))"
 _DIENTE_RE = re.compile(rf"{_DIENTE}((\d\d).*?)(?={_DIENTE}|\Z)", re.S)
 # Que falta, dicho de cualquier manera: «Dientes 14 y 15 ausentes». No se lee, y hay que avisar.
 _FALTA = re.compile(
-    r"\bausen(?:te|cia)s?\b|\bfaltan?\b|\bperdid[oa]s?\b(?!\s+hueso)|\bextra[íi]d[oa]"
-    r"|\bexodoncia|\bed[ée]ntul|\bagenesia", re.IGNORECASE)
+    r"\bausen(?:te|cia)s?\b|\bfaltan?\b|\bperdid[oa]s?\b(?!\s+hueso)|\bextra(?:[íi]d[oa]|cci|j)"
+    r"|\bexodoncia|\b(?:ed[ée]ntul|desdentad)|\bagenesia|\bno (?:presente|conserva|est[áa]\W*$)"
+    r"|\bsin (?:(?:el|las?|los) )?(?:(?:dientes?|piezas?) )?\d\d\b", re.IGNORECASE)
+_TITULO_FALTA = re.compile(
+    rf"(?:los\s+)?(?:dientes|piezas)\s+(?:{_FALTA.pattern})\w*", re.IGNORECASE)
 
 
 # Un índice de instrumentación con su rango de referencia al lado. La forma la fija el
@@ -620,6 +735,30 @@ class Tabla(NamedTuple):
     """Las piezas de otras frases que hablan de que algo falta: «Dientes 14 y 15 ausentes»."""
 
 
+def _desmentidos(text: str, suelto: str) -> set[tuple[str, Hallazgo]]:
+    """Lo que alguna frase niega de una pieza: «en la 36 no se confirma la caries».
+
+    Con la pieza vacía, lo que una frase de `suelto` niega de todas: «no hay caries». `suelto` es lo
+    que no va en la fila de ninguna: en una fila, «sin caries» solo habla de la suya.
+    """
+    fuera: set[tuple[str, Hallazgo]] = set()
+    for texto, de_todas in ((text, False), (suelto, True)):
+        for frase in (f for r in lector_local.lineas(texto) for f in _FRASE.split(r)):
+            piezas = {c for *_, c in lector_local.codigos_de(frase)}
+            if bool(piezas) is de_todas or de_todas and _NO_ES_DE_TODAS.search(frase):
+                continue
+            niega = _LO_NIEGA_DE_TODAS if de_todas else _LO_NIEGA
+            negados = {h for patron, h in _HALLAZGOS_RE for m in patron.finditer(frase)
+                       if niega.search(frase[: m.start()])
+                       or not de_todas and _NEGADO_DETRAS.match(frase, m.end())}
+            if piezas and re.search(r"\bsan[oa]s?\b", frase, re.IGNORECASE):
+                negados.add(Hallazgo.CARIES)
+            if piezas and _ERA_UN_ERROR.search(frase):
+                negados.update(Hallazgo)
+            fuera.update((c, h) for h in negados for c in piezas or [""])
+    return fuera
+
+
 def _descarte(que: str, motivo: str, cuerpo: str, m: re.Match[str]) -> Discard:
     """El descarte de un dato de esa pieza, con lo que el informe dice de ella hasta ahí."""
     cita = " ".join(f"Diente {cuerpo[: m.end() + 80]}".split())[-200:]
@@ -638,7 +777,7 @@ def lee_tabla(text: str) -> Tabla:
     luego se niega—, no se elige.
     """
     # Primero se juntan las líneas que corta el PDF.
-    text = re.sub(r"(?<!\n)\n[ \t]*(?=[a-zñáéíóú(])|(?<=[,(])[ \t]*\n[ \t]*(?=\S)", " ",
+    text = re.sub(r"(?<![\n.])\n[ \t]*(?=[a-zñáéíóú(])|(?<=[,(])[ \t]*\n[ \t]*(?=\S)", " ",
                   _prepara(text))
     dudosos_por_titulo = _dudosos(text.split("\n"))
     fichas: dict[str, dict[str, Any]] = {}
@@ -647,10 +786,12 @@ def lee_tabla(text: str) -> Tabla:
     dichos: dict[tuple[str, str], set[int]] = {}
     negados: set[tuple[str, Hallazgo]] = set()
     bloques = [b for b in _DIENTE_RE.finditer(text) if ontology.is_valid_fdi(b[2])]
-    filas = {" ".join(b[1][2:].split("\n")[0].split()) for b in bloques}
-    # Un formulario sin rellenar trae en todas las filas los mismos hallazgos.
-    en_blanco = len(bloques) > 1 and len(filas) == 1 and sum(
-        bool(patron.search(min(filas))) for patron, _ in _HALLAZGOS_RE) > 1
+    # Un formulario sin rellenar trae en todas las piezas los mismos hallazgos, y más de uno.
+    parrafos = [re.split(r"\n[ \t]*\n", b[1][2:], maxsplit=1)[0] for b in bloques]
+    hallados = {tuple(h for patron, h in _HALLAZGOS_RE if patron.search(p)) for p in parrafos}
+    iguales = len({" ".join(p.split("\n")[0].split()) for p in parrafos}) == 1
+    en_blanco = len(bloques) > 2 - iguales and len(hallados) == 1 and len(min(hallados)) > 1
+    suelto = [text[: bloques[0].start()]] if bloques else []
     for n, bloque in enumerate(bloques):
         cuerpo, codigo = bloque.groups()  # el cuerpo empieza por el número
         # Lo que dice de esta pieza: hasta un párrafo nuevo o hasta que nombra otra. El signo que
@@ -658,9 +799,12 @@ def lee_tabla(text: str) -> Tabla:
         suyo = re.split(r"\n[ \t]*\n", cuerpo, maxsplit=1)[0]
         otras = [ini for ini, *_ in lector_local.codigos_de(suyo) if ini > 0]
         suyo = _tapa(suyo[: otras[0]] + "¿" if otras else suyo, [(0, 2, codigo)])
+        suelto.append(cuerpo[otras[0] if otras else len(suyo):])
         titulo = ""
         if dudosos_por_titulo[text.count("\n", 0, bloque.start())]:
             titulo = _OTRA_COSA
+        elif n and _POR_HACER.search(bloques[n - 1][1].rpartition("\n")[2]):
+            titulo = _OTRA_COSA  # «Diente 16 caries, plan Diente 26 restauración»
         elif n and re.fullmatch(r"(?:[^\w\n]|\b(?:y|e|o|al?)\b)*", bloques[n - 1][1][2:]):
             titulo = _DE_OTRA  # «Diente 16 | Diente 17» y debajo «Caries | Restauración»
         elif en_blanco:
@@ -701,7 +845,8 @@ def lee_tabla(text: str) -> Tabla:
                 motivo = titulo
                 if m.start() >= len(suyo):
                     motivo = _DE_OTRA
-                elif (_NIEGA.search(antes) or _CAMBIA.search(suyo)
+                elif (_NIEGA.search(antes) or _CAMBIA.search(suyo) or _ES_LA_RAZON.search(antes)
+                      or _YA_NO.search(suyo[m.end():].split("\n")[0]) or _NOTA.search(suyo, m.end())
                       or corte and _RESPUESTA.match(suyo, corte.end())
                       or h is Hallazgo.AUSENTE and (not _SOLO_LA_PIEZA.fullmatch(antes)
                                                     or "presente" in suyo.lower())
@@ -719,6 +864,7 @@ def lee_tabla(text: str) -> Tabla:
                 elif h not in ficha["hallazgos"]:
                     ficha["hallazgos"].append(h)
 
+    negados |= _desmentidos(text, "\n".join(suelto))
     ausentes = {c for c, h in dudosos if h is Hallazgo.AUSENTE} | {
         c for c, f in fichas.items() if Hallazgo.AUSENTE in f["hallazgos"]}
     for codigo, ficha in fichas.items():
@@ -728,7 +874,7 @@ def lee_tabla(text: str) -> Tabla:
                 ficha[campo] = None
                 discards.append(Discard(f"{codigo}: {' y '.join(map(str, valores))} {cosas}",
                                         "el informe da dos números distintos"))
-        for h in [h for h in ficha["hallazgos"] if (codigo, h) in negados]:
+        for h in [h for h in ficha["hallazgos"] if {(codigo, h), ("", h)} & negados]:
             ficha["hallazgos"].remove(h)
             discards.append(Discard(f"{codigo}: {h.value}", "el informe lo dice y lo niega"))
         falta = Hallazgo.AUSENTE in ficha["hallazgos"]
@@ -744,10 +890,12 @@ def lee_tabla(text: str) -> Tabla:
     faltan: dict[str, Discard] = {}
     previo = ""
     for r in filter(None, lector_local.lineas(text)):  # «Faltan:» puede llevar la lista debajo
-        for frase in lector_local.trozos(f"{previo} {r}" if previo.endswith(":") else r):
-            for *_, c in lector_local.codigos_de(frase) if _FALTA.search(frase) else ():
-                if c not in ausentes:
-                    faltan.setdefault(c, Discard(f"{c}: ausente", _NO_SUELTO, frase))
+        lista = previo.endswith(":") or _TITULO_FALTA.fullmatch(previo)
+        for frase in lector_local.trozos(f"{previo} {r}" if lista else r):
+            for x in lector_local.casillas(0, frase) if _FALTA.search(frase) else ():
+                for c in (*x.piezas, *x.quiza):  # «Faltan del 14 al 16»
+                    if c not in ausentes:
+                        faltan.setdefault(c, Discard(f"{c}: ausente", _NO_SUELTO, frase))
         previo = r
     return Tabla({c: f for c, f in fichas.items() if any(f.values())}, discards, dudosos,
                  list(faltan.values()))

@@ -77,9 +77,11 @@ human-readable and linked to the relevant pull request or issue where applicable
   caries", caries; from "bracket ausente", a missing tooth. All with confidence 0.9. A value now
   enters only if the report states it on its own: every word before it, what follows it and the
   heading above it have to be ones that change nothing. The rest is discarded with its reason, and a
-  person sees the sentence. So are the teeth under a treatment plan or an earlier visit, a form's
-  empty boxes, rows with different dates, and a tooth the report contradicts itself about, which kept
-  the last value and dropped the first. **Some tables that used to enter now wait for a person**:
+  person sees the sentence. So are the teeth under a treatment plan or an earlier visit, also when
+  the plan is split by quadrant, a finding the report denies somewhere else or marks as pending or
+  resolved, a form's empty boxes, rows with different dates or patients, and a tooth the report
+  contradicts itself about, which kept the last value and dropped the first.
+  **Some tables that used to enter now wait for a person**:
   those with a percentage next to the finding, two teeth in one line, the pH on a line of its own or
   a heading the rules do not know. It also reads numbers written in words ("tres raíces") and forms
   ("Raíces: 3"), and refuses a report that says it uses American numbering. The one real report in

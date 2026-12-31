@@ -337,14 +337,20 @@ words that change nothing, and one word outside it sends the value to a person:
   "Restauración | 60 €", an empty box. After a number, the next cell only has to be free of
   words that void it ("pH 5,4, descartado"), because it often holds a finding the patterns do
   not know.
-- **Above it**, the whole heading. "Exploración" is understood; "Plan de tratamiento", "Visita
-  anterior", "Alternativa terapéutica" and a clinic's name right above the teeth are not.
+- **Above it**, the whole heading. "Plan de tratamiento", "Antecedentes" and any heading with a
+  word the patterns do not know put what follows in doubt until another section starts, such as
+  "Exploración". After an earlier visit it has to say "actual", because that day there was an
+  examination too. A heading that only says where ("Cuadrante 1"), what each column holds or which
+  page it is ends nothing: a plan split by quadrant is still a plan.
+- **In the rest of the row**, a status: "Pendiente", "Resuelta", "No confirmada".
+- **In the rest of the report**, a sentence that denies the finding: "En la 36 no se confirma la
+  caries", "No hay caries".
 
-A report whose rows carry different dates, that says something and then denies it, or whose
-rows all list the same findings (a blank form) goes to a person as well.
+A report whose rows carry different dates, that is about two patients, or whose teeth all list
+the same findings (a blank form) goes to a person as well.
 
-**It can still get one wrong**: when what changes the value is two cells away, in a sentence
-above the table ("lo que sigue es de su hermano"), or in a word that also means nothing. And
+**It can still get one wrong**: when what changes the value is in a sentence above the table
+("lo que sigue es de su hermano"), or in a word that also means nothing. And
 with `rules` a finding written outside the "Diente NN" rows is not read and not announced,
 unless it says that a tooth is missing.
 

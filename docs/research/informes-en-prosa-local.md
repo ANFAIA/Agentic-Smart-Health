@@ -246,7 +246,7 @@ ver los fallos haría falta otra prueba con textos nuevos.
 ## 9. Qué ha cambiado después de la prueba
 
 El 30 y el 31 de diciembre, antes de juntar esto con el programa, otros agentes revisaron el código
-tres veces con frases e informes inventados para hacerlo fallar. Encontraron esto, que está
+cuatro veces con frases e informes inventados para hacerlo fallar. Encontraron esto, que está
 corregido:
 
 - **Un número dentro de una frase entraba sin revisión**, también con las reglas solas: «el diente 14
@@ -257,6 +257,15 @@ corregido:
 - **Lo que va bajo «Plan de tratamiento», «Antecedentes» o «Visita anterior»** entraba como lo que
   hay hoy. El primer arreglo tenía una lista de esos títulos, y no se acaba nunca: «Plan de
   tratamiento.», con punto, ya no estaba. Ahora es al revés: hay que entender el título entero.
+- **Un subtítulo borraba el título de encima.** Bajo «Plan de tratamiento», bastaba con un «Cuadrante
+  1», la cabecera de la tabla o el número de página para que lo de debajo entrara como hecho. Ahora
+  solo quita la duda un título que empiece otro apartado, como «Exploración», y no si ya había
+  salido, porque entonces es la cabecera de la hoja. Lo de una visita anterior solo acaba en uno que
+  diga «actual»: ese día también se exploró.
+- **«3.2 Plan de tratamiento» se tomaba por una fila de la 32**, y dos visitas pasaban por una sola si
+  la última llevaba la fecha del informe.
+- **Otra parte del informe lo negaba**: «En la 36 no se confirma la caries», «No hay caries», o la
+  columna del estado con «Pendiente» o «Resuelta».
 - **Un dato era de otra cosa o de otra pieza**: «bracket ausente», «Tercer molar: caries» debajo del
   17, una tabla con los dientes en la cabecera, el pH de la boca en un renglón suelto, el «12.» de una
   lista.
@@ -283,25 +292,32 @@ antes, valor por valor.
 **Informes en los que entra algún dato falso con las reglas.** Son inventados, y escritos para hacer
 fallar a la versión que había delante. No dicen cuánto falla con informes de verdad:
 
-| Textos | `develop` | Tras la segunda revisión | Ahora |
-|---|---|---|---|
-| 85 informes creíbles de la tercera revisión | 39 | 82 | 0 |
-| 129 más, escritos después para probar el arreglo | 65 | 65 | 5 |
+| Textos | `develop` | Tras la segunda revisión | Tras la tercera | Ahora |
+|---|---|---|---|---|
+| 85 informes creíbles de la tercera revisión | 39 | 82 | 0 | 0 |
+| 129 más, escritos después para probar el arreglo | 65 | 65 | 5 | 3 |
+| 70 de la cuarta revisión | 31 | 55 | 69 | 0 |
+| 333 más, escritos para probar el segundo arreglo | 35 | 223 | 194 | 0 |
+
+`develop` falla poco en los 333 porque casi todos son listas como «Diente 16, restauración.», y él no
+las lee.
 
 De las 84 frases de la segunda revisión entra mal una, la de una fe de erratas, y ese informe va a
 revisión.
 
-**Los cinco que quedan:** un título con dos puntos y algo detrás («Informe de seguimiento: qué
-hacer», «Observaciones: pendiente de cirugía»), dos pacientes en el mismo informe, «caries
-(restauración)», y dos pH distintos de la misma pieza: queda el primero y el informe va a revisión.
-También se cuela lo que cambia un dato dos casillas más allá («caries, 3 raíces, por comprobar») o en
-una frase encima de la tabla («lo que sigue es de su hermano»).
+**Los tres que quedan:** un título con dos puntos y algo detrás («Informe de seguimiento: qué
+hacer»), «caries (restauración)», y dos pH distintos de la misma pieza: queda el primero y el informe
+va a revisión. También se cuela lo que cambia un dato en una frase encima de la tabla («lo que sigue
+es de su hermano»).
 
 **Lo que cuesta.** Detrás de un hallazgo hay que entender también la casilla de al lado, y en las 20
 tablas generadas 7 de 29 hallazgos dejan de entrar sin revisión. Detrás de un número solo se busca lo
 que lo anula: exigir que se entienda mandaría a revisión 47 de 115. Hay tablas que antes entraban y
 ahora mira una persona: con un porcentaje junto al hallazgo, con dos piezas en la misma línea, con el
-pH en su propio renglón o bajo un título que las reglas no conocen.
+pH en su propio renglón o bajo un título que las reglas no conocen. La cuarta revisión trajo 103
+títulos y 25 cabeceras de tabla corrientes: antes se leían 72 y 10, y ahora todos. Sigue yendo a
+revisión el informe que lleva el nombre del paciente suelto justo encima de los dientes, porque no se
+distingue de un título.
 
 **Queda sin corregir**, porque cambiaría las preguntas y haría falta otra prueba con textos nuevos:
 
