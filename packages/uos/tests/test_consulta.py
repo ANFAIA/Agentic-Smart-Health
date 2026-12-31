@@ -124,7 +124,7 @@ def test_un_hallazgo_escrito_con_otras_palabras_no_se_calla(tmp_path: Path) -> N
     bloque = respuesta.bloques["informe"]
     assert bloque.estado == "no consta"
     [dato] = bloque.datos
-    assert (dato.pieza, dato.valor) == ("16", None)
+    assert (dato.pieza, dato.valor) == ("16 primer molar superior derecho", None)
     assert "`texto_de_terceros`" in dato.avisos[0]
     assert respuesta.texto_de_terceros.textos[dato.textos["valor"]] == "lesión cariosa"
 

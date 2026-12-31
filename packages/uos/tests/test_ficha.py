@@ -878,8 +878,14 @@ def test_ida_y_vuelta_por_el_contenedor(tmp_path: Path, caso: dict[str, Any]) ->
     # Ningún nombre de fichero viaja: suelen llevar el del paciente.
     with zipfile.ZipFile(salida.path) as z:
         assert not any(b"Garcia" in z.read(n) for n in z.namelist())
-    # Quien no conoce la ficha abre el caso igual, y sabe que hay algo que no lee.
-    assert "extensiones" in Caso(salida.path).resumen().bloques["sin_leer"].indice
+    # Quien no conoce la ficha abre el caso igual, y sabe que hay algo que no lee. El asistente que
+    # pregunta también: a «¿es alérgico?» no puede contestar que no consta.
+    leido = Caso(salida.path)
+    assert "extensiones" in leido.resumen().bloques["sin_leer"].indice
+    assert all("no digas que no consta" in r.al_contestar
+               for r in (leido.resumen(), leido.pieza("16")))
+    sin_ficha = Caso(_exporta(tmp_path / "sin", caso, None).path)
+    assert "ficha" not in sin_ficha.resumen().al_contestar
 
 
 def test_lo_que_bloquea_no_invalida_viaja_marcado_y_quita_el_perfil_distribuible(
