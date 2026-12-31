@@ -31,7 +31,9 @@ human-readable and linked to the relevant pull request or issue where applicable
   registration failed, and has been replaced** (see Fixed). On 24 held-out scans, with the criteria
   fixed before opening them, its median error was 23 mm with the full series and 3.7 mm with missing
   slices, and the uncertainty it declared did not cover it. The confidence did fall below the review
-  gate every time. It is a simulator: it says nothing certain about a living patient.
+  gate every time. The anatomical registration (`--registro anatomico`), measured for comparison, has
+  a median error of 1 mm, but half the scans miss the limit and it does not always say so. It is a
+  simulator: it says nothing certain about a living patient.
 - **Reports in prose, read without leaving the machine** (`--informes-en-prosa` in
   `caso_completo.py` and `denticion.py`; `--modelo-informes` picks another model). The code finds
   which teeth each sentence names and a local model answers about each one from a closed list, so it
@@ -57,7 +59,11 @@ human-readable and linked to the relevant pull request or issue where applicable
   what to look up; the code (`uos.consulta`) copies the values and gives each one its layer,
   `derivation`, `firmeza_de_la_atribucion` (the format's `confidence`), source and an identifier
   derived from the file's hash and the path inside it. "Absent", "not examined" and "not on record"
-  are different answers. No network, no writes, no format change. Whatever it returns is read by the
+  are different answers. If the case carries a dental record it reads that too: health, medication and
+  what always has to be asked go in the summary, and the rest comes by tooth or by section
+  (`leer_ficha`). Each entry says who wrote it and when, and whether it is known, known until a date, no
+  longer so, not the case, asked and not known, or never asked. A record in another version is not read,
+  and every answer says so. No network, no writes, no format change. Whatever it returns is read by the
   assistant, which may be a cloud service. See [ADR 006](docs/architecture/006-preguntar-al-caso.md).
 - **Whether a local model can ask a case: not yet** ([the note](docs/research/asistente-local.md),
   [`scripts/benchmark_asistente.py`](scripts/benchmark_asistente.py)). Two models that run on a 12 GB
@@ -68,9 +74,10 @@ human-readable and linked to the relevant pull request or issue where applicable
   Reading the answers also found faults in the server, which are fixed: teeth are asked for and answered
   with code and name, fields are named after what they measure (in `uos.consulta`, `Dato.confidence` is
   now `Dato.firmeza_de_la_atribucion`, `Dato.pieza` carries code and name, and `Dato.campo` says `pH`,
-  `número de raíces` and `número de conductos`), each block says whose words it carries,
-  milk teeth on the tooth list are no longer denied, and a case with a dental record warns that this
-  server does not read it, so "not on record" is not the answer to an allergy.
+  `número de raíces` and `número de conductos`), each block says whose words it carries, and
+  milk teeth on the tooth list are no longer denied. None of those cases carried a dental record, so the
+  figures say nothing about answering from one. The script takes a second question bank (`--banco`),
+  scored the same way, and refuses to start its test if the bank is not ready.
 - **Check a CBCT before working with it** ([`scripts/control_cbct.py`](scripts/control_cbct.py)). One
   command says whether the series is usable, what it covers and which regions a person still has to
   read. It finds missing, repeated, blank or misplaced slices, mixed series, unsupported
@@ -162,6 +169,17 @@ human-readable and linked to the relevant pull request or issue where applicable
 - **The dental crop cut the tip of the longest roots,** by up to 7 mm. It now leaves 20 mm above and below
   the enamel instead of 12, and 8 at the sides, and `--max-primitivas` goes from 1.5 to 2.5 million by
   default so that both arches of a 0.3 mm CBCT fit whole. The files are larger for it.
+- **The arch to print comes out closed, and with its base facing outwards.** In 99 arches from three
+  sources, 44 stayed open: a hole that touches another one, or a face without surface, was enough. The
+  export said so, but the file was not ready to print. In the ones it did close, the walls and the base
+  faced inwards, so a slicer could take the outside for the inside, and the volume it declared was wrong.
+  The 99 now come out closed and facing outwards. An independent review ran it on the 1,992 scans of
+  Bite2Text: they all close, and the four that already bring flipped faces go to review. A hole or a loose
+  piece of more than 20 mm around is covered and goes to review too, because nobody measured that surface.
+- **The registration figures of the second clinical case (case A) are withdrawn.** Its upper scan does not
+  fit its CBCT, so no registration could be right with it and nothing measured on that pair says anything
+  about a method, good or bad. The research notes that use it now say so at the top. What was measured on
+  the scan alone still stands. See [the dataset card](docs/research/dataset-noviembre.md), section 6.
 - **The visit no longer carries the date of the export.** `visits[].date` and the capture time of the scan
   and the CBCT were always the day the program ran. The date now comes from `--fecha-visita` or from the
   CBCT's `StudyDate`, and if nobody knows it the review gate says so. A `StudyDate` that the header
