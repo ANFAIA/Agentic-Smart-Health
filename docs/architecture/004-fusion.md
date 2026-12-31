@@ -223,12 +223,15 @@ dos fallos del camino de series densas:
 - veta lo que contradice la anatomía (`RegistrationResult.veto`, confianza 0).
 
 No sustituye a `auto`. Funciona en el fantasma y **falla en el caso A**: la banda de corona
-acaba encajando contra las raíces y todas las cuencas quedan vetadas. Por eso el protocolo
+acaba encajando contra las raíces y todas las cuencas quedan vetadas. (2026-12-31: el escaneo de ese
+caso [no encaja en ese CBCT](../research/dataset-noviembre.md#6--el-escaneo-de-arriba-no-era-el-de-ese-cbct),
+así que el veto era lo correcto y no dice nada del método.) Por eso el protocolo
 de precisión del caso B
 ([`registro-anatomico-protocolo.md`](../research/registro-anatomico-protocolo.md)) está
 suspendido y sin congelar. El cambio de valor por defecto, si algún día se justifica, irá
-en un commit aparte. Diseño:
-[`registro-anatomico.md`](../research/registro-anatomico.md).
+en un commit aparte. (2026-12-31: en pacientes simulados deja las coronas a 1 mm de mediana y la mitad
+de los escaneos fuera de 1,5 mm, [`registro-simulado.md`](../research/registro-simulado.md) §7. No se
+justifica.) Diseño: [`registro-anatomico.md`](../research/registro-anatomico.md).
 
 ### 2.6.3 Enmienda 2026-12-31: se registra por el borde de cada diente
 

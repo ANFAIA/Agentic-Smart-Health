@@ -27,10 +27,10 @@ medication_code,Health,case,coding,,,,yes,"Código del medicamento, solo como re
 medication_dose,Health,case,text,,,,yes,Dosis,Dose,,,,,pv art. 9.2.f
 medication_schedule,Health,case,text,,,,yes,Pauta,Schedule,,,,,pv art. 9.2.f
 medication_start,Health,case,date,,,,yes,Desde cuándo lo toma,Taken since,,,,,sco-coag § 3.2
-medication_end,Health,case,date,,,,yes,Hasta cuándo,Taken until,,,Lo sigue tomando,,sco-coag § 3.2
+medication_end,Health,case,date,,,,yes,Hasta cuándo lo toma o lo tomó,Taken until,,,Lo sigue tomando,,sco-coag § 3.2
 medication_prescribed,Health,case,flag,,,,yes,Con receta,Taken on prescription,,,Sin receta,,sco-coag § 3.2
 bleeding_drug,Health,case,codes,,,,,Fármacos que frenan la coagulación o las plaquetas,Drugs that slow clotting or platelets,"vitamin_k_antagonist: antagonista de la vitamina K, como la warfarina | other_anticoagulant: otro anticoagulante | antiplatelet: antiagregante",,Ninguno,,sco-coag
-bleeding_drug_lifelong,Health,case,flag,,,,,Los toma de por vida,Taken for life,,,Solo por un tiempo,,sco-coag
+bleeding_drug_lifelong,Health,case,flag,,,,,Toma de por vida lo que frena la coagulación,Taken for life,,,Solo por un tiempo,,sco-coag
 previous_bleeding,Health,case,flag,,,,,Sangrados previos,Earlier bleeding problems,,,Sin sangrados previos,,sco-coag
 bleeding_condition,Health,case,codes,,,,,Enfermedad que favorece el sangrado,Disease that raises the bleeding risk,liver: hígado | kidney: riñón | bone_marrow: médula,,Ninguna,,sco-coag
 inr,Health,case,number,,0.5,20,,INR,INR; the date of the entry is when it was measured,,,,,sco-coag
