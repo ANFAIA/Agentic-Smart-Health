@@ -24,11 +24,15 @@ from collections.abc import Iterator
 from datetime import UTC, date, datetime
 from typing import NamedTuple
 
-_MESES = ("enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre"
-          " diciembre").split()
-_MES = "|".join(f"{m[:3]}(?:{m[3]}(?:{m[4:]})?)?" for m in _MESES)  # «sep», «sept» o «septiembre»
+_MESES = [m.split() for m in (  # y en gallego, catalán y portugués
+    "enero xaneiro gener janeiro", "febrero febreiro febrer fevereiro", "marzo marco", "abril",
+    "mayo maio maig", "junio xuno juny junho", "julio xullo juliol julho", "agosto agost",
+    "septiembre setiembre setembro setembre", "octubre outubro", "noviembre novembro novembre",
+    "diciembre decembro desembre dezembro")]
+_MES = "|".join(f"{m[:3]}(?:{m[3]}(?:{m[4:]})?)?" for ms in _MESES for m in ms)  # «sep» o «sept»
 _DIA = (r"(?<![\d/.,-])(?:(?:19|20)\d\d(?P<s1>[-/.])\d\d?(?P=s1)\d\d?"
-        r"|\d\d?(?P<s2>[-/.])\d\d?(?P=s2)(?:(?:19|20)\d\d|\d\d)"
+        r"|\d\d?(?P<s2>[-/.]| [-/.] )\d\d?(?P=s2)(?:(?:19|20)\d\d|\d\d)"
+        rf"|\d\d?(?P<s3>[-/])(?:{_MES})(?P=s3)(?:(?:19|20)\d\d|\d\d)"
         rf"|\d\d? (?:de )?(?:{_MES})\.? (?:del? )?"
         r"(?:19|20)\d\d)(?![\d/-]|\.\d)")
 _SEMANA = r"(?:(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo),? )?"
@@ -94,6 +98,9 @@ _MES_DELANTE = re.compile(
     r"(?<![\d/.-])(?:0?\d|1[0-2])([/.-])(?:1[3-9]|[23]\d)\1(?:19|20)\d\d(?!\d)"
     r"|\bmm ?[/.-] ?dd\b", re.IGNORECASE)
 _DIAS_EN_ESCRIBIRLO = 31
+_ABRE = re.compile(  # el renglón que empieza otra visita: «Revisión 11/03/2024», «Hoy, 11/03/2024»
+    r"\W*(?:(?:fecha|hoy|visita|consulta|revision|control|sesion|exploracion|medicion|segund[oa]"
+    r"|tercera?|anadido|nueva?|cbct|tac|\w+grafia)\b.*)?", re.IGNORECASE)
 _TRES_PIEZAS = re.compile(r"(?:[1-4][1-8]\W+){2}[1-4][1-8]")
 _PH = re.compile(r"\bp ?h\b", re.IGNORECASE)
 _APARTADO = re.compile(  # «1.», «a)», «2.1»
@@ -212,7 +219,8 @@ def _dias(dia: str, en_dos: bool, con_etiqueta: bool) -> set[date | None]:
     la de nacer.
     """
     trozos = [t for t in re.findall(r"\w+", dia.lower()) if t not in ("de", "del")]
-    a, b, c = (int(t) if t.isdigit() else [m[:3] for m in _MESES].index(t[:3]) + 1 for t in trozos)
+    a, b, c = (int(t) if t.isdigit() else next(
+        n for n, ms in enumerate(_MESES, 1) if t[:3] in {m[:3] for m in ms}) for t in trozos)
     hoy = date.today()
     corto = len(trozos[2]) == 2 and len(trozos[0]) < 4
     if corto:
@@ -326,6 +334,23 @@ def _fechas(texto: str) -> Iterator[tuple[str, set[date | None]]]:
         yield "aparte", {dos[1]}
 
 
+def _otra_visita(texto: str) -> set[date | None]:
+    """De qué días son los dientes que van debajo de otra fecha: «Revisión 11/03/2024»."""
+    dias: set[date | None] = set()
+    suyo: set[date | None] = set()
+    datos = False
+    for x in _renglones(texto):
+        antes, _, despues = x.letras.rpartition("D")
+        if x.fechas and datos and not set(antes) & set("bn") and _ABRE.fullmatch(
+                x.texto[:x.fechas[0].start()]):
+            dia = x.fechas[0]["dia"]
+            suyo = _dias(dia, False, "F" in antes or not _TRES_PIEZAS.fullmatch(dia))
+        if "t" in despues:
+            dias |= suyo
+        datos = datos or x.letras[:1] == "t"
+    return dias
+
+
 def report_date(text: str) -> datetime | None:
     """El día del informe, o `None` si no lo dice, o si dice varios y no se sabe cuál es.
 
@@ -358,4 +383,6 @@ def report_date(text: str) -> datetime | None:
     if any(d is None or (d - dia).days > _DIAS_EN_ESCRIBIRLO
            for d in de["informe"] | de["fecha"] | de["lugar"] | de["sin saber"]):
         return None
+    if _otra_visita(text) - {dia}:
+        return None  # trae datos de dos días, y esta es la de unos
     return datetime.combine(dia, datetime.min.time(), UTC)

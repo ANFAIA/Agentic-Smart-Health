@@ -536,7 +536,8 @@ ZIP preparation preserves same-named instances in separate series directories. T
   enter either.
 - ⚠️ `report-agent` — **a report's date is the one it gives as its own, or none**
   (`ingestion_agents/fecha_informe.py`). It reads `2024-03-11`, `11/03/2024`, `11-03-2024`,
-  `11.03.2024`, "11 de marzo de 2024" and "11 mar 2024", day first, and takes the labelled one. Without
+  `11.03.2024`, `11-mar-2024`, "11 de marzo de 2024" and "11 mar 2024", day first, the month also in
+  Galician, Catalan or Portuguese, and takes the labelled one. Without
   a label, the one in "En Vigo, a 11 de marzo de 2024", in the title or under it, if no other
   contradicts it. The study's date wins over the report's: that is the day the data are from. It looks
   at what surrounds the date to leave out the birth date, an expiry, a treatment or another visit, and
@@ -545,7 +546,8 @@ ZIP preparation preserves same-named instances in separate series directories. T
   first elsewhere. Nor when its own is there and cannot be read ("Fecha: 11 03 2024", a blank "Fecha:"):
   no other takes its place, and a CBCT's date is never the date of a pH. Nor when another date is months
   later and nothing says what it is of: the labelled one may belong to a study it cites, "Emitido el
-  11/03/2024" and further down "CBCT. Fecha del estudio: 05/06/2021".
+  11/03/2024" and further down "CBCT. Fecha del estudio: 05/06/2021". Nor when it brings teeth from two
+  days ("Revisión 11/09/2024", and more teeth).
   The values then go without a date (`timestamp` is `None`, and `observed` is `null` in
   the container) and the gate says which report it is. The file's date is not used: it is often the day
   somebody copied it. It asks more than a person would, for instance about a "Fecha" at the foot with no

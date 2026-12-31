@@ -22,6 +22,7 @@ def dia(texto: str) -> str | None:
     "11 de marzo de 2024", "11 DE MARZO DEL 2024", "11 mar 2024", "lunes, 11 de marzo de 2024",
     "2024-03-11T10:35:00", "11/03/2024, 10:35 h", "11 mar 2024, 10 35",  # un PDF pierde los «:»
     "2024.03.11 10:35:00 +01'00'",  # la de una firma digital
+    "11-mar-2024", "11/MAR/2024", "11-mar-24", "11 / 03 / 2024", "11 - 03 - 24",
 ])
 def test_cada_formato(fecha: str) -> None:
     assert dia(f"Fecha: {fecha}{DATO}") == SUYA
@@ -33,6 +34,17 @@ def test_cada_mes_entero_o_abreviado() -> None:
     for n, mes in enumerate(meses, 1):
         for escrito in (mes, mes[:3], mes[:4], mes[:3] + "."):  # «15 sept 2024»
             assert dia(f"Fecha: 15 {escrito} 2024{DATO}") == f"2024-{n:02}-15"
+
+
+@pytest.mark.parametrize("meses", [
+    "enero febrero marzo abril mayo junio julio agosto setiembre octubre noviembre diciembre",
+    "xaneiro febreiro marzo abril maio xuño xullo agosto setembro outubro novembro decembro",
+    "gener febrer març abril maig juny juliol agost setembre octubre novembre desembre",
+    "janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro",
+], ids=["castellano", "gallego", "catalán", "portugués"])
+def test_los_meses_en_las_otras_lenguas(meses: str) -> None:
+    for n, mes in enumerate(meses.split(), 1):
+        assert dia(f"INFORME{DATO}\nEn Vigo, a 15 de {mes} de 2024") == f"2024-{n:02}-15"
 
 
 @pytest.mark.parametrize("etiqueta", [
@@ -142,7 +154,6 @@ def test_sin_etiqueta_tambien_se_sabe(texto: str) -> None:
     "CBCT 05/06/2021\nFecha: 11/03/2024" + DATO,
     "Fecha del CBCT: 05/06/2021\nFecha: 11/03/2024" + DATO,
     "Fecha: 11/03/2024" + DATO + "\nImplante 36\nFecha: 12/05/2019",
-    "Fecha del informe: 11/03/2024" + DATO + "\nFecha de la visita: 12/05/2019\nDiente 36, caries",
     "Fecha del CBCT: 05/06/2021" + DATO + "\nEn Vigo, a 11 de marzo de 2024",
     "INFORME\nCBCT previo (05/06/2021)\nFecha del estudio: 11/03/2024" + DATO,
     "INFORME\n11/03/2024\nNacido el 12/05/2015\nVálido hasta el 11/03/2025" + DATO,
@@ -151,6 +162,15 @@ def test_sin_etiqueta_tambien_se_sabe(texto: str) -> None:
     "CBCT 05/06/2021" + DATO + "\nEn Vigo, a 11 de marzo de 2024",
     "Fecha: 11/04/2024\nFecha del estudio: 11/03/2024" + DATO,  # un mes después aún es el mismo
     "Fecha: 05/06/2021\nFecha del estudio: 11/03/2024" + DATO,  # nadie cita uno que está por hacer
+    # Más datos bajo una fecha que no es otra visita.
+    "Fecha: 11/03/2024" + DATO + "\nFecha de nacimiento: 12/05/1980\nPágina 2\nDiente 26: pH 6,1",
+    "Fecha: 11/03/2024" + DATO + "\nFecha: 11/03/2024\nDiente 26: pH 6,1",
+    "Fecha: 11/03/2024" + DATO + "\nImplante 36, puesto el 12/05/2019\nDiente 26: pH 6,1",
+    "Fecha: 11/03/2024\nCBCT del 05/06/2021" + DATO,
+    "INFORME DE PH\nFecha: 11/03/2024\nCBCT: 05/06/2021" + DATO,
+    "Fecha: 11/03/2024" + DATO + "\nAusentes\n14/15/16\nDiente 26: pH 6,1",
+    "Fecha: 11/03/2024" + DATO + "\nControl 11/09/2024",
+    "Fecha: 11/03/2024" + DATO + "\nControl del diente 16 el 11/09/2024",
     "INFORME\nÚltima visita: 12/05/19\nFecha: 11/03/2024" + DATO,
     "INFORME\nCBCT 12/11/21\nFecha: 11/03/2024" + DATO,
     # Las de después no le estorban si se sabe de qué son, o si son de los mismos días.
@@ -308,6 +328,8 @@ TRAMPAS = {
         "Fecha del estudio: 12/05/2019" + DATO + "\nFecha del estudio: 11/03/2024",
     "otra visita, con los suyos":
         "Fecha: 11/03/2024" + DATO + "\nFecha de la visita: 12/05/2019\nDiente 36, caries",
+    "otra visita, con los suyos, y la del informe":
+        "Fecha del informe: 11/03/2024" + DATO + "\nFecha de la visita: 12/11/21\nPieza 36, caries",
     "otra visita, y la fecha sin etiqueta":
         "INFORME\n11/03/2024" + DATO + "\nFecha de la visita: 12/05/2019\nDiente 36, caries",
     "otra visita, y la suya tras el paciente": "INFORME\nPaciente: Ana López\n11/03/2024" + DATO +
@@ -355,6 +377,20 @@ def test_si_la_suya_no_se_ha_leido_no_vale_la_de_una_imagen(suya: str) -> None:
 ])
 def test_una_que_no_es_la_suya_no_estorba(otra: str) -> None:
     assert dia(f"INFORME DE CBCT\n{otra}\nFecha del CBCT: 11/03/2024{RAICES}") == SUYA
+
+
+@pytest.mark.parametrize("otra", [
+    "25/03/2024", "25/03/24", "Fecha de la visita: 25/03/2024", "Visita del 25/03/2024",
+    "Hoy, 25/03/2024", "Consulta: 25/03/2024", "Revisión 25/03/2024", "Control: 25/03/2024",
+    "Sesión 2, 25/03/2024", "Exploración del 25/03/2024", "Medición del 25/03/2024",
+    "Segunda medida (25/03/2024)", "Tercera visita: 25/03/2024", "Añadido el 25/03/2024",
+    "Nueva visita, 25/03/2024", "CBCT del 25/03/2024", "TAC del 25/03/2024",
+    "Radiografía del 25/03/2024",
+])
+def test_con_datos_de_dos_dias_no_se_pone_la_de_uno(otra: str) -> None:
+    informe = f"INFORME\nFecha: 11/03/2024{DATO}\n{otra}"
+    assert dia(informe) in (SUYA, None)
+    assert dia(f"{informe}\nDiente 26: pH 6,1") is None
 
 
 def test_aqui_el_dia_va_delante() -> None:
