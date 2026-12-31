@@ -366,10 +366,12 @@ def missing(
         if purpose not in r.purposes:
             continue
         sitios, pendientes = caso.donde(r)
+        if not r.fields:  # es solo una frase: no pide nada que pueda quedar sin comprobar
+            if sitios:
+                apunta(r, "", CASO, "unusual")
+            continue
         for campo in pendientes:
             pendiente(r, campo)
-        if not r.fields and sitios:
-            apunta(r, "", CASO, "unusual")
         for campos in r.fields:
             if _primero(campos).type == "attribute":
                 sin = tuple(dict.fromkeys(e.field for e in caso.sin_marca(campos)))

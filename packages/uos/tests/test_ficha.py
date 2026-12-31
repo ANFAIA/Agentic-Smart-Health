@@ -655,6 +655,15 @@ def test_viaja_todo_lo_que_falta_y_no_los_recordatorios() -> None:
     assert inr.values == ["inr"]
 
 
+@pytest.mark.parametrize("destino", list(PurposeOfUse))
+def test_un_recordatorio_no_viaja_dentro_de_otro_aviso(destino: PurposeOfUse) -> None:
+    """Con la pregunta en blanco, la frase del embarazo iba en lo que queda sin comprobar."""
+    for f in (ficha(), ficha(dato("work_type", "veneer", order=1)),
+              ficha(dato("work_teeth", ["16"], order=1))):
+        for n in notices(missing(f, destino, HECHOS, HOY)):
+            assert n.state != "unchecked" or (n.values and n.note is None), n
+
+
 def test_el_segundo_tratamiento_no_hereda_el_resultado_del_primero() -> None:
     """La plantilla numera desde la segunda entrada: la que no lleva número es la primera."""
     for sitio in ({}, {"tooth": "16"}):
