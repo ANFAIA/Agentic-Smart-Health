@@ -22,6 +22,7 @@ ignorarlas en silencio.
 from __future__ import annotations
 
 import hashlib
+import json
 import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
@@ -64,6 +65,15 @@ class Chain(BaseModel):
 def sha256_texto(texto: str) -> str:
     """Hash de los BYTES que se escriben en el ZIP: `writestr` codifica en UTF-8."""
     return hashlib.sha256(texto.encode("utf-8")).hexdigest()
+
+
+def paciente_de(ruta: Path) -> str | None:
+    """El seudonimo del `.uos` que hay en `ruta`, o `None` si no hay o no se deja leer."""
+    try:
+        with zipfile.ZipFile(ruta) as z:
+            return json.loads(z.read("manifest.json"))["subject"]["pseudonym"]
+    except (OSError, RuntimeError, ValueError, LookupError, TypeError, zipfile.BadZipFile):
+        return None
 
 
 def lee_version_previa(ruta: Path) -> tuple[str | None, Chain | None, str | None]:

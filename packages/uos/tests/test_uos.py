@@ -1628,6 +1628,26 @@ def test_un_asset_externo_cuyo_uri_no_es_su_hash_NI_SE_PARSEA() -> None:
         )
 
 
+def test_el_contenedor_de_otro_paciente_no_se_toca(tmp_path, malla):
+    """Dos carpetas pueden llamarse igual, y el segundo caso borraba el primero."""
+    from core_schemas import ModalityStatus
+    from uos import UOSExportAgent
+
+    def exporta(quien, **mas):
+        return UOSExportAgent(None).export(_snapshot(), tmp_path / "caso", pseudonimo=quien,
+                                           malla=malla, **mas)
+
+    primero = exporta("P-1").path
+    antes = primero.read_bytes()
+    otro = exporta("P-2")
+    assert otro.status is ModalityStatus.FAILED and "otro paciente" in otro.detail
+    assert "P-1" not in otro.detail and primero.read_bytes() == antes
+    aparte = UOSExportAgent(None).export(_snapshot(), tmp_path / "otro", pseudonimo="P-2",
+                                         malla=malla, previo=primero)
+    assert aparte.status is ModalityStatus.FAILED
+    assert validate(exporta("P-1").path).version == 2
+
+
 def test_cada_codigo_del_validador_existe_en_la_tabla_del_algoritmo():
     """Ningun hallazgo cita un check que la especificacion no liste, ni al reves.
 
@@ -1640,25 +1660,30 @@ def test_cada_codigo_del_validador_existe_en_la_tabla_del_algoritmo():
     from pathlib import Path
 
     raiz = Path(__file__).resolve().parents[3]
-    emitidos = {
-        n.args[0].value
-        for modulo in ("validador", "auditoria")
+    #: Quién lo emite → qué letra lleva en la tabla, y en qué argumento va el número.
+    quien = {"error": ("E", 0), "warn": ("W", 0), "registrar": ("EW", 0), "_revisa": ("E", 2)}
+    emitidos: dict[str, set[str]] = {}
+    for modulo in ("validador", "auditoria"):
         for n in ast.walk(ast.parse(
-            (raiz / f"packages/uos/src/uos/{modulo}.py").read_text(encoding="utf-8")))
-        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
-        and n.func.attr in ("error", "warn") and n.args
-        and isinstance(n.args[0], ast.Constant) and isinstance(n.args[0].value, str)
-    }
+                (raiz / f"packages/uos/src/uos/{modulo}.py").read_text(encoding="utf-8"))):
+            if not isinstance(n, ast.Call):
+                continue
+            clase, i = quien.get(getattr(n.func, "attr", getattr(n.func, "id", "")), ("", 0))
+            if clase and len(n.args) > i and isinstance(n.args[i], ast.Constant):
+                emitidos.setdefault(str(n.args[i].value), set()).update(clase)
     tex = (raiz / "docs/spec/uos-format-spec-v0.4.tex").read_text(encoding="utf-8")
     ini = tex.index(r"\textbf{\#} & \textbf{Cls} & \textbf{Check}")
     tabla = tex[ini : tex.index(r"\end{longtable}", ini)]
     listados = dict(re.findall(r"^(\d+[a-z]?) & ([EW/-]+) &", tabla, re.M))
-    sin_fila = emitidos - set(listados)
+    sin_fila = set(emitidos) - set(listados)
     assert not sin_fila, f"el validador cita checks que la spec no lista: {sorted(sin_fila)}"
     # ⚠️ Y al reves, que es lo que esto prometia y no miraba: el 8 estaba en la tabla y no lo hacia
     # nadie, y otros cuatro salian con el numero de al lado.
-    sin_hacer = {n for n, clase in listados.items() if clase != "---"} - emitidos
+    sin_hacer = {n for n, clase in listados.items() if clase != "---"} - set(emitidos)
     assert not sin_hacer, f"la spec lista checks que nadie emite: {sorted(sin_hacer)}"
+    clases = {n: "/".join(sorted(c)) for n, c in emitidos.items()}
+    otra = {n: c for n, c in clases.items() if c != listados[n]}
+    assert not otra, f"la spec les da otra clase (E o W) que el código: {otra}"
 
 
 def _manifiesto_de_marcos(registros):

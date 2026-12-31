@@ -1808,6 +1808,8 @@ computed somewhere else, and it \MUST{} travel even though the series does not.
 \code{frame} & string & The frame this volume is in. \textbf{Nothing else about alignment
 appears here} --- the transform lives in \code{registrations[]}, and a system with two
 homes for one transform ends up with two different transforms.\\
+\code{dicom\_frame\_of\_reference\_uid} & string & \code{(0020,0052)} of the series, the same one
+its \code{Frame} carries (\S\ref{sec:frameid}).\\
 \code{dimensions} & int[3] & Columns, rows, slice count.\\
 \code{spacing\_mm} & number[3] & $(x, y, z)$; $z$ from the measured inter-slice distance
 when available, which overrides the declared \code{SliceThickness}.\\
@@ -2205,6 +2207,10 @@ the manifest that points at the hash of the previous one. Assets are never touch
 place. That turns ``this case has changed'' into something the recipient can verify without
 trusting the sender and without holding the intermediate versions.
 
+A new version continues the chain of the \emph{same} subject. A writer that finds a container of
+another \code{subject.pseudonym} where it is about to write \MUSTNOT{} continue its chain, and
+\SHOULD{} leave it untouched and say so: two case folders can share a name.
+
 \begin{longtable}{L{5.7cm} L{9.7cm}}
 \toprule
 \code{provenance.prev\_manifest\_sha256} & \textbf{Where the authority lives.} The SHA-256
@@ -2407,7 +2413,8 @@ all of the following hold:
 \begin{itemize}
   \item \code{phi\_state} is not \code{identified};
   \item \code{deidentification} is present and consistent with the payload
-  (\S\ref{sec:phi}) --- in particular the face rule;
+  (\S\ref{sec:phi}) --- in particular the face rule, which needs the descriptor of every
+  \code{.ply} layer to know whether its values are measured;
   \item \code{purpose\_of\_use} is declared and contained in \code{consent.scope}
   (\S\ref{sec:consent});
   \item no asset declares layer 3 outside \code{derived/} (\S\ref{sec:derived});
@@ -2472,7 +2479,7 @@ entries whole.\\
 3 & W & The manifest validates against the distributed JSON Schema. A failure here is
 a warning, not an error: what it detects is that our distributed schema has fallen behind the
 contract, which is our publication problem, not the file's.\\
-4 & E & The manifest parses against the contract (types, required fields, no unknown
+4 & E/W & The manifest parses against the contract (types, required fields, no unknown
 keys). A 0.3 container that uses the 0.3 names of \S\ref{sec:legacy03} is read with their
 0.4 names, and a warning lists each one translated.\\
 5 & E & For each non-external asset: the \code{uri} exists in the ZIP; its SHA-256 and byte
@@ -2483,7 +2490,7 @@ without parsing prose.\\
 7 & E & For each directory asset: \code{parts} is non-empty; every declared part exists and
 matches; \textbf{no undeclared file exists under the prefix}; the parts digest
 (\S\ref{sec:dirasset}) equals the asset \code{sha256}; the byte sum matches.\\
-8 & E & Every \code{sidecar\_uri} exists in the container.\\
+8 & E & Every \code{sidecar\_uri} exists in the container and is a JSON object.\\
 9 & E & Provenance: if \code{chain} is declared it equals \code{provenance/chain.json}, the
 entry exists, parses, its \code{case\_id} matches, and its links are consistent with
 \code{prev\_manifest\_sha256} and with the hash of this manifest.\\
@@ -2495,7 +2502,8 @@ references cannot be verified.\\
 check.\\
 13 & E & Views: each \code{visit} names a declared visit; ids are unique.\\
 14 & W & No \code{views.json}: no stored views.\\
-15 & E & Frame connectivity (\S\ref{sec:frames}).\\
+15 & E & Frame connectivity (\S\ref{sec:frames}), and every registration matrix is rigid
+within $10^{-3}$: a rotation and a translation, with no scale and no mirror.\\
 15b & W & More than one path of registrations reaches the canonical frame
 from a frame an asset uses, and they disagree by more than $10^{-3}$. The reader still gets
 a defined answer; this is an algebraic check, not a physical error bound.\\
@@ -2522,12 +2530,15 @@ absent from \code{applied\_to} warns (W); a measured volume-derived layer withou
 17f & E/W & \code{derived/} self-description (\S\ref{sec:derived}): every asset there has a
 non-null \code{sidecar\_uri}; the sidecar declares \code{model.name}, a non-empty
 \code{source\_assets} and \code{encoding}; declared labels are ISO 3950 codes (permanent or
-deciduous) or 0; and \code{derived\_from} resolves to declared asset ids.
+deciduous) or 0; and \code{source\_assets} and \code{derived\_from} resolve to declared asset
+ids.
 For \code{uos-clinical-inference/1.0} only, empty sources with explicit
 \code{source\_status: unresolved} produce a warning and incomplete provenance.\\
 17g & E & Every ZIP entry is declared by the manifest (\S\ref{sec:container}). The other
 direction was checked and this one was not --- an undeclared file travels with no hash
-accrediting it and no regulatory layer, which is the shape a leak would take.\\
+accrediting it and no regulatory layer, which is the shape a leak would take. No name appears
+twice, and no entry whose name ends in \code{/} carries content: readers disagree on which one they
+open.\\
 17h & --- & An external asset's \code{uri} is a content address and equals its
 \code{sha256} (\S\ref{sec:external}, ``checked in both directions''). \textbf{This is
 enforced by the schema, not by the algorithm}: it is a model-level rule, so a manifest with
@@ -2535,11 +2546,12 @@ that inconsistency does not parse at all and check 4 reports it. Listed here bec
 rule is real and readers look for it in this table --- adding it to the algorithm as well
 would be code that can never run, which suggests a coverage that comes from somewhere
 else.\\
-17i & E & \code{KHR\_gaussian\_splatting}: \code{SCALE} $\geq 0$, \code{OPACITY} in
+17i & E/W & \code{KHR\_gaussian\_splatting}: \code{SCALE} $\geq 0$, \code{OPACITY} in
 $[0,1]$, unit \code{ROTATION}, and complete spherical-harmonic degrees --- if degree $l$ is
-present, every lower degree is present in full.\\
-17j & E & \code{derived/seg\_*} indexes what it claims: byte length matches
-\code{encoding.count}; \code{count} matches the \emph{source asset's} vertex count, not
+present, every lower degree is present in full. Splats that are compressed, sparse or stored outside
+the GLB are correct glTF; a validator that cannot read them says so (W).\\
+17j & E & \code{derived/seg\_*} indexes what it claims: \code{encoding.count} is present and
+the byte length matches it; \code{count} matches the \emph{source asset's} vertex count, not
 only its own sidecar; every code in the payload is an ISO 3950 code or 0, read from the
 bytes rather than from the sidecar's own list of labels; and where
 \code{source\_positions\_sha256} is declared it matches the source's \code{POSITION}
@@ -2572,11 +2584,11 @@ reviewed in a container that is not \code{identified}, or a \code{source\_ref} w
 a document no asset declares (W). A gap is not a finding.\\
 17q & E & Frame identity (\S\ref{sec:frameid}) and fitness (\S\ref{sec:dentistry}): the frame of a
 \code{volume} asset declares \code{LPS} and a \code{dicom\_frame\_of\_reference\_uid}, and the
-volume sidecar repeats that UID; a registration declared \code{fit\_for} guided surgery carries
+volume sidecar does not declare another; a registration declared \code{fit\_for} guided surgery carries
 \code{max\_error\_mm}.\\
 18 & E & Extensions: \code{used} $\subseteq$ \code{extensions}; \code{required} $\subseteq$
 \code{used}; every non-null extension \code{uri} is a declared asset.\\
-19 & E/W & Extensions declared but unused; and one warning per required extension, since a
+19 & W & Extensions declared but unused; and one warning per required extension, since a
 reader that does not implement it must not open the container.\\
 20 & E/W & \code{canonical\_frame.units == "mm"}. The fidelity extension (\S\ref{sec:planes})
 reports its findings on losses and evidence as 20, and those on sources and processing as 21.\\

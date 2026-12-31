@@ -92,7 +92,7 @@ from uos.manifiesto import (
     Tool,
     Visit,
 )
-from uos.procedencia import CHAIN, encadena, lee_version_previa
+from uos.procedencia import CHAIN, encadena, lee_version_previa, paciente_de
 from uos.vistas import VIEWS, View, build_views
 from uos.volumen import (
     SIDECAR,
@@ -1049,9 +1049,15 @@ class UOSExportAgent(BaseExportAgent):
         # rota el aviso tiene que entrar en `motivos` ANTES de que la capa clinica los
         # congele. Un aviso de procedencia que no llega al gate de revision es un aviso que
         # nadie lee.
-        _prev_sha, _prev_cadena, _aviso_cadena = lee_version_previa(
-            previo or _salida(destination)
-        )
+        anterior = previo or _salida(destination)
+        # ⚠️ Dos carpetas pueden llamarse igual: escribir encima borraria el caso de otra persona
+        # y seguiria su historial.
+        if paciente_de(anterior) not in (None, pseudonimo):
+            raise ValueError(
+                "ya hay un contenedor con ese nombre y es de otro paciente, o se hizo con otra "
+                "clave. No se toca: hay que elegir otra carpeta de salida, o mover aquel"
+            )
+        _prev_sha, _prev_cadena, _aviso_cadena = lee_version_previa(anterior)
         if _aviso_cadena:
             motivos = [*(motivos or []), _aviso_cadena]
 
