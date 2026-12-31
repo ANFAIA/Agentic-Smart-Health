@@ -389,9 +389,13 @@ content at them; a reader \MAY{} rely on their meaning.
 \code{uos\_gs\_measured}\\
 \code{volume/<id>.volume.json} & --- & The volume sidecar --- dimensions, spacing,
 orientation, encoding (\S\ref{sec:volume}). The DICOM series it describes is referenced,
-not carried, so this file is normally the only thing under \code{volume/}\\
+not carried, so this file and the next are normally the only things under \code{volume/}\\
+\code{volume/<id>.check.json} & --- & Whether the series is complete and readable, extension
+\code{uos\_volume\_check}\\
 \code{clinical/observations.json} & --- & Per-tooth clinical layer, extension
 \code{uos\_clinical} (\S\ref{sec:clinical})\\
+\code{clinical/volume\_reading.json} & --- & Which regions of the volume a person says they
+have looked at, extension \code{uos\_volume\_reading}\\
 \code{clinical/record.json} & --- & The dental record a person fills in, extension
 \code{uos\_record} (\S\ref{sec:record})\\
 \code{derived/} & --- & \textbf{Everything} produced by inference (\S\ref{sec:derived})\\
@@ -2348,8 +2352,31 @@ and a \code{measured} column can be \emph{regenerated} from \code{asset.scene}: 
 and FDI from \code{derived/seg\_teeth.bin}, colour from the
 \code{KHR\_gaussian\_splatting} primitive, taking Gaussians that cover each vertex within
 $3\sigma$ and weighting by alpha. \textbf{The mesh does not travel: it is reconstructed.}\\
+\code{uos\_volume\_check} & 1.0 & The state of the DICOM series as a set of files: missing,
+repeated or blank slices with their heights, clipped greys, size of the imaged field. Computed
+with no model: layer 2, \code{derived\_from} the volume. At \code{volume/<id>.check.json};
+schema \code{uos-volume-check/1.0}. It finds no lesion and does not say that the image is good
+enough to diagnose.\\
+\code{uos\_volume\_reading} & 1.0 & Which regions of a closed list, taken from a published
+guideline named in the file, a person says they have looked at, and on which images. Layer 1. At
+\code{clinical/volume\_reading.json}; schema \code{uos-volume-reading/1.0}.\\
 \bottomrule
 \end{longtable}
+
+\paragraph{The reading list says who looked, never what they saw.} Every region starts
+\code{not\_reviewed}. It becomes \code{reviewed}, \code{not\_in\_field} or
+\code{not\_assessable} only with the \emph{role} of a person (\code{dentist},
+\code{radiologist}) in \code{by} and a time with its zone in \code{at}; the name does not travel.
+There is deliberately no field for a finding. A writer \MUSTNOT{} set any of the three on behalf of a
+program. A reader \MUSTNOT{} show \code{reviewed} as ``nothing was found'', and \MUSTNOT{} read a
+missing file as ``nobody looked''. Taking a mark back is recorded too, as \code{not\_reviewed} with
+\code{by} and \code{at}; between two copies of a list, the later \code{at} of each region wins.
+
+\paragraph{A mark holds for the images it was made on.} \code{images\_sha256} is the SHA-256 of the
+\code{pixel\_data\_sha256} values of the series, sorted and concatenated as lowercase hexadecimal.
+Nobody has looked at slices that arrive later in a complete export of the same series, so a reader
+\MUSTNOT{} carry the marks over to images with another value. \code{needs\_specialist} repeats a
+training requirement of the guideline. It does not say that whoever marked the region meets it.
 
 \subsection{Defining your own}
 
