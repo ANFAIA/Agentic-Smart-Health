@@ -27,6 +27,7 @@ import numpy as np
 
 from analysis_agents import frontera
 from analysis_agents.dental import ancho_admitido
+from analysis_agents.margen_metricas import area_por_vertice
 
 # Qué parte de cada diente, la más alejada del otro, no cambia nunca de número.
 PUNTA_FIJA = 0.4
@@ -34,13 +35,18 @@ PUNTA_FIJA = 0.4
 # Por debajo de esto dos números se rozan y no hay frontera que mover, en mm.
 CONTACTO_MINIMO_MM = 2.0
 
+# Lo que cuesta que un vértice cambie de diente, en mm de frontera por mm² de superficie. Decide
+# entre dos surcos: con un número encima de dos dientes, el corte más barato puede ser el que le
+# da al vecino una corona entera.
+PESO_AREA = 0.05
+
 # Un corte vale si de media va por un surco (`frontera.UMBRAL_PLIEGUE`), con la mitad de su largo
 # dentro, y si va mejor que la frontera de antes.
 MITAD_EN_SURCO = 0.5
 MEJORA_MINIMA = 0.15
 
 # Dos trozos sin surco entre ellos son el mismo diente si juntos no pasan de esto por el ancho de
-# tabla del mayor. Dos vecinos de verdad suman como poco 1,6 (una segunda premolar y una muela).
+# tabla del que se queda. Dos vecinos de verdad suman como poco 1,6 (una segunda premolar y una muela).
 CABEN_EN_UNO = 1.35
 
 # La frontera entre dos dientes mide entre 8 y 25 mm. Una más larga va a trompicones por encima de
@@ -66,12 +72,14 @@ def separa_piezas(
     surco = c / max(float(np.abs(c).mean()), 1e-12)
     aristas, dual = frontera._aristas_con_dual(pos, tri)
     en_surco = 0.5 * (surco[aristas[:, 0]] + surco[aristas[:, 1]])
-    coste = frontera._entero(dual * np.exp(-frontera.PESO_PLIEGUE * np.clip(en_surco, 0.0, 4.0)),
-                             float(np.median(dual)) or 1.0)
+    medida = float(np.median(dual)) or 1.0
+    coste = frontera._entero(
+        dual * np.exp(-frontera.PESO_PLIEGUE * np.clip(en_surco, 0.0, 4.0)), medida)
+    cambiar = frontera._entero(PESO_AREA * area_por_vertice(pos, tri), medida)
     parejas: dict[tuple[int, int], dict[str, Any]] = {}
     for _ in range(PASADAS):
         for a, b in _se_tocan(salida, aristas):
-            hecho = _una_pareja(pos, salida, aristas, dual, en_surco, coste, a, b)
+            hecho = _una_pareja(pos, salida, aristas, dual, en_surco, coste, cambiar, a, b)
             if hecho is None:
                 continue
             previo = parejas.get((a, b))
@@ -86,7 +94,7 @@ def separa_piezas(
 
 def _una_pareja(
     pos: np.ndarray, salida: np.ndarray, aristas: np.ndarray, dual: np.ndarray,
-    en_surco: np.ndarray, coste: np.ndarray, a: int, b: int,
+    en_surco: np.ndarray, coste: np.ndarray, cambiar: np.ndarray, a: int, b: int,
 ) -> dict[str, Any] | None:
     """Reparte `a` y `b` en `salida`, o los deja como están. `None` si solo se rozan."""
     lados = salida[aristas]
@@ -109,7 +117,8 @@ def _una_pareja(
     punta_b = ~es_a & (x >= np.quantile(x[~es_a], 1.0 - PUNTA_FIJA))
     lado = frontera._corte_minimo(
         len(suyos), i, j, coste[dentro], np.flatnonzero(punta_a),
-        np.where(punta_b, float(frontera._CAPACIDAD_INFINITA), 0.0))
+        np.where(punta_b, frontera._CAPACIDAD_INFINITA, np.where(es_a, 0.0, cambiar[suyos])),
+        np.where(es_a, cambiar[suyos], 0.0))
 
     corta = lado[i] != lado[j]
     despues, parte = float("-inf"), 0.0
@@ -121,7 +130,9 @@ def _una_pareja(
         "pair": [a, b], "action": "kept", "crease_before": round(antes, 2), "crease_after": None,
         "moved": 0, "review": largo > FRONTERA_LARGA_MM,
     }
-    mayor = a if 2 * int(es_a.sum()) >= len(es_a) else b
+    queda = a if cambiar[suyos][es_a].sum() >= cambiar[suyos][~es_a].sum() else b
+    if a // 10 == b // 10 and b % 10 == 8:
+        queda = a  # una muela del juicio sin surco que la separe es un trozo de la de delante
     ancho = float(np.ptp(np.quantile(x, [0.02, 0.98])))
     if (despues >= frontera.UMBRAL_PLIEGUE and parte >= MITAD_EN_SURCO
             and despues > antes + MEJORA_MINIMA):
@@ -129,9 +140,9 @@ def _una_pareja(
         hecho |= {"action": "cut", "crease_after": round(despues, 2),
                   "moved": int((lado != es_a).sum()), "review": False}
     elif (max(antes, despues) < frontera.UMBRAL_PLIEGUE
-          and ancho <= CABEN_EN_UNO * float(ancho_admitido(mayor) or 0.0)):
-        salida[suyos] = mayor
-        hecho |= {"action": "joined", "kept_code": mayor, "review": True,
+          and ancho <= CABEN_EN_UNO * float(ancho_admitido(queda) or 0.0)):
+        salida[suyos] = queda
+        hecho |= {"action": "joined", "kept_code": queda, "review": True,
                   "moved": min(int(es_a.sum()), int((~es_a).sum()))}
     return hecho
 

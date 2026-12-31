@@ -3,14 +3,18 @@
 
     uv run python scripts/benchmark_dientes_partidos.py diseno
     uv run python scripts/benchmark_dientes_partidos.py medida
+    uv run python scripts/benchmark_dientes_partidos.py segunda
 
 **Los datos.** Las arcadas de Poseidon3D con el número que les puso el modelo sin ayuda, tal como
 las dejó guardadas `benchmark_huecos.py`, y la etiqueta del experto. Encima van el filtro de
 terceros molares y las cinco limpiezas de `caso_completo.py`. No hace falta tarjeta gráfica.
 
 - `diseno`: 61 arcadas, con las que se eligieron el método y sus umbrales. No prueba nada.
-- `medida`: las otras 98. Se miran **una sola vez**, desde un commit limpio, con los criterios
-  P1-P4 de abajo. Se habían usado para medir la numeración con huecos, y nunca para esto.
+- `medida`: las otras 98. Se miraron **una sola vez**, desde un commit limpio, con los criterios
+  P1-P4 de abajo. Se habían usado para medir la numeración con huecos, y nunca para esto. La primera
+  versión no pasó P3.
+- `segunda`: las mismas 98, otra vez, con la versión corregida. Ya se habían visto, así que no es
+  una confirmación independiente; por eso lleva un criterio más, P5.
 
 Ver `docs/research/dientes-partidos.md`.
 """
@@ -56,6 +60,8 @@ PARTIDA = 0.10      # una corona está partida si más de esta parte de su área
 MITAD = 0.5
 PIERDE = 0.05
 MAXIMO_QUE_PIERDEN = 0.005
+#   P5  (solo `segunda`) como mucho ese mismo 0,5 % pierde el número que tenía bien puesto. P3 da el
+#       saldo, y con él doce que se pierden y nueve que se ganan parecen solo tres.
 
 
 def arcadas(parte: str) -> list[tuple[str, str]]:
@@ -63,6 +69,12 @@ def arcadas(parte: str) -> list[tuple[str, str]]:
     d, m = ([(p, c) for c in bh.arcadas_de(p)] for p in ("diseno", "medida"))
     vistas = [x for x in m if x[1] in VISTAS]
     return d + vistas if parte == "diseno" else [x for x in m if x[1] not in VISTAS]
+
+
+def pierden_numero(filas: list[dict[str, Any]]) -> list[tuple[str, int, int]]:
+    """Las coronas que llevaban su número y ya no: `(arcada, diente, el que llevan ahora)`."""
+    return [(x["arch"], q, x["after"][q]["main"]) for x in filas for q, r in x["before"].items()
+            if r["main"] == q and x["after"][q]["main"] != q]
 
 
 def reparto(etq: np.ndarray, experto: np.ndarray, area: np.ndarray) -> dict[int, dict[str, Any]]:
@@ -93,7 +105,7 @@ def una(caso: tuple[str, str]) -> dict[str, Any]:
 
 
 def resume(filas: list[dict[str, Any]]) -> dict[str, Any]:
-    """Las cifras de la tabla y los cuatro criterios."""
+    """Las cifras de la tabla y los criterios."""
     def suma(cuando: str, f: Any) -> int:
         return sum(int(f(q, r)) for x in filas for q, r in x[cuando].items())
 
@@ -116,6 +128,7 @@ def resume(filas: list[dict[str, Any]]) -> dict[str, Any]:
         "arches_with_split": {c: sum(any(r["other"] > PARTIDA for r in x[c].values())
                                      for x in filas) for c in ("before", "after")},
         "well_numbered": bien, "sharing_a_number": juntas, "losing": pierden,
+        "losing_their_number": pierden_numero(filas),
         "arches_still_split": len(siguen),
         "of_those_flagged": sum(x in avisa for x in siguen), "arches_flagged": len(avisa),
         "criteria": {
@@ -123,6 +136,7 @@ def resume(filas: list[dict[str, Any]]) -> dict[str, Any]:
             "P2": len(pierden) <= MAXIMO_QUE_PIERDEN * coronas,
             "P3": bien["after"] >= bien["before"],
             "P4": juntas["after"] <= juntas["before"],
+            "P5": len(pierden_numero(filas)) <= MAXIMO_QUE_PIERDEN * coronas,
         },
     }
 
@@ -130,13 +144,13 @@ def resume(filas: list[dict[str, Any]]) -> dict[str, Any]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("parte", choices=("diseno", "medida"))
+    ap.add_argument("parte", choices=("diseno", "medida", "segunda"))
     ap.add_argument("--procesos", type=int, default=4)
     args = ap.parse_args()
     registro: dict[str, Any] = {}
-    if args.parte == "medida":
-        if hechos := sorted(SALIDA.glob("medida-*.json")):
-            raise SystemExit(f"⚠ `medida` ya se hizo: {hechos[0].name}. Es una sola vez.")
+    if args.parte != "diseno":
+        if hechos := sorted(SALIDA.glob(f"{args.parte}-*.json")):
+            raise SystemExit(f"⚠ `{args.parte}` ya se hizo: {hechos[0].name}. Es una sola vez.")
         registro = bh._commit_limpio()[1]
     with ProcessPoolExecutor(args.procesos) as ex:
         filas = list(ex.map(una, arcadas(args.parte)))

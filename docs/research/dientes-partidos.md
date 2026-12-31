@@ -1,7 +1,6 @@
 # Dientes partidos: cuando una corona del escaneo lleva dos números
 
-> **Estado (2026-12-31): criterios fijados, sin medir.** Lo que hay hasta aquí sale de las arcadas de
-> diseño, así que no prueba nada. La medida va en §5, salga como salga.
+> **Estado (2026-12-31): la primera versión no pasó la medida (§5). La corregida está sin medir (§6).**
 
 ## 1 · El fallo
 
@@ -26,9 +25,11 @@ gráfica y tarda un segundo por arcada.
 - **La frontera va al surco.** Entre dos coronas hay un surco que da la vuelta al contacto. De cada diente se
   deja fija la punta de fuera (el 40 %), y lo de en medio se reparte por el corte más barato, con el surco
   casi gratis. Si el corte no cae en un surco, no se mueve nada.
+- **Cambiar de diente cuesta.** Cada mm² que pasa al vecino vale 0,05 mm de frontera. Sirve para elegir entre
+  dos surcos: el que está cerca o el que le regala al vecino una corona entera.
 - **Si no hay surco, quizá no hay dos dientes.** Donde falta una pieza, el modelo le pone su número a un trozo
   de la de al lado. Si los dos trozos juntos caben en un diente, se quedan con el número del mayor, y se
-  avisa a una persona.
+  avisa a una persona. Si uno de los dos es una muela del juicio, manda la de delante.
 - **Lo que no se arregla, se avisa.** Una frontera de más de 35 mm va a trompicones por encima de una corona.
   Entre dos dientes mide de 8 a 25.
 
@@ -59,15 +60,14 @@ una persona.
 
 ## 4 · Con qué se ha construido
 
-| En las 61 de diseño | Antes | Ahora |
-|---|---:|---:|
-| Coronas partidas, de 807 | 75 | 16 |
-| Arcadas con alguna | 40 | 16 |
-| Coronas con su número | 724 | 725 |
-| Dientes que comparten número con otro | 16 | 13 |
-
-Tres coronas pierden más de 5 puntos. En la peor, una muela del juicio, el corte toma una fisura de la propia
-muela por el contacto con la de al lado.
+| En las 61 de diseño | Antes | Primera versión | La de ahora |
+|---|---:|---:|---:|
+| Coronas partidas, de 807 | 75 | 16 | 20 |
+| Arcadas con alguna | 40 | 16 | 17 |
+| Coronas con su número | 724 | 725 | 729 |
+| Coronas que pierden el número que tenían bien | – | 6 | 1 |
+| Coronas que pierden más de 5 puntos | – | 3 | 0 |
+| Dientes que comparten número con otro | 16 | 13 | 12 |
 
 **Lo que se probó y se dejó:**
 
@@ -78,3 +78,44 @@ muela por el contacto con la de al lado.
   trompicones se equivoca más que la línea que une los dos centros.
 - **Juntar dos trozos hasta 1,5 veces el ancho de un diente**, y no 1,35. Arregla tres coronas más, pero deja
   poco sitio: dos vecinos de verdad suman 1,6.
+- **Otros precios por mm²** (0,02, 0,03, 0,1 y 0,2). Por debajo de 0,05 se arreglan más coronas y se pierden
+  más números; por encima no se salva ninguno más.
+
+## 5 · Primera medida: no pasa
+
+Una vez, desde el commit `8ec4bce`, en las 98 arcadas de medida (1.293 coronas).
+
+| | Antes | Después | ¿Se cumple? |
+|---|---:|---:|---|
+| **P1** Coronas partidas | 105 | 27 | Sí |
+| **P2** Coronas que pierden más de 5 puntos | – | 6 (0,46 %) | Sí |
+| **P3** Coronas con su número | 1.197 | 1.194 | **No** |
+| **P4** Dientes que comparten número con otro | 30 | 27 | Sí |
+
+Parte cuatro veces menos coronas, pero **doce que llevaban su número lo pierden** y solo nueve lo ganan. Un
+número equivocado manda lo que dice el informe al diente de al lado, y eso es peor que una frontera torcida.
+
+Se ha mirado qué pasa en esas doce:
+
+- **Diez, porque el corte le da al vecino una corona entera.** Pasa sobre todo donde el modelo ha puesto un
+  número encima de dos dientes: hay dos surcos posibles, y el más barato era el de más allá.
+- **Dos, por juntar una muela del juicio con la de delante.** El modelo había visto un 8 en la encía de detrás
+  del 7, más grande que el propio 7, y al juntarlos quedaba el 8.
+
+Las dos cosas estaban ya en las arcadas de diseño (seis coronas pierden su número) y no se vieron, porque se
+miraba el saldo y no cuántas se perdían.
+
+## 6 · Segunda mirada, con la versión corregida
+
+Los dos cambios de §2 salen de ahí: el precio por mm² y la regla del 8. Los valores se han elegido **solo con
+las 61 de diseño**. En ellas, cada vez que se juntaba un 7 con un 8, el experto decía que los dos trozos eran
+el 7.
+
+⚠️ **No es una confirmación independiente.** Las 98 arcadas ya se habían visto, y no hay otras con etiqueta de
+un experto que se puedan usar. Por eso se piden los cuatro criterios de antes y uno más, fijado antes de mirar:
+
+| | Qué | Se cumple si |
+|---|---|---|
+| **P5** | No se pierde un número que estaba bien | como mucho el 0,5 % de las coronas deja de llevar su número |
+
+**Si los cumple todos, se aplica en cada caso.** Si falla uno, se queda como opción apagada.

@@ -10,7 +10,8 @@ PASO = 0.25
 
 def _arcada(centros: list[float], ancho: float = 9.0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Unas coronas en fila sobre la encía. Donde se juntan dos queda un surco, como en la boca."""
-    x = np.arange(centros[0] - 7.0, centros[-1] + 7.0, PASO)
+    borde = ancho / 2 + 2.5
+    x = np.arange(centros[0] - borde, centros[-1] + borde, PASO)
     y = np.arange(-7.0, 7.0, PASO)
     X, Y = np.meshgrid(x, y, indexing="ij")
     alto = np.zeros_like(X)
@@ -61,6 +62,29 @@ def test_dos_numeros_en_una_sola_corona_se_juntan_y_se_avisa() -> None:
     assert set(np.unique(bien)) == {0, 17}
     assert parejas[0]["action"] == "joined" and parejas[0]["kept_code"] == 17
     assert parejas[0]["review"] is True
+
+
+def test_un_ocho_sin_surco_es_un_trozo_del_siete() -> None:
+    """El modelo pone una muela del juicio que no hay en la parte de atrás de la segunda muela."""
+    pos, tri, cual = _arcada([0.0])
+    mal = np.where(cual == 0, 0, np.where(pos[:, 0] < -1.5, 37, 38))
+
+    bien, parejas = separa_piezas(pos, tri, mal)
+
+    assert np.count_nonzero(mal == 38) > np.count_nonzero(mal == 37)
+    assert set(np.unique(bien)) == {0, 37} and parejas[0]["kept_code"] == 37
+
+
+def test_no_se_le_da_al_vecino_una_corona_entera() -> None:
+    """El 12 lleva dos dientes, y el surco entre esos dos es el más barato. Pero la frontera con el
+    11 está al otro lado, casi en su sitio: llevarla hasta allí le daría un diente entero."""
+    pos, tri, cual = _arcada([0.0, 8.95, 16.4])
+    antes = np.where(cual == 0, 0, np.where(pos[:, 0] < 11.7, 12, 11))
+
+    despues, _ = separa_piezas(pos, tri, antes)
+
+    assert np.mean(despues[cual == 2] == 12) > 0.98
+    assert np.mean(despues[cual == 3] == 11) > 0.98
 
 
 def test_sin_surco_y_demasiado_ancho_no_se_junta() -> None:

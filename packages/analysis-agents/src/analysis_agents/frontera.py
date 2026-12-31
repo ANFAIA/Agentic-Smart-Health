@@ -315,21 +315,24 @@ def _aristas_con_dual(pos: np.ndarray, tri: np.ndarray) -> tuple[np.ndarray, np.
 
 
 def _corte_minimo(n: int, i: np.ndarray, j: np.ndarray, capacidad: np.ndarray,
-                  fuentes: np.ndarray, a_sumidero: np.ndarray) -> np.ndarray:
+                  fuentes: np.ndarray, a_sumidero: np.ndarray,
+                  de_fuente: np.ndarray | None = None) -> np.ndarray:
     """Lado de la fuente (`bool`, `n`) del corte mínimo entre `fuentes` y el sumidero.
 
     `i, j, capacidad` son aristas no dirigidas entre nodos `0..n-1`; `a_sumidero[k]` es la
-    capacidad del nodo `k` hacia el sumidero (0 si no lo toca).
+    capacidad del nodo `k` hacia el sumidero (0 si no lo toca), y `de_fuente[k]` la que le llega de
+    la fuente. Los nodos de `fuentes` no pueden quedar del otro lado.
     """
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import breadth_first_order, maximum_flow
 
     fuente, sumidero = n, n + 1
-    toca = np.flatnonzero(a_sumidero > 0)
-    filas = np.concatenate([i, j, np.full(len(fuentes), fuente), toca])
-    cols = np.concatenate([j, i, fuentes, np.full(len(toca), sumidero)])
-    caps = np.concatenate([capacidad, capacidad,
-                           np.full(len(fuentes), _CAPACIDAD_INFINITA), a_sumidero[toca]])
+    llega = np.zeros(n) if de_fuente is None else np.array(de_fuente, dtype=np.float64)
+    llega[fuentes] = _CAPACIDAD_INFINITA
+    sale, toca = np.flatnonzero(llega > 0), np.flatnonzero(a_sumidero > 0)
+    filas = np.concatenate([i, j, np.full(len(sale), fuente), toca])
+    cols = np.concatenate([j, i, sale, np.full(len(toca), sumidero)])
+    caps = np.concatenate([capacidad, capacidad, llega[sale], a_sumidero[toca]])
     grafo = coo_matrix((caps.astype(np.int32), (filas, cols)),
                        shape=(n + 2, n + 2)).tocsr()
     flujo = maximum_flow(grafo, fuente, sumidero).flow
