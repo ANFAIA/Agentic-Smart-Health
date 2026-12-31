@@ -178,8 +178,9 @@ Details the diagram compresses and that are worth not losing:
   it. The study's date wins over the report's, because that is the day the data are from. When it does
   not know, it does not guess: the values go without a date (`timestamp` is `None`) and the review gate
   says so. The file's date is no substitute, as it is often the day somebody copied it. It does not know
-  with two different dates, a date that does not exist, or `03/04/2025` in an English report, where the
-  month may come first.
+  with two different dates, a date that does not exist, `03/04/2025` in an English report, where the
+  month may come first, its own date written in a way it cannot read, or another one from months later
+  that nothing explains.
 - The **CBCT Gaussian field is a seed**, not an RGS reconstruction: it is the
   initialisation an optimiser would refine afterwards.
 

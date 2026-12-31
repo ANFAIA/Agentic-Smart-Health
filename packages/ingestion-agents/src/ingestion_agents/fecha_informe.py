@@ -7,7 +7,8 @@ etiqueta, «Fecha del estudio: 11/03/2024»; y si ninguna la lleva, la de «En M
 2024», la del título o la de debajo del título, si no hay otra que la contradiga.
 
 **Cuando no se sabe, no se adivina.** Los datos van sin fecha y la compuerta lo dice. La del fichero
-no sirve: suele ser la del día en que alguien lo copió.
+no sirve: suele ser la del día en que alguien lo copió. Y si la suya está y no se entiende, no vale
+otra en su lugar.
 
 Cada palabra se cambia por una letra, la de lo que es, y las reglas se escriben con letras: «Fecha
 del informe: 11/03/2024» es `Fai_D`. Lo que no se conoce es una `x`, y con una `x` en medio no se
@@ -38,18 +39,18 @@ _LETRAS = {
     "D": rf"{_SEMANA}(?P<dia>{_DIA}){_HORA}",
     "_": ":",
     # Las que no son la del informe: la de nacer, la de caducar, la de imprimirlo.
-    "b": r"nac(?!ional)\w*|f[./]? ?n|d\.?o\.?b|birth|born",
+    "b": r"nac(?!ional)\w*|f[./]? ?n|d\.?o\.?b|birth|born|nto|naix\w*|nasc\w*|jaio\w*",
     "n": r"caduc\w*|cad|venc\w*|valid\w*|vigencia|impres\w*|generad\w*|printed",
     "F": r"fecha|date|f(?=\. ?(?:de |del |de la )?(?:nac|inf|emi|est|exp|exa|adq|rea|con|vis))",
     # De qué puede ser la suya: de cuando se miró al paciente, de cuando se escribió o de la imagen.
     # «Fecha de prueba», sin el «la», es la de probar una corona.
     "e": r"exploracion(?: clinica)?|estudio|adquisicion|examen|(?:^|(?<=la ))prueba|analisis"
          r"|medicion|test|toma(?! de )|realizacion|evaluacion|valoracion|exam|examination|study"
-         r"|scan|acquisition",
+         r"|scan|acquisition|odontograma|periodontograma",
     "v": r"visita|consulta|visit",
     "i": r"informe|emision|redaccion|elaboracion|documento|report",
     "c": r"cbct|tac|tc|rx|opg|tomografia|radiografia|ortopantomografia|panoramica"
-         r"|escane(?:r|o|ado)|odontograma|periodontograma",
+         r"|escane(?:r|o|ado)",
     # Lo que las acompaña sin cambiar de qué hablan: palabras de enlace, y adjetivos.
     "a": r"y|de|del|la|el|los|en|con|of|the",
     "q": r"a|hora|hoy|actual|realizad[oa]|clinico|dental|oral|intraoral|3d|computarizada|periapical"
@@ -71,6 +72,7 @@ _LETRAS = {
     "t": r"dientes?|piezas?|tooth|teeth|p ?h",  # y a partir de aquí, los datos
     # Otro día u otro papel, y lo que se le hace a un paciente en una fecha.
     "z": r"previ[oa]s?|anterior(?:es)?|ultim[oa]s?|proxim[oa]s?|siguientes?|otr[oa]|inicial"
+         r"|previst[oa]s?|parto"
          r"|antecedentes|historial|aporta\w*|adjunt\w*|trae|segun|compar\w*|previous|prior|last|next"
          r"|history",
     "o": r"tratam\w*|implant\w*|endodon\w*|exodon\w*|extrac\w*|cirug\w*|interven\w*|coloca\w*"
@@ -89,7 +91,11 @@ _INGLES = re.compile(r"\b(?:the|of|and|with|is|are|for|tooth|teeth|report|patien
 _CASTELLANO = re.compile(r"\b(?:el|la|los|las|de|del|y|en|con|por|se|sin|dientes?|piezas?|paciente"
                          r"|informe|fecha|hallazgos)\b", re.IGNORECASE)
 _MES_DELANTE = re.compile(
-    r"(?<![\d/.-])(?:0?\d|1[0-2])([/.-])(?:1[3-9]|[23]\d)\1(?:19|20)\d\d(?!\d)")
+    r"(?<![\d/.-])(?:0?\d|1[0-2])([/.-])(?:1[3-9]|[23]\d)\1(?:19|20)\d\d(?!\d)"
+    r"|\bmm ?[/.-] ?dd\b", re.IGNORECASE)
+_DIAS_EN_ESCRIBIRLO = 31
+_TRES_PIEZAS = re.compile(r"(?:[1-4][1-8]\W+){2}[1-4][1-8]")
+_PH = re.compile(r"\bp ?h\b", re.IGNORECASE)
 _APARTADO = re.compile(  # «1.», «a)», «2.1»
     r"(?m)^[^\w\n]*(?:(?:[a-zA-Z]?\d\d?(?:\.\d\d?)*|[a-z])[.)]|\d\d?\.\d\d?)\s")
 
@@ -99,7 +105,7 @@ def _llano(texto: str) -> str:
     texto = "".join(c for c in unicodedata.normalize("NFKD", texto) if not unicodedata.combining(c))
     texto = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", re.sub(r"[–—]", "-", texto))
     texto = re.sub(_DIA, r" \g<0> ", texto, flags=re.IGNORECASE)
-    return _APARTADO.sub("", re.sub(r"[^\S\n]+", " ", texto))
+    return _APARTADO.sub("", re.sub(r"(?:[^\S\n]|_)+", " ", texto))
 
 
 class _Renglon(NamedTuple):
@@ -118,20 +124,30 @@ class _Renglon(NamedTuple):
     def nombre(self) -> bool:
         return self.letras[:1] == "x" and _NOMBRE.fullmatch(self.texto) is not None
 
+    def de_alguien(self) -> bool:
+        """Si puede nombrar a alguien: dos palabras seguidas que no se conocen. «LÓPEZ GARCÍA, ANA»,
+        «Informe de Ana López»."""
+        sin_cifras = _PALABRA.finditer(re.sub(r"\b\w*\d\w*", " ", self.texto))
+        return "xx" in "".join(m.lastgroup or "" for m in sin_cifras)
+
     def raro(self) -> bool:
         """Si no se entiende de qué habla. Un nombre con apellidos sí se entiende."""
         return self.letras[:1] == "x" and not (self.fechas or self.nombre())
 
 
 def _renglones(texto: str) -> list[_Renglon]:
-    """Los que dicen algo, con uno vacío por encima y dos por debajo."""
+    """Los que dicen algo, con uno vacío por encima y tres por debajo."""
     r = [_Renglon()]
     for renglon in _llano(texto).splitlines():
         if re.search(r"\w", renglon):
             palabras = list(_PALABRA.finditer(renglon))
-            r.append(_Renglon(renglon, "".join(m.lastgroup or "" for m in palabras),
-                              tuple(m for m in palabras if m.lastgroup == "D")))
-    return [*r, _Renglon(), _Renglon()]
+            letras = "".join(m.lastgroup or "" for m in palabras)
+            if not re.search("[Fb]|^D$", letras):  # «Implantes en 11/12/21» son tres piezas
+                letras = "".join("x" if letra == "D" and _TRES_PIEZAS.fullmatch(m["dia"]) else letra
+                                 for letra, m in zip(letras, palabras, strict=True))
+            r.append(_Renglon(renglon, letras, tuple(
+                m for letra, m in zip(letras, palabras, strict=True) if letra == "D")))
+    return [*r, _Renglon(), _Renglon(), _Renglon()]
 
 
 def _con_etiqueta(antes: str, despues: str) -> str | None:
@@ -140,12 +156,31 @@ def _con_etiqueta(antes: str, despues: str) -> str | None:
     campos = resto.rstrip("evicaq")
     delante = resto[len(campos):]  # «Report date», y también «INFORME DE CBCT  Fecha»
     if (delante[:1] in ("a", "q") or not re.fullmatch("[evicaqf]*_?[aq]*", detras)
+            or "a_" in detras  # «Fecha de : 12/05/2015»: falta de qué
             or not re.fullmatch("(?:[peicsvf][^Fbnozm]*)?(?:m[^Fbn]*)?", campos)
             or not re.match("[evicaq]*(?:$|[pmstf]|[Fbn][^D]*_D)", despues)):
         return None
     de = set(delante + detras)
     return ("informe" if "i" in de else "estudio" if de & {"e", "v"} else
             "imagen" if "c" in de else "fecha")
+
+
+def _por_leer(renglon: _Renglon) -> Iterator[str]:
+    """De qué son las etiquetas suyas que llevan algo que no se entiende: «Fecha: 11 03 2024».
+
+    «en el aire», si no llevan nada: su fecha puede estar en otro sitio.
+    """
+    palabras = list(_PALABRA.finditer(renglon.texto)) if "F" in renglon.letras else []
+    for tramo in re.finditer("[^D]+D?", renglon.letras):
+        campos = tramo[0].partition("F")[0]
+        for m in re.finditer("F([evicaqf]*_?)([^FD]*)(D?)", tramo[0]):
+            etiqueta, valor, fecha = m.groups()
+            que = _con_etiqueta(f"{campos}F{etiqueta}", "")
+            llena = valor[:1] == "x" and (
+                etiqueta[-1:] == "_" or palabras[tramo.start() + m.start(2)][0][0].isdigit())
+            # «Fecha prevista: …» o «Fecha entrega…» no son la suya.
+            if que and not fecha and (llena or not re.match("[bnoz]|x.*_", valor)):
+                yield que if llena else "en el aire"
 
 
 def _sin_etiqueta(yo: _Renglon, antes: str, despues: str, arriba: _Renglon, abajo: _Renglon,
@@ -167,7 +202,7 @@ def _sin_etiqueta(yo: _Renglon, antes: str, despues: str, arriba: _Renglon, abaj
         vale = acaba and delante.strip()[:1].isupper() and (debajo or "i" in antes)
     else:
         vale = debajo and (sola or not antes and re.match("_?t[^oz]*$", despues) is not None)
-    return "titulo" if vale and empieza else None
+    return ("imagen" if antes[:1] == "c" else "titulo") if vale and empieza else None
 
 
 def _dias(dia: str, en_dos: bool, con_etiqueta: bool) -> set[date | None]:
@@ -204,8 +239,16 @@ def _fechas(texto: str) -> Iterator[tuple[str, set[date | None]]]:
     rotulos = [n for n, x in enumerate(r)
                if re.match("[^xD]*[Fbn][^D]*$|[^D]*[Fbn][^D]*_$", x.letras)]
     debajo = {n + 1 for n in rotulos if r[n + 1].letras == "D" and r[n + 2].letras[:1] != "D"
-              and n - 1 not in rotulos}
+              and n - 1 not in rotulos
+              # Ni es de la etiqueta de debajo, si el PDF da antes el valor que la etiqueta.
+              and not (n + 2 in rotulos and r[n + 3].letras != "D")}
     por_rellenar = [n for n in rotulos if n + 1 not in debajo]
+    ph = _PH.search(texto) is not None
+    titulo = next((n for n, x in enumerate(r) if set("eicpmtFbnD") & set(x.letras)), len(r))
+    cuerpo = next((n for n, x in enumerate(r) if x.letras[:1] == "t"), len(r))
+    for n, x in enumerate(r):
+        for suya in _por_leer(x) if n + 1 not in debajo else ():
+            yield suya, {None}  # está, y no se sabe cuál es
     visto: set[str] = set()
     manchas: set[str] = set()
     sueltas: set[date | None] = set()
@@ -220,9 +263,16 @@ def _fechas(texto: str) -> Iterator[tuple[str, set[date | None]]]:
                 antes, arriba = arriba.letras, r[n - 2]
             if arriba.letras[-1:] == "a":  # la frase viene del renglón de encima
                 antes = "?" + antes
+            if re.search("b[^F]*$", antes):
+                yield "nacer", _dias(m["dia"], False, True)
             que: str | None
             if "F" in antes:
                 que = _con_etiqueta(antes, despues)
+                # «Radiografía panorámica» y, debajo, «Fecha». Y en un informe de pH, «CBCT. Fecha
+                # del estudio»: ese estudio es la imagen, y no el día en que se midió.
+                if (que == "fecha" or que == "estudio" and ph) and (
+                        re.fullmatch("[aq]*c[acq]*_?", arriba.letras) or "c" in antes):
+                    que = "imagen"
                 cerca = arriba.mancha() | abajo.mancha() & set("oz")
                 if abajo.raro() and (yo.letras == "D" or "t" in visto):
                     cerca.add("x")
@@ -234,27 +284,45 @@ def _fechas(texto: str) -> Iterator[tuple[str, set[date | None]]]:
                     que = "otra fecha" if que == "fecha" and not cerca else None
                 elif que == "estudio" and "t" in visto:  # puede ser el de otro día, que se cita
                     que = "otro estudio"
+                if que is None and not re.search("[bnoz][^F]*$", antes):
+                    yield "en el aire", {None}  # «Fecha de atención: 11/03/2024»
             else:
                 que = None if k else _sin_etiqueta(
                     yo, antes, despues, arriba, abajo,
-                    empieza=not (manchas or visto & set("pmtFbnD") or nombre and yo.letras == "D"))
+                    empieza=not (manchas or visto & set("pmtFbnD") or yo.letras == "D" and (
+                        nombre or any(set("Fb") & set(r[i].letras) for i in por_rellenar
+                                      if i < cuerpo))))
                 if que is None and not re.search("[bnoz]", yo.letras):
                     que = "dudosa"
                 if yo.letras == "D" and not (arriba.mancha() | abajo.mancha()) & set("oz"):
                     sueltas |= _dias(m["dia"], en_dos, True)
+            # Las que no se sabe de qué son, para que el informe no salga de meses antes que ellas.
+            # Se sabe si lo dice su renglón o el de encima, «Próxima cita»; pero no si es el título,
+            # ni con «Tratamiento: implantes» y, debajo, «Fecha». La que lleva hora y ninguna
+            # etiqueta es la de imprimirlo.
+            encima = arriba.mancha() - set("o" if "F" in antes else "") if n > titulo + 1 else set()
+            sabida = n > titulo and set("bnoz") & set(antes + despues) or encima
+            if not sabida and ("F" in antes or m[0].endswith(m["dia"])):
+                vale = "F" in antes or not _TRES_PIEZAS.fullmatch(m["dia"])
+                yield "sin saber", _dias(m["dia"], en_dos, vale) - {None}
             if que is not None:
                 yield que, _dias(m["dia"], en_dos, que not in ("lugar", "titulo", "dudosa"))
         if yo.raro() and visto & set("eicpmtFbnD"):  # antes del título va el membrete
             manchas.add("x")
-        nombre = yo.nombre() or nombre and yo.letras[:1] not in ("e", "i", "c")
+        nombre = yo.de_alguien() if yo.letras[:1] in ("e", "i", "c") else (
+            nombre or yo.letras[:1] != "s" and yo.de_alguien())
         visto |= set(re.sub("(?<=m).*", "", yo.letras))
         manchas |= yo.mancha() & set("oz")
     # Las etiquetas por un lado y las fechas por otro, como en la tabla de una cabecera. Si solo son
-    # la de nacer y la suya, y hay dos días, el de nacer es el primero.
+    # la de nacer y la suya, y hay dos días, el de nacer es el primero. Con otra más, «Alta», uno de
+    # los dos días puede ser el suyo.
     suyas = [n for n in por_rellenar if re.fullmatch("[evicaq]*F[evicaq]*_?", r[n].letras)]
     dos = sorted(d for d in sueltas if d)
     if 0 < len(suyas) < len(por_rellenar) and len(dos) == len(sueltas) == 2 and all(
-            "b" in r[n].letras for n in por_rellenar if n not in suyas):
+            "b" in r[n].letras for n in por_rellenar if n not in suyas) and not any(
+            x.mancha() & set("noz") or x.raro() and (
+                x.letras[-1:] == "_" or por_rellenar[0] < n < por_rellenar[-1])
+            for n, x in enumerate(r[:cuerpo])):
         yield "aparte", {dos[1]}
 
 
@@ -262,11 +330,15 @@ def report_date(text: str) -> datetime | None:
     """El día del informe, o `None` si no lo dice, o si dice varios y no se sabe cuál es.
 
     Si trae la del estudio y la del informe, vale la del estudio: es de cuando son los datos. Pero
-    la de un CBCT, o la de un estudio que se nombra más abajo, solo si no hay otra.
+    no si hay otra de meses después. La de un CBCT, o la de un estudio que se nombra más abajo, solo
+    si no hay otra, tampoco una que no se haya podido leer. Y la de una imagen nunca es la de un pH,
+    que se mide en la boca.
     """
     de: defaultdict[str, set[date | None]] = defaultdict(set)
     for que, dias in _fechas(text):
         de[que] |= dias
+    if de["imagen"] and _PH.search(text):
+        de["imagen"] = {None}
     estudio = de["estudio"] and de["estudio"] | de["otro estudio"]
     suyos = next(filter(None, (
         # Con dos estudios dentro, la del informe es una sola.
@@ -276,6 +348,14 @@ def report_date(text: str) -> datetime | None:
         de["lugar"] and de["lugar"] | de["titulo"],
         de["titulo"] and de["titulo"] | de["dudosa"] | de["otro estudio"],
         (de["imagen"] or de["otro estudio"]) and
-        de["imagen"] | de["otro estudio"] | de["dudosa"])), set())
+        de["imagen"] | de["otro estudio"] | de["dudosa"] | de["en el aire"])), set())
     dia = suyos.pop() if len(suyos) == 1 else None
-    return datetime.combine(dia, datetime.min.time(), UTC) if dia else None
+    if dia is None or any(n and n >= dia for n in de["nacer"]):
+        return None  # nadie nace después de su informe: si sale así, están cruzadas
+    # Un informe se escribe a los pocos días del estudio. Si lleva otra fecha de meses después, el
+    # estudio puede ser uno que se cita: «Fecha: 11/03/2024», o «Emitido el 11/03/2024», y más abajo
+    # «CBCT. Fecha del estudio: 05/06/2021».
+    if any(d is None or (d - dia).days > _DIAS_EN_ESCRIBIRLO
+           for d in de["informe"] | de["fecha"] | de["lugar"] | de["sin saber"]):
+        return None
+    return datetime.combine(dia, datetime.min.time(), UTC)

@@ -542,7 +542,11 @@ ZIP preparation preserves same-named instances in separate series directories. T
   at what surrounds the date to leave out the birth date, an expiry, a treatment or another visit, and
   a word it does not know counts against. When it does not know, it does not guess: two dates that
   differ, one that does not exist, or `03/04/2025` in an English report or in one that writes the month
-  first elsewhere. The values then go without a date (`timestamp` is `None`, and `observed` is `null` in
+  first elsewhere. Nor when its own is there and cannot be read ("Fecha: 11 03 2024", a blank "Fecha:"):
+  no other takes its place, and a CBCT's date is never the date of a pH. Nor when another date is months
+  later and nothing says what it is of: the labelled one may belong to a study it cites, "Emitido el
+  11/03/2024" and further down "CBCT. Fecha del estudio: 05/06/2021".
+  The values then go without a date (`timestamp` is `None`, and `observed` is `null` in
   the container) and the gate says which report it is. The file's date is not used: it is often the day
   somebody copied it. It asks more than a person would, for instance about a "Fecha" at the foot with no
   signature next to it. And it can still get one wrong: a report with no date of its own whose first
