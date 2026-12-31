@@ -368,6 +368,7 @@ class IngestionPipeline:
         quarantine_dir: str | Path | None = None,
         hitl_threshold: float = DEFAULT_HITL_THRESHOLD,
         report_backend: str = "rules",
+        report_model: str | None = None,
         parallel: bool = True,
         segmenter: Segmenter | None = None,
         cbct_recorte_dental: bool = False,
@@ -399,7 +400,7 @@ class IngestionPipeline:
                 recorte_dental=cbct_recorte_dental,
             ),
             Modality.REPORT: ReportAgent(
-                backend=report_backend, quarantine_dir=quarantine_dir
+                backend=report_backend, model=report_model, quarantine_dir=quarantine_dir
             ),
             Modality.IMAGE: ImageAgent(store, quarantine_dir=quarantine_dir),
         }
@@ -898,6 +899,9 @@ class IngestionPipeline:
         # Version declarada del segmentador. Sin dato va `None` y el sidecar dice `null`:
         # el hash de los pesos es lo que identifica el checkpoint de verdad.
         version_segmentador: str | None = None,
+        # La ficha del caso (`uos.ficha.Record`), que rellena una persona: por qué viene el
+        # paciente, su salud y lo que se pide. `None` = el `.uos` sale sin ella.
+        ficha: Any | None = None,
     ) -> PipelineResult:
         """Materializa el snapshot en `destino`: STL + PLY + render, con su error medido.
 
@@ -1029,6 +1033,7 @@ class IngestionPipeline:
                 pesos_segmentacion_sha256=pesos_segmentacion_sha256,
                 margen_gingival=margen_gingival,
                 denticion=denticion,
+                ficha=ficha,
                 motivos=list(result.hitl_reasons),
                 # Las mismas etiquetas que el visor, y por otro motivo: aquí son lo único
                 # con lo que se pueden MEDIR los ejes anatómicos de la malla —dónde queda

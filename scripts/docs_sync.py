@@ -61,8 +61,12 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from uos.ficha.catalogo import Campo
 
 RESUMEN_EN = "Checks that documentation stays aligned with code and repository inventory."
 
@@ -969,6 +973,12 @@ TABLAS_SPEC: tuple[tuple[str, str], ...] = (
     ("Provenance", "L{4.5cm} L{2.5cm} C{1.4cm} L{5.9cm}"),
     ("Extension", "L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}"),
     ("FHIRResource", "L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}"),
+    # Los de la ficha viven en `core_schemas` y en `uos.ficha`, no en el manifiesto.
+    ("RecordEntry", "L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}"),
+    ("RecordTarget", "L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}"),
+    ("Notice", "L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}"),
+    ("Vocabulary", "L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}"),
+    ("VocabularyCode", "L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}"),
 )
 
 
@@ -1001,6 +1011,10 @@ def _tipo_tex(anot: object) -> str:
     origen = _t.get_origin(anot)
     if origen is not None:
         args = [a for a in _t.get_args(anot) if a is not type(None)]
+        if origen is _t.Annotated:
+            return _tipo_tex(args[0])
+        if origen is _t.Literal:
+            return " $|$ ".join("\\code{" + str(a).replace("_", "\\_") + "}" for a in args)
         if origen in (list, set, tuple):
             return _tipo_tex(args[0]) + "[]" if args else "array"
         if origen is dict:
@@ -1021,6 +1035,8 @@ def _tipo_tex(anot: object) -> str:
             return "number"
         if anot.__name__ == "datetime":
             return "date-time"
+        if anot.__name__ in ("date", "UUID"):
+            return anot.__name__
         if issubclass(anot, str):
             return "string"
     return "string"
@@ -1028,6 +1044,7 @@ def _tipo_tex(anot: object) -> str:
 
 def _req_tex(info: object) -> str:
     """Requerido, con defecto, o ni una cosa ni la otra."""
+    from pydantic import BaseModel
     from pydantic_core import PydanticUndefined
 
     if info.is_required():
@@ -1035,7 +1052,7 @@ def _req_tex(info: object) -> str:
     if info.default_factory is not None:
         return "---"
     d = info.default
-    if d is PydanticUndefined or d is None:
+    if d is PydanticUndefined or d is None or isinstance(d, BaseModel):
         return "---"
     if isinstance(d, str) and not d:
         return "---"
@@ -1043,11 +1060,26 @@ def _req_tex(info: object) -> str:
     return "default \\code{" + str(val).replace("_", "\\_") + "}"
 
 
+def _tabla_tex(columnas: str, cabecera: tuple[str, ...], filas: list[str]) -> str:
+    return "\n".join([
+        "\\begin{longtable}{" + columnas + "}",
+        "\\toprule",
+        " & ".join("\\textbf{" + c + "}" for c in cabecera) + "\\\\",
+        "\\midrule",
+        "\\endhead",
+        *filas,
+        "\\bottomrule",
+        "\\end{longtable}",
+    ])
+
+
 def tabla_campos(nombre: str, columnas: str) -> str:
     """La tabla de campos de un modelo, generada del propio modelo."""
-    from uos import manifiesto as M
+    import core_schemas
+    from uos import ficha, manifiesto
 
-    modelo = getattr(M, nombre)
+    [modelo] = [getattr(m, nombre) for m in (manifiesto, core_schemas, ficha)
+                if hasattr(m, nombre)][:1]
     filas = []
     for campo, info in modelo.model_fields.items():
         filas.append(
@@ -1055,16 +1087,128 @@ def tabla_campos(nombre: str, columnas: str) -> str:
             + _tipo_tex(info.annotation) + " & " + _req_tex(info) + " & "
             + _tex(info.description or "") + "\\\\"
         )
-    return "\n".join([
-        "\\begin{longtable}{" + columnas + "}",
-        "\\toprule",
-        "\\textbf{Field} & \\textbf{Type} & \\textbf{Req.} & \\textbf{Description}\\\\",
-        "\\midrule",
-        "\\endhead",
-        *filas,
-        "\\bottomrule",
-        "\\end{longtable}",
-    ])
+    return _tabla_tex(columnas, ("Field", "Type", "Req.", "Description"), filas)
+
+
+def _codigos(palabras: Iterable[str]) -> str:
+    return ", ".join(f"`{p}`" for p in palabras)
+
+
+def _fila_tex(*celdas: str) -> str:
+    """Una fila que deja partir los identificadores largos por el guion bajo."""
+    return " & ".join(map(_tex, celdas)).replace("\\_", "\\_\\allowbreak{}") + "\\\\"
+
+
+def _valor_de_ficha(c: Campo) -> str:
+    """Qué valor admite un campo de la ficha, en el inglés de la spec."""
+    rango = f", {c.min:g} to {c.max:g}" if c.min is not None and c.max is not None else ""
+    escalas = [*c.scales, *(["any other named scale"] if c.open_scale else [])]
+    texto = {
+        "code": f"one of {_codigos(c.options)}", "codes": f"any of {_codigos(c.options)}",
+        "coding": "typed code", "date": "date, year or month", "day": "full date",
+        "flag": "`true`", "file": "a file of the case",
+        "grade": f"grade on {' or '.join(escalas)}", "integer": f"whole number{rango}",
+        "manifest": "---", "number": f"number{', ' + c.unit if c.unit else ''}{rango}",
+        "teeth": "list of teeth", "text": "text",
+    }[c.type]
+    return texto + ("; or `absent`" if c.none else "")
+
+
+def tabla_ficha() -> str:
+    """Los campos de `clinical/record.json`, tal como están en `campos.csv`."""
+    from uos.ficha.catalogo import CATALOG, LEVELS
+
+    filas: list[str] = []
+    grupo = ""
+    for c in CATALOG.values():
+        if c.type == "attribute":  # son los de `RecordEntry`, que tiene su tabla
+            continue
+        if c.group != grupo:
+            grupo = c.group
+            filas.append("\\multicolumn{4}{l}{\\textbf{" + _tex(grupo) + "}}\\\\*")
+        sitios = " or ".join("+".join(LEVELS[n]) or "case" for n in c.levels)
+        filas.append(_fila_tex(
+            f"`{c.name}`", sitios + ("; repeats" if c.repeat else ""), _valor_de_ficha(c),
+            c.en + (". Identifies the patient" if c.identifies else "")))
+    return _tabla_tex("L{3.6cm} L{2.5cm} L{5.2cm} L{3.9cm}",
+                      ("Field", "Target", "Value", "Meaning"), filas)
+
+
+def tabla_escalas() -> str:
+    """Cada escala con sus valores, una sola vez: varios campos usan la misma.
+
+    Una clasificación puede dar dos, como el estadio y el grado: entonces se dice de qué campo.
+    """
+    from uos.ficha.catalogo import CATALOG
+
+    escalas = dict.fromkeys((e, v) for c in CATALOG.values() for e, v in c.scales.items())
+    filas = []
+    for escala, valores in escalas:
+        if sum(e == escala for e, _ in escalas) > 1:
+            campos = [c.name for c in CATALOG.values() if c.scales.get(escala) == valores]
+            filas.append(_fila_tex(f"{escala}, {_codigos(campos)}", _codigos(valores)))
+        else:
+            filas.append(_fila_tex(escala, _codigos(valores)))
+    return _tabla_tex("L{4.2cm} L{11.2cm}", ("Scale", "Values"), filas)
+
+
+def tabla_convenios() -> str:
+    """Los convenios que viajan en cada ficha, letra por letra."""
+    from uos.ficha import CONVENTIONS
+
+    return _tabla_tex("L{3.4cm} L{12.0cm}", ("Key", "Exact text"),
+                      [_fila_tex(f"`{k}`", v) for k, v in CONVENTIONS.items()])
+
+
+def tabla_sistemas() -> str:
+    """De qué sistemas puede ser un código escrito a mano y qué forma tiene, tal como la comprueba
+    el programa. Los que no la tienen solo salen de él."""
+    from uos.ficha.catalogo import CODE_SHAPES, SYSTEMS
+
+    # Una expresión regular en LaTeX, que se pueda partir detrás de cada alternativa.
+    escapa = str.maketrans({"\\": "\\textbackslash{}", "{": "\\{", "}": "\\}",
+                            "|": "|\\allowbreak{}"})
+    return _tabla_tex("L{1.6cm} L{7.2cm} L{6.4cm}", ("Name", "System", "Pattern of a typed code"), [
+        f"\\code{{{k}}} & \\url{{{v}}} & "
+        + (f"\\code{{{CODE_SHAPES[k].translate(escapa)}}}" if k in CODE_SHAPES else "never typed")
+        + "\\\\" for k, v in SYSTEMS.items()])
+
+
+def tabla_reglas() -> str:
+    """Lo que bloquea y lo que avisa, tal como está en `reglas.csv`."""
+    from uos.ficha.catalogo import RULES
+
+    hechos = {"@scan": "a scan or a CBCT travels", "@cbct": "a CBCT travels"}
+    cada = {"position": "each tooth position", "neighbor": "the tooth and its neighbours",
+            "concern_site": "the six sites of the tooth the case is about"}
+    filas: list[str] = []
+    destinos: tuple[str, ...] = ()
+    for r in RULES:
+        if r.purposes != destinos:
+            destinos = r.purposes
+            filas.append("\\multicolumn{3}{l}{" + _tex(" and ".join(f"`{p}`" for p in destinos))
+                         + "}\\\\*")
+        pide = "; ".join(_codigos(f.split("|")).replace(", ", " or ") for f in r.fields) or r.en
+        if r.needs:
+            pide += " with " + ", ".join(
+                _codigos(n.split("|")).replace(", ", " or ") for n in r.needs)
+        cuando = [hechos.get(t, f"`{t}`".replace("|", "` or `"))
+                  for t in map(str.strip, r.when_text.split(";")) if t]
+        if r.each:
+            cuando.append(cada.get(r.each[0], "each " + (
+                r.each[0] if len(r.each) == 1 else "of " + ", ".join(r.each))))
+        if r.stale:
+            cuando.append("older than " + (r.stale if " " in r.stale else f"`{r.stale}`"))
+        filas.append(_fila_tex(r.action, pide, "; ".join(cuando) or "always"))
+    return _tabla_tex("L{1.4cm} L{7.4cm} L{6.6cm}", ("Action", "What", "When"), filas)
+
+
+def avisos_de_licencia() -> str:
+    """Lo que cada terminología pide que se escriba junto a sus códigos."""
+    from uos.ficha.catalogo import ATTRIBUTION
+
+    return "\n".join(["\\begin{itemize}", *("  \\item " + _tex(t) for t in ATTRIBUTION.values()),
+                      "\\end{itemize}"])
 
 
 
@@ -1097,7 +1241,11 @@ def sincronizar_spec(_ficheros: set[str], escribir: bool) -> list[str]:
     """
     bloques = tuple(
         (SPEC, f"tabla-{n}", tabla_campos(n, cols)) for n, cols in TABLAS_SPEC
-    ) + ((SPEC, "manifiesto-completo", manifiesto_completo()),)
+    ) + ((SPEC, "manifiesto-completo", manifiesto_completo()),
+         (SPEC, "ficha-campos", tabla_ficha()), (SPEC, "ficha-reglas", tabla_reglas()),
+         (SPEC, "ficha-escalas", tabla_escalas()), (SPEC, "ficha-convenios", tabla_convenios()),
+         (SPEC, "ficha-sistemas", tabla_sistemas()),
+         (SPEC, "ficha-licencias", avisos_de_licencia()))
     return [p for p in (_sincronizar(*b, escribir) for b in bloques) if p]
 
 

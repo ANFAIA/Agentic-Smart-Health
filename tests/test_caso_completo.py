@@ -14,10 +14,15 @@ color en el snapshot.
 from __future__ import annotations
 
 import importlib.util
+import json
+import sys
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
+import pytest
 from core_schemas import (
     ClinicalAttributes,
     Derivation,
@@ -27,6 +32,7 @@ from core_schemas import (
     RegionalObservation,
     TwinSnapshot,
 )
+from ingestion_agents import ReportAgent, lector_local, synthetic
 
 _RUTA = Path(__file__).resolve().parents[1] / "scripts" / "caso_completo.py"
 _spec = importlib.util.spec_from_file_location("caso_completo", _RUTA)
@@ -184,6 +190,65 @@ def test_avisa_si_el_informe_da_ausentes_y_se_numero_sin_lista() -> None:
     assert cc.aviso_sin_lista([], puestas) is None
 
 
+# --- quién lee los informes ------------------------------------------------------------------- #
+def _arranca(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *extra: str) -> dict[str, Any]:
+    """Lanza el recorrido con una ingesta de mentira y devuelve cómo se la pidió.
+
+    La ingesta lee el informe de verdad y dice que no hay CBCT, así que el recorrido para ahí.
+    """
+    pedido: dict[str, Any] = {}
+
+    class Ingesta:
+        def __init__(self, *_: object, **como: object) -> None:
+            pedido.update(como)
+
+        def run(self, caso: Any) -> SimpleNamespace:
+            return SimpleNamespace(outcomes=[ReportAgent().ingest(caso.reports[0])],
+                                   snapshot=None, latency_s=0.0, hitl_reasons=[])
+
+    synthetic.write_case(tmp_path / "caso", with_dicom=False)
+    (tmp_path / "caso/informe.txt").unlink()
+    (tmp_path / "caso/informe.pdf").write_bytes(b"%PDF")
+    monkeypatch.setattr("ingestion_agents.report_agent.extract_text",
+                        lambda _: "Ana Ejemplo. El diente 14 no tiene un pH de 5,2.")
+    monkeypatch.setattr(cc, "IngestionPipeline", Ingesta)
+    monkeypatch.setattr(sys, "argv", ["caso_completo.py", "--caso", str(tmp_path / "caso"),
+                                      "--salida", str(tmp_path / "salida"), *extra])
+    assert cc.main() == 1
+    return pedido
+
+
+def test_un_modelo_solo_lee_los_informes_si_se_pide(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture
+) -> None:
+    pedido = _arranca(monkeypatch, tmp_path)
+    assert (pedido["report_backend"], pedido["report_model"]) == ("rules", None)
+    assert "report_model" not in json.loads((tmp_path / "salida/run-record.json").read_text())
+    # Lo que hay que mirar, con su frase, se ve en la terminal.
+    assert "✎ 14: pH 5.2" in (dicho := capsys.readouterr().out) and "no tiene un pH" in dicho
+
+
+def test_el_modelo_que_lee_queda_en_el_registro_con_la_huella_de_sus_pesos(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(lector_local, "version", lambda m: f"{m}@0123")
+    pedido = _arranca(monkeypatch, tmp_path, "--informes-en-prosa", "--modelo-informes", "m:9b")
+    assert (pedido["report_backend"], pedido["report_model"]) == ("local", "m:9b")
+    registro = json.loads((tmp_path / "salida/run-record.json").read_text())
+    assert registro["report_model"] == "m:9b@0123"
+
+
+def test_sin_servidor_el_recorrido_no_empieza(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture
+) -> None:
+    """Se sabría veinte minutos después, con todo lo demás hecho."""
+    monkeypatch.setenv("OLLAMA_HOST", "127.0.0.1:1")
+    with pytest.raises(SystemExit) as fin:
+        _arranca(monkeypatch, tmp_path, "--informes-en-prosa")
+    assert fin.value.code == 2 and not (tmp_path / "salida").exists()
+    assert "No hay un servidor" in capsys.readouterr().err
+
+
 def test_la_malla_mejorada_no_sale_del_contenedor_de_OTRA_vuelta(tmp_path: Path) -> None:
     """⚠️ Se cogía el primer `.uos` de la carpeta. Si esta vuelta no escribía ninguno, la malla
     salía del de la anterior y se daba por nueva, con código 0."""
@@ -228,3 +293,53 @@ def test_si_la_malla_mejorada_no_se_escribe_se_ve_el_error() -> None:
     mal = dicho(1, "leyendo\n", "Traceback\n  …\nValueError: no hay campo\n")
     assert mal.endswith("no se ha escrito: ValueError: no hay campo") and "Traceback" not in mal
     assert "no se ha escrito" not in dicho(0, "hecho\n", "un aviso cualquiera\n")
+
+
+@pytest.mark.parametrize(("entrada", "porque"), [
+    ({"field": "mobility", "value": "2", "target": {"tooth": "16"}}, "sin su escala"),
+    ({"field": "lesion_photo", "value": "otra.jpg", "target": {"lesion": 1}},
+     "no están en el caso, en `lesion_photo` (lesion 1)"),
+])
+def test_una_ficha_que_no_encaja_se_dice_antes_de_empezar(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+        entrada: dict, porque: str) -> None:
+    """La exportación es lo último: enterarse allí tira todo lo anterior."""
+    import json
+
+    ficha = tmp_path / "ficha.json"
+    ficha.write_text(json.dumps({"schema": "uos-record/1.0", "entries": [entrada]}),
+                     encoding="utf-8")
+    (tmp_path / "caso").mkdir()
+    monkeypatch.setattr(sys, "argv", [
+        "caso_completo.py", "--caso", str(tmp_path / "caso"), "--ficha", str(ficha),
+        "--salida", str(tmp_path / "salida")])
+    with pytest.raises(SystemExit) as fallo:
+        cc.main()
+    assert fallo.value.code == 2
+    dicho = capsys.readouterr().err
+    assert porque in dicho and "otra.jpg" not in dicho  # el nombre suele ser el del paciente
+
+
+def test_la_mordida_solo_entra_si_salio_del_escaneo_de_este_caso(tmp_path: Path) -> None:
+    import hashlib
+    import json
+
+    from core_schemas import Medida
+
+    malla = tmp_path / "arcada.stl"
+    malla.write_bytes(b"solid")
+    medida = Medida(nombre="resalte (overjet)", valor=2.5, unidad="mm",
+                    provenance=Provenance(source_file="x", modality=Modality.MESH, agent="a@0"))
+    # Un fichero de cuando el solapamiento aún se daba: hoy está desactivado y no entra.
+    apagada = medida.model_copy(update={"nombre": "solapamiento (overbite)"})
+    datos = {"escaneos": [hashlib.sha256(b"solid").hexdigest(), "otra arcada"],
+             "medidas": [m.model_dump(mode="json") for m in (medida, apagada)],
+             "motivos": ["revisar"]}
+    fichero = tmp_path / "mordida.json"
+    fichero.write_text(json.dumps(datos), encoding="utf-8")
+    assert cc.lee_mordida(fichero, malla) == ([medida], ["revisar"])
+
+    malla.write_bytes(b"de otra persona")
+    for ajena in (malla, None):
+        with pytest.raises(SystemExit, match="de este caso"):
+            cc.lee_mordida(fichero, ajena)
