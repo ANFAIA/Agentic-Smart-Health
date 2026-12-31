@@ -54,6 +54,7 @@ bastante a otra arcada dental.
 from __future__ import annotations
 
 import re
+import unicodedata
 from pathlib import Path
 
 import numpy as np
@@ -198,9 +199,9 @@ def arcada_del_nombre(ruta: Path | str) -> str | None:
     No se acepta un fichero que diga las dos cosas ni uno que no diga ninguna. Adivinar
     aquí es lo que dejó un registro de la mandíbula contra el maxilar puntuando 0,452 mm.
     """
-    n = Path(ruta).name.lower()
+    n = unicodedata.normalize("NFC", Path(ruta).name).lower()
     arriba = bool(re.search(r"upper|maxilar|superior|unsectioned_18-28", n))
-    abajo = bool(re.search(r"lower|mandibular|inferior|unsectioned_38-48", n))
+    abajo = bool(re.search(r"lower|mand[ií]b|inferior|unsectioned_38-48", n))
     if arriba == abajo:
         return None
     return "maxilar" if arriba else "mandibular"

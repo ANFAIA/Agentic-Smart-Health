@@ -313,31 +313,30 @@ def _informes(raiz: Path) -> list[Path]:
     return [p for p, _ in sorted(conteo, key=lambda x: -x[1])]
 
 
-def _es_de_mordida(p: Path) -> bool:
-    return re.search("bite|mordida", p.name.lower()) is not None
-
-
 def _escaneos(raiz: Path) -> list[Path]:
-    """Las mallas de la carpeta, por orden de nombre y con las de la mordida al final.
+    """Los escaneos de la carpeta, por orden de nombre. Los de la mordida no son de una arcada.
 
     ⚠️ Antes se apartaban las `*DigitalModelUnsectioned*` por «derivadas del CBCT», y no lo son: es
-    el modelo cerrado que el programa del escáner saca de un escaneo. Puede ser el que toca.
+    el modelo cerrado que el programa del escáner saca de un escaneo. Puede ser el que toca, pero va
+    detrás: por orden de nombre se adelantaba al escaneo de quien se llame Zapata.
     """
-    return sorted(raiz.glob("*.stl"), key=lambda p: (_es_de_mordida(p), p.name))
+    # `bite`, `BiteScan1`, `bite_reg`… y no «Bitencourt». Los que empiezan por punto los deja macOS.
+    mordida = re.compile(r"bite(scan|reg|[^a-z]|$)|mordida")
+    return sorted((p for p in raiz.glob("*") if p.suffix.lower() == ".stl"
+                   and not p.name.startswith(".") and not mordida.search(p.stem.lower())),
+                  key=lambda p: ("unsectioned" in p.name.lower(), p.name))
 
 
 def otros_escaneos(elegido: Path, raiz: Path) -> list[Path]:
     """Los que también podrían ser el escaneo de este recorrido, que trabaja con una arcada.
 
-    No cuentan los que por su nombre son de la otra arcada ni los de la mordida, que son los que
-    trae cualquier exportación completa.
+    No cuentan los que por su nombre son de la otra arcada: los trae cualquier exportación completa.
     """
     arcada = arcada_del_nombre(elegido)
 
     def podria(p: Path) -> bool:
         suya = arcada_del_nombre(p)
-        return (p.name != elegido.name and not _es_de_mordida(p)
-                and (arcada is None or suya is None or suya == arcada))
+        return p.name != elegido.name and (arcada is None or suya is None or suya == arcada)
 
     return [p for p in _escaneos(raiz) if podria(p)]
 
@@ -757,7 +756,7 @@ def main() -> int:
             ap.error("--cbct debe ser un directorio de una sola serie DICOM")
         caso = replace(caso, cbct=args.cbct)
     if args.escaneo is not None:
-        if not args.escaneo.is_file():
+        if not args.escaneo.is_file() or args.escaneo.suffix.lower() != ".stl":
             ap.error("--escaneo debe ser el fichero STL de un escaneo")
         caso = replace(caso, mesh=args.escaneo)
     mordida = lee_mordida(args.mordida, caso.mesh) if args.mordida else None
@@ -797,12 +796,16 @@ def main() -> int:
     # Elegir por orden de nombre es elegir al azar. Si el escaneo es de otra boca, o de antes de
     # cambiarle las coronas, el contenedor lleva unas raíces que no son de esos dientes.
     motivos_escaneo: list[str] = []
-    if args.escaneo is None and caso.mesh and (otros := otros_escaneos(caso.mesh, args.caso)):
-        print(f"⚠ Se usa {caso.mesh.name}, y también podría ser "
-              f"{', '.join(p.name for p in otros)}. Elígelo con `--escaneo`.")
-        motivos_escaneo.append(
-            f"Escáner: en la carpeta hay {len(otros) + 1} escaneos que podrían ser el del caso, y "
-            "se ha usado el primero por orden de nombre. Nadie ha dicho cuál es.")
+    if args.escaneo is None and caso.mesh:
+        otros = otros_escaneos(caso.mesh, args.caso)
+        if fuera := len(_escaneos(args.caso)) - 1 - len(otros):
+            print(f"           la otra arcada no entra ({fuera} fichero(s)): el recorrido usa una")
+        if otros:
+            print(f"⚠ Se usa {caso.mesh.name}, y también podría ser "
+                  f"{', '.join(p.name for p in otros)}. Elígelo con `--escaneo`.")
+            motivos_escaneo.append(
+                f"Escáner: en la carpeta hay {len(otros) + 1} escaneos que podrían ser el del "
+                "caso, y se ha usado el primero por orden de nombre. Nadie ha dicho cuál es.")
     print(f"  informes {len(caso.reports)} (los ilegibles NO se filtran: los declara "
           f"el `report-agent`)")
     print(f"  fotos    {len(caso.images)}")
