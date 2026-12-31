@@ -973,7 +973,8 @@ def test_una_pieza_trae_las_medidas_generales_que_la_nombran(uos_con_zonas: Path
     assert "no digas que lo dice el informe" in p36["bloques"]["informe_inferido"]["motivo"]
     # De la 45 no hay más que eso: consta, y se dice que del diente no hay nada.
     assert p45["bloques"]["informe"]["estado"] == "consta"
-    assert "Del diente no hay nada transcrito" in p45["bloques"]["informe"]["motivo"]
+    # Ni siquiera si está: en ese sitio puede haber un implante.
+    assert "nada transcrito: no dice si está" in p45["bloques"]["informe"]["motivo"]
     # La 24 falta, y una medida de su hueso no la devuelve a la boca.
     assert p24["bloques"]["informe"]["estado"] == "ausente"
     assert (p37["bloques"]["informe"]["estado"], medidas(p37, "informe")) == ("no consta", {})

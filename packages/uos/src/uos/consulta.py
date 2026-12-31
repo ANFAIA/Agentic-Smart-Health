@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from core_schemas import AuthorRole, EntryStatus, Hallazgo, RecordEntry, RecordTarget
-from ingestion_agents.lector_local import casillas
+from ingestion_agents.lector_local import otra_numeracion
 from pydantic import (
     BaseModel,
     Field,
@@ -139,7 +139,7 @@ VISTAS = "Son encuadres guardados para ver el caso en tres dimensiones. No son d
 #: por ese hueso, dos modelos leyeron la 36 y contestaron que no constaba.
 DE_SU_ZONA = "Trae medidas generales que nombran la pieza o su zona."
 MEDIDA_GENERAL = "El caso la da como medida general: de la boca o de esa zona, no del diente."
-DEL_DIENTE_NADA = "Del diente no hay nada transcrito, y eso no significa que esté sano."
+DEL_DIENTE_NADA = "Del diente no hay nada transcrito: no dice si está ni cómo está."
 PIDE_SU_ZONA = f"{DE_SU_ZONA} Salen con `leer_pieza`."
 #: Qué es lo que trae un bloque. Sin decirlo, los modelos se lo ponían al informe.
 QUE_ES = {"informe_inferido": INFERIDO, "lista_de_piezas": LISTA, "vistas": VISTAS,
@@ -205,9 +205,20 @@ _VISTA = re.compile(
     r"view\.(?:oclusal|frontal|vestibular_derecha|vestibular_izquierda"
     r"|pieza_([1-4][1-8]|[5-8][1-5]))"
 )
-#: Lo que en el nombre de una medida parece una pieza y no lo es: «4.1 x 12», «12,5» y «12/11/24».
-_OTRA_CIFRA = re.compile(r"\d+(?:[.,]\d+)?\s?[x×]\s?\d+(?:[.,]\d+)?|\b\d\d[.,]\d\b"
-                         r"|\b\d\d/(?:0[1-9]|1[0-2])/(?:1[5-9]|[23]\d)\b")
+#: Las piezas que nombra una medida. Un código suelto puede ser otra cosa («Bolton 12», «ISQ 72»):
+#: solo cuenta detrás de una palabra que lo presente, o si el nombre empieza por él. Y si lo que
+#: sigue no es lo que se cuenta: «en 12 cortes», «la 12ª semana», «implante 12 mm».
+_CODIGO = r"[1-8]\.?[1-8](?![.,]?\d)"
+_TRAMO = rf"{_CODIGO}(?:(?:\s?[–-]\s?|\sal?\s(?:la\s|el\s)?){_CODIGO})?"
+_PIEZAS = rf"(?>{_TRAMO}(?:(?:,\s|\sy\s)(?:la\s|el\s)?{_TRAMO})*)"
+_NOMBRA = re.compile(
+    rf"(?:^\(?(?={_PIEZAS}\)?(?::\D|$))|\bimplante\s(?=[1-4]\d)|\b(?:la|el|en|posici[oó]n"
+    r"|(?:pieza|diente)(?:\sn\.?º)?|(?:zona|regi[oó]n|tramo)(?:\sed[eé]ntul[oa])?(?:\sde)?):?\s)"
+    rf"({_PIEZAS})(?=\)?\s*(?:\.?$|[(,;]|:(?!\d)|[–-]\s|(?:a|al|el|en|con|y|respecto|incluid[oa]"
+    r"|mesial|distal|vestibular|lingual|palatin[oa]|bucal|apical)\b))"
+)
+#: Lo que se quita antes: «no en la 37», «salvo la 38».
+_NO_CUENTA = re.compile(r"\b(?:no|ni|sin|salvo|excepto|menos)\b[^,;:()]*")
 _ENTRE = re.compile(r"\bentre (?:la |el )?(\d\d) y (?:la |el )?(\d\d)\b")
 _FICHERO = re.compile(
     r"manifest\.json|views\.json|clinical/observations\.json|derived/clinical_\d+\.json"
@@ -415,10 +426,21 @@ def _como_se_llaman(texto: str) -> str:
 
 
 def nombradas(medida: str) -> set[str]:
-    """Las piezas que nombra una medida general: con su código, buscado como en un informe, con su
-    nombre o dentro de un tramo («zona 35-37»)."""
-    dicho = _ENTRE.sub(r"\1-\2", _OTRA_CIFRA.sub(" ", _como_se_llaman(medida)))
-    son = {fdi for c in casillas(0, dicho) for fdi in (*c.piezas, *c.quiza)}
+    """Las piezas que nombra una medida general: «la 36», «zona 35-37», «primer molar inferior
+    izquierdo». En la duda, ninguna: la medida sigue en el resumen."""
+    if otra_numeracion(medida):  # «#14» es la 26, y la 14 también existe
+        return set()
+    dicho = _NO_CUENTA.sub(" … ", _como_se_llaman(medida))
+    dicho = re.sub(r"\b(?:temporal|decidu\w+|primari[oa])\b", "de leche", dicho)
+    son: set[str] = set()
+    for dichas in _NOMBRA.findall(_ENTRE.sub(r"la \1-\2", dicho)):
+        codigos = re.findall(r"\d\d|[–-]|\ba", dichas.replace(".", ""))
+        son |= {*codigos}
+        for a, une, b in zip(codigos, codigos[1:], codigos[2:], strict=False):
+            if not une.isdigit() and a[0] == b[0]:  # de un lado al otro, solo las dos que nombra
+                desde, hasta = sorted((int(a), int(b)))
+                son |= {str(fdi) for fdi in range(desde, hasta)}
+    son &= {*CODIGOS}
     for fdi in CODIGOS:  # el nombre de uno de leche lleva dentro el de otro que no lo es
         if (nombre := en_palabras(fdi)[3:]) in dicho:
             son.add(fdi)

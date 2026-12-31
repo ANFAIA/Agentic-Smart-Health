@@ -38,9 +38,13 @@ un informe no nombre una caries no quiere decir que no la haya.
 - **Con una pieza salen también las medidas generales que la nombran.** El formato las guarda sin pieza, y
   solo su nombre dice dónde se tomaron: «Altura de hueso en la zona de la 36». Preguntados por ese hueso, dos
   modelos leyeron la 36 y contestaron que no constaba. Ahora van en el bloque de su fuente, con el mismo `id`
-  que en el resumen y un aviso de que no son del diente. Vale el código, el nombre de la pieza o un tramo que
-  la incluya («zona 35-37»). No se mira la línea del informe de la que salió, porque ahí van también el valor
-  y el rango: el 83 de «83≤(%)≤100» sería un canino de leche.
+  que en el resumen y un aviso de que no son del diente. Vale el nombre de la pieza, su código o un tramo que
+  la incluya («zona 35-37»). El código solo cuenta detrás de «la», «el», «en», «posición», «pieza», «diente»,
+  «zona», «región», «tramo» o «implante», o si el nombre de la medida empieza por él, y si lo que sigue no dice
+  que es otra cosa («en 12 cortes»). Suelto puede no ser una pieza: «Bolton 12», «ISQ 72». La regla es corta a
+  propósito. En la duda la medida se queda solo en el resumen, porque darla de otro diente es peor. No se mira
+  la línea del informe de la que salió, porque ahí van también el valor y el rango: el 83 de «83≤(%)≤100» sería
+  un canino de leche.
 - **La pieza se copia de una lista, con su código y su nombre.** Un modelo pequeño, al pasar «segundo
   molar superior derecho» a código FDI, consultaba otra pieza en 8 de 32 casos, y quien lee no lo
   nota. Explicarle los códigos no lo arregló, y admitir solo las palabras, tampoco: seguía
@@ -172,8 +176,10 @@ Para después de la 0.4. Aquí no se ha tocado nada.
   falta medirlo con preguntas nuevas. Y con poco contexto contesta sobre otra pieza, cosa que el servidor no
   puede ver ni impedir.
 - **Una medida general que dice la zona de otra forma no sale con la pieza.** «Grosor de la mucosa del seno
-  derecho» solo está en el resumen. La descripción de `leer_pieza` manda mirarlo ahí, y un modelo puede no
-  hacerlo.
+  derecho» solo está en el resumen, y «altura 36» o «distancia del 48 al nervio», también. La descripción de
+  `leer_pieza` manda mirarlo ahí, y un modelo puede no hacerlo. Con 564 nombres inventados, con los que también
+  se ajustó la regla, tres salen con un diente que no es («media en 12»), y 171 de los 333 que sí nombran
+  alguno se quedan solo en el resumen, enteros o en parte.
 - **La ficha no pregunta por el embarazo ni la lactancia,** así que el servidor tampoco puede saberlo. Lo
   dice en el resumen y en el apartado de salud.
 - **El sondaje de toda la boca sale en una tabla sin identificadores.** Son seis puntos por pieza, y con

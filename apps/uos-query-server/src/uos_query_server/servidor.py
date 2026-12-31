@@ -104,7 +104,8 @@ def crea_servidor(caso: Caso) -> MCPServer:
         que un modelo vio en el escaneo (`segmentacion`) y las vistas.
 
         Trae también las medidas generales que la nombran, como el hueso que hay en su zona. Las
-        demás, como las de un lado o las de toda la boca, solo están en `resumen_caso`.
+        demás, como las de un lado o las de toda la boca, y aquellas en las que no está claro de
+        qué pieza hablan, solo están en `resumen_caso`.
 
         Cada bloque dice su estado: consta, ausente, no examinado o no consta.
         """
