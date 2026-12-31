@@ -51,7 +51,7 @@ la rama de la mandíbula, las vértebras, los senos y la faringe. La mitad de lo
 empastes de amalgama o coronas de metal o de circonio; los dos casos reales también tienen metal.
 
 **La cabeza va como en los dos casos reales**, medida en su esmalte. El plano oclusal cae hacia delante
-entre −2 y 10 grados (en ellos, 1 y 5). La boca está unos 43 mm por delante del eje de giro (40 y 46) y
+entre −2 y 10 grados (en ellos, 2 y 4). La boca está unos 43 mm por delante del eje de giro (40 y 46) y
 entre 8 y 36 por debajo del centro del campo (8 y 37). El cero de z de la serie también está donde en
 ellos: el registro clásico arranca sin centrar las dos nubes, y dónde esté ese cero cambia lo que sale.
 
@@ -103,7 +103,7 @@ se corrigieron cuatro cosas del simulador que venían del mismo error o de haber
 
 | | Antes | Ahora | En los dos casos reales |
 |---|---|---|---|
-| Inclinación del plano oclusal | 4 a 20 grados | −2 a 10 | 1 y 5 |
+| Inclinación del plano oclusal | 4 a 20 grados | −2 a 10 | 2 y 4 |
 | Marco del escáner respecto a ese plano | nivelado | caído de 5 a 22 grados | 9 y 20 |
 | Pacientes con metal | un tercio | la mitad, y en más piezas | los dos |
 | Cortes que faltan en la serie con huecos | en tandas de 2 mm | dos de cada tres, al azar | al azar |
@@ -202,7 +202,7 @@ El segundo grupo solo se abre si hay que confirmar un arreglo, con estos mismos 
 ## 8 · Cómo se repite
 
 ```bash
-scripts/fabrica_simulados.sh diseno        # y apartados-1; unos 5 minutos por paciente
+scripts/fabrica_simulados.sh diseno        # y apartados-1; unos 7 minutos por paciente
 D=data/processed/registro-simulado
 uv run python scripts/parecido_cbct.py --reales SERIE_A SERIE_B --simulados $D/diseno/*/serie \
     --salida $D/parecido-diseno.json

@@ -673,7 +673,7 @@ CERO_Z_MM = 56.0
 def postura(rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
     """`(R, t)` de la boca al CBCT, con el eje de giro en x = y = 0 y el foco en z = 0.
 
-    En los dos casos reales, medido en el esmalte del CBCT, el plano oclusal cae hacia delante 1 y 5
+    En los dos casos reales, medido en el esmalte del CBCT, el plano oclusal cae hacia delante 2 y 4
     grados, y la boca está 40 y 46 mm por delante del eje y 8 y 37 por debajo del centro del campo.
     """
     cabeceo, ladeo, giro = rng.uniform(-2.0, 10.0), rng.normal(0.0, 2.0), rng.normal(0.0, 2.0)
