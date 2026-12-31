@@ -4,6 +4,9 @@
 > la serie es **dispersa** y el escáner trae etiquetas FDI. Medido sobre un caso clínico y
 > comprobado contra un caso con serie completa. **No es un TRE**: no hay puntos anatómicos
 > marcados en este caso, y la comprobación independiente usa el mismo DICOM.
+>
+> **Desde el 2026-12-31 solo se usa si se pide** (`--registro cortes`): `auto` registra
+> [por el borde de cada diente](registro-por-bordes.md).
 
 ## 1 · El problema
 

@@ -701,6 +701,39 @@ def test_el_operator_acredita_a_QUIEN_registro(tmp_path, malla):
     assert "semantic" not in (reg["operator"] or "")
 
 
+def test_el_method_dice_COMO_se_registro(tmp_path, malla):
+    """Decia `icp_surface` siempre, tambien cuando no habia sido un ICP."""
+    import numpy as np
+    from uos.agente import UOSExportAgent
+
+    almacen = _Almacen(np.random.default_rng(0).normal(0, 5, (30, 3)))
+    for metodo in ("icp_surface", "crown_edge"):
+        salida = UOSExportAgent(almacen).export(
+            _con_registro(), tmp_path / metodo, malla=malla, pseudonimo="P-1",
+            metodo_registro=metodo,
+        )
+        assert _registro_de(salida.path)["method"] == metodo
+
+
+def test_un_registro_vetado_no_se_declara_apto_y_se_dice_aunque_no_haya_informe(tmp_path, malla):
+    """El motivo del veto va en la capa clinica, y sin informe no hay capa clinica: el contenedor
+    salia igual que el de un registro bueno, y declarado apto para mirar."""
+    import numpy as np
+    from uos.agente import UOSExportAgent
+
+    almacen = _Almacen(np.random.default_rng(0).normal(0, 5, (30, 3)))
+    bueno = _con_registro()
+    vetado = bueno.model_copy(update={
+        "provenance": bueno.provenance.model_copy(update={"confidence": 0.0})})
+    for snapshot, apto in ((bueno, ["visualization"]), (vetado, [])):
+        salida = UOSExportAgent(almacen).export(
+            snapshot, tmp_path / f"apto-{bool(apto)}", malla=malla, pseudonimo="P-1")
+        assert _registro_de(salida.path)["fit_for"] == apto
+        with zipfile.ZipFile(salida.path) as z:
+            nota = json.loads(z.read("provenance/chain.json"))["links"][-1]["note"]
+        assert ("no se da por bueno" in nota) is not bool(apto)
+
+
 def test_sin_saber_quien_registro_se_deja_NULL_y_no_se_inventa(tmp_path, malla):
     """§6 admite no saber quien registro. No admite escribir a alguien que no fue."""
     import numpy as np

@@ -679,7 +679,7 @@ def etapa_v0(ctx: Contexto) -> dict:
     o_p, d_p, inf_p = preparado
     if inf_p.get("method") != "fusion_agents.anatomico":
         raise SystemExit("V0: el pipeline no usó el registro anatómico: "
-                         + str(inf_p.get("sin_anatomico")))
+                         + str(inf_p.get("sin_registro")))
     res_p = inf_p["registrador"](o_p, d_p)
     seg_p = time.perf_counter() - t0
 

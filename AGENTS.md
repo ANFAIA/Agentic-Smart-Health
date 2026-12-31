@@ -569,7 +569,7 @@ ZIP preparation preserves same-named instances in separate series directories. T
 | Field | Value |
 |---|---|
 | **Location** | `packages/fusion-agents/` (`geometric.py` · `semantic.py` · `registration.py` · `twin.py`) |
-| **Version** | `geometric-fusion-agent` **0.3.0** · `semantic-fusion-agent` `0.1.0` |
+| **Version** | `geometric-fusion-agent` **0.4.0** · `semantic-fusion-agent` `0.1.0` |
 | **Status** | `active` |
 | **Pipeline phase** | 2 · Geometric fusion **and** 4 · Semantic fusion (separated by segmentation) |
 | **Common contract** | `FusionOutput` + `BaseFusionAgent` in `fusion_agents/base.py` |
@@ -665,8 +665,9 @@ FusionOutput
   that the photo↔mesh error is **non-rigid** (ICP stalled at IoU ≈ 0.55), so it is not the
   same problem as rigid registration. With a bare mesh or a grey *placeholder* the result
   is **absence of colour**, which is a valid answer and not a bug.
-- ⚠️ `geometric-fusion-agent` — **a sparse CBCT series is registered by slices, with an
-  anatomical starting pose.** When the scanner carries FDI labels and the field has gaps in
+- ⚠️ `geometric-fusion-agent` — **`--registro cortes` is what `auto` did until 2026-12-31**: a sparse
+  CBCT series registered by slices, with an anatomical starting pose, and a dense one with the classic
+  ICP. When the scanner carries FDI labels and the field has gaps in
   the crown band, `fusion_agents.por_cortes` replaces the identity-start ICP: the initial
   rotation comes from the scanner's FDI axes and the DICOM patient axes, and an inverse ICP
   (CBCT tooth contour → scanner surface) uses only the slices 1.5–6 mm above the bite. On
@@ -690,7 +691,8 @@ FusionOutput
   1.61 mm for the threshold and 0.21 mm for the start; the measurement adds about 15 s per
   sparse case.
 - ⚠️ `geometric-fusion-agent` — **the classic path declares its seed dependence**
-  (`fusion_agents.semilla`, since 2026-11-28). Dense series still go through
+  (`fusion_agents.semilla`, since 2026-11-28). It is what runs without FDI labels, and the gate says
+  so. It goes through
   `nubes_para_registro` (a random 4000-vertex subsample and the HU arbiter) and `icp` from the
   identity, and all of that randomness comes from one seed the pipeline always sets to 0. On case B
   that pose is not fixed by the data: 7 of 20 seeds flip (median crown displacement above
@@ -737,7 +739,7 @@ FusionOutput
   0.4–4.4 mm toward the root with no veto (research note §11), an accuracy bias still to be
   fixed. So the case B
   protocol ([`registro-anatomico-protocolo.md`](docs/research/registro-anatomico-protocolo.md))
-  is still suspended and not frozen, and the default `auto` is unchanged. See
+  is still suspended and not frozen, and it never became the default: `auto` uses `bordes`. See
   [the research note](docs/research/registro-anatomico.md) §7–§8.
 - `geometric-fusion-agent` — **the ICP residual is still not a TRE.** Since 2026-10-10,
   `fusion_agents.tre` and `scripts/tre_puntos.py` measure target registration error from
@@ -746,17 +748,28 @@ FusionOutput
   declares LPS or RAS and the caller declares how the STL was loaded, because guessing the
   convention turns a perfect registration into ~100 mm of apparent error. The result is
   not written into the `.uos` automatically.
-- ⚠️ `geometric-fusion-agent` — **on simulated patients the default registration does not leave the
-  crowns in place** (`scripts/registro_simulado.py`, since 2026-12-31). The patients have real crowns
-  and gums (Poseidon3D) over made-up roots, bone and soft tissue; the CBCT is a simulated cone-beam
-  acquisition, reconstructed, and it was checked against the project's two real ones before measuring.
-  The pipeline registers them as it would a real case, and the right answer is known. On 24 held-out
-  scans, once, with the criteria fixed beforehand: with the full series the median error is 23 mm
-  (18 of 24 are flipped, none is within 1.5 mm); <!--const:EPSILON_IOS_CBCT_MM--> with a sparse series,
-  3.7 mm and 2 of 24. What it declares covers the error in 2 and 5 of 24. Every bad pose falls below
-  the gate, but so does almost everything: one of 48 registrations reaches 0.7. <!--const:DEFAULT_HITL_THRESHOLD-->
-  It is a simulator: the exact error with real anatomy and simulated images, not the error in a living
-  patient. See [the note](docs/research/registro-simulado.md).
+- ⚠️ `geometric-fusion-agent` — **the scan is registered by the edge of each tooth**
+  (`fusion_agents.bordes`, the default since 2026-12-31). One measure: how much the grey drops
+  when crossing the crown surface from inside out. It tries every orientation within 30° of pitch and
+  10° of roll and yaw and every position with an FFT, refines the eight best and looks for another place
+  that fits as well. No seed, no HU threshold, crowns only, full or sparse series; without the scanner's
+  FDI labels the classic path runs and the gate says so. On 24 held-out simulated scans, once, with the
+  criteria fixed beforehand: 0.14 mm of median error with the full series and with gaps, the worst crown
+  point at 0.76 mm, none vetoed, and 24 of 24 scans of somebody else vetoed. It vetoes itself
+  (confidence 0) when another pose more than 2 mm away fits almost as well, or when a third of the teeth
+  do not fit: usually somebody else's scan, but **also a mouth whose teeth have moved, where the pose may
+  be right**. In a `.uos`, a vetoed registration leaves `fit_for` empty and the chain note says it is not
+  taken as good, so it does not look like any other when there is no report to carry the reasons. What it declares is 0.25 mm of simulator constant plus little else, so it falls short when
+  something is wrong; it does not notice a patient who moves halfway through the scan, nor FDI codes
+  shifted by one. See [the note](docs/research/registro-por-bordes.md).
+- ⚠️ `geometric-fusion-agent` — **the registration error has only been measured on simulated patients**
+  (`scripts/registro_simulado.py`, since 2026-12-31). They have real crowns and gums (Poseidon3D) over
+  made-up roots, bone and soft tissue; the CBCT is a simulated cone-beam acquisition, reconstructed, and
+  it was checked against the project's two real ones before measuring. The pipeline registers them as it
+  would a real case, and the right answer is known: the exact error with real anatomy and simulated
+  images, not the error in a living patient. The previous default, now `cortes`, left the crowns a median
+  of 23 mm away with the full series (18 of 24 flipped) and 3.7 mm with gaps. See
+  [the note](docs/research/registro-simulado.md).
 - `semantic-fusion-agent` — confidence is the **weakest link**,
   `min(observation_confidence, FDI_confidence)`: anchoring a pH to a tooth cannot be more
   reliable than knowing which tooth it is.
@@ -779,6 +792,7 @@ FusionOutput
 |---|---|---|
 | 2026-08-04 | 0.1.0 | Initial registration. ADR 004; `RigidTransform` in `core-schemas` (contract 1.3.0); complete semantic fusion; geometric fusion with multiscale ICP (coarse stage missing); idempotent insertion into the time series; wired into the orchestrator. |
 | 2026-08-10 | 0.2.0 (geometric) | Registration measured against a real patient with CBCT + scanner ([`scripts/registro_ios_cbct.py`](scripts/registro_ios_cbct.py)). Confidence now comes from the **overlapping population**, ε becomes **per modality pair** (0.5 mm volume-derived · 1.5 mm intraoral↔CBCT), a **minimum overlap** gate is added, and the **coarse stage** (`icp_global`) ADR 004 left pending is implemented. Additive: a registrar that does not measure overlap behaves exactly as before. |
+| 2026-12-31 | 0.4.0 (geometric) | **Registration by the edge of each tooth, now the default** (`fusion_agents.bordes`). It maximises the mean grey drop across the crown surface over every orientation and position, and vetoes itself when another place fits as well or a third of the teeth do not fit. The two paths `auto` had, both matching points, move to `--registro cortes`. An independent review broke it in about fifty ways on the design patients and found two holes in that veto, now closed. The change was decided by one run from `345ee76` on 24 held-out simulated scans, with [the criteria fixed beforehand](docs/research/registro-por-bordes.md): median error 0.14 mm with the full series and with gaps, against 12.4 and 2.3 mm; the worst crown point at 0.76 mm; the declared uncertainty covers the error in 24 and 23 of 24; no good registration vetoed, and 24 of 24 scans of another person vetoed. Whether it warns when it fails could not be judged, because nothing failed. No contract change. |
 | 2026-12-31 | 0.3.0 (geometric) | The registration error, measured where the answer is known. `scripts/paciente_simulado.py` and `scripts/cbct_simulado.py` make the patients, `scripts/parecido_cbct.py` checks that the simulated CBCT looks like the real ones, and `scripts/registro_simulado.py` runs the pipeline on them and judges it with criteria [fixed before opening the held-out patients](docs/research/registro-simulado.md). Run once from `afb21fe`: the default path meets neither S1 (within 1.5 mm <!--const:EPSILON_IOS_CBCT_MM--> on every crown: 0 of 24 with the full series, 2 of 24 with gaps) nor S2 (declared uncertainty covers the error: 2 and 5 of 24), and meets S3 (bad poses fall below 0.7 <!--const:DEFAULT_HITL_THRESHOLD-->). The +0.64 mm towards the root predicted in `registro-sesgo-vertical.md` comes out at +1.01, outside its interval. The registration itself is unchanged. |
 | 2026-11-28 | 0.3.0 (geometric) | The classic path declares its seed dependence. `fusion_agents.semilla.prepara_clasico` prepares the clouds exactly as before and registers again with seeds 1–8 (the pipeline's is 0), each in `nubes_para_registro` (subsample and arbiter) and in `icp`, as measure 3 did on case B; it writes `seed_spread_mm` (pooled median, max, height, flips by measure 3's median rule above 5 mm <!--const:VUELTA_SEMILLA_MM-->, non-converged seeds) and the gate gets a precision line plus a flip line when a seed flips. Gate behaviour only: origin, target and the rest of the report are unchanged, so the pose is bit-identical, and confidence is unchanged. `mide_semilla=False` on `prepara_clasico`, `prepara_registro` and `fuse` skips the eight registrations; with a registrar other than the default `icp` nothing is measured and the gate says so. `consistencia_registro.py` (measure 1) and `precision_registro.py`'s P5 call `fuse` without the switch, so a rerun of either would now pay the eight registrations and, for measure 1, record the seed lines in `hitl_reasons`; the poses they measure are unchanged and their logic is untouched. Pre-registered in `7464ce5` and run once from it ([`registro-dispersion-semilla.md`](docs/research/registro-dispersion-semilla.md) §9): P1 (pose identical on the 12 dense phantom configurations and on case B), P3 (+16.0 s on case B against 120 s) and P4 pass, so the measurement stays on by default. **P2 fails, 1 of 12**: the seed spread does not bound the true crown error, which is mostly a bias the seeds share; the gate line already says so. The flip line fires on the 3 phantom configurations with flips, one of them a chosen pose 22 mm off with a normal overlap residual. On case B seeds 7 and 8 flip, the same as measure 3 (P5, descriptive). No contract change. |
 | 2026-11-28 | 0.3.0 (geometric) | The slice registration declares its start-dependence. `prepara_por_cortes` registers again from 8 starts, `rot0` turned 5° <!--const:GIRO_ARRANQUE_GRADOS--> about the cube diagonals in the CBCT's anatomical axes (measure 3's construction), and writes `start_spread_mm` (median, max, vertical, non-converged count) next to `threshold_spread_mm`; the gate gets one more line saying it is precision and does not bound the error. Gate behaviour only: the returned registrar, origin and target are unchanged, so the pose is bit-identical, and confidence is unchanged. `mide_arranque=False` skips the eight registrations. The spent measure-3 script calls `prepara_por_cortes` without the switch, so a rerun of it would now pay the eight registrations, record `start_spread_mm` and change its constants fingerprint; its logic is untouched. Pre-registered in `2fe061d` and run once from it ([`registro-incertidumbre-arranque.md`](docs/research/registro-incertidumbre-arranque.md); one battery configuration, F1, had been run once while implementing, and only its pose identity and timing were seen). P1 (pose identical, phantom and R1), P3 (+14.8 s on R1 against a 120 s budget) and P4 pass, so the measurement stays on by default. **P2 fails, 0 of 7**: on the phantom the true crown error (~0.6 mm, a vertical shift towards the root shared by every pose) is above the declared spread wherever the threshold moves the contour. As pre-registered, the threshold line no longer calls its spread "the uncertainty": both lines say precision, not a bound on the error. R1 declares U = 1.62 mm, which the case A landmark TRE pre-registration will compare with R1's median TRE. No contract change. |
@@ -1785,6 +1799,7 @@ wrote.
 
 | Date | Version | Change |
 |---|---|---|
+| 2026-12-31 | 0.20.0 | **The registration says how it was computed.** `registrations[].method` said `icp_surface` whatever had registered the scan. It now says `icp_surface`, `icp_slices`, `icp_anatomical` or `crown_edge`, taken from the fusion report. The field was already free text, so the contract does not change. |
 | 2026-12-31 | 0.20.0 | **A broken container is reported, and the manifest agrees with the record.** The validator ended in an exception on a cut file, a changed byte or a JSON of another shape, and skipped without a word a clinical layer or a GLB it could not read. Each is now an error of the check that could not run, and it never quotes the content. A registration matrix that is not rigid, two entries with the same name and labels that index an asset nobody declares are errors too, and a `.ply` layer without its descriptor costs `UOS-Distributable`. Check 8 also runs when the originals are only referenced. What the dental record says of an image goes into its `projection`, which called everything an intraoral photograph. In a folder that already holds the container of another patient, or one made with another key, nothing is written: the export fails and says so. No contract change. |
 | 2026-12-31 | 0.20.0 | **Measurements lost their confidence and their source.** A value that belongs to no tooth (occlusion indices, the bite) travelled without `confidence`, and without `source_ref` when it came from more than one file. The clinical layer now writes both: `confidence`, and `source_refs` with every hash when there are several, which is what `uos.consulta` already read. No contract change. |
 | 2026-12-31 | 0.20.0 | **The dental record.** `clinical/record.json` (`uos-record/1.0`, extension `uos_record`, not required) holds why the patient came, health, teeth, gum, diagnoses, treatments and the laboratory order. The fields, codes, rules and sources are CSV tables in `ficha/`; `uos.ficha.falta` says what blocks and what warns for each `purpose_of_use`; both travel in `notices`, and a blocking one, or unreviewed free text, takes the container out of `UOS-Distributable`. Validator check `17p` rejects a record that does not fit the catalogue, and one with an implant's serial number in a container that is not `identified`. `scripts/ficha.py` writes a template and lists what is missing; `caso_completo.py --ficha` exports it. `purpose_of_use` is declared only when the patient's consent covers it. The record's JSON Schema is generated by code and not published, because the tag that serves the published ones cannot move. The lists are a proposal nobody clinical has reviewed. Contract 1.7.0 → 1.8.0; format version unchanged. |
