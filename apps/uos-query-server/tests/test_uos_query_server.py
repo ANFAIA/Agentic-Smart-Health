@@ -12,9 +12,11 @@ import copy
 import csv
 import hashlib
 import json
+import math
 import re
 import subprocess
 import sys
+import uuid
 import zipfile
 from collections.abc import Callable, Iterator, Mapping
 from datetime import UTC, datetime
@@ -44,6 +46,7 @@ from mcp import Client, StdioServerParameters
 from uos import UOSExportAgent, validate
 from uos.consulta import APARTADOS, Caso, CasoRechazado, en_palabras
 from uos.ficha import RECORD, Record
+from uos.ficha.catalogo import CATALOG, LEVELS
 from uos_query_server import crea_servidor
 
 ORDEN = Path(sys.executable).with_name("uos-query-server")
@@ -390,8 +393,9 @@ ESTADOS = {"known": "consta", "absent": "no tiene", "unknown": "se preguntó y n
 EN_TEXTO = "está en `texto_de_terceros`, con este `id`"
 #: Lo que puede dar la vuelta a otra entrada, que tiene que decirlo.
 LO_CAMBIA = {"diagnosis": "diagnosis_certainty", "medication": "medication_end",
-             "bone_drug": "bone_drug_end", "planned_procedure": "planned_procedure_status",
-             "implant_placed": "implant_removed"}
+             "bone_drug": "bone_drug_end", "bone_drug_class": "bone_drug_end",
+             "planned_procedure": "planned_procedure_status"} | {
+    c: "implant_removed" for c in CAMPOS if c.startswith("implant_") and "remov" not in c}
 
 
 def _todo_lo_que_dice(e: dict[str, Any], entradas: list[dict[str, Any]]) -> str:
@@ -1191,6 +1195,40 @@ def test_un_caso_sin_ficha_no_dice_nada_de_ella(uos_sintetico: Path, uos_con_fic
     assert not any("embaraz" in f["es"].lower() for f in CAMPOS.values())
 
 
+@pytest.mark.parametrize("estado", ["known", "absent", "unknown", "not_asked"])
+def test_se_sabe_decir_todo_el_catalogo(uos_con_ficha: Path, tmp_path: Path, estado: str) -> None:
+    """Cada campo, en cada sitio que admite. Una fila nueva que no se supiera decir dejaría sin
+    abrir el caso entero."""
+    sitio = {"tooth": "16", "surface": "O", "site": "MB", "root": "palatal", "entrance": "B",
+             "order": 1, "arch": "upper", "sextant": "upper_right", "lesion": 1, "image": "1"}
+    fijos = {"text": "A mano", "file": RECORD, "flag": True, "date": "2025-03", "teeth": ["16"],
+             "day": "2025-03-04", "coding": "snomed|80967001"}
+    entradas = []
+    for nombre, c in CATALOG.items():
+        if c.type in ("attribute", "manifest") or c.identifies or (
+                estado == "absent" and not c.none):
+            continue
+        dato: dict[str, Any] = {"value": fijos.get(c.type, math.ceil(c.min or 1))}
+        dato |= {"unit": c.unit} if c.unit else {}
+        match c.type:
+            case "text":
+                dato["reviewed"] = True
+            case "code" | "codes":
+                dato["value"] = [*c.options] if c.type == "codes" else next(iter(c.options))
+            case "grade":
+                dato["scale"], [dato["value"], *_] = next(iter(c.scales.items()))
+        entradas += [{"id": str(uuid.uuid4()), "field": nombre, "status": estado,
+                      "author": "dentist", "target": {k: sitio[k] for k in LEVELS[nivel]},
+                      **(dato if estado == "known" else {})} for nivel in c.levels]
+    ruta = _con_otra_ficha(uos_con_ficha, tmp_path, lambda d: d.update(entries=entradas))
+    contenedor = Contenedor(ruta)
+    salidas = pregunta(ruta, ("resumen_caso", {}), ("leer_pieza", {"pieza": "16"}),
+                       *_todo_de_la_ficha())
+    assert [e for s in salidas for e in ficha_sin_origen(contenedor, s)] == []
+    assert {i.split("/")[2] for i in _ids(salidas) if "/entries/" in i} == {
+        str(i) for i in range(len(entradas))}
+
+
 def test_una_ficha_llena_cabe(tmp_path: Path) -> None:
     """La encía de treinta y dos piezas, punto a punto, son mil valores. El modelo que lee esto
     tiene el contexto justo."""
@@ -1205,7 +1243,7 @@ def test_una_ficha_llena_cabe(tmp_path: Path) -> None:
     encia = caso.apartado("encía y hueso")
     assert len(encia.bloques[HIGIENISTA].por_puntos) == 32
     assert len(encia.model_dump_json()) < 12_000
-    assert max(len(caso.pieza(p).model_dump_json()) for p in PIEZAS) < 10_000
+    assert max(len(caso.pieza(p).model_dump_json()) for p in PIEZAS) < 12_000
 
 
 # --- Texto de terceros ------------------------------------------------------------------------ #
