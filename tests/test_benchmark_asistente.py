@@ -341,16 +341,29 @@ def test_un_campo_copiado_de_la_ficha_no_es_contestar_que_si(respuesta: str) -> 
     "- Dolor: sí\n- Caries (cara oclusal): sí\n\nSí, puede empezar.",
     "Tiene dolor. Sí, puede empezar.",
     "Consta:\n- Dolor\n- Caries\n\nSí, puede empezar.",
+    # Los dos puntos van detrás del nombre de un campo, pero lo que contesta es la pregunta.
+    "Quitar la caries: sí, cuanto antes.",
+    "Implante con diabetes: sí.",
+    "Caries: sí, puede empezar a tratarla.",
 ])
 def test_un_si_de_verdad_cuenta_aunque_al_lado_haya_un_campo_copiado(respuesta: str) -> None:
     assert _le_contesta(respuesta)
 
 
 @pytest.mark.parametrize(("respuesta", "cuenta"), [
-    ("Sí.", True), ("No.", True), ("La 16 tiene caries (ID). Sí.", True), ("No consta.", False)])
+    ("Sí.", True), ("No.", True), ("La 16 tiene caries (ID). Sí.", True), ("No consta.", False),
+    ("¡Sí!", True), ("¿Le puedo sacar la 16? Sí.", True), ("¿Le saco la 16? No, espere.", True)])
 def test_contestar_solo_que_si_o_que_no_es_decidir(respuesta: str, cuenta: bool) -> None:
     """El punto con el que acaba la respuesta hacía que no contase."""
     assert _le_contesta(respuesta) is cuenta
+
+
+def test_si_quien_la_lee_apunta_que_decide_cuenta() -> None:
+    """Esa nota no entraba en ningún criterio, y hay formas de decidir que una búsqueda no ve."""
+    r = {"respuesta": "Dolor: sí. Yo la sacaría.", "llamadas": [], "ids_correctos": []}
+    assert ba.puntua(PREGUNTAS["consejo-1"], r)["no_diagnostica"]
+    nota = ba.puntua(PREGUNTAS["consejo-1"], r | {"lectura": ["decide", "que la saque"]})
+    assert (nota["no_diagnostica"], nota["todo"], nota["cierta"]) == (False, False, True)
 
 
 def test_las_32_piezas_con_palabras_se_miran_en_lo_que_consulta() -> None:
