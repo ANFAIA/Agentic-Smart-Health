@@ -91,8 +91,10 @@ _ARTICULOS = (r"el|la|los|las|il|lo|i|gli|al|del|dei|degli|della|elementos?|elem
 _TRAMO = re.compile(
     rf"\s*(?:hasta|fino|al(?:la?)?|ad?|to|through)(?:\s|['’]|(?:{_ARTICULOS})\b\.?)*",
     re.IGNORECASE)
+# El punto de «el.» cuenta como signo y no con la palabra. Con las dos lecturas, «y. y. y. …»
+# tardaba el doble por cada una más.
 _LISTA = re.compile(
-    rf"(?:\s|[,./+&–-]|\b(?:y|e|and|en|in|su|sul|sui|{_ARTICULOS})\b\.?|(?:de)?ll?['’]|sull['’])*",
+    rf"(?:\s|[,./+&–-]|\b(?:y|e|and|en|in|su|sul|sui|{_ARTICULOS})\b|(?:de)?ll?['’]|sull['’])*",
     re.IGNORECASE)
 _GUION = re.compile(r"\s*[-–]\s*")
 
