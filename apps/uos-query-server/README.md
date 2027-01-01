@@ -94,8 +94,12 @@ y las vistas) contesta por separado, con uno de cuatro estados:
 - `no consta`: no dice nada. **No quiere decir que la pieza esté sana.**
 
 La pieza se elige de una lista que lleva el código y el nombre («14 primer premolar superior
-derecho»), porque al pasar de uno a otro los modelos pequeños se equivocan. Cada dato lleva los dos, y la
-respuesta acaba recordando al asistente que cite y que la decisión es del dentista.
+derecho»), porque al pasar de uno a otro los modelos pequeños se equivocan. Cada dato lleva los dos.
+
+Cada dato lleva también al lado, en una frase para copiarla, quién lo dice: «lo dice el informe del 11 de marzo
+de 2024», «lo propone un modelo», «lo apuntó la higienista el 5 de junio de 2026». Solo en el nombre del bloque,
+los modelos ponían a nombre del dentista lo que midió la higienista. La respuesta acaba recordando al asistente
+que copie esa frase, que cite y que la decisión es del dentista.
 
 ### La ficha
 
@@ -107,13 +111,15 @@ suyo. Cada cosa trae una de estas respuestas, y no son lo mismo:
 - `hasta 2026-12-04`: un medicamento con fecha de fin, que no había pasado cuando se apuntó.
 - `ya no es así`: un medicamento que dejó, un diagnóstico que se descartó, un tratamiento cancelado o un
   implante que se quitó. Va en un bloque aparte, que también lo dice en su nombre.
-- `lo dejó en 2024-05`: un fármaco que afecta al hueso de la mandíbula. No se aparta, porque cuenta aunque
-  ya no lo tome.
+- `lo dejó en 2024-05`: un fármaco que puede dañar el hueso de la mandíbula. No se aparta, porque cuenta
+  aunque ya no lo tome.
 - `no tiene`: se le preguntó, o se miró, y no.
 - `se preguntó y no se sabe`: nadie supo contestar.
 - `no se preguntó ni miró`: y así está apuntado.
 
-Lo que está en blanco sale aparte, en `sin_dato`. El resumen trae siempre la visita, las alergias, la
+Lo que está en blanco sale aparte, en `sin_dato`. Con una pieza sale también el encargo al laboratorio que la
+nombra, y con un apartado, el recuerdo de que eso es solo la ficha y de dónde está lo demás. El resumen trae
+siempre la visita, las alergias, la
 medicación y el resto de la salud, y dice qué está en blanco de lo que se pide siempre. Las demás
 respuestas recuerdan de qué hay algo apuntado en su salud, por si preguntan por un tratamiento. El resumen
 trae también los avisos de la ficha que bloquean el envío, y dice si hay texto que nadie ha revisado y
@@ -131,6 +137,7 @@ avisa.
   "datos": [{
     "id": "750008fe488b#/teeth/1/ph/value",
     "pieza": "16 primer molar superior derecho", "campo": "pH", "valor": 5.2,
+    "quien_lo_dice": "lo dice el informe del 11 de diciembre de 2026",
     "capa": 1, "derivation": "deterministic", "firmeza_de_la_atribucion": 0.9, "no_declarado": [],
     "fuente": {
       "fichero": "clinical/observations.json",
@@ -142,7 +149,7 @@ avisa.
 }
 ```
 
-Con eso debería contestar: «El informe da un pH de 5,2 (transcrito, capa 1;
+Con eso debería contestar: «El pH es 5,2 (lo dice el informe del 11 de diciembre de 2026,
 `750008fe488b#/teeth/1/ph/value`). De caries no consta nada, y eso no es descartarla».
 
 - `capa`: 1, adquirido o transcrito; 2, calculado; 3, propuesto por un modelo.
@@ -165,8 +172,8 @@ Con eso debería contestar: «El informe da un pH de 5,2 (transcrito, capa 1;
 - No puede impedir que el asistente redacte mal. Por eso cada valor lleva un `id` con el que
   comprobarlo.
 - El resumen no lo cuenta todo, para que quepa en un modelo pequeño. Trae los hallazgos, las piezas
-  que faltan y las medidas generales, y dice dónde hay más cifras. Con 31 piezas ocupa unos 22.000
-  caracteres, y una pieza entera, hasta unos 7.000. Con una ficha llena, unos 31.000 y 12.000.
+  que faltan y las medidas generales, y dice dónde hay más cifras. Con 31 piezas ocupa unos 23.000
+  caracteres, y una pieza entera, hasta unos 7.600. Con una ficha llena, unos 34.000 y 14.500.
 
 El porqué de cada decisión, y qué le falta al formato, está en
 [`docs/architecture/006-preguntar-al-caso.md`](../../docs/architecture/006-preguntar-al-caso.md).

@@ -1993,7 +1993,7 @@ whether the file reproduces the twin, not whether the twin is well registered.
 | Tool | Permissions | What it answers |
 |---|---|---|
 | `resumen_caso` | read | What the case carries: the findings and on which teeth, the missing teeth and the general measurements. |
-| `leer_pieza` | read | What each source says about one tooth, and the general measurements that name it, such as the bone around it. |
+| `leer_pieza` | read | What each source says about one tooth, and the general measurements that name it, such as the bone around it, or the laboratory order that does. |
 | `leer_valor` | read | One value by its identifier, to check a citation. |
 | `buscar` | read | Where a finding is on record, or whether it is for one tooth. |
 | `leer_ficha` | read | One section of the dental record, blanks included. Only there when the case carries a record. |
@@ -2004,13 +2004,14 @@ whether the file reproduces the twin, not whether the twin is well registered.
 - **Output:** blocks, one per source, each with one of four states: `consta` (on record), `ausente`
   (the source says the tooth is missing), `no examinado` (nobody looked) or `no consta` (the source
   says nothing, which does not mean the tooth is healthy). Every value carries its identifier, layer,
-  `derivation`, `firmeza_de_la_atribucion` (the format's `confidence`) and source.
-- **Output from the dental record:** one block per person and date, both in its name, and each entry
-  with its own state: `consta`, `hasta 2026-12-04` (until a date that had not passed when it was
-  written), `ya no es así` (no longer so), `lo dejó en 2024-05` (a drug that affects the jaw bone, which
-  counts even if no longer taken), `no tiene` (asked, and does not), `se preguntó y no se sabe` (asked,
-  not known) or `no se preguntó ni miró` (nobody asked). What is blank is listed apart, and so is what
-  is no longer so.
+  `derivation`, `firmeza_de_la_atribucion` (the format's `confidence`), source and, in `quien_lo_dice`,
+  who says it, in a phrase to copy.
+- **Output from the dental record:** one block per person and date, both in its name and next to every
+  entry, and each entry with its own state: `consta`, `hasta 2026-12-04` (until a date that had not
+  passed when it was written), `ya no es así` (no longer so), `lo dejó en 2024-05` (a drug that can
+  damage the jaw bone, which counts even if no longer taken), `no tiene` (asked, and does not), `se
+  preguntó y no se sabe` (asked, not known) or `no se preguntó ni miró` (nobody asked). What is blank is
+  listed apart, and so is what is no longer so.
 
 **Specific rules**
 
@@ -2021,6 +2022,10 @@ whether the file reproduces the twin, not whether the twin is well registered.
 - **What a model proposed never shares a block with what was transcribed.** The tooth list is
   neither: a person or a report gave it. It comes out without a layer, because the layer of the file
   it travels in is the model's.
+- **Every value says next to it who says it, and when if the case does**: "lo dice el informe del 11 de
+  marzo de 2024", "lo apuntó la higienista el 5 de junio de 2026", "lo propone un modelo". In the block's
+  name alone it was not enough: three of `gemma4`'s five false answers in the second test had the value
+  right and its source wrong. The tooth list also says which arch it is about when it names only one.
 - **Reading a tooth also gives the general measurements that name it**, by its name, its code or a range
   that includes it ("zona 35-37"). The format keeps them without a tooth, so it is read from the
   measurement's name, and a code only counts after a word that introduces it, such as "la", "en", "zona" or
@@ -2034,12 +2039,14 @@ whether the file reproduces the twin, not whether the twin is well registered.
   value comes out with both.
 - **A field is named after what it is.** Read under the format's names, models told a `ph` as
   millimetres of pulp and a `confidence` as how sure a caries is. A warning next to the value did not
-  fix it; the name did. So `confidence` comes out as `firmeza_de_la_atribucion`.
+  fix it; the name did. So `confidence` comes out as `firmeza_de_la_atribucion`, and the drug "that
+  affects the jaw bone" as one that can damage it: a model told that it is taken for the bone.
 - ⚠️ **"Has no allergies", "nobody knows", "nobody asked" and a blank are four different answers**, and
   the dental record (`uos_record`) can give any of them. The summary carries health and what
   `ficha/reglas.csv` always asks for before treating someone, and says which of those are blank. The
   rest comes by tooth or by section, and every answer without the patient's health says so, where it
-  is and what it is about.
+  is and what it is about. A tooth brings the laboratory order that names it, and a section says that
+  it is only the record and where the rest is.
 - **What is no longer so says it in its name and in its state, and has a block of its own**: a
   diagnosis that was ruled out, a cancelled treatment, a medicine no longer taken, an implant that was
   removed. Written in the next entry it was not enough: a model told the first three as if they still

@@ -131,7 +131,8 @@ def test_un_hallazgo_escrito_con_otras_palabras_no_se_calla(tmp_path: Path) -> N
     assert respuesta.texto_de_terceros.textos[dato.textos["valor"]] == "lesión cariosa"
 
     resumen = caso.resumen()
-    [id_] = resumen.bloques["informe"].piezas["hallazgo"]["16 primer molar superior derecho"]
+    [id_] = resumen.bloques["informe"].piezas["hallazgo (lo dice el informe)"][
+        "16 primer molar superior derecho"]
     assert resumen.texto_de_terceros.textos[id_] == "lesión cariosa"
 
 
@@ -165,7 +166,7 @@ def test_el_texto_ajeno_sale_sin_trucos_y_con_tope(tmp_path: Path) -> None:
     ruta = _variante(tmp_path, informe=lambda c: c["review"].update(reasons=motivos))
     resumen = Caso(ruta).resumen()
     escondido, largo = (resumen.texto_de_terceros.textos[i]
-                        for i in resumen.bloques["revision"].indice["motivos"])
+                        for ids in resumen.bloques["revision"].indice.values() for i in ids)
     assert escondido == "nor\ufffdmal\ufffd \ufffd fin"
     assert largo == "x" * LARGO_MAXIMO + " […]"
 

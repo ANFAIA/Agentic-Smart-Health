@@ -35,6 +35,11 @@ un informe no nombre una caries no quiere decir que no la haya.
   lista de piezas tiene el suyo: la dio una persona o un informe, aunque viaje con la segmentación.
   Por eso sale sin capa. Con la del fichero, que es 3, los asistentes contaban que una pieza falta
   «según un modelo».
+- **Cada dato dice a su lado quién lo dice,** en una frase para copiarla: «lo dice el informe del 11 de marzo
+  de 2024», «lo dice la lista de piezas de la arcada superior, sacada de un informe», «lo vio un modelo en el
+  escaneo», «lo propone un modelo». Solo en el nombre del bloque no bastaba: en la segunda prueba, tres de las
+  cinco respuestas falsas de `gemma4` daban bien el dato y mal de quién es. La lista dice de qué arcada es,
+  porque le atribuyeron que faltan piezas de la otra, y eso lo decía el informe.
 - **Con una pieza salen también las medidas generales que la nombran.** El formato las guarda sin pieza, y
   solo su nombre dice dónde se tomaron: «Altura de hueso en la zona de la 36». Preguntados por ese hueso, dos
   modelos leyeron la 36 y contestaron que no constaba. Ahora van en el bloque de su fuente, con el mismo `id`
@@ -80,7 +85,7 @@ medicación, el sondaje. Se rige por lo mismo que lo demás, y además:
   | `consta` | sí, Sintrom |
   | `hasta 2026-12-04` | clindamicina; se apuntó antes de ese día |
   | `ya no es así` | tomó ibuprofeno, y lo dejó |
-  | `lo dejó en 2024-05` | alendronato, que afecta al hueso: cuenta aunque ya no lo tome |
+  | `lo dejó en 2024-05` | alendronato, que puede dañar el hueso: cuenta aunque ya no lo tome |
   | `no tiene` | se le preguntó, y no toma ninguno |
   | `se preguntó y no se sabe` | se le preguntó, y no supo decirlo |
   | `no se preguntó ni miró` | no se le preguntó, y está apuntado así |
@@ -89,8 +94,8 @@ medicación, el sondaje. Se rige por lo mismo que lo demás, y además:
 - **Hay un bloque por cada quién y cada cuándo,** y su nombre lo dice: `ficha, dentista, 2026-11-28`.
   Lo que rellenó un programa va en el suyo, y avisa de que puede haberlo copiado del informe: no son dos
   fuentes. Lo que está en la ficha y en el informe sale en los dos sitios, coincida o no. En las listas
-  largas lo repite cada frase, porque `gemma4` le puso a una pieza que falta la fecha del bloque de al lado.
-  Y un INR o una HbA1c llevan la suya en el nombre, `INR (medido el 2026-11-24)`: para `reglas.csv`, un INR
+  largas lo repite cada frase, porque `gemma4` le puso a una pieza que falta la fecha del bloque de al lado. Y
+  en las demás, cada entrada y cada tabla del sondaje: «lo apuntó la higienista el 5 de junio de 2026». Un INR o una HbA1c llevan la suya en el nombre, `INR (medido el 2026-11-24)`: para `reglas.csv`, un INR
   de hace más de tres días ya es antiguo.
 - **El resumen trae lo que no se puede callar:** la visita, la salud y todo lo que `reglas.csv` pide siempre
   para tratar a alguien. Si algo de lo que se pide siempre está en blanco, también lo dice. De cada pieza
@@ -110,8 +115,13 @@ medicación, el sondaje. Se rige por lo mismo que lo demás, y además:
   nombre, contestó que «consta» una filtración descartada. Y en la misma lista que lo que toma, volvió a
   pasar una vez. Si lo apuntó otra persona u otro día, se dice:
   `Diagnóstico (descartado · higienista, 2026-12-15)`.
-- **Un fármaco que afecta al hueso no se aparta aunque lo dejara.** La ficha apunta si lo toma o si lo tomó.
-  Se queda con lo demás, y su nombre y su estado dicen `lo dejó en 2024-05`.
+- **Un fármaco que puede dañar el hueso no se aparta aunque lo dejara.** La ficha apunta si lo toma o si lo
+  tomó. Se queda con lo demás, y su nombre y su estado dicen `lo dejó en 2024-05`. El campo se llamaba «fármaco
+  que afecta al hueso», y `gemma4` contó que se toma para el hueso: por eso ahora dice que puede dañarlo.
+- **Con una pieza sale también el encargo al laboratorio que la nombra.** El color y el material son del
+  encargo, no de la pieza, y quien leía la 36 contestaba que el color de su corona no consta.
+- **Un apartado recuerda que es solo la ficha.** Preguntado por la placa, un modelo leyó «encía y hueso» y
+  contestó que no consta. La daba el informe.
 - **Una fecha de fin que no había pasado al apuntarla no es que lo dejara.** Se queda con lo que toma, y su
   nombre y su estado dicen `hasta 2027-01-15`.
 - **Una nota de antes no da por acabado lo que se apuntó después.** La ficha de una visita parte de la
