@@ -229,6 +229,10 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **A container can no longer leave the validator busy for minutes.** It compared every path between coordinate
+  frames, and ten frames joined all to all have a hundred thousand. Now it stops after 20,000 steps and says so, and it
+  finds the shortest path without listing the rest. In all our containers, six frames at most, it still compares them
+  all, and in thousands of random cases the result is the same as before.
 - **The UOS specification answers the questions of somebody who only has the specification.** A reader
   [written with it alone](docs/research/lector-independiente.md) left 40: which entries need no asset, which
   warnings come out of almost every container, what the tolerances are, how Gaussians add up. Now it says what
