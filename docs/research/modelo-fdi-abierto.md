@@ -309,6 +309,22 @@ Lo que solo se informa:
   con hueco solo el abierto da números posibles, y en 9 solo C3.
 - **Poseidon3D juega en casa:** de ahí aprendió el abierto, y no C3.
 
+### Lo que dicen las fotos
+
+Esto no estaba previsto y no decide nada. El mismo día de la medida llegó [IOP-Compass](https://ditto.ing.unimore.it/iop-compass/)
+(CC BY-NC-SA 4.0): las fotos de esos pacientes, con cada diente numerado por un ortodoncista. Donde el informe es claro, coincide con
+ellas en 967 de 985 cuadrantes. Y donde no lo es, dicen lo que faltaba por saber. Hay de 399 pacientes, y a 168 les falta algún
+diente con otros detrás.
+
+| Cuadrantes con sus números, sin la lista | Modelo abierto | C3 |
+|---|---:|---:|
+| Completos | 1.069 de 1.097 | 1.077 |
+| Con un hueco | **109 de 448** | 74 |
+
+**Donde falta un diente, los dos se equivocan al menos tres veces de cada cuatro.** Son pacientes de ortodoncia: falta un premolar, el
+hueco está cerrado, y el modelo cuenta. Donde hay 1 2 3 5 6 7 pone 1 2 3 4 5 6. P6 no lo veía, porque solo mira los cuadrantes a los que
+no les falta nada, y S9 solo 105: de los demás, el informe no deja claro qué falta. Por eso hace falta la lista de dientes.
+
 ### Lo que esperaba y lo que salió
 
 Me equivoqué en lo importante. Esperaba un 97 % sin lista y un 99 % con ella, y que fallara fuera, en la clínica. Ha ido
@@ -364,7 +380,9 @@ Las mismas etiquetas de `abierto-1` en las 39 arcadas con las que se midió, con
 | Dientes que estaban bien y la lista estropea | 9 | 1 | 5 → 0 |
 | Dientes inventados, con lista | 8 | 1 | 5 → 0 |
 
-⟦listas con errores⟧
+**Una lista con un error hace menos daño que antes.** Si da por ausente un diente que está, los demás quedan bien en 255 de 306
+cuadrantes, los mismos que sin lista; antes, en 230. Si le sobra uno que ya no está, en 70 de 83; antes, en 68. Avisa siempre. Se
+ha probado con las etiquetas de cuatro modelos de diseño, en arcadas que no habían visto.
 
 Para C3 no cambia nada: no dice lo seguro que está, y con él la lista hace lo mismo que cuando se
 [midió](numeracion-con-huecos.md). Con sus etiquetas de las 198 arcadas sale lo mismo, vértice a vértice.
@@ -439,10 +457,8 @@ Si cumple los P y falla algún S, se propone publicarlo y C3 sigue por defecto. 
 escribe. Y **si falla, no hay tercer intento** sin que lo decida antes el responsable del proyecto.
 
 **Se informa sin que decida** lo mismo que la primera vez, y dos cosas más de `clinica`. En cuántos cuadrantes salta el aviso. Y
-si los números son los que puso un ortodoncista sobre las fotos de esos mismos pacientes: los ha publicado
-[IOP-Compass](https://ditto.ing.unimore.it/iop-compass/) (CC BY-NC-SA 4.0), y tampoco aquí se usan más que para medir. Es mejor
-verdad que el informe, porque dice qué diente es cada uno y no solo cuántos faltan. Los de leche y los implantes llevan el número del
-permanente.
+si los números son los que puso un ortodoncista sobre las fotos de esos mismos pacientes (§9). Tampoco ellas se usan más que para
+medir. Los dientes de leche y los implantes llevan ahí el número del permanente.
 
 **Una sola vez.** [`scripts/benchmark_modelo_abierto.py`](../../scripts/benchmark_modelo_abierto.py) no abre el examen si los
 pesos no son los de la huella escrita en él, si las arcadas no son las fijadas, si hay código sin confirmar o si ya se
