@@ -254,7 +254,7 @@ class Destino:
         self.arbol = cKDTree(np.c_[todo.puntos, de * APARTE] if por_diente else todo.puntos)
 
     def __call__(self, p: np.ndarray, fdi: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        return self.arbol.query(np.c_[p, fdi * APARTE] if self.por_diente else p, workers=-1)
+        return self.arbol.query(np.c_[p, fdi * APARTE] if self.por_diente else p)
 
 
 def por_centroides(P: np.ndarray, fdi: np.ndarray, dientes: dict[int, Superficie]) -> Pose:
