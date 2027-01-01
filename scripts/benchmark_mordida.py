@@ -81,7 +81,7 @@ DE_LA_MAQUINA = re.compile(r"cuda|cudnn|cublas|memory|allocat|no space", re.IGNO
 HUELLAS = {
     "diseno": "f77d314925b4fd201ec7a8f6eec59fb5b744d621e54224003489a3b69236755b",   # 80 casos
     "medida": "4b831791be1249f0d83758bc21d0c514d6d01ed882b08bc1a358b021b89fe9a5",   # 376
-    "nuevos": "533f6fa3b2975ca0aa256037334c11661777a58987c6227a34c5a1f0eed00a6c",   # 369
+    "nuevos": "08c3a302a177810eecf6d87855430b2c1c246c4d76248ae19df2122ed99f3c91",   # 282
 }
 
 # ── Criterio de aceptación, fijado en el mismo commit que el reparto ────────────────────
@@ -105,13 +105,15 @@ REMUESTRAS = 10_000
 #
 #     Δ = κ(sistema, `12`) en `nuevos` − κ(`18`, `12`) en los pares de `medida`
 #
-# El margen, el percentil y lo que cuenta un caso sin medir son los de arriba. κ depende de cuántos
-# casos hay de cada palabra: por eso `nuevos` tiene tantos como los pares y con las mismas palabras
-# del `12`, que firma casi todos los informes que quedan. El resalte se informa y no decide.
+# El margen, el percentil y lo que cuenta un caso sin medir son los de arriba. Para que los dos
+# grupos se puedan comparar, los casos son de la misma serie de escaneos que los pares, y el `12`
+# escribió en ellos cada palabra en la misma proporción: κ depende de eso. El resalte se informa y
+# no decide.
 DECIDE = "solapamiento"
-# Su mordida ya está medida. Los ocho primeros, por el banco del modelo abierto, aunque nadie ha
-# mirado lo que salió. El último es el mismo escaneo que uno de los gastados.
-YA_MEDIDOS = ("F2017", "F2111", "F4670", "F4672", "F4837", "F5192", "F5319", "F5320", "F2180")
+# La otra va del F1979 al F2189, y de ella el `18` no leyó nada.
+SERIE_DE_LOS_PARES = "F4000"
+# El banco del modelo abierto ya les midió la mordida. Nadie ha mirado lo que salió, pero existe.
+YA_MEDIDOS = ("F4670", "F4672", "F4837", "F5192", "F5319", "F5320")
 
 
 def _carga(nombre: str):  # type: ignore[no-untyped-def]
@@ -154,18 +156,22 @@ def particion() -> dict[str, list[str]]:
 
 
 def sorteo() -> list[str]:
-    """`nuevos`: casos sin tocar, tantos como pares y con las mismas palabras del `12` que ellos.
+    """`nuevos`: casos sin tocar de la serie de los pares, con las palabras del `12` en la misma
+    proporción que en ellos. Son todos los que caben: manda la palabra de la que quedan menos.
 
-    Del solapamiento, que es lo que se decide. Solo se miran los textos.
+    Cuenta lo que escribió del solapamiento, que es lo que se decide. Solo se miran los textos.
     """
     fuera = set(YA_MEDIDOS).union(*particion().values())
     sin_tocar: dict[str, list[str]] = {n: [] for n in NIVELES}
     for caso in _con_malla():
-        if caso not in fuera and (dice := palabras_de(caso).get(DOCE, {}).get(DECIDE)):
+        if caso >= SERIE_DE_LOS_PARES and caso not in fuera and (
+                dice := palabras_de(caso).get(DOCE, {}).get(DECIDE)):
             sin_tocar[dice].append(caso)
-    hacen_falta = Counter(doce for _, doce in los_pares(DECIDE))
+    en_los_pares = Counter(doce for _, doce in los_pares(DECIDE))
+    escasa = min(NIVELES, key=lambda n: len(sin_tocar[n]) / en_los_pares[n])
     azar = random.Random(0)
-    return sorted(c for n in NIVELES for c in azar.sample(sin_tocar[n], hacen_falta[n]))
+    return sorted(c for n in NIVELES for c in azar.sample(
+        sin_tocar[n], len(sin_tocar[escasa]) * en_los_pares[n] // en_los_pares[escasa]))
 
 
 def huella(casos: list[str]) -> str:
@@ -642,7 +648,7 @@ def cuantos(args: argparse.Namespace) -> int:
     pares = los_pares(DECIDE)
     dice = {n: [a for a, b in pares if b == n] for n in NIVELES}
     azar = np.random.default_rng(0)
-    for n in (200, 250, 300, len(pares)):
+    for n in (200, 250, len(casos_de("nuevos")), 320, len(pares)):
         bien = sum(criterio_nuevos(
             [(str(x), p) for p, suyas in dice.items()
              for x in azar.choice(suyas, round(n * len(suyas) / len(pares)))],

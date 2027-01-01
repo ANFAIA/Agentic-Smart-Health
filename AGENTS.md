@@ -1056,7 +1056,7 @@ difference. Full result in [the note](docs/research/mordida.md).
 Overbite misses one way: in 128 of its 150 disagreements it says more than the clinician. That points to
 word limits set on only 80 cases. The same rule on the 456 cases already used calls normal 1 to 3.5 mm,
 and not 0.5 to 3, so that is what the code says now. It proves nothing, because those limits come from the
-cases they are checked against: overbite stays off until it is judged once on 369 cases whose bite nobody
+cases they are checked against: overbite stays off until it is judged once on 282 cases whose bite nobody
 has looked at, with [the criterion already fixed](docs/research/mordida.md#9-segundo-intento-del-solapamiento).
 
 **Change history**

@@ -295,33 +295,36 @@ salen en gran parte de aquellos casos: por eso hacen falta otros.
 
 ### 9.2 Los casos
 
-Quedan 533 con la mordida sin mirar. Ya no hay pares: casi todos tienen informes de un solo clínico, el
-`12`.
+Quedan 533 con la mordida sin mirar, y casi todos tienen informes de un solo clínico, el `12`. Ya no hay
+pares, así que se comparan con los 376 de la primera vez. Para eso tienen que parecerse. Mirando solo los
+textos y el código de cada caso, hay dos diferencias:
+
+- **190 son de otra serie de escaneos**, del F1979 al F2189. Los pares son todos de la que va del F4647 al
+  F5535. En la otra el `18` no leyó ninguno, así que no se sabe cuánto coinciden allí dos clínicos. **Se
+  dejan fuera.**
+- **El `12` escribe más «reducido»** que en los pares, y κ depende de cuántos casos hay de cada palabra.
+  **Se sortean con las palabras en la misma proporción.** Son 282, todos los que caben: solo quedan 98
+  «normal».
 
 | | Casos |
 |---|---:|
-| Sin gastar | 533 |
-| Su mordida ya está medida: 8 por el [banco del modelo abierto](modelo-fdi-abierto.md), sin que nadie mirase el resultado, y 1 que es el mismo escaneo que uno gastado | −9 |
+| Con la mordida sin mirar | 533 |
+| De la otra serie | −190 |
+| Ya les midió la mordida el [banco del modelo abierto](modelo-fdi-abierto.md), aunque nadie mirase lo que salió | −6 |
 | Sin informe del `12` | −31 |
-| El `12` no dice nada del solapamiento. Si escribió dos informes, cuenta el primero | −8 |
-| **Valen** | **485** |
-
-κ depende de cuántos casos hay de cada palabra, y en estos hay más «reducido» y menos «normal» que en los
-376 pares de la primera vez. Así no se podrían comparar los dos acuerdos. Por eso **se sortean tantos como
-pares y con las mismas palabras**:
+| El `12` no dice nada del solapamiento | −5 |
+| **Valen** | **301** |
 
 | El `12` escribe | Reducido | Normal | Aumentado |
 |---|---:|---:|---:|
 | En los 369 pares en que los dos dicen la palabra | 64 (17 %) | 128 (35 %) | 177 (48 %) |
-| En los 485 que valen | 112 (23 %) | 140 (29 %) | 233 (48 %) |
-| **En los 369 que se sortean** | **64** | **128** | **177** |
+| En los 301 que valen | 65 (22 %) | 98 (33 %) | 138 (46 %) |
+| **En los 282 que se sortean** | **49 (17 %)** | **98 (35 %)** | **135 (48 %)** |
 
-El sorteo solo mira los textos, lleva una semilla fija y está en el código con una prueba que falla si
-alguien lo cambia. En lo demás que se ve en los textos, los dos grupos se parecen: el `12` reparte casi
-igual las palabras del resalte y matiza la suya («lievemente») igual de poco.
+El sorteo lleva una semilla fija y está en el código, con una prueba que falla si alguien lo cambia.
 
-Con estos escaneos sí se han hecho otras cosas. En todos se comprobó que la arcada para imprimir sale
-cerrada. En 23, el banco del modelo abierto numeró una de las dos arcadas. Y 14 están entre las 40 bocas al
+Con estos 282 escaneos sí se han hecho otras cosas. En todos se comprobó que la arcada para imprimir sale
+cerrada. En 15, el banco del modelo abierto numeró una de las dos arcadas. Y 8 están entre las 40 bocas al
 azar de las que se sacaron cifras de conjunto para hacer los pacientes simulados. La mordida de cada uno no
 la ha visto nadie.
 
@@ -329,7 +332,7 @@ la ha visto nadie.
 
 La pregunta es si el programa coincide con el `12` tanto como coincide el otro clínico:
 
-> **Δ** = κ(programa, `12`) en los casos nuevos − κ(`18`, `12`) en los pares
+> **Δ** = κ(programa, `12`) en los 282 casos nuevos − κ(`18`, `12`) en los 369 pares
 
 **Se da por bueno si el límite inferior de Δ queda por encima de −0,10**, igual que la primera vez. El
 límite es el percentil 5 de 10.000 remuestreos, y como son casos distintos cada grupo se remuestrea por
@@ -346,22 +349,26 @@ su lado. κ(`18`, `12`) ya se conoce, 0,75, así que el programa tendrá que lle
 La probabilidad de que cumpla un programa que coincidiera con el `12` justo como el `18`
 (`benchmark_mordida.py cuantos`):
 
-| Casos | 200 | 250 | 300 | **369** |
-|---|---:|---:|---:|---:|
-| Cumple | 67 % | 72 % | 81 % | **87 %** |
+| Casos | 200 | 250 | **282** |
+|---|---:|---:|---:|
+| Cumple | 67 % | 74 % | **77 %** |
 
-Con 300 ya pasa del 80 %. Se sortean 369 para que haya los mismos que pares. Si coincidiera 0,10 menos que
-el `18`, se daría por bueno 1 o 2 veces de cada 100.
+Para llegar al 80 % harían falta más, y en esa serie no los hay. Con las dos series habría más casos,
+pero no se sabría con qué compararlos. Así que esta prueba puede dejar fuera un programa bueno: a uno como
+el `18` le pasaría casi 1 vez de cada 4. Lo contrario es raro: a uno que coincidiera 0,10 menos lo daría por
+bueno 2 de cada 100.
 
-**Lo que esperamos.** En los casos gastados, con los límites nuevos, κ con el `12` es 0,75; eligiendo los
-límites en una mitad y midiendo en la otra, 0,74. Si en los nuevos pasa lo mismo, cumplirá 85 de cada 100
-veces.
+**Lo que esperamos.** En los casos gastados de la misma serie, con los límites nuevos, κ con el `12` es
+0,75; eligiendo los límites en una mitad y midiendo en la otra, 0,74. Si de verdad coincide tanto, cumplirá
+8 de cada 10 veces.
 
 ### 9.5 Lo que no dirá
 
 - **Que mida bien los milímetros.** Siguen siendo palabras.
 - **Que coincida con cualquier clínico.** Aquí solo se compara con el `12`. Del `18` quedan 31 casos, muy
   pocos para decir algo.
+- **Que valga para otros escaneos.** Son de la misma serie que los pares. De la otra quedan 184 casos sin
+  mirar, por si se quiere comprobar ahí.
 
 ### 9.6 Cómo se repite
 
