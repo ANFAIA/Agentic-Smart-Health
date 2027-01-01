@@ -411,10 +411,13 @@ Con ellos se ha diseñado, así que esto no prueba nada: solo dice si va en la b
 | `escaneos` en español (160 informes) | 98,1 · 100 % | 97,8 · 100 % |
 | `cbct` en español (136) | 98,1 · 95,3 % | 98,2 · 98,2 % |
 | `frases` (60) | 88,1 · 87,4 % | 96,9 · 100 % |
-| `tablas` (20) | 99,8 · 93,1 % | sin medir todavía |
+| `tablas` (20) | 99,8 · 93,1 % | 100 · 99,8 % ¹ |
 | Dudas dadas por hechos | 2 de 54 | 0 de 54 |
 | Informes sin nada que leer donde lee algo | 5 de 105 | 3 de 105 |
-| Corpus sintético: falsos · en tabla · en prosa | 0 · 97,8 · 78,3 % | sin medir todavía |
+| Corpus sintético: falsos · en tabla · en prosa | 0 · 97,8 · 78,3 % | 0 · 97,8 · 82,6 % ¹ |
+
+¹ Con la versión anterior de las instrucciones, sin los retoques que se cuentan debajo. Con la definitiva
+está por medir: se hará con este texto, ya cerrado, y se pondrá aquí.
 
 **También con textos de diseño nuevos.** Para no mirar siempre las mismas frases, otros dos modelos
 escribieron, sin saber nada del lector y con [otros
