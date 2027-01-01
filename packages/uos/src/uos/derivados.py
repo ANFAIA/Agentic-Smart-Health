@@ -22,11 +22,12 @@ encaje en el envoltorio.
 
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
-from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
+from pydantic import BaseModel, ConfigDict, Field
 
 from uos.manifiesto import Clearance, ClearanceStatus, Regulatory
 
@@ -42,6 +43,35 @@ SEGMENTACION_META = "derived/seg_teeth.meta.json"
 # estos indexan GAUSSIANAS, que no son lo mismo ni son tantas.
 SEG_GAUSSIANAS = "derived/seg_gaussians.{corto}.bin"
 SEG_GAUSSIANAS_META = "derived/seg_gaussians.{corto}.meta.json"
+
+#: Si unas etiquetas son las que escribió el modelo, comprobado con su huella. Sin declarar no es
+#: ninguna de las tres.
+ModelOutput = Literal["unchanged", "changed", "unverifiable"]
+
+
+class LabelCorrection(BaseModel):
+    """Que una persona corrigió el borde de un diente en las etiquetas que puso un modelo.
+
+    Sigue siendo capa 3: lo que no tocó lo dijo el modelo, y el número del diente también.
+
+    Las descripciones van en inglés porque de ellas sale la tabla de la especificación.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    # De `core_schemas.AuthorRole`, los que son personas.
+    by: Literal["dentist", "hygienist", "technician"] = Field(
+        description="Who corrected it, by role. Never a name.")
+    date: dt.date = Field(description="The day it was corrected.")
+    source: str = Field(
+        pattern=r"\S",
+        description="Where the new border comes from, in one sentence. Free text: it MUST NOT name "
+        "anyone.")
+    vertices_changed: int = Field(
+        ge=1,
+        description="How many vertices of this tooth, gained or lost, carry the person's label and "
+        "not the model's. One that goes from one tooth to another counts in both.")
+
 
 _TIPOS_PLY = {"float": "<f4", "double": "<f8", "int": "<i4", "uint": "<u4",
               "short": "<i2", "ushort": "<u2", "char": "<i1", "uchar": "<u1"}
@@ -121,6 +151,8 @@ def meta_segmentacion(
     posiciones_sha256: str | None = None,
     margen: dict[str, Any] | None = None,
     denticion: dict[str, Any] | None = None,
+    estado: str | None = None,
+    correcciones: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """El sidecar del §5.5. Todo lo que hace falta para saber **de dónde salió esto**.
 
@@ -138,7 +170,7 @@ def meta_segmentacion(
         },
         "source_assets": [asset_origen],
         "regulatory": regulatorio.model_dump(mode="json"),
-        "generated": datetime.now(UTC).isoformat(),
+        "generated": dt.datetime.now(dt.UTC).isoformat(),
         # Qué indexa esto. Sin esto, un `int16` suelto es un montón de números.
         "encoding": {
             "dtype": "int16-le",
@@ -174,6 +206,9 @@ def meta_segmentacion(
         # Con qué lista de piezas se numeró y dónde no cuadró con lo que el modelo ve solo.
         # Igual que el margen: ausente significa que se numeró sin lista, no que cuadrara.
         **({} if denticion is None else {"dentition": denticion}),
+        # Si son las que escribió el modelo, y quién corrigió las que no. Ausente, nadie lo declara.
+        **({} if estado is None else {"model_output": estado}),
+        **({"corrections": correcciones} if correcciones else {}),
         "labels": {
             "present": codigos,
             "n_labelled": int((etq > 0).sum()),

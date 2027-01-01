@@ -21,6 +21,8 @@ from core_schemas import (
     Derivation,
     EntryStatus,
     EstadoPieza,
+    MeasurementError,
+    Medida,
     Modality,
     ModalityIngestion,
     ModalityStatus,
@@ -293,3 +295,45 @@ def test_una_cara_o_un_punto_son_de_una_pieza():
                    {"tooth": "19"}, {"tooth": "16", "surface": "1"}, {"order": 0}):
         with pytest.raises(ValidationError):
             RecordTarget(**suelto)
+
+
+# --- El error de una medida (1.10.0) ---------------------------------------- #
+def _medida(**kw) -> Medida:
+    return Medida(nombre="resalte", valor=2.5, unidad="mm", provenance=_prov(), **kw)
+
+
+def test_el_error_de_una_medida_son_tres_casos_y_ninguno_se_confunde():
+    """Vale tanto, se intentó y no se conoce, y nadie lo declaró."""
+    conocido = MeasurementError(kind="precision", value=0.42, method="Se midió dos veces")
+    sin_saber = MeasurementError(kind="precision", value=None, method="Solo se pudo medir una vez")
+    for error in (conocido, sin_saber, None):
+        snap = _snap(medidas=[_medida(error=error)])
+        [vuelta] = TwinSnapshot.model_validate_json(snap.model_dump_json()).medidas
+        assert vuelta.error == error
+    assert _medida().error is None
+
+
+def test_un_json_de_antes_del_error_sigue_validando():
+    medida = _medida()
+    crudo = medida.model_dump(mode="json")
+    del crudo["error"]
+    assert Medida.model_validate(crudo) == medida
+
+
+@pytest.mark.parametrize("cambio", [
+    {"value": -0.1}, {"value": "0.4"}, {"value": True}, {"value": math.nan},
+    {"value": math.inf}, {"kind": "trueness"}, {"kind": None}, {"method": ""}, {"method": "  "},
+    {"unit": "mm"}])
+def test_un_error_que_no_dice_lo_que_tiene_que_decir_se_rechaza(cambio):
+    with pytest.raises(ValidationError):
+        MeasurementError(**{"kind": "precision", "value": 0.4, "method": "Se midió dos veces",
+                            **cambio})
+
+
+@pytest.mark.parametrize("falta", ["kind", "value", "method"])
+def test_las_tres_partes_del_error_son_obligatorias(falta):
+    """Sin `value` no se sabría si no se conoce o si alguien se lo dejó."""
+    partes = {"kind": "accuracy", "value": None, "method": "Nadie lo ha comprobado"}
+    del partes[falta]
+    with pytest.raises(ValidationError):
+        MeasurementError(**partes)

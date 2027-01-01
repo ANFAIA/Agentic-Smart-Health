@@ -270,6 +270,8 @@ def clinical_layer(
             {"name": m.nombre, "value": m.valor, "unit": m.unidad, "side": m.lado,
              "normal_min": m.normal_min, "normal_max": m.normal_max,
              "out_of_range": m.fuera_de_rango, "text": m.texto,
+             # Sin `error`, nadie lo declaró. Con `value` vacío, se intentó y no se conoce.
+             **({"error": m.error.model_dump(mode="json")} if m.error else {}),
              "provenance": {
                  "agent": m.provenance.agent,
                  "derivation": (m.provenance.derivation.value

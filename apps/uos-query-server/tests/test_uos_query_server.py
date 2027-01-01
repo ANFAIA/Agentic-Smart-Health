@@ -34,6 +34,7 @@ from core_schemas import (
     Denticion,
     Derivation,
     Hallazgo,
+    MeasurementError,
     Medida,
     Modality,
     Provenance,
@@ -107,6 +108,11 @@ def uos_con_ficha(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return _exporta(tmp_path_factory.mktemp("con-ficha"), _la_ficha())
 
 
+#: El borde de dos dientes, que no lo puso el modelo.
+CORRECCIONES = {
+    "14": {"by": "dentist", "date": "2026-11-04", "source": f"Curvas a mano. {TRAMPA}",
+           "vertices_changed": 21},
+    "22": {"by": "hygienist", "date": "2026-11-05", "source": "Repintado", "vertices_changed": 8}}
 #: Lo que se mide en la zona de una pieza y el caso guarda sin pieza, como medida general.
 DE_UNA_ZONA = {"Altura de hueso en la zona de la 36": 11.8, "Anchura de hueso, zona 44-46": 6.3,
                "Hueso disponible en la 24": 9.1}
@@ -135,9 +141,10 @@ def _exporta(carpeta: Path, ficha: Record | None = None, con_zonas: bool = False
         return RegionalObservation(region_id=pieza, attributes=ClinicalAttributes(**datos),
                                    timestamp=FECHA, provenance=firma(**(cambios or {})))
 
-    def medida(nombre: str, valor: float, cambios: dict[str, Any] | None = None) -> Medida:
+    def medida(nombre: str, valor: float, cambios: dict[str, Any] | None = None,
+               error: MeasurementError | None = None) -> Medida:
         return Medida(nombre=nombre, valor=valor, unidad="%", normal_min=90, normal_max=100,
-                      lado="I", texto=f"{nombre} {valor} % I. {TRAMPA}",
+                      lado="I", texto=f"{nombre} {valor} % I. {TRAMPA}", error=error,
                       provenance=firma(**(cambios or {})))
 
     color = ColorCorona(cervical=(55.4, 9.6, 22.0), medio=(58.1, 8.9, 21.0),
@@ -157,7 +164,9 @@ def _exporta(carpeta: Path, ficha: Record | None = None, con_zonas: bool = False
             obs("36", hallazgos=[Hallazgo.RESTAURACION]),
             obs("21", modelo, hallazgos=[Hallazgo.CARIES]),
         ],
-        medidas=[medida("TORS", 89.34), medida("ASIM", 12.5, modelo),
+        medidas=[medida("TORS", 89.34),
+                 medida("ASIM", 12.5, modelo, MeasurementError(
+                     kind="precision", value=0.8, method=f"Medido dos veces. {TRAMPA}")),
                  *(medida(*m) for m in DE_UNA_ZONA.items() if con_zonas),
                  *(medida(*m, modelo) for m in DE_UNA_ZONA_INFERIDA.items() if con_zonas)],
     )
@@ -166,7 +175,7 @@ def _exporta(carpeta: Path, ficha: Record | None = None, con_zonas: bool = False
         snapshot, carpeta / "caso", pseudonimo="SEUDONIMO-1", malla=malla,
         etiquetas_ios=etiquetas, informes=[informe], motivos=["La 16, con poca confianza", TRAMPA],
         registrador="auto:geometric-fusion-agent@0.3.0", denticion=_numerada_con_lista(informe),
-        ficha=ficha)
+        estado_etiquetas="changed", correcciones=CORRECCIONES, ficha=ficha)
     assert salida.ok, salida.detail
     return salida.path
 
@@ -283,7 +292,7 @@ class Contenedor:
         origen, ruta = id_.split("#", 1)
         if ruta.startswith("/teeth/"):
             return self.resuelve(f"{origen}#/teeth/{ruta.split('/')[2]}/fdi")
-        if ruta.startswith(("/per_tooth_boundary/teeth/", "/dentition/")):
+        if ruta.startswith(("/per_tooth_boundary/teeth/", "/dentition/", "/corrections/")):
             return ruta.rsplit("/", 1)[1]
         if ruta.startswith(("/labels/present/", "/views/")):
             return re.sub(r"\D", "", str(self.resuelve(id_))) or None
@@ -306,6 +315,7 @@ class Contenedor:
                 "etiqueta": set(map(str, doc.get("labels", {}).get("present", []))),
                 "etiqueta_del_sucesor": set(doc.get("dentition", {}).get("primary_teeth", {})),
                 "recorte": set(doc.get("per_tooth_boundary", {}).get("teeth", {})),
+                "borde corregido": set(doc.get("corrections", {})),
             }.get(campo, set())
         return fuera
 
@@ -379,10 +389,16 @@ def cifras_sin_origen(uos_: Contenedor, salida: Any, donde: str = "") -> Iterato
         yield f"{donde}: {salida!r} no está en un `Dato`"
 
 
+def _lo_mismo_de(literal: Any, valor: Any) -> Any:
+    """De lo que hay en el fichero, solo las claves que trae la respuesta."""
+    if not isinstance(valor, dict):
+        return literal
+    return {k: _lo_mismo_de(literal[k], v) for k, v in valor.items()}
+
+
 def _dato_sin_origen(uos_: Contenedor, dato: dict[str, Any]) -> Iterator[str]:
-    literal, valor, fuente = uos_.resuelve(dato["id"]), dato["valor"], dato["fuente"]
-    if isinstance(valor, dict):
-        literal = {k: literal[k] for k in valor}
+    valor, fuente = dato["valor"], dato["fuente"]
+    literal = _lo_mismo_de(uos_.resuelve(dato["id"]), valor)
     if valor != literal or type(valor) is not type(literal):
         yield f"{dato['id']}: dice {valor!r} y en el contenedor hay {literal!r}"
     if (dato["capa"], dato["derivation"], dato[FIRMEZA]) != uos_.marcas(
@@ -684,6 +700,35 @@ def test_preguntas_con_respuesta_conocida(uos_sintetico: Path) -> None:
     [mordida] = [d for d in resumen["bloques"]["caso"]["datos"]
                  if d["campo"] == "registro de la mordida"]
     assert mordida["valor"] == "single_arch" and "No dice cómo muerde" in mordida["avisos"][0]
+
+
+def test_una_medida_trae_su_error_y_un_diente_quien_corrigio_su_borde(
+        uos_sintetico: Path) -> None:
+    resumen, p14, p16 = pregunta(uos_sintetico, ("resumen_caso", {}),
+                                 *(("leer_pieza", {"pieza": p}) for p in ("14", "16")))
+    [asim], [tors] = (resumen["bloques"][b]["datos"] for b in ("informe_inferido", "informe"))
+    assert asim["valor"]["error"] == {"value": 0.8, "kind": "precision"}
+    assert "No dice si el valor es correcto" in asim["avisos"][0]
+    assert "di de qué clase es" in resumen["al_contestar"]
+    # De la otra nadie declaró el error, y no se dice que no lo tenga.
+    assert "error" not in tors["valor"] and tors["avisos"] == []
+
+    def bordes(salida: dict[str, Any]) -> list[dict[str, Any]]:
+        return [d for d in salida["bloques"]["segmentacion"]["datos"]
+                if d["campo"] == "borde corregido"]
+
+    [borde] = bordes(p14)
+    assert borde["valor"] == {"by": "dentist", "date": "2026-11-04", "vertices_changed": 21}
+    assert "una persona (dentista), no el modelo" in borde["avisos"][0] and borde["capa"] == 3
+    assert bordes(p16) == []
+
+    # Y la comprobación de las cifras también los mira.
+    contenedor = Contenedor(uos_sintetico)
+    for salida, dato, cambio in ((resumen, asim, {"error": {"value": 0.1, "kind": "precision"}}),
+                                 (p14, borde, {"by": "hygienist"})):
+        assert not list(cifras_sin_origen(contenedor, salida))
+        dato["valor"].update(cambio)
+        assert list(cifras_sin_origen(contenedor, salida))
 
 
 @pytest.mark.parametrize(("fdi", "palabras", "dicho"), [

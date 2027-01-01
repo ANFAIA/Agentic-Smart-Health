@@ -57,6 +57,13 @@ un informe no nombre una caries no quiere decir que no la haya.
   milímetros de pulpa, `occlusion` como la mordida del paciente y `confidence` como lo segura que es
   una caries. Un aviso al lado no lo arregló, y el nombre sí: en ocho preguntas, `gemma4` lo contó mal en
   tres con `confidence` y en ninguna con `firmeza_de_la_atribucion`.
+- **Una medida sale con su error y de qué clase es.** Con la cifra sola se entiende que el valor acierta.
+  Por eso un aviso dice si es precisión (lo que cambia al medirlo de otra forma) o exactitud (lo que se
+  aparta de una referencia independiente), o que se intentó calcular y no se conoce. Cómo se calculó está en
+  `leer_valor`. Si el caso no declara ninguno, no se dice nada de él.
+- **De una pieza se dice si una persona corrigió su borde en el escaneo.** Es un dato más, `borde
+  corregido`, con su `id`: el papel de quien lo hizo, el día y cuántos vértices cambió. Si alguien cambió las
+  etiquetas y nadie lo ha declarado, o no se puede comprobar, lo avisa cada etiqueta, y el resumen una vez.
 - **El texto que escribió otro va aparte.** Junto a un valor solo salen cifras, fechas, huellas y
   palabras de una lista cerrada. Lo demás va a `texto_de_terceros`, marcado como dato no fiable.
 - **Si no se entiende, no se abre.** Se rechaza el contenedor inválido, el que exige una extensión
@@ -172,9 +179,9 @@ Para después de la 0.4. Aquí no se ha tocado nada.
   protocolo y no usan ningún modelo. Aparte se midieron dos modelos locales, dos veces
   ([la nota](../research/asistente-local.md)), y ninguno cumple lo que se pidió para recomendarlo: el
   mejor, `gemma4:12b`, dijo algo falso en 3 de 55 respuestas y, con el servidor corregido y otras preguntas,
-  en 5 de 55. Las dos son de antes de que con una pieza salieran las medidas generales que la nombran, y eso
-  falta medirlo con preguntas nuevas. Y con poco contexto contesta sobre otra pieza, cosa que el servidor no
-  puede ver ni impedir.
+  en 5 de 55. Las dos son de antes de que con una pieza salieran las medidas generales que la nombran, el
+  error de una medida y los bordes corregidos, y eso falta medirlo con preguntas nuevas. Y con poco contexto
+  contesta sobre otra pieza, cosa que el servidor no puede ver ni impedir.
 - **Una medida general que dice la zona de otra forma no sale con la pieza.** «Grosor de la mucosa del seno
   derecho» solo está en el resumen, y «altura 36» o «distancia del 48 al nervio», también. La descripción de
   `leer_pieza` manda mirarlo ahí, y un modelo puede no hacerlo. Con 564 nombres inventados, con los que también

@@ -38,7 +38,14 @@ from functools import partial
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from core_schemas import AuthorRole, EntryStatus, Hallazgo, RecordEntry, RecordTarget
+from core_schemas import (
+    AuthorRole,
+    EntryStatus,
+    Hallazgo,
+    MeasurementError,
+    RecordEntry,
+    RecordTarget,
+)
 from ingestion_agents.lector_local import otra_numeracion
 from pydantic import (
     BaseModel,
@@ -51,6 +58,7 @@ from pydantic import (
 
 from uos.clinico import OBSERVATIONS
 from uos.contenedor import MANIFIESTO, read_manifest_from
+from uos.derivados import LabelCorrection
 from uos.ficha import RECORD, Notice, Record, free_text, mismo_sitio, problems, sitio_entero
 from uos.ficha.catalogo import CATALOG, LEVELS, RULES, Campo
 from uos.ficha.falta import _sitio
@@ -115,6 +123,13 @@ SIN_LEER = (
 VARIAS = "Hay varias observaciones de este valor y nadie ha elegido entre ellas."
 TEXTO_LIBRE = "No es una palabra del vocabulario del formato: está en `texto_de_terceros`."
 RECORTE = "Es el ancho del recorte que hizo el modelo, no una medida clínica del diente."
+#: Las etiquetas del escáner, si alguien las tocó después del modelo.
+BORDE_CORREGIDO = "El borde de esta pieza en el escaneo lo corrigió una persona ({}), no el modelo."
+ETIQUETAS = {
+    "changed": "Alguien cambió estas etiquetas después del modelo, y el caso no dice quién ni en "
+               "qué piezas.",
+    "unverifiable": "No se puede comprobar si alguien cambió estas etiquetas después del modelo.",
+}
 LISTA = ("La lista la dio una persona o un informe, no un modelo. De las piezas que no nombra no "
          "dice nada.")
 SIN_REVISAR = "Nadie ha revisado esta lista."
@@ -141,6 +156,13 @@ DE_SU_ZONA = "Trae medidas generales que nombran la pieza o su zona."
 MEDIDA_GENERAL = "El caso la da como medida general: de la boca o de esa zona, no del diente."
 DEL_DIENTE_NADA = "Del diente no hay nada transcrito: no dice si está ni cómo está."
 PIDE_SU_ZONA = f"{DE_SU_ZONA} Salen con `leer_pieza`."
+#: De qué clase es el error de una medida. Con la cifra sola se entiende que el valor acierta.
+DE_ERROR = {
+    "precision": "Su `error` es de precisión: lo que cambia el valor al medirlo de otra forma. No "
+                 "dice si el valor es correcto.",
+    "accuracy": "Su `error` es de exactitud: lo que se aparta de una referencia independiente.",
+}
+ERROR_SIN_SABER = "Su error se intentó calcular y no se conoce. No quiere decir que sea cero."
 #: Qué es lo que trae un bloque. Sin decirlo, los modelos se lo ponían al informe.
 QUE_ES = {"informe_inferido": INFERIDO, "lista_de_piezas": LISTA, "vistas": VISTAS,
           "revision": REVISION, "avisos_del_validador": AVISOS_TECNICOS}
@@ -155,6 +177,7 @@ NOMBRE_DE_LAS_MEDIDAS = (
     " Llama a cada medida por su nombre: está en `texto_de_terceros`, en el `id` que acaba en "
     "`/name`."
 )
+SU_ERROR = " Si una medida trae `error`, dilo con ella y di de qué clase es."
 #: Nombra todos los grupos del catálogo: de lo que no nombre, un asistente dirá que no consta.
 FICHA = (
     " El caso trae además una ficha que rellenó una persona y que este lector no lee. Puede traer "
@@ -389,12 +412,24 @@ def _medida(v: dict[str, Any]) -> dict[str, Any]:
     """El valor y su rango. La unidad y el lado, si son tan cortos que no caben órdenes, y junto al
     valor: al final, un modelo dio unos milímetros como tanto por ciento."""
     cortas = {k: v[k] for k in ("unit", "side") if isinstance(v.get(k), str) and len(v[k]) <= 3}
-    return _cifras("value")(v) | cortas | _cifras("normal_min", "normal_max", "out_of_range")(v)
+    error = ({"error": _del_modelo(MeasurementError, "value", "kind")(v["error"])}
+             if "error" in v else {})
+    return (_cifras("value")(v) | cortas | error
+            | _cifras("normal_min", "normal_max", "out_of_range")(v))
 
 
 def _comprobado(*claves: str) -> Filtro:
     """Claves con vocabulario cerrado que ya comprobó el modelo del manifiesto."""
     return lambda v: {k: v[k] for k in claves if k in v}
+
+
+def _del_modelo(modelo: type[BaseModel], *claves: str) -> Filtro:
+    """Esas claves, si el objeto encaja en su modelo, que no admite texto en ellas. Si no encaja, el
+    caso no se abre."""
+    def filtra(v: Any) -> dict[str, Any]:
+        modelo.model_validate_json(json.dumps(v), strict=True)
+        return {k: v[k] for k in claves}
+    return filtra
 
 
 def _limpia(texto: str, largo: int = LARGO_MAXIMO) -> str:
@@ -674,22 +709,30 @@ class Caso:
                 self._con_campos_de_mas.add(pieza)
         for i, medida in enumerate(f.lee("/measurements") or []):
             ruta = f"/measurements/{i}"
-            textos = {"name", "unit", "side", "text"} - set(_medida(medida))
+            textos = _en(ruta, *sorted({"name", "unit", "side", "text"} - set(_medida(medida))))
+            avisos = []
+            if error := medida.get("error"):
+                textos["error"] = f"{ruta}/error/method"
+                avisos = [ERROR_SIN_SABER if error["value"] is None else DE_ERROR[error["kind"]]]
             self._anota(f, ruta, _medida, "informe", "medida", marca=f"{ruta}/provenance",
-                        textos=_en(ruta, *sorted(textos)))
+                        textos=textos, avisos=avisos)
             self._nombra[f.id(ruta)] = nombradas(self._textos.get(f.id(f"{ruta}/name"), ""))
         for i in range(len(f.lee("/review/reasons") or [])):
             self._apunta("revision", "motivos", self._texto(f, f"/review/reasons/{i}"))
 
     def _lee_segmentacion(self, f: _Fichero) -> None:
-        lista = f.lee("/dentition") or {}
+        lista, corregidas = f.lee("/dentition") or {}, f.lee("/corrections") or {}
+        estado = f.lee("/model_output")
+        # Cambiadas y con la corrección declarada, lo que no está en ella es del modelo.
+        duda = None if estado == "changed" and corregidas else ETIQUETAS.get(estado)
         for i, codigo in enumerate(f.lee("/labels/present")):
             if not codigo:  # el cero es «sin asignar»
                 continue
             de_leche = [p for p, c in (lista.get("primary_teeth") or {}).items() if c == codigo]
             self._anota(f, f"/labels/present/{i}", _cifra, "segmentacion", "etiqueta",
                         pieza=str(codigo), textos=_en("", "source_assets"),
-                        avisos=[DE_LECHE] if de_leche else [])
+                        avisos=[*([DE_LECHE] if de_leche else []),
+                                *([duda] if duda and str(codigo) not in corregidas else [])])
             for pieza in de_leche:
                 self._anota(f, f"/dentition/primary_teeth/{pieza}", _cifra, "segmentacion",
                             "etiqueta_del_sucesor", pieza=pieza, avisos=[DE_LECHE])
@@ -697,6 +740,13 @@ class Caso:
         for pieza in f.lee("/per_tooth_boundary/teeth") or {}:
             self._anota(f, f"/per_tooth_boundary/teeth/{pieza}", recorte, "segmentacion",
                         "recorte", pieza=pieza, avisos=[RECORTE])
+
+        for pieza, dato in corregidas.items():
+            ruta = f"/corrections/{pieza}"
+            self._anota(f, ruta, _del_modelo(LabelCorrection, "by", "date", "vertices_changed"),
+                        "segmentacion", "borde corregido", marca=ruta, pieza=pieza,
+                        textos=_en(ruta, "source"),
+                        avisos=[BORDE_CORREGIDO.format(LO_PUSO[AuthorRole(dato["by"])])])
 
         discutidas = {str(c["fdi"]) for c in lista.get("conflicts") or []}
         avisos = [LISTA] if lista.get("reviewed") else [LISTA, SIN_REVISAR]
@@ -802,6 +852,8 @@ class Caso:
                 bloques[nombre].motivo = que_es
         if any(SIN_REVISAR in d.avisos for d in de("lista_de_piezas")):
             bloques["lista_de_piezas"].motivo += f" {SIN_REVISAR}"
+        bloques["segmentacion"].motivo += " ".join(
+            x for x in ETIQUETAS.values() if any(x in d.avisos for d in de("segmentacion")))
         bloques["sin_leer"].estado, bloques["sin_leer"].motivo = "consta", SIN_LEER
         return self._responde(
             bloques | (self._ficha.resumen() if self._ficha else {}), con_salud=True)
@@ -818,8 +870,10 @@ class Caso:
         bloque.capas = sorted({d.capa for d in datos if d.capa})
         for d in datos:
             if d.campo == "medida":
-                # Basta el nombre. La línea del informe y quién la copió, con `leer_valor`.
-                textos = {k: v for k, v in d.textos.items() if k not in ("text", "agent", "model")}
+                # Basta el nombre. La línea del informe, quién la copió y cómo se calculó el error,
+                # con `leer_valor`.
+                textos = {k: v for k, v in d.textos.items()
+                          if k not in ("text", "agent", "model", "error")}
                 bloque.datos.append(d.model_copy(update={"textos": textos}))
             elif d.pieza is None:
                 bloque.indice.setdefault(d.campo, []).append(d.id)
@@ -949,13 +1003,14 @@ class Caso:
             if isinstance(b, BloqueFicha):
                 citados += [id_ for ids in b.dice.values() for id_ in ids]
                 citados += [id_ for e in b.entradas for id_ in _ids(e)]
-        hay_medidas = any(d.campo == "medida" for b in bloques.values() for d in b.datos)
+        medidas = [d for b in bloques.values() for d in b.datos if d.campo == "medida"]
         textos = {id_: self._textos[id_] for id_ in citados if id_ in self._textos}
         return Respuesta(
             pieza=pieza and en_palabras(pieza), bloques=dict(bloques),
             texto_de_terceros=(self._ficha.con_su_nombre(textos) if self._ficha
                                else Terceros(textos=textos)),
-            al_contestar=AL_CONTESTAR + NOMBRE_DE_LAS_MEDIDAS * hay_medidas
+            al_contestar=AL_CONTESTAR + NOMBRE_DE_LAS_MEDIDAS * bool(medidas)
+            + SU_ERROR * any("error" in d.valor for d in medidas)
             + (self._ficha.al_contestar(con_salud) if self._ficha
                else FICHA * (EXT_RECORD in {*self._m.extensions, *self._m.extensions_used})))
 

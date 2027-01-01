@@ -842,6 +842,10 @@ class IngestionPipeline:
         # La lista de piezas con la que se numeró el escáner, para el mismo sidecar.
         # `None` = se numeró sin lista.
         denticion: dict[str, Any] | None = None,
+        # Si las etiquetas del escáner son las que escribió el modelo, y qué dientes corrigió una
+        # persona, para el mismo sidecar. `None` = nadie lo ha comprobado.
+        estado_etiquetas: str | None = None,
+        correcciones: dict[str, Any] | None = None,
         render: bool = True,
         # El campo ajustado (gaussian-engine) y su informe de ajuste. Va APARTE en el
         # `.uos` como `asset.field_fit`, sin sustituir la semilla del snapshot. Ver
@@ -1004,6 +1008,8 @@ class IngestionPipeline:
                 pesos_segmentacion_sha256=pesos_segmentacion_sha256,
                 margen_gingival=margen_gingival,
                 denticion=denticion,
+                estado_etiquetas=estado_etiquetas,
+                correcciones=correcciones,
                 ficha=ficha,
                 motivos=list(result.hitl_reasons),
                 # Las mismas etiquetas que el visor, y por otro motivo: aquí son lo único

@@ -186,6 +186,41 @@ def _corona(*, con_huecos: bool):
                   consent=["lab_manufacturing"], entries=entradas)
 
 
+def _medidas(escaneos: tuple[str, str]) -> list:
+    """Una medida con su error, otra en la que se intento y no se conoce, y otra que no lo dice."""
+    from analysis_agents.mordida import Mordida, como_medidas
+    from core_schemas import Derivation, MeasurementError, Medida, Modality, Provenance
+
+    def del_informe(nombre: str, valor: float, error: MeasurementError | None) -> Medida:
+        return Medida(
+            nombre=nombre, valor=valor, unidad="%", normal_min=85, normal_max=100, error=error,
+            provenance=Provenance(
+                source_file="x", modality=Modality.REPORT, agent="fixture", confidence=0.9,
+                derivation=Derivation.DETERMINISTIC))
+
+    return [
+        del_informe("POC TA", 91.0, MeasurementError(
+            kind="accuracy", value=None, method="No reference measurement was available")),
+        del_informe("TORS", 89.0, None),
+        *como_medidas(
+            Mordida(resalte_mm=2.5, solapamiento_mm=2.0, error_resalte_mm=0.42,
+                    error_solapamiento_mm=0.3, por_incisivo={11: (2.1, 2.0), 21: (2.9, 2.0)}),
+            escaneos=escaneos, modelo="fixture-model", confianza=0.9)]
+
+
+def _etiquetas(vertices) -> tuple:
+    """Las etiquetas de la arcada sintetica, y las mismas con el borde de dos dientes corregido."""
+    import numpy as np
+    from ingestion_agents import synthetic
+
+    codigos = np.array(synthetic.upper_arch_codes(), dtype=np.int16)
+    centros = synthetic._tooth_centers([str(c) for c in codigos])
+    cerca = np.linalg.norm(vertices[:, None] - centros[None], axis=2).argmin(1)
+    del_modelo = np.where(vertices[:, 2] < -3.0, 0, codigos[cerca]).astype(np.int16)
+    borde = np.isin(del_modelo, (16, 26)) & (vertices[:, 2] < -2.0)
+    return del_modelo, np.where(borde, 0, del_modelo).astype(np.int16)
+
+
 def genera(destino: Path) -> list[dict]:
     """Escribe el banco y devuelve su indice."""
     from agent_orchestrator import CaseInput, IngestionPipeline
@@ -398,6 +433,72 @@ def genera(destino: Path) -> list[dict]:
         "read as another one, so it is an error and not a gap",
         lambda n, c: sin_guia if n == "clinical/record.json" else _sin_cadena(n, c, _huella),
         origen=completa,
+    )
+
+    # ── checks 17r y 17s · el error de una medida y el borde que corrigio una persona ─────
+    from analysis_agents.correccion import cambiados
+
+    del_modelo, corregidas = _etiquetas(
+        almacen.load(resultado.snapshot.surface_ref)["positions"])
+    escaneos = ("a" * 64, "b" * 64)
+    salida = UOSExportAgent(almacen).export(
+        resultado.snapshot.model_copy(update={"medidas": _medidas(escaneos)}),
+        trabajo / "error-and-correction", pseudonimo="FIXTURE-0001",
+        malla=trabajo / "entrada" / "scan_upper.obj", etiquetas_ios=corregidas,
+        estado_etiquetas="changed",
+        correcciones={str(c): {"by": "dentist", "date": "2026-12-30", "vertices_changed": n,
+                               "source": "Closed curves traced on the scan"}
+                      for c, n in cambiados(del_modelo, corregidas).items()})
+    if not salida.ok:
+        raise SystemExit(f"no se pudo generar error-and-correction.uos: {salida.detail}")
+    con_error = destino / "error-and-correction.uos"
+    con_error.write_bytes(salida.path.read_bytes())
+    indice.append({
+        "file": con_error.name, "expects": "valid",
+        "why": "three measurements: the overjet with its error, one whose error was tried and is "
+               "not known (`value: null`) and one that declares none. And labels whose border a "
+               "dentist corrected on teeth 16 and 26, which `derived/seg_teeth.meta.json` says. "
+               "A reader that knows neither field still opens it",
+    })
+
+    def _con_otro_error(cambio: dict):
+        """Cambia el `error` de la primera medida transcrita, y la huella de su fichero."""
+        with zipfile.ZipFile(con_error) as z:
+            doc = json.loads(z.read("clinical/observations.json"))
+        doc["measurements"][0]["error"].update(cambio)
+        crudo = json.dumps(doc, indent=1, ensure_ascii=False).encode()
+
+        def huella(m: dict) -> None:
+            asset = next(a for a in m["assets"] if a["uri"] == "clinical/observations.json")
+            asset.update(sha256=hashlib.sha256(crudo).hexdigest(), bytes=len(crudo))
+
+        return lambda n, c: (
+            crudo if n == "clinical/observations.json" else _sin_cadena(n, c, huella))
+
+    caso_roto(
+        "measurement-error-negative.uos", "error", "UOS-E-017r",
+        "the `error` of a measurement is -0.4. An error is a size, never below zero, and one that "
+        "is not known is `null`",
+        _con_otro_error({"value": -0.4}), origen=con_error,
+    )
+    caso_roto(
+        "measurement-error-unknown-kind.uos", "error", "UOS-E-017r",
+        "the `error` of a measurement says it is of kind `trueness`. Only `precision` and "
+        "`accuracy` exist, because a reader has to be able to tell which one it is showing",
+        _con_otro_error({"kind": "trueness"}), origen=con_error,
+    )
+
+    def _corrige_uno_que_no_esta(nombre: str, crudo: bytes) -> bytes:
+        if nombre != "derived/seg_teeth.meta.json":
+            return crudo
+        meta = json.loads(crudo)
+        meta["corrections"]["36"] = meta["corrections"].pop("26")
+        return json.dumps(meta, indent=1, ensure_ascii=False).encode()
+
+    caso_roto(
+        "correction-of-missing-tooth.uos", "error", "UOS-E-017s",
+        "it declares that a person corrected the border of tooth 36, which is not in the labels",
+        _corrige_uno_que_no_esta, origen=con_error,
     )
 
     (destino / "expected.json").write_text(

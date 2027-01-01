@@ -96,6 +96,29 @@
       "expects": "error",
       "code": "UOS-E-017p",
       "why": "a shade in the record, `A2`, does not name its guide. A grade without its scale can be read as another one, so it is an error and not a gap"
+    },
+    {
+      "file": "error-and-correction.uos",
+      "expects": "valid",
+      "why": "three measurements: the overjet with its error, one whose error was tried and is not known (`value: null`) and one that declares none. And labels whose border a dentist corrected on teeth 16 and 26, which `derived/seg_teeth.meta.json` says. A reader that knows neither field still opens it"
+    },
+    {
+      "file": "measurement-error-negative.uos",
+      "expects": "error",
+      "code": "UOS-E-017r",
+      "why": "the `error` of a measurement is -0.4. An error is a size, never below zero, and one that is not known is `null`"
+    },
+    {
+      "file": "measurement-error-unknown-kind.uos",
+      "expects": "error",
+      "code": "UOS-E-017r",
+      "why": "the `error` of a measurement says it is of kind `trueness`. Only `precision` and `accuracy` exist, because a reader has to be able to tell which one it is showing"
+    },
+    {
+      "file": "correction-of-missing-tooth.uos",
+      "expects": "error",
+      "code": "UOS-E-017s",
+      "why": "it declares that a person corrected the border of tooth 36, which is not in the labels"
     }
   ]
 }
