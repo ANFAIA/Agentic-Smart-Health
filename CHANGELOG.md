@@ -211,7 +211,9 @@ human-readable and linked to the relevant pull request or issue where applicable
   evaluations with the commit each run started from: ten pass, six of them after failing first, eight fail, and
   one compares our registration with two others and it beats neither.
   [The complete list](docs/research/medidas-con-criterio.md) is new, and includes the fifteen of methods that were
-  dropped. It goes from 33 pages to 21. ⚠️ It is a draft: what only the author can settle is in red.
+  dropped. It goes from 33 pages to 23, with eight figures: among them, the same Gaussians drawn by the right rule
+  and by the wrong one, a scan whose numbers look right and are not, and the same case with and without what the models
+  inferred. ⚠️ It is a draft: what only the author can settle is in red.
 
 ### Security — whose case it is, without saying who
 

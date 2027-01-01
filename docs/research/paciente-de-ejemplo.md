@@ -14,10 +14,10 @@ escribió el informe y la ficha.
 |---|---|
 | Fichero | `caso-ejemplo.uos`, fuera del repositorio: pesa 126 MB |
 | SHA-256 | `db042fc454c27f28b52598a15b93e2e848044b33fa79fa2058d1ef5e5821a77c` |
-| Lo escribió | `caso_completo.py` desde `fb3c180`, con semilla 0. Tarda 16 minutos con una RTX 5070, 441 segundos de ellos en entrenar la apariencia, medidos en otra pasada con el ordenador libre. Numerar el escaneo va antes y aparte: minuto y medio sin tarjeta gráfica |
+| Lo escribió | `caso_completo.py` desde `fb3c180`, con semilla 0. Tarda 16 minutos con una RTX 5070, 441 segundos de ellos en entrenar la apariencia, medidos en otra pasada con el ordenador libre ([paso a paso](#cuánto-tarda-cada-paso)). Numerar el escaneo va antes y aparte: minuto y medio sin tarjeta gráfica |
 | Entradas | Un escaneo, un CBCT de 240 cortes, cinco fotos, un informe y una ficha |
 | Cómo se repiten las cifras | `uv run python scripts/figuras_articulo.py cifras --uos CASO.uos --paciente CARPETA` |
-| Las imágenes | Las del README y el visor son de la exportación anterior (`849995d`). Desde entonces solo cambian el campo ajustado, que el visor no dibuja, y la apariencia, que se entrenó otra vez |
+| Las imágenes | Las del README, el visor y la figura 1 del artículo son de la exportación anterior (`849995d`). Desde entonces solo cambian el campo ajustado, que el visor no dibuja, y la apariencia, que se entrenó otra vez. Las figuras 3 y 5 del artículo son de esta |
 
 ## Qué lleva
 
@@ -54,6 +54,20 @@ citan por su huella y no viajan. 19 vistas, 2 versiones en la cadena y 8 extensi
 - **Dos bordes corregidos por una persona.** En la 17 y la 28 el programa no veía claro el surco. Se pusieron los que
   trae el conjunto de datos, dibujados por un clínico. El contenedor lo dice: qué dientes, cuántos puntos cambian y
   de dónde sale el borde.
+
+## Cuánto tarda cada paso
+
+En la pasada del cronómetro, por la hora de los ficheros que deja cada uno. Es lo que enseña la figura 4 del artículo.
+
+| Paso | Tiempo |
+|---|---:|
+| Arrancar, mirar si el CBCT sirve y leer los ficheros | 8 s |
+| Separar diente y hueso en el CBCT, colocarlo con el escaneo y poner número a sus puntos | 37 s |
+| Ajustar la densidad con menos gaussianas | 4 min 28 s |
+| Medir el color de cada diente | 10 s |
+| Pintar el escaneo y entrenar su apariencia | 9 min 49 s |
+| Escribir el contenedor y los demás ficheros, comparar las fuentes y validar | 52 s |
+| **Todo** | **16 min 6 s** |
 
 ## Qué dice el validador
 

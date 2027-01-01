@@ -641,7 +641,7 @@ source has to be cited.** The crowns and the gum come from Poseidon3D, by Tibor 
 **They have been modified.** The model base of arches `000128` and `000101` was removed, they were closed
 together as if they were one mouth, and scanner noise, colour, roots and bone were added.
 `docs/assets/articulo/registro-corte.png` is a slice of another simulated patient, made the same way from two
-other arches.
+other arches. The two `docs/assets/articulo/numeros-*` show arch `000047` without its base.
 
 ---
 
