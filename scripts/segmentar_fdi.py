@@ -41,12 +41,15 @@ mandibular** (0,193 de acierto; mapea sistemáticamente códigos inferiores a su
 
 ## El modelo abierto
 
-`fdi-abierto-1.pt` aprendió solo de Poseidon3D, que es CC BY 4.0, y se usa con `--checkpoint`.
-No necesita arcadas de referencia: las posturas desde las que mira y el tamaño de los dientes
-viajan con los pesos, así que con él `--referencia` y `--referencias-entrenamiento` no hacen
-nada. Cumple los once criterios que lo comparan con C3, pero se quedó a un diente del que hacía
-falta para publicarlo, y por eso no es el de por defecto. Ver
-`docs/research/modelo-fdi-abierto.md`, §9.
+Aprendió solo de Poseidon3D, que es CC BY 4.0, y se usa con `--checkpoint`. No necesita arcadas
+de referencia: las posturas desde las que mira y el tamaño de los dientes viajan con los pesos,
+así que con él `--referencia` y `--referencias-entrenamiento` no hacen nada.
+
+`fdi-abierto-1.pt` cumple los once criterios que lo comparan con C3, pero se quedó a un diente
+del que hacía falta para publicarlo, y por eso no es el de por defecto. `fdi-abierto-2.pt`
+aprendió de más arcadas y además dice cuándo no está seguro. Con eso `--denticion` cambia menos
+números que estaban bien, y los dientes de los que duda salen en `doubts`. Todavía no se ha
+medido. Ver `docs/research/modelo-fdi-abierto.md`.
 
 ## La pose, que es lo que hacía falta y no estaba
 
@@ -96,6 +99,7 @@ import argparse
 import functools
 import hashlib
 import importlib.util
+import math
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -129,9 +133,14 @@ from analysis_agents.colocacion import coloca  # noqa: E402
 from analysis_agents.correccion import guarda  # noqa: E402
 from analysis_agents.denticion import (  # noqa: E402
     TALLAS_TEETH3DS,
+    Limites,
+    Seguridad,
     Tallas,
     anula_codigos,
+    avisos,
+    avisos_de_duda,
     compara,
+    dudas,
     motivos,
     registro,
 )
@@ -139,6 +148,7 @@ from analysis_agents.identidad import (  # noqa: E402
     areas_de_instancia,
     quita_terceros_molares_pequenos,
 )
+from analysis_agents.margen_metricas import area_por_vertice  # noqa: E402
 from analysis_agents.orientacion import (  # noqa: E402
     marco_de_frente,
     marco_orientado,
@@ -260,6 +270,18 @@ class Net(torch.nn.Module):
         return F.log_softmax(self.mlp_output(x), dim=-1)
 
 
+class Equipo(torch.nn.Module):
+    """Varios entrenamientos de la misma red, con semillas distintas: vale la media de los dos."""
+
+    def __init__(self, miembros: list[Net]):
+        super().__init__()
+        self.miembros = torch.nn.ModuleList(miembros)
+
+    def forward(self, x, pos, batch=None):
+        logps = torch.stack([m(x, pos, batch) for m in self.miembros])
+        return torch.logsumexp(logps, dim=0) - math.log(len(self.miembros))
+
+
 # --------------------------------------------------------------------------- #
 def normales_vtk(V: np.ndarray, caras: np.ndarray) -> np.ndarray:
     """Normales por vértice **como en el entrenamiento**: sin split, con consistencia.
@@ -333,22 +355,27 @@ def carga_modelo(checkpoint: Path, dev: str):
     `scripts/entrena_fdi_escaner.py` lo declara, y la inferencia tiene que usar el mismo.
 
     El modelo abierto trae además lo que C3 saca de Teeth3DS+: sus `poses`, entre cuánto divide
-    los milímetros (`scale_mm`) y cuánto miden los dientes (`sizes`).
+    los milímetros (`scale_mm`) y cuánto miden los dientes (`sizes`). Y desde `abierto-2`, cuándo no
+    hay que fiarse de él (`limits`).
     """
     # Un fichero de pesos puede traer código: se abre sin ejecutar nada de lo que lleve.
     with torch.serialization.safe_globals([torch.torch_version.TorchVersion]):
         ck = torch.load(checkpoint, map_location=dev, weights_only=True)
     codigos = list(ck["codes"])
     n_clases, in_ch = int(ck["K"]), int(ck["in_ch"])
-    modelo = Net(in_ch, n_clases, dim_model=list(ck.get("dim_model", DIM_MODELO)),
-                 k=16).to(dev)
-    modelo.load_state_dict(ck["state_dict"])
-    tallas = ck.get("tooth_sizes")
+    redes = []
+    for estado in ck.get("state_dicts") or [ck["state_dict"]]:
+        red = Net(in_ch, n_clases, dim_model=list(ck.get("dim_model", DIM_MODELO)), k=16)
+        red.load_state_dict(estado)
+        redes.append(red)
+    modelo = (redes[0] if len(redes) == 1 else Equipo(redes)).to(dev)
+    tallas, limites = ck.get("tooth_sizes"), ck.get("limits")
     return modelo, codigos, n_clases, {
         "name": ck["name"], "seed": ck["seed"], "version": ck.get("version"),
         "num_points": int(ck.get("num_points", CHUNK)), "scale_mm": ck.get("scale_mm"),
         "poses": {k: np.array(P) for k, P in (ck.get("poses") or {}).items()},
-        "sizes": Tallas(**tallas) if tallas else TALLAS_TEETH3DS}
+        "sizes": Tallas(**tallas) if tallas else TALLAS_TEETH3DS,
+        "limits": Limites(**limites) if limites else None}
 
 
 def infiere(modelo, codigos, n_clases: int, V: np.ndarray, V_ent: np.ndarray,
@@ -662,13 +689,19 @@ def main() -> int:
     bm = importlib.util.module_from_spec(spec)
     sys.modules.setdefault(spec.name, bm)
     spec.loader.exec_module(bm)
+    libres = bm.limpieza_actual(V, etiquetas)
+    seguridad, en_duda = None, []
+    if meta["limits"]:
+        seguridad = Seguridad(np.exp(logp), tuple(codigos), meta["limits"])
+        en_duda = [d.como_dict() for d in dudas(libres, area_por_vertice(V, caras), seguridad,
+                                                meta["sizes"])]
     denticion: dict | None = None
     if lista is not None:
         # ⚠️ Se compara con la salida SIN la lista: con ella puesta el modelo no puede
         # contradecirla, y si la que está mal es la lista no se enteraría nadie.
-        libres = bm.limpieza_actual(V, etiquetas)
         areas = areas_de_instancia(V, caras, libres)
-        colocada = coloca(V, caras, libres, lista, args.arcada, tallas=meta["sizes"])
+        colocada = coloca(V, caras, libres, lista, args.arcada, tallas=meta["sizes"],
+                          seguridad=seguridad)
         denticion = registro(lista, args.arcada, areas,
                              compara(areas, lista, args.arcada, meta["sizes"]),
                              aplicada=not args.solo_avisa,
@@ -682,6 +715,8 @@ def main() -> int:
             etiquetas = segun_lista
         for motivo in motivos(denticion):
             print(f"⚠ {motivo}")
+    for aviso in avisos_de_duda(en_duda, set(avisos(denticion or {}))).values():
+        print(f"⚠ {aviso}")
     np.savez_compressed(args.salida / f"segmentacion_{args.arcada}.npz", V=V,
                         F=caras,
                         etiquetas=etiquetas.astype(np.int16),
@@ -701,6 +736,8 @@ def main() -> int:
         "instancias": filas,
         "third_molars_removed": {str(c): round(a, 1)
                                  for c, a in sorted(terceros_quitados.items())},
+        # De qué dientes duda el modelo. Solo si es de los que lo dicen: C3 no.
+        **({} if seguridad is None else {"doubts": en_duda}),
         # Solo con --denticion: sin ella el fichero es el de siempre.
         **({} if denticion is None else {"dentition": denticion})})
     print(f"→ {destino_json}")

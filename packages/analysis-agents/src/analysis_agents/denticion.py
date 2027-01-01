@@ -53,6 +53,31 @@ class Tallas:
     tercer_molar_mm2: float
 
 
+@dataclass(frozen=True)
+class Limites:
+    """Cuándo no hay que fiarse de lo que ve un modelo. Van con él, como sus `Tallas`: dependen de
+    cómo se entrenó. C3 no los trae, y con él nada de esto se mira."""
+
+    #: Lo que pinta con más probabilidad de encía que esta, de media, no es un diente.
+    encia: float
+    #: Con menos que esta de ser el número que le pone, el modelo duda de cuál es.
+    numero: float
+    #: Cuántas veces lo normal en esa boca puede medir un diente. Si mide más, serán dos.
+    tamano: float
+
+
+@dataclass(frozen=True)
+class Seguridad:
+    """Lo que un modelo cree de cada vértice: `prob[i, j]`, que sea `codigos[j]`. El 0 es encía."""
+
+    prob: np.ndarray
+    codigos: tuple[int, ...]
+    limites: Limites
+
+    def de(self, codigo: int) -> np.ndarray:
+        return np.asarray(self.prob[:, self.codigos.index(codigo)], dtype=np.float64)
+
+
 # Las 480 arcadas de ENTRENAMIENTO de Teeth3DS+ (`benchmark_identidad.py areas`). De entrenamiento
 # a propósito: así el umbral no sale de lo que luego se mide.
 TALLAS_TEETH3DS = Tallas("Teeth3DS+", {
@@ -67,6 +92,8 @@ MEDIO_DIENTE = 0.5
 
 AUSENTE_ENCONTRADA = "absent_but_found"
 PRESENTE_NO_ENCONTRADA = "present_but_not_found"
+NUMERO_DUDOSO = "uncertain_number"
+COMO_DOS = "as_large_as_two"
 
 # Los valores del contrato están en castellano y este registro viaja dentro del `.uos`, donde
 # un lector bifurca sobre ellos: van en inglés, como el resto del formato (D-5).
@@ -171,6 +198,62 @@ def compara(areas: dict[int, float], denticion: Denticion, arcada: str,
         elif (estado is EstadoPieza.PRESENTE or leche is not None) and fraccion < MEDIO_DIENTE:
             fuera.append(Conflicto(leche if estado is not EstadoPieza.PRESENTE and leche else c,
                                    PRESENTE_NO_ENCONTRADA, area, fraccion))
+    return fuera
+
+
+@dataclass(frozen=True)
+class Duda:
+    """Un diente del que el modelo no está seguro, diga lo que diga la lista."""
+
+    fdi: int
+    tipo: str
+    valor: float
+
+    def como_dict(self) -> dict[str, Any]:
+        return {"fdi": self.fdi, "kind": self.tipo, "value": round(self.valor, 2)}
+
+
+def dudas(etiquetas: np.ndarray, area: np.ndarray, seguridad: Seguridad,
+          tallas: Tallas = TALLAS_TEETH3DS) -> list[Duda]:
+    """Los dientes de los que el modelo no está seguro, en lo que pone sin la lista.
+
+    Es lo único que avisa cuando los números están mal y aun así cuadran con la lista, o cuando no
+    hay lista. `etiquetas` son las del modelo, ya limpias, y `area` la de cada vértice.
+
+    - Duda de qué número lleva: de media, le da menos probabilidad que `limites.numero`.
+    - Mide como dos dientes: más de `limites.tamano` veces lo suyo, a la talla de esa boca.
+    """
+    areas = {int(c): float(area[etiquetas == c].sum()) for c in np.unique(etiquetas) if c > 0}
+    enteros = {c: a for c, a in areas.items() if a >= area_minima(c, tallas)}
+    razones = {c: a / area_normal(c, tallas) for c, a in enteros.items() if c % 10 < 8}
+    talla = float(np.median(list(razones.values()))) if razones else 1.0
+    fuera = []
+    for c in sorted(enteros):
+        v = etiquetas == c
+        seguro = float(np.average(seguridad.de(c)[v], weights=area[v]))
+        if seguro < seguridad.limites.numero:
+            fuera.append(Duda(c, NUMERO_DUDOSO, seguro))
+        if razones.get(c, 0.0) > seguridad.limites.tamano * talla:
+            fuera.append(Duda(c, COMO_DOS, razones[c] / talla))
+    return fuera
+
+
+def avisos_de_duda(bloque: list[dict[str, Any]], salvo: set[int] | None = None) -> dict[int, str]:
+    """`cuadrante → lo que hay que mirar en él`. `salvo`: los que ya lleva otro aviso."""
+    fuera = {}
+    for q in sorted({int(x["fdi"]) // 10 for x in bloque} - (salvo or set())):
+        suyos = [x for x in bloque if int(x["fdi"]) // 10 == q]
+        dudosos = [int(x["fdi"]) for x in suyos if x["kind"] == NUMERO_DUDOSO]
+        dobles = [int(x["fdi"]) for x in suyos if x["kind"] == COMO_DOS]
+        partes = []
+        if dudosos:
+            partes.append("el modelo duda de qué número "
+                          f"{'lleva' if len(dudosos) == 1 else 'llevan'} {_lista(dudosos)}")
+        if dobles:
+            partes.append(f"{_lista(dobles)} {'mide' if len(dobles) == 1 else 'miden'} como dos "
+                          "dientes")
+        fuera[q] = (f"numeración del escáner, cuadrante {q}: {'; '.join(partes)}. Comprobar qué "
+                    f"diente lleva cada número del {q}1 al {q}8")
     return fuera
 
 

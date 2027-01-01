@@ -6,14 +6,20 @@ import numpy as np
 import pytest
 from analysis_agents.denticion import (
     AUSENTE_ENCONTRADA,
+    COMO_DOS,
     MEDIO_DIENTE,
+    NUMERO_DUDOSO,
     PRESENTE_NO_ENCONTRADA,
+    Limites,
+    Seguridad,
     anula_codigos,
     area_normal,
     avisos,
+    avisos_de_duda,
     codigos_de_arcada,
     codigos_prohibidos,
     compara,
+    dudas,
     motivos,
     registro,
 )
@@ -173,3 +179,45 @@ def test_cuadra_por_igual_en_los_cuatro_cuadrantes():
             if c % 10 == 8:
                 continue
             assert [x.fdi for x in compara(_areas(arcada), _completa(arcada, (c,)), arcada)] == [c]
+
+
+# --- de qué duda el modelo, diga lo que diga la lista ------------------------ #
+def _boca(talla: float = 1.0, **otras: float) -> tuple[np.ndarray, np.ndarray, Seguridad]:
+    """`(etiquetas, área, seguridad)`: un vértice por diente, a la talla que se diga."""
+    areas = {c: a * talla for c, a in _areas("lower").items()} | {
+        int(k.lstrip("d")): a * talla for k, a in otras.items()}
+    codigos = (0, *codigos_de_arcada("lower"))
+    prob = np.full((len(areas), len(codigos)), 0.01)
+    prob[np.arange(len(areas)), [codigos.index(c) for c in areas]] = 0.85
+    return (np.array(list(areas)), np.array(list(areas.values())),
+            Seguridad(prob, codigos, Limites(encia=0.12, numero=0.6, tamano=1.8)))
+
+
+def test_un_modelo_seguro_con_dientes_normales_no_duda_de_nada():
+    for talla in (0.8, 1.0, 1.5):
+        assert dudas(*_boca(talla)) == []
+
+
+def test_duda_del_numero_y_del_que_mide_como_dos():
+    etiquetas, area, seguridad = _boca(1.4, d37=2.2 * area_normal(37))
+    seguridad.prob[etiquetas == 34, seguridad.codigos.index(34)] = 0.45
+    d = dudas(etiquetas, area, seguridad)
+    assert [(x.fdi, x.tipo) for x in d] == [(34, NUMERO_DUDOSO), (37, COMO_DOS)]
+    assert d[0].valor == pytest.approx(0.45) and d[1].valor == pytest.approx(2.2)
+
+
+def test_de_un_trozo_de_diente_no_se_avisa():
+    etiquetas, area, seguridad = _boca(d48=20.0)
+    seguridad.prob[etiquetas == 48] = 0.05
+    assert dudas(etiquetas, area, seguridad) == []
+
+
+def test_las_dudas_se_cuentan_por_cuadrante_y_sin_repetir_el_de_la_lista():
+    bloque = [{"fdi": 34, "kind": NUMERO_DUDOSO, "value": 0.45},
+              {"fdi": 35, "kind": NUMERO_DUDOSO, "value": 0.5},
+              {"fdi": 37, "kind": COMO_DOS, "value": 2.2},
+              {"fdi": 46, "kind": COMO_DOS, "value": 1.9}]
+    a = avisos_de_duda(bloque)
+    assert "duda de qué número llevan 34 y 35; 37 mide como dos dientes" in a[3]
+    assert list(a) == [3, 4] and list(avisos_de_duda(bloque, {3})) == [4]
+    assert avisos_de_duda([]) == {}
