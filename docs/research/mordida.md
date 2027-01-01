@@ -349,14 +349,14 @@ su lado. κ(`18`, `12`) ya se conoce, 0,75, así que el programa tendrá que lle
 La probabilidad de que cumpla un programa que coincidiera con el `12` justo como el `18`
 (`benchmark_mordida.py cuantos`):
 
-| Casos | 200 | 250 | **282** |
-|---|---:|---:|---:|
-| Cumple | 67 % | 74 % | **77 %** |
+| Casos | 200 | 250 | **282** | 320 | 369 |
+|---|---:|---:|---:|---:|---:|
+| Cumple | 67 % | 74 % | **77 %** | 80 % | 84 % |
 
-Para llegar al 80 % harían falta más, y en esa serie no los hay. Con las dos series habría más casos,
-pero no se sabría con qué compararlos. Así que esta prueba puede dejar fuera un programa bueno: a uno como
-el `18` le pasaría casi 1 vez de cada 4. Lo contrario es raro: a uno que coincidiera 0,10 menos lo daría por
-bueno 2 de cada 100.
+Para llegar al 80 % harían falta 320, y en esa serie no los hay. Con las dos series saldrían 369, pero no se
+sabría con qué compararlos. Así que esta prueba puede dejar fuera un programa bueno: a uno como el `18` le
+pasaría casi 1 vez de cada 4. Lo contrario es raro: a uno que coincidiera 0,10 menos lo daría por bueno 2 de
+cada 100.
 
 **Lo que esperamos.** En los casos gastados de la misma serie, con los límites nuevos, κ con el `12` es
 0,75; eligiendo los límites en una mitad y midiendo en la otra, 0,74. Si de verdad coincide tanto, cumplirá
@@ -365,16 +365,16 @@ bueno 2 de cada 100.
 ### 9.5 Lo que no dirá
 
 - **Que mida bien los milímetros.** Siguen siendo palabras.
-- **Que coincida con cualquier clínico.** Aquí solo se compara con el `12`. Del `18` quedan 31 casos, muy
-  pocos para decir algo.
-- **Que valga para otros escaneos.** Son de la misma serie que los pares. De la otra quedan 184 casos sin
-  mirar, por si se quiere comprobar ahí.
+- **Que coincida con cualquier clínico.** Aquí solo se compara con el `12`. Del `18` quedan unos 30 casos,
+  muy pocos para decir algo.
+- **Que valga para otros escaneos.** Son de la misma serie que los pares. De la otra quedan 184 casos que
+  valdrían, por si se quiere comprobar ahí.
 
 ### 9.6 Cómo se repite
 
 ```
 uv run python scripts/benchmark_mordida.py limites
-uv run python scripts/benchmark_mordida.py cuantos
+uv run python scripts/benchmark_mordida.py cuantos --veces 4000
 ~/.venvs/dental-gpu/bin/python scripts/benchmark_mordida.py numera --parte nuevos
 uv run python scripts/benchmark_mordida.py evalua --parte nuevos
 ```
