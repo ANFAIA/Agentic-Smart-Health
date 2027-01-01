@@ -29,7 +29,8 @@ Teeth3DS+ lo permitía, y no es así: es CC BY-NC-ND 4.0, no CC BY
 ([`dataset-teeth3ds.md`](dataset-teeth3ds.md), §4). Publicarlos necesita permiso escrito de los
 autores del dataset, y usar C3 en un producto, una licencia comercial suya. El entrenamiento no
 ha visto ningún dato clínico propio. Un modelo publicable se entrena con datos de licencia
-abierta: es [el modelo abierto](modelo-fdi-abierto.md).
+abierta. Ya hay uno, [el modelo abierto](modelo-fdi-abierto.md), que se quedó a un diente de su criterio para
+publicarlo.
 
 ## 2 · El pipeline completo, tal como se mide
 

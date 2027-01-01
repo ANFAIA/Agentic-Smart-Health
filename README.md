@@ -397,6 +397,10 @@ patient's tooth list, taken from the reports
 the line between two teeth across a crown, that line is moved to the crease between them when there is one
 ([`docs/research/dientes-partidos.md`](docs/research/dientes-partidos.md)).
 
+There is also a **model trained only on openly licensed scans**. It numbers teeth at least as well as the
+default one, but it fell one tooth short of the bar set for publishing its weights
+([`docs/research/modelo-fdi-abierto.md`](docs/research/modelo-fdi-abierto.md)).
+
 It also **measures the overjet**, in millimetres and with its error, from the two arches scanned in
 occlusion. On whether it is reduced, normal or increased, in 376 cases it agrees with two clinicians as
 much as they agree with each other. Nobody has checked the millimetres with a caliper. Overbite fell

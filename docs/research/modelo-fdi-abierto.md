@@ -3,8 +3,9 @@
 > **En una frase:** un modelo con la misma red que C3, entrenado desde cero y solo con
 > [Poseidon3D](dataset-poseidon3d.md), que es CC BY 4.0.
 >
-> **Estado (2027-01-01):** receta elegida, modelo entrenado y criterios fijados. **Falta medirlo** en lo que
-> está cerrado (§6). Las cifras de §3 a §5 son de diseño: sirvieron para elegir y no prueban nada.
+> **Estado (2027-01-01):** medido una vez, con los criterios escritos antes (§9). **Se queda a un diente del
+> criterio para publicarlo**: con la lista de dientes acierta 480 de 506, y hacían falta 481. Los once criterios
+> que lo comparan con C3 los cumple. Por la regla, no se propone publicarlo y C3 sigue por defecto.
 
 ## 1 · Por qué
 
@@ -50,7 +51,8 @@ la otra mejore con claridad.
   arcadas y las que imitan otro escáner.
 
 **Lo que salió en `elegir`** (38 arcadas, 503 dientes), con la cadena entera: el filtro de terceros molares, las
-limpiezas de `caso_completo.py` y la frontera al surco. «Bien» es que al menos media corona lleve su número.
+limpiezas de `caso_completo.py` y la frontera al surco. «Bien» es que al menos media corona lleve su número. Estas
+cifras sirvieron para elegir y no prueban nada; las buenas están en §9.
 
 | | C3 | `c2` | `todo` | `firme` | `firme`, 600 épocas |
 |---|---:|---:|---:|---:|---:|
@@ -122,6 +124,8 @@ Al medir, el tamaño con el que se cuenta un diente inventado es el mismo para l
 anteriores. Lo que cada uno usa por dentro es suyo.
 
 ## 6 · Lo que está cerrado y los criterios
+
+Esta sección y la siguiente se escribieron antes de abrir nada, y no se han tocado.
 
 | Parte | Qué es | Qué se sabe de cada arcada |
 |---|---|---|
@@ -235,3 +239,82 @@ uv run python scripts/benchmark_modelo_abierto.py medida --caso CASO --linea LIN
 
 `--reparte 1/3` hace una arcada de cada tres, para pasar varias a la vez por la tarjeta. Lo que sale de cada una no
 depende de las demás.
+
+## 9 · El resultado
+
+Una ejecución, el 2027-01-01, desde `849995d`, con los criterios ya en `develop`. Las arcadas se numeraron en varias
+tandas, porque la tarjeta gráfica era compartida; se puntuaron todas a la vez, al final y sin mirar nada antes.
+
+**¿Es bastante bueno para publicarlo? No, por un diente.** Cumple cinco de los seis:
+
+| | Criterio | Límite | Sale | |
+|---|---|---|---|---|
+| P1 | Dientes con su número, sin lista | ≥ 90 % | 471 de 506 (93,1 %) | cumple |
+| P2 | Dientes con su número, con lista | ≥ 95 % | 480 de 506 (94,9 %) | **no cumple** |
+| P3 | Arcadas con menos de la mitad bien | ≤ 1 | 1 | cumple |
+| P4 | Coronas dañadas | ≤ 2 % | 3 de 506 | cumple |
+| P5 | Borde entre vecinos, mediana | ≤ 0,25 mm | 0,10 mm | cumple |
+| P6 | `clinica`, sin nada ausente: posibles | ≥ 85 % | 904 de 911 (99,2 %) | cumple |
+
+**¿Puede sustituir a C3? Tampoco, y solo por lo de arriba.** Los once criterios que lo comparan con él los cumple:
+
+| | Criterio | Modelo abierto | C3 | Límite |
+|---|---|---:|---:|---:|
+| S1 | Dientes con su número, sin lista, de 506 | 471 | 454 | ≥ 449 |
+| S2 | … con lista | 480 | 459 | ≥ 454 |
+| S3 | Cuadrantes completos bien, de 51 | 48 | 48 | ≥ 47 |
+| S4 | Cuadrantes con hueco bien, de 14 | 7 | 4 | ≥ 4 |
+| S5 | Dientes inventados | 21 | 46 | ≤ 46 |
+| S6 | Coronas dañadas | 3 | 14 | ≤ 19 |
+| S7 | Borde entre vecinos, mediana | 0,10 mm | 0,09 mm | ≤ 0,14 mm |
+| S8 | `clinica`, sin nada ausente: posibles, de 911 | 904 | 895 | ≥ 886 |
+| S9 | `clinica`, con hueco: posibles, de 105 | 61 | 47 | ≥ 47 |
+| S10 | `clinica`, el resalte: límite inferior | −0,035 | −0,027 | > −0,10 |
+| S11 | Escaneo clínico, dientes marcados a ciegas | 14 de 14 | — | los 14 |
+
+Lo que solo se informa:
+
+| | Modelo abierto | C3 |
+|---|---:|---:|
+| Con lista: cuadrantes con hueco bien, de 14 | 11 | 8 |
+| Cuadrantes cortos bien, sin y con lista, de 13 | 7 y 11 | 6 y 9 |
+| Dientes inventados con lista | 8 | 16 |
+| Dientes perdidos, sin lista | 1 | 10 |
+| Margen con la encía, mediana | 0,98 mm | 1,05 mm |
+| La lista avisa donde el modelo se equivoca | 11 de 16 cuadrantes | 20 de 20 |
+
+### Dónde falla
+
+- **En las bocas difíciles.** En las 20 arcadas de `test-simple` acierta 277 de 279 dientes, y todos con la lista. En
+  las 19 que los autores eligieron por difíciles, 194 de 227 y 201 con ella (C3, 176 y 180).
+- **La lista también estropea.** Arregla 18 dientes y cambia 9 que estaban bien. Cinco, en una arcada en la que el
+  modelo había visto un 48 donde solo hay encía; cuatro, en otra con un premolar fuera de la fila. En los dos
+  cuadrantes salta el aviso. Sin esos dos fallos P2 se habría cumplido, así que el problema no es solo de los pesos.
+- **Se equivoca más callado que C3.** De los 16 cuadrantes que deja mal, 5 no levantan ningún aviso.
+- **Una arcada, `000127`, se les cae a los dos.** A los cinco dientes de un lado los dos les dan un número más que el
+  experto. Lo que él llama 35 mide 304 mm², casi como el 46 de la misma boca (316), y 99 de cada 100 segundos
+  premolares de abajo de Poseidon3D miden menos de 242: parece un molar. Si el experto se equivocó, lo más probable
+  es que P2 se cumpliera. Pero eso lo tiene que decir un dentista que no sepa lo que está en juego, y **no cambia el
+  resultado**.
+
+### Frente a C3
+
+- **Donde C3 no se hunde, aciertan lo mismo:** 450 y 449 de 473 dientes. La ventaja en Poseidon3D sale de tres
+  arcadas en las que C3 acierta 5 dientes de 33 y el modelo abierto 21.
+- **Fuera gana en los huecos.** Ninguno de los dos aprendió de escaneos de esa clínica. En 23 de los 105 cuadrantes
+  con hueco solo el abierto da números posibles, y en 9 solo C3.
+- **Poseidon3D juega en casa:** de ahí aprendió el abierto, y no C3.
+
+### Lo que esperaba y lo que salió
+
+Me equivoqué en lo importante. Esperaba un 97 % sin lista y un 99 % con ella, y que fallara fuera, en la clínica. Ha ido
+al revés: fuera es donde mejor va, y falla en las bocas difíciles de su propio conjunto. Las 38 arcadas con las que se
+eligió la receta lo eran menos: C3 acierta en ellas el 95 % y en estas el 90 %. Por eso la cifra de diseño, 503 de 503
+con la lista, engañaba.
+
+### Qué queda por decidir
+
+- **Publicarlo a pesar de P2** sería una desviación declarada, como lo fueron C2 y C3. La decide una persona, no esta
+  nota.
+- **Arreglar la lista** es lo que más daría, pero **ya no hay con qué medirlo**: las 198 arcadas numeradas de
+  Poseidon3D están usadas.
