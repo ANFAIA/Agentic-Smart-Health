@@ -47,7 +47,7 @@ def _manifiesto(assets: list[Asset], **kw) -> Manifest:
 @pytest.fixture
 def malla(tmp_path) -> Path:
     # Nombre con identificador, como los de verdad: es lo que NO debe viajar.
-    p = tmp_path / "1574 UpperJawScan.stl"
+    p = tmp_path / "0000 UpperJawScan.stl"
     p.write_bytes(_stl_binario())
     return p
 
@@ -342,8 +342,8 @@ def test_sin_malla_no_hay_frame_canonico_y_se_declara(tmp_path):
 
 
 def test_ningun_nombre_de_fichero_del_proveedor_viaja(tmp_path, malla):
-    """Los nombres de fichero de un proveedor llevan identificadores. El de este caso real
-    se llamaba `1574 UpperJawScan.stl` y `1574` es el numero de caso.
+    """Los nombres de fichero de un proveedor llevan identificadores: el numero del caso en
+    la clinica, el de la foto, un apellido. Los de aqui son inventados.
 
     Dentro del contenedor todo se nombra por su PAPEL en la escena, y la trazabilidad la
     da el sha256 — que es mas fuerte que un nombre y no identifica a nadie.
@@ -353,7 +353,7 @@ def test_ningun_nombre_de_fichero_del_proveedor_viaja(tmp_path, malla):
     from core_schemas import Modality, Provenance, TwinSnapshot
     from uos import UOSExportAgent, read_manifest
 
-    foto = tmp_path / "0000144500014386_PEREZ.jpg"
+    foto = tmp_path / "0000123400056789_PEREZ.jpg"
     foto.write_bytes(b"\xff\xd8\xff" + bytes(50))
     snap = TwinSnapshot(
         acquisition_id="acq-1", timestamp=datetime.now(UTC),
@@ -367,7 +367,7 @@ def test_ningun_nombre_de_fichero_del_proveedor_viaja(tmp_path, malla):
     assert salida.ok, salida.detail
     m = read_manifest(salida.path)
     uris = " ".join(a.uri for a in m.assets)
-    assert "PEREZ" not in uris and "0000144500014386" not in uris
+    assert "PEREZ" not in uris and "0000123400056789" not in uris
     assert any(a.uri.startswith("sha256:") for a in m.assets if a.id == "asset.img_000")
     # Y la malla igual: su nombre tampoco entra.
     assert malla.stem not in uris

@@ -829,7 +829,7 @@ SIN_CAPA["findings"]["value"][0]["provenance"]["regulatory"] = {"layer": "Garcia
     pytest.param(1, {"informe": [SIN_CAPA], "escaneos": [ABAJO]}, id="la capa"),
     pytest.param(0, {"escaneos": [ABAJO], "denticion": lista(
         pGarcia="absent", conflicts=[("Garcia", "absent_but_found")])}, id="una pieza de la lista"),
-    pytest.param(0, {"visitas": ("1574 Garcia",), "ficha": [dato("birth_year", 2000)]},
+    pytest.param(0, {"visitas": ("1600 Garcia",), "ficha": [dato("birth_year", 2000)]},
                  id="la fecha de una visita"),
     pytest.param(0, {"informe": [dice("Garcia", "ausente")], "modelo": [
         dice("Garcia", "caries", modelo=True)]}, id="una pieza del informe"),

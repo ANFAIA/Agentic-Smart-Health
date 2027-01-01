@@ -1638,9 +1638,9 @@ wrote.
   system carries the patient's name or their record number. A default pseudonym that turns
   out to be the identifiable datum is worse than having none, because `phi_state` would say
   `pseudonymized` and be lying.
-- ⚠️ **No vendor filename travels inside.** Real ones carry identifiers — this case's mesh
-  was called `1574 UpperJawScan.stl` and `1574` is the case number. Inside, everything is
-  named by its role: `scene/scan.stl`, `scene/appearance.ply`, `images/img_000.jpg`.
+- ⚠️ **No vendor filename travels inside.** Real ones carry identifiers: a scanner writes
+  something like `0000 UpperJawScan.stl`, and that number is the clinic's for the case. Inside,
+  everything is named by its role: `scene/scan.stl`, `scene/appearance.ply`, `images/img_000.jpg`.
   Traceability comes from the `sha256`, which is stronger than a name and identifies
   nobody. The review reasons are free text and cite the file that failed, so their paths are
   stripped before they enter (`export_agents.sin_rutas`).
@@ -1692,8 +1692,9 @@ wrote.
   **is** the canonical frame and each Gaussian layer sits underneath with its `matrix`,
   which is the registration. ⚠️ glTF stores matrices **column-major** and the manifest
   row-major: confusing them does not blow up, it places the cloud rotated and mirrored. The
-  payloads are pointed at with `extras.uos_gs_uri`, which is the declared fallback while
-  `KHR_gaussian_splatting` is not ratified — §13 says it is withdrawn in v1.0.
+  appearance goes inside the glTF with `KHR_gaussian_splatting`, ratified in September 2026. The
+  measured field cannot, because its values are density and not opacity: it is a file inside the
+  container, pointed at with `extras.uos_gs_uri`.
 - **The original STL travels as a `document`, not as a scene.** §5.1 says so. It stays
   declared for **provenance and layer**, not for resolution: a binary STL stores vertices as
   `float32` by definition, so converting back to `float32` for glTF loses *nothing* — the
