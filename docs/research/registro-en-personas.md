@@ -1,10 +1,10 @@
 # ¿Cuánto se equivoca el registro en personas?
 
-> **En una frase:** todavía no se sabe. Aquí está cómo se va a medir, escrito antes de abrir a las personas con las que
-> se mide.
+> **En una frase:** sigue sin saberse, pero en 100 personas se ha mirado si el registro se contradice, y se cumplen dos de los
+> cuatro criterios. En las 21 que mordían, las dos arcadas, registradas cada una por su lado, no cuadran por 0,27 mm de
+> mediana. En el simulador eran 0,13.
 >
-> **Estado (2027-01-01):** preparado con 12 personas y con los criterios fijados (§6). Faltan las 100 del examen, que
-> no ha abierto nadie.
+> **Estado (2027-01-01):** medido una sola vez (§7). Esas cien personas ya no sirven para medirlo otra vez.
 >
 > **Qué es esto y qué no.** Nadie sabe dónde va de verdad cada escaneo en estos CBCT. Lo que se mide no es el
 > error: es cuánto se contradicen dos registros hechos por separado. No es ninguna validación clínica.
@@ -117,6 +117,8 @@ Mirado aparte en las tres que mordían, con la resolución entera `D` cambia 0,0
 
 ## 6 · Qué se mide y cómo se leerá
 
+*Escrito antes de ver ningún resultado. No se ha tocado después.*
+
 Las 100 personas de `examen`, una sola vez, desde un commit limpio. Los límites salen del simulador y de diseño.
 
 | | Criterio | De dónde sale |
@@ -137,6 +139,12 @@ aceptados. En P3 y P4, a los cien.
 - Un fichero que no se puede leer, un escaneo que no se puede numerar o un registro que se rompe también cuentan en contra.
 - Con menos de diez personas que mordieran, P1 y P2 no se juzgan.
 
+**La 244 cuenta como fallo.** Decidido el 1 de enero de 2027 a las 19:10, con el examen recién lanzado y ningún resultado. Trae
+sus dos escaneos en PLY, y el programa solo abre STL y OBJ. Se vio por el nombre de los ficheros, antes de empezar. Con esa
+persona el programa no daría nada, así que es un fallo donde entren sus escaneos: los dos suyos, en P3, y los dos que se le dan a
+la anterior del sorteo, la 150, en P4. Su `D` no cuenta. Al lado, sin decidir nada, irá la cuenta con sus mallas pasadas a STL,
+con los mismos vértices y caras.
+
 **Cuántas hacen falta.** Si mordía una de cada cuatro, saldrán unas 25, y con eso la mediana se sabe a ±0,05 mm. Las cien
 hacen falta para P3 y P4: si en 200 escaneos no falla ninguno, la tasa de fallo está por debajo del 2 %.
 
@@ -156,26 +164,120 @@ hacen falta para P3 y P4: si en 200 escaneos no falla ninguno, la tasa de fallo 
 cuánto en vertical; si la escala de los cien es la de los doce; de cuántos escaneos aceptados pide el programa que los mire
 alguien, y en cuántas personas lo que declara cubre `D`.
 
+**Añadido con los criterios ya fijados, antes de ver nada del examen: el hueco entre las muelas.** `D` no sirve con la boca
+abierta, y lo está en tres de cada cuatro. Pero ese hueco se ve en el CBCT, y tiene que ser el que dejan los dos escaneos, cada
+uno donde lo pone su registro. Se hace con ellos un CBCT de mentira y se mide con la misma regla. Si las dos arcadas se
+hundieran hacia su raíz, saldría de más. En diseño hay 15 lados donde se ve bien, de 1,1 a 6,4 mm: entre los escaneos sale
+0,19 mm menos, de mediana, y solo uno se aparta más de medio milímetro. No tiene criterio, así que no decide nada.
+
 Un fallo de la máquina no cuenta: se sigue donde se quedó, y se dice. Si se cumple cada criterio lo dice el programa
 (`registro_en_personas.py resume`), no una cuenta a mano.
 
-## 7 · Lo que no se podrá afirmar
+## 7 · Lo que ha salido
+
+Una sola ejecución, el 1 de enero de 2027, de 19:07 a 22:19, desde `de6297f16b` y con el árbol limpio. No se paró ni se
+repitió nada. Según la regla, de las cien personas mordían 22, 69 tenían la boca abierta y de 9 no se sabe. De las 22, una no
+cuenta en `D`: el programa rechaza sus escaneos.
+
+| | Criterio | Ha salido | ¿Se cumple? |
+|---|---|---|---|
+| **P1** | En quien mordía, `D` mediana de 0,30 mm como mucho | **0,27 mm**, en 21 personas (al 95 %, entre 0,25 y 0,52) | sí |
+| **P2** | En 95 de cada 100, ningún punto a más de 1,5 mm | **18 de 21**. Hacían falta 20 | **no** |
+| **P3** | Acepta 95 de cada 100 escaneos suyos | **188 de 200**. Hacían falta 190 | **no** |
+| **P4** | Rechaza 95 de cada 100 de otra persona | **196 de 200** | sí |
+
+Con los escaneos de la 244 pasados a STL, la cuenta que no decide, P3 se cumpliría justo, con 190, y P4 daría 198.
+
+**P1 se cumple por poco.** Once personas se contradicen entre 0,06 y 0,27 mm, lo mismo que en el simulador. Las otras diez,
+entre 0,44 y 8,46. Con una más en ese segundo grupo, no se habría cumplido.
+
+![Lo que no cuadran las dos arcadas, el hueco entre las muelas y los dientes que no encajan](registro-en-personas.png)
+
+*(a) Un punto por persona: lleno, su `D`; hueco, su peor punto, que no podía pasar de la raya (1,5 mm). (b) Un punto por cada lado
+de la boca. En los que están arriba y pegados al eje, la regla no vio el hueco en el CBCT. (c) Los escaneos que el programa abre,
+198 suyos y 198 de otra persona. Si no encaja un tercio de los dientes, la raya, los rechaza.*
+
+Lo que quedó escrito que se diría (§6):
+
+- Por P2, **a veces se va y no avisa, o mordían de otra manera**. Son 3 de 21, con el peor punto a 1,51, 1,68 y 10,72 mm.
+- Por P3, **rechaza escaneos buenos, o hay parejas mal hechas**. No se sabe cuál.
+
+La mediana queda por encima de lo que daría el simulador, de 0,07 a 0,19 mm: **se contradicen algo más**, y no se sabe si es por
+el registro o por la mordida. Se esperaba entre 0,13 y 0,20 y que se cumplieran los cuatro. No ha sido así.
+
+**Al lado, sin que decida nada:**
+
+| | Con la escala corregida | Sin corregir |
+|---|---|---|
+| `D`, mediana de las 21 (mm) | 0,27 | 0,58 |
+| … su peor punto | 0,41 | 0,85 |
+| … solo en horizontal | 0,25 | 0,40 |
+| … en vertical | +0,07 | +0,27 |
+| Escaneos suyos que acepta, de 200 | 188 | 182 |
+| … de los que pide que los mire alguien | 1 | 145 |
+
+- **La escala es la misma que en las doce:** el CBCT mide un 2,83 % más que el escaneo. Con ellas salía un 2,76.
+- **El error que declara el programa se queda corto:** cubre `D` en 13 de las 21.
+- **El hueco entre las muelas cuadra, también con la boca abierta.** Hay 127 lados donde se ve bien en el CBCT, de 0,9 a 6 mm.
+  Entre los escaneos colocados sale 0,21 mm menos, de mediana, y 116 no se apartan más de medio milímetro. Si se hundieran
+  hacia la raíz, saldría de más.
+
+## 8 · Mirado después
+
+Todo esto se ha mirado sabiendo ya el resultado, así que no decide nada. Las imágenes las ha mirado Claude, y ningún dentista.
+
+**Las tres que se pasan de 1,5 mm.** En la 206 falló la regla de quién mordía, y no el registro: tenía la boca abierta unos siete
+milímetros, con una pieza entre los dientes, y la dio por cerrada. Sin ella serían 18 de 20, y tampoco llegaría. La 143 y la 269 sí
+mordían, pero parece que no como en el escáner.
+
+**En quien se contradice más, parece que es la mordida.** Son nueve, con una `D` de 0,44 a 1,12 mm. Si uno de los dos registros se
+hubiera ido, su arcada se vería igual de bien en el CBCT, o mejor, donde la pone la otra. No pasa en ninguna: puestas ahí, el borde
+de los dientes se marca entre un 23 y un 80 % menos, y en las dos arcadas. En las once que se contradicen poco, un 12 % menos como
+mucho. O mordieron de otra manera, o el escáner guardó mal cómo mordían.
+
+**Los doce escaneos suyos que no acepta:**
+
+| Cuántos | Qué les pasa | ¿De quién es el fallo? |
+|---|---|---|
+| 2, de la 244 | Vienen en PLY, y el programa no los abre | Nuestro |
+| 2, de la 024 | Lleva un protector de plomo en el cuello, y el recorte que busca los dientes se va a él. Al menos otras diez lo llevan, y no les pasa | Nuestro. Borrado el plomo a mano, los dos encajan |
+| 4, de la 083 y la 088 | El CBCT está cortado. En uno solo asoman las coronas de arriba, y en el otro no hay dientes | Del fichero: ahí rechazarlos es lo que toca |
+| 4, de la 049 y la 196 | Los dientes del escaneo no están colocados como en el CBCT | No se sabe: pueden ser de otra boca, o de la misma en otra época |
+
+**Los dos de otra persona que acepta** encajan en 10 de 14 dientes. En los dos se fía poco, 0,55 y 0,62, y pide que los mire
+alguien. Ninguno de los 198 que abrió pasa sin aviso.
+
+**Diente a diente, encajan algo peor que en el simulador.** Si se suelta cada uno, se va 0,22 mm de mediana. En el simulador, 0,1.
+Esto no depende de la mordida.
+
+**Para otro intento** quedan las 139 de reserva. Antes habría que abrir los PLY, no perderse con el plomo y arreglar la regla de
+quién mordía.
+
+## 9 · Lo que no se puede afirmar
 
 - **Cuál es el error en una persona.** Lo que se vaya igual en las dos arcadas no se ve.
+- **Que las nueve se contradigan por la mordida.** Es lo que parece, mirado después.
 - **Que en vertical se acierte porque `D` salga cero.** Una boca algo abierta y dos arcadas que se quedan cortas se compensan.
 - **Que la escala sea esa también en altura.** Las coronas son bajas y ahí no se ve. Si fuera otra, `D` cambiaría una o dos
   décimas en vertical.
-- **Que valga sin corregir la escala**, ni que otros CBCT la necesiten.
-- **Que valga para otros.** Son personas de 19 a 28 años de un solo conjunto, todas con el mismo tipo de CBCT y la serie
-  entera.
+- **Que valga sin corregir la escala.** Sin corregirla, `D` es el doble y el programa pide que se miren ocho de cada diez. No se
+  sabe si otros CBCT la necesitan.
+- **Que valga para otros.** Son personas de 19 a 28 años de un solo conjunto, todas con el mismo tipo de CBCT y casi todas con la
+  serie entera.
 
-## 8 · Cómo se repite
+## 10 · Cómo se repite
 
 ```bash
 uv run python scripts/fetch_cbct_ios.py examen
 scripts/mide_personas.sh examen
+P=data/processed/registro-en-personas/examen
+uv run python scripts/registro_en_personas.py resume $P --ilegibles 244
+uv run python scripts/registro_en_personas.py huecos $P --ilegibles 244
+uv run python scripts/registro_en_personas.py despues $P --ilegibles 244
 ```
 
-Lo segundo numera los 200 escaneos y mide. Son unas tres horas y media, con seis núcleos, sin tarjeta gráfica y con 6 GB de
-memoria. Se salta lo que ya está hecho: si se corta, se vuelve a lanzar igual. Las pruebas del §4 y del §5 las repite
-`registro_en_personas.py comprueba`.
+`mide_personas.sh` numera los 200 escaneos y mide. Son tres horas y cuarto, con seis núcleos, sin tarjeta gráfica y con 8 GB de
+memoria. Se salta lo que ya está hecho: si se corta, se vuelve a lanzar igual. Antes hay que pasar a STL los dos escaneos de la
+244, o no empieza. `resume` da los criterios, `huecos` el hueco entre las muelas, y `despues` lo que se ha mirado del borde y de
+cada diente suelto. Las pruebas del §4 y del §5 las repite `comprueba`. Lo del plomo de la 024 se hizo a mano y no está en el
+programa.
