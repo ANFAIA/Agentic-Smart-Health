@@ -141,7 +141,8 @@ def _clase_red() -> Any:
             y, z = torch.meshgrid(torch.linspace(-1, 1, alto, device=x.device),
                                   torch.linspace(-1, 1, ancho, device=x.device), indexing="ij")
             sitio = self.sitio(torch.stack([z, y], -1).flatten(0, 1))
-            c4 = self.mira(c4.flatten(2).transpose(1, 2) + sitio).transpose(1, 2).reshape(n, canales, alto, ancho)
+            c4 = self.mira(c4.flatten(2).transpose(1, 2) + sitio)
+            c4 = c4.transpose(1, 2).reshape(n, canales, alto, ancho)
             return self.sale(self.sube0(self.sube1(self.sube2(self.sube3(c4, c3), c2), c1), c0))
 
     return Red
