@@ -3052,10 +3052,8 @@ add what the schema does not say: that \code{uos\_version} is there, the rules o
 
 \subsection{The validation report}\label{sec:report}
 
-A validator that only prints prose forces anything downstream to run regular expressions
-over sentences that change between versions. So the report has a shape, published as
-\code{schemas/uos-validation-report-0.4.schema.json} and validated against it by the
-reference implementation on every case of the conformance fixture.
+The report of a validator has a shape, so that a program does not have to read its sentences. It is
+published as \code{schemas/uos-validation-report-0.4.schema.json}.
 
 \begin{lstlisting}[style=js]
 { "uos_validation_report": "0.4",
@@ -3081,7 +3079,6 @@ part padded to three digits: check 5 reports \code{UOS-E-005}, check 17b reports
 \code{UOS-E-017b}. The message is written for whoever is debugging and \MAY{} change; the
 code is the contract, and is what a program should branch on.
 
-
 \paragraph{Reporting.} A validator \SHOULD{} report the chain length as \code{version} and
 0 when no chain is declared. Zero means ``there is no history to walk'', not ``this is the
 first version''; they are different facts.
@@ -3089,8 +3086,8 @@ first version''; they are different facts.
 % =============================================================================
 \section{Recipes}\label{sec:cookbook}
 
-Python examples use the reference package. Every one of them has a language-agnostic
-equivalent stated alongside, because none of this requires that package.
+The Python examples use the reference package. None of this requires it, and the steps are written
+out too.
 
 \subsection{Open a case and verify it}\label{rec:open}
 
@@ -3114,13 +3111,11 @@ step needs anything but a ZIP reader, a JSON parser and SHA-256.
 
 \subsection{Render it}\label{rec:render}
 
-Follow \S\ref{sec:vieweralgo} exactly. The minimum viable viewer is: read the manifest,
-extract \code{scene/scene.glb}, hand it to a stock glTF loader, apply
-\code{views.json}[0]. That already gives the geometry and the
-clinician's framing, and it is roughly thirty lines. The patient's colour is one more glTF,
-\code{derived/appearance.glb}, for a loader that knows \code{KHR\_gaussian\_splatting}: no matrix and
-no conversion, and it goes in the layer the user can switch off. Everything after that --- volume, MPR,
-provisional badges, the other derived layers --- is additive.
+Follow \S\ref{sec:vieweralgo}. The smallest viewer reads the manifest, hands
+\code{scene/scene.glb} to any glTF loader and applies the first view of \code{views.json}. The patient's
+colour is one more glTF, \code{derived/appearance.glb}, for a loader that knows
+\code{KHR\_gaussian\_splatting}: no matrix and no conversion, and in a layer the user can switch off.
+Everything after that --- volume, MPR, provisional badges, the other derived layers --- is additive.
 
 \subsection{Add an asset (e.g. a clinical photograph)}\label{rec:add}
 
@@ -3156,8 +3151,8 @@ Checklist for \emph{any} new asset, in order:
   \item Name a \code{frame} that is reachable from the canonical one --- adding a new frame
   means also declaring it in \code{frames} and adding the \code{registrations[]} edge that connects it.
   \item Name a declared \code{visit}.
-  \item If it came from a model, it goes under \code{derived/} with layer 3 and a sidecar,
-  no exceptions (\S\ref{sec:derived}).
+  \item If it came from a model, it goes under \code{derived/} with layer 3 and a sidecar
+  (\S\ref{sec:derived}).
   \item If it came from another asset, populate \code{derived\_from}.
   \item If the container has the fidelity extension, add the record of the asset to it
   (\S\ref{sec:fidelity}). Without the record, check 20 rejects the container.
@@ -3171,8 +3166,7 @@ Checklist for \emph{any} new asset, in order:
 
 Append to \code{views.json} with a unique \code{id}, a declared \code{visit}, camera
 vectors in millimetres in the canonical frame, and \code{mpr}/\code{clip\_planes} null
-unless the container carries a volume. Views are cheap and rewriting them wholesale is
-fine.
+unless the case has a \code{volume}.
 
 \subsection{Add a derived layer}
 
@@ -3216,15 +3210,10 @@ mistake it for the good one; every asset that travels has its entry, and every e
 
 \subsection{Declare an acquired original}\label{rec:external}
 
-An original that stays out, which is what the reference writer does with all of them, is declared this
-way (\S\ref{sec:external}). Set \code{external: true}, put the content address
-\code{sha256:<hash>} in \code{uri}, and keep \code{sha256}, \code{bytes},
-\code{media\_type} and --- for a series --- the whole \code{parts[]} array. Referencing
-gives up \emph{custody}, not traceability: whoever holds the series can still prove that
-no slice is missing.
-
-\MUSTNOT: a local filesystem path in \code{uri}. That is what would leak exactly what the
-pseudonym exists to prevent.
+An original that stays out (\S\ref{sec:external}) sets \code{external: true}, puts the content address
+\code{sha256:<hash>} in \code{uri}, and keeps \code{sha256}, \code{bytes},
+\code{media\_type} and --- for a series --- the whole \code{parts[]} array. A local path \MUSTNOT{} go
+in \code{uri}: it usually carries the patient's name.
 
 \subsection{Regenerate the improved mesh}\label{rec:reversible}
 
@@ -3287,8 +3276,7 @@ a segmentation that does not always separate the crowns well.
 
 \subsection{Prepare a container for distribution}\label{rec:distribute}
 
-Stripping inference is one of three steps, and doing only it produces a container that is
-regulatorily clean and still legally undeclared.
+Removing the inference is only the first of three steps.
 
 \begin{enumerate}
   \item \textbf{Remove the inference plane}, and write the result as a new version (\S\ref{rec:version}).
@@ -3299,8 +3287,8 @@ regulatorily clean and still legally undeclared.
     \item Take the records of those assets out of the fidelity extension: it covers the same assets as
     the manifest, or it is an error (check 20).
     \item Take out the views framed with the tooth codes. Those of the reference writer all are.
-    \item In a container written before 2027-01-01, take the \code{color} of each tooth out of
-    \code{clinical/observations.json} too (\S\ref{sec:colour}).
+    \item In a container of a draft writer, take the \code{color} of each tooth out of
+    \code{clinical/observations.json} too (\S\ref{sec:drafts}).
     \item In the \code{note} of the new link of the chain, say what was removed, and name the
     registrations kept that used the tooth codes (\S\ref{sec:frames}).
   \end{itemize}
@@ -3312,14 +3300,13 @@ regulatorily clean and still legally undeclared.
   that layer was generated.
 \end{enumerate}
 
-Re-validate. The result is a valid, complete \code{.uos} at the same conformance levels.
+Validate the result: it is a complete \code{.uos} at the same conformance levels.
 
 % =============================================================================
 \section{Versioning and compatibility}\label{sec:versioning}
 
 \code{uos\_version} is the first field a reader checks, and this section says what checking
-it buys. The format is versioned so that it can keep being developed without stranding the
-implementations already written against it.
+it buys.
 
 \subsection{What each kind of version change promises}\label{sec:changes}
 
@@ -3335,8 +3322,7 @@ field means, or remove one.\\
 \textbf{Minor}, before 1.0 & \textbf{No compatibility is promised.} A pre-1.0 minor \MAY{} rename a
 value, change what a field means or remove one --- and when it does it \MUST{} say which, case by case,
 in the changelog. A reader opens a later one and warns, as below, but it cannot promise that what it
-read means the same. Version 0.3 did all three; version 0.4 renamed identifiers
-(\S\ref{sec:legacy03}).\\
+read means the same. Version 0.4 renamed identifiers (\S\ref{sec:legacy03}).\\
 \textbf{Major} (0.x $\to$ 1.0) & No compatibility is promised. A reader \MUST{} check
 \code{uos\_version} and refuse a later major rather than guess. A validator reports it as an error of
 check 4.\\
@@ -3345,13 +3331,10 @@ check 4.\\
 
 \subsection{How that survives a strict schema}
 
-\paragraph{The rule that makes minor compatibility real}
 Each version publishes \textbf{its own} schema, and every schema sets
-\code{additionalProperties: false}. That strictness is deliberate and is \emph{about that
-version}: within a version a reader must refuse rather than guess, which is the premise of
-\S\ref{sec:manifest}. 
-\vspace{6px}
-It is not a claim about later versions. So:
+\code{additionalProperties: false}: within a version a reader refuses rather than guesses
+(\S\ref{sec:manifest}). That says nothing about later versions. So:
+
 \begin{itemize}
   \item Reading a container whose \code{uos\_version} is \textbf{the reader's own}, an
   unknown field is an error.
@@ -3364,27 +3347,18 @@ It is not a claim about later versions. So:
 \end{itemize}
 \paragraph{Reading a higher minor, in practice.} A reader \MUST{} branch on the declared
 version \emph{before} validating anything: a container it will refuse is not one it should
-have parsed. The reference implementation does this in \code{uos.version}, and the lenient
-path asks the validator which fields it rejected rather than keeping a second, permissive
-copy of the model --- a duplicated model drifts from the real one at the first field
-somebody adds, which is the same failure that makes this document's schema generated rather
-than hand-written.
+have parsed. The reference implementation does this in \code{uos.version}.
 
 \paragraph{Normative: reading a higher minor and re-emitting it are mutually exclusive.}
 A reader that ignores fields it does not understand \MUSTNOT{} then write version $N{+}1$
 of that case. It would drop those fields, and the provenance chain would still verify: the
-new version would be a cryptographically legitimate successor of the old one, with content
-silently missing. That is worse than refusing, because nothing downstream can detect it.
-Preserving unknown fields and emitting them back is the other way out, and it is more work
-than is needed while no later version exists. So the rule is the narrow one: read it, do
-not succeed it.
+new version would be a legitimate successor of the old one, with content
+silently missing, and nothing downstream could detect it. So: read it, and do not succeed it.
 
 \subsection{Reading a 0.3 container}\label{sec:legacy03}
 
-Version 0.4 renames the identifiers this specification defines and changes what none of them
-means. Version 0.3 named them after Histora, a registered trademark, and a reader seeing it in
-a manifest would conclude the format was that company's product rather than an open format
-it maintains. They move to the format's own prefix, which \code{uos\_fidelity\_provenance} already used.
+Version 0.3 named its extensions and profiles after a company, Histora, and 0.4 names them after the
+format. What they mean has not changed.
 
 \begin{longtable}{L{5.2cm} L{4.6cm} L{5.4cm}}
 \toprule
@@ -3419,11 +3393,11 @@ it maintains. They move to the format's own prefix, which \code{uos\_fidelity\_p
   it declares. Rewriting the names is writing a new case, not a successor.
 \end{itemize}
 
-\paragraph{Why this does not contradict ``refuse rather than guess''.} The danger of an earlier minor
+\paragraph{Rationale.} The danger of an earlier minor
 before 1.0 is a field that a reader recognises and that has changed meaning. These identifiers did not
-change meaning, the table is closed, and the translation is tied to one declared version. The model name in \code{derived/}
-sidecars is not in it: \code{model.name} is the issuer's statement about its own model, not
-an identifier this specification defines, and no reader compares it.
+change meaning, the table is closed, and the translation is tied to one declared version. The
+\code{model.name} of the sidecars in \code{derived/} is not in the table: it is what the issuer says of
+its own model, and no reader compares it.
 
 \subsection{Deprecation}
 
@@ -3439,48 +3413,26 @@ field being withdrawn \MUST{} spend one full version marked deprecated before it
 \subsection{What is versioned alongside the format}
 
 \begin{itemize}
-  \item The manifest schema: \code{uos-manifest-<version>.schema.json}, whose \code{\$id}
-  is pinned to a tag so the identifier always names the same document
-  (\S\ref{sec:artifacts}). A published tag \MUSTNOT{} be moved; a correction is a new one.
-
-  \textbf{Two tags, because the identifier has two jobs and they pull opposite ways.} One is
-  to resolve the \code{\$id} \emph{while the version is being written}, which requires
-  following the content; the other is to mark the publication, which requires never moving.
-  A single tag cannot do both.
+  \item The schemas of the manifest and of the validation report, one of each per version. Their
+  \code{\$id} names a git tag, so that it always gives the same document (\S\ref{sec:artifacts}). A
+  published tag \MUSTNOT{} be moved; a correction is a new one. There are two tags, because a draft has
+  to follow its content and a publication never moves:
 
   \begin{longtable}{L{4.6cm} L{10.6cm}}
   \toprule
   \textbf{Tag} & \textbf{What it is}\\
   \midrule
   \endhead
-  \code{uos-spec-v<version>-draft} & The \textbf{pre-release pointer}. It is what the
-  \code{\$id} names while the title page says \code{Status: Draft}, so an implementer can
-  resolve the schema during development. It \MAY{} be moved, and its name says so --- which
-  is the whole point: a moving identifier that announces it moves misleads nobody.\\
+  \code{uos-spec-v<version>-draft} & What the \code{\$id} names while the title page says
+  \emph{Draft}, so that the schema can be fetched during development. It \MAY{} be moved, and its name
+  says so.\\
   \code{uos-spec-v<version>} & The \textbf{release tag}. Created \emph{once}, when the
-  version is published, and never moved. Until then it \MUSTNOT{} exist, because a name
-  that promises immutability should not be pointing at a draft.\\
+  version is published, and never moved. Until then it \MUSTNOT{} exist.\\
   \bottomrule
   \end{longtable}
-
-  \textbf{Note:} \textbf{This separation is the outcome of getting it wrong, and the record stays.}
-  \code{uos-spec-v0.3} was created from a working branch, before the pull request carrying it
-  was merged, and then moved twice on 2026-09-24. The first move was because what it
-  published was a validation-report schema requiring \code{"0.2"} while the reference
-  implementation emitted \code{"0.3"} --- so resolving the \code{\$id} handed an outside
-  implementer the artifact that rejects our own reports, which is worse than a tag that does
-  not resolve, because a 404 is visible. The second put it on the merge commit in
-  \code{main}, where the repository's release rules say a version tag belongs.
-
-  Both moves were symptoms rather than the disease: one name was carrying both jobs, so every
-  correction to a draft had to violate the rule above in order to keep the \code{\$id}
-  resolving. With the two separated, the rule needs no exception --- which is why the
-  exception a previous revision of this section carried has been withdrawn. A validator check
-  (\S\ref{sec:conformance}) compares what a tag publishes against the file in the tree, so a
-  tag that drifts from its schema is found before anybody downloads it.
-  \item Extensions, independently. \code{uos\_clinical} at 2.0 does not become 2.1 because
-  UOS did, and renaming it from \code{histora\_clinical} in 0.4 left its version alone: the
-  name changed, not the payload (\S\ref{sec:extensions}, \S\ref{sec:legacy03}).
+  \item The extensions, each with a version of its own: \code{uos\_clinical} at 2.0 does not become 2.1
+  because UOS did. The schema of the losses and processing is the one of its extension
+  (\S\ref{sec:fidelity}).
   \item This document, whose version is on its title page.
 \end{itemize}
 
@@ -3489,20 +3441,51 @@ An optional key in the clinical layer, in a sidecar under \code{derived/}, in th
 Gaussian layer, in \code{views.json} or in the two volume files of \S\ref{sec:extensions} changes no
 version when a reader that does not know it shows less and nothing wrong. A reader \MUST{} ignore the
 keys it does not know there, and whoever writes the next version of the case \MUST{} keep them as they
-are. The \code{error} of a measurement (\S\ref{sec:clinical}), \code{corrections} (\S\ref{sec:seg}) and
-the \code{density} block (\S\ref{sec:gsjson}) were added
-this way: with a new version of \code{uos-clinical}, today's readers would refuse cases they read well.
+are. That is how the \code{error} of a measurement (\S\ref{sec:clinical}), \code{corrections}
+(\S\ref{sec:seg}) and the \code{density} block (\S\ref{sec:gsjson}) came in.
 Where no unknown key is admitted, a new one does need a version: in the manifest, in the chain, in the
 dental record, inside \code{error}, inside \code{density} and inside each entry of \code{corrections}.
 
 Nor does leaving something out, or putting it in the plane where it belongs, when the format admitted
-both. So went the composite (\S\ref{sec:gsnodes}) and the colour of each tooth (\S\ref{sec:colour}): a
-reader that looks for them where they were shows less.
+both: a reader that looks for it where it was shows less.
 
-\code{color\_gain} (\S\ref{sec:khr}) is the exception, and it is possible only because this version is a
-draft. A reader that does not know the key draws the appearance well, and better than before, but one
-that reads the colour of a Gaussian reads it darker. Once 0.4 is published, a change like this one takes
-a new \code{profile}.
+What does need a new \code{profile} is a key that changes how the others are read. \code{color\_gain}
+(\S\ref{sec:khr}) is one, and it kept the same profile only because it came in while this version was a
+draft: a reader that does not know it draws the appearance well, but reads the colour of a Gaussian
+darker than it is.
+
+\subsection{Containers written while 0.4 was a draft}\label{sec:drafts}
+
+The reference writer changed while this version was being written. Its containers declare 0.4, they are
+valid, and a reader that opens the older ones finds these differences. \code{created} gives the date,
+\code{generator} the version of the writer, and \code{agent}, in a clinical value, that of whoever read
+the report.
+
+\begin{longtable}{L{4.6cm} L{10.6cm}}
+\toprule
+\textbf{In containers written before} & \textbf{What is different}\\
+\midrule
+\endhead
+2027-01-01 & The colour of each tooth is in \code{clinical/observations.json}, as layer 2, and not under
+\code{derived/} (\S\ref{sec:colour}). A reader \MUST{} look in both places, and whoever
+removes the inference \MUST{} remove it from there too.\\
+2027-01-01 & There is one more layer, \code{scene/composite.ply}: the teeth of the CBCT and the surface of
+the scan in one cloud. The format admits it, and everything in it is also in \code{scene/field.ply} and
+in the mesh, with their tooth codes.\\
+2027-01-01 & The descriptors have no \code{density} block: the profile says how to read the layer
+(\S\ref{sec:gsjson}). The grey range is only in a comment of the header of the \code{.ply},
+\code{comment hu\_range 300.0 2000.0}, low and high, with more text after them. It is not in HU.\\
+2027-01-01 & The field fitted to the measured one says \code{measured: true} in all its columns but the
+tooth code. It is not measured, and check 17u warns. It was also fitted with the eight nearest Gaussians
+only, so its sum comes out some 4\,\% high.\\
+2027-01-01 & The appearance has no \code{color\_gain}: nothing was divided, and it is 1
+(\S\ref{sec:khr}).\\
+\code{report-agent} 0.3.1 & \code{observed} may be the date of the report's file, and its time of day
+gives it away: the date of a report is written as midnight UTC.\\
+Writer 0.20.0 & Every registration says \code{icp\_surface}, whatever its method was, so it cannot be
+known whether it used tooth codes (\S\ref{sec:frames}).\\
+\bottomrule
+\end{longtable}
 
 % =============================================================================
 \section{The conformance fixture}\label{sec:fixture}
