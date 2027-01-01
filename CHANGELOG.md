@@ -23,6 +23,10 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Added
 
+- **The specification uses an example anyone can look at.** Its figures come from the
+  [example patient](docs/research/paciente-de-ejemplo.md), who does not exist, and no longer from a real case. The
+  patient was made again with the openly licensed numbering model: the container weighs 126 MB instead of 231, and the
+  README shows it. Six of its fifteen teeth have no colour of their own, because the program refused one photograph.
 - **Our registration is as accurate as others done well, not more**
   ([`scripts/registro_comparado.py`](scripts/registro_comparado.py)). On the 24 simulated scans it was judged with
   (0.14 mm), a plain ICP that starts from the centre of each tooth ends as close. The published registration of Kim

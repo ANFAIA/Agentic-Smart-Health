@@ -22,12 +22,14 @@ CBCT, five photographs, a report and a record.
 
 The rest is what the program did, mistakes included:
 
-- **A model numbers the teeth**, and all fifteen numbers are right.
-- **The gum edge of teeth 17, 27 and 28 did not come out like this on its own.** The program warned that
-  it could not see it clearly, and it was corrected with the one drawn by the clinician who labelled the
-  dataset.
-- **The colour of those same three teeth is not measured.** No side photograph shows them whole, so the
-  program paints them in a general tone, a bit whiter. Their bar in the odontogram is grey.
+- **A [model](docs/research/modelo-fdi-abierto.md) numbers the teeth**, and all fifteen numbers are
+  right. It learned from Poseidon3D, but not from these two arches.
+- **The gum edge of teeth 17 and 28 did not come out like this on its own.** The program warned that it
+  could not see it clearly, and it was replaced with the one drawn by the clinician who labelled the
+  dataset. The container says so.
+- **The colour of six of the fifteen teeth is not measured**: 17 and 24 to 28. The photograph of the left
+  side did not match the scan clearly enough, so the program refused it, and no other shows those teeth
+  whole. They get the median of the others, and their bars in the odontogram are grey.
 - **The CBCT is [placed on the scan automatically](docs/research/registro-por-bordes.md).** The right
   place is known here, because the patient is invented: the median error is 0.2 mm, and 0.5 mm at the
   worst point. In a person it is not known.
@@ -38,8 +40,9 @@ The rest is what the program did, mistakes included:
 | **Tooth 11 isolated** from the odontogram | **Occlusal view** |
 | ![Tooth 11 isolated with its record](docs/assets/visor/ejemplo-pieza-11.png) | ![Occlusal view of the upper arch](docs/assets/visor/ejemplo-oclusal.png) |
 
-The container weighs 231 MB and is not versioned. Anyone using these images has to cite the
-dataset: see [License](#license).
+The container weighs 126 MB and is not versioned; [this note](docs/research/paciente-de-ejemplo.md) says
+what it holds and how to make it again. Anyone using these images has to cite the dataset: see
+[License](#license).
 
 ---
 
@@ -59,7 +62,8 @@ clinical files (DICOM, STL, PDF, photo) into a **common document** — the
 materialise it so a **viewer** can show it; an **orchestrator**
 ([`agent-orchestrator`](apps/agent-orchestrator/)) hands out the work. The
 "model" (LLM) is not a central layer: it is the *brain* reasoning **inside** one
-specific agent (today only `research-agent`), and not every agent needs one.
+specific agent, and almost none needs one. Today only `research-agent` does; the
+`report-agent` can use one that runs on this machine, as an option.
 
 > 📐 **Full map of the 6 layers and the path the data takes** (written for newcomers):
 > [`docs/architecture/multi-agent-pipeline.md` §0](docs/architecture/multi-agent-pipeline.md#0-vista-de-conjunto-para-quien-llega-nuevo).
@@ -145,23 +149,20 @@ uv run python -c "import core_schemas; print('workspace OK')"
 
 ---
 
-## Current status — MVP closed (week 8)
+## Current status
 
-**Ingestion, fusion, segmentation and the four export channels are built and
-tested**, and the full path input → twin → file has an integration test. The
-deliverable is a **`.uos`** container: a real clinical case closes at 12 entries and
-18 assets, UOS-Core + UOS-Vol conformance, 0 errors — measured on the container as last
-written, before UOS 0.6.0 gave the per-Gaussian tooth labels their own `derived/` entries. Acquired data does not travel
-inside — it is declared by its content address, with a per-slice hash for the CBCT's
-397 slices — and the [reference viewer](https://github.com/lgarbayo/uos-viewer) opens
-it in the browser without uploading anything.
+**It reads a clinic's files, builds the case and writes it into a `.uos`**, and the whole path has an
+integration test. The [example patient](docs/research/paciente-de-ejemplo.md) closes at 24 entries and 21
+assets, with UOS-Core and UOS-Vol conformance and 0 errors. Acquired data does not travel inside: the container
+names each original by its hash, and the CBCT slice by slice. The
+[reference viewer](https://github.com/lgarbayo/uos-viewer) opens it in the browser without uploading anything.
 
 What is **measured**, every number obtained by re-reading what was produced rather than by promising it:
 
 | What | Measurement | On |
 |---|---|---|
 | Mesh reversibility | **3.8 × 10⁻⁶ mm** maximum deviation, against a budget of **0.1 mm** | real scan, 110,804 vertices | <!--const:REVERSIBILITY_BUDGET_MM-->
-| CBCT ↔ intraoral registration, error | **0.14 mm** median, with the full series and with missing slices; the worst crown point is 0.76 mm off, and it has to be under 1.5 mm <!--const:EPSILON_IOS_CBCT_MM--> | 24 held-out [simulated scans](docs/research/registro-por-bordes.md), where the answer is known. Not measured on a living patient |
+| CBCT ↔ intraoral registration, error | **0.14 mm** median, with the full series and with missing slices; the worst crown point is 0.76 mm off, and it has to be under 1.5 mm <!--const:EPSILON_IOS_CBCT_MM--> | 24 held-out [simulated scans](docs/research/registro-por-bordes.md), where the answer is known. Not measured on a living patient. On the same scans a careful plain ICP ends as close, and a published method ends closer (0.04 mm) if it is given perfect teeth from the CBCT. Ours needs neither those teeth nor a grey threshold ([comparison](docs/research/registro-comparado.md)) |
 | CBCT ↔ intraoral registration, residual | 0.452 mm over the overlapping population. It does not say how far off the pose is | real patient |
 | Render from the field | **PSNR 102 dB · SSIM 0.99999999**, byte-for-byte reproducible | twin → PLY → render cycle |
 | Printable arch | **0.372 mm (p95) · bias −0.02 mm** — *this is not reversibility*: it measures the root reconstructor against the scanned crown | the only band with two measurements of the same tissue |
@@ -172,14 +173,12 @@ agents are deterministic and *fail-loud*: they never raise, they return status a
 confidence, and there is a **human-in-the-loop gate** on a threshold (0.7). The <!--const:DEFAULT_HITL_THRESHOLD-->
 orchestrator honours a budget of <60 s. <!--const:LATENCY_BUDGET_S-->
 
-**Not yet**: **per-pixel** colour — the signal is measured, what is missing is camera
-pose — and the `pathology-agent`. `3dgs-engine` is a placeholder: reconstruction
-lives in the notebooks with `gsplat`.
+**It does not do**: colour pixel by pixel, which was tried and did not work, so each crown carries one tone per
+third; nor the `pathology-agent`. `3dgs-engine` is an empty placeholder: the Gaussians are trained in
+[`gaussian-engine`](packages/gaussian-engine/).
 
-> 📋 **The honest closing inventory** — what is measured, what is unresolved, in what
-> order to attack it, plus the milestones and the success metrics — is in
-> [`docs/cierre-mvp.md`](docs/cierre-mvp.md), along with what CI **cannot** verify
-> because it has no GPU.
+> 📋 **The closing inventory** — what was measured, what met its criterion and what did not, what is not solved
+> and who can solve it — is in [`docs/cierre-mvp.md`](docs/cierre-mvp.md).
 
 ---
 
@@ -508,6 +507,7 @@ Repository utilities (this table is generated by `docs_sync.py`):
 | [`scripts/fetch_teeth3ds.sh`](scripts/fetch_teeth3ds.sh) | Downloads Teeth3DS+ reproducibly from the official Google Drive source. |
 | [`scripts/fetch_teeth3ds_osf.py`](scripts/fetch_teeth3ds_osf.py) | Fetches unused Teeth3DS+ patients from OSF by HTTP range, without full zips. |
 | [`scripts/ficha.py`](scripts/ficha.py) | Writes a dental record template and says what a case lacks before it is sent. |
+| [`scripts/figuras_articulo.py`](scripts/figuras_articulo.py) | Draws the article's images and computes the figures of its example patient. |
 | [`scripts/genera_fixture.py`](scripts/genera_fixture.py) | Generates the format's conformance fixture: one valid container and several broken. |
 | [`scripts/inventario_series_cbct.py`](scripts/inventario_series_cbct.py) | Builds a de-identified CBCT series inventory and coverage figure for clinic review. |
 | [`scripts/malla_mejorada.py`](scripts/malla_mejorada.py) | Builds the improved STL from the UOS container and nothing else. |
