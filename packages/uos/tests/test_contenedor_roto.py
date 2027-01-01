@@ -340,25 +340,45 @@ def test_una_firma_se_avisa_aunque_no_haya_cadena(tmp_path):
     assert "12" in {w.check for w in informe.warnings}
 
 
-def test_una_capa_sin_descriptor_no_se_puede_mandar(tmp_path):
-    """Medida y sin declararlo, se saltaba la regla de la cara y salía distribuible."""
-    ply = (b"ply\nformat binary_little_endian 1.0\nelement vertex 0\nproperty float density\n"
-           b"end_header\n")
-    alcance: dict[str, Any] = {
-        "phi_state": "pseudonymized", "purpose_of_use": "second_opinion",
-        "deidentification": {"profile": "DICOM PS3.15 E.1", "options": [], "applied_to": []},
-        "subject": {"pseudonym": "A1", "consent": {"scope": ["second_opinion"]}}}
+def _con_una_capa(ruta: Path, columna: str, descriptor: dict | None, phi: str = "pseudonymized",
+                  opciones: tuple[str, ...] = ()) -> Path:
+    """Un caso listo para mandarse que lleva una capa de gaussianas de una sola columna."""
+    ply = (f"ply\nformat binary_little_endian 1.0\nelement vertex 0\nproperty float {columna}\n"
+           "end_header\n").encode()
     uri, gs = "scene/campo.ply", "scene/campo.gs.json"
+    return _caja(
+        ruta, [_asset("asset.campo", uri, ply, sidecar_uri=gs if descriptor else None)],
+        [(uri, ply)] + ([(gs, json.dumps(descriptor).encode())] if descriptor else []),
+        phi_state=phi, purpose_of_use="second_opinion",
+        deidentification={"profile": "DICOM PS3.15 E.1", "options": opciones, "applied_to": []},
+        subject={"pseudonym": "A1", "consent": {"scope": ["second_opinion"]}})
 
-    def con(sidecar: str | None, medida: bool = True):
-        return validate(_caja(
-            tmp_path / "x.uos", [_asset("asset.campo", uri, ply, sidecar_uri=sidecar)],
-            [(uri, ply)] + ([(gs, json.dumps({"measured": medida}).encode())] if sidecar else []),
-            **alcance))
 
-    assert "17e" in {e.check for e in con(gs).errors}
-    assert con(gs, medida=False).distributable
-    callada = con(None)
+@pytest.mark.parametrize(("columna", "descriptor", "sale_la_cara"), [
+    ("density", {"measured": True}, True),
+    ("density", {"measured": False}, True),
+    ("density", None, True),
+    ("x", {"measured": True}, True),
+    ("x", {"measured": False, "columns": [{"name": "density"}]}, True),
+    ("f_dc_0", {"measured": False, "columns": [{"name": "f_dc_0"}]}, False),
+])
+def test_con_la_densidad_de_un_cbct_no_se_puede_decir_seudonimizado(
+    columna, descriptor, sale_la_cara, tmp_path
+):
+    """Ni con la que midió ni con la que se ajustó a ella, lo diga su descriptor o no."""
+    informe = validate(_con_una_capa(tmp_path / "x.uos", columna, descriptor))
+    assert {e.check for e in informe.errors} == ({"17e"} if sale_la_cara else set())
+    assert informe.distributable is not sale_la_cara
+    # Sí, si se limpiaron los rasgos antes de hacer la capa o si no se dice seudonimizado.
+    limpia = _con_una_capa(tmp_path / "l.uos", columna, descriptor,
+                           opciones=("CleanRecognizableVisualFeatures",))
+    assert not _codigos(limpia)
+    assert not _codigos(_con_una_capa(tmp_path / "i.uos", columna, descriptor, phi="identified"))
+
+
+def test_una_capa_sin_descriptor_no_se_puede_mandar(tmp_path):
+    """Nadie sabe si es una medida."""
+    callada = validate(_con_una_capa(tmp_path / "x.uos", "x", None))
     assert callada.valid and not callada.distributable
     assert any("asset.campo" in x for x in callada.not_distributable_because)
 
