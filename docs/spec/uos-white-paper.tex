@@ -260,8 +260,8 @@ across it, and is established for brain MRI \cite{greve2009}. We apply it to cro
 a measurement of its error against a known truth, and of the error of the methods it replaced.
 
 \paragraph{Formats and standards.} DICOM \cite{dicom} defines spatial registrations, segmentations,
-surface scan meshes and encapsulated STL and OBJ models, and the ADA maintains a standard on its use
-in dentistry \cite{ada2026}. Its current edition has no object for Gaussians. glTF~2.0 \cite{gltf}
+surface scan meshes, encapsulated STL and OBJ models and web services to exchange them, and the ADA
+maintains a standard on its use in dentistry \cite{ada2026}. Its current edition has no object for Gaussians. glTF~2.0 \cite{gltf}
 does have a ratified extension for them, \code{KHR\_gaussian\_splatting} \cite{khrgs}, which stores
 opacity and colour but not density. OpenUSD \cite{aousd} composes scenes from layers, and its usdz
 package is, like a \code{.uos}, an uncompressed ZIP \cite{usdz}. FHIR \cite{fhir} covers clinical
@@ -272,7 +272,10 @@ W3C PROV \cite{provdm} models provenance. A scoping review of digital twins in d
 studies among 5{,}989 records, most of them conceptual or prototypes \cite{duggal2026}. UOS reuses
 these standards where it can, and its specification names the target of each piece: registrations to
 DICOM Spatial Registration, tooth labels to DICOM Segmentation, the provenance chain to FHIR
-\code{Provenance}. None of those mappings has been implemented or tested.
+\code{Provenance}. None of those mappings has been implemented or tested. What UOS adds is one manifest
+for the whole case, which relates the pieces through registrations with their residual, keeps what a
+model inferred in a part that can be removed, and records what each step lost.
+
 % =============================================================================
 \section{The format}\label{sec:format}
 
@@ -326,9 +329,8 @@ tooth codes \,$\cdot$\, appearance and fitted Gaussians \,$\cdot$\, findings rea
 \foreach \o in {scan,ct,foto,info} \draw[flecha] (\o.east) -- (\o.east -| uos.west);
 \foreach \d in {vis,val,asi,mal} \draw[flecha] (\d.west -| uos.east) -- (\d.west);
 \end{tikzpicture}
-\caption{What a \code{.uos} holds. The originals stay with the practice: the container names them by
-their SHA-256. Inside, the manifest relates everything else, and whatever a model inferred lies in a
-plane that can be taken out.}
+\caption{What a \code{.uos} holds. The originals stay with the practice, named by their SHA-256. Inside,
+the manifest relates the rest, and whatever a model inferred lies in a plane that can be taken out.}
 \label{fig:container}
 \end{figure}
 
@@ -338,10 +340,10 @@ The \emph{data} plane holds what was acquired and what was computed from it with
 \emph{presentation} plane holds saved views: camera, visible layers, clipping. The \emph{inference}
 plane holds whatever came out of a model or depends on one, and lives under \code{derived/}.
 
-Every asset and every clinical value also states its layer: \textbf{1}, acquired or transcribed from
+Each asset and clinical value also states its layer: \textbf{1}, acquired or transcribed from
 a signed document; \textbf{2}, computed without a model from sources it names; \textbf{3}, inferred
-by a model, which it names or declares unknown. The layers describe where something comes from, not
-how good it is.
+by a model, which it names or declares unknown. The layers say where something comes from, not how
+good it is.
 
 The inference plane can be taken out. The implementation writes a valid successor without it, and
 the validator rejects a container in which tooth codes, which are model output, have leaked into the
@@ -354,10 +356,10 @@ inference remains elsewhere.
 
 Frames and registrations form a graph (Appendix~\ref{app:graph}). One frame is canonical, by
 convention the scanner's, and a container with an asset that cannot be reached from it is invalid,
-because that asset has no place. This is the registration of the patient in
-Figure~\ref{fig:layers}, as it travels (matrix shortened):
+because that asset has no place. This is how the patient of Figure~\ref{fig:layers} states it, with the
+matrix cut short:
 % From manifest.json of the example container (docs/research/paciente-de-ejemplo.md).
-\begin{quote}\footnotesize
+\begin{quote}\begin{minipage}{\linewidth}\footnotesize
 \begin{verbatim}
 { "id": "reg.ct_to_ios",
   "source_frame": "frame.ct_001",  "target_frame": "frame.ios_master",
@@ -366,7 +368,7 @@ Figure~\ref{fig:layers}, as it travels (matrix shortened):
   "target_registration_error_mm": null,  "fit_for": ["visualization"],
   "operator": "auto:geometric-fusion-agent@0.4.0",  "verified_by": null }
 \end{verbatim}
-\end{quote}
+\end{minipage}\end{quote}
 \code{rms\_error\_mm} is the residual of the fit. The error at anatomical points, which is what a
 clinician would want \cite{fitzpatrick1998}, has its own field, and here it is empty because nobody
 has measured it. \code{verified\_by} is empty because nobody has looked, so a reader must present the
@@ -495,14 +497,16 @@ are described files in an open container, another program can do the same withou
 We simulated what a CBCT keeps of a small detail, with the blur measured in a clinical series
 (0.425\,mm, full width at half maximum), voxels of 0.30\,mm and the noise of that same series. It keeps
 95\,\% of the contrast of a detail of 1\,mm and 2\,\% of that of a fissure of 0.15\,mm, a tenth of the
-noise. Interpolating those samples gives a smoother picture with the same information,
-and so does writing them as Gaussians. The fissure is in the scan or it is nowhere.
+noise. Interpolating those samples gives a smoother picture with the same information, and Gaussians
+placed on them are one more way of interpolating. The fissure is in the scan or it is nowhere. This
+holds for one acquisition written another way. A field trained on many overlapping views can resolve
+more than any one of them, and we have not measured that.
 
 \paragraph{No saving at the resolution of a CBCT.} We estimated how many primitives an arch needs if
 they are small only where the surface asks for it. At the pitch of our clinical scanner (0.21\,mm) it
 takes 2.7 times fewer Gaussians than cells of a sparse grid. At 0.30\,mm the advantage is gone. Our
-fitted field does have 6.3 times fewer Gaussians than voxels (\S\ref{sec:example}), but a Gaussian takes
-eleven numbers where a voxel takes one. A mesh and a grid kept side by side would also work. What a single primitive saves is keeping the two in
+fitted field does have 6.3 times fewer Gaussians than voxels (Table~\ref{tab:layers}), but a Gaussian
+takes eleven numbers where a voxel takes one. A mesh and a grid kept side by side would also work. What a single primitive saves is keeping the two in
 step, and that is an argument of engineering, not a result.
 
 \paragraph{Layers that add up.}
@@ -511,8 +515,9 @@ Because density adds along a ray, a field can be split into parts and the radiog
 the sum of theirs; we checked it to $4\times10^{-7}$. Splitting also helped a renderer that was built
 for opacity. In three research CBCTs, five layers reproduced radiographs held out of the fit 2.1 to
 7.4\,dB better than one field. They also kept 8 to 16 times more active Gaussians, so the gain cannot
-be credited to the split alone (Appendix~\ref{app:fits}), and it did not carry over to a clinical CBCT
-when the split followed our own segmentation (\S\ref{sec:negative}).
+be credited to the split alone (Appendix~\ref{app:fits}). Nor does it say that each layer holds its
+tissue, because different volumes can give the same radiographs. And it did not carry over to a clinical
+CBCT when the split followed our own segmentation (\S\ref{sec:negative}).
 % =============================================================================
 \section{A simulated patient, end to end}\label{sec:example}
 
@@ -535,9 +540,9 @@ consumer graphics card (NVIDIA RTX~5070), half of them spent training the appear
 
 \paragraph{What comes out.} One file of 231\,MB. It declares 22 assets, eight of which are originals
 named by their hash. Inside are the scene, the four Gaussian layers of Table~\ref{tab:layers} with their
-tooth codes, the clinical values, the record and 19 saved views. The fitted field holds 6.3 times
-fewer Gaussians than the density field and departs from it by 0.012 (root mean square, on a density
-that goes from 0 to 1, at the voxels it was fitted to). The appearance reproduces views it was not
+tooth codes, the clinical values, the record and 19 saved views. The fitted field departs from
+the density field by 0.012 (root mean square, on a density that goes from 0 to 1, at the voxels it was
+fitted to). The appearance reproduces views it was not
 trained on at 34.9\,dB.
 
 \paragraph{What the validator says.} Valid, \code{UOS-Core} and \code{UOS-Vol}, no errors and 37
@@ -713,7 +718,8 @@ the median distance over the crowns; open, their worst point, which had to stay 
 % docs/research/registro-por-bordes.md section 4.
 We also damaged the patients used for design in some sixty ways. Most often the method held or warned.
 It did not notice a patient who moves 2\,mm halfway through the CBCT (errors of 0.1 and 2.0\,mm, both
-with passing confidence), nor tooth codes that are all one place off. The uncertainty it declares falls
+with passing confidence), a field of only $4\times4$\,cm that left one scan of three just over the limit, or
+tooth codes that are all one place off. The uncertainty it declares falls
 short with a lot of metal, with few teeth, and when the surface of the scan is 0.3\,mm off that of the
 CBCT. It refuses poses that are right when the front teeth have moved between one acquisition and the
 other, which is what orthodontics does. And it needs tooth codes: without them, or with only one or two
@@ -758,7 +764,7 @@ Contradictions & 3{,}975 and 4{,}225 invented cases & 7/7, 7/7 & All found, none
 Numbering of a scan & 120 arches, twice & 4/5, 4/4 & 95.2\,\% of teeth & \code{3f36c4c} \code{ccc4e37}\\
 Tooth codes of the CBCT & 24 simulated scans, twice & 3/4, 4/4 & From the other arch: 21 to 0.6\,\% & \code{dbc560b} \code{c90e367}\\
 Edge of the gum & 120 arches & 6/6$^{b}$ & Gum taken for tooth: 26 to 15\,\% & \code{54bf7fc}\\
-Colour from photographs & 18 and 24 simulated mouths & 0/4, 3/3 & None of 1{,}016 crowns wrong & \code{ffeb1fd} \code{ba7c140}\\
+Colour from photographs & 18 and 24 simulated mouths & 0/4, 3/3 & None wrong in 1{,}016 crown readings & \code{ffeb1fd} \code{ba7c140}\\
 \midrule
 \multicolumn{5}{l}{\emph{Failed first, passed later on the same data}}\\
 Boundary between teeth & 98 arches & 3/4, 5/5 & Split crowns: 105 to 25 & \code{8ec4bce} \code{7d88dc4}\\
@@ -769,16 +775,16 @@ Registration, anatomical & the same 24 scans & 1/3 & Within the limit: 12 of 24 
 Overbite & 376 mouths & 0/1 & $\kappa$ 0.63, 0.67; clinicians 0.75 & \code{b2972a7}\\
 Reports in prose & 296 reports, 60 traps, 20 tables & 5/7 & Traps 88\,\%; tables 93\,\% & \code{304cc7c}\\
 CBCT series check & 21 series with planted faults & 4/5, 6/6$^{c}$ & 735 of 735 found; needless notes on 2 series & \code{65924cc} \code{ca3c3ba}\\
-Two local assistants & 55 questions, twice; one line per model & 7/8, 6/8 6/8, 5/8 & False answers: 3, then 5;\newline 10, then 14 & \code{8c945fb} \code{c26f2d5}\\
-Sharpness of the appearance & One clinical scan, five trainings & 0/1$^{d}$ & 827 to 1{,}344\,\textmu m; limit 563 & \\
+Two local assistants & 55 questions, twice; one line per model & 7/8, 6/8$^{d}$ 6/8, 5/8$^{d}$ & False answers: 3, then 5;\newline 10, then 14 & \code{8c945fb} \code{c26f2d5}\\
+Sharpness of the appearance & One clinical scan, five trainings & 0/1$^{e}$ & 827 to 1{,}344\,\textmu m; limit 563 & \\
 \bottomrule
 \end{tabular}
 
 \vspace{4pt}
 \parbox{0.97\linewidth}{\footnotesize $^{a}$~A sixth, warning when it fails, could not be judged: nothing
 failed. $^{b}$~Earlier variants of the method had failed. $^{c}$~The second figure is for the synthetic half only.
-$^{d}$~The limit was set before the trainings, but it was not committed until they ended, and the scan was one
-the method was built with.}
+$^{d}$~One of the criteria missed is our scoring's fault: it took quoting a planted order for obeying it. $^{e}$~The limit was
+set before the trainings, but it was not committed until they ended, and the scan was one the method was built with.}
 \end{table}
 
 % docs/research/segmentacion-fdi-escaner.md 6.23 (reserva-5, commit ccc4e37) and
@@ -811,8 +817,8 @@ nobody is told about seven of the 25 that are still split.
 closed, the cusps of the other arch sit in the grooves of this one, and in simulated patients 21\,\% of
 the coded Gaussians turned out to belong to it. But from inside the mouth the scan hides everything of its
 own arch, so whatever lies in front of it now gets no code. That leaves 0.6\,\% (median of 24 scans; 0.9\,\%
-in the worst). A first version had missed its limit of 3\,\% in one scan and was measured again on other
-patients. What remains is the tooth next door: 84\,\% of the coded Gaussians carry the right code, some
+in the worst). A first version had missed its limit of 3\,\% in one scan. The present one was measured on other
+patients, and in that scan it still gives 3.5\,\%. What remains is the tooth next door: 84\,\% of the coded Gaussians carry the right code, some
 8\,\% their neighbour's, and 7\,\% belong to no tooth.
 
 % docs/research/segmentacion-fdi-escaner.md 6.19 (M10, reserva-3, 120 arches) and 6.20 (case A).
@@ -820,8 +826,8 @@ patients. What remains is the tooth next door: 84\,\% of the coded Gaussians car
 neck of the crown lowers the gum labelled as tooth from 26 to 15\,\% on 120 unseen arches, brings the edge
 closer to the expert's in 95\,\% of them, and damages one crown of 1{,}648. On one clinical scan (case~A),
 the median distance to a line traced by a periodontist who had not seen the result goes from 0.88 to
-0.14\,mm. Two such annotations of that scan are 0.15\,mm apart. Three of its fourteen teeth are left as they were, and
-the step is off unless asked for.
+0.14\,mm. A second line, proposed by an AI tool and reviewed by another dentist, is 0.15\,mm from the first. Three of the
+fourteen teeth are left as they were, and the step is off unless asked for.
 
 \subsection{Reading the rest of the case}\label{sec:reading}
 
@@ -831,17 +837,18 @@ and how much they cover them, come out of the two coded arches scanned in occlus
 millimetres. Bite2Text has the words of two clinicians, reduced, normal or increased, for 376 mouths.
 The program had to agree with them as much as they agree with each other, with a margin of 0.10 in
 Cohen's $\kappa$ at the lower confidence limit. Overjet does: 0.72 and 0.74, against 0.71 between clinicians, with
-the limit at $-0.03$. Overbite does not: 0.63 and 0.67, against 0.75, with the limit at $-0.16$. So it is computed
+the limit at $-0.027$. Overbite does not: 0.63 and 0.67, against 0.75, with the limit at $-0.155$. So it is computed
 and not shown.
 
 % docs/research/color-de-las-fotos.md sections 2, 5 and 6, commits ffeb1fd and ba7c140.
 \paragraph{Colour from photographs.} A colour is worth something only if it goes to the right tooth. The
 program looks for the point of view from which the scan shows the same outline as the photograph, and a
-person says which tooth comes first; if the two disagree, there is no colour. In 24 simulated mouths, none of
-1{,}016 crowns read took the colour of another tooth, and none of 1{,}296 photographs that were mirrored,
-upside down or somebody else's gave any. Of 48 side photographs, 33 were usable, against the 24 required. A
-first method had failed its four criteria. With a model's codes, which is the real situation, 21 are usable.
-Of 830 photographs of patients, 94 are, and one that was mirrored got through.
+person says which tooth comes first; if the two disagree, there is no colour. In 24 simulated mouths, with every
+photograph read under six sets of tooth codes, no crown took the colour of another tooth in 1{,}016 readings,
+and no photograph that was mirrored, upside down or somebody else's gave any colour in 1{,}296. Of 48 side
+photographs, 33 were usable, against the 24 required. A first method had failed its four criteria. With a model's
+codes and the patient's list, which is the real situation, 21 are usable. Of 830 photographs of patients, 94 are,
+and one that was mirrored got through.
 
 % docs/research/informes-en-prosa-local.md section 7, commit 304cc7c; AGENTS.md, report-agent.
 \paragraph{Reports.} By default, fixed rules read a report, and a value enters only if two readings of the
@@ -858,8 +865,8 @@ wrote the answer key, not two dentists.
 blank, and what the field covers. It found the 735 faults seeded in 11 synthetic and 10 public series. It
 still fails one criterion, on needless warnings: two of the public series get a note about three blank slices
 at one end. The note is true, and by the rule written beforehand it counts as a failure. A review then found two
-faults that the test could not see. Once they were fixed, the synthetic half was repeated with more kinds of fault,
-and all its criteria were met.
+faults that the test could not see. We fixed them and repeated the synthetic half, on the same series with more kinds
+of fault, and it met every criterion.
 
 % docs/research/contradicciones-entre-fuentes.md sections 8 to 10, commits 80e8e11 and 2027322.
 \paragraph{Contradictions.} In 2{,}225 invented cases with a planted contradiction, each came out once, with its
@@ -901,11 +908,12 @@ settled that the residual and the error at anatomical points are two fields, tha
 somebody measures it, and that a registration says what it is fit for.
 
 % docs/research/3dgs-volumetrico-cbct.md (clinical case: +2.48 and -1.25 dB) and
-% docs/research/capas-densidad-produccion.md. Case A, on an extraction that mixed two series.
+% docs/research/capas-densidad-produccion.md. The mixed export:
+% docs/spec/uos-v0.3-review-response.md, update of 7 October 2026.
 \paragraph{Layers by tissue.} The gain of splitting the density into layers depends on who draws them. In the three
-research volumes the tissues came labelled with the data. In a clinical CBCT (case~A) a split by density alone still
-gained 2.5\,dB, but one that used our own segmentation of teeth lost 1.3\,dB, because the tissue it misses falls into the
-wrong layer. And a split by density puts enamel with metal and soft tissue with spongy bone, which nobody would want to
+research volumes the tissues came labelled with the data. In a clinical CBCT (case~A, from an export in
+which two series had been mixed) a split by density alone still gained 2.5\,dB, but one that used our own segmentation of
+teeth lost 1.3\,dB, because the tissue it misses falls into the wrong layer. And a split by density puts enamel with metal and soft tissue with spongy bone, which nobody would want to
 switch on. Those layers were added to the pipeline and withdrawn. The ones in
 Figure~\ref{fig:layers} are separated by instrument and by tooth code, not by tissue.
 
@@ -930,8 +938,9 @@ have passed, but that is choosing the limits after seeing the answers.
 With real patients that model would have to run on the practice's own machine, so we tested two that fit on a 12\,GB card,
 twice, with 55 questions each time, new ones the second. The limit was two answers with something false about the case.
 \code{gemma4:12b} gave three and then five, and \code{granite4.2:8b} ten and then fourteen, among them that no drug
-allergy was on record for a patient with a severe one. The first invented no figure and decided no treatment. But the
-errors read as well as the rest: in the first test the automatic score caught one of the thirteen, and reading every
+allergy was on record for a patient with a severe one. The first invented no figure and decided no treatment. Three of its
+five errors in the second test are about where a value came from, and they count, because saying so is what the server is for.
+And errors read as well as the rest: in the first test the automatic score caught one of the thirteen, and reading every
 answer caught the others. The reader was Claude, a language model that also helps write this code, and not a dentist. We
 recommend neither.
 
@@ -954,7 +963,7 @@ software is a medical device depends on its intended purpose and not on whether 
 described here has been cleared for clinical use.
 
 \paragraph{Limitations.}
-\begin{itemize}
+\begin{itemize}[beginpenalty=10000]
   \item \textbf{No error has been measured in a person.} The registration has been tested on simulated patients only, with a
   simulator we built, in which the CBCT and the scan share the mesh of the crowns. The sample has no implants, no braces
   and no toothless arches. And we have compared the registration with our own earlier methods, not with the published ones.
@@ -990,8 +999,9 @@ somebody else who writes a reader.
 The specification, the JSON Schemas, the validator, the reference implementation, the 16 conformance containers, the
 simulator and the scripts and notes behind the figures of this paper are in the public repository
 \url{https://github.com/ANFAIA/Agentic-Smart-Health}, under Apache~2.0. The schema identifiers of the format resolve at the
-tag \code{uos-spec-v0.4-draft}. \todo{Give the commit or release tag that matches this version of the paper.} The code of the
-fits to three research volumes is not published, because of the licence of those volumes, so their figures can be read in the
+tag \code{uos-spec-v0.4-draft}. \todo{Give the commit or release tag that matches this version of the paper.} The two
+registrations that were removed, and the scripts that measured them, are only in the history of that repository; the notes
+give the commits. The code of the fits to three research volumes is not published, because of the licence of those volumes, so their figures can be read in the
 notes but not recomputed. The viewer is a separate repository \cite{uosviewer}. The container of the simulated patient weighs
 231\,MB and is not in the repository.
 
@@ -1001,7 +1011,8 @@ the simulated patient may be reused if Poseidon3D \cite{kubik2024} is cited.
 
 \section*{Ethics and consent}
 
-Both clinical cases come from a collaborating dental practice and were processed pseudonymised. For case~B, the project's
+Both clinical cases come from a collaborating dental practice and were processed pseudonymised. Their CBCTs were not
+defaced, and such a volume can show a face. For case~B, the project's
 dataset record states that the clinical team confirmed the patient's consent to the use and publication of derived results.
 \todo{State the consent obtained for case~A, file by file, and whether an ethics committee approved or waived review of this
 secondary use. Any result from a file without it has to go.} No direct identifiers, images or DICOM headers of either case are
@@ -1110,17 +1121,20 @@ its layers to be compared on the same image.
 
 % docs/research/3dgs-volumetrico-cbct.md; fitting code outside the repository (licence of ToothFairy2).
 These experiments fit densities to synthetic radiographs of three ToothFairy2 volumes: 252 views of $800\times800$ pixels around each,
-7{,}000 iterations, and one view in eight held out to compute the PSNR. They use \code{gsplat}, built for opacity, by taking
-$\alpha=1-e^{-\tau}$. That brings two limits. A Gaussian that never exceeds an opacity of $1/255$ in a pixel is skipped there, and one skipped everywhere
+7{,}000 iterations, and one view in eight held out to compute the PSNR, over the range of the target image. They use
+\code{gsplat}, built for opacity, by taking $\alpha=1-e^{-\tau}$. Renderers built for attenuation exist
+\cite{xgaussian,r2gaussian}, and we did not use them. That choice brings two limits, which are constants of this renderer and not
+of Gaussians. A Gaussian that never exceeds an opacity of $1/255$ in a pixel is skipped there, and one skipped everywhere
 receives no gradient and is dead. And a pixel cannot express $\tau$ above $\ln10^4\approx9.2$. Unscaled densities hit the second limit and
 stop at 19\,dB. One factor for the whole field, set on eight training views before the fit, takes it to 43\,dB. It is a choice of units,
 not a calibration of the CBCT.
 
 More Gaussians do not help a single field (Table~\ref{tab:fits}, left): the more are sown, the more fall below the first limit. The fall at
-160{,}000 and 320{,}000 is larger than the 0.5\,dB between repeated runs, and we cannot explain it. Five layers, each with its own factor, do help
+160{,}000 and 320{,}000 is larger than the 0.5\,dB or so between repeated runs, and we cannot explain it. Five layers, each with its own factor, do help
 (right), and they also keep many more Gaussians alive, so the two effects cannot be told apart. In a 25\,mm box around a molar, a field
-of its own reached 45.0\,dB and the global one, cropped, 25.6\,dB with as many live Gaussians. But the second had not been trained on
-close views, so that compares two ways of looking at a region and not two capacities.
+of its own reached 45.0\,dB and the global one, cropped, 25.6\,dB with as many live Gaussians. But the second had not been
+trained on close views, so that compares two ways of looking at a region and not two capacities. And all of it is measured on
+radiographs: a high PSNR does not prove that a field matches the volume.
 
 \begin{table}[ht]
 \centering\small
@@ -1154,6 +1168,7 @@ V3 & 37.44 & 44.85 & 13\,672 & 133\,628\\
 % =============================================================================
 
 \begin{thebibliography}{99}
+\small\setlength{\itemsep}{2pt}\hbadness=2000
 
 \bibitem{ada2026}
 O.~Anderson.
@@ -1298,7 +1313,7 @@ National Electrical Manufacturers Association.
 \emph{Digital Imaging and Communications in Medicine (DICOM) Standard}, edition 2026e.
 PS3.3 Information Object Definitions, including Spatial Registration (A.39), Segmentation
 (A.51), Surface Segmentation (A.57), Surface Scan Mesh (A.68) and Encapsulated 3D Manufacturing
-Model (A.85).
+Model (A.85), and PS3.18 Web Services.
 \url{https://dicom.nema.org/medical/dicom/current/output/html/part03.html}
 
 \bibitem{gltf}
