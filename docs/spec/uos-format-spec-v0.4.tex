@@ -21,6 +21,7 @@
 \usepackage{fancyhdr}
 \usepackage{titlesec}
 \usepackage{etoolbox}
+\usepackage{needspace}
 \usepackage{indentfirst}
 
 % ---------------------------------------------------------------- palette ----
@@ -48,6 +49,12 @@
 \titleformat{\section}{\Large\bfseries\color{uosblack}}{\thesection}{0.7em}{}
 \titleformat{\subsection}{\large\bfseries\color{uosblack}}{\thesubsection}{0.7em}{}
 \titleformat{\subsubsection}{\normalsize\bfseries}{\thesubsubsection}{0.7em}{}
+% Un título no se queda solo al pie de la página, con su tabla en la siguiente.
+\pretocmd{\section}{\Needspace{9\baselineskip}}{}{}
+\pretocmd{\subsection}{\Needspace{8\baselineskip}}{}{}
+% Ni una frase se separa de la lista que anuncia, ni un listado corto se parte.
+\makeatletter\@beginparpenalty=10000\makeatother
+\BeforeBeginEnvironment{lstlisting}{\Needspace{5\baselineskip}}
 % Version, estado y fecha, escritos una vez. `scripts/docs_sync.py` compara \uosver con `UOS_VERSION`.
 \newcommand{\uosver}{0.4}
 \newcommand{\uosstatus}{Draft}
@@ -91,6 +98,7 @@
 }
 \lstset{style=box}
 \lstdefinestyle{py}{style=box,language=Python,
+  showstringspaces=false,
   keywordstyle=\color{uosblack}\bfseries,
   commentstyle=\color{uosgrey}\itshape,
   stringstyle=\color{uosgreen}}
@@ -1298,7 +1306,7 @@ layer, its descriptor.
 
 \paragraph{``Scene'' means three separate things:}
 
-\begin{longtable}{L{3.6cm} L{4.4cm} L{7.0cm}}
+\begin{longtable}{L{2.9cm} L{3.7cm} L{8.8cm}}
 \toprule
 \textbf{Thing} & \textbf{Where} & \textbf{What it is}\\
 \midrule
@@ -1396,14 +1404,14 @@ The mesh travels \textbf{unpartitioned}: a single primitive, a single index buff
 \emph{no} \code{uos\_fdi} anywhere. \code{scene/scene.glb} is a layer-2 asset, the mesh of the scan
 converted, and it carries nothing a model decided.
 
-\begin{longtable}{L{4.2cm} L{11.2cm}}
+\begin{longtable}{L{3.6cm} L{11.8cm}}
 \toprule
 \textbf{Rule} & \textbf{Statement}\\
 \midrule
 \endhead
 No FDI inside any layer & An asset whose \code{regulatory.layer} is not 3 \MUSTNOT{}
 carry the FDI code in \emph{any} of its three forms: \code{extras.uos\_fdi} on a mesh
-primitive, the \code{\_REGION\_ID} attribute on a \code{KHR\_gaussian\_splatting}
+primitive, the \code{\mbox{\_REGION\_ID}} attribute on a \code{KHR\_gaussian\_splatting}
 primitive, or a \code{region\_id} property on a Gaussian \code{.ply}. All three are the
 same code, and a segmentation model gives it.\\
 Where the codes go instead & \code{derived/seg\_teeth.bin} carries one code per mesh
@@ -1677,7 +1685,7 @@ error.
 layer, no column \MAY{} say \code{true}. A validator warns and does not reject (check 17u). If they
 disagree, a reader \MUST{} go by the layer.
 
-\paragraph{Three real descriptors}, abridged:
+\paragraph{Three real descriptors, abridged.}
 
 \begin{lstlisting}[style=js]
 // scene/field.gs.json -- the CBCT density field
@@ -1843,9 +1851,9 @@ what the manifest keeps is their identity, their \code{media\_type} and the opti
 \code{type} is free text. The reference writer puts the \code{image\_kind} of the dental record
 (Appendix~\ref{app:record}), and \code{intraoral\_photo} on a photograph.
 
-\paragraph{Normative: an empty \code{fdi\_targets} means \emph{not recorded}}, and not \emph{none}: a
-loose photograph does not say which tooth it points at. A consumer \MUSTNOT{} read the empty array as a
-negative assertion.
+\paragraph{Normative: an empty \code{fdi\_targets} means \emph{not recorded}.} It does not mean
+\emph{none}: a loose photograph does not say which tooth it points at. A consumer \MUSTNOT{} read the
+empty array as a negative assertion.
 
 There is no field for where the camera was. To know it, the photograph has to be fitted to the mesh,
 which does not converge cheaply without calibration.
@@ -1915,9 +1923,14 @@ were read from), \code{error} and \code{provenance}. The range is the one the re
 without it \code{out\_of\_range} is \code{null}.\\
 \code{review} & object & \code{note} and \code{reasons}: why a person has to look at the case, in the
 language of the clinic.\\
+\bottomrule
+\end{longtable}
+
+\begin{longtable}{L{4.0cm} L{2.4cm} L{9.0cm}}
+\toprule
+\textbf{Key of a value} & \textbf{Type} & \textbf{Meaning}\\
 \midrule
-\textbf{Key of a value} & & \\
-\midrule
+\endhead
 \code{value} & --- & What the field asks for.\\
 \code{regulatory} & object & Its \code{layer}.\\
 \code{derivation} & string\,|\,null & How it was obtained: below.\\
@@ -2418,7 +2431,7 @@ They are volume controls. In a case with no \code{volume} asset, emitting them -
 empty --- implies there is a plane to cut and a window to adjust. In a case with one, omitting them is
 the opposite error: a viewer expects them (check 17k).
 
-\paragraph{What the reference writer does, and why:}
+\paragraph{What the reference writer does, and why.}
 
 \begin{itemize}
   \item The volume layer starts \textbf{off}. Translucent Gaussians and a
@@ -2596,6 +2609,7 @@ training requirement of the guideline. It does not say that whoever marked the r
 them. Every field
 is always there, and a reader \MUST{} ignore any other.
 
+\Needspace{7\baselineskip}
 \code{uos-volume-check/1.0}:
 
 \begin{longtable}{L{3.8cm} L{2.8cm} L{8.8cm}}
@@ -2643,6 +2657,7 @@ worked out. The \code{code} of a problem is one of these: \code{blank\_ends}, \c
 \code{single\_slice}, \code{slices\_in\_subfolder}, \code{unreadable\_files} and
 \code{unsupported\_orientation}.
 
+\Needspace{7\baselineskip}
 \code{uos-volume-reading/1.0}:
 
 \begin{longtable}{L{3.8cm} L{2.8cm} L{8.8cm}}
@@ -3244,9 +3259,9 @@ per-vertex FDI code, neither of which the ingested STL ever had.
 \end{enumerate}
 
 The reference repository does it with the container and nothing else:
-\code{scripts/malla\_mejorada.py --uos case.uos --salida mesh/}.
+\code{scripts/malla\_mejorada.py -{}-uos case.uos -{}-salida mesh/}.
 
-\paragraph{Normative: the colour \MUST{} come from the Gaussian layer}, and not from a painted mesh that
+\paragraph{Normative: the colour \MUST{} come from the Gaussian layer.} Not from a painted mesh that
 the program that wrote the case kept for itself: whoever has the container and nothing else has to be
 able to obtain this.
 
