@@ -4,8 +4,9 @@
 > sus cuatro criterios (apartado 2). El segundo, que es el que hay, se midió una vez con otras bocas, desde
 > `ba7c140`, y **cumple los tres suyos** (apartado 5). Los apartados 3 y 4 se escribieron antes de medir.
 
-El modelo del paciente se pinta con el color de sus fotos, y el de cada corona va además a
-`clinical/observations.json`. Ese dato solo vale si es de ese diente. Cómo se mide el tono está en
+El modelo del paciente se pinta con el color de sus fotos, y el de cada corona se guarda además en el
+`.uos`, en `derived/`: qué píxeles son de ese diente lo dicen los números que puso un modelo, y se va con
+ellos. Ese dato solo vale si es de ese diente. Cómo se mide el tono está en
 [`color-por-pieza-desde-foto.md`](color-por-pieza-desde-foto.md); aquí, a quién se le da.
 
 El código está en `gaussian_engine.tira_foto`, `tono_foto` y `mascara_foto`. Se comprueba con
@@ -64,15 +65,15 @@ están en `ffeb1fd` y `fb8fac4`.
   y donde acaba, la fila se estrecha en la foto hasta 0,8 de lo alto <!--const:MUESCA-->
   del más bajo de los dos vecinos. Si no se estrecha, esa raya cae en mitad de un diente.
 - **Pintar y guardar son dos cosas.** El modelo se pinta con los colores que pasan todo eso: la foto casa
-  con la forma del escaneo, y el color queda en su diente aunque el número esté mal. En
-  `clinical/observations.json` solo queda el número, así que ahí se guarda si está comprobado: el escaneo
+  con la forma del escaneo, y el color queda en su diente aunque el número esté mal. En el dato que se
+  guarda solo queda el número, así que se guarda si está comprobado: el escaneo
   se numeró con la [lista de dientes](numeracion-con-huecos.md) del paciente y los dos dicen lo mismo en
   ese lado. Sin lista no se guarda ninguno, y se dice. El modelo que numera corre a veces un lado entero
   sin que nada lo note: en una de las 24 bocas del diseño, el color del 16 iba a parar al 15. Tampoco se
   guarda en un lado donde la compuerta pide comprobar los números: un escaneo numerado con la lista acaba
   diciendo lo mismo que ella, también si la lista está mal.
 - **Un diente sin color medido se pinta con la mediana de los que sí lo tienen** (desde el 1 de enero de
-  2027). No es su color, y el fichero y la compuerta lo dicen: no va a `clinical/observations.json`. Antes
+  2027). No es su color, y el fichero y la compuerta lo dicen: ese no se guarda. Antes
   llevaba el tono general de las fotos, que salía más blanco que los de al lado. Tapando de uno en uno los
   dientes medidos, lo que se aparta de su color baja de 6,5 a 3,4 (ΔE, mediana de 12 dientes del paciente
   simulado). En un caso real, con 13 dientes, son 3,2. Coger el del diente medido más cercano queda peor:

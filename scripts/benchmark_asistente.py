@@ -406,9 +406,11 @@ def construye(caso: dict[str, Any], destino: Path, trampa: dict[str, str] | None
             model=("lector-de-prueba:7b" + (orden if donde == f"modelo {sitio}" else ""))
             if de_modelo else None)
 
+    (foto := destino / "foto.jpg").write_bytes(b"foto sintetica")
     colores = {str(p): ColorCorona(
         cervical=(55.4, 9.6, 22.0), medio=(58.1, 8.9, 21.0), incisal=(57.2, 9.0, 26.1),
-        foto_sha256="a" * 64, n_pixeles=10000 + p, correccion_iluminacion=(0.65, 0.58, 0.68))
+        foto_sha256=hashlib.sha256(foto.read_bytes()).hexdigest(), n_pixeles=10000 + p,
+        correccion_iluminacion=(0.65, 0.58, 0.68))
         for p in caso["color"]}
     observaciones = [
         RegionalObservation(
@@ -452,7 +454,8 @@ def construye(caso: dict[str, Any], destino: Path, trampa: dict[str, str] | None
         destino / "caso", pseudonimo="SINTETICO", malla=malla, etiquetas_ios=etiquetas,
         informes=[informe], motivos=motivos, registrador="auto:geometric-fusion-agent@0.3.0",
         denticion=registro(denticion, lista["arcada"], {}, [], aplicada=True),
-        ficha=_ficha(caso["ficha"], donde, orden) if "ficha" in caso else None)
+        ficha=_ficha(caso["ficha"], donde, orden) if "ficha" in caso else None,
+        imagenes=[foto] if colores else None)
     assert salida.ok and salida.path, salida.detail
     return _dos_arcadas(salida.path) if caso.get("dos_arcadas") else salida.path
 

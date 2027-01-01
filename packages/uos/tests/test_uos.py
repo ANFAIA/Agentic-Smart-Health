@@ -314,8 +314,8 @@ def test_un_seudonimo_hecho_con_una_sal_publica_se_declara(tmp_path, malla):
         for publica in (False, True)}
     nota = {publica: read_manifest(s.path).deidentification.note for publica, s in con.items()}
 
-    assert "no invertible sin la sal" in nota[False] and "PUBLICA" not in nota[False]
-    assert "PUBLICA" in nota[True] and "no invertible" not in nota[True]
+    assert "not invertible without that salt" in nota[False] and "PUBLIC" not in nota[False]
+    assert "PUBLIC" in nota[True] and "not invertible" not in nota[True]
     assert not any("sal de desarrollo" in m for m in con[False].hitl_reasons)
     assert any("ASH_PSEUDONYM_SALT" in m for m in con[True].hitl_reasons)
 
@@ -750,7 +750,7 @@ def test_un_registro_vetado_no_se_declara_apto_y_se_dice_aunque_no_haya_informe(
         assert _registro_de(salida.path)["fit_for"] == apto
         with zipfile.ZipFile(salida.path) as z:
             nota = json.loads(z.read("provenance/chain.json"))["links"][-1]["note"]
-        assert ("no se da por bueno" in nota) is not bool(apto)
+        assert ("not taken as good" in nota) is not bool(apto)
 
 
 def test_sin_saber_quien_registro_se_deja_NULL_y_no_se_inventa(tmp_path, malla):
@@ -2132,7 +2132,7 @@ def test_una_apariencia_que_no_esta_en_mm_NO_viaja(tmp_path, malla):
     assert salida.ok, salida.detail
     assert not [a.id for a in read_manifest(salida.path).assets if "appearance" in a.id]
     assert any("'normalizado'" in x and "NO viaja" in x for x in salida.hitl_reasons)
-    assert "la apariencia entrenada" in _nota_de_la_cadena(salida.path)
+    assert "left out: the trained appearance" in _nota_de_la_cadena(salida.path)
 
 
 def _nota_de_la_cadena(ruta) -> str:
@@ -2184,7 +2184,7 @@ def test_una_capa_que_no_esta_en_mm_se_queda_fuera_Y_EL_CONTENEDOR_LO_DICE(tmp_p
     with zipfile.ZipFile(salida.path) as z:
         motivos = json.loads(z.read("clinical/observations.json"))["review"]["reasons"]
     assert any("«scanner appearance» NO viaja" in x and "'normalizado'" in x for x in motivos)
-    assert "«scanner appearance»" in _nota_de_la_cadena(salida.path)
+    assert "left out: scanner appearance" in _nota_de_la_cadena(salida.path)
 
 
 def test_si_no_se_escribe_el_uos_se_dice_POR_QUE(tmp_path):

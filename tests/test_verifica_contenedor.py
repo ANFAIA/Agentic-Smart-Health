@@ -473,8 +473,7 @@ def escrito(tmp_path_factory) -> Path:
 
 def test_lo_que_escribimos_hoy_no_se_contradice(escrito):
     with zipfile.ZipFile(escrito) as z:
-        assert {"scene/field.gs.json", "scene/composite.gs.json",
-                "derived/appearance.meta.json"} <= set(z.namelist())
+        assert {"scene/field.gs.json", "derived/appearance.meta.json"} <= set(z.namelist())
     assert vc.verifica(escrito) == []
 
 
@@ -483,7 +482,6 @@ def test_lo_que_escribimos_hoy_no_se_contradice(escrito):
     ("scene/field.gs.json", {"units": "normalizado"}, "en mm"),
     ("scene/field.gs.json", {"subsampling": None}, "umbral"),
     ("scene/field.gs.json", {"columns": [{"name": "x"}]}, "no declara"),
-    ("scene/composite.gs.json", {"subsampling": None}, "umbral"),
     ("derived/appearance.meta.json", {"n_primitives": 1341990}, "primitivas"),
     ("derived/appearance.meta.json", {"units": "normalizado"}, "en mm"),
     ("derived/appearance.meta.json", {"columns": [{"name": "x"}]}, "no declara"),
@@ -501,18 +499,17 @@ def test_cada_mentira_metida_en_uno_NUESTRO_salta(escrito, tmp_path, sidecar, me
     assert len(f) == 1 and pista in f[0], f
 
 
-def test_caza_un_submuestreo_que_no_es_el_del_fichero(escrito, tmp_path):
-    """El sidecar dice cuántas gaussianas quedaron, y el fichero trae otras. En el compuesto no
-    tienen que ser todas —la encía la pone el escáner—, pero nunca pueden ser más."""
-    with zipfile.ZipFile(escrito) as z:
-        dentro = {n: z.read(n) for n in z.namelist()}
-    for capa, deja in (("field", 7), ("composite", 10**9)):
-        sidecar = f"scene/{capa}.gs.json"
-        d = json.loads(dentro[sidecar])
-        d["subsampling"]["to"] = deja
-        alterado = tmp_path / f"{capa}.uos"
-        with zipfile.ZipFile(alterado, "w") as z:
-            for nombre, crudo in {**dentro, sidecar: json.dumps(d).encode()}.items():
-                z.writestr(nombre, crudo)
-        f = vc.verifica(alterado)
-        assert len(f) == 1 and "submuestreo" in f[0], f
+@pytest.mark.parametrize(("columnas", "quedan", "encaja"), [
+    (("x",), 10, True), (("x",), 7, False),
+    # Un compuesto de los de antes: la encía la pone el escáner, así que pueden ser menos.
+    (("x", "source_modality"), 7, True), (("x", "source_modality"), 11, False),
+])
+def test_caza_un_submuestreo_que_no_es_el_del_fichero(tmp_path, columnas, quedan, encaja):
+    """El sidecar dice cuántas gaussianas del CBCT quedaron, y el fichero trae otras."""
+    caso = _caso(tmp_path, propiedades=columnas)
+    with zipfile.ZipFile(caso) as z:
+        d = json.loads(z.read("scene/field.gs.json"))
+    d["subsampling"]["to"] = quedan
+    f = vc.verifica(_altera(caso, tmp_path / "otro.uos",
+                            **{"scene/field.gs.json": json.dumps(d).encode()}))
+    assert f == [] if encaja else len(f) == 1 and "submuestreo" in f[0], f
