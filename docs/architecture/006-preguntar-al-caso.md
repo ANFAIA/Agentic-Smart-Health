@@ -39,7 +39,9 @@ un informe no nombre una caries no quiere decir que no la haya.
   de 2024», «lo dice la lista de piezas de la arcada superior, sacada de un informe», «lo vio un modelo en el
   escaneo», «lo propone un modelo». Solo en el nombre del bloque no bastaba: en la segunda prueba, tres de las
   cinco respuestas falsas de `gemma4` daban bien el dato y mal de quién es. La lista dice de qué arcada es,
-  porque le atribuyeron que faltan piezas de la otra, y eso lo decía el informe.
+  porque le atribuyeron que faltan piezas de la otra, y eso lo decía el informe. Y un color, que lo midió un
+  programa y que qué diente es lo dijo un modelo, viaje donde viaje: hasta el 2027-01-01, con lo transcrito, y
+  desde entonces en `derived/`.
 - **Con una pieza salen también las medidas generales que la nombran.** El formato las guarda sin pieza, y
   solo su nombre dice dónde se tomaron: «Altura de hueso en la zona de la 36». Preguntados por ese hueso, dos
   modelos leyeron la 36 y contestaron que no constaba. Ahora van en el bloque de su fuente, con el mismo `id`
@@ -101,14 +103,15 @@ medicación, el sondaje. Se rige por lo mismo que lo demás, y además:
   | `no tiene` | se le preguntó, y no toma ninguno |
   | `se preguntó y no se sabe` | se le preguntó, y no supo decirlo |
   | `no se preguntó ni miró` | no se le preguntó, y está apuntado así |
-  | en blanco (sale en `sin_dato`) | la ficha no dice nada |
+  | en blanco (sale en `sin_dato`) | la ficha no dice nada, ni si se preguntó |
 
 - **Hay un bloque por cada quién y cada cuándo,** y su nombre lo dice: `ficha, dentista, 2026-11-28`.
   Lo que rellenó un programa va en el suyo, y avisa de que puede haberlo copiado del informe: no son dos
-  fuentes. Lo que está en la ficha y en el informe sale en los dos sitios, coincida o no. En las listas
-  largas lo repite cada frase, porque `gemma4` le puso a una pieza que falta la fecha del bloque de al lado. Y
-  en las demás, cada entrada y cada tabla del sondaje: «lo apuntó la higienista el 5 de junio de 2026». Un INR o una HbA1c llevan la suya en el nombre, `INR (medido el 2026-11-24)`: para `reglas.csv`, un INR
-  de hace más de tres días ya es antiguo.
+  fuentes. Lo que está en la ficha y en el informe sale en los dos sitios, coincida o no. Lo repite además
+  cada entrada, cada frase y cada tabla del sondaje: «lo apuntó la higienista el 5 de junio de 2026». Solo en
+  el nombre, `gemma4` le puso a una pieza que falta la fecha del bloque de al lado. Y un INR o una HbA1c
+  llevan la suya en el nombre, `INR (medido el 2026-11-24)`: para `reglas.csv`, un INR de hace más de tres
+  días ya es antiguo.
 - **El resumen trae lo que no se puede callar:** la visita, la salud y todo lo que `reglas.csv` pide siempre
   para tratar a alguien. Si algo de lo que se pide siempre está en blanco, también lo dice. De cada pieza
   va lo que consta. Lo que no tiene o no se sabe no cabe, y avisa de que no sale. El resto, que pueden ser

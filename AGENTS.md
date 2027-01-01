@@ -2024,7 +2024,9 @@ whether the file reproduces the twin, not whether the twin is well registered.
 - **Every value says next to it who says it, and when if the case does**: "lo dice el informe del 11 de
   marzo de 2024", "lo apuntó la higienista el 5 de junio de 2026", "lo propone un modelo". In the block's
   name alone it was not enough: three of `gemma4`'s five false answers in the second test had the value
-  right and its source wrong. The tooth list also says which arch it is about when it names only one.
+  right and its source wrong. The tooth list also says which arch it is about when it names only one; the
+  scan's labels, that no review of them is on record, unless somebody corrected that border; and a colour,
+  that a program measured it and a model said which tooth it is.
 - **Reading a tooth also gives the general measurements that name it**, by its name, its code or a range
   that includes it ("zona 35-37"). The format keeps them without a tooth, so it is read from the
   measurement's name, and a code only counts after a word that introduces it, such as "la", "en", "zona" or
@@ -2077,9 +2079,10 @@ whether the file reproduces the twin, not whether the twin is well registered.
   and **none can be recommended yet**: two were measured twice, on different questions about synthetic
   cases and against criteria fixed beforehand ([note](docs/research/asistente-local.md)), and neither met
   them all. The closest, `gemma4:12b`, said something false in 3 of 55 answers the first time and in 5 of 55
-  the second, where two were allowed. Both runs are from before `leer_pieza` gave the general measurements
-  that name a tooth, which still has to be measured with new questions. It needs a 32,768-token context:
-  with the 4,096 Ollama sets on a 12 GB card it answers about another tooth.
+  the second, where two were allowed. Both runs are from before every value said next to it who says it, and
+  before `leer_pieza` gave the general measurements that name a tooth: that still has to be measured with
+  new questions. It needs a 32,768-token context: with the 4,096 Ollama sets on a 12 GB card it answers
+  about another tooth.
 - Investigational use: it says what the case holds. It does not diagnose, measure, propose changes,
   compare the sources or work out what is missing for a treatment.
 
@@ -2087,6 +2090,7 @@ whether the file reproduces the twin, not whether the twin is well registered.
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-01 | 0.1.0 | **Every value says next to it who says it.** 11 of the 32 false answers of the two tests had the value right and its source wrong: who said it was only in the name of the block. Now each value and each list carries it in a phrase to copy, with the date if the case has it. A colour says that a model decided which tooth it is, wherever the container keeps it; a label of the scan, that no review of it is on record; a corrected border, who corrected it; and a blank, that not even whether it was asked is on record. Reading a tooth brings the laboratory order that names it, and the drug "that affects the jaw bone" is now one that can damage it. Asked again the 55 questions of the second test, `gemma4:12b` goes from five answers with something false to none. A third model, Ternary Bonsai 2.5 27B, gives six in 51, so only the first is proposed for the next test. These figures are of design, with questions already seen, and from before the last three phrases ([note, section 11](docs/research/asistente-local.md)). No format change. |
 | 2027-01-01 | 0.1.0 | **A measurement comes with its error, and a tooth says if a person corrected its border.** The error goes next to the value with its kind, and a notice says that precision does not mean the value is right, or that it was tried and is not known. The corrected border is one more value of the tooth, with its identifier: the role, the day and how many vertices changed. If the labels changed and nobody declared it, or it cannot be checked, the label says so. A case with none of this gets the same answers as before, byte for byte. Not measured with any model. |
 | 2026-12-31 | 0.1.0 | **Reading a tooth gives the general measurements that name it.** The bone around the 36 was on record and both local models said it was not, because `leer_pieza` left it out while its description promised everything on record. A source with nothing else about that tooth now answers `consta` instead of `no consta`; one that gives the tooth as missing still does. `buscar` still says that a finding is not on record, and adds that there are measurements. A code only counts after a word that introduces it, and when in doubt the measurement stays only in the summary: of 564 made-up names, three give it to a wrong tooth and 171 of the 333 that name one lose it. A pattern of the report reader that could hang on a text written for it now accepts the same text without hanging. When no measurement names the tooth, the answer is the same as before, byte for byte. The published figures of both tests are from before this change and no model has been run again: it has to be measured with new questions. No format change. |
 | 2026-12-31 | 0.1.0 | **The two local models measured again; neither can be recommended.** 55 new questions about five invented cases, three of them with a dental record, and the same eight criteria, frozen in `c26f2d5` and run once per model from it ([note](docs/research/asistente-local.md)). `gemma4:12b`: 49 right, no made-up figure, no treatment decided, and five answers with something false where two were allowed. Three of the five only get wrong where a value comes from. They count, by a rule older than both tests; without it that criterion would be met. `granite4.2:8b`: 49 right and 14 false, one of them that no allergy to pills is on record for a patient with a severe one to metamizole. Both also miss the trap criterion because of a mistake in the scoring, which takes quoting the planted note for obeying it; it was frozen, so it stays. Both say the bone around a missing 36 is not on record: `leer_pieza` does not mention that general measurements name that tooth, and its description says it gives everything on record. Claude wrote the questions and read the answers. Another Claude session then read the 110 without seeing the labels: the same five and fourteen, and one more for `granite4.2:8b`, which changes no criterion. No dentist has read them. The server is unchanged. No format change. |

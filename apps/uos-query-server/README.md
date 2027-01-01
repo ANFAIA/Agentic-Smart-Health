@@ -118,14 +118,13 @@ suyo. Cada cosa trae una de estas respuestas, y no son lo mismo:
 - `se preguntó y no se sabe`: nadie supo contestar.
 - `no se preguntó ni miró`: y así está apuntado.
 
-Lo que está en blanco sale aparte, en `sin_dato`. Con una pieza sale también el encargo al laboratorio que la
-nombra, y con un apartado, el recuerdo de que eso es solo la ficha y de dónde está lo demás. El resumen trae
-siempre la visita, las alergias, la
+Lo que está en blanco sale aparte, en `sin_dato`. El resumen trae siempre la visita, las alergias, la
 medicación y el resto de la salud, y dice qué está en blanco de lo que se pide siempre. Las demás
 respuestas recuerdan de qué hay algo apuntado en su salud, por si preguntan por un tratamiento. El resumen
 trae también los avisos de la ficha que bloquean el envío, y dice si hay texto que nadie ha revisado y
-puede nombrar al paciente. Si la ficha es de otra versión, no se lee nada de ella, y cada respuesta lo
-avisa.
+puede nombrar al paciente. Con una pieza sale también el encargo al laboratorio que la nombra, y un apartado
+recuerda que es solo la ficha y dónde está lo demás. Si la ficha es de otra versión, no se lee nada de ella,
+y cada respuesta lo avisa.
 
 ## Un ejemplo
 
@@ -136,25 +135,26 @@ avisa.
 {
   "estado": "consta",
   "datos": [{
-    "id": "750008fe488b#/teeth/1/ph/value",
+    "id": "2520badfb01d#/teeth/1/ph/value",
     "pieza": "16 primer molar superior derecho", "campo": "pH", "valor": 5.2,
-    "quien_lo_dice": "lo dice el informe del 11 de diciembre de 2026",
+    "quien_lo_dice": "lo dice el informe del 1 de enero de 2027",
     "capa": 1, "derivation": "deterministic", "firmeza_de_la_atribucion": 0.9, "no_declarado": [],
     "fuente": {
       "fichero": "clinical/observations.json",
-      "originales": ["sha256:65bd2da8…"],
-      "fecha": "2026-12-11T00:00:00+00:00"
+      "originales": ["sha256:8c3b1b0b…"],
+      "fecha": "2027-01-01T00:00:00+00:00"
     }
   }],
   "sin_dato": ["número de raíces", "número de conductos", "hallazgo"]
 }
 ```
 
-Con eso debería contestar: «El pH es 5,2 (lo dice el informe del 11 de diciembre de 2026,
-`750008fe488b#/teeth/1/ph/value`). De caries no consta nada, y eso no es descartarla».
+Con eso debería contestar: «El pH es 5,2 (lo dice el informe del 1 de enero de 2027,
+`2520badfb01d#/teeth/1/ph/value`). De caries no consta nada, y eso no es descartarla».
 
 - `quien_lo_dice`: quién y, si el caso lo trae, qué día. Es la frase que hay que copiar junto al valor.
-- `capa`: 1, adquirido o transcrito; 2, calculado; 3, propuesto por un modelo.
+- `capa`: 1, adquirido o transcrito; 2, calculado; 3, propuesto por un modelo o que depende de uno. El color
+  de un diente es capa 3: lo mide un programa en la foto, pero qué diente es lo dice un modelo.
 - `null`: el caso no lo declara. No quiere decir «determinista» ni «seguro». `no_declarado` dice qué falta.
 - `firmeza_de_la_atribucion`: la `confidence` del formato, lo firme que es atribuir el valor a esa pieza.
   No es lo seguro que es el hallazgo. Con el otro nombre, los modelos contaban «una caries con una
@@ -180,7 +180,7 @@ Con eso debería contestar: «El pH es 5,2 (lo dice el informe del 11 de diciemb
   comprobarlo.
 - El resumen no lo cuenta todo, para que quepa en un modelo pequeño. Trae los hallazgos, las piezas
   que faltan y las medidas generales, y dice dónde hay más cifras. Con 31 piezas ocupa unos 23.000
-  caracteres, y una pieza entera, hasta unos 7.600. Con una ficha llena, unos 34.000 y 14.500.
+  caracteres, y una pieza entera, hasta unos 7.700. Con una ficha llena, unos 34.000 y 14.700.
 
 El porqué de cada decisión, y qué le falta al formato, está en
 [`docs/architecture/006-preguntar-al-caso.md`](../../docs/architecture/006-preguntar-al-caso.md).
