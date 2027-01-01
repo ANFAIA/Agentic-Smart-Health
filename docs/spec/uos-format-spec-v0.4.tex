@@ -709,7 +709,7 @@ An asset that is declared but not carried sets \code{external} to \code{true}, a
 \code{uri} \MUST{} be a \textbf{content address}, not a path:
 
 \begin{lstlisting}[style=js]
-{ "id": "asset.ios", "external": true,
+{ "id": "asset.ios", "kind": "document", "visit": "v1", "external": true,
   "uri":    "sha256:3035eacec9ea286ed073dea6d9b6c1f9521d067e4fe222e17b3a3ad553446555",
   "sha256":        "3035eacec9ea286ed073dea6d9b6c1f9521d067e4fe222e17b3a3ad553446555",
   "bytes": 8255384, "media_type": "model/stl", "frame": "frame.ios_master" }
@@ -3312,25 +3312,29 @@ provisional badges, the other derived layers --- is additive.
 \subsection{Add an asset (e.g. a clinical photograph)}\label{rec:add}
 
 \begin{lstlisting}[style=py]
-from uos.contenedor import asset_de, escribe_uos
-from uos.manifiesto import Clase
+from uos import read_fidelity
+from uos.auditoria import open_for_rewrite, rewrite_audit, write_successor
+from uos.contenedor import asset_de
+from uos.fidelidad import AssetRecord
+from uos.manifiesto import AssetKind, FHIRResource
 
-nuevo = asset_de(                       # hashes and measures the real file
-    Path("/data/photo_09.jpg"), uri="",  # discarded: external assets are
-    id_="asset.img_009", kind=Clase.IMAGE2D, visit="v1",   # named by content
-    frame="frame.ios_master", media_type="image/jpeg",     # address, not path
-    external=True,
-)
-m.assets.append(nuevo)
-m.fhir_map["asset.img_009"] = RecursoFHIR(
-    resource_type="Media", note="clinical photograph; Media is the non-DICOM image resource")
+case = Path("case.uos")
+m, rest = open_for_rewrite(case)        # the manifest, and the bytes of every other entry
+photo = asset_de(                       # hashes and measures the file
+    Path("photo_09.jpg"), uri="",       # it stays out, so it is named by its content
+    id_="asset.img_009", kind=AssetKind.IMAGE2D, visit="v1",
+    frame=m.canonical_frame.id, media_type="image/jpeg", external=True)
+m.assets.append(photo)
+m.fhir_map[photo.id] = FHIRResource(resource_type="Media", note="clinical photograph")
+
+audit = read_fidelity(case)             # the fidelity extension covers every asset
+audit.assets[photo.id] = AssetRecord(origin="acquired", source_status="not_applicable")
+rewrite_audit(audit, m, rest)
 \end{lstlisting}
 
-A clinical photograph is an \textbf{acquired original}, so it does not travel
-(\S\ref{sec:external}): \code{external=True} makes the writer discard the path
-you passed and name the asset \code{sha256:<hex>} instead. Writing it to a path
-inside the ZIP --- \code{images/img\_009.jpg} or any other --- is the writer defect
-\S\ref{sec:external} describes, and there is no reserved directory for one.
+This photograph is an acquired original and stays out, as the reference writer does with all of them
+(\S\ref{sec:external}). A writer that carries it gives it a path; \S\ref{sec:paths} reserves none for
+photographs.
 
 Checklist for \emph{any} new asset, in order:
 \begin{enumerate}
@@ -3342,6 +3346,10 @@ Checklist for \emph{any} new asset, in order:
   \item If it came from a model, it goes under \code{derived/} with layer 3 and a sidecar,
   no exceptions (\S\ref{sec:derived}).
   \item If it came from another asset, populate \code{derived\_from}.
+  \item If the container has the fidelity extension, add the record of the asset to it
+  (\S\ref{sec:planes}). Without the record, check 20 rejects the container.
+  \item If it is a photograph or a volume, name it in \code{deidentification.applied\_to} once it has
+  been cleaned (\S\ref{sec:phi}).
   \item Map it in \code{fhir\_map} if a connector should know what to create.
   \item Then write a \textbf{new version}, per \S\ref{rec:version}.
 \end{enumerate}
@@ -3370,34 +3378,33 @@ fine.
 
 \subsection{Write version $N{+}1$}\label{rec:version}
 
+\begin{enumerate}
+  \item In the manifest, say when this version is written and with what, in \code{created} and
+  \code{generator}. Put the SHA-256 of the bytes of the previous \code{manifest.json} in
+  \code{provenance.prev\_manifest\_sha256}, and \code{"provenance/chain.json"} in
+  \code{provenance.chain}.
+  \item Serialise the manifest \textbf{once}, and hash those bytes.
+  \item Copy the previous chain and add a link: the next \code{version}, that hash in
+  \code{manifest\_sha256}, the same \code{prev\_manifest\_sha256} as the manifest, \code{created} and a
+  \code{note}.
+  \item Write the ZIP to a temporary path: first the bytes of the manifest that you hashed, then the
+  rest. Validate it, and rename it.
+\end{enumerate}
+
+With the package, for the photograph of \S\ref{rec:add}:
+
 \begin{lstlisting}[style=py]
-# 1. serialise ONCE; the hash must be of the bytes that go into the ZIP
-texto = manifiesto.json_canonico()
-sha   = sha256_texto(texto)
-
-# 2. link it to the previous version
-manifiesto.provenance.prev_manifest_sha256 = sha_anterior
-manifiesto.provenance.chain = "provenance/chain.json"
-cadena = cadena_anterior.continua(Eslabon(
-    version=len(cadena_anterior.links) + 1, manifest_sha256=sha,
-    prev_manifest_sha256=sha_anterior, created=datetime.now(UTC),
-    generator=manifiesto.generator, assets=len(manifiesto.assets), note="added img_009"))
-
-# 3. write atomically; pass the SAME serialisation you hashed
-escribe_uos(Path("case-v4.uos"), manifiesto, ficheros,
-            directorios=dirs, extras={"provenance/chain.json": cadena.json_canonico()},
-            json_manifiesto=texto)
+write_successor(case, Path("case-v2.uos"), m, rest, note="added asset.img_009")
 \end{lstlisting}
 
 Rules a writer \MUST{} honour here: assets are never edited in place; the file is written
 to a temporary path and renamed, so a half-written container never sits where someone could
-mistake it for the good one; and every \code{uri} in the manifest must have a file and
-every supplied file must be declared --- a dangling reference is an error, not a gap.
+mistake it for the good one; every asset that travels has its entry, and every entry is declared.
 
 \subsection{Declare an acquired original}\label{rec:external}
 
-Every acquired original is declared this way; none is packed into the container
-(\S\ref{sec:external}). Set \code{external: true}, put the content address
+An original that stays out, which is what the reference writer does with all of them, is declared this
+way (\S\ref{sec:external}). Set \code{external: true}, put the content address
 \code{sha256:<hash>} in \code{uri}, and keep \code{sha256}, \code{bytes},
 \code{media\_type} and --- for a series --- the whole \code{parts[]} array. Referencing
 gives up \emph{custody}, not traceability: whoever holds the series can still prove that
@@ -3431,21 +3438,8 @@ per-vertex FDI code, neither of which the ingested STL ever had.
   \code{measured} column.
 \end{enumerate}
 
-\begin{lstlisting}[style=py]
-from export_agents.malla_mejorada import (
-    color_desde_gaussianas, descriptor, escribe_ply, escribe_3mf, escribe_stl_viscam)
-
-rgb, medido = color_desde_gaussianas(pos, centros, f_dc, opacidad, escalas)
-meta = descriptor(pos, caras, rgb, medido, fdi, origen="asset.scene", sha256_malla=sha,
-                  apariencia="derived/appearance.glb", piezas_con_color=piezas)
-escribe_ply(ruta.with_suffix(".ply"), pos, caras, rgb, fdi, ["colour from the .uos"], medido)
-\end{lstlisting}
-
-\paragraph{A note on that snippet.} It reaches into \code{export\_agents}, which is the
-\emph{project's} pipeline and not this format's reference implementation --- which is why
-its names are not English like the \code{uos} package's. Nothing here requires that
-package: the recipe above states what a reader has to do, and the code is one way of doing
-it.
+The reference repository does it with the container and nothing else:
+\code{scripts/malla\_mejorada.py --uos case.uos --salida mesh/}.
 
 \paragraph{Normative: the colour \MUST{} come from the Gaussian layer.} Not from any
 intermediate painted mesh the producing pipeline happened to hold. That distinction is the

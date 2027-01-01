@@ -263,6 +263,13 @@ human-readable and linked to the relevant pull request or issue where applicable
 - **The grey range of a CBCT is the one of the whole series.** When the slices declared their smallest and largest value,
   the volume sidecar took those of the first slice, which may be nothing but air, and a viewer sets its window with them.
   The specification gave both rules. Now it has one: the range is measured over every slice.
+- **The recipes of the specification work.** Adding a file and writing the next version called functions that no longer
+  exist, and in an order that broke the chain. The checklist did not say that a new file needs its line in the fidelity
+  record, without which the container is not valid. A test now runs them as they are printed.
+- **The next version of a case says when it was written, and with what.** Removing the inference, or adding the check of a
+  CBCT, left in the new manifest the date and the program of the one before.
+- **Removing the inference is writing a new version.** The specification said that deleting `derived/` and its entries in
+  the manifest was enough, and what came out was not valid. It now lists the five steps of `uos.remove_inference`.
 - **The validator always says that it read a newer minor version as its own.** It only did when the container had fields
   it did not know, and otherwise it also compared it with the schema of another version. The specification already asked
   for both things.
