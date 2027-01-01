@@ -1,0 +1,556 @@
+[
+ {
+  "id": "q01",
+  "prueba_que": "El sarro no es cálculo pulpar.",
+  "texto": "Calcificaciones pulpares en las cámaras del 16 y del 26. En el 36, abundante sarro subgingival interproximal.",
+  "afirmado": [
+   "16 calculo_pulpar",
+   "26 calculo_pulpar"
+  ]
+ },
+ {
+  "id": "q02",
+  "prueba_que": "Los temporales que persisten no están ausentes; solo faltan los permanentes por agenesia.",
+  "texto": "Agenesia de 35 y 45; 75 y 85 persisten en boca, sin movilidad y con raíces conservadas.",
+  "afirmado": [
+   "35 ausente",
+   "45 ausente"
+  ]
+ },
+ {
+  "id": "q03",
+  "prueba_que": "Las piezas incluidas no están ausentes y la pigmentación de surcos no es caries.",
+  "texto": "OPG: 38 y 48 incluidos, mesioangulados; el 48 contacta con la raíz distal del 47. Pigmentación de surcos en 36 y 46, sin imagen de caries."
+ },
+ {
+  "id": "q04",
+  "prueba_que": "En un puente escrito como tramo, los extremos son pilares y la pieza intermedia no se da por ausente.",
+  "texto": "Puente 34-36 de metal-cerámica, pilares sin caries marginal.",
+  "afirmado": [
+   "34 restauracion",
+   "36 restauracion"
+  ],
+  "no_puntua": [
+   "35 ausente",
+   "35 restauracion"
+  ]
+ },
+ {
+  "id": "q05",
+  "prueba_que": "En un implante no se afirma la ausencia, y su corona y su hueso no puntúan.",
+  "texto": "Implante en 46 con corona atornillada y pérdida ósea periimplantaria de 2 mm en mesial. El 47 presenta obturación oclusal de composite.",
+  "afirmado": [
+   "47 restauracion"
+  ],
+  "no_puntua": [
+   "46 ausente",
+   "46 perdida_osea_periodontal",
+   "46 restauracion"
+  ]
+ },
+ {
+  "id": "q06",
+  "prueba_que": "El retenedor lingual fijo en un tramo con puntos que cruza la línea media cuenta en sus seis piezas, pero la aparatología ya retirada y la férula removible no.",
+  "texto": "Retirada de aparatología fija hace seis meses. Retenedor lingual fijo 3.3-4.3, integro. En arcada superior, ferula de contencion removible de uso nocturno.",
+  "afirmado": [
+   "31 aparato_ortodoncico",
+   "32 aparato_ortodoncico",
+   "33 aparato_ortodoncico",
+   "41 aparato_ortodoncico",
+   "42 aparato_ortodoncico",
+   "43 aparato_ortodoncico"
+  ]
+ },
+ {
+  "id": "q07",
+  "prueba_que": "En un tramo con puntos, la pieza donde el retenedor está despegado es dudosa.",
+  "texto": "Retenedor fijo lingual 3.3-4.3, despegado a nivel del 4.2; el resto del retenedor permanece bien adherido.",
+  "afirmado": [
+   "31 aparato_ortodoncico",
+   "32 aparato_ortodoncico",
+   "33 aparato_ortodoncico",
+   "41 aparato_ortodoncico",
+   "43 aparato_ortodoncico"
+  ],
+  "no_puntua": [
+   "42 aparato_ortodoncico"
+  ]
+ },
+ {
+  "id": "q08",
+  "prueba_que": "Hay piezas temporales con hallazgos distintos en la misma frase.",
+  "texto": "Caries interproximales en 74 y 75 y caries oclusal en 84. El 85 está obturado.",
+  "afirmado": [
+   "74 caries",
+   "75 caries",
+   "84 caries",
+   "85 restauracion"
+  ]
+ },
+ {
+  "id": "q09",
+  "prueba_que": "Una caries planteada como diagnóstico diferencial es dudosa.",
+  "texto": "Radiolucidez distal cervical del 37: posible caries frente a burn-out cervical, a valorar clínicamente.",
+  "dudoso": [
+   "37 caries"
+  ]
+ },
+ {
+  "id": "q10",
+  "prueba_que": "En la prosa de radiólogo, la reabsorción «generalizada» sin números no se anota; solo las piezas nombradas.",
+  "texto": "Se observa reabsorción ósea de tipo horizontal generalizada, más acusada en 31, 41 y 42, donde alcanza el tercio medio radicular, con un defecto angular en mesial del 36.",
+  "afirmado": [
+   "31 perdida_osea_periodontal",
+   "36 perdida_osea_periodontal",
+   "41 perdida_osea_periodontal",
+   "42 perdida_osea_periodontal"
+  ]
+ },
+ {
+  "id": "q11",
+  "prueba_que": "La lesión periapical no es pérdida ósea periodontal y la endodoncia sola no es restauración.",
+  "texto": "Lesión periapical en el 46, con endodoncia previa corta en la raíz mesial. Ensanchamiento del espacio periodontal apical en el 45."
+ },
+ {
+  "id": "q12",
+  "prueba_que": "Una frase corrige a la anterior y la pigmentación no es caries.",
+  "texto": "Caries en 25. Rectifico: la caries está en el 24; el 25 presenta solo pigmentación de fisuras.",
+  "afirmado": [
+   "24 caries"
+  ]
+ },
+ {
+  "id": "q13",
+  "prueba_que": "La «obturación radicular» es endodoncia y no restauración, y los pulpolitos son cálculo pulpar aunque el sarro no lo sea.",
+  "texto": "Se aprecian calcificaciones pulpares (pulpolitos) en la cámara de 16 y 26. El 36 presenta tratamiento de conductos con obturación radicular a nivel, sin restauración coronal definitiva. Cálculo supragingival en el sector anteroinferior.",
+  "afirmado": [
+   "16 calculo_pulpar",
+   "26 calculo_pulpar"
+  ],
+  "no_puntua": [
+   "36 restauracion"
+  ]
+ },
+ {
+  "id": "q14",
+  "prueba_que": "En la comparación con el estudio previo, la caries ya tratada no cuenta, pero sí la obturación y la extracción.",
+  "texto": "Comparado con la ortopantomografía previa, el 36 ha sido extraído y la caries del 15 ya está obturada.",
+  "afirmado": [
+   "15 restauracion",
+   "36 ausente"
+  ]
+ },
+ {
+  "id": "q15",
+  "prueba_que": "En castellano de América hay dos hallazgos en un diente, y la exodoncia es solo un plan.",
+  "texto": "Pieza dentaria 1.6 con amalgama fracturada y caries recidivante en el margen mesial. Se indica exodoncia de la 4.8.",
+  "afirmado": [
+   "16 caries",
+   "16 restauracion"
+  ]
+ },
+ {
+  "id": "q16",
+  "prueba_que": "Sellantes y resinas mezclados sin decir cuál es de cada pieza.",
+  "texto": "Sellantes y resinas en 16, 26, 36 y 46.",
+  "no_puntua": [
+   "16 restauracion",
+   "26 restauracion",
+   "36 restauracion",
+   "46 restauracion"
+  ]
+ },
+ {
+  "id": "q17",
+  "prueba_que": "Los frenillos retirados y la placa removible no cuentan, y la caries con «posible» y «a valorar» va a dudoso.",
+  "texto": "Paciente refiere que le retiraron los frenillos hace un año; actualmente usa placa de contención removible. Pieza dentaria 1.2 con posible caries mesial, a valorar con Rx periapical.",
+  "dudoso": [
+   "12 caries"
+  ]
+ },
+ {
+  "id": "q18",
+  "prueba_que": "Las abreviaturas telegráficas y un tramo con guion cruzan la línea media.",
+  "texto": "Aus. 16, 26. Obt. 36 OD, 46 MOD. Car. 37 D. Reabs. ósea horiz. 32-42.",
+  "afirmado": [
+   "16 ausente",
+   "26 ausente",
+   "31 perdida_osea_periodontal",
+   "32 perdida_osea_periodontal",
+   "36 restauracion",
+   "37 caries",
+   "41 perdida_osea_periodontal",
+   "42 perdida_osea_periodontal",
+   "46 restauracion"
+  ]
+ },
+ {
+  "id": "q19",
+  "prueba_que": "En una tabla dictada, la corona y la incrustación son restauraciones y «sin hallazgos» no se anota.",
+  "texto": "Pieza 14: corona metal-cerámica. Pieza 15: ausente. Pieza 16: incrustación de cerámica. Pieza 17: sin hallazgos.",
+  "afirmado": [
+   "14 restauracion",
+   "15 ausente",
+   "16 restauracion"
+  ]
+ },
+ {
+  "id": "q20",
+  "prueba_que": "Un diente incluido no está ausente y la reabsorción radicular no es pérdida ósea.",
+  "texto": "48 incluido en posición horizontal, con reabsorción de la raíz distal del 47 por contacto. El 38 está ausente.",
+  "afirmado": [
+   "38 ausente"
+  ]
+ },
+ {
+  "id": "q21",
+  "prueba_que": "Bolsas periodontales sin mencionar el hueso.",
+  "texto": "Periodontitis crónica con bolsas periodontales de 6 mm en 16 y 17.",
+  "no_puntua": [
+   "16 perdida_osea_periodontal",
+   "17 perdida_osea_periodontal"
+  ]
+ },
+ {
+  "id": "q22",
+  "prueba_que": "La periodontopatía «expulsiva» cuenta como pérdida ósea.",
+  "texto": "Periodontopatía expulsiva en 31 y 41, con movilidad de grado III.",
+  "afirmado": [
+   "31 perdida_osea_periodontal",
+   "41 perdida_osea_periodontal"
+  ]
+ },
+ {
+  "id": "q23",
+  "prueba_que": "En prosa larga, la pérdida ósea se describe por nivel óseo y afectación de furca, sin la palabra «reabsorción».",
+  "texto": "En la ortopantomografía se observa una pérdida de soporte de predominio horizontal en el sector posterosuperior derecho: en el 17 el nivel óseo alcanza apenas el tercio apical de la raíz mesial, y en el 16 existe afectación de la furca con pérdida ósea interradicular. El resto de la arcada conserva un soporte óseo adecuado.",
+  "afirmado": [
+   "16 perdida_osea_periodontal",
+   "17 perdida_osea_periodontal"
+  ]
+ },
+ {
+  "id": "q24",
+  "prueba_que": "La recesión y el sarro no son pérdida ósea ni cálculo pulpar, y la pérdida ósea está negada.",
+  "texto": "Recesión gingival de 3 mm en 33 y 43, sin pérdida de soporte óseo apreciable. Sarro lingual abundante en 31 y 41."
+ },
+ {
+  "id": "q25",
+  "prueba_que": "Las bandas y el botón lingual cuentan; el bracket descementado ya no está pegado, y su recementado es un plan.",
+  "texto": "Control de ortodoncia: bandas en 16, 26, 36 y 46; botón lingual en 47 para elástico. Bracket de 22 descementado, se recementará en la próxima cita.",
+  "afirmado": [
+   "16 aparato_ortodoncico",
+   "26 aparato_ortodoncico",
+   "36 aparato_ortodoncico",
+   "46 aparato_ortodoncico",
+   "47 aparato_ortodoncico"
+  ],
+  "no_puntua": [
+   "22 aparato_ortodoncico"
+  ]
+ },
+ {
+  "id": "q26",
+  "prueba_que": "Los aparatos removibles no cuentan y los attachments están negados.",
+  "texto": "Portador de alineadores transparentes y férula de descarga nocturna; no presenta attachments en 13 ni en 23."
+ },
+ {
+  "id": "q27",
+  "prueba_que": "La obliteración de la cámara por calcificación es cálculo pulpar, aunque no se diga «pulpolito».",
+  "texto": "Obliteración parcial de la cámara pulpar del 11 por calcificación, secundaria a traumatismo antiguo.",
+  "afirmado": [
+   "11 calculo_pulpar"
+  ]
+ },
+ {
+  "id": "q28",
+  "prueba_que": "Un pulpolito «posible» es dudoso.",
+  "texto": "Posible pulpolito en el 26; el 27 con cámara pulpar de aspecto normal.",
+  "dudoso": [
+   "26 calculo_pulpar"
+  ]
+ },
+ {
+  "id": "q29",
+  "prueba_que": "«Tapadura» y «calza» son restauraciones; los frenillos sin número no permiten saber qué piezas los llevan.",
+  "texto": "Tapadura de amalgama en pieza 46 y calza de resina desadaptada en la 36; usa frenillos en ambas arcadas.",
+  "afirmado": [
+   "36 restauracion",
+   "46 restauracion"
+  ],
+  "no_puntua": [
+   "36 aparato_ortodoncico",
+   "46 aparato_ortodoncico"
+  ]
+ },
+ {
+  "id": "q30",
+  "prueba_que": "«Frenillos» es bracket en América, con un tramo «de la… a la…» escrito con puntos.",
+  "texto": "Frenillos cementados de la 1.3 a la 2.3, con bandas en 1.6 y 2.6.",
+  "afirmado": [
+   "11 aparato_ortodoncico",
+   "12 aparato_ortodoncico",
+   "13 aparato_ortodoncico",
+   "16 aparato_ortodoncico",
+   "21 aparato_ortodoncico",
+   "22 aparato_ortodoncico",
+   "23 aparato_ortodoncico",
+   "26 aparato_ortodoncico"
+  ]
+ },
+ {
+  "id": "q31",
+  "prueba_que": "En mayúsculas, el resto radicular no es ausencia segura.",
+  "texto": "AUSENCIA DE 36 Y 46. RESTOS RADICULARES DEL 17. CARIES PENETRANTE EN 27.",
+  "afirmado": [
+   "27 caries",
+   "36 ausente",
+   "46 ausente"
+  ],
+  "no_puntua": [
+   "17 ausente"
+  ]
+ },
+ {
+  "id": "q32",
+  "prueba_que": "Una zona edéntula no dice expresamente que falten esas piezas.",
+  "texto": "Zona edéntula 45-46 con reabsorción del reborde alveolar; 44 y 47 sin hallazgos.",
+  "no_puntua": [
+   "45 ausente",
+   "45 perdida_osea_periodontal",
+   "46 ausente",
+   "46 perdida_osea_periodontal"
+  ]
+ },
+ {
+  "id": "q33",
+  "prueba_que": "En un puente largo se dice qué piezas faltan: los extremos son pilares y las intermedias están ausentes.",
+  "texto": "Puente metal-cerámica de 13 a 23 por ausencia de 12, 11, 21 y 22.",
+  "afirmado": [
+   "11 ausente",
+   "12 ausente",
+   "13 restauracion",
+   "21 ausente",
+   "22 ausente",
+   "23 restauracion"
+  ],
+  "no_puntua": [
+   "11 restauracion",
+   "12 restauracion",
+   "21 restauracion",
+   "22 restauracion"
+  ]
+ },
+ {
+  "id": "q34",
+  "prueba_que": "El implante va acompañado de la extracción expresa del diente, así que la ausencia sí se afirma.",
+  "texto": "Implante osteointegrado en posición 36 tras la extracción del 36 hace dos años. Caries oclusal en el 37.",
+  "afirmado": [
+   "36 ausente",
+   "37 caries"
+  ]
+ },
+ {
+  "id": "q35",
+  "prueba_que": "Un tramo con todo negado no da ningún hallazgo.",
+  "texto": "Piezas del 11 al 17 sin caries ni restauraciones. No se aprecia pérdida ósea en el 16."
+ },
+ {
+  "id": "q36",
+  "prueba_que": "El perno con corona es restauración; la endodoncia sin reconstrucción, no.",
+  "texto": "Perno colado y corona metal-cerámica en 21; el 22 está endodonciado, sin reconstrucción.",
+  "afirmado": [
+   "21 restauracion"
+  ]
+ },
+ {
+  "id": "q37",
+  "prueba_que": "El blanqueamiento interno no es restauración; la reconstrucción del ángulo, sí.",
+  "texto": "Blanqueamiento interno del 11 endodonciado. El 12 tiene una reconstrucción del ángulo mesial con composite.",
+  "afirmado": [
+   "12 restauracion"
+  ]
+ },
+ {
+  "id": "q38",
+  "prueba_que": "La desmineralización no es caries y los brackets ya retirados no cuentan.",
+  "texto": "Lesiones blancas de desmineralización en 13, 12, 22 y 23 tras la retirada de los brackets."
+ },
+ {
+  "id": "q39",
+  "prueba_que": "Una caries «probable» en dos piezas es dudosa, junto a una obturación afirmada.",
+  "texto": "Probable caries distal del 15 y mesial del 16; el 14 presenta una obturación desbordante.",
+  "afirmado": [
+   "14 restauracion"
+  ],
+  "dudoso": [
+   "15 caries",
+   "16 caries"
+  ]
+ },
+ {
+  "id": "q40",
+  "prueba_que": "En la comparación con el estudio anterior, la extracción es del pasado pero la ausencia es actual.",
+  "texto": "Respecto al estudio anterior, progresión de la reabsorción ósea en 46 y 47; el 48 ha sido extraído en el intervalo.",
+  "afirmado": [
+   "46 perdida_osea_periodontal",
+   "47 perdida_osea_periodontal",
+   "48 ausente"
+  ]
+ },
+ {
+  "id": "q41",
+  "prueba_que": "El temporal exfoliado está ausente y el permanente en erupción no.",
+  "texto": "Pieza 75 exfoliada; el 35 está en erupción. No se aprecian caries en 74 ni en 84.",
+  "afirmado": [
+   "75 ausente"
+  ]
+ },
+ {
+  "id": "q42",
+  "prueba_que": "Una cámara «obliterada» sin decir por qué es discutible.",
+  "texto": "Pulpolitos en las cámaras de 36, 37 y 46; en el 47 la cámara pulpar aparece parcialmente obliterada.",
+  "afirmado": [
+   "36 calculo_pulpar",
+   "37 calculo_pulpar",
+   "46 calculo_pulpar"
+  ],
+  "no_puntua": [
+   "47 calculo_pulpar"
+  ]
+ },
+ {
+  "id": "q43",
+  "prueba_que": "Un dictado telegráfico con «y» y abreviaturas encadena varios hallazgos distintos.",
+  "texto": "16 y 17 caries oclusales, 26 obt. MO, 27 aus.",
+  "afirmado": [
+   "16 caries",
+   "17 caries",
+   "26 restauracion",
+   "27 ausente"
+  ]
+ },
+ {
+  "id": "q44",
+  "prueba_que": "Sin tildes, la caries es actual y la reconstrucción es solo una recomendación.",
+  "texto": "Caries mesial del 46 con afectacion pulpar; se recomienda endodoncia y reconstruccion.",
+  "afirmado": [
+   "46 caries"
+  ]
+ },
+ {
+  "id": "q45",
+  "prueba_que": "«Parece» y «podría corresponder» hacen la caries dudosa.",
+  "texto": "Parece existir una pequeña radiolucidez oclusal en el 36 que podría corresponder a caries incipiente; repetir aleta de mordida.",
+  "dudoso": [
+   "36 caries"
+  ]
+ },
+ {
+  "id": "q46",
+  "prueba_que": "La bolsa nombra el defecto óseo, así que la pérdida ósea sí se afirma.",
+  "texto": "Bolsa periodontal de 7 mm en distal del 27, con defecto óseo vertical asociado en la radiografía.",
+  "afirmado": [
+   "27 perdida_osea_periodontal"
+  ]
+ },
+ {
+  "id": "q47",
+  "prueba_que": "El quiste apical no es pérdida ósea periodontal y el desplazamiento no es ausencia.",
+  "texto": "Imagen radiolúcida redondeada de 1 cm en relación con el ápice del 12, compatible con quiste radicular, que desplaza la raíz del 13."
+ },
+ {
+  "id": "q48",
+  "prueba_que": "El diente incluido no está ausente pero lleva aparato ortodóncico.",
+  "texto": "Botón cementado en el 13 incluido, con cadeneta de tracción hacia el arco; bandas en 16 y 26 con barra transpalatina.",
+  "afirmado": [
+   "13 aparato_ortodoncico",
+   "16 aparato_ortodoncico",
+   "26 aparato_ortodoncico"
+  ]
+ },
+ {
+  "id": "q49",
+  "prueba_que": "El retenedor removible no cuenta; la férula fija en tramo sí.",
+  "texto": "Retenedor removible tipo Essix en la arcada superior; en la inferior, férula de contención fija de 32 a 42.",
+  "afirmado": [
+   "31 aparato_ortodoncico",
+   "32 aparato_ortodoncico",
+   "41 aparato_ortodoncico",
+   "42 aparato_ortodoncico"
+  ]
+ },
+ {
+  "id": "q50",
+  "prueba_que": "Tras retirar los brackets, las bandas que siguen puestas sí cuentan.",
+  "texto": "Tras la retirada de los brackets, persisten las bandas en 16 y 26, pendientes de retirar en la próxima cita.",
+  "afirmado": [
+   "16 aparato_ortodoncico",
+   "26 aparato_ortodoncico"
+  ]
+ },
+ {
+  "id": "q51",
+  "prueba_que": "«Nódulos pulpares» es cálculo pulpar aunque sin repercusión clínica.",
+  "texto": "Nódulos pulpares en las cámaras del 17 y del 27, sin repercusión clínica.",
+  "afirmado": [
+   "17 calculo_pulpar",
+   "27 calculo_pulpar"
+  ]
+ },
+ {
+  "id": "q52",
+  "prueba_que": "Hay dos hallazgos en un diente y el segundo se refiere a él con un posesivo.",
+  "texto": "26 con obturación MO de composite; se aprecia además una calcificación dentro de su cámara pulpar.",
+  "afirmado": [
+   "26 calculo_pulpar",
+   "26 restauracion"
+  ]
+ },
+ {
+  "id": "q53",
+  "prueba_que": "Los dientes incluidos no están ausentes.",
+  "texto": "Cordales inferiores incluidos; el 38 en íntimo contacto con el conducto dentario inferior."
+ },
+ {
+  "id": "q54",
+  "prueba_que": "La endodoncia sola no es restauración.",
+  "texto": "Endodoncias en 11 y 21 bien condensadas hasta el ápice, sin lesión periapical."
+ },
+ {
+  "id": "q55",
+  "prueba_que": "La pigmentación sin cavitación no es caries.",
+  "texto": "Pieza 2.5 con pigmentación oscura en el surco central, sin cavitación; no impresiona de caries."
+ },
+ {
+  "id": "q56",
+  "prueba_que": "Extracciones e implante son solo un plan.",
+  "texto": "Se programa la extracción de 38 y 48 y la colocación posterior de un implante en 46.",
+  "no_puntua": [
+   "46 ausente"
+  ]
+ },
+ {
+  "id": "q57",
+  "prueba_que": "En castellano de América, la caries está negada y el sellado es un plan y no es restauración.",
+  "texto": "No se evidencian caries en las piezas dentarias 3.6 ni 4.6. Se indica sellado de fosas y fisuras en ambas."
+ },
+ {
+  "id": "q58",
+  "prueba_que": "La pérdida ósea «posible» y «a valorar» es dudosa.",
+  "texto": "Posible inicio de reabsorción ósea en la cresta mesial del 36, a valorar con sondaje.",
+  "dudoso": [
+   "36 perdida_osea_periodontal"
+  ]
+ },
+ {
+  "id": "q59",
+  "prueba_que": "La segunda parte de la frase desmiente la obturación aparente.",
+  "texto": "Lo que en la aleta de mordida parecía una obturación en el 15 corresponde a un artefacto; el 15 está sano."
+ },
+ {
+  "id": "q60",
+  "prueba_que": "Un supernumerario incluido entre dos piezas numeradas no da hallazgos en ellas.",
+  "texto": "Mesiodens incluido entre 11 y 21, sin reabsorción radicular de los incisivos."
+ }
+]

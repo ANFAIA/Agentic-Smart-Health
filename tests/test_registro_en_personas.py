@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import re
 import struct
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -205,6 +206,64 @@ def test_registra_de_verdad_y_d_ve_la_mordida_cambiada(boca, tmp_path: Path,
     assert [mal[k] - bien[k] for k in ("left_mm", "back_mm")] == pytest.approx([0, 0], abs=0.05)
 
 
+@pytest.mark.parametrize("abierta", [1.0, 3.0])
+def test_los_escaneos_en_su_sitio_dejan_el_hueco_del_cbct(boca, abierta: float) -> None:
+    """Los dos hundidos medio milímetro hacia su raíz dejan uno de más, y se ve."""
+    R = np.diag([-1.0, -1.0, 1.0]) @ GIRO.T  # a LPS: la x y la y de la arcada, al revés
+    e = dict(zip(rp.ARCADAS, boca, strict=True))
+    en_el_cbct = rp.entre_muelas(rp.juguete(*boca, abierta))
+    for hundidos in (0.0, 0.5):
+        b = rp.hueco_de_los_escaneos(e, {"upper": pose(R, np.array([0, 0, hundidos])),
+                                         "lower": pose(R, np.array([0, 0, -abierta - hundidos]))})
+        for lado in ("right_mm", "left_mm"):
+            assert b[lado] - en_el_cbct[lado] == pytest.approx(2 * hundidos, abs=0.1)
+
+
+def test_los_huecos_se_cuentan_donde_se_ven(boca, tmp_path: Path, monkeypatch, capsys) -> None:
+    for k, hueco in (("001", 2.0), ("002", 0.1), ("003", 3.0)):
+        x = fila(int(k), propios=(k != "003", True))
+        x["mouth"] |= {"right_mm": hueco, "left_mm": hueco}
+        (tmp_path / f"{k}.json").write_text(json.dumps(x))
+    monkeypatch.setattr(rp, "lee_escaneo", lambda *q: boca[0])
+    monkeypatch.setattr(rp, "hueco_de_los_escaneos",
+                        lambda e, dice: {"right_mm": 2.1, "left_mm": 1.4})
+    assert rp.main(["huecos", str(tmp_path)]) == 0
+    pares = json.loads((tmp_path / "huecos.json").read_text())
+    assert pares == {"001": {"right": [2.0, 2.1], "left": [2.0, 1.4]},
+                     "002": {"right": [0.1, 2.1], "left": [0.1, 1.4]}}  # la 003 tiene un veto
+    texto = capsys.readouterr().out
+    assert "2 lados con 0.75 mm" in texto and "-0.25 mm (mediana)" in texto
+    assert "0.35 como mucho, y 1, 0,5 como mucho; el que más, 0.60" in texto
+    # Con los escaneos que el programa no abre no hay nada que mirar.
+    assert rp.main(["huecos", str(tmp_path), "--ilegibles", "002"]) == 0
+    assert list(json.loads((tmp_path / "huecos.json").read_text())) == ["001"]
+
+
+def test_despues_se_ve_cual_de_las_dos_arcadas_se_ha_ido(boca, tmp_path: Path, monkeypatch,
+                                                         capsys) -> None:
+    """La de arriba está en su sitio y la de abajo, a 0,7 mm del suyo. Donde la otra dice, la de
+    arriba se ve peor y la de abajo, mejor."""
+    R = np.diag([-1.0, -1.0, 1.0]) @ GIRO.T
+    sueltos = {"tooth_shift_mm": {"11": 0.2, "12": None, "13": 1.5}}
+    filas = [fila(1, d=0.7), fila(2, cerrada=False), fila(3, propios=(True, False))]
+    for x in filas:
+        for a, t in (("upper", 0.0), ("lower", 0.7)):
+            x["own"][a] |= pose(R, np.array([t, 0, 0]), report=sueltos,
+                                vetoed=x["own"][a]["vetoed"])
+        (tmp_path / f"{x['person']}.json").write_text(json.dumps(x))
+    leidas: list[str] = []
+    serie = rp.a_escala(rp.juguete(*boca, 0.0), rp.ESCALA_CBCT)
+    monkeypatch.setattr(rp, "lee_nifti", lambda ruta: leidas.append(ruta.name) or serie)
+    monkeypatch.setattr(rp, "lee_escaneo", lambda *q: boca[rp.ARCADAS.index(q[-1])])
+    assert rp.main(["despues", str(tmp_path)]) == 0
+    assert leidas == ["001_cbct.nii.gz"]  # las otras no se juzgan
+    texto = capsys.readouterr().out
+    arriba, abajo = (int(q) for q in re.findall(r"\(([+-]\d+) %\)", texto))
+    assert arriba < -25 and abajo > 25
+    assert "15 dientes de 5 escaneos: sueltos se irían 0.85 mm" in texto
+    assert "; 10, a más de 1 mm o sin borde" in texto
+
+
 # --- una persona ------------------------------------------------------------ #
 def test_de_una_persona_queda_todo_escrito_y_no_se_repite(boca, tmp_path: Path,
                                                           monkeypatch: pytest.MonkeyPatch) -> None:
@@ -244,7 +303,7 @@ def test_si_un_fichero_no_se_puede_leer_cuenta_en_contra_y_se_dice(tmp_path: Pat
     assert [r["criteria"][p]["count"] for p in ("P3", "P4")] == [198, 198]
     assert [r["criteria"][p]["of"] for p in ("P3", "P4")] == [200, 200]
     assert r["errors"] == ["001"] and r["mouth"]["unknown"] == 1
-    assert "se ha roto: 001" in rp.informe_md(r, filas)
+    assert "no se ha podido abrir: 001" in rp.informe_md(r, filas)
 
 
 def test_no_se_empieza_si_falta_algo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -281,7 +340,8 @@ def fila(caso: int, d: float = 0.15, peor: float = 0.4, cerrada: bool | None = T
               "back_mm": 0.0, "up_mm": d / 2}
     boca = {"closed": cerrada} | ({"why": "no se ve"} if cerrada is None else
                                   {"right_mm": 0.0, "left_mm": 0.1, "columns": [900, 900]})
-    return {"person": f"{caso:03d}", "commit": "abc", "mouth": boca, "scans_in_bite": en_mordida,
+    return {"person": f"{caso:03d}", "other": f"{caso + 1:03d}", "commit": "abc", "mouth": boca,
+            "scans_in_bite": en_mordida,
             "own": {a: pose(np.eye(3), np.zeros(3), vetoed=not v, declared_mm=0.15)
                     for a, v in zip(rp.ARCADAS, propios, strict=True)},
             "other_scan": {a: pose(np.eye(3), np.zeros(3), vetoed=v)
@@ -387,6 +447,22 @@ def test_un_escaneo_sin_registrar_cuenta_en_contra_en_los_dos_vetos() -> None:
         x["other_scan"]["upper"] = {"exception": "ValueError: x"}
     c = rp.resume(filas)["criteria"]
     assert (c["P3"]["count"], c["P4"]["count"]) == (197, 197)
+
+
+def test_un_escaneo_que_el_programa_no_abre_es_un_fallo_donde_entre(tmp_path: Path) -> None:
+    """Los dos suyos, en P3; y los dos que se le dan a la persona de antes, en P4. Su CBCT sigue
+    valiendo para mirar el escaneo de la siguiente."""
+    for k in range(100):
+        (tmp_path / f"{k:03d}.json").write_text(json.dumps(fila(k)))
+    assert rp.main(["resume", str(tmp_path)]) == 0
+    assert rp.main(["resume", str(tmp_path), "--ilegibles", "044"]) == 0
+    con, sin = (json.loads((tmp_path / f"{n}.json").read_text())
+                for n in ("resumen", "resumen-sin-044"))
+    assert [con["criteria"][p]["count"] for p in ("P2", "P3", "P4")] == [100, 200, 200]
+    assert [sin["criteria"][p]["count"] for p in ("P2", "P3", "P4")] == [99, 198, 198]
+    assert sin["mouth"]["closed_vetoed"] == sin["both_vetoed"] == ["044"]
+    assert sin["errors"] == ["043", "044"] and sin["D"]["people"] == 99
+    assert "| 044 |" in (tmp_path / "resumen-sin-044.md").read_text()
 
 
 def test_el_sorteo_versionado_no_se_cruza() -> None:
