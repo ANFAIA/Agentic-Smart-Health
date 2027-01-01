@@ -1197,7 +1197,7 @@ def tabla_reglas() -> str:
     """Lo que bloquea y lo que avisa, tal como está en `reglas.csv`."""
     from uos.ficha.catalogo import RULES
 
-    hechos = {"@scan": "a scan or a CBCT travels", "@cbct": "a CBCT travels"}
+    hechos = {"@scan": "the case has a scan or a CBCT", "@cbct": "the case has a CBCT"}
     cada = {"position": "each tooth position", "neighbor": "the tooth and its neighbours",
             "concern_site": "the six sites of the tooth the case is about"}
     filas: list[str] = []

@@ -1787,7 +1787,8 @@ there.\\
 \code{dicom\_frame\_of\_reference\_uid} & string & \code{(0020,0052)} of the series, the same one
 its \code{Frame} carries (\S\ref{sec:frameid}).\\
 \code{series\_instance\_uid}, \code{study\_instance\_uid} & string\,|\,null & Those of the series, so that
-whoever holds it can tell it is this one.\\
+whoever holds it can tell it is this one. The reference writer gives them here, and leaves those of the
+asset at \code{null}.\\
 \code{anatomical} & string & \code{LPS}, the axes of DICOM (\S\ref{sec:frameid}).\\
 \code{dimensions} & int[3] & Columns, rows, slice count.\\
 \code{spacing\_mm} & number[3] & $(x, y, z)$; $z$ is the median distance between slices, which
@@ -2113,7 +2114,8 @@ required.
   container \MUST{} declare \code{phi\_state: identified}.
   \item Free text, and a grade on a scale that is not in the table, \MUST{} declare in
   \code{reviewed} whether someone checked that they name nobody. Without it, it is an error; with
-  \code{false}, a warning, unless the container is \code{identified}. An entry marked
+  \code{false}, a warning, unless the container is \code{identified}. A field that admits neither does
+  not carry \code{reviewed}. An entry marked
   \code{personal} \MUSTNOT{} travel.
   \item \code{author} is never \code{model}, which the type admits because other data use it.
   \item An entry \MUSTNOT{} use the fields that Appendix~\ref{app:record} keeps in the manifest.
@@ -4498,7 +4500,7 @@ block & \code{condition} or \code{condition\_\allowbreak{}code} & always\\
 block & \code{medication} & always\\
 block & \code{allergy} & always\\
 block & \code{concern\_\allowbreak{}teeth} or \code{concern\_\allowbreak{}area} & always\\
-block & \code{tooth\_\allowbreak{}status} & a scan or a CBCT travels; each tooth position\\
+block & \code{tooth\_\allowbreak{}status} & the case has a scan or a CBCT; each tooth position\\
 block & \code{diagnosis} or \code{diagnosis\_\allowbreak{}code} & always\\
 block & \code{diagnosis\_\allowbreak{}certainty} & \code{diagnosis} or \code{diagnosis\_\allowbreak{}code}\\
 block & \code{symptoms}; \code{problem\_\allowbreak{}onset} or \code{pain\_\allowbreak{}onset} & always\\
@@ -4592,7 +4594,7 @@ warn & \code{splint\_\allowbreak{}hardness}; \code{splint\_\allowbreak{}thicknes
 remind & What is specific to this work is not checked yet, only what every order needs. & \code{work\_\allowbreak{}type = partial\_\allowbreak{}denture, complete\_\allowbreak{}denture, orthodontic\_\allowbreak{}appliance, aligners, surgical\_\allowbreak{}guide}\\
 \multicolumn{3}{l}{\code{research} and \code{model\_training}}\\*
 block & \code{consent\_\allowbreak{}scope} & always\\
-block & \code{recognizable\_\allowbreak{}person} & a CBCT travels\\
+block & \code{recognizable\_\allowbreak{}person} & the case has a CBCT\\
 block & \code{reviewed} & always\\
 warn & \code{tooth\_\allowbreak{}status} & each tooth position\\
 \multicolumn{3}{l}{\code{research}}\\*
@@ -4600,7 +4602,7 @@ warn & \code{author} & always\\
 \multicolumn{3}{l}{\code{model\_training}}\\*
 block & \code{author} & always\\
 \multicolumn{3}{l}{\code{research} and \code{model\_training}}\\*
-warn & \code{cbct\_\allowbreak{}model}; \code{cbct\_\allowbreak{}voxel} & a CBCT travels\\
+warn & \code{cbct\_\allowbreak{}model}; \code{cbct\_\allowbreak{}voxel} & the case has a CBCT\\
 \multicolumn{3}{l}{\code{research}}\\*
 warn & \code{terms\_\allowbreak{}of\_\allowbreak{}use} & always\\
 \multicolumn{3}{l}{\code{model\_training}}\\*
