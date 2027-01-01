@@ -287,6 +287,15 @@ def test_la_numeracion_americana_no_se_lee(monkeypatch: pytest.MonkeyPatch) -> N
     assert not lector_local.otra_numeracion("Sistema universal de adhesión en la 14.")
 
 
+def test_una_tabla_del_1_al_32_es_la_numeracion_americana(monkeypatch: pytest.MonkeyPatch) -> None:
+    """La fila 14 es allí la 26 de FDI. Callarse parecería que el informe no dice nada."""
+    monkeypatch.setattr(lector_local, "pregunta", lambda *_: pytest.fail("no se pregunta"))
+    tabla = "\n".join(f"{n}  {'caries' if n == 14 else 'sana'}" for n in range(1, 33))
+    hallazgos, (rechazo,) = lee(tabla, "m")
+    assert hallazgos == {} and "a la americana" in rechazo.motivo
+    assert lee("\n".join(f"{n}. Cepillarse bien." for n in range(1, 15)), "m") == ({}, [])
+
+
 def test_una_pieza_que_no_existe_se_avisa() -> None:
     (rechazo,) = lee("Caries en el diente 19.", "m").rechazos
     assert rechazo[:2] == ("pieza 19", "no existe en la numeración FDI")
@@ -550,6 +559,14 @@ def test_lo_que_solo_leen_las_reglas_no_entra_y_lo_decide_alguien(
     salida = _ingiere(tmp_path, monkeypatch, texto)
     assert salida.regional == []
     assert "26: caries" in salida.detail and "el modelo no" in salida.detail
+
+
+def test_de_una_tabla_del_1_al_32_tampoco_leen_las_reglas(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tabla = "\n".join(f"{n}: {'pH 5,4' if n == 14 else 'sana'}" for n in range(1, 33))
+    salida = _ingiere(tmp_path, monkeypatch, tabla)
+    assert salida.regional == [] and "a la americana" in salida.detail
 
 
 def test_de_un_mismo_valor_se_avisa_una_vez(

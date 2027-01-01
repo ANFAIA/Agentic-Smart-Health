@@ -493,7 +493,7 @@ contexto. Y estas huellas (principio del sha256):
 | Qué | Huella |
 |---|---|
 | Lo que se le dice al modelo | `9e352f7d395a` |
-| `lector_local.py` | `7bb8594636ac` |
+| `lector_local.py` | `38a2004e0371` |
 | `escaneos`: en español · en italiano · respuesta | `cc8f21e022e4` · `d0b9874a8261` · `17fe2fe69806` |
 | `cbct`: en español · en italiano · respuesta | `36cd928bc0d1` · `9f666e7c7a56` · `41aae7b1f251` |
 | `frases-prueba2.json` | `0e67fccfa7c8` |

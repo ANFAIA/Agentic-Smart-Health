@@ -1275,7 +1275,7 @@ def lee_en_local(text: str, *, model: str) -> tuple[list[Leido], list[Discard], 
     """
     version = lector_local.version(model)
     hallazgos, rechazos = lector_local.lee(text, model)
-    if lector_local.otra_numeracion(text):
+    if any(r.que == lector_local.TODAS for r in rechazos):
         return [], [Discard(*r) for r in rechazos], []
 
     ph, descartes = extract_ph_by_rules(text)

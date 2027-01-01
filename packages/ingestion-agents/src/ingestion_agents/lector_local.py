@@ -103,8 +103,6 @@ _SOLO_LA_PIEZA = re.compile(
     r"|secondo|tercer|terzo|central|lateral|superior|inferior|centrale|laterale|superiore"
     r"|inferiore|derech[oa]|izquierd[oa]|destr[oa]|sinistr[oa])\b)*", re.IGNORECASE)
 """Lo que solo dice de qué pieza se habla: «Pieza 16», «16 · primer molar»."""
-
-
 _NUMERO_DE_FILA = re.compile(r"\W*(\d{1,2})(?![.,]?\d)[^\w\n]*")
 
 
@@ -165,18 +163,25 @@ def trozos(texto: str) -> list[str]:
     return fuera
 
 
-def sin_numerar(texto: str) -> str:
-    """El informe sin los números de sus filas: «11) 26: caries» es la fila 11, no la pieza 11.
-
-    Solo si van seguidos desde el 1 y pasan del 10. Antes no se confunden con ninguna pieza.
-    """
-    renglones = texto.split("\n")
+def filas_numeradas(texto: str) -> dict[int, str]:
+    """`renglón → lo que lleva tras su número`, de los que van numerados seguidos desde el 1."""
     filas: dict[int, str] = {}
-    for i, renglon in enumerate(renglones):
+    for i, renglon in enumerate(texto.split("\n")):
         m = _NUMERO_DE_FILA.match(renglon)
         if m and int(m[1]) == len(filas) + 1:
             filas[i] = renglon[m.end():]
-    return "\n".join(filas.get(i, r) for i, r in enumerate(renglones)) if len(filas) > 10 else texto
+    return filas
+
+
+def sin_numerar(texto: str) -> str:
+    """El informe sin los números de sus filas: «11) 26: caries» es la fila 11, no la pieza 11.
+
+    Hasta la 10 no se confunden con ninguna pieza, y se dejan.
+    """
+    filas = filas_numeradas(texto)
+    if len(filas) <= 10:
+        return texto
+    return "\n".join(filas.get(i, r) for i, r in enumerate(texto.split("\n")))
 
 
 def _tramo(a: str, b: str) -> tuple[str, ...]:
@@ -624,10 +629,11 @@ def pregunta(bloque: Bloque, modelo: str, forma: str) -> dict[str, Any]:
 
 def lee(texto: str, modelo: str) -> Lectura:
     """Los hallazgos de un informe, pieza a pieza, y lo que queda para que lo decida alguien."""
-    if otra_numeracion(texto):
+    preguntas = bloques(texto)
+    # Una fila por diente, del 1 al 32 y sin ningún código FDI: también es la americana.
+    if otra_numeracion(texto) or not preguntas and len(filas_numeradas(texto)) >= 28:
         return Lectura({}, [Rechazo(TODAS, "el informe parece numerar a la americana "
                                     "(«#14»), que no es FDI: no se ha leído")])
-    preguntas = bloques(texto)
     hallazgos, rechazos = junta([
         valida([(b, pregunta(b, modelo, forma)) for b in preguntas]) for forma in FORMAS])
     return Lectura(hallazgos, rechazos + [
