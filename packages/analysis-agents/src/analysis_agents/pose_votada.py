@@ -16,6 +16,10 @@ ordena las referencias como su acierto en 39 de 40 arcadas. Es una señal, no un
 de vez en cuando una pose mala sale confiada por casualidad, y por eso se vota entre
 varias en lugar de quedarse con la primera.
 
+El modelo abierto (`docs/research/modelo-fdi-abierto.md`) no necesita arcadas de referencia: trae
+sus poses, las pone él sobre el escaneo ya de frente y promedia (`promedia`). Algunas son el espejo
+de otra, y ahí los números salen cambiados de lado (`columnas_del_espejo`).
+
 Todo es numpy: la inferencia la hace quien llama, con torch.
 """
 
@@ -28,6 +32,17 @@ import numpy as np
 # Cuántas segmentaciones, las más confiadas, votan. Elegido en `dev`: con una sola gana a
 # veces una pose mala; con cinco ya entran poses mediocres.
 MEJORES = 3
+OTRO_LADO = {1: 2, 2: 1, 3: 4, 4: 3}
+
+
+def promedia(logps: list[np.ndarray]) -> np.ndarray:
+    """Logaritmo de la probabilidad media de varias inferencias de la misma malla."""
+    return np.asarray(np.logaddexp.reduce(np.stack(logps), axis=0) - np.log(len(logps)))
+
+
+def columnas_del_espejo(codigos: list[int]) -> list[int]:
+    """Qué columna lee cada código si el escaneo se miró en el espejo: la 11 lee la de la 21."""
+    return [codigos.index(c and 10 * OTRO_LADO[c // 10] + c % 10) for c in codigos]
 
 
 def confianza(logp: np.ndarray, etiquetas: np.ndarray) -> float:

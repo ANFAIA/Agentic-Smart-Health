@@ -289,6 +289,12 @@ def pesos_de_etiquetas(fdi: Path) -> str | None:
     return sha if isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{64}", sha) else None
 
 
+def version_de_etiquetas(fdi: Path) -> str | None:
+    """Qué versión dice ser el modelo que numeró el escáner. C3 no dice ninguna."""
+    version = (registro_de(fdi).get("checkpoint") or {}).get("version")
+    return version if isinstance(version, str) else None
+
+
 def con_pesos_de_etiquetas(params: dict, fdi: Path | None) -> dict:
     """La apariencia copia los códigos FDI del escáner: con ellos va la huella de quien los puso.
 
@@ -1565,6 +1571,7 @@ def main() -> int:
         # Para el `meta.json` de `derived/seg_teeth`: qué pesos produjeron las etiquetas
         # DEL ESCÁNER. No `--modelo`, que es el segmentador del CBCT.
         pesos_segmentacion_sha256=pesos_escaner,
+        version_segmentador=version_de_etiquetas(args.fdi) if args.fdi else None,
         margen_gingival=margen_gingival,
         denticion=denticion,
         estado_etiquetas=estado_etiquetas,

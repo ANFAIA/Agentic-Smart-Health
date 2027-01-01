@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import numpy as np
 from fusion_agents.marco import MarcoEspecular, curva_arco, marco_arcada
+from scipy.spatial import cKDTree
 
 
 def vertices_de_borde(tri: np.ndarray) -> np.ndarray:
@@ -58,3 +59,62 @@ def marco_orientado(V: np.ndarray, tri: np.ndarray
         raise MarcoEspecular(
             "el marco orientado salió a izquierdas; invertir un eje espejaría la arcada")
     return centro, R, razon, volteado
+
+
+# El eje de simetría se busca con la mitad de la malla que más sobresale, donde están los dientes.
+PERCENTIL_DE_DIENTES = 50
+PUNTOS_DE_SIMETRIA = 1500
+
+
+def marco_de_frente(V: np.ndarray, tri: np.ndarray, del_reves: bool = False
+                    ) -> tuple[np.ndarray, np.ndarray, float, bool]:
+    """`marco_orientado` con los incisivos siempre delante y la línea media en el eje.
+
+    Es la pose en que se entrena y se usa el modelo abierto (`docs/research/modelo-fdi-abierto.md`).
+    `marco_orientado` acierta hacia dónde muerden los dientes, pero en el plano de mordida no basta:
+
+    - **Delante y detrás.** El signo que usa no es el de la apertura del arco, y deja el frente
+      atrás en 141 de las 159 arcadas abiertas de Poseidon3D. Aquí lo da una parábola de grado 2.
+    - **El giro en planta.** Sale de los ejes de mayor extensión, que en una arcada casi tan ancha
+      como larga son arbitrarios: se equivoca hasta 36 grados. Aquí se busca el eje respecto al que
+      la arcada es más simétrica, y se queda a menos de 12.
+
+    `del_reves` mira la arcada por el otro lado, para cuando la malla viene cerrada con una base y
+    no hay borde que diga dónde está la encía.
+
+    C3 no lo usa: sus 18 referencias traen los dos sentidos y el voto elige.
+    """
+    centro, R, razon, volteado = marco_orientado(V, tri)
+    if del_reves:
+        R, volteado = R * np.array([[-1.0], [1.0], [-1.0]]), not volteado
+    Q = (np.asarray(V, dtype=np.float64) - centro) @ R.T
+    if np.polyfit(Q[:, 0], Q[:, 1], 2)[0] > 0:
+        R = R * np.array([[-1.0], [-1.0], [1.0]])  # los dos a la vez: uno solo la espejaría
+        Q = Q * np.array([-1.0, -1.0, 1.0])
+    return centro, _gira(_giro_de_simetria(Q)) @ R, razon, volteado
+
+
+def _gira(grados: float) -> np.ndarray:
+    """Giro alrededor del eje oclusal."""
+    c, s = np.cos(np.radians(grados)), np.sin(np.radians(grados))
+    return np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+
+
+def _giro_de_simetria(Q: np.ndarray) -> float:
+    """Los grados que hay que girar en planta para que la arcada sea simétrica respecto a su eje."""
+    P = Q[Q[:, 2] > np.percentile(Q[:, 2], PERCENTIL_DE_DIENTES), :2]
+    P = P[:: max(1, len(P) // PUNTOS_DE_SIMETRIA)]
+    arbol = cKDTree(P)
+
+    def asimetria(grados: float) -> float:
+        G = _gira(grados)[:2, :2]
+        q = P @ G.T
+        medio = np.percentile(q[:, 0], [2, 98]).mean()
+        mejor = np.inf
+        for d in (-3.0, -1.5, 0.0, 1.5, 3.0):
+            espejo = np.c_[2 * (medio + d) - q[:, 0], q[:, 1]] @ G
+            mejor = min(mejor, float(np.minimum(arbol.query(espejo)[0], 5.0).mean()))
+        return mejor
+
+    grueso = min(np.arange(-60.0, 61.0, 4.0), key=asimetria)
+    return float(min(grueso + np.arange(-3.0, 4.0), key=asimetria))
