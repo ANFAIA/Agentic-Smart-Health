@@ -159,7 +159,7 @@ def test_los_escaneos_tienen_que_venir_en_mordida(boca) -> None:
 
 # --- D ---------------------------------------------------------------------- #
 def pose(R: np.ndarray, t: np.ndarray, **mas) -> dict:
-    return {"rotation": R.tolist(), "translation": list(t), "vetoed": False,
+    return {"rotation": R.tolist(), "translation": list(t), "vetoed": False, "confidence": 0.8,
             "method": "fusion_agents.bordes"} | mas
 
 
@@ -309,6 +309,19 @@ def test_si_todo_va_como_en_el_simulador_se_cumplen_los_cuatro() -> None:
     assert r["declared_covers"] == 20  # las dos declaran 0,15: juntas, 0,21
     texto = rp.informe_md(r, filas)
     assert "| 20 de 20 |" in texto and "200 de 200" in texto and "| 000 |" in texto
+
+
+def test_se_dice_de_cuantos_escaneos_aceptados_se_fia_poco() -> None:
+    """No cambia P3: aceptar es no vetar. Uno vetado no se cuenta aquí, que ya cuenta en P3."""
+    filas = [fila(k) for k in range(100)]
+    filas[0]["own"]["upper"]["confidence"] = 0.69
+    filas[1]["own"]["upper"] |= {"confidence": 0.0, "vetoed": True}
+    for x in filas[:30]:
+        x["own_uncorrected"]["lower"]["confidence"] = 0.5
+    r = rp.resume(filas)
+    assert r["to_review"] == {"own": 1, "own_uncorrected": 30}
+    assert r["criteria"]["P3"]["count"] == 199
+    assert "pide que alguien mire 1, y sin corregir 30" in rp.informe_md(r, filas)
 
 
 def test_con_otras_personas_que_las_del_examen_no_se_juzga_nada() -> None:

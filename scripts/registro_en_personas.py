@@ -51,7 +51,11 @@ sys.path.insert(0, str(RAIZ / "scripts"))
 
 from registro_simulado import _a_json, _lo_que_dice, limpia  # noqa: E402  isort: skip
 from registro_simulado import lee_escaneo as lee_simulado  # noqa: E402  isort: skip
-from agent_orchestrator.pipeline import CaseInput, IngestionPipeline  # noqa: E402
+from agent_orchestrator.pipeline import (  # noqa: E402
+    DEFAULT_HITL_THRESHOLD,
+    CaseInput,
+    IngestionPipeline,
+)
 from analysis_agents import mordida  # noqa: E402
 from caso_completo import escribe_registro, registro_ejecucion  # noqa: E402
 from core_schemas import Modality  # noqa: E402
@@ -340,7 +344,7 @@ def registra(serie: cbct_agent.Serie, escaneos: dict[str, Escaneo], tmp: Path) -
 
 
 def vale(dice: dict) -> bool:
-    """Si hay una pose que el programa da por buena."""
+    """Si hay una pose y el programa no la veta."""
     return "rotation" in dice and dice["method"] == "fusion_agents.bordes" and not dice["vetoed"]
 
 
@@ -502,6 +506,9 @@ def resume(filas: list[dict]) -> dict:
                                                         for a in ARCADAS)))
             for x in juzgadas),
         "uncorrected_good": sum(vale(x["own_uncorrected"][a]) for x in filas for a in ARCADAS),
+        # De los que valen, los que aun así pide que mire alguien: se fía poco.
+        "to_review": {k: sum(vale(x[k][a]) and x[k][a]["confidence"] < DEFAULT_HITL_THRESHOLD
+                             for x in filas for a in ARCADAS) for k in ("own", "own_uncorrected")},
         "scale": None if not len(escala) else {
             "scans": len(escala), "median": float(np.median(escala)),
             "sd": float(escala.std(ddof=1)), "range": [float(escala.min()), float(escala.max())]},
@@ -541,23 +548,26 @@ def informe_md(r: dict, filas: list[dict]) -> str:
     textos = {
         "P1": f"`D` mediana de {D_MEDIANA_MM:.2f} mm como mucho",
         "P2": f"ningún punto a más de {PEOR_PUNTO_MM} mm, en 95 de cada 100 personas",
-        "P3": "sus escaneos, con una pose que vale, en 95 de cada 100",
-        "P4": "los de otra persona, vetados, en 95 de cada 100"}
+        "P3": "sus escaneos, aceptados, en 95 de cada 100",
+        "P4": "los de otra persona, rechazados, en 95 de cada 100"}
     for k, texto in textos.items():
         cuantos = (f"{c[k]['count']} de {c[k]['of']}" if "count" in c[k] else
                    f"{r['D']['median_mm']:.2f} mm" if r["D"] else "")
         lineas.append(f"| {k} · {texto} | {si[c[k]['met']]} | {cuantos} |")
     lineas += ["", f"Lo que declara el programa de las dos arcadas cubre `D` en "
                f"{r['declared_covers']} de {d['people'] if (d := r['D']) else 0} personas.",
-               f"Sin corregir la escala valen {r['uncorrected_good']} de {c['P3']['of']} escaneos."]
+               f"Sin corregir la escala acepta {r['uncorrected_good']} de {c['P3']['of']} "
+               "escaneos.",
+               f"De los aceptados, pide que alguien mire {r['to_review']['own']}, y sin corregir "
+               f"{r['to_review']['own_uncorrected']}: la confianza no llega a "
+               f"{DEFAULT_HITL_THRESHOLD}."]
     if e := r["scale"]:
         lineas.append("El CBCT mide un {:.2f} % más que el escaneo (mediana de {}; de {:.2f} a "
                       "{:.2f}; desviación {:.2f}).".format(
                           100 * e["median"] - 100, e["scans"], *(100 * q - 100 for q in e["range"]),
                           100 * e["sd"]))
-    for frase, quien in (("Bocas cerradas que no se miran por un veto", boca["closed_vetoed"]),
-                         ("Personas con sus dos escaneos sin una pose que valga",
-                          r["both_vetoed"]),
+    for frase, quien in (("Bocas cerradas que no se miran por un rechazo", boca["closed_vetoed"]),
+                         ("Personas con sus dos escaneos rechazados", r["both_vetoed"]),
                          ("Personas en las que algo se ha roto", r["errors"])):
         lineas.append(f"{frase}: {', '.join(quien) or 'ninguna'}.")
     lineas.append(f"Bocas cerradas cuyos escaneos no vienen en mordida: "

@@ -43,7 +43,7 @@ Solo sirve si en el CBCT la persona mordía. Es corriente hacerlo con una pieza 
 esa separación.
 
 **Con el escaneo de otra persona.** A cada CBCT se le da también el de la siguiente del sorteo. El programa tendría que
-rechazarlo.
+rechazarlo: confianza cero, y decir por qué.
 
 ## 4 · ¿Sirve `D`?
 
@@ -98,7 +98,8 @@ ha elegido con estas doce, en una pasada anterior, y no se toca más. Al lado se
 |---|---|---|
 | `D` en las tres que mordían (mm) | 0,15, 0,15 y 0,16 | 0,22, 0,29 y 0,26 |
 | Lo que se iría cada diente si se le soltara, de mediana (mm) | 0,21 | 0,53 |
-| Escaneos suyos que el programa da por buenos | 24 de 24 | 23 de 24 |
+| Escaneos suyos que el programa acepta | 24 de 24 | 23 de 24 |
+| … de los que pide que los mire alguien, porque se fía poco | 0 | 20 |
 | Escaneos de otra persona que rechaza | 24 de 24 | |
 
 El programa rechaza un escaneo si un tercio de los dientes no encajan, o si en otro sitio encajaría casi igual. En los de
@@ -122,11 +123,11 @@ Las 100 personas de `examen`, una sola vez, desde un commit limpio. Los límites
 |---|---|---|
 | **P1** | En quien mordía, la mediana de `D` no pasa de **0,30 mm** | Con esa `D`, en el simulador el error no pasa de 0,23 |
 | **P2** | En 95 de cada 100 de ellos (de 25, en todos menos uno), `D` no pasa de **1,5 mm** <!--const:EPSILON_IOS_CBCT_MM--> en ningún punto | Es el límite con el que se juzgó en el simulador, y allí `D` vio las 66 veces que se pasaba |
-| **P3** | El programa da por buenos 95 de cada 100 escaneos suyos | En el simulador y en diseño, todos: 48 de 48 |
+| **P3** | El programa acepta 95 de cada 100 escaneos suyos | En el simulador y en diseño, todos: 48 de 48 |
 | **P4** | Y rechaza 95 de cada 100 de otra persona | También 48 de 48 |
 
-**A quién se mira.** En P1 y P2, a quien mordía en el CBCT, trae los dos escaneos en mordida y tiene los dos registros dados
-por buenos. En P3 y P4, a los cien.
+**A quién se mira.** En P1 y P2, a quien mordía en el CBCT, trae los dos escaneos en mordida y tiene los dos registros
+aceptados. En P3 y P4, a los cien.
 
 **A nadie se le quita por lo que salga:**
 
@@ -152,7 +153,8 @@ hacen falta para P3 y P4: si en 200 escaneos no falla ninguno, la tasa de fallo 
 | falla P4 | El aviso de que el escaneo es de otra persona no vale tanto como en el simulador. |
 
 **Al lado, sin que decida nada:** `D` sin corregir la escala; cuánto es en horizontal, donde la boca abierta casi no cuenta, y
-cuánto en vertical; si la escala de los cien es la de los doce, y en cuántas personas lo que declara el programa cubre `D`.
+cuánto en vertical; si la escala de los cien es la de los doce; de cuántos escaneos aceptados pide el programa que los mire
+alguien, y en cuántas personas lo que declara cubre `D`.
 
 Un fallo de la máquina no cuenta: se sigue donde se quedó, y se dice. Si se cumple cada criterio lo dice el programa
 (`registro_en_personas.py resume`), no una cuenta a mano.
