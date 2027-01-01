@@ -1097,7 +1097,8 @@ When an asset was captured and on what. \code{null} time means the original did 
 
 \subsection{Projection}
 
-Projection geometry, for 2D radiographs only. A panoramic and a bitewing are different measurements and must not look alike.
+What kind of 2D image it is. A panoramic and a bitewing are different measurements and must not look
+alike. The tables say that it is for radiographs, but a photograph carries it too (\S\ref{sec:image2d}).
 
 % generado: tabla-Projection — no editar a mano
 \begin{longtable}{L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}}
@@ -1151,12 +1152,13 @@ clinic issues is small, so an unkeyed hash inverts by dictionary and the pseudon
 pseudonymises nothing.
 
 \paragraph{What \code{phi\_state} cannot say on its own.}
-It is a claim about DICOM tags, and \textbf{the container identifies a person without any
-tags}. \code{scene/field.ply} is the CBCT density including soft tissue, and a facial
+It speaks for the whole case: what the container carries and the originals it only names. Clean DICOM
+tags are not enough for that, because \textbf{the container identifies a person without any tags}.
+\code{scene/field.ply} is the CBCT density including soft tissue, and a facial
 surface is reconstructible from it, as it is from the field fitted to it and from the series itself when
-it travels --- under HIPAA Safe Harbor an ``image comparable'' to a
-full-face photograph, under the GDPR a biometric datum in the special category. The
-dentition identifies on its own; forensic odontology is the field that does it. \textbf{No
+it travels. Under HIPAA's Safe Harbor that may be an ``image comparable'' to a full-face photograph.
+Under the GDPR it is health data in any case, and biometric data if it is processed to identify someone.
+The dentition identifies on its own; forensic odontology is the field that does it. \textbf{No
 value of \code{phi\_state} makes a \code{.uos} non-personal data}, and a writer \MUSTNOT{}
 present one as if it did.
 
@@ -1209,9 +1211,8 @@ individual.\\
 \bottomrule
 \end{longtable}
 
-\paragraph{The obligation this puts on a writer.} \code{phi\_state} is a claim about the
-\emph{case}, and a case includes originals the container does not hold
-(\S\ref{sec:external}). DICOM headers carry \code{PatientName}, \code{PatientBirthDate},
+\paragraph{The obligation this puts on a writer.} The originals that the container does not hold are
+part of the case too (\S\ref{sec:external}). DICOM headers carry \code{PatientName}, \code{PatientBirthDate},
 \code{InstitutionName} and friends; a writer declaring \code{pseudonymized} \MUST{} have
 inspected those tags at ingestion rather than assumed someone else's work, and it is the
 writer's last chance to, because once the series is referenced the container cannot be
@@ -1326,9 +1327,9 @@ container with neither.
 
 \paragraph{Sites that are not teeth.} An FDI code labels teeth only, so there was no
 way to mark an implant site, an edentulous span or a prosthetic abutment --- which is what
-half of a rehabilitation is about. \code{uos\_site} is reserved with
+half of a rehabilitation is about. The name \code{uos\_site} is reserved for it, with
 \code{implant\_site}, \code{edentulous}, \code{pontic} and \code{abutment}, alongside ISO
-3950's area codes for quadrants and arches.
+3950's area codes for quadrants and arches. No field of this version uses it.
 
 \paragraph{Fitness for use.} \code{rms\_error\_mm} is a global average and \textbf{does not
 decide a clinical use}: for guided implant surgery what matters is the maximum local error
@@ -2070,8 +2071,11 @@ what the manifest keeps is their identity, their \code{media\_type} and the opti
 \code{projection} object, which says what kind of image it is and which teeth it targets:
 
 \begin{lstlisting}[style=js]
-"projection": { "type": "intraoral_frontal", "fdi_targets": ["11","12","13"] }
+"projection": { "type": "periapical", "fdi_targets": ["11", "12", "13"] }
 \end{lstlisting}
+
+\code{type} is free text. The reference writer puts the \code{image\_kind} of the dental record
+(Appendix~\ref{app:record}), and \code{intraoral\_photo} on a photograph.
 
 \paragraph{Normative: \code{fdi\_targets} empty means \emph{not recorded}.}
 It does not mean \emph{none}. A loose photograph from a clinic folder does not say which
@@ -2079,10 +2083,8 @@ tooth it points at, and inferring it from the pixels is exactly the work the for
 declines to assume has been done. A consumer \MUSTNOT{} read the empty array as a negative
 assertion.
 
-\vspace{6px}
-Camera \code{pose} is explicitly optional in this version and the reference implementation does not
-emit it: computing it requires photo$\leftrightarrow$mesh fusion, which is measurable and
-does not converge cheaply without calibration.
+There is no field for where the camera was. To know it, the photograph has to be fitted to the mesh,
+which does not converge cheaply without calibration.
 
 \code{kind: document} covers PDFs, reports and any other file the case declares whose type
 has no better \code{kind} --- including the referenced scanner STL, which is a mesh but not
@@ -2417,7 +2419,7 @@ dentist, laboratory technician or data-protection officer has reviewed the list.
 gaps, not mistakes: what is written can still be wrong.
 
 % =============================================================================
-\section{{derived/} --- the inference plane}\label{sec:derived}
+\section{\code{derived/}: the inference plane}\label{sec:derived}
 
 \textbf{The three hard rules}
 \begin{enumerate}
@@ -2614,8 +2616,7 @@ The example container stores 19: four of the whole arch and one per tooth.
 \code{view.frontal}, \code{view.vestibular\_derecha}, \code{view.vestibular\_izquierda},
 \code{view.pieza\_<FDI>}.\\
 \code{label} & string & \MUST & Display name.\\
-\code{visit} & string & \MUST & \textbf{Must} name a declared visit; a validator errors
-otherwise.\\
+\code{visit} & string & \MUST & The id of a declared visit: another is an error (check 13).\\
 \code{camera} & object & \MUST & \code{position}, \code{target}, \code{up} (3 numbers each,
 mm, canonical frame) and \code{fov} in degrees, default 35.\\
 \code{layers} & map & --- & Per layer \code{\{visible: bool, opacity: 0..1\}}. Known keys:
@@ -2675,7 +2676,7 @@ Four conventions worth copying, each with its reason:
 \end{itemize}
 
 % =============================================================================
-\section{Provenance, versioning and PHI}\label{sec:provenance}
+\section{Provenance and versions}\label{sec:provenance}
 
 \subsection{A \code{.uos} is logically append-only}
 
@@ -2864,8 +2865,8 @@ Nobody has looked at slices that arrive later in a complete export of the same s
 \MUSTNOT{} carry the marks over to images with another value. \code{needs\_specialist} repeats a
 training requirement of the guideline. It does not say that whoever marked the region meets it.
 
-\paragraph{The fields of the two volume files.} Their schemas are not published: the tag that serves the
-others cannot move, so they wait for the next version. Meanwhile, these tables define them. Every field
+\paragraph{The fields of the two volume files.} Their schemas are not published, and these tables define
+them. Every field
 is always there, and a reader \MUST{} ignore any other.
 
 \code{uos-volume-check/1.0}:
@@ -3077,9 +3078,9 @@ An acquired original is referenced rather than carried (\S\ref{sec:external}), a
 still a declared asset of its \code{kind}. A container whose CBCT is referenced therefore
 reports \code{UOS-Vol} exactly like one that somehow held the slices: the level says the
 case \emph{has} a volume and that this container knows how it relates to everything else,
-which is what an implementer needs in order to decide whether it can open it. What a level does \MUSTNOT{} be read as is a custody claim. Custody is stated separately,
-per asset, by \code{external} --- and a reader that conflates the two will promise a file
-it does not have.
+which is what an implementer needs in order to decide whether it can open it. A level \MUSTNOT{} be read
+as a claim of custody. Custody is stated separately, per asset, by \code{external}, and a reader that
+conflates the two will promise a file it does not have.
 
 \paragraph{\code{UOS-Distributable}: an orthogonal profile.}
 The levels answer whether a reader can \emph{open} the container. Nothing answered whether
@@ -3248,8 +3249,9 @@ by the \code{uri} of a declared asset; no two answer the same or contradict each
 field; \code{conventions} is the exact text; \code{purpose} does not contradict the manifest;
 and a container that is
 not \code{identified} carries no field that identifies the patient (E). Free text nobody
-reviewed in a container that is not \code{identified}, or a \code{source\_ref} with the hash of
-a document no asset declares (W). A gap is not a finding.\\
+reviewed in a container that is not \code{identified}, a \code{source\_ref} with the hash of
+a document no asset declares, or a record of another version of the extension, which is not checked (W).
+A gap is not a finding.\\
 17q & E & Frame identity (\S\ref{sec:frameid}) and fitness (\S\ref{sec:dentistry}): the frame of a
 \code{volume} asset declares \code{LPS} and a \code{dicom\_frame\_of\_reference\_uid}, and the
 volume sidecar does not declare another; a registration declared \code{fit\_for} guided surgery carries
@@ -3581,7 +3583,7 @@ loss pass for absence.
 root joins two surfaces measured by different machines, and whatever the registration is off by
 shows at the seam. The scanner STL has no root, so giving it one makes it a different object:
 reversibility asks for the same piece back, improved. Per-tooth files additionally depend on
-a segmentation that does not currently separate crowns reliably (\S\ref{sec:limits}).
+a segmentation that does not always separate the crowns well.
 
 \subsection{Prepare a container for distribution}\label{rec:distribute}
 
@@ -3717,10 +3719,9 @@ it maintains. They move to the format's own prefix, which \code{uos\_fidelity\_p
   it declares. Rewriting the names is writing a new case, not a successor.
 \end{itemize}
 
-\paragraph{Why this does not contradict ``refuse rather than guess''.} A pre-1.0 reader
-refuses an earlier minor because a field it recognises may have changed meaning, and it would
-give a plausible wrong answer. These identifiers did not change meaning, the table is closed,
-and the translation is tied to one declared version. The model name in \code{derived/}
+\paragraph{Why this does not contradict ``refuse rather than guess''.} The danger of an earlier minor
+before 1.0 is a field that a reader recognises and that has changed meaning. These identifiers did not
+change meaning, the table is closed, and the translation is tied to one declared version. The model name in \code{derived/}
 sidecars is not in it: \code{model.name} is the issuer's statement about its own model, not
 an identifier this specification defines, and no reader compares it.
 
@@ -4002,13 +4003,13 @@ today.\\
   \item \textbf{Signatures are unspecified.} \S\ref{sec:provenance} names JWS or COSE
   Sign1 as the destination, so that the first implementation does not invent a scheme; what
   is undecided is which key signs and where it lives.
-  \item \textbf{Camera pose for 2D imaging is not emitted.} \S\ref{sec:image2d}.
+  \item \textbf{There is no field for the camera pose of a photograph.} \S\ref{sec:image2d}.
   \item \textbf{\code{COLOR\_0} is not emitted} on splat primitives, so non-extension
   viewers see an uncoloured point cloud. \S\ref{sec:khr}.
   \item \textbf{The Gaussian layers are monolithic.} STORE makes a container
   \emph{addressable} --- an HTTP client can fetch one asset without downloading the case ---
   and that is true for the manifest and for a 4\,MB GLB. It is not the same as
-  \emph{streamable}, which the title suggests: \code{scene/field.ply} is 93\,MB in one file,
+  \emph{streamable}: \code{scene/field.ply} is 93\,MB in one file,
   so the range request is all-or-nothing, and on a clinic's poor connection that is not
   progressive. There is no level-of-detail and no per-region loading. A future version
   should evaluate splitting large layers into parts --- by FDI region or by spatial block ---
@@ -4039,7 +4040,7 @@ today.\\
 
 
   \item \textbf{It is not a standard.} It is a container proposal with a schema and a
-  validator; the schema's \code{\$id} does not yet resolve to a published document.
+  validator.
 \end{itemize}
 
 % =============================================================================
@@ -4119,16 +4120,16 @@ term does its work.
 \endhead
 \textbf{SaMD} & \emph{Software as a Medical Device}: software whose intended purpose is
 medical --- diagnosis, treatment planning --- and which therefore falls under the EU
-Medical Device Regulation or the FDA's. The three-layer separation exists so that layers 1
-and 2 can be said not to be SaMD and only layer-3 modules are. \S\ref{sec:planes}.\\
+Medical Device Regulation or the FDA's. That depends on its purpose and not on the layer of what it
+writes: no layer exempts a program. \S\ref{sec:planes}.\\
 \textbf{HIPAA Safe Harbor} & The de-identification method in US health-privacy law that
 lists eighteen identifier types to remove: among them every date relative to the individual
 except the year, device serial numbers, and full-face photographs \emph{``and comparable
 images''}. A three-dimensional reconstruction of a face is a comparable image.
 \S\ref{sec:phi}.\\
-\textbf{GDPR biometric data} & The EU regulation treats biometric data intended to uniquely
-identify a person as a special category, with a reinforced legal basis. Facial geometry and
-dentition fall in it. \S\ref{sec:phi}.\\
+\textbf{GDPR biometric data} & The EU regulation treats biometric data as a special category, like
+health data, when they are processed to identify a person. Facial geometry and dentition can be.
+\S\ref{sec:phi}.\\
 \textbf{DICOM PS3.15 Annex E} & The part of DICOM that defines \emph{how} to de-identify: a
 Basic Application Level Confidentiality Profile plus named \textbf{options} that modify it
 --- retain longitudinal temporal information with modified dates, clean descriptors, clean
