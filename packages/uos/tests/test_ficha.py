@@ -1258,6 +1258,41 @@ def test_sin_caries_choca_con_la_del_informe_si_habla_de_esa_pieza(
     assert caries == (["absent"] if choca else ["absent", "known"])
 
 
+@pytest.mark.parametrize(("otro_informe", "lista", "persona", "hay_caries", "avisa"), [
+    (True, None, None, False, False),
+    (False, "absent", None, False, True), (False, "implant", None, False, True),
+    (False, None, {"value": "missing"}, False, False),
+    (False, None, {"value": "implant"}, False, False),
+    (True, "present", None, False, False),                 # chocan: en la duda, no
+    (True, None, {"status": "not_asked"}, False, False),   # la persona no lo ha mirado
+    (True, "absent", {"value": "present"}, True, False),   # lo ha mirado: el diente está
+    (True, None, {"value": "retained_root"}, True, False),  # en un resto de raíz cabe una caries
+    (False, "present", None, True, False), (False, "not_examined", None, True, False),
+])
+def test_no_se_apunta_una_caries_donde_no_hay_diente(
+        tmp_path: Path, caso: dict[str, Any], otro_informe: bool, lista: str | None,
+        persona: dict[str, str] | None, hay_caries: bool, avisa: bool) -> None:
+    """Un informe viejo ve la caries y uno nuevo da la pieza por perdida: la ficha salía con las dos
+    cosas, y quien la lee trata un diente que no está."""
+    viejo = caso["informes"][0]
+    nuevo = tmp_path / "Garcia informe nuevo.pdf"
+    nuevo.write_bytes(b"%PDF-1.4 otro")
+    caso["informes"].append(nuevo)
+    dicho = [_obs(viejo, "24", Hallazgo.CARIES), _obs(viejo, "25", Hallazgo.CARIES)]
+    if otro_informe:
+        dicho.append(_obs(nuevo, "24", Hallazgo.AUSENTE))
+    piezas = lista and {"source": "persona", "source_refs": [], "states": {"24": lista}}
+    f = ficha(*([dato("tooth_status", tooth="24", **persona)] if persona else []))
+    for orden in (dicho, dicho[::-1]):
+        salida = _exporta(tmp_path / f"caso-{orden is dicho}", caso, f,
+                          snapshot=_snapshot(*orden), denticion=piezas)
+        caries = {e["target"]["tooth"] for e in _lee(salida.path)["entries"]
+                  if e["field"] == "caries"}
+        assert caries == ({"24", "25"} if hay_caries else {"25"})
+        # Sin las etiquetas del escaneo la lista no viaja y nadie la comparará: se dice aquí.
+        assert any("`caries` (tooth 24)" in m for m in salida.hitl_reasons) is avisa
+
+
 def test_una_nota_personal_no_calla_lo_que_dice_el_caso(
         tmp_path: Path, caso: dict[str, Any]) -> None:
     """No viaja, así que para quien recibe el caso no está: no contesta por el informe."""

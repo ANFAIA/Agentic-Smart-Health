@@ -82,7 +82,8 @@ quien trata al paciente son lo contrario.
 
 Al escribir el `.uos`, la ficha se completa con lo que ya consta: qué piezas hay, cuáles faltan y
 cuáles son implantes, de la lista de piezas; las caries y las piezas ausentes que un patrón leyó en
-los informes, y que el CBCT es un CBCT. De un JPG no dice nada, porque puede ser una foto o una
+los informes, y que el CBCT es un CBCT. Una caries no se apunta donde consta que no hay diente: el
+informe que la vio puede ser de antes de perderlo. De un JPG no dice nada, porque puede ser una foto o una
 radiografía: lo tiene que decir una persona, y mientras no lo diga falta. Lo que propuso un modelo se
 queda en `derived/`.
 
