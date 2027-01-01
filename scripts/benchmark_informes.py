@@ -22,6 +22,9 @@ nadie escribió pensando en el programa, en italiano:
 compone a propósito: informes que nombran una pieza junto a un hallazgo, informes que nombran piezas
 por otra cosa (donde lo correcto es callar) e informes que no nombran ninguna.
 
+`prueba2` es la segunda prueba, con textos que no están en las otras dos partes. Sus frases y sus
+tablas las hizo quien no conocía el lector, y están en `fixtures/informes/`.
+
 **La verdad** está en `verdad-<conjunto>.json`, fuera del repositorio, como los textos: por
 informe, `afirmado`, `dudoso` y `no_puntua`, listas de `[pieza, hallazgo]`. Lo que el informe duda y
 el lector da por hecho cuenta como falso. Cómo se anota está en
@@ -58,8 +61,10 @@ CBCT_REPORT = (Path.home() / "anfaia/research_notes/informes-en-prosa-local/mues
                / "repo/data/ToothFairy3/reportsTr")
 SALIDA = RAIZ / "data/processed/benchmark-informes"
 FRASES = RAIZ / "fixtures/informes"
-PARTES = {"diseno": (40, 14, 6), "prueba": (110, 35, 15)}
+PARTES = {"diseno": (40, 14, 6), "prueba": (110, 35, 15), "prueba2": (110, 35, 15)}
 """Informes de `escaneos` por grupo: con hallazgos, con piezas por otra cosa, y sin piezas."""
+CBCT_PRUEBA2 = 136
+"""Tantos informes de `cbct` como en `prueba`."""
 CONJUNTOS = [f"{fuente}-{parte}" for fuente in ("escaneos", "cbct", "frases", "tablas")
              for parte in PARTES]
 ETIQUETAS = ("afirmado", "dudoso", "no_puntua")
@@ -93,7 +98,12 @@ def _texto(ruta: Path) -> str:
 def de_escaneos(parte: str) -> list[dict[str, str]]:
     azar = random.Random(SEMILLA)
     grupos: list[list[dict[str, str]]] = [[], [], []]
-    casos = sorted(d.name for d in BITE2TEXT.iterdir() if d.is_dir() and parte_de(d.name) == parte)
+    casos = sorted(d.name for d in BITE2TEXT.iterdir() if d.is_dir())
+    if parte == "prueba2":
+        usados = {f["id"].rsplit("-", 1)[0] for p in ("diseno", "prueba") for f in de_escaneos(p)}
+        casos = [c for c in casos if c not in usados]
+    else:
+        casos = [c for c in casos if parte_de(c) == parte]
     azar.shuffle(casos)
     for caso in casos:
         rutas = sorted((BITE2TEXT / caso).glob("reports_*_it/*.txt"))
@@ -110,6 +120,10 @@ def de_cbct(parte: str) -> list[dict[str, str]]:
     pacientes: dict[str, list[Path]] = {}
     for ruta in sorted(CBCT_REPORT.glob("*.txt")):
         pacientes.setdefault(ruta.stem.rsplit("_", 1)[0], []).append(ruta)
+    if parte == "prueba2":  # los que tienen varios informes, que no entraron en las otras dos
+        azar = random.Random(SEMILLA)
+        varios = azar.sample([r for r in pacientes.values() if len(r) > 1], CBCT_PRUEBA2)
+        return [{"id": r.stem, "texto": _texto(r)} for r in map(azar.choice, varios)]
     return [{"id": p, "texto": _texto(rutas[0])} for p, rutas in pacientes.items()
             if len(rutas) == 1 and parte_de(p) == parte]
 
@@ -182,8 +196,8 @@ def guarda(nombre: str, datos: Any) -> Path:
 
 
 def textos_y_verdad(conjunto: str, idioma: str) -> tuple[list[dict[str, str]], dict[str, Any]]:
-    if conjunto.startswith("frases-"):
-        filas = json.loads((FRASES / f"{conjunto}.json").read_text(encoding="utf-8"))
+    if (ruta := FRASES / f"{conjunto}.json").exists():
+        filas = json.loads(ruta.read_text(encoding="utf-8"))
         return filas, {f["id"]: {e: [v.split() for v in f.get(e, [])] for e in ETIQUETAS}
                        for f in filas}
     if conjunto.startswith("tablas-"):
@@ -235,8 +249,9 @@ def acuerdo(conjunto: str) -> int:
 # --------------------------------------------------------------------------- #
 def huella_del_lector(modelo: str) -> str:
     """El modelo, con la huella de sus pesos, y la de lo que se le dice."""
-    dicho = json.dumps([lector_local.INSTRUCCIONES, lector_local.EJEMPLOS,
-                        lector_local.RESPUESTAS], ensure_ascii=False)
+    (bloque,) = lector_local.bloques("Caries en el 16.")
+    dicho = json.dumps([[lector_local._mensajes(bloque, forma), lector_local._ficha(bloque, forma)]
+                        for forma in lector_local.FORMAS], ensure_ascii=False)
     return f"{lector_local.version(modelo)} {hashlib.sha256(dicho.encode()).hexdigest()[:12]}"
 
 
@@ -245,9 +260,7 @@ def _nombre(conjunto: str, idioma: str, modelo: str) -> str:
 
 
 def _preguntas(texto: str) -> list[lector_local.Bloque]:
-    if lector_local.otra_numeracion(texto):
-        return []
-    return [b for b in lector_local.bloques(texto) if b.casillas]
+    return [] if lector_local.otra_numeracion(texto) else lector_local.bloques(texto)
 
 
 def lee(conjunto: str, modelo: str, idioma: str) -> None:
@@ -262,8 +275,9 @@ def lee(conjunto: str, modelo: str, idioma: str) -> None:
             continue
         t0 = time.time()
         try:
-            lectura: dict[str, Any] = {
-                "respuestas": [lector_local.pregunta(b, modelo) for b in _preguntas(fila["texto"])]}
+            lectura: dict[str, Any] = {"respuestas": {
+                forma: [lector_local.pregunta(b, modelo, forma) for b in _preguntas(fila["texto"])]
+                for forma in lector_local.FORMAS}}
         except (RuntimeError, ValueError, KeyError) as exc:
             lectura = {"error": f"{type(exc).__name__}: {exc}"}
         hecho["informes"][fila["id"]] = lectura | {"segundos": round(time.time() - t0, 2)}
@@ -277,11 +291,12 @@ def repite(conjunto: str, modelo: str, idioma: str) -> None:
     lecturas = carga(_nombre(conjunto, idioma, modelo))["informes"]
     total = cambian = 0
     for fila in reversed(textos_y_verdad(conjunto, idioma)[0]):
-        antes = lecturas[fila["id"]].get("respuestas", [])
-        for bloque, respuestas in zip(_preguntas(fila["texto"]), antes, strict=False):
-            ahora = lector_local.pregunta(bloque, modelo)
-            total += len(bloque.casillas)
-            cambian += sum(set(ahora[c.clave]) != set(respuestas[c.clave]) for c in bloque.casillas)
+        for forma, antes in reversed(lecturas[fila["id"]].get("respuestas", {}).items()):
+            for bloque, respuestas in zip(_preguntas(fila["texto"]), antes, strict=True):
+                ahora = lector_local.pregunta(bloque, modelo, forma)
+                total += len(bloque.casillas)
+                cambian += sum(set(ahora[c.clave]) != set(respuestas[c.clave])
+                               for c in bloque.casillas)
     print(f"{conjunto}{idioma}: al repetir cambian {cambian} de {total} casillas")
 
 
@@ -294,14 +309,15 @@ def compara(texto: str, verdad: dict[str, Any], lectura: dict[str, Any]) -> dict
     if "error" in lectura:
         leido, revisar = set(), set()
     else:
-        hallazgos, rechazos = lector_local.valida(
-            list(zip(_preguntas(texto), lectura["respuestas"], strict=True)))
+        hallazgos, rechazos = lector_local.junta([
+            lector_local.valida(list(zip(_preguntas(texto), respuestas, strict=True)))
+            for respuestas in lectura["respuestas"].values()])
         leido = {(p, h.value) for p, h in hallazgos} - no_puntua
         revisar = {tuple(r.que.split(": ")) for r in rechazos}
     return {"afirmados": afirmado, "dudosos": dudoso, "leidos": leido,
             "aciertos": leido & afirmado, "dudosos_como_hechos": leido & dudoso,
             "inventados": leido - afirmado - dudoso, "perdidos": afirmado - leido,
-            "perdidos_a_revision": (afirmado - leido) & revisar}
+            "perdidos_a_revision": (afirmado - leido) & revisar, "avisos": revisar}
 
 
 def intervalo(filas: list[Counter[str]], num: str, den: str, n: int = 4000) -> tuple[float, float]:
@@ -330,7 +346,7 @@ def puntua(conjunto: str, modelo: str, idioma: str, detalle: bool) -> None:
     print(f"  inventados {t['inventados']} · dudas dadas por hechos {t['dudosos_como_hechos']} de "
           f"{t['dudosos']} · perdidos que salen a revisión {t['perdidos_a_revision']} de "
           f"{t['perdidos']}\n  informes sin nada que leer donde lee algo {t['vacios_con_algo']} de "
-          f"{t['vacios']} · errores {t['errores']}")
+          f"{t['vacios']} · avisos para revisar {t['avisos']} · errores {t['errores']}")
     seg = sorted(v["segundos"] for v in lecturas["informes"].values())
     print(f"  segundos por informe: mediana {seg[len(seg) // 2]:.1f}, máximo {seg[-1]:.1f}")
     for fila, c in casos if detalle else ():

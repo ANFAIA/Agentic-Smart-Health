@@ -32,14 +32,15 @@ def test_cada_cosa_puntua_donde_toca() -> None:
     texto = "Caries en el 16. Posible caries en el 26. Implante en el 36. Falta el 46. Sano el 11."
     verdad = {"afirmado": [["16", "caries"], ["46", "ausente"]], "dudoso": [["26", "caries"]],
               "no_puntua": [["36", "ausente"]]}
-    lectura = {"respuestas": [{
-        "T1: 16": ["caries"], "T2: 26": ["caries"], "T3: 36": ["falta"], "T4: 46": ["nada"],
-        "T5: 11": ["restaurada"]}]}
+    respuestas = {"T1: 16": ["caries"], "T2: 26": ["caries"], "T3: 36": ["falta"],
+                  "T4: 46": ["nada"], "T5: 11": ["restaurada"]}
+    una = respuestas | {"T4: 46": ["falta"]}
+    lectura = {"respuestas": {"lista": [respuestas], "resumen": [una], "rejilla": [respuestas]}}
     r = b.compara(texto, verdad, lectura)
     assert r["aciertos"] == {("16", "caries")}
     assert r["dudosos_como_hechos"] == {("26", "caries")}
     assert r["inventados"] == {("11", "restauracion")}
-    assert r["perdidos"] == {("46", "ausente")}
+    assert r["perdidos"] == r["perdidos_a_revision"] == {("46", "ausente")}
     assert ("36", "ausente") not in r["leidos"]
 
 
@@ -71,8 +72,7 @@ def test_en_las_tablas_todas_las_piezas_llegan_a_una_casilla(parte: str) -> None
     filas, verdad = b.de_tablas(parte)
     assert set(verdad) == {f["id"] for f in filas}
     for fila in filas:
-        piezas = {p for q in b._preguntas(fila["texto"]) for c in q.casillas for p in c.piezas}
-        assert len(piezas) == 32
+        assert len({c.pieza for q in b._preguntas(fila["texto"]) for c in q.casillas}) == 32
 
 
 @pytest.mark.parametrize("parte", ["diseno", "prueba"])
@@ -83,7 +83,21 @@ def test_las_frases_traen_una_respuesta_posible(parte: str) -> None:
     for fila in filas:
         valores = [v for e in b.ETIQUETAS for v in fila.get(e, [])]
         assert len(valores) == len(set(valores)), fila["id"]
-        piezas = {p for q in b._preguntas(fila["texto"]) for c in q.casillas
-                  for p in (*c.piezas, *c.quiza)}
+        piezas = {c.pieza for q in b._preguntas(fila["texto"]) for c in q.casillas}
         assert {v.split()[0] for v in valores} <= piezas, fila["id"]
         assert {v.split()[1] for v in valores} <= {h.value for h in b.lector_local.Hallazgo}
+
+
+@pytest.mark.parametrize(("conjunto", "cuantos"), [("frases-prueba2", 60), ("tablas-prueba2", 20)])
+def test_los_textos_de_la_segunda_prueba_tienen_la_forma_de_los_demas(
+    conjunto: str, cuantos: int
+) -> None:
+    """Sin pasarlos por el lector: se escribieron para medirlo una sola vez."""
+    filas, verdad = b.textos_y_verdad(conjunto, "")
+    assert len({f["id"] for f in filas}) == len(verdad) == cuantos
+    for fila in filas:
+        valores = [tuple(v) for e in b.ETIQUETAS for v in verdad[fila["id"]][e]]
+        assert len(valores) == len(set(valores)), fila["id"]
+        mal = [v for v in valores if not b.lector_local.ontology.is_valid_fdi(v[0])
+               or v[1] not in {h.value for h in b.lector_local.Hallazgo}]
+        assert not mal, fila["id"]

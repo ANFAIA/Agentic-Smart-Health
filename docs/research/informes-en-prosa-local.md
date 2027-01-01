@@ -1,10 +1,10 @@
 # Leer informes en prosa con un modelo que no sale de la máquina
 
-> **Estado (2026-12-28): probado una vez. Cumple cinco de los siete criterios, así que se queda como
-> opción y no se recomienda.** En informes de verdad, traducidos al español, lee entre el 95 y el
-> 100 % de lo que dicen y acierta el 98 % de las veces. Falla en las frases escritas con trampa y en
-> las tablas largas (§7). Después de la prueba se endureció lo que entra sin revisión; lo que se le
-> pregunta al modelo no cambió (§9).
+> **Estado (2027-01-01): probado una vez. Cumplió cinco de los siete criterios, así que se queda como
+> opción y no se recomienda.** En informes de verdad, traducidos al español, leyó entre el 95 y el
+> 100 % de lo que dicen y acertó el 98 % de las veces. Falló en las frases escritas con trampa y en
+> las tablas largas (§7). Eso está arreglado, y hay una segunda prueba preparada y sin hacer, con
+> textos nuevos y los mismos criterios (§10).
 
 ## 1. El problema
 
@@ -62,6 +62,9 @@ pulpar, hueso perdido, ortodoncia fija, o nada; y cada una puede llevar «posibl
   error no se vería.
 
 Nada de esto protege de que el modelo entienda mal una frase. Eso es lo que hay que medir.
+
+Así era el lector de la primera prueba. Ahora las casillas son de una pieza y se pregunta de tres
+maneras: está en el §10.
 
 ## 3. Los datos
 
@@ -359,3 +362,6 @@ aquí, y ninguna de esas piezas constaba como ausente en la respuesta correcta (
   falta una pieza.
 - Una línea con muchas piezas y cosas distintas junta más de diez casillas en una pregunta.
 - Un «#12» que no es una pieza («Informe #12») hace que no se lea nada. Se avisa.
+
+Lo de las fechas y las edades, lo de «excepto el 12» y lo de las líneas con muchas piezas se corrige
+en el §10.
