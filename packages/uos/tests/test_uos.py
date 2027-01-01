@@ -1802,9 +1802,48 @@ def test_dos_caminos_que_discrepan_eligen_el_corto_y_declaran_la_diferencia():
         Registration(id="r3", source_frame="B", target_frame="C",
                      transform_4x4_row_major=_traslacion(3), method="icp"),
     ])
-    assert len(caminos_al_canonico(m, "A")) == 2
+    caminos, todos = caminos_al_canonico(m, "A")
+    assert (len(caminos), todos) == (2, True)
     assert _tx_al_canonico(m, "A") == 10.0          # el de una sola arista
-    assert discrepancia_maxima(m, "A") == 4.0       # 10 frente a 3+3
+    assert discrepancia_maxima(m, "A") == (4.0, True)       # 10 frente a 3+3
+
+
+def test_a_igual_numero_de_saltos_gana_el_de_ids_menores():
+    """Da igual en que orden se declaren: dos lectores tienen que elegir el mismo."""
+    from uos.manifiesto import Registration
+
+    r = {n: Registration(id=n, source_frame=de, target_frame=a, method="icp",
+                         transform_4x4_row_major=_traslacion(dx))
+         for n, de, a, dx in (("r1", "A", "B", 1), ("r4", "B", "C", 1),
+                              ("r2", "A", "D", 5), ("r3", "D", "C", 5))}
+    for orden in (("r1", "r4", "r2", "r3"), ("r2", "r3", "r4", "r1")):
+        m = _manifiesto_de_marcos([r[n] for n in orden])
+        assert _tx_al_canonico(m, "A") == 2.0       # r1, r4 antes que r2, r3
+
+
+def test_muchos_frames_unidos_entre_si_no_paran_el_validador():
+    """Con doce hay millones de caminos. Se compara una parte y se dice que no estan todos."""
+    from itertools import combinations
+
+    from uos.manifiesto import Frame, Manifest, PHIState, Registration, Subject
+    from uos.validador import Report, _valida_frames
+
+    nombres = [f"F{i:02d}" for i in range(12)]
+    m = Manifest(
+        case_id="urn:uuid:marcos", generator={"name": "test"}, phi_state=PHIState.IDENTIFIED,
+        subject=Subject(pseudonym="p"), canonical_frame=Frame(id="C"),
+        frames=[Frame(id=n) for n in nombres],
+        assets=[_asset_referenciado([]).model_copy(update={"id": f"asset.{n}", "frame": n})
+                for n in nombres],
+        registrations=[Registration(id=f"{a}-{b}", source_frame=a, target_frame=b, method="icp",
+                                    transform_4x4_row_major=_traslacion(0), verified_by="x")
+                       for a, b in combinations([*nombres, "C"], 2)],
+    )
+    inf = Report()
+    _valida_frames(m, inf)
+    assert not inf.errors
+    assert [x for x in inf.warnings if "demasiados caminos" in x] == inf.warnings
+    assert len(inf.warnings) == 1
 
 
 def _asset_referenciado(locators):

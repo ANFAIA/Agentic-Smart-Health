@@ -2858,7 +2858,8 @@ declares the other \code{handedness}. No coefficient of $RR^{T}$, or of the last
 $2\cdot10^{-3}$ off, which a rotation written with three decimals meets.\\
 15b & W & More than one path of registrations reaches the canonical frame
 from a frame an asset uses, and they disagree by more than $10^{-3}$. The reader still gets
-a defined answer; this is an algebraic check, not a physical error bound.\\
+a defined answer; this is an algebraic check, not a physical error bound. The paths can be millions:
+a validator \MAY{} stop after 20\,000 steps from one frame, and then it says so.\\
 16 & W & Each provisional registration (\S\ref{sec:manifest}).\\
 17 & E & Regulatory: every asset under \code{derived/} has layer 3, and every layer-3 asset
 is under \code{derived/}. This verifies where layer 3 is \emph{declared}.\\

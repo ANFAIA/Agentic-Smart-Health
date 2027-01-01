@@ -759,19 +759,15 @@ def _valida_frames(m: Manifest, inf: Report) -> None:
     Sin esto un asset puede declarar un frame que no se sabe alinear con nada, y el visor
     lo colocaria en el sitio equivocado sin poder detectarlo.
     """
-    from uos.marcos import TOLERANCIA_COEFICIENTES, TOLERANCIA_RIGIDEZ, discrepancia_maxima
+    from uos.marcos import (
+        TOLERANCIA_COEFICIENTES,
+        TOLERANCIA_RIGIDEZ,
+        conectados,
+        discrepancia_maxima,
+    )
 
     canonico = m.canonical_frame.id
-    alcanzables = {canonico}
-    aristas = [(r.source_frame, r.target_frame) for r in m.registrations]
-    cambio = True
-    while cambio:
-        cambio = False
-        for origen, destino in aristas:
-            for x, y in ((origen, destino), (destino, origen)):
-                if y in alcanzables and x not in alcanzables:
-                    alcanzables.add(x)
-                    cambio = True
+    alcanzables = conectados(m)
     declarados = {canonico, *(f.id for f in m.frames)}
     for r in m.registrations:
         if fuera := sorted({r.source_frame, r.target_frame} - declarados):
@@ -816,13 +812,18 @@ def _valida_frames(m: Manifest, inf: Report) -> None:
     # den poses distintas y el visor elija una en silencio. Se declara, que es lo que el
     # formato hace con todo lo que no se puede resolver por el.
     for marco in sorted({a.frame for a in m.assets} & alcanzables):
-        d = discrepancia_maxima(m, marco)
+        d, todos = discrepancia_maxima(m, marco)
         if d is not None and d > TOLERANCIA_COEFICIENTES:
             inf.warn("15b", f"frame {marco!r}: hay mas de un camino de registraciones hasta el "
                 f"canonico y no coinciden (maxima diferencia de coeficientes: {d:.4g}). "
                 "El lector usa el mas corto por convencion, no por precision. Este chequeo "
                 "algebraico NO mide distancia en mm, TRE ni incertidumbre clinica",
                 path=f"frames[{marco}]")
+        if not todos:
+            inf.warn("15b", f"desde el frame {marco!r} hay demasiados caminos al canonico para "
+                     "compararlos todos: aqui se para, y los frames que quedan no se han mirado",
+                     path=f"frames[{marco}]")
+            break
 
 
 def _valida_regulatorio(m: Manifest, inf: Report) -> None:
