@@ -52,8 +52,9 @@ from .tono_foto import (
     sondas_de_mucosa,
 )
 
-#: Cuánto mide una gaussiana a lo ancho, frente a lo que la separa de las de al lado.
-ANCHO = 0.55
+#: Cuánto mide una gaussiana a lo ancho, frente a lo que la separa de las de al lado. Con menos se
+#: ve entre ellas lo de detrás, y con más se emborrona.
+ANCHO = 0.60
 #: Lo gruesa que es, frente a lo ancha.
 GRUESO = 0.3
 OPACIDAD = 0.97

@@ -341,8 +341,9 @@ def _donde_cae(boca: Boca, nombre: str, m: fr.Muestras, mirada: Any, camara: Cam
     lejos = aparta(getattr(boca, nombre), camara, suyos_, foto.tam, otros_, parejas)
     mm = {parejas[i]: x for i, x in lejos.items()}
     salida = {}
-    for pieza in np.unique(m.pieza[suyos]):
-        suyo = de_quien[m.pieza[suyos] == pieza]
+    # `vecino` es el diente para el que se ha cogido el píxel, aunque el punto esté en un agujero.
+    for pieza in np.unique(m.vecino[suyos]):
+        suyo = de_quien[m.vecino[suyos] == pieza]
         otros = Counter(suyo[(suyo != pieza) & (suyo > 0)].tolist()).most_common(1)
         salida[int(pieza)] = {
             "points": len(suyo), "own": round(float((suyo == pieza).mean()), 3),
@@ -450,11 +451,12 @@ def _se_parece(pintado: np.ndarray, foto: np.ndarray, sitio: np.ndarray, coseno:
         peso = 1 / (1 + (np.linalg.norm(b - a - x @ sol, axis=1) / 0.25) ** 2)
     lab, suya = fr._lab(np.exp(a + x @ sol)), fr._lab(foto)
     delta = np.linalg.norm(lab - suya, axis=1)
-    # Del dibujo de cada diente, sin contar su tono: qué parte sale.
+    # Del dibujo de cada diente, sin contar su tono ni la luz: qué parte sale.
     _, cual = np.unique(pieza, return_inverse=True)
     cuantos = np.bincount(cual)
-    resto, todo = (x - (np.bincount(cual, x) / cuantos)[cual]
-                   for x in (suya[:, 0] - lab[:, 0], suya[:, 0]))
+    claridad = (b - x @ sol) @ fr.LUMINANCIA
+    resto, todo = (y - (np.bincount(cual, y) / cuantos)[cual]
+                   for y in (claridad - a @ fr.LUMINANCIA, claridad))
     return {"delta_e": round(float(np.median(delta)), 2),
             "delta_e_p90": round(float(np.percentile(delta, 90)), 2),
             "detail": round(1 - float((resto**2).sum() / max((todo**2).sum(), 1e-9)), 3)}

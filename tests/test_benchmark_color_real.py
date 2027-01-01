@@ -1,0 +1,137 @@
+"""`benchmark_color_real.py`: el visor de gaussianas, la comparación con la foto y los criterios."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+
+RAIZ = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(RAIZ / "scripts"))
+
+import benchmark_color_real as b  # noqa: E402
+
+CAMARA = b.Camara(np.eye(3), np.array([100.0, 80.0]), 20.0, 1 / 300, np.zeros(3),
+                  np.array([100.0, 80.0]))
+
+
+def _disco(centros: np.ndarray, mm: float = 0.11) -> dict[str, np.ndarray]:
+    n = len(centros)
+    return {"means": centros.astype(np.float32), "quats": np.tile([1.0, 0, 0, 0], (n, 1)),
+            "scales": np.log(np.tile([mm, mm, 0.3 * mm], (n, 1))),
+            "opacities": np.full(n, np.log(0.97 / 0.03))}
+
+
+def _plano(z: float, paso: float = 0.2, lado: float = 2.0) -> np.ndarray:
+    x, y = np.meshgrid(np.arange(-lado, lado, paso), np.arange(-lado, lado, paso))
+    return np.column_stack([x.ravel(), y.ravel(), np.full(x.size, z)])
+
+
+def test_una_gaussiana_cae_donde_dice_la_camara() -> None:
+    centro = np.array([[1.0, -0.5, 0.0]])
+    salida = b.mira_gaussianas(_disco(centro), CAMARA, 0.5, (200, 160), [np.array([[1.0, 0, 0]])])
+    assert salida is not None
+    (im,), alfa, cual, origen = salida
+    y, x = np.unravel_index(alfa.argmax(), alfa.shape)
+    assert np.allclose(np.array([x, y]) + origen + 0.5, CAMARA.lleva(centro)[0][0] * 0.5, atol=0.6)
+    assert alfa.max() <= 0.97 and im[y, x].tolist() == pytest.approx([1, 0, 0])
+    # A una desviación típica queda e^-1/2 de lo que hay en el centro.
+    assert (alfa > 0.97 * np.exp(-0.5)).sum() == pytest.approx(np.pi * 1.1**2, abs=2)
+
+
+def test_lo_de_delante_tapa_lo_de_detras() -> None:
+    delante, detras = _plano(0.0), _plano(2.0)
+    colores = np.repeat([[1.0, 0, 0], [0, 0, 1.0]], [len(delante), len(detras)], axis=0)
+    for orden in (slice(None), slice(None, None, -1)):
+        params = _disco(np.concatenate([delante, detras])[orden])
+        salida = b.mira_gaussianas(params, CAMARA, 0.5, (200, 160), [colores[orden]])
+        assert salida is not None
+        (im,), alfa, cual, origen = salida
+        x, y = (np.array([100, 80]) * 0.5 - origen).astype(int)
+        trozo = (slice(y - 8, y + 8), slice(x - 8, x + 8))
+        assert alfa[trozo].min() > 0.95 and im[trozo][..., 0].min() > 0.8
+
+
+def test_la_misma_imagen_con_otra_luz_se_parece_y_sin_una_mancha_menos() -> None:
+    rng = np.random.default_rng(0)
+    yy, xx = np.mgrid[:60, :80]
+    dibujo = np.full((60, 80, 3), (0.80, 0.74, 0.62)) + rng.normal(0, 0.01, (60, 80, 3))
+    dibujo[20:30, 30:45] = (0.45, 0.35, 0.28)
+    sitio = np.stack([xx, yy], -1).reshape(-1, 2) / 80 * 2 - 1
+    luz = np.exp(0.5 * sitio[:, :1] - 0.3 * sitio[:, 1:] ** 2)
+    foto = b.fr._lineal(dibujo.reshape(-1, 3) * 255) * luz
+    uno, pieza = np.ones(len(sitio)), np.zeros(len(sitio), int)
+    igual = b._se_parece(dibujo.reshape(-1, 3), foto, sitio, uno, pieza)
+    sin_mancha = np.broadcast_to([0.80, 0.74, 0.62], (4800, 3))
+    liso = b._se_parece(sin_mancha, foto, sitio, uno, pieza)
+    assert igual["delta_e"] < 0.3 and igual["detail"] > 0.95
+    assert liso["detail"] < 0.5 and liso["delta_e"] > igual["delta_e"]
+
+
+def test_por_dentro_se_queda_lejos_de_los_bordes() -> None:
+    mapa = np.zeros((40, 60), int)
+    mapa[10:30, 10:30], mapa[10:30, 30:50] = 11, 21
+    dentro = b._por_dentro(mapa, 3) & (mapa > 0)
+    assert dentro[20, 20] and not dentro[20, 29] and not dentro[20, 31] and not dentro[11, 20]
+
+
+def test_el_mapa_dice_de_quien_es_cada_pixel() -> None:
+    v: dict[str, Any] = {"contornos": {11: [np.array([[0.0, 0], [10, 0], [10, 10], [0, 10]])],
+                                       21: [np.array([[20.0, 0], [30, 0], [30, 10], [20, 10]])]}}
+    assert b._mapa(v, [[5, 5], [25, 5], [15, 5], [-3, 5], [500, 5]]).tolist() == [11, 21, 0, 0, 0]
+
+
+def _fila(caso: str, **cambia: Any) -> dict[str, Any]:
+    """Un paciente con una foto buena."""
+    no = dict.fromkeys(b.CON, b.fr.NO_ENCAJA)
+    foto = {"rejected": dict.fromkeys(b.CON, ""), "mirrored_rejected": dict(no),
+            "upside_down_rejected": dict(no), "mirrored_by_clinic": False,
+            "quarter_turns_by_clinic": 0, "confirmed": dict.fromkeys(b.CON, [10, 0]),
+            "numbers": [[11, 11, 11], [12, 12, 12], [24, 25, 25]]} | cambia
+    pieza = {"points": 100, "own": 1.0, "other": 0.0, "whose": None, "contour_mm": 0.1}
+    comparada = {"photos": {"delta_e": 2.0, "detail": 0.5},
+                 "three_tones": {"delta_e": 4.0, "detail": 0.1}}
+    pintada = {} if foto["rejected"]["las dos"] else {"Center": {"11": pieza, "12": dict(pieza)}}
+    return {"case": caso, "photos": {"Center": foto}, "somebody_else": {"Center": dict(no)},
+            "jaws": {"arriba": {"painted": pintada, "own_pixel": 0.5,
+                                "compared": {"Center": comparada} if pintada else {}}},
+            "seconds": 1.0}
+
+
+def test_si_todo_va_bien_se_cumple_todo() -> None:
+    r = b.resume([_fila("A"), _fila("B")])
+    assert all(c["pass"] for c in r["criteria"].values())
+    assert r["numbers"] == {"teeth": 6, "scan_right": 4, "both_agree": 4, "both_agree_and_right": 4}
+    assert r["criteria"]["C5_colour_error_ratio"]["value"] == 0.5
+
+
+def test_un_diente_con_los_pixeles_de_otro_se_cuenta_y_se_dice_cual() -> None:
+    mala = _fila("A")
+    mala["jaws"]["arriba"]["painted"]["Center"]["12"] |= {"own": 0.1, "other": 0.9, "whose": 13}
+    r = b.resume([mala, _fila("B")])
+    assert not r["criteria"]["C1_teeth_with_somebody_elses_pixels"]["pass"]
+    assert r["wrong_teeth"][0][:3] == ["A", "Center", 12] and r["misplaced"] == []
+    mala["jaws"]["arriba"]["painted"]["Center"]["11"] |= {"own": 0.0}
+    assert b.resume([mala])["misplaced"] == [("A", "Center")]
+
+
+@pytest.mark.parametrize("cambia", [
+    {"mirrored_rejected": {"las dos": b.fr.NO_ENCAJA, "arriba": "", "abajo": b.fr.NO_ENCAJA}},
+    {"upside_down_rejected": dict.fromkeys(b.CON, "")},
+    {"mirrored_by_clinic": True, "mirrored_rejected": dict.fromkeys(b.CON, "")},
+])
+def test_una_foto_que_no_debe_y_da_color_no_pasa(cambia: dict[str, Any]) -> None:
+    """También si solo se cuela teniendo una arcada, o si era la clínica quien la dio en espejo."""
+    r = b.resume([_fila("A", **cambia)])
+    assert not r["criteria"]["C2_photos_that_must_not_give_colour"]["pass"]
+
+
+def test_los_pacientes_sin_ninguna_foto_cuentan() -> None:
+    sin = _fila("A", rejected=dict.fromkeys(b.CON, b.fr.NO_ENCAJA))
+    r = b.resume([sin, *(_fila(x) for x in "BCDE")])
+    assert r["without_any"] == ["A"]
+    assert not r["criteria"]["C3_patients_without_any"]["pass"]
+    assert r["criteria"]["C3_photos_with_colour"]["value"] == 4

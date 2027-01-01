@@ -92,8 +92,8 @@ OSCURO = 0.10
 ENCIA_CLARA = 0.85
 
 #: Separación de las gaussianas en los dientes, en la encía de alrededor y en lo demás.
-PASO_DIENTE_MM = 0.20
-PASO_ENCIA_MM = 0.32
+PASO_DIENTE_MM = 0.17
+PASO_ENCIA_MM = 0.30
 PASO_LEJOS_MM = 0.60
 
 #: De dónde sale el color de un punto.
@@ -306,8 +306,11 @@ def muestrea(vertices: np.ndarray, caras: np.ndarray, codigos: np.ndarray) -> Mu
     from scipy.spatial import cKDTree
 
     codigos = np.asarray(codigos, dtype=np.int64)
-    p, n, q = _densifica(vertices, caras, _normales(vertices, caras), codigos,
-                         0.8 * PASO_DIENTE_MM)
+    normales = _normales(vertices, caras)
+    de_diente = (codigos[caras] > 0).any(1)
+    p, n, q = (np.concatenate(x) for x in zip(*(
+        _densifica(vertices, caras[zona], normales, codigos, 0.9 * paso)
+        for zona, paso in ((de_diente, PASO_DIENTE_MM), (~de_diente, PASO_ENCIA_MM))), strict=True))
     diente, encia = q > 0, q == 0
     lejos, cual = cKDTree(vertices[codigos > 0]).query(p, distance_upper_bound=ENCIA_MM)
     codigo = np.append(codigos[codigos > 0], 0)[cual]
@@ -315,16 +318,42 @@ def muestrea(vertices: np.ndarray, caras: np.ndarray, codigos: np.ndarray) -> Mu
     for zona, paso in ((diente, PASO_DIENTE_MM), (encia & np.isfinite(lejos), PASO_ENCIA_MM),
                        (encia & ~np.isfinite(lejos), PASO_LEJOS_MM)):
         i = np.flatnonzero(zona)
-        if len(i):
-            # De cada celda, el punto más centrado: quedan más igualados.
-            r = (p[i] - p[i].min(0)) / paso
-            i = i[np.argsort(np.abs(r - np.floor(r) - 0.5).max(1), kind="stable")]
-            elegidos.append(i[_rejilla(p[i], paso)])
+        # Los vértices salen dos veces, una por zona.
+        i = i[_rejilla(p[i], 0.4 * paso)] if len(i) else i
+        # Con esa distancia mínima, la media sale a `paso`.
+        elegidos.append(i[_reparte(p[i], 0.8 * paso)])
     e = np.concatenate(elegidos)
     cuello = np.zeros(len(e))
     if encia.any():
         cuello, _ = cKDTree(p[encia]).query(p[e])
     return Muestras(p[e], n[e], q[e], np.where(q[e] > 0, q[e], codigo[e]), cuello)
+
+
+def _reparte(p: np.ndarray, radio: float) -> np.ndarray:
+    """Los puntos que quedan al quitar los que tienen otro a menos de `radio`.
+
+    Quedan igualados: ni dos pegados, ni un hueco en el que se vea lo de detrás.
+    """
+    from scipy.spatial import cKDTree
+
+    n = len(p)
+    if n < 2:
+        return np.arange(n)
+    a, b = cKDTree(p).query_pairs(radio, output_type="ndarray").T
+    turno = np.random.default_rng(0).permutation(n)
+    vivo, elegido = np.ones(n, dtype=bool), np.zeros(n, dtype=bool)
+    while len(a):
+        # Se queda el que va antes que todos los que tiene cerca, y los de cerca se van.
+        primero = np.full(n, n)
+        np.minimum.at(primero, a, turno[b])
+        np.minimum.at(primero, b, turno[a])
+        gana = vivo & (turno < primero)
+        elegido |= gana
+        vivo &= ~gana
+        vivo[b[gana[a]]] = vivo[a[gana[b]]] = False
+        queda = vivo[a] & vivo[b]
+        a, b = a[queda], b[queda]
+    return np.flatnonzero(elegido | vivo)
 
 
 # ── El color de cada punto en una foto ──────────────────────────────────────────────────
@@ -410,7 +439,9 @@ def _mira_foto(foto: Foto, encaje: Encaje, firmes: dict[int, int], arcada: Arcad
         claro = c[:, 1] > OSCURO * np.median(c[dentro, 1])
         rojo = lab[:, 1] > tono[1] + ROJO
         corona, cerca = m.pieza[i] > 0, m.al_cuello[i] < 1.0
-        es_diente = corona & ((suyo[i] > MARGEN_MM) | ((suyo[i] > 0) & cerca))
+        # Bien metido en el contorno es diente aunque el escaneo lo llame encía: el modelo que lo
+        # numera deja agujeros en las coronas.
+        es_diente = (suyo[i] > MARGEN_MM) | (corona & (suyo[i] > 0) & cerca)
         es_encia = (suyo[i] < -0.05) & rojo & (~corona | (m.al_cuello[i] < 2.5))
         vale = claro & ~brilla & (es_diente | es_encia)
         color[i[vale]] = c[vale]

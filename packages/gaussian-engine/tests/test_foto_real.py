@@ -192,6 +192,29 @@ def test_dos_fotos_con_distinta_luz_no_dejan_un_escalon(mallas, boca, frente) ->
     assert np.abs(np.median(una, axis=0) - np.median(otra, axis=0)).max() < 0.04
 
 
+def test_un_agujero_en_la_corona_coge_el_color_del_diente(mallas, boca, frente) -> None:
+    dientes, mapa, camara = frente
+    v, f, q = mallas[0]
+    centro = v[(q == 11) & (v[:, 1] > np.percentile(v[q == 11, 1], 90))].mean(0)
+    agujero = (q == 11) & (np.linalg.norm(v - centro, axis=1) < 1.5)
+    p = fr.pinta(v, f, np.where(agujero, 0, q), boca, "arriba", [bp.pinta_foto(mapa, dientes)],
+                 [bp.situada(dientes, camara)])
+    assert p is not None
+    suyos = (p.muestras.pieza == 0) & (np.linalg.norm(p.muestras.puntos - centro, axis=1) < 1.0)
+    assert suyos.sum() > 20 and (p.de[suyos] == fr.DE_FOTO).mean() > 0.95
+    assert np.median(_parecido_a(p.rgb[suyos], bp.colores([11])[11])) < 0.06
+
+
+def test_los_puntos_quedan_igualados(mallas) -> None:
+    from scipy.spatial import cKDTree
+
+    m = fr.muestrea(*mallas[0])
+    suyos = m.puntos[m.pieza == 11]
+    cerca = cKDTree(suyos).query(suyos, k=2)[0][:, 1]
+    assert cerca.min() >= 0.8 * fr.PASO_DIENTE_MM - 1e-9
+    assert np.percentile(cerca, 99) < 1.3 * fr.PASO_DIENTE_MM
+
+
 def test_un_reflejo_y_el_labio_no_se_cogen(mallas, boca, frente) -> None:
     dientes, mapa, camara = frente
     foto = bp.pinta_foto(mapa, dientes)
