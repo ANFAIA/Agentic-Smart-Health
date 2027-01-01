@@ -744,20 +744,27 @@ def entrena(args: argparse.Namespace) -> int:
 SIN_ACABAR = 75   # código de salida: queda entrenamiento por hacer
 
 
-def reune(semillas: list[dict[str, Any]], version: str) -> dict[str, Any]:
-    """Los pesos que se usan: los de una semilla, o varias de la misma orden para promediarlas."""
-    suyo = ("state_dict", "seed", "history", "run_record", "version")
-    comun = {k: v for k, v in semillas[0].items() if k not in suyo}
-    if any({k: v for k, v in x.items() if k not in suyo} != comun for x in semillas[1:]):
-        raise ValueError("no son el mismo entrenamiento: cambia algo más que la semilla")
-    if len({x["seed"] for x in semillas}) != len(semillas):
-        raise ValueError("hay dos con la misma semilla")
-    if len(semillas) == 1:
-        propio = {k: semillas[0][k] for k in suyo}
-    else:
-        propio = {"state_dicts": [x["state_dict"] for x in semillas],
-                  "name": f"{comun['name']} · {len(semillas)} semillas",
-                  **{k: [x[k] for x in semillas] for k in ("seed", "history", "run_record")}}
+# Lo que puede cambiar entre los entrenamientos que se promedian. Lo demás tiene que ser igual.
+SUYO = ("state_dict", "seed", "name", "part", "train_arches", "train_ids_sha256", "tooth_sizes",
+        "history", "run_record", "version")
+
+
+def reune(todos: list[dict[str, Any]], version: str) -> dict[str, Any]:
+    """Los pesos que se usan: los de un entrenamiento, o varios de la misma receta juntos."""
+    comun = {k: v for k, v in todos[0].items() if k not in SUYO}
+    if any({k: v for k, v in x.items() if k not in SUYO} != comun for x in todos[1:]):
+        raise ValueError("no son de la misma receta")
+    if len({(x["seed"], x["train_ids_sha256"]) for x in todos}) != len(todos):
+        raise ValueError("hay dos iguales: la misma semilla con las mismas arcadas")
+    mayor = max(todos, key=lambda x: int(x["train_arches"]))
+    propio = {k: mayor[k] for k in SUYO}
+    if len(todos) > 1:
+        del propio["state_dict"]
+        propio |= {"name": f"{mayor['name']} · {len(todos)} juntos",
+                   "state_dicts": [x["state_dict"] for x in todos],
+                   **{k: [x[k] for x in todos] for k in (
+                       "seed", "part", "train_arches", "train_ids_sha256", "history",
+                       "run_record")}}
     return {**comun, **propio, "version": version, "limits": LIMITES}
 
 
@@ -765,8 +772,8 @@ def cierra(args: argparse.Namespace) -> int:
     import torch
 
     with torch.serialization.safe_globals([torch.torch_version.TorchVersion]):
-        semillas = [torch.load(p, map_location="cpu", weights_only=True) for p in args.pesos]
-    torch.save(reune(semillas, args.version), args.salida)
+        todos = [torch.load(p, map_location="cpu", weights_only=True) for p in args.pesos]
+    torch.save(reune(todos, args.version), args.salida)
     print(f"→ {args.salida}", flush=True)
     return 0
 
@@ -805,7 +812,7 @@ def main() -> int:
                         "gráfica. Se sigue con --reanuda. Sale con el código 75.")
     e.add_argument("--reanuda", action="store_true", help="Sigue desde el estado guardado.")
     e.set_defaults(func=entrena)
-    j = ordenes.add_parser("cierra", help="Deja los pesos listos: una semilla o varias juntas.")
+    j = ordenes.add_parser("cierra", help="Deja los pesos listos: un entrenamiento o varios.")
     j.add_argument("pesos", type=Path, nargs="+")
     j.add_argument("--salida", type=Path, required=True)
     j.add_argument("--version", required=True)

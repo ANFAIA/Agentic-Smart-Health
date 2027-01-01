@@ -6,6 +6,7 @@ Las frases son inventadas: los informes de Bite2Text no se copian aquí.
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
@@ -77,6 +78,12 @@ def test_el_resumen_cuenta_dientes_cuadrantes_y_avisos() -> None:
     assert libre["gap"] == {"quadrants": 2, "right": 0, "whole": 0}
     assert lista["gap"]["whole"] == lista["complete"]["whole"] == 2
     assert libre["alerts"] == {"when_wrong": 2, "wrong": 2, "when_right": 0, "right": 2}
+    assert libre["missing"] == {"arches": 2, "teeth": 26, "right": 24}
+    entera = {v: ba.mide_arcada(*_fila_de_dientes(), _fila_de_dientes()[2], "upper")
+              for v in ba.VARIANTES}
+    entera["libre"]["quadrants"] = [{**q, "alert": False} for q in entera["libre"]["quadrants"]]
+    juntas = ba.resume([fila, entera], "libre")
+    assert juntas["teeth"] == 27 and juntas["missing"] == {"arches": 1, "teeth": 13, "right": 12}
     tabla = ba.tabla({"uno": libre, "otro": libre})
     assert "| Dientes con su número | 24 de 26 (92.3%) | 24 de 26 (92.3%) |" in tabla
 
@@ -139,12 +146,45 @@ def test_solo_hay_hueco_si_queda_un_diente_detras() -> None:
     assert not ba.hay_hueco({7}) and not ba.hay_hueco({6, 7}) and not ba.hay_hueco(set())
 
 
-def _resumen(bien: int, *, completos: int = 50, huecos: int = 7, inventados: int = 20,
-             danadas: int = 3, borde: float = 0.10, hundidas: int = 0) -> dict:
-    """El de una parte de Poseidon3D, con 500 dientes."""
+@pytest.mark.parametrize(("piezas", "foto", "iguales"), [
+    ({1, 2, 3, 4, 5, 6, 7}, {1, 2, 3, 4, 5, 6, 7}, True),
+    ({1, 2, 3, 4, 5, 6, 7}, {1, 2, 3, 4, 5, 6}, True),      # la foto no llega al último
+    ({1, 2, 3, 4, 5, 6}, {1, 2, 3, 5, 6, 7}, False),        # falta la 4 y están todas corridas
+    ({1, 2, 3, 4, 5, 6, 7}, {1, 2, 3, 5, 6, 7}, False),     # una de más
+    ({1, 2, 4, 5}, {1, 2, 4, 5, 6}, True),
+    (set(), {1, 2, 3}, False),
+])
+def test_los_numeros_del_escaneo_son_los_de_la_foto(piezas: set[int], foto: set[int],
+                                                    iguales: bool) -> None:
+    assert ba.mismos_numeros(piezas, foto) is iguales
+
+
+def test_los_dientes_de_las_fotos_van_al_paciente_y_al_cuadrante_suyos(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "marcas").mkdir()
+    (tmp_path / "patient_id_mapping.csv").write_text(
+        "iop_compass_v4,iop_compass_v5,bite2text_v03\nPatient_9,Patient_3,F1\n"
+        "Patient_6,,\nPatient_5,Patient_5,F2\n")
+    (tmp_path / "marcas/IOP_Upper_3.json").write_text(json.dumps(
+        {"teeth": [{"FDI_NUM": str(c)} for c in (11, 12, 14, 18, 21)]}))
+    (tmp_path / "marcas/IOP_Upper_5.json").write_text('{"teeth": [{"FDI_NUM": "11"}]}')
+    monkeypatch.setattr(ba, "IOP", tmp_path)
+    monkeypatch.setattr(ba.bmo, "casos_de", lambda parte: ["F2"])
+    # Sin foto de la arcada de abajo no se sabe nada de ella, y los guardados no se miran.
+    assert ba.numeros_de_las_fotos(["F1", "F2", "F3"]) == {
+        "F1": {1: {1, 2, 4}, 2: {1}}, "F2": {}, "F3": {}}
+    monkeypatch.setattr(ba, "IOP", tmp_path / "no-esta")
+    assert ba.numeros_de_las_fotos(["F1"]) == {"F1": {}}
+
+
+def _resumen(bien: int, *, completos: int = 98, huecos: int = 7, inventados: int = 20,
+             danadas: int = 3, borde: float = 0.10, hundidas: int = 0, donde_falta: int = 195
+             ) -> dict:
+    """El de una parte con 40 arcadas y 500 dientes, 200 de ellos donde falta alguno."""
     return {"right": bien, "teeth": 500, "invented": inventados, "damaged": danadas,
-            "contact_p50_mm": borde, "arches_under_half": hundidas,
-            "complete": {"right": completos, "quadrants": 51},
+            "contact_p50_mm": borde, "arches": 40, "arches_under_half": hundidas,
+            "missing": {"arches": 17, "teeth": 200, "right": donde_falta},
+            "complete": {"right": completos, "quadrants": 100},
             "gap": {"right": huecos, "quadrants": 14}}
 
 
@@ -171,6 +211,7 @@ def test_un_modelo_igual_que_c3_cumple_todo() -> None:
     ({"danadas": 11}, {}, {}, "P4"),
     ({"borde": 0.26}, {}, {}, "P5"),
     ({}, {}, {"nada": 764}, "P6"),
+    ({}, {"donde_falta": 189}, {}, "P7"),
 ])
 def test_cada_criterio_de_publicar_puede_fallar_solo(libre: dict, lista: dict, clinica: dict,
                                                     falla: str) -> None:
@@ -181,7 +222,7 @@ def test_cada_criterio_de_publicar_puede_fallar_solo(libre: dict, lista: dict, c
 @pytest.mark.parametrize(("libre", "lista", "clinica", "falla"), [
     ({"bien": 474}, {}, {}, "S1"),               # cinco dientes de margen de 500, y pierde seis
     ({}, {"bien": 489}, {}, "S2"),
-    ({"completos": 48}, {}, {}, "S3"),
+    ({"completos": 96}, {}, {}, "S3"),
     ({"huecos": 6}, {}, {}, "S4"),
     ({"inventados": 21}, {}, {}, "S5"),
     ({"danadas": 9}, {}, {}, "S6"),
@@ -211,6 +252,20 @@ def test_el_escaneo_clinico_pide_todos_los_dientes_marcados(curvas: dict, conser
     c = ba.dientes_marcados(puntuado, [11, 16, 17])
     assert (c.clave, c.cumple) == ("S11", cumple)
     assert c.medido == ("3 de 3" if cumple else "2 de 3")
+
+
+def test_la_lista_usa_lo_seguro_que_esta_el_modelo_y_los_avisos_tambien() -> None:
+    pos, tri, y = _fila_de_dientes()
+    codigos = (0, *ba.codigos_de_arcada("upper"))
+    prob = np.full((len(y), len(codigos)), 0.01)
+    prob[np.arange(len(y)), [codigos.index(c) for c in y]] = 0.9
+    prob[y == 16] = 0.2
+    presentes = set(CODIGOS)
+    seguridad = ba.Seguridad(prob, codigos, ba.Limites(encia=0.12, numero=0.6, tamano=1.8))
+    sin = ba.cadena(pos, tri, y, "upper", ba.VARA, presentes)
+    con = ba.cadena(pos, tri, y, "upper", ba.VARA, presentes, seguridad)
+    assert (sin[1], con[1]) == (set(), {1})
+    np.testing.assert_array_equal(sin[0]["lista"], con[0]["lista"])
 
 
 def test_el_escaneo_clinico_tiene_que_ir_con_los_pesos_fijados(tmp_path: Path) -> None:

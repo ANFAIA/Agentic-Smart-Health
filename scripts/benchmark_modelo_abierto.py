@@ -1,12 +1,13 @@
 #!/usr/bin/env python
 """Banco del modelo abierto: ¿numera y separa los dientes tan bien como C3, en arcadas sin ver?
 
-    ~/.venvs/dental-gpu/bin/python scripts/benchmark_modelo_abierto.py predice --parte elegir \\
-        --checkpoint data/processed/modelo-fdi-abierto/pruebas/base-s0.pt
-    uv run python scripts/benchmark_modelo_abierto.py evalua --parte elegir \\
-        --modelo c3 --modelo base-s0
+    ~/.venvs/dental-gpu/bin/python scripts/benchmark_modelo_abierto.py predice --parte dificiles \\
+        --checkpoint data/processed/modelo-fdi-abierto-2/pruebas/firme157-s1.pt
+    uv run python scripts/benchmark_modelo_abierto.py evalua --parte dificiles \\
+        --modelo c3 --modelo firme157-s1
 
-Ver `docs/research/modelo-fdi-abierto.md`.
+Ver `docs/research/modelo-fdi-abierto.md`. La medida de la primera versión, `abierto-1`, se hizo
+desde `849995d`, con otras partes cerradas.
 
 **Se mide lo que se ejecuta.** Los números los pone `segmentar_fdi.numera`, y después va la cadena
 entera, como en un caso: el filtro de terceros molares, las cinco limpiezas de `caso_completo.py` y
@@ -15,12 +16,15 @@ y con ella (`lista`, la del experto, completa y sin errores).
 
 **Las partes**
 
-- `elegir`, 38 arcadas abiertas de Poseidon3D: para elegir la receta. Lo que salga no es prueba.
+- `elegir`, 38 arcadas abiertas de Poseidon3D, y `dificiles`, las 39 de sus dos `test`, con las que
+  se midió `abierto-1`: para elegir la receta. Lo que salga no es prueba.
 - `ejemplo`, las dos del caso de ejemplo, que tampoco están en el entrenamiento.
 - `clinica-vista`, 80 casos de Bite2Text: para saber qué esperar fuera de Poseidon3D.
-- `cerradas`, las 39 numeradas de los dos `test` de Poseidon3D, y `clinica`, los demás casos de
-  Bite2Text en los que se puede mirar algo. ⚠️ Se abren **una sola vez**, con los pesos ya fijados
-  (`PESOS`) y desde un commit limpio: `predice` con cada modelo y después `medida`.
+- `examen`, 201 arcadas numeradas de IOSLandmarks-1k que nadie ha visto
+  (`fetch_ioslandmarks.py`), y `clinica`, los demás casos de Bite2Text en los que se puede mirar
+  algo. ⚠️ Se miden **una sola vez**, con los pesos ya fijados (`PESOS`) y desde un commit limpio:
+  `predice` con cada modelo y después `medida`. En `clinica` C3 y `abierto-1` ya se midieron. Con
+  ella no se ha elegido nada, y lo que C3 puso allí se reutiliza.
 
 **Los escaneos de Bite2Text** son de pacientes de una clínica, con otro escáner, y no traen los
 dientes marcados. Lo que se mira es si los números de cada cuadrante pueden ser: seguidos desde el
@@ -32,6 +36,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import csv
 import hashlib
 import importlib.util
 import io
@@ -54,11 +59,15 @@ for _src in sorted(RAIZ.glob("packages/*/src")):
 from analysis_agents.colocacion import coloca  # noqa: E402
 from analysis_agents.denticion import (  # noqa: E402
     TALLAS_TEETH3DS,
+    Limites,
+    Seguridad,
     Tallas,
     area_minima,
     avisos,
+    avisos_de_duda,
     codigos_de_arcada,
     compara,
+    dudas,
     registro,
 )
 from analysis_agents.identidad import (  # noqa: E402
@@ -88,30 +97,37 @@ ea = _carga("entrena_fdi_abierto")
 bh, fp = ea.bh, ea.fp
 bm = _carga("benchmark_margen")
 bmo = _carga("benchmark_mordida")
+fi = _carga("fetch_ioslandmarks")
 
-SALIDA = ea.SALIDA
+SALIDA = RAIZ / "data/processed/modelo-fdi-abierto-2"
 CLINICA = ("clinica-vista", "clinica")
-UNA_VEZ = ("cerradas", "clinica")
-PARTES = ("elegir", "ejemplo", "clinica-vista", *UNA_VEZ)
+UNA_VEZ = ("examen", "clinica")
+PARTES = ("elegir", "dificiles", "ejemplo", "clinica-vista", *UNA_VEZ)
 VARIANTES = ("libre", "lista")
 PARTIDA = 0.10            # una corona está partida si más de esta parte lleva otro número
 # Los dos modelos que se comparan en lo que se abre una vez, por la huella de sus pesos.
-ABIERTO, C3 = "fdi-abierto-1", "c3"
-PESOS = {ABIERTO: "ccc68919dd70fb38f7e77102a7487ee7dfbd88a478494012a81771108aad920c",
-         C3: bmo.PESOS}
+ABIERTO, C3 = "fdi-abierto-2", "c3"
+PESOS = {ABIERTO: "", C3: bmo.PESOS}
+# Las arcadas de la clínica son las 804 con las que se midió `abierto-1`, menos las dos de este
+# paciente: según la versión 4 de Bite2Text, su escaneo de arriba y el de abajo están cambiados.
+CAMBIADO = "F4748"
+CLINICA_SHA256 = "709d87b2b3e4c7b77b4baa5f107e224cf57d4c708318243ea7a826e697865318"
+# Las fotos de esos pacientes con cada diente numerado por un ortodoncista (IOP-Compass,
+# CC BY-NC-SA 4.0, <https://ditto.ing.unimore.it/iop-compass/>). Solo para medir.
+IOP = RAIZ / "data/raw/iop-compass"
 # Con qué tamaño se cuenta un diente al medir: el mismo para todos los modelos, y el de los bancos
 # anteriores. Lo que cada uno usa por dentro es suyo (`tallas_de`).
 VARA = TALLAS_TEETH3DS
 
 # Los límites de `para_publicar` y `para_sustituir`, fijados en el commit que fija los pesos.
+# Ninguno es más fácil que los que se pidieron a `abierto-1`.
 MINIMO_LIBRE = 0.90
-MINIMO_LISTA = 0.95
-MAXIMO_HUNDIDAS = 1
+MINIMO_LISTA = 0.95       # también contando solo las arcadas a las que les falta algún diente
+MAXIMO_HUNDIDAS = 0.025   # de las arcadas; a `abierto-1` se le pidió 1 de 39
 MAXIMO_DANADAS = 0.02
 MAXIMO_BORDE_MM = 0.25
 MINIMO_CLINICA = 0.85
 MARGEN = 0.01             # de los dientes o de los cuadrantes: lo que se admite por debajo de C3
-MARGEN_COMPLETOS = 1
 MARGEN_BORDE_MM = 0.05
 
 
@@ -121,8 +137,14 @@ def casos_de(parte: str) -> list[str]:
     """Los nombres de las arcadas de una parte, `<caso>_<arcada>`."""
     if parte == "ejemplo":
         return list(ea.EJEMPLO)
-    if parte == "cerradas":
-        return [bh.nombre(f) for f in bh.arcadas_de_indice(fp.NPZ / "test")]
+    if parte == "dificiles":
+        return list(ea.arcadas_de("test"))
+    if parte == "examen":
+        filas = json.loads((fi.NPZ / "revision.json").read_text())["arches"]
+        casos = fi.reparto(filas)[parte]
+        if fi.huella(casos) != fi.EXAMEN_SHA256:
+            raise SystemExit("⚠ las arcadas del examen no son las que se fijaron.")
+        return list(casos)
     if parte == "elegir":
         return list(ea.arcadas_de(parte))
     vistos = bmo.casos_de("diseno")
@@ -131,22 +153,26 @@ def casos_de(parte: str) -> list[str]:
     # Los casos con un informe de cada clínico, con sus dos arcadas: C3 ya las numeró. Y de los
     # demás, las arcadas en las que el informe dice que falta un diente con otro detrás.
     pares = bmo.casos_de("medida")
-    return [f"{c}_{a}" for c in pares for a in bmo.ARCADAS] + [
+    casos = [f"{c}_{a}" for c in pares for a in bmo.ARCADAS] + [
         f"{p.name}_{a}" for p in sorted(bmo.BITE2TEXT.iterdir())
         if p.name not in {*vistos, *pares} and (faltan := _faltan(p.name))
         for a in bmo.ARCADAS if (p / f"ios/ios_{a}.stl").is_file()
         and any(f and hay_hueco(f) for q in fp.CUADRANTES[a] if (f := faltan[q]))]
+    casos = [c for c in casos if not c.startswith(CAMBIADO)]
+    if fi.huella(casos) != CLINICA_SHA256:
+        raise SystemExit("⚠ las arcadas de la clínica no son las que se fijaron.")
+    return casos
 
 
 def malla_de(parte: str, caso: str) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
-    """Vértices, caras y, en Poseidon3D, el número que le da el experto a cada vértice."""
+    """Vértices, caras y, donde lo hay, el número que le da el experto a cada vértice."""
     if parte in CLINICA:
         from ingestion_agents.mesh_agent import read_mesh
 
         paciente, arcada = caso.rsplit("_", 1)
         m = read_mesh(bmo.BITE2TEXT / paciente / f"ios/ios_{arcada}.stl")
         return m["positions"].astype(np.float64), np.asarray(m["faces"], dtype=np.int64), None
-    m = fp.carga((fp.NPZ / "test" if parte == "cerradas" else bh.ABIERTAS) / f"{caso}.npz")
+    m = fp.carga(fi.NPZ / parte / f"{caso}.npz" if parte == "examen" else ea.ruta_de(caso))
     return (m["pos"].astype(np.float64), m["tri"].astype(np.int64),
             m["labels"].astype(np.int64))
 
@@ -154,17 +180,21 @@ def malla_de(parte: str, caso: str) -> tuple[np.ndarray, np.ndarray, np.ndarray 
 # ── Lo que sale de una arcada ───────────────────────────────────────────────────
 
 def cadena(pos: np.ndarray, tri: np.ndarray, cruda: np.ndarray, arcada: str, tallas: Tallas,
-           presentes: set[int]) -> tuple[dict[str, np.ndarray], set[int]]:
-    """Las etiquetas finales con y sin lista, y en qué cuadrantes avisa la lista."""
+           presentes: set[int], seguridad: Seguridad | None = None
+           ) -> tuple[dict[str, np.ndarray], set[int]]:
+    """Las etiquetas finales con y sin lista, y en qué cuadrantes salta algún aviso con ella."""
     limpias = _limpias(pos, tri, cruda, tallas)
     lista = bh.lista_de(presentes, arcada)
     areas = areas_de_instancia(pos, tri, limpias)
-    c = coloca(pos, tri, limpias, lista, arcada, tallas=tallas)
+    c = coloca(pos, tri, limpias, lista, arcada, tallas=tallas, seguridad=seguridad)
     bloque = registro(lista, arcada, areas, compara(areas, lista, arcada, tallas), aplicada=True,
                       colocacion=c.como_dict(limpias))
+    avisan = set(avisos(bloque))
+    if seguridad is not None:
+        avisan |= set(avisos_de_duda([d.como_dict() for d in dudas(
+            limpias, area_por_vertice(pos, tri), seguridad, tallas)]))
     return ({"libre": separa_piezas(pos, tri, limpias)[0],
-             "lista": separa_piezas(pos, tri, bm.limpieza_actual(pos, c.etiquetas))[0]},
-            set(avisos(bloque)))
+             "lista": separa_piezas(pos, tri, bm.limpieza_actual(pos, c.etiquetas))[0]}, avisan)
 
 
 def _limpias(pos: np.ndarray, tri: np.ndarray, cruda: np.ndarray, tallas: Tallas) -> np.ndarray:
@@ -210,13 +240,14 @@ def mide_arcada(pos: np.ndarray, tri: np.ndarray, pred: np.ndarray, experto: np.
     }
 
 
-def _una(trabajo: tuple[str, str, np.ndarray, Tallas]) -> dict[str, Any]:
-    parte, caso, cruda, tallas = trabajo
-    arcada = caso.split("_")[1]
+def _una(trabajo: tuple[str, str, str, Tallas]) -> dict[str, Any]:
+    modelo, parte, caso, tallas = trabajo
+    arcada = caso.rsplit("_", 1)[1]
     pos, tri, experto = malla_de(parte, caso)
     assert experto is not None
     presentes = {int(c) for c in np.unique(experto) if c > 0}
-    finales, avisan = cadena(pos, tri, cruda, arcada, tallas, presentes)
+    finales, avisan = cadena(pos, tri, cruda_de(modelo, parte, caso), arcada, tallas, presentes,
+                             seguridad_de(modelo, parte, caso))
     fila: dict[str, Any] = {
         "case": caso, "jaw": arcada, "alerts": sorted(avisan),
         **{v: mide_arcada(pos, tri, finales[v], experto, arcada) for v in VARIANTES}}
@@ -226,13 +257,16 @@ def _una(trabajo: tuple[str, str, np.ndarray, Tallas]) -> dict[str, Any]:
 
 
 def resume(filas: list[dict[str, Any]], variante: str) -> dict[str, Any]:
-    """Las cifras de un modelo sobre una parte de Poseidon3D."""
+    """Las cifras de un modelo sobre una parte con los dientes marcados."""
     x = [f[variante] for f in filas]
+    con_falta = [f for f in x if fi.les_falta(f["teeth"])]
     contactos = [c for f in x for c in f["contacts_mm"] if c is not None]
     fuera: dict[str, Any] = {
         "arches": len(x), "teeth": sum(len(f["teeth"]) for f in x),
         **{k: sum(len(f[k]) for f in x) for k in ("right", "lost", "invented", "split_crowns",
                                                   "damaged")},
+        "missing": {"arches": len(con_falta), "teeth": sum(len(f["teeth"]) for f in con_falta),
+                    "right": sum(len(f["right"]) for f in con_falta)},
         "invented_8": sum(c % 10 == 8 for f in x for c in f["invented"]),
         "bleeding": sum(f["bleeding"] for f in x),
         "contact_p50_mm": float(np.median(contactos)),
@@ -267,6 +301,9 @@ def tabla(por_modelo: dict[str, dict[str, Any]]) -> str:
     filas: list[tuple[str, Any]] = [
         ("Dientes con su número", lambda r: f"{r['right']} de {r['teeth']} "
                                             f"({r['right'] / r['teeth']:.1%})"),
+        ("… en las arcadas a las que les falta alguno",
+         lambda r: f"{_de('right', 'teeth')(r['missing'])} "
+                   f"({r['missing']['right'] / max(r['missing']['teeth'], 1):.1%})"),
         *((f"Cuadrantes {n}, bien", lambda r, t=t: _de("right", "quadrants")(r[t]))
           for n, t in (("completos", "complete"), ("con hueco", "gap"), ("cortos", "short"))),
         ("… y sin nada inventado", lambda r: "{} · {} · {}".format(
@@ -381,9 +418,37 @@ def _faltan(paciente: str) -> dict[int, set[int] | None] | None:
                                  for fs in bmo.informes_de(paciente).values() for f in fs])
 
 
-def _un_paciente(trabajo: tuple[str, str, dict[str, np.ndarray], Tallas]) -> dict[str, Any]:
+def numeros_de_las_fotos(pacientes: list[str]) -> dict[str, dict[int, set[int]]]:
+    """`paciente → cuadrante → posiciones`, de la 1 a la 7, que un ortodoncista ve en sus fotos.
+
+    Sin ese conjunto no se sabe nada de nadie. Los casos guardados para la mordida no se miran.
+    """
+    if not IOP.is_dir():
+        return {p: {} for p in pacientes}
+    with (IOP / "patient_id_mapping.csv").open() as f:
+        suyo = {r["bite2text_v03"]: r["iop_compass_v5"].removeprefix("Patient_")
+                for r in csv.DictReader(f)}
+    guardados, fuera = set(bmo.casos_de("nuevos")), {}
+    for p in pacientes:
+        fotos = {q: IOP / f"marcas/IOP_{vista}_{suyo.get(p)}.json"
+                 for vista, cuales in (("Upper", (1, 2)), ("Down", (3, 4))) for q in cuales}
+        fuera[p] = {} if p in guardados else {
+            q: {int(d["FDI_NUM"]) % 10 for d in json.loads(foto.read_text())["teeth"]
+                if int(d["FDI_NUM"]) // 10 == q and int(d["FDI_NUM"]) % 10 < 8}
+            for q, foto in fotos.items() if foto.is_file()}
+    return fuera
+
+
+def mismos_numeros(piezas: set[int], foto: set[int]) -> bool:
+    """Si el escaneo lleva los números de la foto, hasta el último diente que sale en los dos."""
+    hasta = min(max(piezas, default=0), max(foto, default=0))
+    return hasta > 0 and {p for p in piezas if p <= hasta} == {p for p in foto if p <= hasta}
+
+
+def _un_paciente(trabajo: tuple[str, str, dict[str, np.ndarray], Tallas, dict[int, set[int]]]
+                 ) -> dict[str, Any]:
     """Qué números salen en cada cuadrante de un escaneo de la clínica, y su resalte."""
-    parte, paciente, crudas, tallas = trabajo
+    parte, paciente, crudas, tallas, fotos = trabajo
     faltan = _faltan(paciente)
     fila: dict[str, Any] = {"case": paciente, "quadrants": []}
     arcadas = {}
@@ -399,7 +464,9 @@ def _un_paciente(trabajo: tuple[str, str, dict[str, np.ndarray], Tallas]) -> dic
             fila["quadrants"].append({
                 "quadrant": q, "found": sorted(piezas),
                 "missing": None if suyo is None else sorted(suyo),
-                "possible": None if suyo is None else secuencia_posible(piezas, suyo)})
+                "possible": None if suyo is None else secuencia_posible(piezas, suyo),
+                "photo": sorted(fotos[q]) if q in fotos else None,
+                "as_in_photo": mismos_numeros(piezas, fotos[q]) if q in fotos else None})
     if len(arcadas) < 2:
         return fila
     fila["words"] = {clinico: bmo.lee_palabras(fs[0].read_text(encoding="utf-8", errors="replace"))
@@ -420,11 +487,17 @@ def resume_clinica(filas: list[dict[str, Any]]) -> dict[str, Any]:
               "gap": [q for q in claros if hay_hueco(set(q["missing"]))],
               "back_missing": [q for q in claros
                                if q["missing"] and not hay_hueco(set(q["missing"]))]}
+    fotos: dict[str, list[bool]] = {"complete": [], "gap": [], "short": []}
+    for q in (q for f in filas for q in f["quadrants"] if q["photo"]):
+        hueco = hay_hueco(set(range(1, 8)) - set(q["photo"]))
+        fotos["gap" if hueco else "complete" if len(q["photo"]) > 5 else "short"].append(
+            q["as_in_photo"])
     # El resalte, solo en los casos en los que ya se midió con C3: así se compara con lo publicado.
     de_la_mordida = {*bmo.casos_de("diseno"), *bmo.casos_de("medida")}
     return {"patients": len(filas),
             **{k: {"quadrants": len(v), "possible": sum(q["possible"] for q in v)}
                for k, v in grupos.items()},
+            "photos": {k: {"quadrants": len(v), "right": sum(v)} for k, v in fotos.items()},
             "overjet": bmo.resume([f for f in filas if "words" in f and f["case"] in de_la_mordida],
                                   "resalte")}
 
@@ -435,6 +508,9 @@ def tabla_clinica(por_modelo: dict[str, dict[str, Any]]) -> str:
            lambda r, k=k: _de("possible", "quadrants")(r[k]))
           for n, k in (("sin nada ausente", "nothing_missing"), ("con hueco", "gap"),
                        ("sin los del fondo", "back_missing"))),
+        *((f"Cuadrantes {n} en las fotos, con los números del ortodoncista",
+           lambda r, k=k: _de("right", "quadrants")(r["photos"][k]))
+          for n, k in (("completos", "complete"), ("con hueco", "gap"), ("cortos", "short"))),
         ("Resalte: κ con cada clínico", lambda r: "{kappa_system_1:.2f} y {kappa_system_2:.2f}"
          .format(**r["overjet"])),
         ("… y entre ellos", lambda r: f"{r['overjet']['kappa_clinicians']:.2f}"),
@@ -444,7 +520,7 @@ def tabla_clinica(por_modelo: dict[str, dict[str, Any]]) -> str:
     ], por_modelo)
 
 
-# ── Criterios, fijados antes de abrir `cerradas` y `clinica` ────────────────────
+# ── Criterios, fijados antes de abrir `examen` ──────────────────────────────────
 
 @dataclass(frozen=True)
 class Criterio:
@@ -458,7 +534,7 @@ class Criterio:
 
 
 def para_publicar(a: dict[str, dict[str, Any]], clinica: dict[str, Any]) -> list[Criterio]:
-    """¿Es bastante bueno para publicarlo? `a` es el resumen de `cerradas`, `libre` y `lista`."""
+    """¿Es bastante bueno para publicarlo? `a` es el resumen de `examen`, `libre` y `lista`."""
     libre, lista = a["libre"], a["lista"]
     nada = clinica["nothing_missing"]
     return [
@@ -467,13 +543,15 @@ def para_publicar(a: dict[str, dict[str, Any]], clinica: dict[str, Any]) -> list
         _al_menos("P2", "Dientes con su número, con lista", lista["right"], lista["teeth"],
                   MINIMO_LISTA),
         _como_mucho("P3", "Arcadas con menos de la mitad de los dientes bien, sin lista",
-                    libre["arches_under_half"], MAXIMO_HUNDIDAS),
+                    libre["arches_under_half"], MAXIMO_HUNDIDAS * libre["arches"]),
         _como_mucho("P4", "Coronas dañadas, sin lista", libre["damaged"],
                     MAXIMO_DANADAS * libre["teeth"]),
         _como_mucho("P5", "Borde entre vecinos, mediana en mm", libre["contact_p50_mm"],
                     MAXIMO_BORDE_MM),
         _al_menos("P6", "Escaneos de la clínica: cuadrantes sin nada ausente, posibles",
                   nada["possible"], nada["quadrants"], MINIMO_CLINICA),
+        _al_menos("P7", "Dientes con su número, con lista, donde falta alguno",
+                  lista["missing"]["right"], lista["missing"]["teeth"], MINIMO_LISTA),
     ]
 
 
@@ -493,7 +571,7 @@ def para_sustituir(a: dict[str, dict[str, Any]], c3: dict[str, dict[str, Any]],
         no_menos("S2", "Dientes con su número, con lista", a["lista"]["right"],
                  c3["lista"]["right"], MARGEN * dientes),
         no_menos("S3", "Cuadrantes completos bien, sin lista", a["libre"]["complete"]["right"],
-                 c3["libre"]["complete"]["right"], MARGEN_COMPLETOS),
+                 c3["libre"]["complete"]["right"], MARGEN * a["libre"]["complete"]["quadrants"]),
         no_menos("S4", "Cuadrantes con hueco bien, sin lista", a["libre"]["gap"]["right"],
                  c3["libre"]["gap"]["right"], 0),
         _como_mucho("S5", "Dientes inventados, sin lista", a["libre"]["invented"],
@@ -563,14 +641,27 @@ def cruda_de(modelo: str, parte: str, caso: str) -> np.ndarray:
         return np.asarray(z["etiquetas"], dtype=np.int64)
 
 
+def seguridad_de(modelo: str, parte: str, caso: str) -> Seguridad | None:
+    """Lo que cree el modelo de cada vértice, si es de los que dicen cuándo no fiarse. C3 no."""
+    if modelo == C3:
+        return None
+    limites = json.loads((ruta_pred(modelo, parte) / "modelo.json").read_text())["limits"]
+    with np.load(ruta_pred(modelo, parte) / f"{caso}.npz") as z:
+        return None if limites is None else Seguridad(
+            z["prob"].astype(np.float32), tuple(int(c) for c in z["codigos"]), Limites(**limites))
+
+
 def _de_c3(parte: str, caso: str) -> list[tuple[Path, str]]:
     """Dónde están las de C3 de otros bancos, hechas con sus 18 referencias como se usa hoy."""
+    de_abierto_1 = ea.SALIDA / "pred" / C3
     if parte in CLINICA:
         paciente, arcada = caso.rsplit("_", 1)
-        return [(bmo.SALIDA / p / paciente / f"segmentacion_{arcada}.npz", "etiquetas")
-                for p in bmo.PARTES]
-    return [(bh.SALIDA / p / f"{caso}.npz", "libre")
-            for p in ("medida/8a2c244dc7a9", "diseno/dfe43a9ae1ab")]
+        return [(de_abierto_1 / parte / f"{caso}.npz", "etiquetas")] + [
+            (bmo.SALIDA / p / paciente / f"segmentacion_{arcada}.npz", "etiquetas")
+            for p in ("diseno", "medida")]
+    return [(de_abierto_1 / "cerradas" / f"{caso}.npz", "etiquetas")] + [
+        (bh.SALIDA / p / f"{caso}.npz", "libre")
+        for p in ("medida/8a2c244dc7a9", "diseno/dfe43a9ae1ab")]
 
 
 def tallas_de(modelo: str, parte: str) -> Tallas:
@@ -581,17 +672,18 @@ def tallas_de(modelo: str, parte: str) -> Tallas:
 
 
 def puntua(modelo: str, parte: str, trabajos: int) -> list[dict[str, Any]]:
-    """Una fila por arcada de Poseidon3D, o por paciente de la clínica."""
+    """Una fila por arcada con los dientes marcados, o por paciente de la clínica."""
     tallas, casos = tallas_de(modelo, parte), casos_de(parte)
     with ProcessPoolExecutor(trabajos) as ex:
         if parte not in CLINICA:
-            return list(ex.map(_una, [(parte, c, cruda_de(modelo, parte, c), tallas)
-                                      for c in casos]))
+            return list(ex.map(_una, [(modelo, parte, c, tallas) for c in casos]))
         pacientes: dict[str, dict[str, np.ndarray]] = {}
         for caso in casos:
             paciente, arcada = caso.rsplit("_", 1)
             pacientes.setdefault(paciente, {})[arcada] = cruda_de(modelo, parte, caso)
-        return list(ex.map(_un_paciente, [(parte, p, x, tallas) for p, x in pacientes.items()]))
+        fotos = numeros_de_las_fotos(list(pacientes))
+        return list(ex.map(_un_paciente, [(parte, p, x, tallas, fotos[p])
+                                          for p, x in pacientes.items()]))
 
 
 def _registro_de_una_vez() -> dict[str, Any]:
@@ -609,8 +701,9 @@ def _registro_de_una_vez() -> dict[str, Any]:
 def medida(args: argparse.Namespace) -> int:
     """Puntúa los dos modelos en lo que estaba cerrado y aplica los criterios. Una sola vez."""
     registro_ = _registro_de_una_vez()
-    for parte in UNA_VEZ:
-        for modelo in PESOS:
+    for modelo in PESOS:
+        # Lo que puso C3 en la clínica ya estaba hecho: es de cuando se midió `abierto-1`.
+        for parte in UNA_VEZ if modelo != C3 else UNA_VEZ[:1]:
             hecho = json.loads((ruta_pred(modelo, parte) / "modelo.json").read_text())
             if hecho["sha256"] != PESOS[modelo]:
                 raise SystemExit(f"⚠ `{parte}` no se predijo con los pesos fijados de {modelo}.")
@@ -618,11 +711,11 @@ def medida(args: argparse.Namespace) -> int:
                 raise SystemExit(f"⚠ `{parte}` se predijo con {modelo} desde otro commit.")
     s11 = caso_clinico(args.caso, args.linea)
     filas = {(m, p): puntua(m, p, args.trabajos) for m in PESOS for p in UNA_VEZ}
-    cerradas = {m: {v: resume(filas[m, "cerradas"], v) for v in VARIANTES} for m in PESOS}
+    examen = {m: {v: resume(filas[m, "examen"], v) for v in VARIANTES} for m in PESOS}
     clinica = {m: resume_clinica(filas[m, "clinica"]) for m in PESOS}
     criterios = {
-        "publish": para_publicar(cerradas[ABIERTO], clinica[ABIERTO]),
-        "replace_c3": [*para_sustituir(cerradas[ABIERTO], cerradas[C3], clinica[ABIERTO],
+        "publish": para_publicar(examen[ABIERTO], clinica[ABIERTO]),
+        "replace_c3": [*para_sustituir(examen[ABIERTO], examen[C3], clinica[ABIERTO],
                                        clinica[C3]), s11]}
     si = {k: all(c.cumple for c in v) for k, v in criterios.items()}
     si["replace_c3"] &= si["publish"]
@@ -634,13 +727,13 @@ def medida(args: argparse.Namespace) -> int:
                   *(f"| {c.clave} | {c.que} | {c.limite} | {c.medido} | "
                     f"{'cumple' if c.cumple else '**no cumple**'} |" for c in criterios[k])]
     for v in VARIANTES:
-        texto += ["", f"## Poseidon3D, `cerradas` · {v}", "",
-                  tabla({m: r[v] for m, r in cerradas.items()})]
+        texto += ["", f"## IOSLandmarks-1k, `examen` · {v}", "",
+                  tabla({m: r[v] for m, r in examen.items()})]
     texto += ["", "## Bite2Text, `clinica`", "", tabla_clinica(clinica), ""]
     (SALIDA / "medida.json").write_text(json.dumps(
         {"verdict": si, "criteria": {k: [asdict(c) for c in v] for k, v in criterios.items()},
-         "closed": cerradas, "clinic": clinica, "run_record": registro_, "weights": PESOS,
-         "scope": "Poseidon3D test splits and Bite2Text scans; not clinical validation",
+         "exam": examen, "clinic": clinica, "run_record": registro_, "weights": PESOS,
+         "scope": "IOSLandmarks-1k and Bite2Text scans; not clinical validation",
          "per_case": {f"{p}-{m}": f for (m, p), f in filas.items()}}, indent=1) + "\n")
     (SALIDA / "medida.md").write_text("\n".join(texto))
     print("\n".join(texto))
@@ -691,12 +784,14 @@ def predice(args: argparse.Namespace) -> int:
             raise SystemExit(f"⚠ `{args.parte}` solo se abre con los pesos ya fijados.")
         registro_ = _registro_de_una_vez()
         nombre = next(m for m, huella in PESOS.items() if huella == sha)
+    limites = meta["limits"]
     carpeta = ruta_pred(nombre, args.parte)
     carpeta.mkdir(parents=True, exist_ok=True)
     ficha = carpeta / f"modelo.{args.reparte.replace('/', '-')}.tmp"
     ficha.write_text(json.dumps(
         {"name": meta["name"], "sha256": sha, "poses": list(meta["poses"]),
-         "sizes": asdict(meta["sizes"]), "run_record": registro_}, indent=1) + "\n")
+         "sizes": asdict(meta["sizes"]), "limits": limites and asdict(limites),
+         "run_record": registro_}, indent=1) + "\n")
     ficha.replace(carpeta / "modelo.json")
     print(f"{meta['name']} · sha256 {sha[:12]} · {dev} · {args.parte}", flush=True)
     casos = [c for c in reparte(casos_de(args.parte), args.reparte)
@@ -714,11 +809,17 @@ def predice(args: argparse.Namespace) -> int:
             arcada=arcada, referencia=None, referencias_entrenamiento=bh.N_REFERENCIAS,
             marco_canonico=False, sin_restringir=False)
         with contextlib.redirect_stdout(io.StringIO()):
-            _, _, etiquetas, pose = seg.numera(opciones, modelo, codigos, n_clases, meta, V, N,
-                                               tri, dev)
+            logp, _, etiquetas, pose = seg.numera(opciones, modelo, codigos, n_clases, meta, V,
+                                                  N, tri, dev)
         destino = carpeta / f"{caso}.npz"
         temporal = destino.with_suffix(".tmp.npz")
-        np.savez_compressed(temporal, etiquetas=etiquetas.astype(np.int16), pose=json.dumps(pose))
+        cree = {}
+        if limites and args.parte not in CLINICA:       # en la clínica no se usa ninguna lista
+            suyos = [0, *codigos_de_arcada(arcada)]
+            columnas = [list(codigos).index(c) for c in suyos]
+            cree = {"codigos": suyos, "prob": np.exp(logp[:, columnas]).astype(np.float16)}
+        np.savez_compressed(temporal, etiquetas=etiquetas.astype(np.int16), pose=json.dumps(pose),
+                            **cree)
         temporal.replace(destino)
         print(f"  [{k}/{len(casos)}] {caso}", flush=True)
     return 0

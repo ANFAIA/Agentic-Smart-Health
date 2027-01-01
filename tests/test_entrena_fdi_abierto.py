@@ -103,23 +103,27 @@ def test_las_del_primer_examen_solo_entran_en_la_parte_que_las_nombra(
     assert ea.ruta_de("otro") == tmp_path / "test/otro.npz"
 
 
-def _pesos(semilla: int, **cambia) -> dict:  # type: ignore[no-untyped-def]
-    return {"state_dict": {"w": semilla}, "name": "modelo", "epochs": 600, "seed": semilla,
-            "history": [semilla], "run_record": {"seed": semilla}, "version": None, **cambia}
+def _pesos(semilla: int, arcadas: int = 157, **cambia) -> dict:  # type: ignore[no-untyped-def]
+    return {"state_dict": {"w": semilla}, "name": f"con {arcadas}", "epochs": 600, "seed": semilla,
+            "part": "todas", "train_arches": arcadas, "train_ids_sha256": f"{arcadas}",
+            "tooth_sizes": {"de": arcadas}, "history": [semilla], "run_record": {},
+            "version": None, **cambia}
 
 
-def test_una_semilla_sale_como_estaba_y_varias_juntas() -> None:
-    una = ea.reune([_pesos(3)], "v2")
-    assert una == {**_pesos(3), "version": "v2", "limits": ea.LIMITES}
-    dos = ea.reune([_pesos(0), _pesos(1)], "v2")
-    assert dos["state_dicts"] == [{"w": 0}, {"w": 1}] and "state_dict" not in dos
-    assert dos["seed"] == [0, 1] and dos["epochs"] == 600 and dos["version"] == "v2"
+def test_un_entrenamiento_sale_como_estaba_y_varios_juntos() -> None:
+    assert ea.reune([_pesos(3)], "v2") == {**_pesos(3), "version": "v2", "limits": ea.LIMITES}
+    tres = ea.reune([_pesos(0), _pesos(1), _pesos(0, 196)], "v2")
+    assert tres["state_dicts"] == [{"w": 0}, {"w": 1}, {"w": 0}] and "state_dict" not in tres
+    assert tres["seed"] == [0, 1, 0] and tres["train_arches"] == [157, 157, 196]
+    # Las tallas, del que ha visto más arcadas.
+    assert tres["tooth_sizes"] == {"de": 196} and tres["name"] == "con 196 · 3 juntos"
+    assert tres["epochs"] == 600 and tres["version"] == "v2"
 
 
-@pytest.mark.parametrize("otra", [_pesos(0), _pesos(1, epochs=300), _pesos(1, name="otro")])
-def test_no_se_juntan_dos_entrenamientos_distintos_ni_uno_consigo_mismo(otra: dict) -> None:
-    with pytest.raises(ValueError, match="semilla"):
-        ea.reune([_pesos(0), otra], "v2")
+@pytest.mark.parametrize("otro", [_pesos(0), _pesos(1, epochs=300)])
+def test_no_se_juntan_dos_recetas_ni_dos_veces_el_mismo(otro: dict) -> None:
+    with pytest.raises(ValueError, match="receta|iguales"):
+        ea.reune([_pesos(0), otro], "v2")
 
 
 def test_cada_codigo_tiene_su_salida() -> None:

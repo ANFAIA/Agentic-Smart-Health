@@ -270,18 +270,6 @@ class Net(torch.nn.Module):
         return F.log_softmax(self.mlp_output(x), dim=-1)
 
 
-class Equipo(torch.nn.Module):
-    """Varios entrenamientos de la misma red, con semillas distintas: vale la media de los dos."""
-
-    def __init__(self, miembros: list[Net]):
-        super().__init__()
-        self.miembros = torch.nn.ModuleList(miembros)
-
-    def forward(self, x, pos, batch=None):
-        logps = torch.stack([m(x, pos, batch) for m in self.miembros])
-        return torch.logsumexp(logps, dim=0) - math.log(len(self.miembros))
-
-
 # --------------------------------------------------------------------------- #
 def normales_vtk(V: np.ndarray, caras: np.ndarray) -> np.ndarray:
     """Normales por vértice **como en el entrenamiento**: sin split, con consistencia.
@@ -319,13 +307,17 @@ def logprob_denso(modelo, pos, x, n_clases: int, dev: str,
     `FixedPoints`, así que no hay desajuste de distribución. Pasar la malla entera de
     golpe sí lo tendría: el grafo kNN saldría de otra densidad. `trozo` lo dicta el
     checkpoint (`num_points`): 2048 para el de agosto.
+
+    Si el modelo son varias redes, cada pasada la hace una. Así tres tardan lo que una sola.
     """
+    redes = list(modelo) if isinstance(modelo, torch.nn.ModuleList) else [modelo]
     modelo.eval()
     n = len(pos)
     acc = torch.zeros(n, n_clases, device=dev)
     cnt = torch.zeros(n, device=dev)
     por_lote = trozo * max(1, 16384 // trozo)
-    for _ in range(PASADAS):
+    for k in range(len(redes) * math.ceil(PASADAS / len(redes))):
+        red = redes[k % len(redes)]
         perm = torch.randperm(n, device=dev)
         pad = (-n) % trozo  # completa el último trozo: evita grafos diminutos
         if pad:
@@ -333,7 +325,7 @@ def logprob_denso(modelo, pos, x, n_clases: int, dev: str,
         for s in range(0, len(perm), por_lote):
             sub = perm[s : s + por_lote]
             b = torch.arange(len(sub), device=dev) // trozo
-            acc.index_add_(0, sub, modelo(x[sub], pos[sub], b))
+            acc.index_add_(0, sub, red(x[sub], pos[sub], b))
             cnt.index_add_(0, sub, torch.ones(len(sub), device=dev))
     return (acc / cnt.clamp_min(1)[:, None]).cpu().numpy()
 
@@ -368,7 +360,7 @@ def carga_modelo(checkpoint: Path, dev: str):
         red = Net(in_ch, n_clases, dim_model=list(ck.get("dim_model", DIM_MODELO)), k=16)
         red.load_state_dict(estado)
         redes.append(red)
-    modelo = (redes[0] if len(redes) == 1 else Equipo(redes)).to(dev)
+    modelo = (redes[0] if len(redes) == 1 else torch.nn.ModuleList(redes)).to(dev)
     tallas, limites = ck.get("tooth_sizes"), ck.get("limits")
     return modelo, codigos, n_clases, {
         "name": ck["name"], "seed": ck["seed"], "version": ck.get("version"),
