@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 UOS_VERSION = "0.4"
 
-# Media type propuesto (§10), NO registrado. Arbol `vnd.` con el nombre del formato y el de nadie
+# Media type propuesto (§2.2), NO registrado. Arbol `vnd.` con el nombre del formato y el de nadie
 # mas (RFC 6838 §3.2, la forma `vnd.mudpie`), asi que sigue valiendo lo mantenga quien lo
 # mantenga. Sufijo `+zip` porque un `.uos` ES un ZIP (RFC 6839 §3.6). Hasta que se registre, la
 # identificacion positiva es que la PRIMERA entrada del ZIP sea `manifest.json` con un
