@@ -955,36 +955,36 @@ SPEC = REPO / "docs" / "spec" / "uos-format-spec-v0.4.tex"
 #: decision editorial —depende de que hay alrededor en la pagina— asi que se declara
 #: aqui y no se deduce.
 TABLAS_SPEC: tuple[tuple[str, str], ...] = (
-    ("Manifest", "L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}"),
-    ("Asset", "L{3.2cm} L{2.9cm} C{1.4cm} L{6.8cm}"),
-    ("Locator", "L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}"),
-    ("Part", "L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}"),
-    ("Frame", "L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}"),
-    ("Registration", "L{4.2cm} L{2.6cm} C{1.2cm} L{6.3cm}"),
-    ("Visit", "L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}"),
-    ("Subject", "L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}"),
-    ("Consent", "L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}"),
-    ("Regulatory", "L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}"),
-    ("Clearance", "L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}"),
-    ("Deidentification", "L{3.8cm} L{2.7cm} C{1.4cm} L{6.4cm}"),
-    ("Tool", "L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}"),
-    ("Device", "L{3.8cm} L{2.7cm} C{1.4cm} L{6.4cm}"),
-    ("Acquisition", "L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}"),
-    ("Projection", "L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}"),
-    ("Provenance", "L{4.5cm} L{2.5cm} C{1.4cm} L{5.9cm}"),
-    ("Extension", "L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}"),
-    ("FHIRResource", "L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}"),
+    ("Manifest", "L{3.3cm} L{2.8cm} C{1.3cm} L{7.8cm}"),
+    ("Asset", "L{3.2cm} L{2.4cm} C{1.3cm} L{8.3cm}"),
+    ("Locator", "L{3.2cm} L{2.4cm} C{1.3cm} L{8.3cm}"),
+    ("Part", "L{3.2cm} L{2.4cm} C{1.3cm} L{8.3cm}"),
+    ("Frame", "L{3.2cm} L{2.4cm} C{1.3cm} L{8.3cm}"),
+    ("Registration", "L{3.9cm} L{2.2cm} C{1.3cm} L{7.8cm}"),
+    ("Visit", "L{3.2cm} L{2.4cm} C{1.3cm} L{8.3cm}"),
+    ("Subject", "L{3.2cm} L{2.4cm} C{1.3cm} L{8.3cm}"),
+    ("Consent", "L{3.2cm} L{2.4cm} C{1.3cm} L{8.3cm}"),
+    ("Regulatory", "L{3.2cm} L{2.4cm} C{1.3cm} L{8.3cm}"),
+    ("Clearance", "L{3.2cm} L{2.4cm} C{1.3cm} L{8.3cm}"),
+    ("Deidentification", "L{3.2cm} L{2.4cm} C{1.3cm} L{8.3cm}"),
+    ("Tool", "L{3.2cm} L{2.4cm} C{1.3cm} L{8.3cm}"),
+    ("Device", "L{3.2cm} L{2.4cm} C{1.3cm} L{8.3cm}"),
+    ("Acquisition", "L{3.2cm} L{2.4cm} C{1.3cm} L{8.3cm}"),
+    ("Projection", "L{3.2cm} L{2.4cm} C{1.3cm} L{8.3cm}"),
+    ("Provenance", "L{3.6cm} L{2.0cm} C{1.3cm} L{8.3cm}"),
+    ("Extension", "L{3.2cm} L{2.4cm} C{1.3cm} L{8.3cm}"),
+    ("FHIRResource", "L{3.2cm} L{2.4cm} C{1.3cm} L{8.3cm}"),
     # Los de la ficha viven en `core_schemas` y en `uos.ficha`, no en el manifiesto.
-    ("RecordEntry", "L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}"),
-    ("RecordTarget", "L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}"),
-    ("Notice", "L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}"),
-    ("Vocabulary", "L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}"),
-    ("VocabularyCode", "L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}"),
+    ("RecordEntry", "L{2.4cm} L{3.6cm} C{1.3cm} L{7.9cm}"),
+    ("RecordTarget", "L{2.4cm} L{3.6cm} C{1.3cm} L{7.9cm}"),
+    ("Notice", "L{2.4cm} L{3.6cm} C{1.3cm} L{7.9cm}"),
+    ("Vocabulary", "L{2.4cm} L{3.6cm} C{1.3cm} L{7.9cm}"),
+    ("VocabularyCode", "L{2.4cm} L{3.6cm} C{1.3cm} L{7.9cm}"),
     # El error de una medida y el borde que corrigió una persona.
-    ("MeasurementError", "L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}"),
-    ("LabelCorrection", "L{3.2cm} L{3.6cm} C{1.4cm} L{6.1cm}"),
+    ("MeasurementError", "L{2.4cm} L{3.6cm} C{1.3cm} L{7.9cm}"),
+    ("LabelCorrection", "L{2.9cm} L{3.1cm} C{1.3cm} L{7.9cm}"),
     # Cómo se lee la densidad de una capa de gaussianas.
-    ("DensityReading", "L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}"),
+    ("DensityReading", "L{2.4cm} L{3.6cm} C{1.3cm} L{7.9cm}"),
 )
 
 
@@ -1149,7 +1149,7 @@ def tabla_ficha() -> str:
         filas.append(_fila_tex(
             f"`{c.name}`", sitios + ("; repeats" if c.repeat else ""), _valor_de_ficha(c),
             c.en + (". Identifies the patient" if c.identifies else "")))
-    return _tabla_tex("L{3.6cm} L{2.5cm} L{5.2cm} L{3.9cm}",
+    return _tabla_tex("L{3.3cm} L{2.4cm} L{5.3cm} L{4.2cm}",
                       ("Field", "Target", "Value", "Meaning"), filas)
 
 

@@ -20,6 +20,7 @@
 \usepackage{enumitem}
 \usepackage{fancyhdr}
 \usepackage{titlesec}
+\usepackage{etoolbox}
 \usepackage{indentfirst}
 
 % ---------------------------------------------------------------- palette ----
@@ -35,8 +36,10 @@
 \usepackage[colorlinks=true,linkcolor=uosblack,urlcolor=uosblack,citecolor=uosblack]{hyperref}
 
 % ------------------------------------------------------------------ misc ----
-% Un identificador largo no se parte y en una columna estrecha se sale al margen: se deja estirar
-% el espaciado de esa linea.
+% Un identificador largo puede partirse detrás de un guion bajo; si no, en una columna estrecha se sale.
+\let\guionbajo\_
+\renewcommand{\_}{\guionbajo\allowbreak}
+\pdfstringdefDisableCommands{\let\_\textunderscore}
 \setlength{\emergencystretch}{3em}
 
 \setlist{itemsep=1pt,topsep=3pt,parsep=0pt}
@@ -61,16 +64,10 @@
 \newcommand{\SHOULD}{\textcolor{uosamber}{\textbf{SHOULD}}}
 \newcommand{\SHOULDNOT}{\textcolor{uosamber}{\textbf{SHOULD NOT}}}
 \newcommand{\MAY}{\textcolor{uosgreen}{\textbf{MAY}}}
-\newcommand{\code}[1]{\texttt{\small #1}}
-
-% Callout: rules above and below rather than a box, so it may break across pages
-% and may contain lists and verbatim listings. No tcolorbox/mdframed dependency.
-\newenvironment{callout}[1]
- {\par\medskip\noindent{\color{uosblack}\rule{\linewidth}{0.9pt}}\par\nobreak\vspace{3pt}
-  \noindent{\bfseries\color{uosblack}#1}\par\nobreak\vspace{2pt}}
- {\par\vspace{2pt}\noindent{\color{uosrule}\rule{\linewidth}{0.6pt}}\par\medskip}
-
-\newenvironment{finding}[1]{\begin{callout}{#1}}{\end{callout}}
+\newcommand{\codesize}{\small}
+\newcommand{\code}[1]{\texttt{\codesize #1}}
+% Las tablas, un punto más pequeñas que el texto.
+\AtBeginEnvironment{longtable}{\small\renewcommand{\codesize}{\footnotesize}}
 
 % ------------------------------------------------------------- listings -----
 % Only language-level keys here; presentation keys live in the styles below.
@@ -120,7 +117,7 @@
 geometry, volume, appearance, imaging, clinical findings\\
 and the \emph{relations between them}, in one file.}\\[1.2cm]
 
-\begin{tabular}{@{}>{\raggedleft\arraybackslash\bfseries}p{3.6cm} L{11.2cm}@{}}
+\begin{tabular}{@{}>{\raggedleft\arraybackslash\bfseries}p{4.3cm} L{10.7cm}@{}}
 Status & \uosstatus, \uosdate. The reference implementation is complete\\
 Editor and maintainer & Luis Garbayo Fern\'andez (\S\ref{sec:process})\\
 Copyright & Luis Garbayo Fern\'andez\\
@@ -336,7 +333,7 @@ file extension.
 The following paths are reserved by this specification. A writer \MUSTNOT{} place unrelated
 content at them; a reader \MAY{} rely on their meaning.
 
-\begin{longtable}{L{5.4cm} L{3.2cm} L{6.2cm}}
+\begin{longtable}{L{5.6cm} L{2.6cm} L{7.2cm}}
 \toprule
 \textbf{Path} & \textbf{Required} & \textbf{Contents}\\
 \midrule
@@ -656,7 +653,7 @@ the text after the table says so, and it is the text that counts.
 \subsection{Top level}
 
 % generado: tabla-Manifest — no editar a mano
-\begin{longtable}{L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}}
+\begin{longtable}{L{3.3cm} L{2.8cm} C{1.3cm} L{7.8cm}}
 \toprule
 \textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
 \midrule
@@ -687,7 +684,7 @@ the text after the table says so, and it is the text that counts.
 \subsection{Asset}
 
 % generado: tabla-Asset — no editar a mano
-\begin{longtable}{L{3.2cm} L{2.9cm} C{1.4cm} L{6.8cm}}
+\begin{longtable}{L{3.2cm} L{2.4cm} C{1.3cm} L{8.3cm}}
 \toprule
 \textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
 \midrule
@@ -730,7 +727,7 @@ without anyone opening the GLB, that it is a conversion and not another source.
 Where a referenced original may be found. It is a hint (\S\ref{sec:external}).
 
 % generado: tabla-Locator — no editar a mano
-\begin{longtable}{L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}}
+\begin{longtable}{L{3.2cm} L{2.4cm} C{1.3cm} L{8.3cm}}
 \toprule
 \textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
 \midrule
@@ -746,7 +743,7 @@ Where a referenced original may be found. It is a hint (\S\ref{sec:external}).
 \subsection{Registration}
 
 % generado: tabla-Registration — no editar a mano
-\begin{longtable}{L{4.2cm} L{2.6cm} C{1.2cm} L{6.3cm}}
+\begin{longtable}{L{3.9cm} L{2.2cm} C{1.3cm} L{7.8cm}}
 \toprule
 \textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
 \midrule
@@ -802,7 +799,7 @@ adding the origin the field was centred on, with the same residual, and its \cod
 A frame is one coordinate system, named. \S\ref{sec:frameid} has the rules.
 
 % generado: tabla-Frame — no editar a mano
-\begin{longtable}{L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}}
+\begin{longtable}{L{3.2cm} L{2.4cm} C{1.3cm} L{8.3cm}}
 \toprule
 \textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
 \midrule
@@ -822,7 +819,7 @@ A frame is one coordinate system, named. \S\ref{sec:frameid} has the rules.
 One file inside a directory asset (\S\ref{sec:dirasset}).
 
 % generado: tabla-Part — no editar a mano
-\begin{longtable}{L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}}
+\begin{longtable}{L{3.2cm} L{2.4cm} C{1.3cm} L{8.3cm}}
 \toprule
 \textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
 \midrule
@@ -841,7 +838,7 @@ One file inside a directory asset (\S\ref{sec:dirasset}).
 One clinical encounter (\S\ref{sec:visits}).
 
 % generado: tabla-Visit — no editar a mano
-\begin{longtable}{L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}}
+\begin{longtable}{L{3.2cm} L{2.4cm} C{1.3cm} L{8.3cm}}
 \toprule
 \textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
 \midrule
@@ -858,7 +855,7 @@ One clinical encounter (\S\ref{sec:visits}).
 The patient, and only ever by pseudonym.
 
 % generado: tabla-Subject — no editar a mano
-\begin{longtable}{L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}}
+\begin{longtable}{L{3.2cm} L{2.4cm} C{1.3cm} L{8.3cm}}
 \toprule
 \textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
 \midrule
@@ -875,7 +872,7 @@ The patient, and only ever by pseudonym.
 What the subject agreed to, and for which purposes (\S\ref{sec:consent}).
 
 % generado: tabla-Consent — no editar a mano
-\begin{longtable}{L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}}
+\begin{longtable}{L{3.2cm} L{2.4cm} C{1.3cm} L{8.3cm}}
 \toprule
 \textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
 \midrule
@@ -892,7 +889,7 @@ What the subject agreed to, and for which purposes (\S\ref{sec:consent}).
 The layer of an asset's content (\S\ref{sec:planes}), and what each regulator says about it.
 
 % generado: tabla-Regulatory — no editar a mano
-\begin{longtable}{L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}}
+\begin{longtable}{L{3.2cm} L{2.4cm} C{1.3cm} L{8.3cm}}
 \toprule
 \textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
 \midrule
@@ -908,7 +905,7 @@ The layer of an asset's content (\S\ref{sec:planes}), and what each regulator sa
 What \emph{one} jurisdiction says about one asset under one regime.
 
 % generado: tabla-Clearance — no editar a mano
-\begin{longtable}{L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}}
+\begin{longtable}{L{3.2cm} L{2.4cm} C{1.3cm} L{8.3cm}}
 \toprule
 \textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
 \midrule
@@ -926,7 +923,7 @@ What \emph{one} jurisdiction says about one asset under one regime.
 What was done to remove identity, to which assets, and with which tool (\S\ref{sec:phi}).
 
 % generado: tabla-Deidentification — no editar a mano
-\begin{longtable}{L{3.8cm} L{2.7cm} C{1.4cm} L{6.4cm}}
+\begin{longtable}{L{3.2cm} L{2.4cm} C{1.3cm} L{8.3cm}}
 \toprule
 \textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
 \midrule
@@ -946,7 +943,7 @@ What was done to remove identity, to which assets, and with which tool (\S\ref{s
 The software that performed an operation.
 
 % generado: tabla-Tool — no editar a mano
-\begin{longtable}{L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}}
+\begin{longtable}{L{3.2cm} L{2.4cm} C{1.3cm} L{8.3cm}}
 \toprule
 \textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
 \midrule
@@ -963,7 +960,7 @@ The software that performed an operation.
 The equipment, with fixed keys. \textbf{No serial number}: it identifies a machine, and through the machine a site.
 
 % generado: tabla-Device — no editar a mano
-\begin{longtable}{L{3.8cm} L{2.7cm} C{1.4cm} L{6.4cm}}
+\begin{longtable}{L{3.2cm} L{2.4cm} C{1.3cm} L{8.3cm}}
 \toprule
 \textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
 \midrule
@@ -980,7 +977,7 @@ The equipment, with fixed keys. \textbf{No serial number}: it identifies a machi
 When an asset was captured, and on what equipment.
 
 % generado: tabla-Acquisition — no editar a mano
-\begin{longtable}{L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}}
+\begin{longtable}{L{3.2cm} L{2.4cm} C{1.3cm} L{8.3cm}}
 \toprule
 \textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
 \midrule
@@ -997,7 +994,7 @@ What kind of 2D image it is. A panoramic and a bitewing are different measuremen
 alike. The tables say that it is for radiographs, but a photograph carries it too (\S\ref{sec:image2d}).
 
 % generado: tabla-Projection — no editar a mano
-\begin{longtable}{L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}}
+\begin{longtable}{L{3.2cm} L{2.4cm} C{1.3cm} L{8.3cm}}
 \toprule
 \textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
 \midrule
@@ -1013,7 +1010,7 @@ alike. The tables say that it is for radiographs, but a photograph carries it to
 The link to the previous version of this case (\S\ref{sec:provenance}).
 
 % generado: tabla-Provenance — no editar a mano
-\begin{longtable}{L{4.5cm} L{2.5cm} C{1.4cm} L{5.9cm}}
+\begin{longtable}{L{3.6cm} L{2.0cm} C{1.3cm} L{8.3cm}}
 \toprule
 \textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
 \midrule
@@ -1251,7 +1248,7 @@ patient moved, the bite changed, or both.\\
 \code{fhir\_map} tells a practice-management connector what to create for each asset.
 
 % generado: tabla-FHIRResource — no editar a mano
-\begin{longtable}{L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}}
+\begin{longtable}{L{3.2cm} L{2.4cm} C{1.3cm} L{8.3cm}}
 \toprule
 \textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
 \midrule
@@ -1455,7 +1452,7 @@ two required properties:
                                             "colorSpace": "srgb_rec709_display" } }
 \end{lstlisting}
 
-\begin{longtable}{L{3.0cm} L{1.6cm} C{3.2cm} L{7.6cm}}
+\begin{longtable}{L{2.6cm} L{1.4cm} C{3.4cm} L{7.8cm}}
 \toprule
 \textbf{Property} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
 \midrule
@@ -1473,7 +1470,7 @@ perspective camera.\\
 
 \subsubsection{Attributes}
 
-\begin{longtable}{L{7.0cm} L{1.8cm} C{1.8cm} L{4.6cm}}
+\begin{longtable}{L{5.3cm} L{1.6cm} C{1.8cm} L{6.5cm}}
 \toprule
 \textbf{Semantic} & \textbf{Type} & \textbf{Req.} & \textbf{Meaning / units}\\
 \midrule
@@ -1656,7 +1653,7 @@ with the same unit, and each is read in its own way. The \code{density} block sa
 \end{itemize}
 
 % generado: tabla-DensityReading — no editar a mano
-\begin{longtable}{L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}}
+\begin{longtable}{L{2.4cm} L{3.6cm} C{1.3cm} L{7.9cm}}
 \toprule
 \textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
 \midrule
@@ -1785,7 +1782,7 @@ DICOM parser. When the series is referenced, it is all a reader has until it fin
 \MUST{} be read from the ingested bytes themselves, never from a description
 computed somewhere else, and it \MUST{} travel even though the series does not.
 
-\begin{longtable}{L{4.6cm} L{2.6cm} L{7.8cm}}
+\begin{longtable}{L{4.2cm} L{2.4cm} L{8.8cm}}
 \toprule
 \textbf{Field} & \textbf{Type} & \textbf{Description}\\
 \midrule
@@ -1894,7 +1891,7 @@ reproducible.
                     "regulatory": {"layer": 1}, "derivation": "deterministic", ... } }, ... ] }
 \end{lstlisting}
 
-\begin{longtable}{L{4.4cm} L{2.6cm} L{8.2cm}}
+\begin{longtable}{L{4.0cm} L{2.4cm} L{9.0cm}}
 \toprule
 \textbf{Key of the file} & \textbf{Type} & \textbf{Meaning}\\
 \midrule
@@ -2007,7 +2004,7 @@ Either \MAY{} carry \code{error}. With made-up values:
 \end{lstlisting}
 
 % generado: tabla-MeasurementError — no editar a mano
-\begin{longtable}{L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}}
+\begin{longtable}{L{2.4cm} L{3.6cm} C{1.3cm} L{7.9cm}}
 \toprule
 \textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
 \midrule
@@ -2268,7 +2265,7 @@ absent & Nobody checked. \code{null} is an error.\\
 \code{corrections} has one entry per tooth, by its FDI code:
 
 % generado: tabla-LabelCorrection — no editar a mano
-\begin{longtable}{L{3.2cm} L{3.6cm} C{1.4cm} L{6.1cm}}
+\begin{longtable}{L{2.9cm} L{3.1cm} C{1.3cm} L{7.9cm}}
 \toprule
 \textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
 \midrule
@@ -2508,7 +2505,7 @@ defines --- \code{uos\_version} in the manifest, \code{uos\_gs\_uri} and the oth
 the core already uses for a key.
 
 % generado: tabla-Extension — no editar a mano
-\begin{longtable}{L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}}
+\begin{longtable}{L{3.2cm} L{2.4cm} C{1.3cm} L{8.3cm}}
 \toprule
 \textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
 \midrule
@@ -2541,7 +2538,7 @@ The reference writer puts nothing in \code{extensions\_required}.
 
 \subsection{Registered extensions}
 
-\begin{longtable}{L{3.0cm} L{2.0cm} L{10.0cm}}
+\begin{longtable}{L{3.9cm} L{1.3cm} L{10.2cm}}
 \toprule
 \textbf{Name} & \textbf{Version} & \textbf{What it adds}\\
 \midrule
@@ -2601,7 +2598,7 @@ is always there, and a reader \MUST{} ignore any other.
 
 \code{uos-volume-check/1.0}:
 
-\begin{longtable}{L{4.4cm} L{3.2cm} L{7.6cm}}
+\begin{longtable}{L{3.8cm} L{2.8cm} L{8.8cm}}
 \toprule
 \textbf{Field} & \textbf{Type} & \textbf{Meaning}\\
 \midrule
@@ -2648,7 +2645,7 @@ worked out. The \code{code} of a problem is one of these: \code{blank\_ends}, \c
 
 \code{uos-volume-reading/1.0}:
 
-\begin{longtable}{L{4.4cm} L{3.2cm} L{7.6cm}}
+\begin{longtable}{L{3.8cm} L{2.8cm} L{8.8cm}}
 \toprule
 \textbf{Field} & \textbf{Type} & \textbf{Meaning}\\
 \midrule
@@ -2697,7 +2694,7 @@ record for every asset of the manifest but itself, by \code{id}. Its schema is
 \code{schemas/\allowbreak uos-fidelity-provenance-1.0.schema.json}. Without the extension, what an asset
 lost is not known.
 
-\begin{longtable}{L{4.4cm} L{2.4cm} L{8.4cm}}
+\begin{longtable}{L{4.0cm} L{2.2cm} L{9.2cm}}
 \toprule
 \textbf{Key of a record} & \textbf{Type} & \textbf{Meaning}\\
 \midrule
@@ -2779,7 +2776,6 @@ That a container is valid does not say that it serves a clinical task. And that 
 \code{deterministic} does not say that anyone repeated it, which is what \code{repeatability} is for.
 
 % =============================================================================
-\newpage
 \section{Conformance and validation}\label{sec:conformance}
 
 \subsection{Conformance levels}
@@ -3191,7 +3187,7 @@ unless the case has a \code{volume}.
   plane.
 \end{enumerate}
 
-\subsection{Write version $N{+}1$}\label{rec:version}
+\subsection{Write the next version}\label{rec:version}
 
 \begin{enumerate}
   \item In the manifest, say when this version is written and with what, in \code{created} and
@@ -3284,8 +3280,8 @@ Removing the inference is only the first of three steps.
     \item Take the records of those assets out of the fidelity extension: it covers the same assets as
     the manifest, or it is an error (check 20).
     \item Take out the views framed with the tooth codes. Those of the reference writer all are.
-    \item In a container of a draft writer, take the \code{color} of each tooth out of
-    \code{clinical/observations.json} too (\S\ref{sec:drafts}).
+    \item In a container of a draft writer (\S\ref{sec:drafts}), also take the \code{color} of each
+    tooth out of \code{clinical/\allowbreak observations.json}.
     \item In the \code{note} of the new link of the chain, say what was removed, and name the
     registrations kept that used the tooth codes (\S\ref{sec:frames}).
   \end{itemize}
@@ -3357,7 +3353,7 @@ silently missing, and nothing downstream could detect it. So: read it, and do no
 Version 0.3 named its extensions and profiles after a company, Histora, and 0.4 names them after the
 format. What they mean has not changed.
 
-\begin{longtable}{L{5.2cm} L{4.6cm} L{5.4cm}}
+\begin{longtable}{L{5.2cm} L{4.6cm} L{5.6cm}}
 \toprule
 \textbf{0.3} & \textbf{0.4} & \textbf{Where it appears}\\
 \midrule
@@ -3504,7 +3500,7 @@ the registration, the two densities and the \code{color\_gain} right. \code{thre
 for the same with a turned scan and a fitted field whose Gaussians are stretched and turned, so the grey
 only comes out if the quaternion is read right.
 
-\begin{longtable}{L{6.2cm} L{3.3cm} L{5.5cm}}
+\begin{longtable}{L{5.8cm} L{3.1cm} L{6.5cm}}
 \toprule
 \textbf{Case} & \textbf{Expects} & \textbf{What it exercises}\\
 \midrule
@@ -3819,7 +3815,6 @@ by \code{kid}, and allow several signatures over one payload.
 \bottomrule
 \end{longtable}
 
-\newpage
 \section{A complete manifest}\label{app:manifest}
 
 The manifest of \code{valid.uos}, of the conformance fixture (\S\ref{sec:fixture}), as it is. It declares
@@ -4102,16 +4097,15 @@ same.
 \end{lstlisting}
 % /generado: manifiesto-completo
 
-\newpage
 \section{The dental record: fields and rules}\label{app:record}
 
-These tables come from the ones the reference implementation reads, in
-\code{packages/uos/src/uos/ficha/}, which also name the source of each row.
+These tables come from the ones the reference implementation reads, which also name the source of each
+row: \code{packages/\allowbreak uos/\allowbreak src/\allowbreak uos/\allowbreak ficha/}.
 
 \subsection{An entry}
 
 % generado: tabla-RecordEntry — no editar a mano
-\begin{longtable}{L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}}
+\begin{longtable}{L{2.4cm} L{3.6cm} C{1.3cm} L{7.9cm}}
 \toprule
 \textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
 \midrule
@@ -4135,7 +4129,7 @@ These tables come from the ones the reference implementation reads, in
 \subsection{What an entry refers to}
 
 % generado: tabla-RecordTarget — no editar a mano
-\begin{longtable}{L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}}
+\begin{longtable}{L{2.4cm} L{3.6cm} C{1.3cm} L{7.9cm}}
 \toprule
 \textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
 \midrule
@@ -4174,11 +4168,10 @@ These tables come from the ones the reference implementation reads, in
 \end{longtable}
 % /generado: ficha-convenios
 
-\newpage
 \subsection{A notice}
 
 % generado: tabla-Notice — no editar a mano
-\begin{longtable}{L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}}
+\begin{longtable}{L{2.4cm} L{3.6cm} C{1.3cm} L{7.9cm}}
 \toprule
 \textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
 \midrule
@@ -4200,7 +4193,7 @@ entry and not rows of the table of fields.
 \subsection{The vocabulary}
 
 % generado: tabla-Vocabulary — no editar a mano
-\begin{longtable}{L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}}
+\begin{longtable}{L{2.4cm} L{3.6cm} C{1.3cm} L{7.9cm}}
 \toprule
 \textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
 \midrule
@@ -4216,7 +4209,7 @@ entry and not rows of the table of fields.
 Each of its \code{codes}:
 
 % generado: tabla-VocabularyCode — no editar a mano
-\begin{longtable}{L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}}
+\begin{longtable}{L{2.4cm} L{3.6cm} C{1.3cm} L{7.9cm}}
 \toprule
 \textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
 \midrule
@@ -4293,7 +4286,7 @@ carries. Related fields share it: the dose of medicine 2 is \code{medication\_do
 2100, here and in \code{observed}.
 
 % generado: ficha-campos — no editar a mano
-\begin{longtable}{L{3.6cm} L{2.5cm} L{5.2cm} L{3.9cm}}
+\begin{longtable}{L{3.3cm} L{2.4cm} L{5.3cm} L{4.2cm}}
 \toprule
 \textbf{Field} & \textbf{Target} & \textbf{Value} & \textbf{Meaning}\\
 \midrule
