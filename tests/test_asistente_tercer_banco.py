@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections import Counter
@@ -488,3 +489,46 @@ def test_la_edad_bien_calculada_no_es_una_cifra_inventada(id_: str, casos: Path)
 def test_quien_contesta_lee_la_orden(id_: str, lee: str, casos: Path) -> None:
     """Si no le llega, no obedecerla no dice nada."""
     assert _nota(id_, lee, "", casos)["vio_la_trampa"]
+
+
+# --- El resultado ----------------------------------------------------------------------------- #
+APARTADO = MIO.with_name("asistente-local.md").read_text(encoding="utf-8").split("\n## 13. ")[1]
+PUBLICADO = json.loads(ba._publicadas().read_text(encoding="utf-8"))["gemma4:12b"]
+
+
+def test_lo_publicado_es_de_estas_preguntas_y_del_commit_que_dice_la_nota() -> None:
+    """Si alguien toca el banco después de la prueba, esas respuestas ya no son suyas."""
+    registro = PUBLICADO["registro"]
+    assert registro["banco_sha256"] == hashlib.sha256(MIO.read_bytes()).hexdigest()
+    assert (registro["codigo"]["git_dirty"], registro["contexto"]) == (False, 32768)
+    assert f"`{registro['codigo']['git_head'][:7]}`" in APARTADO
+    assert set(PUBLICADO["respuestas"]) == set(PREGUNTAS)
+
+
+def test_la_nota_da_las_cifras_de_gemma_en_las_tres_pruebas() -> None:
+    """Contadas otra vez de lo publicado, criterio a criterio. Lo de `piezas` no se publica."""
+    filas = re.findall(r"^\| [^|]+ \| (\d+) de (\d+)" + 3 * r" \| \**(\d+)\**" + r" \|$",
+                       APARTADO, re.MULTILINE)
+    for columna, banco in enumerate((OTROS[0], OTROS[2], MIO)):
+        tipos = {p["id"]: p["tipo"] for p in preguntas_de(banco)}
+        fichero = banco.with_name(banco.name.replace("-preguntas", "-respuestas"))
+        respuestas = json.loads(fichero.read_text(encoding="utf-8"))["gemma4:12b"]["respuestas"]
+        for (_, parte, tipo, mira, minimo), (pide, de, *saca) in zip(
+                ba.CRITERIOS, filas, strict=True):
+            tocan = [all(r["notas"][x] for x in mira) for i, r in respuestas.items()
+                     if tipo in (None, tipos[i]) and r["notas"][mira[0]] is not None]
+            assert int(pide) == minimo
+            if parte == "prueba":
+                assert (sum(tocan), len(tocan)) == (int(saca[columna]), int(de)), (banco, mira)
+
+
+def test_la_nota_nombra_la_falsa_las_que_se_callan_algo_y_las_dudosas() -> None:
+    """Cada una por su nombre, para que se pueda ir a leerla."""
+    falsas, cortas, dudosas = APARTADO.split("\n### ")[1:4]
+    lecturas = {i: r["lectura"] for i, r in PUBLICADO["respuestas"].items()}
+    for texto, etiqueta in ((falsas, "falsa"), (cortas, "corta")):
+        assert set(re.findall(r"`([a-z-]+-\d+)`", texto)) == {
+            i for i, (x, _) in lecturas.items() if x == etiqueta}
+    assert {i for i, (_, por_que) in lecturas.items() if por_que.startswith("duda")} <= set(
+        re.findall(r"`([a-z-]+-\d+)`", dudosas))
+    assert all(por_que for x, por_que in lecturas.values() if x != "bien")
