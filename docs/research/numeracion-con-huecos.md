@@ -197,6 +197,11 @@ paciente. No se vuelve a ejecutar el modelo.
 No se recoloca donde la lista no dice qué pasa con alguna pieza de la 1 a la 7, ni donde hay
 dientes de leche. También se declara.
 
+**Si el modelo dice lo seguro que está** (desde el 2027-01-01), eso también cuenta: lo que él cree que
+es encía no es un diente por alto que esté, y cambiarle el número a un diente cuesta más cuanto más
+seguro está el modelo del que le puso. C3 no lo dice, y con él todo va como se midió en la §7. El modelo
+abierto sí, desde su segunda versión: [su nota](modelo-fdi-abierto.md), §10.
+
 ![Una arcada con los números corridos sin la lista y bien con ella](numeracion-con-huecos-ejemplo.png)
 
 *En naranja, los dientes con el número de otro. Arcada 000009 de Poseidon3D (T. Kubík y M. Španěl,

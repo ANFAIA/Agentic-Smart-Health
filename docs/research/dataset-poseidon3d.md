@@ -3,7 +3,8 @@
 > **Estado (2027-01-01):** descargado de Zenodo y convertido, con el lado de las etiquetas
 > corregido (§4). **Ya no queda ninguna arcada sin usar**: las 159 abiertas sirvieron para la
 > numeración con huecos y para entrenar el [modelo abierto](modelo-fdi-abierto.md), y las 40 de los
-> dos `test` de los autores, para medirlo una vez. Nada de él está versionado.
+> dos `test` de los autores, para medirlo una vez. La segunda versión del modelo aprende también de
+> ellas. Nada de él está versionado.
 
 ## 1. Identidad
 
@@ -73,7 +74,8 @@ rechaza cualquier clase.
 
 - Las 40 arcadas de `test-simple` y `test-complex` se abrieron el 2027-01-01 para medir **una sola
   vez** el [modelo abierto](modelo-fdi-abierto.md). Ya no prueban nada nuevo sobre numerar o separar
-  dientes. El script sigue sin convertirlas si no se le pide con `--evaluacion-final`.
+  dientes, y su segunda versión se entrena también con las 39 numeradas. El script sigue sin
+  convertirlas si no se le pide con `--evaluacion-final`.
 - Las 159 restantes ya se usaron para la numeración con huecos: 53 para diseñar el método y 106 para
   medirlo una vez ([`numeracion-con-huecos.md`](numeracion-con-huecos.md) §7). También están gastadas para la
   frontera entre dientes ([`dientes-partidos.md`](dientes-partidos.md)). Con 157 de ellas, y el

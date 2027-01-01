@@ -3,9 +3,13 @@
 > **En una frase:** un modelo con la misma red que C3, entrenado desde cero y solo con
 > [Poseidon3D](dataset-poseidon3d.md), que es CC BY 4.0.
 >
-> **Estado (2027-01-01):** medido una vez, con los criterios escritos antes (§9). **Se queda a un diente del
-> criterio para publicarlo**: con la lista de dientes acierta 480 de 506, y hacían falta 481. Los once criterios
-> que lo comparan con C3 los cumple. Por la regla, no se propone publicarlo y C3 sigue por defecto.
+> **Estado (2027-01-01):** la primera versión, `abierto-1`, se midió una vez y **se quedó a un diente del criterio para
+> publicarla** (§9): con la lista de dientes acierta 480 de 506, y hacían falta 481. Los once criterios que la comparan
+> con C3 los cumple. La segunda, `abierto-2`, usa mejor esa lista, ha aprendido de más arcadas y avisa cuando duda
+> (§10). Se medirá una vez en 201 arcadas que nadie ha visto, con los criterios ya escritos (§11). **Todavía no se ha
+> medido.** Mientras tanto, C3 sigue por defecto.
+
+De la §2 a la §9, todo es de `abierto-1`.
 
 ## 1 · Por qué
 
@@ -318,3 +322,141 @@ con la lista, engañaba.
   nota.
 - **Arreglar la lista** es lo que más daría, pero **ya no hay con qué medirlo**: las 198 arcadas numeradas de
   Poseidon3D están usadas.
+
+## 10 · La segunda versión
+
+`abierto-1` falló en dos cosas que se podían arreglar: la lista le estropeaba dientes y a veces se equivocaba sin avisar.
+Todo lo de esta sección se ha decidido con arcadas ya usadas, así que sus cifras **no prueban nada**. Las buenas saldrán
+del examen de la §11.
+
+### La lista ya no estropea lo que estaba bien
+
+Cinco de los nueve dientes que estropeó la lista eran culpa de un 48 que el modelo veía en la encía. Detrás del último molar
+la encía sube casi hasta la mordida, y por la altura parecía un diente más; para que salieran las cuentas, el programa
+corría a los otros. El modelo ya dudaba de ese 48, pero nadie se lo preguntaba.
+
+Ahora se le pregunta, en dos sitios de `analysis_agents.colocacion`:
+
+- **Lo que el modelo cree que es encía no cuenta como diente**, por alto que esté: cuando de media le da a esa zona más de
+  un 12 % de probabilidad de ser encía. A los dientes de verdad les da un 3 %, y solo a uno de cada cien más de un 10 %.
+- **Cambiarle el número a un diente cuesta más cuanto más cree el modelo en otro.** Antes que correr cinco dientes de los
+  que está seguro, quita el trozo del que dudaba.
+
+Las mismas etiquetas de `abierto-1` en las 39 arcadas con las que se midió:
+
+| | Con la lista de antes | Con la de ahora |
+|---|---:|---:|
+| Dientes con su número, sin lista | 471 de 506 | igual |
+| Dientes con su número, con lista | 480 | **492** |
+| … en las 17 arcadas a las que les falta alguno | 172 de 198 | 184 |
+| Dientes que estaban bien y la lista estropea | 9 | 0 |
+| Dientes inventados, con lista | 8 | 1 |
+
+⟦listas con errores⟧
+
+Para C3 no cambia nada: no dice lo seguro que está, y con él la lista hace lo mismo que cuando se
+[midió](numeracion-con-huecos.md). Con sus etiquetas de las 198 arcadas sale lo mismo, vértice a vértice.
+
+### Avisa cuando duda
+
+Un cuadrante puede estar mal y cuadrar con la lista. Ahora salta además un aviso, con lista o sin ella, en dos casos
+(`denticion.dudas`): si el modelo le da a un diente menos de ⟦60⟧ % de probabilidad de llevar el número que le ha puesto, o si
+un diente mide más de 1,8 veces lo normal en esa boca, porque serán dos.
+
+⟦tabla avisos⟧
+
+Estos límites y los de la lista viajan dentro del fichero de pesos, porque dependen del modelo.
+
+### Los pesos
+
+- **Aprende de 196 arcadas y no de 157.** Las 39 difíciles ya no sirven para medir. Siguen fuera las dos del caso de ejemplo.
+- **La receta es la misma**, `firme` con 600 épocas.
+- ⟦semillas⟧
+- **`000127_lower` se queda dentro.** Es la arcada que se les cae a todos los modelos, y su «35» mide como un molar. Pero en
+  Poseidon3D hay otras siete arcadas con un 5 así de ancho, que puede ser una muela de leche con el código del que le sucede.
+  Sin un dentista no se puede saber, y una arcada de 196 no decide nada.
+
+## 11 · El examen nuevo y los criterios
+
+Esta sección y la siguiente se han escrito antes de pasar ningún modelo por el examen.
+
+| Parte | Qué es | Qué se sabe de cada arcada |
+|---|---|---|
+| `examen` | 201 arcadas de [IOSLandmarks-1k](dataset-ioslandmarks.md), de la Universidad de Granada, con 2.698 dientes. A 111 les falta alguno; en el primer examen, a 17 de 39 | El número de cada diente. No dicen quién lo puso |
+| `clinica` | Las mismas 804 arcadas de Bite2Text que la primera vez (§6). C3 no se vuelve a pasar: valen sus números de entonces | Qué dientes da por ausentes el informe |
+
+**El examen no es fácil a propósito.** Otra boca, otro país y otro escáner que no se dice, y más de la mitad de las arcadas
+con dientes que faltan. Su licencia no deja usarlo para hacer el modelo, y no se ha usado: no ha entrenado, no ha elegido
+nada y no ha fijado ninguna constante.
+
+⚠️ **`clinica` ya no es nueva.** Con ella se midió `abierto-1`. No se ha elegido nada mirándola, pero lo que se sabe de ella
+es que iba bien.
+
+**¿Es bastante bueno para publicarlo?** Los mismos seis criterios, y uno más para que las arcadas fáciles no tapen a las
+difíciles:
+
+| | Criterio | Límite |
+|---|---|---|
+| P1 | Dientes con su número, sin lista | ≥ 90 % |
+| P2 | Dientes con su número, con lista | ≥ 95 % |
+| P3 | Arcadas con menos de la mitad de los dientes bien, sin lista | ≤ 2,5 %: 5 de 201 |
+| P4 | Coronas que pierden más del 15 % de su área | ≤ 2 % |
+| P5 | Distancia del borde entre vecinos al del experto, mediana | ≤ 0,25 mm |
+| P6 | `clinica`, cuadrantes sin nada ausente: números posibles | ≥ 85 % |
+| **P7** | Dientes con su número, con lista, solo en las arcadas a las que les falta alguno | ≥ 95 % |
+
+`abierto-1` no habría pasado P7: 172 de 198, un 87 %.
+
+**¿Puede sustituir a C3 por defecto?** Tiene que cumplir los siete de arriba y los mismos once de la §6, con C3 medido en el
+mismo examen. Cambia uno, S3, que pedía «no menos que C3 − 1» de 51 cuadrantes completos: ahora son 223, y se pide no menos
+que C3 − 1 %.
+
+Si cumple los P y falla algún S, se propone publicarlo y C3 sigue por defecto. Si falla un P, no se propone. Salga lo que salga, se
+escribe. Y **si falla, no hay tercer intento** sin que lo decida antes el responsable del proyecto.
+
+Se informa sin que decida lo mismo que la primera vez.
+
+**Una sola vez.** [`scripts/benchmark_modelo_abierto.py`](../../scripts/benchmark_modelo_abierto.py) no abre el examen si los
+pesos no son los de la huella escrita en él, si las arcadas no son las fijadas, si hay código sin confirmar o si ya se
+midió.
+
+## 12 · Lo que espero que salga
+
+⟦⟧
+
+## 13 · Cómo repetirlo
+
+**El modelo:**
+
+```
+uv run python scripts/fetch_poseidon3d.py
+uv run python scripts/fetch_poseidon3d.py --evaluacion-final
+~/.venvs/dental-gpu/bin/python scripts/entrena_fdi_abierto.py prepara
+# una vez por semilla: ⟦0, 1 y 2⟧
+~/.venvs/dental-gpu/bin/python scripts/entrena_fdi_abierto.py entrena --receta firme --parte con-test \
+    --semilla 0 --epocas 600 --minutos 28 --reanuda --salida SEMILLA-0.pt
+~/.venvs/dental-gpu/bin/python scripts/entrena_fdi_abierto.py cierra SEMILLA-*.pt --version abierto-2 \
+    --salida data/processed/a3-checkpoints/fdi-abierto-2.pt
+```
+
+| | |
+|---|---|
+| Pesos | `fdi-abierto-2.pt`, ⟦bytes⟧ bytes. No están en el repositorio |
+| sha256 | `⟦sha⟧` |
+| Código | `9bf28c3`, sin nada por confirmar |
+| Arcadas | 196; el sha256 de la lista es `4ebbbe957fcf61f81162a56c293c1c4ef7ecf21436a1e2eafa63f9c59d672328` |
+| Entrenamiento | ⟦…⟧ |
+| Entorno | ⟦…⟧ |
+
+**La medida,** desde un commit limpio. `ESCANEO.stl` y `LINEA` son los de la §8:
+
+```
+uv run python scripts/fetch_ioslandmarks.py --parte examen
+# `examen`, con los dos modelos; `clinica`, solo con el abierto
+~/.venvs/dental-gpu/bin/python scripts/benchmark_modelo_abierto.py predice --parte examen --checkpoint PESOS.pt
+~/.venvs/dental-gpu/bin/python scripts/segmentar_fdi.py --escaneo ESCANEO.stl --arcada upper --salida CASO \
+    --checkpoint data/processed/a3-checkpoints/fdi-abierto-2.pt
+uv run python scripts/benchmark_modelo_abierto.py medida --caso CASO --linea LINEA
+```
+
+La medida entera son unas ⟦4⟧ horas de tarjeta, que se pueden repartir en tandas, y ⟦media hora⟧ de procesador.
