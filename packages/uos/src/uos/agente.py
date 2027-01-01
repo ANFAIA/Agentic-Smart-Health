@@ -354,6 +354,10 @@ class UOSExportAgent(BaseExportAgent):
         # El sha256 de esos pesos, si el llamante lo tiene y no el fichero. Gana sobre
         # `modelo_segmentacion`. Sin ninguno de los dos, `weights_sha256` va a null.
         pesos_segmentacion_sha256: str | None = None,
+        # El sha256 de los pesos que dijeron qué puntos del CBCT son diente, y si su número es el
+        # del diente del escaneo que tienen al lado.
+        pesos_campo_sha256: str | None = None,
+        campo_con_numeros_del_escaner: bool = False,
         # Lo que hizo `analysis_agents.frontera.ancla_al_pliegue` por pieza. Viaja al
         # sidecar de `derived/seg_teeth`; `None` = no se ejecuto.
         margen_gingival: dict[str, Any] | None = None,
@@ -692,6 +696,7 @@ class UOSExportAgent(BaseExportAgent):
                     meta_segmentacion(
                         etq_gs, asset_origen=id_, modelo="segmentation-agent",
                         version=None, unidad="gaussian",
+                        pesos_sha256=pesos_campo_sha256 if medido else None,
                     )
                 )
                 # ⚠️ **Y se DECLARAN como assets.** Viajaban solo en `extras_escena`, o
@@ -943,6 +948,13 @@ class UOSExportAgent(BaseExportAgent):
                         sidecar_uri=SEGMENTACION_META,
                         derived_from=["asset.scene"],
                     ))
+                    for a in assets:
+                        if (campo_con_numeros_del_escaner and a.id == "asset.seg_field"
+                                and a.sidecar_uri):
+                            a.derived_from.append("asset.seg_teeth")
+                            extras_escena[a.sidecar_uri] = json_de({
+                                **json.loads(extras_escena[a.sidecar_uri]),
+                                "source_assets": a.derived_from})
                 else:
                     aviso_derivados.append(
                         f"la segmentacion NO viaja en `derived/`: trae {len(etq)} "

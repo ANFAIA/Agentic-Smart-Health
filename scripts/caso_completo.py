@@ -920,6 +920,7 @@ def main() -> int:
     # El `.uos` de ESTE caso, y no otro que haya en la carpeta: en la salida por defecto se juntan
     # los de todos.
     from uos.contenedor import ruta_uos
+    from uos.derivados import sha256_de_fichero
     from uos.procedencia import de_otro_paciente
 
     anterior = ruta_uos(args.salida / "export" / args.caso.name)
@@ -1475,6 +1476,10 @@ def main() -> int:
         # Para el `meta.json` de `derived/seg_teeth`: qué pesos produjeron las etiquetas
         # DEL ESCÁNER. No `--modelo`, que es el segmentador del CBCT.
         pesos_segmentacion_sha256=pesos_escaner,
+        # El segmentador del CBCT va en la suya. El número de cada punto es el de la corona del
+        # escaneo que tiene al lado.
+        pesos_campo_sha256=sha256_de_fichero(args.modelo) if fabrica else None,
+        campo_con_numeros_del_escaner=fabrica is not None,
         version_segmentador=version_de_etiquetas(args.fdi) if args.fdi else None,
         margen_gingival=margen_gingival,
         denticion=denticion,

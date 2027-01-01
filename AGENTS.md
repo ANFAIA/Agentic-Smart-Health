@@ -282,7 +282,7 @@ that fixes whatever the new version finds.
 | Field | Value |
 |---|---|
 | **Name** | `docs-guardian` |
-| **Version** | `0.10.0` |
+| **Version** | `0.11.0` |
 | **Location** | [`scripts/docs_sync.py`](scripts/docs_sync.py) |
 | **Status** | `active` |
 | **Trigger** | `pre-commit` hook (**does not block**) · `ai-code-review.yml` · `literature-watch.yml` |
@@ -374,6 +374,7 @@ this sentence, CI says so with the file and the line. There are 13 marked number
 | 2026-10-10 | 0.8.0 | `tag_esquema` also checks schemas whose `$id` names no tag. `uos-fidelity-provenance-1.0.schema.json` has the URI `uos-fidelity-provenance/1.0`, so the check skipped it and nothing verified that the published copy was this one. When every other schema names the same tag, that tag is the one that publishes it; when they name several, it is left unchecked rather than guessed. |
 | 2026-12-28 | 0.9.0 | `campos` also covers the dental record: the specification's tables of fields, rules and licence notices are generated from the CSV files in `packages/uos/src/uos/ficha/`, so a row added there and not in the document fails in CI. |
 | 2026-12-31 | 0.10.0 | `version_uos` also reads the README's animation. It is generated, but nobody had run its script since September: it still showed `v0.2` with the format at 0.4, and the script had `v0.3` typed by hand, so running it would not have fixed it. It now shows the version of the container it opens. |
+| 2027-01-01 | 0.11.0 | `campos` names what a list holds: `locators` said `string` and is a list of `Locator`, which now has its table. And each closed list shows its values, which were only in the schema. |
 
 ---
 
@@ -1876,6 +1877,8 @@ wrote.
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-01 | 0.23.0 | **The tooth codes of the CBCT name their model and their scan.** `derived/seg_gaussians.field` said `weights_sha256: null` although the runner knew which model had marked the teeth, and it did not say that each point takes the number of the crown next to it in the scan. Now it names those weights, and `asset.seg_teeth` is one of its sources. Older containers are read as before. |
+| 2027-01-01 | 0.23.0 | **The validator looks at more of what the specification asks for.** A reader [written with the specification alone](docs/research/lector-independiente.md) rejected a container of the conformance bench that we took for valid, and it was right: a registration came from a frame that nobody declares. That is now an error (15). So are a repeated key or asset id in the manifest (4), a source that is no asset of the case, also when its id does not start with `asset.` (17f), an undeclared `clinical/observations.json` (17g) and a layer of the scene with no `matrix` that needs one (17m). `17m` no longer rejects a registration declared the other way round or in two steps. Two new warnings: `17v`, ids and references of the manifest, and `17w`, a layer that is not what its descriptor says. `quarantined` is treated as `identified`. The specification answers the 40 questions that reader left. What this agent writes does not change, and neither do the format version and the published schemas. |
 | 2027-01-01 | 0.23.0 | **The face rule counts the fitted field too.** Check `17e` let a container with only that layer call itself pseudonymised, because it looked for layers that said they were measured. Now any Gaussian layer with a `density` column counts, even if its descriptor does not say so. What this agent writes does not change: it already declared those cases `identified`. |
 | 2027-01-01 | 0.23.0 | **Each layer says what it is.** An outside review opened a container and found layers that said of themselves what they were not. The colour of each tooth depends on the model that numbers them: it goes from `clinical/observations.json`, layer 2, to `derived/`, layer 3, and is removed with the inference. The `density` block says how a layer is read, and the fitted field no longer gives its columns as measured. The composite stays out, which takes off almost half of the weight. `color_gain`: the teeth come out in their colour in any program. Without inference, the chain names the registrations that used tooth codes. Checks `17t` and `17u`, and two containers with Gaussians in the conformance bench. Older containers are read as before. Format version and published schemas unchanged. |
 | 2027-01-01 | 0.22.0 | **The error of a measurement, and who corrected the border of a tooth.** Two optional blocks: `measurements[].error`, and `model_output` with `corrections` in `derived/seg_teeth.meta.json`. Before, the error was lost on export and the model got the credit for what a person had corrected. Checks `17r` and `17s` reject what does not fit: a negative error, a kind that does not exist, a tooth that is not in the labels. Four more containers in the conformance bench. The format stays at 0.4, `uos-clinical` at 2.0 and the published schemas as they were: the previous reader opens these cases and skips the keys it does not know, and with a new version of the payload it would have refused them. Contract 1.9.0 → 1.10.0. |

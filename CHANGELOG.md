@@ -240,6 +240,32 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **The fitted field is fitted the way it is read.** A reader adds up all its Gaussians, and the program had fitted
+  each voxel to its eight nearest only, so the sum came out some 4 % high. It now ends with a hundred steps that add
+  them all. In the example patient the error goes from 0.043 to 0.012, on a density from 0 to 1, and nothing is left
+  over. On voxels set aside it also goes down, from 0.161 to 0.140. The error in the descriptor is measured that way
+  too. In containers written before this, the fitted field reads some 4 % high. The density the CBCT measured, which is
+  the one to measure with, is the same as always.
+- **The tooth codes of the CBCT say which model they come from.** They travelled with the weights unnamed, although the
+  program knew them, and without saying that the number of each point is that of the crown next to it in the scan.
+- **A container can no longer leave the validator busy for minutes.** It compared every path between coordinate
+  frames, and ten frames joined all to all have a hundred thousand. Now it stops after 20,000 steps and says so, and it
+  finds the shortest path without listing the rest. In all our containers, six frames at most, it still compares them
+  all, and in thousands of random cases the result is the same as before.
+- **The UOS specification answers the questions of somebody who only has the specification.** A reader
+  [written with it alone](docs/research/lector-independiente.md) left 40: which entries need no asset, which
+  warnings come out of almost every container, what the tolerances are, how Gaussians add up. Now it says what
+  the writer and the validator do, and what no check looks at. The reader was also right about a container of
+  the conformance bench, so the validator has changed too:
+  - *New errors*: a frame that an asset or a registration names and nobody declares, a repeated key or asset id
+    in the manifest, a source that is no asset of the case, an undeclared `clinical/observations.json`, and a
+    layer of the scene out of its place.
+  - *One error less*: a layer whose registration is declared the other way round, or in two steps.
+  - *Two new warnings*: `17v`, about ids and references of the manifest, and `17w`, about a layer that is not
+    what its descriptor says.
+  - `quarantined` is treated as `identified`, and such a container is not `UOS-Distributable`.
+
+  The published schemas and the format version do not change, and none of our containers stops being valid.
 - **A container with the fitted field cannot call itself pseudonymised.** A face can be rebuilt from it as
   from the measured one, but the validator only looked at the layers that said they were measured. Now any
   Gaussian layer with a `density` column counts, even if its descriptor does not say so.
