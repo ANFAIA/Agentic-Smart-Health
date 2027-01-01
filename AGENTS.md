@@ -1878,6 +1878,7 @@ wrote.
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-01 | 0.21.0 | **A tooth with no measured colour is painted with the median of the patient's measured teeth**, not with a general tone taken from the light pixels of the photographs, which looked whiter than its neighbours. It is still not that tooth's colour: the file header, the review gate and the clinical layer say so as before. No contract change. |
 | 2026-12-31 | 0.21.0 | **The visit is dated when it happened.** `visits[].date` and every `acquisition.time` carried the day of the export. They now come from `--fecha-visita` or the CBCT's `StudyDate`; the scan's time is `null`. No contract change. |
 | 2026-12-31 | 0.21.0 | **The frontal view looks from the front even when a wisdom tooth is on one side only.** The right side was measured between the centres of the two whole sides, so a 28 without an 18 turned every named view: 6.2° in a real case and 6.5° in a simulated one. The cameras now measure it between pairs of teeth, 11 and 21, 12 and 22 (`export_agents.anatomia.de_frente`). The registration keeps the frame it was measured with. No contract change. |
 | 2026-12-31 | 0.21.0 | **The colour layer says which model numbered it.** `derived/seg_gaussians.appearance` copies the scanner's FDI codes and always left `weights_sha256` null, so the viewer said "weights not declared" when a tooth was selected. The runner now stores the hash with the appearance, and the sidecar names the segmenter. A reused appearance keeps the hash of the labels it carries, or none. No contract change. |
