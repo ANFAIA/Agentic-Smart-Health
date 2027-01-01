@@ -1595,7 +1595,7 @@ dimensions over the model and per-case framing.
 | Field | Value |
 |---|---|
 | **Location** | `packages/uos/` (`agente.py` · `manifiesto.py` · `contenedor.py` · `validador.py` · `vistas.py` · `procedencia.py` · `volumen.py` · `escena.py` · `derivados.py` · `clinico.py` · `identificadores.py` · `ficha/` · `contradicciones/`) |
-| **Version** | `0.24.0` |
+| **Version** | `0.25.0` |
 | **Status** | `active` |
 | **Pipeline phase** | 6 · Export (the contract → file boundary) |
 | **Common contract** | `ExportOutput` + `BaseExportAgent` |
@@ -1698,7 +1698,8 @@ wrote.
   and in the mesh, with their tooth codes.
 - ⚠️ **Three Gaussian layers share a `kind`, so each carries a descriptor.** The field is
   density **measured** by the CBCT; the fitted one approximates it with fewer Gaussians; the
-  appearance is a reconstruction against renders. Without the
+  appearance carries the pixels of the photographs or, without the network that reads them, one
+  tone per third of each tooth, learned from renders. Without the
   `.gs.json` a consumer sees three `mesh_gs_scene` and cannot tell which one it may measure
   with. ⚠️ The first two have the same `density` column and it is not read the same way: in the field,
   the value of a voxel is that of its Gaussian, and adding its neighbours gives almost twice as much;
@@ -1804,12 +1805,13 @@ wrote.
   which pixels are of which tooth comes from the codes a model gave: it is layer 3 and travels in a
   `derived/clinical_NNN.json`, the same `color` block as before, without `confidence`, with the photograph
   and the labels as its source. In older containers it is in `clinical/observations.json`, as layer 2:
-  `uos.clinico.tooth_colours` reads both places and `remove_inference` removes it from both. A person
-  says which tooth each photo starts with and the shape of the scan has to confirm it. The number of
-  that tooth comes from a model, so a colour is stored only when the scan was numbered with the
-  patient's tooth list, the two agree on that side and the gate does not ask to check its numbers;
-  otherwise the model is painted with it and the gate says why
-  ([note](docs/research/color-de-las-fotos.md)).
+  `uos.clinico.tooth_colours` reads both places and `remove_inference` removes it from both. The shape
+  of the scan says which tooth each pixel is of, and something else has to agree: the number that a
+  network reads in the photo ([note](docs/research/fotos-sobre-el-escaneo.md)) or, without it, the
+  tooth that a person says the photo starts with ([note](docs/research/color-de-las-fotos.md)). The
+  number of that tooth comes from a model, so a colour is stored only when the scan was numbered with
+  the patient's tooth list, the two agree on that side and the gate does not ask to check its numbers;
+  otherwise the model is painted with it and the gate says why.
 - **A measurement carries its error, and of which kind it is.** `measurements[].error`
   (`core_schemas.MeasurementError`) is `precision`, how much the value changes when measured another way,
   or `accuracy`, how far it is from an independent reference. With `value: null` it was tried and is not
@@ -1881,6 +1883,7 @@ wrote.
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-01 | 0.25.0 | **The appearance layer can carry the pixels of the photographs**, and not one tone per third of a tooth (`gaussian_engine.apariencia_foto`). A network that learned from [IOP-Compass](docs/research/dataset-iop-compass.md) outlines the teeth of each photo, and their shape says where it was taken from. Its descriptor names that network with its hash and says that nothing was trained, and the PLY header counts the photographs used. Without the network, whose weights are not published, everything is as before. How it will be measured is [written beforehand](docs/research/fotos-sobre-el-escaneo.md). No contract or format change. |
 | 2027-01-01 | 0.24.0 | **What came out of [testing the specification again](docs/research/lector-independiente.md#lo-que-se-ha-arreglado-después) is fixed.** A CBCT that travels inside shows the face too: a pseudonymised container that does not say it was cleaned is no longer valid (17e). Also errors now: splats without one of their five required attributes (17i), and a tooth code that is not text or a wrong layer inside `alternatives` (17d). A view with `time_cursor_s` and a fidelity record with its sources in another order are no longer rejected. In what this agent writes, an OBJ and a text report no longer say they are an STL and a PDF, and the overjet names the scan it was measured on. Format version and published schemas unchanged. |
 | 2027-01-01 | 0.23.0 | **The tooth codes of the CBCT name their model and their scan.** `derived/seg_gaussians.field` said `weights_sha256: null` although the runner knew which model had marked the teeth, and it did not say that each point takes the number of the crown next to it in the scan. Now it names those weights, and `asset.seg_teeth` is one of its sources. Older containers are read as before. |
 | 2027-01-01 | 0.23.0 | **The validator looks at more of what the specification asks for.** A reader [written with the specification alone](docs/research/lector-independiente.md) rejected a container of the conformance bench that we took for valid, and it was right: a registration came from a frame that nobody declares. That is now an error (15). So are a repeated key or asset id in the manifest (4), a source that is no asset of the case, also when its id does not start with `asset.` (17f), an undeclared `clinical/observations.json` (17g) and a layer of the scene with no `matrix` that needs one (17m). `17m` no longer rejects a registration declared the other way round or in two steps. Two new warnings: `17v`, ids and references of the manifest, and `17w`, a layer that is not what its descriptor says. `quarantined` is treated as `identified`. The specification answers the 40 questions that reader left. What this agent writes does not change, and neither do the format version and the published schemas. |

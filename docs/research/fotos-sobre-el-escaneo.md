@@ -81,6 +81,12 @@ tres veces: con las dos arcadas y con una sola, que es lo normal en un caso.
 **Si cae en su sitio.** Lo que se aparta el borde del diente del escaneo del borde que dibujó el ortodoncista. Dentro va
 también lo que se equivoca él.
 
+**Cuando quien se equivoca es la respuesta.** Los autores voltearon algunas fotos que creyeron en espejo, y tres de las del
+diseño estaban bien. En esas, los números del ortodoncista son los del otro lado. Lo decide una regla: la voltearon ellos y, con
+los contornos del ortodoncista, la foto como la entregó la clínica encaja en el escaneo y volteada encaja al menos una vez y
+media peor en todas las arcadas que salen. De esas fotos no se cuenta de quién es cada píxel. Se dirá cuáles son y qué sale si se
+cuentan.
+
 **Si se parece a la foto.** Se pinta la arcada con todas las fotos menos una, y se mira desde la cámara de la que falta. Se
 compara con esa foto, píxel a píxel, y se hace lo mismo con tres tonos por diente sacados de las mismas fotos, que es lo que
 salía antes. A los dos se les da la misma luz que a la foto, suave, para que no gane el que mejor la imite.
@@ -95,10 +101,10 @@ PENDIENTE
 
 ## 7 · Lo que no se podrá afirmar
 
-- **Que valga para otras fotos.** Son de una sola clínica y con buena cámara.
+- **Que valga para otras fotos.** Son de un solo conjunto, todas hechas con las mismas cinco vistas.
 - **Que el color sea el del diente.** Es el de la foto, con la luz igualada entre fotos y sin referencia de blanco.
 - **Que la respuesta esté siempre bien.** La dio una sola persona, y en parte corrigiendo a un modelo.
-- **Que se note en la clínica.** Nadie ha mirado si a un dentista le sirve.
+- **Que a un dentista le sirva.** Nadie lo ha mirado.
 
 ## 8 · Lo que se propone
 
