@@ -81,6 +81,10 @@ SENO_VERTICAL = 0.03
 AREA_MINIMA_BASE_MM2 = 20.0
 GROSOR_BASE_MM = 0.2
 BISEL_MM = 1.0
+# Visto desde la mordida, un premolar ocupa algo más de la mitad que el 6 de su boca; una muela de
+# leche, hasta 0,87. De aquí en adelante es un molar.
+COMO_UN_MOLAR = 0.9
+CORONA_MM = 5.0          # lo que se mira de cada diente, desde su punto más alto: la encía no entra
 
 
 class CargadorSeguro(pickle.Unpickler):
@@ -200,6 +204,31 @@ def cambia_de_lado(codigos: np.ndarray) -> np.ndarray:
     cuadrante, pieza = np.divmod(codigos, 10)
     tabla = np.array([0, *(LADO_CONTRARIO[q] for q in range(1, 5))], dtype=codigos.dtype)
     return np.where(codigos > 0, 10 * tabla[cuadrante] + pieza, 0).astype(codigos.dtype)
+
+
+def molares_con_numero_de_premolar(pos: np.ndarray, tri: np.ndarray, labels: np.ndarray
+                                   ) -> list[int]:
+    """Los 4 y los 5 tan grandes como el 6 de la misma boca: el número no puede ser ese.
+
+    Pasa donde falta un premolar y los demás han cerrado el hueco: quien numera cuenta dientes y
+    llama 5 al primer molar y 6 al segundo.
+    """
+    from analysis_agents.orientacion import marco_de_frente
+    from scipy.spatial import ConvexHull
+
+    centro, R, _, _ = marco_de_frente(pos, tri)
+    Q = (pos - centro) @ R.T
+    if np.median(Q[labels > 0, 2]) < np.median(Q[labels == 0, 2]):
+        Q[:, 2] *= -1
+    planta = {}
+    for c in (int(c) for c in np.unique(labels) if c > 0):
+        P = Q[labels == c]
+        P = P[P[:, 2] > np.percentile(P[:, 2], 98) - CORONA_MM, :2]
+        if len(P) > 3:
+            planta[c] = float(ConvexHull(P, qhull_options="QJ").volume)   # en plano es el área
+    seis = [mm2 for c, mm2 in planta.items() if c % 10 == 6]
+    return [c for c, mm2 in planta.items()
+            if c % 10 in (4, 5) and seis and mm2 >= COMO_UN_MOLAR * float(np.median(seis))]
 
 
 def _componentes(n_vertices: int, tri: np.ndarray, caras: np.ndarray) -> np.ndarray:

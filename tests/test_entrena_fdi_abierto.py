@@ -93,7 +93,8 @@ def test_las_del_primer_examen_solo_entran_en_la_parte_que_las_nombra(
     monkeypatch.setattr(ea.bh, "arcadas_de_indice", lambda carpeta: test)
     suyas = {ea.bh.nombre(f) for f in test}
     assert set(ea.arcadas_de("test")) == suyas and not set(ea.arcadas_de("todas")) & suyas
-    assert ea.arcadas_de("con-test") == sorted([*ea.arcadas_de("todas"), *suyas])
+    assert ea.arcadas_de("con-test") == sorted({*ea.arcadas_de("todas"), *suyas}
+                                               - set(ea.CORRIDAS))
     # Y cada una se busca donde está.
     monkeypatch.setattr(ea.fp, "NPZ", tmp_path)
     monkeypatch.setattr(ea.bh, "ABIERTAS", tmp_path / "abiertas")
