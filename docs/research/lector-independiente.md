@@ -1,7 +1,8 @@
 # ¿Basta la norma para escribir otro lector?
 
 > **Estado (2027-01-01):** ejecutado una vez, con los criterios fijados en `cac94fe`. **Cumple dos de los cuatro.** Los otros dos
-> fallan por el mismo contenedor, y el error era nuestro.
+> fallan por el mismo contenedor, y el error era nuestro. La [segunda prueba](#9--la-segunda-prueba), con la norma corregida,
+> está preparada y sin ejecutar.
 
 ## 1 · La pregunta
 
@@ -81,7 +82,8 @@ Apuntó [40 dudas](lector-independiente/dudas.md). Las que más pesan:
   no es falta de explicación: es un límite del formato, y arreglarlo pide un campo nuevo.
 
 Las demás son frases que faltan, referencias mal puestas y valores que solo estaban en los esquemas. Se corrigen aparte, y con la
-norma corregida **no se repite la prueba**: otro lector escrito por el mismo modelo ya no diría nada nuevo.
+norma corregida **no se repite la prueba**: otro lector escrito por el mismo modelo ya no diría nada nuevo. Se hace otra, con
+otros contenedores y otro modelo (§9).
 
 ## 8 · Lo que se puede decir
 
@@ -119,3 +121,69 @@ programa, sus [resultados](lector-independiente/resultados.json) y sus dudas. El
 
 Los seis primeros son válidos sin más. Que tres salgan «con aviso» no es un fallo: nuestro validador también avisa en ellos, y el
 criterio solo pedía aceptarlos.
+
+## 9 · La segunda prueba
+
+> **Estado (2027-01-01):** sin ejecutar. Los contenedores y los criterios quedan fijados aquí, antes de empezar.
+
+En §7 se dijo que no se repetía. Esta sí dice algo nuevo: los contenedores son otros, que no han servido para corregir la norma, y
+el lector lo escribe un modelo que no ha ayudado a escribirla.
+
+### Los contenedores
+
+Son 20, todos de bocas inventadas:
+
+- **12 rotos, cada uno con un solo defecto.** No los ha elegido nadie. De la norma salen 157 formas de invalidar un contenedor; 14 ya
+  las prueban los de antes, y de las otras 143 se han sorteado 12.
+- **2 válidos con algo que avisar**, también por sorteo.
+- **6 válidos**, distintos de los de antes en lo que traen. En uno se hacen las lecturas.
+
+Lo que tiene que salir en cada uno se ha escrito a partir de la norma, con la sección que lo dice. Después se ha comprobado con
+nuestro validador y con otro programa que aplica la norma sin usar nuestro código: los dos dan el mismo veredicto en los 20.
+
+Los contenedores y las respuestas no están en el repositorio. Irán a [`fixtures/uos-0.4/`](../../fixtures/uos-0.4/) cuando acabe la
+prueba.
+
+### Quién escribe el lector
+
+**Codex, de OpenAI, con `gpt-6-luna`**, el modelo que da su cuenta gratis. No ha ayudado a escribir la norma ni el código, y por eso
+esta prueba dice más que la primera. Si se queda sin cuota antes de entregar, ese intento no cuenta y lo escribe Claude desde
+cero, sin ver lo que dejó. Entonces solo serían nuevos los contenedores, y se dirá.
+
+Es un modelo más pequeño que el de la primera vez. Cada fallo se mira igual, y se dice si es de la norma, del lector o nuestro.
+
+Las condiciones son las de §2. En su carpeta hay una cosa más, el
+[documento de la extensión de fidelidad](../spec/uos-fidelity-provenance-v1.md), porque la norma corregida dice que forma parte de ella.
+
+### Los criterios
+
+Los mismos cuatro. Se ejecuta una vez y se escribe lo que salga.
+
+| | Criterio | Límite |
+|---|---|---|
+| L1 | Contenedores rotos que rechaza | los 12 |
+| L2 | Contenedores válidos que acepta | los 8 |
+| L3 | Los dos que son válidos pero hay algo que avisar: avisa | los 2 |
+| L4 | Lee el centro de una gaussiana del CBCT, el gris en ese punto por las dos capas y el color de un diente | a menos de 0,01 mm, 1 gris y 0,01 |
+
+### Lo que no dirá
+
+- Lo de §4 sigue igual: tampoco la hace otra persona ni otro equipo.
+- Los contenedores los ha hecho Claude, que también corrigió la norma. Los defectos salen por sorteo, pero de una lista que hizo
+  leyéndola.
+- Al hacerlos han aparecido 15 cosas por arreglar en la norma o en nuestro validador. Están apuntadas y se arreglan después de la
+  prueba: arreglarlas ahora sería corregir la norma con estos contenedores delante.
+
+### Las huellas
+
+| Qué | SHA-256 |
+|---|---|
+| Los 20 contenedores | `c6c79bee33ed142cae5e08b2f548f9637fd5cc7c4cf9ba03671bb900fc65b397` |
+| Las respuestas | `fcc8df9252d483127a39d48422f872761701de64c9609f47805377c7432bec76` |
+| La lista de la que se sortearon los defectos | `f310f8cd113599920fcb5435e33b7b322b5fdc4dbe830099eee8a9114cfe8806` |
+| El programa del sorteo, con su semilla | `818374471a7b0f3fbcd87024d2016f7a78e26a38550f5d078e8e575c2aa6c2c7` |
+| La norma que se le da: la de `f27c9dc`, sin la sección que dice qué sale en cada contenedor | `d86326ea57b6c6658c2bb2737443c3b801a248a67419f00c166d8b8d4fbc797a` |
+| El documento de la extensión de fidelidad | `de94b44b408ea4418c033f59896b8574ed4b5a82233e614bd81414801f055eac` |
+
+La de los contenedores es la huella de la lista ordenada de las suyas, así que no cambia si se les cambia el nombre:
+`sha256sum *.uos | cut -c1-64 | sort | sha256sum`. Los esquemas son los mismos que la primera vez.

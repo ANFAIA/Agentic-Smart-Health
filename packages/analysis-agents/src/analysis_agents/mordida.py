@@ -7,8 +7,9 @@
 Los dos son negativos cuando la relación se invierte: mordida cruzada anterior y mordida
 abierta.
 
-**Se miden los dos, pero solo se da el resalte** (`ACTIVAS`). El solapamiento no coincide con dos
-clínicos tanto como ellos entre sí, que era el criterio.
+**Se miden los dos, pero solo se da el resalte** (`ACTIVAS`). El solapamiento no coincidió con dos
+clínicos tanto como ellos entre sí, que era el criterio. Ya tiene otros límites, pero falta
+comprobarlos en casos que no se hayan usado para elegirlos.
 
 **Cómo.** Todo sale de los dientes ya numerados, no de los ejes del fichero, que cada escáner
 escribe a su manera:
@@ -41,9 +42,10 @@ from scipy.spatial import cKDTree
 from analysis_agents.base import DEFAULT_HITL_THRESHOLD
 
 NIVELES = ("reducido", "normal", "aumentado")
-# Lo que mide este programa donde dos clínicos escriben «normal», redondeado a medio milímetro. Sale
-# de los 80 casos de diseño: ningún clínico midió nada.
-NORMAL_MM = {"resalte": (1.0, 3.5), "solapamiento": (0.5, 3.0)}
+# Lo que mide este programa donde dos clínicos escriben «normal», redondeado a medio milímetro, y de
+# cuántos casos sale: ningún clínico midió nada.
+NORMAL_MM = {"resalte": (1.0, 3.5), "solapamiento": (1.0, 3.5)}
+CASOS_DE_NORMAL = {"resalte": 80, "solapamiento": 456}
 
 SUPERIORES = (11, 21)
 # Menos vértices que esto no es un diente: son restos de etiqueta.
@@ -340,7 +342,7 @@ def como_medidas(m: Mordida, *, escaneos: tuple[str, str], modelo: str,
         minimo, maximo = NORMAL_MM[nombre]
         frases += [f"Sería {nivel(nombre, valor)}",
                    f"Normal es aquí de {minimo:g} a {maximo:g} mm: lo que mide este programa donde "
-                   "dos clínicos escribieron «normal», en 80 casos",
+                   f"dos clínicos escribieron «normal», en {CASOS_DE_NORMAL[nombre]} casos",
                    "El error es precisión, no exactitud: nadie lo ha comprobado con calibre",
                    "Si las arcadas no están como muerde el paciente, sale mal y no se nota",
                    "No vale con incisivos de leche: el programa no los distingue"]
