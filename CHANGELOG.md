@@ -103,11 +103,13 @@ human-readable and linked to the relevant pull request or issue where applicable
 - **Reports in prose, read without leaving the machine** (`--informes-en-prosa` in
   `caso_completo.py` and `denticion.py`; `--modelo-informes` picks another model). The code finds
   which teeth each sentence names and a local model answers about each one from a closed list, so it
-  cannot invent a tooth or a quote. What the model understands from a sentence is inferred and goes
-  to review; `denticion.py` waits for a person to decide. On translated real reports it reads
-  95–100 % of what they say and is right 98 % of the time; it fails two of its seven pre-registered
-  criteria, so it stays an option and the rules remain the default. `run-record.json` says which
-  model read the reports. See [the research note](docs/research/informes-en-prosa-local.md).
+  cannot invent a tooth or a quote. It is asked in three ways, and a value enters if two agree. What the
+  model understands from a sentence is inferred and goes to review; `denticion.py` waits for a person to
+  decide. The first version read 95–100 % of what translated real reports say and was right 98 % of the
+  time, but failed two of its seven pre-registered criteria: trick sentences, and tables with a word it
+  did not know. That is fixed, and a second test with new texts is written and not run yet. Until then it
+  stays an option and the rules remain the default. `run-record.json` says which model read the reports.
+  See [the research note](docs/research/informes-en-prosa-local.md#10-la-segunda-prueba).
 - **Overjet, measured from the scan** ([`scripts/mordida.py`](scripts/mordida.py)). How far the upper
   incisors stick out in front of the lower ones, in millimetres, from a patient's two arches scanned
   in occlusion and numbered by `segmentar_fdi.py`. It comes with its error, what each central incisor

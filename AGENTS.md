@@ -436,7 +436,7 @@ this sentence, CI says so with the file and the line. There are 13 marked number
 | Field | Value |
 |---|---|
 | **Location** | `packages/ingestion-agents/` (`mesh_agent.py` · `cbct_agent.py` · `report_agent.py`) |
-| **Version** | `mesh-agent` **0.1.0** · `cbct-agent` **0.2.0** · `report-agent` **0.3.1** |
+| **Version** | `mesh-agent` **0.1.0** · `cbct-agent` **0.2.0** · `report-agent` **0.4.0** |
 | **Status** | `active` |
 | **Pipeline phase** | 1 · Ingestion (the raw → contract boundary) |
 | **Common contract** | `IngestionOutput` + `BaseIngestionAgent` in `ingestion_agents/base.py` |
@@ -561,9 +561,10 @@ ZIP preparation preserves same-named instances in separate series directories. T
   of its own whose first lines say "Fecha" about something else.
 - ⚠️ `report-agent` — **with `backend="local"` a report in prose is read by a model on this
   machine, and the code keeps the parts a model gets wrong.** The code finds which teeth each
-  sentence names, and the model fills one box per group of teeth from a closed list: it cannot
-  mention a tooth the report does not name, nor skip one it does, and the sentence behind each value
-  comes from the code. What the model understands from a sentence is inferred, at 0.6, and goes to the
+  sentence names, and the model fills one box per tooth from a closed list: it cannot mention a tooth
+  the report does not name, nor skip one it does, and the sentence behind each value comes from the
+  code. It is asked the same thing in three ways: a value enters if two agree, and what only one sees
+  goes to a person. What the model understands from a sentence is inferred, at 0.6, and goes to the
   gate. It is a transcription only if the patterns read it too, with their two readings
   ("Diente 16 Signos de caries"). What only the patterns read, what the report merely suspects and answers
   that contradict themselves are declared and do not enter. The sentence is shown and never stored.
@@ -571,15 +572,17 @@ ZIP preparation preserves same-named instances in separate series directories. T
   anything, and the system proxy is not used. `scripts/denticion.py` does not write the tooth list
   until a person decides about what a model read, a tooth that may be missing, one that a report calls
   absent while another says something of it that did not enter, or a report that could not be read.
-  [Measured once](docs/research/informes-en-prosa-local.md) on translated real
-  reports: 95–100 % of what they say, right 98 % of the time. It **fails two of its seven criteria**
-  (trick sentences, and long tables with a word it does not know), so `rules` stays the default and
-  `--informes-en-prosa` an option.
+  [Measured once](docs/research/informes-en-prosa-local.md) on translated real reports, 0.3.0 read
+  95–100 % of what they say, right 98 % of the time, and **failed two of its seven criteria** (trick
+  sentences, and long tables with a word it did not know). 0.4.0 was changed to fix that, and its own
+  test, with new texts and the same criteria, is written and not run yet. So `rules` stays the default
+  and `--informes-en-prosa` an option.
 
 **Change history**
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-01 | report-agent 0.4.0 | **What failed in reading prose is fixed, and its second test is ready to run.** With `local`, the model gets one box per tooth instead of one per list, the whole report when it does not fit in one question, and definitions that say what each finding is. It is asked in three ways and a value enters if two agree; what only one sees goes to a person with its sentence. The code also joined two rows of a table when the empty ones had a dash, took row number 11 for tooth 11, and lost what came under a heading such as "Pieza 16". On the texts already used, trick sentences go from 88 to 97 % right and from 87 to 100 % read, and CBCT reports from 95 to 98 % read. That proves nothing, because it was designed with them. The new texts were written, translated and annotated by others who knew nothing of this, whoever changed the reader has not read them, and the seven criteria are the same ([note](docs/research/informes-en-prosa-local.md#10-la-segunda-prueba)). It takes about three times longer. The rules read the same values; three of 904 texts get a few more warnings, of the teeth between two joined by a hyphen ("45-48"). No contract change. |
 | 2027-01-01 | report-agent 0.3.1 | An ordinary line between the title and "Fecha:" no longer hides the date: how the image was taken ("Técnica: CBCT con vóxel de 0,2 mm"), what the paper is ("Hoja 1 de 2"), who it is for ("Para la Dra. …") or what it shows ("Arcada superior"). Of 150 lines written to try it, 120 lost the date and now 39 do. Lines that may be a treatment or another day's ("Técnica: colgajo", "Modelo: BLX") still lose it, and the gate says so. No contract change. |
 | 2026-12-31 | report-agent 0.3.1 | **The report's own date, or none.** It only understood the first `2024-03-11` in the text. A report that says "Fecha: 11/03/2024" got the date of its file, nobody was told, and the patient's history came out in the wrong order. Now it reads the usual Spanish formats and picks the report's own date among the others. When it does not know, the values go without a date and the gate says so; the file's is no longer used. Contract 1.8.0 → 1.9.0: `RegionalObservation.timestamp` may be `None`, and has to be written. Nothing else moves: on the 24,693 texts used so far to test this agent, invented or public, no value, discard or confidence changes. Those with a date go from 55 to 465; the four that lose it carry two different ones. An independent review then wrote 442 reports to break it, and it took a wrong date in 143, mostly that of a CBCT or another study the report cites. With its corrections and the ones they led to, 19. The 122 whole documents it had been tried on before: 111 right and 11 without a date that a person would see. On the three real reports there are, from none to two: the third is a scanned form with no legible date. What it costs: a report that says "Volver el 15/05/2024", or with the day of a reprint at its foot, may be left without a date. |
 | 2026-12-31 | cbct-agent 0.2.0 | The dental crop leaves 20 mm above and below the enamel, 12 in front and behind and 8 to the sides, instead of 12 mm all around. On twelve simulated patients the old one cut the tip of 99 roots, up to 7.0 mm; the new one cuts none. The full-case runner's default cap goes from 1.5 to 2.5 million primitives, which fits both arches of a 0.3 mm CBCT whole. No contract change. |
