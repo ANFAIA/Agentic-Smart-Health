@@ -4,6 +4,10 @@ Fecha: 2026-10-02. Estado: implementación local comprobada con el
 `complete case`, con pendientes documentados, y pendiente de publicación. Describe código y límites; no
 acredita aptitud clínica ni reproduce los resultados históricos del white paper.
 
+Los campos y las reglas están en la §12.3 de la
+[especificación](uos-format-spec-v0.4.tex), que es la que manda. Este documento cuenta cómo
+los rellena la implementación de referencia.
+
 ## Contrato y compatibilidad
 
 La implementación usa una extensión opcional versionada sobre UOS 0.3:
@@ -71,7 +75,7 @@ las fuentes ni en las pérdidas heredadas.
 También rechaza un registro que nombra algo que no está en el caso, sea una
 evidencia, la referencia de una métrica o un registro geométrico; y una inferencia
 que no dice su modelo, o cuyo sidecar cuenta otro modelo u otras fuentes. Cada
-`origin` va con una capa y pide o no su `process`. La §3.1 de la
+`origin` va con una capa y pide o no su `process`. La §12.3 de la
 [especificación](uos-format-spec-v0.4.tex) tiene esa tabla y dice qué sale como
 error 20 y qué como 21.
 

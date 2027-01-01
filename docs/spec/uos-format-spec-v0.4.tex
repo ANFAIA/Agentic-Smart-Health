@@ -516,51 +516,8 @@ Layer 1 or 2 does not exempt software from medical-device requirements: qualific
 requires a separate assessment of intended purpose. The validator checks technical
 separation; it establishes neither regulatory authorization nor clinical fitness.
 
-\paragraph{Fidelity and processing extension.} The optional versioned extension
-\code{uos\_fidelity\_provenance} 1.0 references the embedded asset
-\code{metadata/fidelity-provenance.json}. Its contract is
-\code{schemas/\allowbreak uos-fidelity-provenance-1.0.schema.json}, and its document,
-\code{docs/spec/\allowbreak uos-fidelity-provenance-v1.md} (in Spanish), is part of this specification.
-It records per-asset losses, their inherited history, scoped metrics, processing configuration and
-evidence states. Legacy containers without it have unknown fidelity. With it, a validator reports:
-
-\begin{itemize}
-  \item \textbf{An error} (20), about the record and the losses. The record is of another version, does
-  not fit its contract or does not cover the same assets as the manifest, itself aside. It cites as
-  evidence, or compares a metric with, an asset that is not there. Two losses share an \code{id}, or one
-  that an asset introduces says it comes from another. An inherited loss, or a history that is not known,
-  was removed or changed.
-  A history is given as known when \code{source\_status} is \code{unresolved} or, in an original, with
-  nothing in \code{history}.
-  \item \textbf{An error} (21), about the sources and the processing. \code{sources} does not name the
-  same assets as \code{derived\_from}, goes round in a circle, or names what is not there without saying
-  \code{unresolved}. \code{registrations\_used} names a registration that is not there. \code{origin} does
-  not fit the table below. The sidecar of an inference gives another model or other sources. An asset
-  outside layer 3 has one of layer 3 among its sources.
-  \item \textbf{A warning} (20 or 21) when the history, the sources, the reproducibility, the seeds or
-  the weights are not known, and when there is evidence, because nobody authenticates it.
-\end{itemize}
-
-The order of a list says nothing, neither in \code{sources} nor in \code{inherited\_losses}.
-
-\begin{longtable}{L{3.6cm} L{1.8cm} L{9.8cm}}
-\toprule
-\textbf{\code{origin}} & \textbf{Layer} & \textbf{\code{process}}\\
-\midrule
-\endhead
-\code{acquired} & 1 & None.\\
-\code{transcribed} & 1 or 2 & Required.\\
-\code{computed}, \code{mixed} & 2 & Required.\\
-\code{inferred} & 3 & Required, with its \code{model}. Layer 3 has no other \code{origin}.\\
-\code{unknown} & 1 or 2 & Optional.\\
-\bottomrule
-\end{longtable}
-
-\code{source\_status} is \code{resolved} only with something in \code{sources}, and
-\code{not\_applicable} only in an \code{acquired} asset with nothing there.
-
-Clinical eligibility is never inferred from successful validation. Reproducibility mode and measured
-repeatability are distinct; geometric uncertainty remains unknown without evidence.
+What each asset lost, and how it was made, goes in the extension \code{uos\_fidelity\_provenance}
+(\S\ref{sec:fidelity}).
 
 \subsection{Frames and registrations}\label{sec:frames}
 
@@ -1855,8 +1812,10 @@ physical measurement; \code{false} = they are a reconstruction.\\
 \code{note} & string & What a consumer would otherwise get wrong.\\
 \multicolumn{3}{@{}p{14.8cm}@{}}{\small A profile \MAY{} add keys of its own ---
 \code{uos-twin/1.0} carries \code{subsampling} with the voxel step and the counts before
-and after. A reader \MUST{} ignore keys it does not know. Every descriptor has the fields
-above, except \code{density} and \code{color\_gain}.}\\
+and after; \code{uos-twin-fitted/1.0}, \code{reconstruction\_error\_grey}, the error of the fit in the
+greys of the volume, \code{compression}, how many times fewer Gaussians it has, and \code{processing},
+which is the \code{process} of \S\ref{sec:fidelity}. A reader \MUST{} ignore keys it does not know.
+Every descriptor has the fields above, except \code{density} and \code{color\_gain}.}\\
 \bottomrule
 \end{longtable}
 
@@ -2064,16 +2023,25 @@ appears here} --- the transform lives in \code{registrations[]}, and a system wi
 homes for one transform ends up with two different transforms.\\
 \code{dicom\_frame\_of\_reference\_uid} & string & \code{(0020,0052)} of the series, the same one
 its \code{Frame} carries (\S\ref{sec:frameid}).\\
+\code{series\_instance\_uid}, \code{study\_instance\_uid} & string\,|\,null & Those of the series, so that
+whoever holds it can tell it is this one.\\
+\code{anatomical} & string & \code{LPS}, the axes of DICOM (\S\ref{sec:frameid}).\\
 \code{dimensions} & int[3] & Columns, rows, slice count.\\
-\code{spacing\_mm} & number[3] & $(x, y, z)$; $z$ from the measured inter-slice distance
-when available, which overrides the declared \code{SliceThickness}.\\
+\code{spacing\_mm} & number[3] & $(x, y, z)$; $z$ is the median distance between slices, which
+overrides the declared \code{SliceThickness}.\\
+\code{sampling\_uniform} & bool & Whether the slices are evenly spaced. When it is \code{false} the
+volume is not a regular grid, and nothing fills the gaps.\\
+\code{slice\_positions\_mm} & number[] & The $z$ of each slice, from the lowest to the highest.\\
 \code{orientation} & number[3][3] & Rows from \code{ImageOrientationPatient}, third row
-their cross product. \textbf{Read, never assumed} --- a volume with an assumed orientation
+their cross product. If the series does not give it, the identity, and the writer says so in
+\code{review.reasons} of \code{clinical/observations.json}: a volume with an assumed orientation
 renders just as well, mirrored.\\
-\code{origin\_mm} & number[3]\,|\,null & \code{ImagePositionPatient} of the first slice;
-\code{null} if the series does not give it, and then the writer says so in \code{review.reasons} of
-\code{clinical/observations.json}.\\
-\code{rescale} & object & \code{\{slope, intercept\}}.\\
+\code{origin\_mm} & number[3]\,|\,null & \code{ImagePositionPatient} of the lowest slice;
+\code{null} if the series does not give it, and said in the same place.\\
+\code{rescale} & object & \code{\{slope, intercept\}} of the lowest slice.\\
+\code{calibrated\_hu} & bool & Whether the greys are known to be in HU: see above.\\
+\code{calibration\_status} & string & What is known of that. The reference writer says
+\code{unknown}.\\
 \code{value\_range} & number[2]\,|\,null & Rescaled $[\min,\max]$ of the whole series. It \MUST{} be
 measured over every slice; the pass that hashes \code{parts[]} reads those bytes anyway.
 \code{Smallest/LargestImagePixelValue} are not a substitute: each describes one image.
@@ -2086,6 +2054,10 @@ syntax, not from a convention --- ``almost all modern DICOM is little-endian'' i
 \code{transfer\_function\_presets} & string[] & Named presets a viewer may offer:
 \code{cbct\_bone}, \code{cbct\_soft}, \code{cbct\_metal\_suppress}. These are names, not
 data.\\
+\code{compression\_history} & object & What the headers of all the slices say of lossy compression:
+\code{losses}, \code{prior\_history\_unknown} and \code{current\_encoding}, as in
+\S\ref{sec:fidelity}, and their \code{scope}.\\
+\code{note} & string & What a reader would otherwise take for granted.\\
 \bottomrule
 \end{longtable}
 
@@ -2160,6 +2132,51 @@ reproducible. Silence never gets promoted to an assertion.
                     "observed": "2024-03-11T00:00:00+00:00", ... },
       "n_roots": { "value": 1, "regulatory": {"layer": 1}, ... } } ] }
 \end{lstlisting}
+
+\begin{longtable}{L{4.4cm} L{2.6cm} L{8.2cm}}
+\toprule
+\textbf{Key of the file} & \textbf{Type} & \textbf{Meaning}\\
+\midrule
+\endhead
+\code{schema} & string & \code{uos-clinical/2.0}.\\
+\code{extension\_of}, \code{vocabulary} & string, object & What this file adds to the format, and which
+numbering and which terms it uses. For a person.\\
+\code{regulatory} & object & The \code{layer} of the values that do not declare theirs, with
+\code{default: true}, and three notes for a person: \code{note}, \code{confidence} and \code{layers}.\\
+\code{teeth} & object[] & One per tooth.\\
+\quad\code{fdi}, \code{body\_site} & string, object & Its code, and the same one as \code{\{system, code,
+display\}} (\S\ref{sec:vocab}).\\
+\quad\code{ph}, \code{n\_roots}, \code{n\_canals} & value & The pH, and how many roots and canals it has.\\
+\quad\code{findings} & value & A list of \code{\{system, code, display, provenance\}}. \code{coding} says
+why \code{code} is \code{null}, and \code{provenance\_scope}, that what the list says of its origin is
+that of the last report: each finding has its own.\\
+\quad\code{color} & value & Only under \code{derived/} (\S\ref{sec:colour}).\\
+\code{measurements} & object[] & Values of no single tooth: \code{name}, \code{value}, \code{unit},
+\code{side}, \code{normal\_min}, \code{normal\_max}, \code{out\_of\_range}, \code{text} (the line they
+were read from), \code{error} and \code{provenance}. The range is the one the report prints, and
+without it \code{out\_of\_range} is \code{null}.\\
+\code{review} & object & \code{note} and \code{reasons}: why a person has to look at the case, in the
+language of the clinic.\\
+\midrule
+\textbf{Key of a value} & & \\
+\midrule
+\code{value} & --- & What the field asks for.\\
+\code{regulatory} & object & Its \code{layer}.\\
+\code{derivation} & string\,|\,null & How it was obtained: below.\\
+\code{confidence} & number & From 0 to 1: below.\\
+\code{agent}, \code{model} & string & The program that read it, with its version, and the model that
+proposed it, if one did.\\
+\code{source\_ref} & string\,|\,null & The document it comes from, as \code{sha256:<hex>}. \code{null}
+when it is not known.\\
+\code{derived\_from} & string[] & What it was computed from, when its layer is not 1.\\
+\code{observed} & date-time\,|\,null & The day it is from: below.\\
+\code{alternatives}, \code{selection} & object[], string & The other values there are: below.\\
+\bottomrule
+\end{longtable}
+
+In a measurement, \code{regulatory}, \code{derivation}, \code{confidence}, \code{agent}, \code{model} and
+\code{source\_ref} go inside \code{provenance}. When it comes from several files, \code{source\_refs}
+lists them.
 
 \paragraph{What \code{observed} says.}
 The day the value is from. The reference writer copies the one a report gives as its own, written as
@@ -2449,6 +2466,10 @@ the source asset, in the order the scene declares them. \code{0} = unassigned.\\
   \item \code{source\_positions\_sha256} is optional, and only for a \code{.glb}: the SHA-256 of the bytes
   of its \code{POSITION} accessor, 12 per vertex. If it does not match, the vertices are in another order.
   \item \code{labels} is optional. \code{present} lists the codes there are, without the 0.
+  \item The reference writer adds what it knows of how the codes were made: \code{dentition}, the tooth
+  list the scan was numbered with and where the two disagree; \code{gingival\_margin}, what was done to
+  the border with the gum; and \code{per\_tooth\_boundary}, which teeth came out too wide or too narrow.
+  They are for a person to read, and this document does not define what is in them.
   \item \code{derived/seg\_*} is only for these lists. A segmentation in another format takes another
   name: it is accepted, and a warning says that what it indexes was not checked.
 \end{itemize}
@@ -2811,7 +2832,7 @@ model proposed or that depend on one, such as the colour of each tooth. Payload
 sent to human review. \S\ref{sec:derived}.\\
 \code{uos\_fidelity\_provenance} & 1.0 & Per-asset losses, inherited history, source lineage
 and evidence, at \code{metadata/fidelity-provenance.json}; schema
-\code{uos-fidelity-provenance/1.0}. \S\ref{sec:planes}.\\
+\code{uos-fidelity-provenance/1.0}. \S\ref{sec:fidelity}.\\
 \code{uos\_reversible} & 1.0 & Declares that the mesh of the arch can be \emph{regenerated} from
 \code{asset.scene}, with the geometry and the vertex order of the scan. While \code{derived/} is there,
 with the FDI code of each vertex, from \code{derived/seg\_teeth.bin}, with its colour, from
@@ -2935,6 +2956,96 @@ on it.\\
   \item If it applies to inference output, it still obeys \S\ref{sec:derived}: under
   \code{derived/}, layer 3, with a model sidecar.
 \end{enumerate}
+
+\subsection{Losses and processing}\label{sec:fidelity}
+
+The extension \code{uos\_fidelity\_provenance} 1.0 says what each asset lost and how it was made. It is
+the file \code{metadata/fidelity-provenance.json}, the asset \code{asset.fidelity\_provenance}, and it
+has two keys: \code{schema}, which is \code{uos-fidelity-provenance/1.0}, and \code{assets}, with a
+record for every asset of the manifest but itself, by \code{id}. Its schema is
+\code{schemas/\allowbreak uos-fidelity-provenance-1.0.schema.json}. Without the extension, what an asset
+lost is not known.
+
+\begin{longtable}{L{4.4cm} L{2.4cm} L{8.4cm}}
+\toprule
+\textbf{Key of a record} & \textbf{Type} & \textbf{Meaning}\\
+\midrule
+\endhead
+\code{origin} & string & How it came to be: the table below. The only one that cannot be missing.\\
+\code{sources} & string[] & The assets it was made from, the same as in \code{derived\_from}.\\
+\code{source\_status} & string & \code{resolved}, \code{unresolved} or \code{not\_applicable}.\\
+\code{process} & object\,|\,null & How it was made. \code{operation} and \code{agent} are required;
+\code{software}, \code{parameters}, \code{seeds}, \code{model}, \code{weights\_sha256},
+\code{reproducibility} (\code{deterministic}, \code{stochastic} or \code{unknown}),
+\code{reproducibility\_evidence}, \code{repeatability} and \code{reviews} are not.\\
+\code{introduced\_losses} & loss[] & What was lost when it was made.\\
+\code{inherited\_losses} & loss[] & What its sources had lost before.\\
+\code{prior\_history\_unknown} & bool & Whether it is not known what it had lost before. It is
+\code{true} when missing, and no conversion clears it.\\
+\code{history} & claim & What is known of that.\\
+\code{current\_encoding} & claim & How it is encoded now.\\
+\code{calibration}, \code{sampling}, \code{geometric\_uncertainty} & claim & What is known of each.\\
+\code{registrations\_used} & string[] & The registrations it depends on.\\
+\code{metrics} & object[] & Comparisons with \code{reference\_asset}: \code{name}, \code{value},
+\code{unit}, \code{method}, \code{scope}, \code{state} and \code{evidence}.\\
+\code{clinical\_assessments} & object[] & Whether it serves one \code{task}: a \code{conclusion}
+(\code{eligible}, \code{ineligible} or \code{unknown}), its \code{state} and its \code{evidence},
+without which there is no conclusion.\\
+\bottomrule
+\end{longtable}
+
+\begin{itemize}
+  \item A \textbf{claim} has \code{state} (\code{unknown}, \code{declared} or \code{verified}),
+  \code{value} and \code{evidence}. An unknown one has neither value nor evidence, the others have a
+  value, and a verified one has evidence too.
+  \item A \textbf{loss} has \code{id}, \code{origin\_asset}, \code{kind} (\code{compression},
+  \code{quantization}, \code{subsampling}, \code{reconstruction} or \code{selection}) and
+  \code{method}; and, if they are known, \code{ratio}, \code{input\_shape}, \code{output\_shape},
+  \code{state} (\code{declared} or \code{verified}) and \code{evidence}.
+  \item Each piece of \textbf{evidence} names its \code{reference\_asset}, \code{method}, \code{scope},
+  \code{result} and \code{verifier}.
+\end{itemize}
+
+No other key is valid. A validator reports:
+
+\begin{itemize}
+  \item \textbf{An error} (20), about the file and the losses. The file is of another version, is not
+  that asset inside the container, does not fit this section or does not cover the same assets as the
+  manifest. It cites as
+  evidence, or compares a metric with, an asset that is not there. Two losses share an \code{id}, or one
+  that an asset introduces says it comes from another. An inherited loss, or a history that is not known,
+  was removed or changed.
+  A history is given as known when \code{source\_status} is \code{unresolved} or, in an original, with
+  nothing in \code{history}.
+  \item \textbf{An error} (21), about the sources and the processing. \code{sources} does not name the
+  same assets as \code{derived\_from}, goes round in a circle, or names what is not there without saying
+  \code{unresolved}. \code{registrations\_used} names a registration that is not there. \code{origin} does
+  not fit the table below. The sidecar of an inference gives another model or other sources. An asset
+  outside layer 3 has one of layer 3 among its sources.
+  \item \textbf{A warning} (20 or 21) when the history, the sources, the reproducibility, the seeds or
+  the weights are not known, and when there is evidence, because nobody authenticates it.
+\end{itemize}
+
+The order of a list says nothing, neither in \code{sources} nor in \code{inherited\_losses}.
+
+\begin{longtable}{L{3.6cm} L{1.8cm} L{9.8cm}}
+\toprule
+\textbf{\code{origin}} & \textbf{Layer} & \textbf{\code{process}}\\
+\midrule
+\endhead
+\code{acquired} & 1 & None.\\
+\code{transcribed} & 1 or 2 & Required.\\
+\code{computed}, \code{mixed} & 2 & Required.\\
+\code{inferred} & 3 & Required, with its \code{model}. Layer 3 has no other \code{origin}.\\
+\code{unknown} & 1 or 2 & Optional.\\
+\bottomrule
+\end{longtable}
+
+\code{source\_status} is \code{resolved} only with something in \code{sources}, and
+\code{not\_applicable} only in an \code{acquired} asset with nothing there.
+
+That a container is valid does not say that it serves a clinical task. And that an algorithm is
+\code{deterministic} does not say that anyone repeated it, which is what \code{repeatability} is for.
 
 % =============================================================================
 \newpage
@@ -3174,9 +3285,9 @@ because a validator is not a reader: a reader that does not implement it refuses
 (\S\ref{sec:extensions}). One that is used and not known gives no finding here: it is the reader who
 says so.\\
 20 & E/W & Two things: \code{canonical\_frame.units} is not \code{"mm"} (E), and what the fidelity
-extension says of losses and evidence (\S\ref{sec:planes}).\\
+extension says of losses and evidence (\S\ref{sec:fidelity}).\\
 21 & E/W & Two things: what the fidelity extension says of sources and processing
-(\S\ref{sec:planes}), and a clinical value with \code{alternatives}, several observations among which
+(\S\ref{sec:fidelity}), and a clinical value with \code{alternatives}, several observations among which
 nobody has chosen (W, \S\ref{sec:clinical}). The levels, \code{UOS-Distributable} and what is missing for
 it, the length of the chain and the number of views are not findings: the report has a field for each.\\
 \bottomrule
@@ -3347,7 +3458,7 @@ Checklist for \emph{any} new asset, in order:
   no exceptions (\S\ref{sec:derived}).
   \item If it came from another asset, populate \code{derived\_from}.
   \item If the container has the fidelity extension, add the record of the asset to it
-  (\S\ref{sec:planes}). Without the record, check 20 rejects the container.
+  (\S\ref{sec:fidelity}). Without the record, check 20 rejects the container.
   \item If it is a photograph or a volume, name it in \code{deidentification.applied\_to} once it has
   been cleaned (\S\ref{sec:phi}).
   \item Map it in \code{fhir\_map} if a connector should know what to create.

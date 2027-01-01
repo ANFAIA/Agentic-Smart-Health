@@ -263,6 +263,11 @@ human-readable and linked to the relevant pull request or issue where applicable
 - **The grey range of a CBCT is the one of the whole series.** When the slices declared their smallest and largest value,
   the volume sidecar took those of the first slice, which may be nothing but air, and a viewer sets its window with them.
   The specification gave both rules. Now it has one: the range is measured over every slice.
+- **The specification defines every key the program writes.** Twenty-three were nowhere in it: twelve of the fidelity
+  record, which only a document in Spanish explained, six of the clinical layer, three of the file that describes the CBCT
+  and two of the files in `derived/`. Nor did it say that the fidelity record has to be the asset
+  `asset.fidelity_provenance`, which the validator asks for. A test now looks for every key of the test containers in the
+  text.
 - **The recipes of the specification work.** Adding a file and writing the next version called functions that no longer
   exist, and in an order that broke the chain. The checklist did not say that a new file needs its line in the fidelity
   record, without which the container is not valid. A test now runs them as they are printed.
