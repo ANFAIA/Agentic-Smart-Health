@@ -66,6 +66,9 @@ rechaza cualquier clase.
     visto ningún dentista.
   - **Entrenar con ellas enseña a contar dientes**, así que el modelo abierto ya no aprende de ellas. Seis estaban entre
     las 39 de su [primer examen](modelo-fdi-abierto.md).
+
+  ![La mandíbula 000141 con sus números: 35, 36 y 37 a un lado; 44, 45 y 46 al otro, con los mismos dientes](poseidon3d-mal-numerada.png)
+
 - **Dos arcadas no traen número de pieza** (000017 y 000023): sus dientes están separados pero
   no numerados. Quedan fuera de cualquier medida de numeración.
 - **Todas las mallas vienen cerradas con un zócalo**: el escaneo prolongado en una falda

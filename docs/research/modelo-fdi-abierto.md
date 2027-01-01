@@ -351,6 +351,8 @@ Buscando por qué el modelo cuenta dientes en vez de reconocerlos salió esto: e
 están corridos ([su ficha](dataset-poseidon3d.md), §4). Casi siempre falta un premolar, los demás dientes cerraron el hueco, y el
 primer molar se quedó con el 5. Se ve en su tamaño. `abierto-1` aprendió de nueve, y otras seis estaban entre las 39 de su examen.
 
+![La mandíbula 000141 con sus números: 35, 36 y 37 a un lado; 44, 45 y 46 al otro, con los mismos dientes](poseidon3d-mal-numerada.png)
+
 - **Ya no enseñan.** Le decían al modelo que un molar detrás de un solo premolar es un 5: que cuente.
 - **Explican el primer resultado, pero no lo cambian.** En las otras 33 arcadas, `abierto-1` acierta con la lista 424 dientes de
   436 (97,2 %); en estas seis, 56 de 70. Pero esto se ha mirado después de ver la nota, y quitar entonces lo que salió mal no
