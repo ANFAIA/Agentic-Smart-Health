@@ -329,7 +329,7 @@ class Bloque(BaseModel):
     )
     piezas: dict[str, dict[str, list[str]]] = Field(
         default_factory=dict,
-        description="En el resumen: hallazgo o estado → pieza → identificadores.",
+        description="En el resumen: qué y quién lo dice → pieza → identificadores.",
     )
     con_cifras: dict[str, list[str]] = Field(
         default_factory=dict,
