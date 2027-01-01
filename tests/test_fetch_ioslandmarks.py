@@ -108,19 +108,24 @@ def test_cada_etiqueta_es_el_diente_que_dice_el_conjunto() -> None:
 
 # ── ¿Son de fiar los números? ───────────────────────────────────────────────────
 
-def _arcada(arcada: str = "lower") -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Una tira de encía en U con 14 dientes y su número, sin base."""
+def _arcada(arcada: str = "lower", faltan: tuple[int, ...] = ()
+            ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Una tira de encía en U con sus dientes y su número, sin base ni sitio para los que faltan."""
     codigos = [c for c in ([48 - k for k in range(8)] + [31 + k for k in range(8)]
                            if arcada == "lower" else
-                           [18 - k for k in range(8)] + [21 + k for k in range(8)]) if c % 10 < 8]
-    u, w = np.arange(0, 126, 0.5), np.arange(-6, 6.01, 0.5)
-    g = (u - 63) / 126 * np.pi * 1.1
+                           [18 - k for k in range(8)] + [21 + k for k in range(8)])
+               if c % 10 < 8 and c not in faltan]
+    anchos = np.array([11.0 if c % 10 > 5 else 6.8 for c in codigos])
+    cortes = 7 + np.r_[0.0, np.cumsum(anchos)]
+    largo = cortes[-1] + 7
+    u, w = np.arange(0, largo, 0.5), np.arange(-6, 6.01, 0.5)
+    g = (u - largo / 2) / largo * np.pi * 1.1
     # Desde los dientes, la derecha del paciente se ve a la derecha abajo y a la izquierda arriba.
     linea = np.c_[-24 * np.sin(g), 30 * np.cos(g)]
     normal = np.c_[-np.sin(g), np.cos(g)]
-    k = np.clip(((u - 7) / 8).astype(int), 0, 13)
-    dentro = (u >= 7) & (u < 119)
-    r = np.abs((u - 7) % 8 - 4) / 4
+    k = np.clip(np.searchsorted(cortes, u, side="right") - 1, 0, len(codigos) - 1)
+    dentro = (u >= 7) & (u < cortes[-1])
+    r = np.abs(u - cortes[k] - anchos[k] / 2) / anchos[k] * 2
     alto = np.where(dentro, 8 - 2 * r**4, 0.0)
     muerde = 1.0 if arcada == "lower" else -1.0
     pos = np.concatenate([np.c_[linea[i] + normal[i] * w[:, None],
@@ -159,7 +164,7 @@ def test_en_el_espejo_no_pasa() -> None:
 
 def test_dos_dientes_con_el_numero_cambiado_no_pasan() -> None:
     pos, tri, cara = _arcada()
-    otra = np.where(cara == 45, 46, np.where(cara == 46, 45, cara)).astype(np.int16)
+    otra = np.where(cara == 47, 46, np.where(cara == 46, 47, cara)).astype(np.int16)
     motivos = fi.revisa(NOMBRE["lower"], pos, tri, otra, _puntos(pos, tri, cara))["excluded"]
     assert motivos == ["los números no van en orden a lo largo del arco",
                        "los puntos de un diente caen en otro"]
@@ -175,6 +180,23 @@ def test_un_numero_en_dos_sitios_no_pasa_y_una_mota_si() -> None:
     mota = cara.copy()
     mota[lejos[:2]] = 36
     assert fi.revisa(NOMBRE["lower"], pos, tri, mota, _puntos(pos, tri, cara))["excluded"] == []
+
+
+@pytest.mark.parametrize(("arcada", "falta"), [("lower", 45), ("upper", 24)])
+def test_un_molar_con_numero_de_premolar_no_pasa(arcada: str, falta: int) -> None:
+    """Sin un premolar y con el hueco cerrado: vale si los molares llevan el 6 y el 7, y no si quien
+    numeró siguió contando."""
+    q = falta // 10
+    pos, tri, cara = _arcada(arcada, faltan=(falta,))
+    nombre = NOMBRE[arcada].replace("00_", "01_")
+    f = fi.revisa(nombre, pos, tri, cara, _puntos(pos, tri, cara))
+    assert f["excluded"] == [] and f["molars_as_premolars"] == []
+    contando = cara.copy()
+    for antes, despues in ((5, 4), (6, 5), (7, 6)):
+        contando[cara == 10 * q + antes] = 10 * q + despues
+    f = fi.revisa(nombre, pos, tri, contando, _puntos(pos, tri, contando))
+    assert f["excluded"] == ["un molar lleva el número de un premolar"]
+    assert f["molars_as_premolars"] == [10 * q + 5]
 
 
 def test_si_al_quitar_la_base_se_va_un_diente_no_pasa(monkeypatch) -> None:  # type: ignore[no-untyped-def]

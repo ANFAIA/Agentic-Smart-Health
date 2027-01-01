@@ -257,6 +257,10 @@ def revisa(nombre: str, pos: np.ndarray, tri: np.ndarray, cara: np.ndarray,
     comido = float(por_cara[base & (cara > 0)].sum() / por_cara[cara > 0].sum())
     if comido > DIENTE_EN_LA_BASE:
         motivos.append("al quitar la base se pierden dientes")
+    escaneo = fp.sin_zocalo(pos, tri, cara, base)
+    ocupa = fp.planta(escaneo["pos"], escaneo["tri"], escaneo["labels"])
+    if fp.numeros_imposibles(ocupa):
+        motivos.append("un diente no tiene el tamaño de su número")
     return {"case": caso, "arch": arcada, "codes": sorted(codigos), "vertices": len(pos),
             "faces": len(tri), "open_edge_vertices": len(vertices_de_borde(tri)),
             "base_area_share": round(float(por_cara[base].sum() / por_cara.sum()), 3),
@@ -264,6 +268,7 @@ def revisa(nombre: str, pos: np.ndarray, tri: np.ndarray, cara: np.ndarray,
             "second_piece_mm2": round(max(trozos, default=0.0), 2),
             "smallest_step_mm": None if paso is None else round(paso, 2),
             "points_mm": round(max(lejos.values(), default=0.0), 2), "mirrored": espejo,
+            "seen_from_bite_mm2": {c: round(mm2, 1) for c, mm2 in ocupa.items()},
             "excluded": motivos}
 
 

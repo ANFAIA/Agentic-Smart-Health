@@ -20,7 +20,7 @@ lo que no hacen falta arcadas de referencia para usar el modelo.
 (`EJEMPLO`). De las otras 157, una de cada cuatro sirve para elegir la receta (`elegir`) y el resto
 para entrenarla (`entrenar`). `abierto-1` se entrenó con las 157 (`todas`) y se midió con las 39 de
 los dos `test` de los autores (`test`). Ya no sirven para medir, así que los siguientes aprenden
-también de ellas, y de las 196 se quitan las 12 que el experto numeró mal (`CORRIDAS`): 184
+también de ellas, y de las 196 se quitan las 15 que el experto numeró mal (`CORRIDAS`): 181
 (`con-test`).
 
 **Cada muestra depende solo de la semilla, la época y la arcada**, no de lo que se hizo antes: así
@@ -74,11 +74,11 @@ CACHE = SALIDA / "cache"
 # Con ellas se hizo el paciente del caso de ejemplo: el modelo lo tiene que numerar sin conocerlas.
 EJEMPLO = ("000101_lower", "000128_upper")
 # Las que el experto numeró mal: falta un premolar, los demás cerraron el hueco y el primer molar
-# lleva el número del 5. Las señala `fp.molares_con_numero_de_premolar`, y `prepara` lo comprueba. Si
-# enseñaran, el modelo aprendería justo lo que no tiene que hacer: contar dientes.
-CORRIDAS = ("000021_upper", "000124_upper", "000125_lower", "000127_lower", "000136_upper",
-            "000141_lower", "000142_lower", "000144_upper", "000155_upper", "000160_lower",
-            "000168_lower", "999988_upper")
+# lleva el número del 5, o una muela de leche lleva el del 6. Las señala `fp.numeros_imposibles`, y
+# `prepara` lo comprueba. Enseñarían justo lo que el modelo no tiene que hacer: contar dientes.
+CORRIDAS = ("000009_lower", "000011_upper", "000021_upper", "000049_lower", "000124_upper",
+            "000125_lower", "000127_lower", "000136_upper", "000141_lower", "000142_lower",
+            "000144_upper", "000155_upper", "000160_lower", "000168_lower", "999988_upper")
 FRACCION_ELEGIR = 1 / 4
 PARTES = ("entrenar", "elegir", "todas")
 # Viajan dentro del fichero de pesos: quien lo use tiene que citar a los autores de los datos.
@@ -787,7 +787,7 @@ def cierra(args: argparse.Namespace) -> int:
 
 def _esta_corrida(caso: str) -> bool:
     m = fp.carga(ruta_de(caso))
-    return bool(fp.molares_con_numero_de_premolar(m["pos"], m["tri"], m["labels"]))
+    return bool(fp.numeros_imposibles(fp.planta(m["pos"], m["tri"], m["labels"])))
 
 
 def prepara(args: argparse.Namespace) -> int:
