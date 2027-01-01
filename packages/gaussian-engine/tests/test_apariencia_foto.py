@@ -43,7 +43,7 @@ def caso(mallas, boca, frente, tmp_path_factory):
         mp.setattr(af, "prepara_boca", lambda *_: boca)
         mp.setattr(af, "situa_foto", lambda *_: next(situadas))
         # En la boca inventada no hay surco al que llevar el cuello.
-        mp.setattr(af, "_para_el_contorno", lambda v, f, q: np.asarray(q))
+        mp.setattr(af, "para_el_contorno", lambda malla: (malla, set()))
         params, color = af.proyecta_apariencia(
             *mallas[0], rutas, LectorDePrueba([dientes, dientes]), otra=tuple(mallas[1]),
             destino=carpeta / "sale")
@@ -133,7 +133,7 @@ def test_si_no_vale_ninguna_foto_no_hay_capa(mallas, boca, frente, tmp_path, mon
     Image.fromarray(bp.pinta_foto(mapa, dientes).rgb).save(ruta)
     monkeypatch.setattr(af, "prepara_boca", lambda *_: boca)
     monkeypatch.setattr(af, "situa_foto", lambda *_: fr.Situada(fr.EN_ESPEJO))
-    monkeypatch.setattr(af, "_para_el_contorno", lambda v, f, q: np.asarray(q))
+    monkeypatch.setattr(af, "para_el_contorno", lambda malla: (malla, set()))
     params, color = af.proyecta_apariencia(*mallas[0], [ruta], LectorDePrueba([dientes]),
                                            destino=tmp_path / "sale")
     assert params is None and color.situadas == 0
@@ -146,7 +146,7 @@ def test_para_el_contorno_se_quitan_las_motas(mallas) -> None:
     sucia = q.copy()
     encia = np.flatnonzero(q == 0)
     sucia[encia[:3]] = 16
-    limpia = af._para_el_contorno(v, f, sucia)
+    limpia = af.para_el_contorno((v, f, sucia))[0][2]
     assert not (limpia[encia[:3]] == 16).any()
     assert (limpia[q == 16] == 16).mean() > 0.9
 
@@ -156,8 +156,16 @@ def test_para_el_contorno_una_muela_lleva_un_solo_numero() -> None:
     v, f, q = bp.arcada(True, faltan=(15,))
     muela = q == 16
     media = muela & (v[:, 1] > np.median(v[muela, 1]))
-    limpia = af._para_el_contorno(v, f, np.where(media, 15, q))[muela]
+    limpia = af.para_el_contorno((v, f, np.where(media, 15, q)))[0][2][muela]
     assert len(set(limpia[limpia > 0].tolist())) == 1 and (limpia > 0).mean() > 0.8
+
+
+def test_para_el_contorno_dice_en_que_dientes_no_se_ve_el_cuello(mallas, monkeypatch) -> None:
+    from analysis_agents import frontera
+
+    monkeypatch.setattr(frontera, "ancla_al_pliegue", lambda v, f, q, **_: (
+        q, {11: {"declined": True}, 12: {"declined": False}}))
+    assert af.para_el_contorno(tuple(mallas[0]))[1] == {11}
 
 
 def test_la_ruta_de_la_foto_se_abre_derecha(tmp_path: Path) -> None:
@@ -173,7 +181,7 @@ def test_la_ruta_de_la_foto_se_abre_derecha(tmp_path: Path) -> None:
 def test_una_radiografia_y_un_fichero_roto_se_dicen_y_no_paran_lo_demas(
         mallas, boca, tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(af, "prepara_boca", lambda *_: boca)
-    monkeypatch.setattr(af, "_para_el_contorno", lambda v, f, q: np.asarray(q))
+    monkeypatch.setattr(af, "para_el_contorno", lambda malla: (malla, set()))
     gris = tmp_path / "gris.png"
     Image.fromarray(np.random.default_rng(0).integers(0, 255, (60, 80), np.uint8)).save(gris)
     rota = tmp_path / "rota.jpg"

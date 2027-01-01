@@ -92,11 +92,10 @@ def proyecta_apariencia(
     tri = np.asarray(caras, dtype=np.int64)
     etq = np.asarray(etiquetas, dtype=np.int64).reshape(-1)
     nombre = "arriba" if np.median(etq[etq > 0]) < 30 else "abajo"
-    suya = (pos, tri, _para_el_contorno(pos, tri, etq))
-    enfrente = None if otra is None else (
-        np.asarray(otra[0], dtype=np.float64), np.asarray(otra[1], dtype=np.int64),
-        _para_el_contorno(*otra))
-    boca = prepara_boca(*((suya, enfrente) if nombre == "arriba" else (enfrente, suya)))
+    suya, sin_cuello = para_el_contorno((pos, tri, etq))
+    enfrente, sin_el_otro = (None, set()) if otra is None else para_el_contorno(otra)
+    arriba, abajo = (suya, enfrente) if nombre == "arriba" else (enfrente, suya)
+    boca = prepara_boca(arriba, abajo, sin_cuello | sin_el_otro)
     fotos, situadas, huellas, motivos = [], [], [], []
     for ruta in rutas:
         # El nombre del fichero no viaja: puede llevar datos del paciente.
@@ -136,12 +135,13 @@ def _en_gris(rgb: np.ndarray) -> bool:
     return bool(np.percentile(np.ptp(rgb.astype(np.int16), axis=-1), 99.9) < 12)
 
 
-def _para_el_contorno(pos: np.ndarray, caras: np.ndarray, etq: np.ndarray) -> np.ndarray:
-    """Los números de un escaneo, listos para leer por dónde va el borde de cada diente.
+def para_el_contorno(malla: Malla) -> tuple[Malla, set[int]]:
+    """Un escaneo listo para leer por dónde va el borde de cada diente, y en cuáles no se sabe.
 
-    El modelo que los pone parte algún diente en dos, llama diente a parte de la encía y deja motas
-    sueltas. La frontera entre dos dientes se lleva a su surco, y el cuello también donde se ve; las
-    motas se quitan. Solo para esto: las etiquetas del caso no cambian.
+    El modelo que pone los números parte algún diente en dos, llama diente a parte de la encía y
+    deja motas sueltas. La frontera entre dos dientes se lleva a su surco, el cuello también donde
+    se ve, y las motas se quitan. Donde no se ve el surco del cuello, el del modelo es una
+    suposición, y se dice. Solo para esto: las etiquetas del caso no cambian.
     """
     from analysis_agents.frontera import (
         COBERTURA_PLIEGUE_EXPERTO,
@@ -151,14 +151,14 @@ def _para_el_contorno(pos: np.ndarray, caras: np.ndarray, etq: np.ndarray) -> np
     from analysis_agents.identidad import componente_principal
     from analysis_agents.separacion import separa_piezas
 
-    pos, caras = np.asarray(pos, dtype=np.float64), np.asarray(caras, dtype=np.int64)
-    etq, _ = separa_piezas(pos, caras, np.asarray(etq, dtype=np.int64).reshape(-1))
-    etq, _ = ancla_al_pliegue(pos, caras, etq, fuerza_minima=FUERZA_PLIEGUE_EXPERTO,
-                              cobertura_minima=COBERTURA_PLIEGUE_EXPERTO)
+    pos, caras = np.asarray(malla[0], dtype=np.float64), np.asarray(malla[1], dtype=np.int64)
+    etq, _ = separa_piezas(pos, caras, np.asarray(malla[2], dtype=np.int64).reshape(-1))
+    etq, cuellos = ancla_al_pliegue(pos, caras, etq, fuerza_minima=FUERZA_PLIEGUE_EXPERTO,
+                                    cobertura_minima=COBERTURA_PLIEGUE_EXPERTO)
     limpias = np.zeros_like(etq)
     for pieza in np.unique(etq[etq > 0]):
         limpias[componente_principal(pos, np.flatnonzero(etq == pieza))] = pieza
-    return limpias
+    return (pos, caras, limpias), {pieza for pieza, c in cuellos.items() if c["declined"]}
 
 
 def gaussianas(pintura: Pintura) -> dict[str, np.ndarray]:

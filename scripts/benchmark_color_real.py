@@ -36,8 +36,8 @@ for _src in sorted(RAIZ.glob("packages/*/src")):
 
 from gaussian_engine import foto_real as fr  # noqa: E402
 from gaussian_engine.apariencia_foto import (  # noqa: E402
-    _para_el_contorno,
     gaussianas,
+    para_el_contorno,
 )
 from gaussian_engine.camara_foto import (  # noqa: E402
     Boca,
@@ -95,20 +95,19 @@ MINIMO_COMPARABLE = 2_000
 
 # ── Los datos ───────────────────────────────────────────────────────────────────────────
 
-def escaneo(caso: str, arcada: str) -> Malla:
-    """Una arcada con los números del modelo, lista para leer el borde de cada diente."""
+def escaneo(caso: str, arcada: str) -> tuple[Malla, set[int]]:
+    """Una arcada con los números del modelo, y en qué dientes no se sabe por dónde va el cuello."""
     for parte in ("diseno", "medida"):
         ruta = ESCANEOS / parte / caso / f"segmentacion_{ARCADAS[arcada]}.npz"
         if ruta.is_file():
             with np.load(ruta) as z:
-                v, f, q = z["V"].astype(np.float64), z["F"].astype(np.int64), z["limpias"]
-            return v, f, _para_el_contorno(v, f, q)
+                return para_el_contorno((z["V"], z["F"], z["limpias"]))
     raise FileNotFoundError(f"{caso}: sin escaneo numerado")
 
 
 def boca_de(caso: str) -> tuple[Boca, dict[str, Malla]]:
-    mallas = {nombre: escaneo(caso, nombre) for nombre in ARCADAS}
-    return prepara_boca(mallas["arriba"], mallas["abajo"]), mallas
+    (arriba, una), (abajo, otra) = (escaneo(caso, nombre) for nombre in ARCADAS)
+    return prepara_boca(arriba, abajo, una | otra), {"arriba": arriba, "abajo": abajo}
 
 
 def _area(c: np.ndarray) -> float:

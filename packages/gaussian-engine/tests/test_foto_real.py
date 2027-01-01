@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 from gaussian_engine import foto_real as fr
 from gaussian_engine.camara_foto import (
+    CELDA_FINA_MM,
     Arcada,
     Boca,
     Caida,
@@ -20,6 +21,8 @@ from gaussian_engine.camara_foto import (
     Encaje,
     Postura,
     _el_de_delante,
+    _foto,
+    _juzga,
     _poligono,
     busca,
     prepara_boca,
@@ -70,6 +73,23 @@ def test_los_numeros_solo_proponen(mallas, masticar) -> None:
     assert _aparta(e.camara, camara, v[q > 0]) < 0.25
     pares = {dientes[i].fdi: c.pieza for i, c in e.caidas.items()}
     assert all(b == (a + 1 if a > 20 else a) for a, b in pares.items()) and len(pares) >= 12
+
+
+def test_donde_no_se_sabe_por_donde_va_el_cuello_no_se_mira(boca, frente) -> None:
+    dientes, _, camara = frente
+    i = next(i for i, d in enumerate(dientes) if d.fdi == 11)
+    # En la foto el cuello está un milímetro y medio más abajo: el escaneo llama diente a la encía.
+    c = dientes[i].contorno
+    dientes = [*dientes]
+    dientes[i] = replace(dientes[i], contorno=np.column_stack(
+        [c[:, 0], np.maximum(c[:, 1], c[:, 1].min() + 1.5 * camara.escala)]))
+    foto = _foto([d for d in dientes if d.fdi < 30], (), TAM)
+    sin = replace(boca.arriba, sin_cuello=np.array([11]))
+    con, sin = (_juzga(x, foto, camara, CELDA_FINA_MM).caidas for x in (boca.arriba, sin))
+    suyo = next(k for k, c in con.items() if c.pieza == 11)
+    assert con[suyo].todo > 0.3 and sin[suyo].todo < 0.15
+    assert sin[suyo].todo == sin[suyo].mm
+    assert all(con[k].todo == sin[k].todo for k in con if k != suyo)
 
 
 def test_sin_dientes_no_hay_camara(boca) -> None:

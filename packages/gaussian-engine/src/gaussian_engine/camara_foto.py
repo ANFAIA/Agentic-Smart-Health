@@ -14,8 +14,8 @@ La cámara es la de un agujero: gira, se acerca y amplía. No hay lente que defo
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from collections.abc import Collection, Sequence
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 
 import numpy as np
@@ -45,7 +45,7 @@ MINIMO_DIENTES = 4
 SIN_PAREJA_MM = 2.0
 #: Parte de los dientes de la foto con los que se juzga una cámara: los que mejor caen. Los demás
 #: pueden estar mal etiquetados en el escaneo, a medio salir o tapados por el labio.
-PARTE_BUENA = 0.6
+PARTE_BUENA = 0.5
 
 
 class _Absurda(Exception):
@@ -101,7 +101,8 @@ class Caida:
     mm: float
     """Lo que se aparta su borde del de la foto, sin contar el de la encía."""
     todo: float
-    """Lo mismo contándolo. El de la encía casi no manda al ajustar: por eso dice si cuadra."""
+    """Lo mismo contándolo, si se sabe por dónde va. El de la encía casi no manda al ajustar: por
+    eso dice si cuadra."""
     dentro: float
     """Qué parte de lo que se ve de él cae dentro del contorno de la foto."""
     ajeno: float
@@ -142,6 +143,8 @@ class Arcada:
     """`(d, n, 2)`: dónde se ve el centro de cada diente desde cada una, en mm."""
     areas: np.ndarray
     """`(d, n)`: cuánto se ve de él, en mm²."""
+    sin_cuello: np.ndarray = field(default_factory=lambda: np.zeros(0, np.int64))
+    """Los dientes en los que el borde con la encía es una suposición. No se mira."""
 
     @cached_property
     def _fijo(self) -> tuple[np.ndarray, np.ndarray]:
@@ -165,7 +168,8 @@ class Arcada:
 # ── El escaneo ──────────────────────────────────────────────────────────────────────────
 
 def prepara_arcada(vertices: np.ndarray, caras: np.ndarray, codigos: np.ndarray,
-                   centro: np.ndarray | None = None, *, n_direcciones: int = 400) -> Arcada:
+                   centro: np.ndarray | None = None, *, sin_cuello: Collection[int] = (),
+                   n_direcciones: int = 400) -> Arcada:
     """Cubre la arcada de puntos sin huecos y mira sus dientes desde todas partes."""
     codigos = np.asarray(codigos, dtype=np.int64)
     normales = _normales(vertices, caras)
@@ -183,7 +187,7 @@ def prepara_arcada(vertices: np.ndarray, caras: np.ndarray, codigos: np.ndarray,
     ralos = _rejilla(p, 0.55)
     centros, areas = _desde_lejos(p[ralos] - origen, n[ralos], q[ralos], piezas, giros)
     return Arcada(p.astype(np.float32), n.astype(np.float32), q, origen, _rejilla(p, 0.33), piezas,
-                  giros, centros, areas)
+                  giros, centros, areas, np.intersect1d(piezas, list(sin_cuello)))
 
 
 def junta(una: Arcada, otra: Arcada) -> Arcada:
@@ -194,7 +198,7 @@ def junta(una: Arcada, otra: Arcada) -> Arcada:
                   np.concatenate([una.pieza, otra.pieza]), una.centro,
                   np.concatenate([una.basta, len(una.puntos) + otra.basta]),
                   np.concatenate([una.piezas, otra.piezas]), una.direcciones,
-                  vacio[..., None], vacio)
+                  vacio[..., None], vacio, np.concatenate([una.sin_cuello, otra.sin_cuello]))
 
 
 def _normales(v: np.ndarray, f: np.ndarray) -> np.ndarray:
@@ -623,10 +627,12 @@ class _Borde:
 
 def _bordes(arcada: Arcada, vista: _Vista, camara: Camara, foto: _Foto, parejas: dict[int, int],
             por_diente: int) -> _Borde | None:
-    sitio = np.flatnonzero(vista.borde)
+    borde, de_quien = vista.borde.ravel(), vista.pieza.ravel()
+    sitio = np.flatnonzero(borde)
+    sitio = sitio[(borde[sitio] != 1) | ~np.isin(de_quien[sitio], arcada.sin_cuello)]
     x = arcada.puntos[vista.punto.ravel()[sitio]]
     ve = foto.se_ve(camara.lleva(x)[0], 0.3 * camara.escala)
-    sitio, x, pieza = sitio[ve], x[ve], vista.pieza.ravel()[sitio[ve]]
+    sitio, x, pieza = sitio[ve], x[ve], de_quien[sitio[ve]]
     elegidos: list[np.ndarray] = []
     trozos: list[tuple[int, slice]] = []
     hay = 0
@@ -640,7 +646,7 @@ def _bordes(arcada: Arcada, vista: _Vista, camara: Camara, foto: _Foto, parejas:
     if hay < 40:
         return None
     e = np.concatenate(elegidos)
-    return _Borde(x[e], vista.borde.ravel()[sitio[e]] == 1, trozos)
+    return _Borde(x[e], borde[sitio[e]] == 1, trozos)
 
 
 def _sistema(borde: _Borde, camara: Camara, foto: _Foto, celda: float,
@@ -849,11 +855,16 @@ Malla = tuple[np.ndarray, np.ndarray, np.ndarray]
 """Vértices, caras y el número del diente de cada vértice, con 0 en la encía."""
 
 
-def prepara_boca(arriba: Malla | None, abajo: Malla | None) -> Boca:
-    """Lo que hace falta del escaneo para situar fotos. Se hace una vez por paciente."""
+def prepara_boca(arriba: Malla | None, abajo: Malla | None,
+                 sin_cuello: Collection[int] = ()) -> Boca:
+    """Lo que hace falta del escaneo para situar fotos. Se hace una vez por paciente.
+
+    `sin_cuello` son los dientes en los que no se sabe por dónde va el borde con la encía.
+    """
     coronas = [v[np.asarray(q) > 0] for v, _, q in (x for x in (arriba, abajo) if x is not None)]
     centro = np.concatenate(coronas).mean(0)
-    una, otra = (None if x is None else prepara_arcada(*x, centro) for x in (arriba, abajo))
+    una, otra = (None if x is None else prepara_arcada(*x, centro, sin_cuello=sin_cuello)
+                 for x in (arriba, abajo))
     return Boca(una, otra, junta(una, otra) if una is not None and otra is not None else None)
 
 
