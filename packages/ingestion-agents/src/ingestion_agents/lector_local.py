@@ -91,7 +91,7 @@ NO_EXISTE = re.compile(
 _ARTICULOS = (r"el|la|los|las|il|lo|i|gli|al|del|dei|degli|della|elementos?|element[oi]|piezas?"
               r"|dientes?|dent[ei]|tooth|teeth|e\.d|ed")
 _TRAMO = re.compile(
-    rf"\s*(?:hasta|fino|al(?:la?)?|ad?|to|through)(?:\s|['’]|(?:{_ARTICULOS})\b\.?)*",
+    rf"\s*(?:hasta|fino(?:\s+ad?\b)?|al(?:la?)?|ad?|to|through)(?:\s|['’]|(?:{_ARTICULOS})\b\.?)*",
     re.IGNORECASE)
 # El punto de «el.» cuenta como signo y no con la palabra. Con las dos lecturas, «y. y. y. …»
 # tardaba el doble por cada una más.
@@ -164,7 +164,7 @@ def piezas_de(trozo: str) -> list[tuple[int, int, tuple[str, ...], str]]:
     Un guion entre dos piezas sueltas («16-18») se toma por tramo: se pregunta por cada una, y el
     modelo puede decir que de las de en medio no se habla.
     """
-    codigos = codigos_de(trozo)
+    codigos = codigos_de(re.sub(r"(?<=[^\W\d])\.(?=\d)", " ", trozo))  # «n.16», «e.d.46»
     entre = [trozo[a[1]:b[0]] for a, b in zip(codigos, codigos[1:], strict=False)]
     guion = [False, *(not e or bool(_GUION.fullmatch(e)) for e in entre), False]
     fuera: list[tuple[int, int, tuple[str, ...], str]] = []
@@ -173,7 +173,7 @@ def piezas_de(trozo: str) -> list[tuple[int, int, tuple[str, ...], str]]:
         ini, fin, a = codigos[k]
         if k < len(entre):
             b = codigos[k + 1][2]
-            sueltas = guion[k + 1] and not guion[k] and not guion[k + 2]
+            sueltas = entre[k] and guion[k + 1] and not guion[k] and not guion[k + 2]
             if _TRAMO.fullmatch(entre[k]) or sueltas and (a[0] == b[0] or a[1] <= "3" >= b[1]):
                 if tramo := _tramo(a, b):
                     fuera.append((ini, codigos[k + 1][1], tramo, entre[k]))

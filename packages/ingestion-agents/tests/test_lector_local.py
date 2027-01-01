@@ -77,6 +77,8 @@ def test_cada_pieza_va_con_lo_que_se_dice_de_ella(texto: str, esperado: list[str
     ("El diente 1.6 y el 2.4", ["16", "24"]),
     ("en 1.6,1.7", ["16", "17"]),
     ("recessioni 14-1322-23", ["14", "13", "22", "23"]),
+    ("caries en 1322", ["13", "22"]),
+    ("dente n.16 e e.d.4.6", ["16", "46"]),
     ("molar deciduo 85", ["85"]),
     ("caries en el 16 y corona en el 26", ["16", "26"]),
     ("el 16 tiene caries y el 16 una corona", ["16"]),
@@ -89,6 +91,7 @@ def test_se_pregunta_por_cada_pieza_que_nombra_la_frase(frase: str, piezas: list
 @pytest.mark.parametrize("frase", [
     "férula del 33 al 43", "splintaggio dall'elemento 33 all'elemento 43", "da 3.3 a 4.3",
     "retenedor del diente 33 hasta el 43", "retenedor 33-43", "caries en 16, férula 33-43",
+    "contenzione dal 33 fino a 43",
 ])
 def test_un_tramo_son_todas_sus_piezas(frase: str) -> None:
     assert [p for p in _piezas(frase) if p != "16"] == ["33", "32", "31", "41", "42", "43"]
@@ -112,6 +115,7 @@ def test_un_guion_en_una_lista_no_es_un_tramo(frase: str, piezas: list[str]) -> 
     ("Férula de 3.3 a 4.1.", "Férula de 33 a 41 (33, 32, 31, 41)."),
     ("Caries en 1.6 y 2.6", "Caries en 16 y 26"),
     ("recessioni 14-1322-23", "recessioni 14-13 22-23"),
+    ("Pieza 1322 y n.16", "Pieza 13 22 y n.16"),
     ("Bolsa de 4.5 mm, pH 5.2", "Bolsa de 4.5 mm, pH 5.2"),
 ])
 def test_el_modelo_ve_las_piezas_escritas_como_en_sus_casillas(trozo: str, limpio: str) -> None:
