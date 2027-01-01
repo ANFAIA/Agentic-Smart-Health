@@ -3138,6 +3138,7 @@ colour is one more glTF, \code{derived/appearance.glb}, for a loader that knows
 \code{KHR\_gaussian\_splatting}: no matrix and no conversion, and in a layer the user can switch off.
 Everything after that --- volume, MPR, provisional badges, the other derived layers --- is additive.
 
+\Needspace{18\baselineskip}
 \subsection{Add an asset (e.g. a clinical photograph)}\label{rec:add}
 
 \begin{lstlisting}[style=py]
@@ -3155,7 +3156,6 @@ photo = asset_de(                       # hashes and measures the file
     frame=m.canonical_frame.id, media_type="image/jpeg", external=True)
 m.assets.append(photo)
 m.fhir_map[photo.id] = FHIRResource(resource_type="Media", note="clinical photograph")
-
 audit = read_fidelity(case)             # the fidelity extension covers every asset
 audit.assets[photo.id] = AssetRecord(origin="acquired", source_status="not_applicable")
 rewrite_audit(audit, m, rest)
