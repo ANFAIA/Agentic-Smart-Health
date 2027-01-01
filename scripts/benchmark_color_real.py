@@ -200,13 +200,29 @@ def _sin_posibilidad(p: Postura) -> bool:
         (p.abajo, fr.MASTICAR_MAXIMO_MM)))
 
 
-def _no_debe(boca: Boca, dientes: list[DienteFoto], tam: tuple[int, int]) -> str:
+#: Con qué se sitúa la foto: las dos arcadas, o una sola, que es lo normal en un caso.
+CON = ("las dos", "arriba", "abajo")
+
+
+def _decide(boca: Boca, dientes: list[DienteFoto], tam: tuple[int, int], derecha: Postura,
+            espejo: Postura) -> dict[str, fr.Situada]:
+    """Si la foto vale teniendo las dos arcadas, y si se tuviera solo una."""
+    salida = {"las dos": fr.decide(boca, dientes, tam, derecha, espejo)}
+    nada: dict[str, Any] = {"arriba": [], "abajo": [], "juntas": []}
+    for nombre in ARCADAS:
+        una = Boca(**{**dict.fromkeys(nada), nombre: getattr(boca, nombre)})
+        salida[nombre] = fr.decide(una, dientes, tam, *(
+            Postura(**{**nada, nombre: getattr(p, nombre)}) for p in (derecha, espejo)))
+    return salida
+
+
+def _no_debe(boca: Boca, dientes: list[DienteFoto], tam: tuple[int, int]) -> dict[str, str]:
     """Por qué se rechaza una foto que no tiene que dar color; vacío si se ha colado."""
     derecha = situa(boca, dientes, tam)
     if _sin_posibilidad(derecha):
-        return fr.NO_ENCAJA
-    return fr.decide(boca, dientes, tam, derecha, situa(boca, en_espejo(dientes, tam[0]), tam)
-                     ).motivo
+        return dict.fromkeys(CON, fr.NO_ENCAJA)
+    espejo = situa(boca, en_espejo(dientes, tam[0]), tam)
+    return {k: s.motivo for k, s in _decide(boca, dientes, tam, derecha, espejo).items()}
 
 
 def mide_caso(trabajo: tuple[str, str, str, bool]) -> dict[str, Any]:
@@ -227,18 +243,20 @@ def mide_caso(trabajo: tuple[str, str, str, bool]) -> dict[str, Any]:
         dientes, reves = (_de_lista(leida[k]) for k in ("tal_cual", "del_reves"))
         v = verdad(caso, vista, tam)
         derecha, espejo = situa(boca, dientes, tam), situa(boca, en_espejo(dientes, tam[0]), tam)
-        s = fr.decide(boca, dientes, tam, derecha, espejo)
-        volteada = fr.decide(boca, en_espejo(dientes, tam[0]), tam, espejo, derecha)
+        decidido = _decide(boca, dientes, tam, derecha, espejo)
+        s = decidido["las dos"]
+        volteada = _decide(boca, en_espejo(dientes, tam[0]), tam, espejo, derecha)
         fila["photos"][vista] = {
-            "teeth_read": len(dientes), "rejected": s.motivo,
+            "teeth_read": len(dientes), "rejected": {k: x.motivo for k, x in decidido.items()},
             "mirrored_by_clinic": None if v is None else v["espejo"],
             "quarter_turns_by_clinic": None if v is None else v["giro"],
-            "mirrored_rejected": volteada.motivo,
+            "mirrored_rejected": {k: x.motivo for k, x in volteada.items()},
             "upside_down_rejected": _no_debe(boca, reves, tam),
             "errors_mm": {k: [round(e.error, 3) for e in getattr(p, n)[:2]]
                           for p, lado in ((derecha, ""), (espejo, "mirrored_"))
                           for n in ("arriba", "abajo", "juntas") for k in (lado + n,)},
-            "confirmed": len(s.firmes), "numbers": _numeros(s, dientes, v)}
+            "confirmed": {k: _confirmados(x, dientes, v) for k, x in decidido.items()},
+            "numbers": _numeros(s, dientes, v)}
         fotos.append(fr.Foto(fr.abre_foto(iop.foto_de_la_clinica(caso, vista)), dientes))
         situadas.append(s)
         verdades.append(v)
@@ -262,6 +280,15 @@ def mide_caso(trabajo: tuple[str, str, str, bool]) -> dict[str, Any]:
                          for k in miradas if len(miradas) > 1}}
     fila["seconds"] = round(time.perf_counter() - t0, 1)
     return fila
+
+
+def _confirmados(s: fr.Situada, dientes: list[DienteFoto],
+                 v: dict[str, Any] | None) -> list[int] | None:
+    """Cuántos dientes se pueden pintar, y en cuántos de ellos el experto puso otro número."""
+    if v is None:
+        return None
+    suyos = {p: int(_mapa(v, [dientes[i].contorno.mean(0)])[0]) for p, i in s.firmes.items()}
+    return [len(suyos), sum(p != x for p, x in suyos.items())]
 
 
 def _numeros(s: fr.Situada, dientes: list[DienteFoto], v: dict[str, Any] | None) -> list[Any]:
@@ -529,7 +556,7 @@ def mide(args: argparse.Namespace) -> int:
         trabajos = [(args.parte, c, de_otro[c], args.experto) for c in faltan]
         for n, fila in enumerate(varios.map(mide_caso, trabajos)):
             (salida / f"{fila['case']}.json").write_text(json.dumps(fila))
-            valen = sum(not x["rejected"] for x in fila["photos"].values())
+            valen = sum(not x["rejected"]["las dos"] for x in fila["photos"].values())
             print(f"{n + 1:4d}  {fila['case']}  {valen} de {len(fila['photos'])} fotos  "
                   f"{fila['seconds']:.0f} s  {(time.perf_counter() - t) / 60:.1f} min", flush=True)
     return 0
@@ -540,7 +567,7 @@ def resume(filas: list[dict[str, Any]]) -> dict[str, Any]:
     fotos = [(f["case"], v, x, f["jaws"]) for f in filas for v, x in f["photos"].items()]
     pintadas: dict[tuple[str, str], dict[str, Any]] = {}
     for caso, v, x, bocas in fotos:
-        if not x["rejected"]:
+        if not x["rejected"]["las dos"]:
             suyas = {p: y for j in bocas.values() for p, y in (j["painted"].get(v) or {}).items()}
             if suyas:
                 pintadas[caso, v] = suyas
@@ -548,24 +575,32 @@ def resume(filas: list[dict[str, Any]]) -> dict[str, Any]:
     mal = [(c, v, p, y) for c, v, p, y in piezas if y["own"] < 0.5]
     enteras = [cv for cv, suyas in pintadas.items()
                if np.mean([y["own"] < 0.5 for y in suyas.values()]) > 0.5]
-    # Las que no tienen que dar color: la volteada, la que está del revés y las de otra persona.
-    coladas = []
+    coladas, intentos, de_una = [], 0, {k: [0, 0, 0, 0] for k in ARCADAS}
     for caso, v, x, _ in fotos:
-        del_reves = x["quarter_turns_by_clinic"] == 2
-        for nombre, motivo, no_debe in (
+        # Las que no tienen que dar color: la volteada y la que está del revés.
+        for nombre, motivos, no_debe in (
                 ("mirrored", x["mirrored_rejected"], not x["mirrored_by_clinic"]),
                 ("as delivered, mirrored", x["rejected"], bool(x["mirrored_by_clinic"])),
-                ("upside down", x["upside_down_rejected"], not del_reves)):
-            if no_debe and not motivo:
-                coladas.append((caso, v, nombre))
-    prestadas = [(f["case"], v, m) for f in filas for v, m in f["somebody_else"].items()]
-    coladas += [(c, v, "somebody else") for c, v, m in prestadas if not m]
+                ("upside down", x["upside_down_rejected"], x["quarter_turns_by_clinic"] != 2)):
+            if no_debe:
+                intentos += len(motivos)
+                coladas += [(caso, v, nombre, con) for con, m in motivos.items() if not m]
+        for con, cuenta in de_una.items():
+            if x["confirmed"][con] is not None and v != {"arriba": "Down", "abajo": "Upper"}[con]:
+                cuenta[0] += 1
+                if not x["rejected"][con]:
+                    cuenta[1] += 1
+                    cuenta[2] += x["confirmed"][con][0]
+                    cuenta[3] += x["confirmed"][con][1]
+    for f in filas:
+        for v, motivos in f["somebody_else"].items():
+            intentos += len(motivos)
+            coladas += [(f["case"], v, "somebody else", con) for con, m in motivos.items() if not m]
     sin_nada = [f["case"] for f in filas if not any(c == f["case"] for c, _ in pintadas)]
     mm = np.array([y["contour_mm"] for *_, y in piezas if y["contour_mm"] is not None])
     comparadas = [z for f in filas for j in f["jaws"].values() for z in j["compared"].values() if z]
     de, antes = (np.array([z[k]["delta_e"] for z in comparadas]) for k in ("photos", "three_tones"))
-    numeros = np.array([n for _, _, x, _ in fotos if not x["rejected"] for n in x["numbers"]
-                        if n[2]]).reshape(-1, 3)
+    numeros = np.array([n for _, _, x, _ in fotos for n in x["numbers"] if n[2]]).reshape(-1, 3)
     iguales = numeros[:, 0] == numeros[:, 1]
     bien = numeros[:, 0] == numeros[:, 2]
     puntos = sum(y["points"] for *_, y in piezas)
@@ -576,7 +611,7 @@ def resume(filas: list[dict[str, Any]]) -> dict[str, Any]:
             "C1_teeth_with_somebody_elses_pixels": _criterio(
                 len(mal), len(piezas), len(mal) <= PIEZAS_MAL_MAXIMO * len(piezas)),
             "C2_photos_that_must_not_give_colour": _criterio(
-                len(coladas), 2 * len(fotos) + len(prestadas), not coladas),
+                len(coladas), intentos, not coladas),
             "C3_photos_with_colour": _criterio(
                 len(pintadas), len(fotos), len(pintadas) >= FOTOS_MINIMO * len(fotos)),
             "C3_patients_without_any": _criterio(
@@ -593,7 +628,9 @@ def resume(filas: list[dict[str, Any]]) -> dict[str, Any]:
                 np.median(de / antes) <= RAZON_MAXIMA)},
         "wrong_teeth": [[c, v, int(p), y] for c, v, p, y in mal],
         "misplaced": enteras, "let_through": coladas, "without_any": sin_nada,
-        "rejected": dict(Counter(x["rejected"] for _, _, x, _ in fotos if x["rejected"])),
+        "rejected": dict(Counter(x["rejected"]["las dos"] for _, _, x, _ in fotos)),
+        "with_one_jaw": {k: dict(zip(("photos", "with_colour", "teeth", "wrong_teeth"), x,
+                                     strict=True)) for k, x in de_una.items()},
         "by_view": {v: [sum(w == v for _, w in pintadas), sum(w == v for _, w, *_ in fotos)]
                     for v in iop.VISTAS},
         "pixels_of_another_tooth": round(
