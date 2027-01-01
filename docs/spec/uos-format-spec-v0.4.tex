@@ -2796,20 +2796,14 @@ A container reports every level whose required set is a subset of the kinds pres
 reaches none, which is not a finding: \code{levels} is empty, and the container can still be valid.
 
 \paragraph{Levels count declared kinds, not carried bytes.}
-An acquired original is referenced rather than carried (\S\ref{sec:external}), and it is
-still a declared asset of its \code{kind}. A container whose CBCT is referenced therefore
-reports \code{UOS-Vol} exactly like one that somehow held the slices: the level says the
-case \emph{has} a volume and that this container knows how it relates to everything else,
-which is what an implementer needs in order to decide whether it can open it. A level \MUSTNOT{} be read
-as a claim of custody. Custody is stated separately, per asset, by \code{external}, and a reader that
-conflates the two will promise a file it does not have.
+A case whose CBCT is referenced is \code{UOS-Vol} exactly like one that carries the slices: the level
+says that the case has a volume and that the container knows how it relates to everything else. A level
+\MUSTNOT{} be read as a claim of custody. Each asset states that in \code{external}.
 
-\paragraph{\code{UOS-Distributable}: an orthogonal profile.}
-The levels answer whether a reader can \emph{open} the container. Nothing answered whether
-it is in a condition to \emph{leave} the organisation that issued it, which is the question
-asked immediately before attaching a case to an email. That profile is derived the same way
-the levels are --- checked, not chosen --- and a container is \code{UOS-Distributable} when
-all of the following hold:
+\paragraph{\code{UOS-Distributable}: whether it can leave.}
+The levels say whether a reader can \emph{open} the container. This profile says whether it is in a
+condition to \emph{leave} the organisation that issued it. It is derived the same way, checked and not
+chosen, and a container has it when all of the following hold:
 
 \begin{itemize}
   \item \code{phi\_state} is neither \code{identified} nor \code{quarantined};
@@ -2826,13 +2820,9 @@ all of the following hold:
   \item the container is valid.
 \end{itemize}
 
-They are one profile because separately they decide nothing: a container
-with its purpose declared and a reconstructible face inside is no more sendable than one
-with neither.
-
 \textbf{Not being distributable is not an error.} It is the normal state of a case while it
 lives inside the clinic, and a validator \MUSTNOT{} report it as one. What it \MUST{} do is
-say so, and say what is missing, before somebody attaches the file to an email.
+say so, and say what is missing, before somebody sends the file.
 
 \subsection{The validation algorithm}\label{sec:algo}
 
@@ -2872,8 +2862,7 @@ entry exists, parses, its \code{case\_id} matches, and its links are consistent 
 17l.\\
 10 & W & \code{prev\_manifest\_sha256} present but no \code{chain}: history exists but
 cannot be walked.\\
-11 & E & \code{provenance/chain.json} present in the ZIP but not declared: a chain nobody
-references cannot be verified.\\
+11 & E & \code{provenance/chain.json} present in the ZIP but not declared.\\
 12 & W & \code{provenance/signatures/} present: $n$ signatures that this validator does not
 check.\\
 13 & E & Views (\S\ref{sec:views}): what the document defines has the form it says, and what it does
@@ -2895,9 +2884,7 @@ is under \code{derived/}. This verifies where layer 3 is \emph{declared}.\\
 17b & E & Layer content inside the payloads (\S\ref{sec:picking}): for every asset whose
 \code{regulatory.layer} is not 3, a \code{.glb} declares neither \code{extras.uos\_fdi} nor
 the \code{\_REGION\_ID} attribute on any primitive, and a \code{.ply} declares no
-\code{region\_id} property. This verifies where layer 3 \emph{is}, which is the other half
---- and without it check 17 passes on a container whose other payloads are full of model
-output.\\
+\code{region\_id} property. This verifies where layer 3 \emph{is}.\\
 17c & E & An asset of layer 2 has something in \code{derived\_from} (\S\ref{sec:planes}), unless the
 container has the fidelity extension, where the asset says why its source is not known; a registration
 whose \code{operator} begins with \code{auto:} declares \code{regulatory}.\\
@@ -2924,7 +2911,7 @@ For \code{uos-clinical-inference/1.0} only, empty sources with explicit
 17g & E & The manifest declares every ZIP entry: as the \code{uri} of an asset, as one of its
 \code{parts} or as a \code{sidecar\_uri}. Only \code{manifest.json}, \code{views.json},
 \code{provenance/chain.json} and what is in \code{provenance/signatures/} need none of that. An
-undeclared file travels with no hash and no layer, which is the shape a leak would take. No name appears
+undeclared file travels with no hash and no layer. No name appears
 twice, and no entry whose name ends in \code{/} carries content: readers disagree on which one they
 open.\\
 17h & --- & The \code{uri} of an external asset is a content address and equals its
@@ -2944,23 +2931,19 @@ bytes rather than from the sidecar's own list of labels; and where
 \code{source\_positions\_sha256} is declared it matches the source's \code{POSITION}
 accessor. A \code{derived\_seg} in another format, such as a labelled volume or one mesh per tooth,
 is accepted, and a warning says that what it indexes was not checked (W).\\
-
 17k & E/W & Views: \code{mpr}, \code{clip\_planes} or both are present iff a \code{volume} asset is,
 \code{null} counting as absent (E); \code{up} not parallel to the view direction (the cosine is at most
 0.999) and \code{fov} between 1 and 179 degrees (W).\\
 17l & E & Chain order: \code{links[i].version} equals $i+1$ and \code{created} does not go
-backwards, nor mixes dates with a time zone and without one, which cannot be put in order. Checking the hashes without the order lets through a history whose links match
-one by one and tell a different story.\\
+backwards, nor mixes dates with a time zone and without one, which cannot be put in order.\\
 17m & E & A node carrying \code{extras.uos\_gs\_uri} names a declared asset, and its \code{matrix} is the
 \textbf{transpose} of the one that takes the frame of that asset to the canonical one, by the path of
 \S\ref{sec:frames}, to within $10^{-4}$ plus $10^{-5}$ of the value in each number. Without
-\code{matrix} it is the identity. glTF stores matrices column-major and the manifest
-row-major; confusing them does not fail, it places the cloud rotated and mirrored.\\
+\code{matrix} it is the identity.\\
 17n & W & \textbf{Declared, not assumed}: neither \code{occlusion} nor the registration of the bite,
 in any container (\S\ref{sec:dentistry}); a layer-3 asset with no \code{clearance}; a registration with
 an empty \code{fit\_for}; a canonical frame with no anatomical convention, or \code{device}, and no
-registration to one that has it. None of these invalidate
-the container --- each says that something a reader must not guess was left unsaid.\\
+registration to one that has it.\\
 17o & E/W & Locators (\S\ref{sec:external}): one on a non-external asset is an
 error; an \code{identifying} one in a container declaring \code{pseudonymized} or
 \code{anonymized} is an error; and any locator warns, because it points outside the
@@ -3054,18 +3037,13 @@ up to the writer, and a reader cannot take it for granted:
 \paragraph{The order of check 4 is normative.}
 ``No unknown keys'' \MUST{} be applied \emph{after} the version branch \S\ref{sec:versioning}
 requires. A container declaring a higher \textbf{minor} is parsed leniently, ignoring and
-naming the fields the reader does not know, and checking it against a schema with
-\code{additionalProperties: false} first contradicts the compatibility a minor is defined
-to promise --- in the one case that promise exists for. A validator reading a higher minor
+naming the fields the reader does not know. A validator reading a higher minor
 therefore \MUST{} skip check 3 and say that it skipped it, rather than report every new
 field as unknown.
 
-\paragraph{Why check 3 is only a warning.} Validating against the distributed schema is not
-redundant with validating against the implementation's types. The implementation checks
-that a manifest fits \emph{our} contract; the schema shipped alongside it is the only artifact a
-third party can check \emph{theirs} against. Running both is what guarantees the schema we publish
-is the one we actually accept --- and if they drift, this check says so before an outside
-implementer discovers it.
+\paragraph{Why check 3 is only a warning.} The reference implementation checks a manifest against its
+own types (4) and against the schema it publishes (3). When only the second fails, it is the schema that
+has fallen behind.
 
 A validator that has only the schema reports what fails against it as an error of check 4, and has to
 add what the schema does not say: that \code{uos\_version} is there, the rules of a \code{uri}
