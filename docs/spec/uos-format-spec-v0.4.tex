@@ -1743,54 +1743,43 @@ disagree, a reader \MUST{} go by the layer.
 % =============================================================================
 \section{Volume}\label{sec:volume}
 
-\paragraph{Exact bytes and partial DICOM identity.}\label{par:sliceid}
-\code{Part.sha256} identifies the whole file. The optional \code{sop\_instance\_uid}
-and \code{pixel\_data\_sha256} compare the instance identifier and stored PixelData value.
-They exclude geometry and rescale attributes and are not a canonical semantic hash.
-A lossless change of transfer syntax can change the stored PixelData hash.
+A CBCT series is a \textbf{directory asset} (\S\ref{sec:dirasset}): \code{kind: volume} and
+one \code{parts[]} entry per slice with its own hash. Being an acquired original, its \code{uri} is a
+content address (\S\ref{sec:external}): the slices do not travel; \code{parts[]} and the sidecar do.
 
-The directory digest keeps the existing v0.3 conditional algorithm for compatibility.
+\paragraph{What a validator can check.} The container cannot check a series it does not hold, and
+\MUSTNOT{} claim to. Where a series \emph{is} carried, a validator \MUST{} check it in both directions:
+a slice present in the ZIP that
+the manifest does not declare is as fatal as a declared slice that is missing. Either means
+the series coming out is not the one claimed to have gone in.
+
+\paragraph{What identifies a slice.}\label{par:sliceid}
+\code{sha256} is the hash of its whole file. The optional \code{sop\_instance\_uid}
+and \code{pixel\_data\_sha256} tell whether another file holds the same instance and the same stored
+pixels even if its header has changed. They leave out the geometry and the rescale, and saving the same
+pixels with another transfer syntax changes the second, so they do not prove that two files are
+equivalent.
 For an embedded series, matching UID and PixelData \MUSTNOT{} waive a whole-file hash
-or size mismatch: check 7 reports an error. This includes de-identification; its producer
-must regenerate the manifest after rewriting files. External payloads remain unverified.
-Per-frame multiframe identity and semantic equivalence are not implemented.
+or size mismatch: check 7 reports an error. That includes de-identification: whoever rewrites the files
+writes the manifest again.
+
+\paragraph{Slice names} travel in \code{parts[]} as they are: renamed, they would describe a series
+nobody has. A CBCT usually names its files by itself (\code{3DSlice100.dcm}), but erasing a patient from
+the headers does not erase them from a file name. Whoever exports
+the container has to look at the names before sharing it.
 
 \paragraph{A CBCT does not measure Hounsfield units.}
-Grey values from a CBCT depend on the device, the field of view and the position inside the
-volume; they are not comparable between scanners and not convertible to HU without a
-calibration procedure. The reference sidecar emits \code{calibrated\_hu: false}
-and \code{calibration\_status: unknown}: calibration has not been established by this
-writer, rather than proven absent. Neither \code{Modality=CT} nor rescale proves it. \textbf{Applying \code{rescale} to a CBCT does not yield Hounsfield
-units}, and a reader that assumes it does will window on a scale that does not exist.
-
-A CBCT series is a \textbf{directory asset} (\S\ref{sec:dirasset}): \code{kind: volume},
-one \code{parts[]} entry per slice with its own hash, and, being an acquired original, a content address for its \code{uri} (\S\ref{sec:external}). The slices do not travel;
-\code{parts[]} and the sidecar do.
-
-\paragraph{What \code{parts[]} guarantees, and what a validator can check.}
-Per-slice hashes let \textbf{whoever holds the series} prove it is the one this case was
-built from, and prove it slice by slice, which is the difference between ``this series
-does not match'' and ``slice 214 is corrupt''. The container itself cannot check a series
-it does not hold, and \MUSTNOT{} claim to. Where a series \emph{is} carried (a container from another emitter, since ours never does) a validator \MUST{} check it in both directions: a slice present in the ZIP that
-the manifest does not declare is as fatal as a declared slice that is missing. Either means
-the series coming out is not the one claimed to have gone in. The reference test suite
-builds such a container itself and removes a slice, adds a spurious one and alters one,
-expecting three distinct errors.
-
-\newpage
-Slice names travel verbatim in \code{parts[]}. Renaming them to \code{IM0001.dcm} would
-change the digest and describe a series nobody has, and the ordering of a series is clinical
-data. Names produced by CBCT exports are usually equipment-generated (\code{3DSlice100.dcm}),
-but erasing a patient from the headers does not erase them from a filename. Whoever exports
-the container has to look at the names before sharing it.
+Its grey values depend on the device, the field of view and the position inside the
+volume; they are not comparable between scanners, and \textbf{applying \code{rescale} does not turn them
+into HU}. That takes a calibration, and neither \code{Modality=CT} nor the rescale proves that there was
+one. The sidecar says what is known: the reference writer puts \code{calibrated\_hu: false} and
+\code{calibration\_status: unknown}, because it has not established any.
 
 \subsection{The volume sidecar}
 
-\code{sidecar\_uri} points at \code{volume/<id>.volume.json}. It exists so that a web
-viewer does not need a complete DICOM parser (hundreds of files, transfer syntaxes,
-per-slice rescale) merely to learn what the volume is. It matters more, not less, now
-that the series is referenced: the sidecar is all a reader has until it resolves the series
-elsewhere. It \MUST{} be read from the ingested bytes themselves, never from a description
+\code{sidecar\_uri} points at \code{volume/<id>.volume.json}, which says what the volume is without a
+DICOM parser. When the series is referenced, it is all a reader has until it finds the series. It
+\MUST{} be read from the ingested bytes themselves, never from a description
 computed somewhere else, and it \MUST{} travel even though the series does not.
 
 \begin{longtable}{L{4.6cm} L{2.6cm} L{7.8cm}}
@@ -1798,9 +1787,8 @@ computed somewhere else, and it \MUST{} travel even though the series does not.
 \textbf{Field} & \textbf{Type} & \textbf{Description}\\
 \midrule
 \endhead
-\code{frame} & string & The frame this volume is in. \textbf{Nothing else about alignment
-appears here} --- the transform lives in \code{registrations[]}, and a system with two
-homes for one transform ends up with two different transforms.\\
+\code{frame} & string & The frame this volume is in. Its transform is in \code{registrations[]}, and only
+there.\\
 \code{dicom\_frame\_of\_reference\_uid} & string & \code{(0020,0052)} of the series, the same one
 its \code{Frame} carries (\S\ref{sec:frameid}).\\
 \code{series\_instance\_uid}, \code{study\_instance\_uid} & string\,|\,null & Those of the series, so that
@@ -1823,13 +1811,11 @@ renders just as well, mirrored.\\
 \code{calibration\_status} & string & What is known of that. The reference writer says
 \code{unknown}.\\
 \code{value\_range} & number[2]\,|\,null & Rescaled $[\min,\max]$ of the whole series. It \MUST{} be
-measured over every slice; the pass that hashes \code{parts[]} reads those bytes anyway.
-\code{Smallest/LargestImagePixelValue} are not a substitute: each describes one image.
-\code{null} only when the writer could not read the pixels, and said in the same place: an invented
-range would feed straight into a viewer's windowing.\\
-\code{pixel\_encoding} & string & e.g. \code{int16-le}. Byte order comes from the transfer
-syntax, not from a convention --- ``almost all modern DICOM is little-endian'' is not
-``all'', and a viewer that assumes reads good-looking garbage.\\
+measured over every slice: \code{Smallest/LargestImagePixelValue} are not a substitute, because each
+describes one image.
+\code{null} only when the writer could not read the pixels, and said in the same place.\\
+\code{pixel\_encoding} & string & Type and byte order of the stored pixels, such as \code{uint16-le}. The
+byte order is that of the transfer syntax.\\
 \code{modality} & string & DICOM \code{Modality}.\\
 \code{transfer\_function\_presets} & string[] & Named presets a viewer may offer:
 \code{cbct\_bone}, \code{cbct\_soft}, \code{cbct\_metal\_suppress}. These are names, not
@@ -1856,11 +1842,9 @@ what the manifest keeps is their identity, their \code{media\_type} and the opti
 \code{type} is free text. The reference writer puts the \code{image\_kind} of the dental record
 (Appendix~\ref{app:record}), and \code{intraoral\_photo} on a photograph.
 
-\paragraph{Normative: \code{fdi\_targets} empty means \emph{not recorded}.}
-It does not mean \emph{none}. A loose photograph from a clinic folder does not say which
-tooth it points at, and inferring it from the pixels is exactly the work the format
-declines to assume has been done. A consumer \MUSTNOT{} read the empty array as a negative
-assertion.
+\paragraph{Normative: an empty \code{fdi\_targets} means \emph{not recorded}}, and not \emph{none}: a
+loose photograph does not say which tooth it points at. A consumer \MUSTNOT{} read the empty array as a
+negative assertion.
 
 There is no field for where the camera was. To know it, the photograph has to be fitted to the mesh,
 which does not converge cheaply without calibration.
@@ -1872,46 +1856,38 @@ part of the renderable scene.
 % =============================================================================
 \section{The clinical layer}\label{sec:clinical}
 
-\code{clinical/observations.json}, declared by extension \code{uos\_clinical}.
+\code{clinical/observations.json}, declared by extension \code{uos\_clinical}: what the reports say of
+each tooth, so that a case answers ``what is on record about tooth 24?'' without asking a server. It is
+an asset of \code{kind: document}, and \code{fhir\_map} gives it as an \code{Observation}.
 
-\paragraph{Why it exists.} The format's core gives per-tooth clinical attributes no place: the FHIR
-mapping (\S\ref{sec:fhir}) sends them to an \code{Observation} on an external server. The practical consequence is
-that a standalone \code{.uos} cannot answer ``what does the report say about tooth 24'',
-which is the question a clinician asks while looking at the model. So it is declared as an
-extension, carried as \code{kind: document}, mapped to \code{Observation} in
-\code{fhir\_map}, and written down as \emph{ours} so nobody mistakes it for ratified.
+\paragraph{Its layer.} What travels is the \textbf{transcription of a report a person signed}, so its
+values are layer 1, and removing \code{derived/} does not take them away. In the manifest the asset is
+layer 2, because a program wrote this file from the reports.
 
-\paragraph{Why layer 1 and not \code{derived/}.} What travels is the \textbf{transcription
-of a report a person signed}. That is clinical record. Putting it under \code{derived/}
-would make it removable, and removing \code{derived/} would then strip the case of what the
-report says, which is not what that operation means. In the manifest the asset is layer 2, because a
-program wrote this file from the reports; the \code{layer: 1} inside it is that of its values.
-
-\paragraph{Normative: extraction provenance per value.} Transcription is layer 1, but the \emph{extraction} may well be inference, and every value declares which. \code{derivation} is \code{deterministic} (a pattern found it written),
+\paragraph{Normative: how each value was obtained.} \code{derivation} is \code{deterministic} (a
+pattern found it written),
 \code{inferred} (a model proposed it), or \code{null}. \textbf{\code{null} means not
 declared, not deterministic}, and a consumer \MUSTNOT{} treat an undeclared value as
-reproducible. Silence never gets promoted to an assertion.
+reproducible.
 
-\newpage
 \begin{lstlisting}[style=js]
 { "schema": "uos-clinical/2.0",
-  "vocabulary": { "body_site": "ISO 3950 (FDI) ...", "findings": "..." },
+  "vocabulary": { "body_site": "ISO 3950 (FDI) for `fdi` ...", "findings": "..." },
   "regulatory": {
     "layer": 1, "default": true,
     "note": "This is the default of the file, not a claim about everything in it: each
              value in `teeth[]` declares its own layer, and that is the one that counts ...",
-    "confidence": "the `confidence` of a value is NOT how sure the extractor was: it is the
-                   weakest link of the chain that put the value on THIS tooth, and the
-                   segmenter's confidence in the FDI code dominates it ..." },
+    "confidence": "the `confidence` of a value is NOT how sure the extractor was ..." },
   "teeth": [
-    { "fdi": "11",
+    { "fdi": "26", "body_site": { "system": "urn:iso:std:iso:3950", "code": "26", ... },
+      "n_roots": { "value": 3, "regulatory": {"layer": 1}, "derivation": "deterministic",
+                   "confidence": 0.9, "agent": "report-agent@0.3.1",
+                   "source_ref": "sha256:b1f0f450...",
+                   "observed": "2026-06-15T00:00:00+00:00" },
       "findings": { "value": [ { "system": "http://snomed.info/sct", "code": null,
-                                 "display": "aparato_ortodoncico",
-                                 "provenance": {"regulatory": {"layer": 1}, ...} } ],
-                    "regulatory": {"layer": 1}, "derivation": "deterministic",
-                    "confidence": 0.745, "agent": "report-agent@0.1.0",
-                    "observed": "2024-03-11T00:00:00+00:00", ... },
-      "n_roots": { "value": 1, "regulatory": {"layer": 1}, ... } } ] }
+                                 "display": "caries",
+                                 "provenance": {"regulatory": {"layer": 1}, ...} }, ... ],
+                    "regulatory": {"layer": 1}, "derivation": "deterministic", ... } }, ... ] }
 \end{lstlisting}
 
 \begin{longtable}{L{4.4cm} L{2.6cm} L{8.2cm}}
@@ -1961,46 +1937,37 @@ lists them.
 
 \paragraph{What \code{observed} says.}
 The day the value is from. The reference writer copies the one a report gives as its own, written as
-midnight UTC (\code{2024-03-11T00:00:00+00:00}). When the report gives none, or several and it is not
+midnight UTC. When the report gives none, or several and it is not
 clear which is its own, \code{observed} is \code{null}, which means not declared, and the reasons for
 review say which report it is. The date of the report's file does not take its place, because it is often
-the day somebody copied it. Containers written before \code{report-agent} 0.3.1 do carry that date, and
-its time of day gives it away.
+the day somebody copied it.
 
-\paragraph{Regulatory layer per value, not per file.}
-This file is the transcription of a report a person signed, and it \MAY{} also hold values a program
+\paragraph{The layer goes with the value, not with the file.}
+This file is a transcription, and it \MAY{} also hold values a program
 computed. One \code{layer: 1} for everything in it would pass those off as signed: \code{derivation}
 says \emph{how} a value was obtained, and its layer, \emph{who answers for it}. So every value
-declares its own. Nor does any value here depend on a model: the colour of each tooth does, and it
-goes elsewhere (\S\ref{sec:colour}).
-
-Two rules, both of them \S\ref{sec:derived}'s carried inside the file:
+declares its own, and the \code{regulatory} of the file is the \textbf{default} for those that do not.
 
 \begin{itemize}
   \item A value with \code{derivation: "inferred"} \MUSTNOT{} declare \code{layer: 1}.
   What a model proposed is neither acquisition nor transcription, however right it turns
   out to be.
   \item A value declaring \code{layer: 3} inside \code{clinical/} is an \textbf{error}.
-  Layer 3 lives only under \code{derived/}; that is the whole of what makes deleting the
-  directory mean something.
+  Layer 3 lives only under \code{derived/}. So no value here depends on a model: the colour of each tooth
+  does, and it goes elsewhere (\S\ref{sec:colour}).
 \end{itemize}
 
-The file-level \code{regulatory} stays, as the \textbf{default} for values that do not
-declare their own, and says so in the object itself.
-
-\paragraph{What \code{confidence} measures, said in the file.}
-A value can carry \code{derivation: "deterministic"} and \code{confidence: 0.745} without
-contradicting itself, and the file has to say why or every reader will read it as a
-contradiction. The two answer different questions: \code{derivation} is how the value was
-extracted --- a pattern found it written --- and \code{confidence} is how much of the
-chain that attached it to \emph{this tooth} holds up. It is a minimum over that chain, and
-in practice the segmenter's confidence in the FDI code dominates it. Deleting it where the
-extraction was deterministic, which is the obvious-looking fix, would throw away the one
-thing worth knowing: the report says this, and we are not certain which tooth it is about.
+\paragraph{What \code{confidence} measures.}
+How much of the chain that put the value on \emph{this tooth} holds up, and not how sure the extractor
+was. It is the minimum over that chain, and the segmenter's confidence in the FDI code usually sets it.
+So a \code{deterministic} value can come with 0.745 and contradict nothing: the report says it, and it is
+not certain which tooth it is about. It is 0 when the numbered scan does not have that tooth, because it
+is missing or because that arch was not scanned. The value still stands.
 
 \paragraph{When two reports speak of the same tooth.}
 \code{ph}, \code{n\_roots} and \code{n\_canals} hold one value each. If the reports give more, none is
-lost: the entry carries the last one the writer read, and \code{alternatives} the others, whole:
+lost: the entry carries the last one the writer read, and \code{alternatives} the others, whole. With
+made-up values:
 
 \begin{lstlisting}[style=js]
 "ph": { "value": 7.1, "regulatory": {"layer": 1}, "derivation": "deterministic",
@@ -2024,8 +1991,8 @@ lost: the entry carries the last one the writer read, and \code{alternatives} th
 
 \paragraph{Measurements, and how far off they may be.}
 A value that is not attached to one tooth goes in \code{measurements[]}: here if a report states it,
-and under \code{derived/}, in this same payload, if a model proposed it (\S\ref{sec:derived}). Either
-\MAY{} carry \code{error}:
+and under \code{derived/}, in this same payload, if a model proposed it (\S\ref{sec:inferredvalues}).
+Either \MAY{} carry \code{error}. With made-up values:
 
 \begin{lstlisting}[style=js]
 "measurements": [
@@ -2067,12 +2034,10 @@ seldom says of which kind it is: a writer that cannot tell \MUSTNOT{} turn it in
 
 \code{clinical/record.json}, declared by extension \code{uos\_record} 1.0.
 
-\paragraph{Why another file.} \code{observations.json} holds what the reports say. Why the
-patient is here, what they are allergic to or what the laboratory has to make are in no
-report: a person writes them. They travel apart so that the transcription keeps meaning what
-it meant, and a reader that does not know this extension opens the case as before. The file
-is layer 1: what a person wrote, plus what the case already said, copied with
-\code{author: "software"} and its source. What a model proposed \MUSTNOT{} be in it
+\paragraph{What goes here.} What is in no report: why the patient comes, what they are allergic to,
+what the laboratory has to make. A person writes it, so it travels apart from the transcription of
+\code{observations.json}. The file is layer 1: what a person wrote, plus what the case already said,
+copied with \code{author: "software"} and its source. What a model proposed \MUSTNOT{} be in it
 (\S\ref{sec:derived}).
 
 \paragraph{One kind of entry.} Every datum has the same shape. Which fields exist, what each
@@ -2212,11 +2177,11 @@ gaps, not mistakes: what is written can still be wrong.
   \item Every such asset has a sidecar declaring which model produced it, at which version,
   with which weights hash, over which source assets.
 \end{enumerate}
-And the consequence that makes them worth enforcing: \textbf{a \code{.uos} with no
-\code{derived/} is still valid and complete}. Taking the inference out needs nothing from outside the
-container, and the result is a new version like any other. \S\ref{rec:distribute} says how.
 
-\newpage
+So \textbf{a \code{.uos} with no \code{derived/} is still valid and complete}. Taking the inference out
+needs nothing from outside the container, and the result is a new version like any other
+(\S\ref{rec:distribute}).
+
 \subsection{Tooth segmentation}\label{sec:seg}
 
 \begin{longtable}{L{5cm} L{10.4cm}}
@@ -2228,17 +2193,19 @@ the source asset, in the order the scene declares them. \code{0} = unassigned.\\
 \end{longtable}
 
 \begin{lstlisting}[style=js]
-{ "model": {"name": "ash-seg-teeth", "version": null, "weights_sha256": "ea0060d5..."},
+{ "model": {"name": "ash-seg-teeth", "version": "abierto-1", "weights_sha256": "ccc68919..."},
   "source_assets": ["asset.scene"],
   "regulatory": {"layer": 3, "clearances": [
      {"jurisdiction": "EU", "regime": "MDR", "status": "investigational",
       "reference": null}]},
-  "generated": "2026-08-28T02:07:17.244507+00:00",
-  "encoding": { "dtype": "int16-le", "count": 112067, "source_positions_sha256": "...",
-                "indexes": "one code per vertex of `asset.scene`, in the same order the
-                            scene declares them. 0 = unassigned.",
+  "generated": "2027-01-01T13:11:55.945492+00:00",
+  "encoding": { "dtype": "int16-le", "count": 85731,
+                "source_positions_sha256": "0b200b0b...",
+                "indexes": "one code per vertex of `asset.scene`, in the order the asset
+                            declares them. 0 = unassigned",
                 "vocabulary": "ISO-3950 (FDI)" },
-  "labels": { "present": [11, 12, 13, ...], "n_labelled": ..., "n_total": 112067 } }
+  "labels": { "present": [11, 12, 13, 14, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27, 28],
+              "n_labelled": 36532, "n_total": 85731 }, ... }
 \end{lstlisting}
 
 \begin{itemize}
@@ -2255,15 +2222,11 @@ the source asset, in the order the scene declares them. \code{0} = unassigned.\\
   name: it is accepted, and a warning says that what it indexes was not checked.
 \end{itemize}
 
-\paragraph{Why not DICOM SEG or NRRD.} Both are designed for segmentation over a grid. This
-one is not on a grid: it is a label \textbf{per primitive}, which is a third legitimate
-shape and the only one that loses nothing. Inventing a grid to fit a known format would
-resample the data to suit the wrapper.
+\paragraph{Rationale: not DICOM SEG, nor NRRD.} Both hold a segmentation over a grid. This one is a
+code \textbf{per primitive}, and making up a grid for it would resample the data.
 
 \paragraph{\code{weights\_sha256: null} is normative.} It is \code{null} when unknown and
-\MUSTNOT{} be filled with the hash of something else. The field exists so the inference can
-be reproduced; a hash that is not the weights' turns ``I don't know'' into ``I do'' and is
-indistinguishable from outside.
+\MUSTNOT{} be filled with the hash of something else: nobody outside could tell it from the right one.
 
 \paragraph{When a person corrects a border.}
 A model assigns the codes, and a person may correct afterwards where a tooth ends. With \code{model}
@@ -2272,9 +2235,11 @@ alone, the sidecar would credit the model with that work. Two optional keys tell
 \begin{lstlisting}[style=js]
 "model_output": "changed",
 "corrections": {
-  "17": { "by": "dentist", "date": "2026-11-04",
-          "source": "Closed curves traced on the scan in 3D Slicer",
-          "vertices_changed": 932 } }
+  "17": { "by": "dentist", "date": "2027-01-01",
+          "source": "The border drawn on this scan by the clinician who labelled the public
+                     dataset it comes from",
+          "vertices_changed": 946 },
+  "28": { ..., "vertices_changed": 1642 } }
 \end{lstlisting}
 
 \begin{longtable}{L{3.2cm} L{12.2cm}}
@@ -2365,6 +2330,17 @@ travel in one \code{derived/clinical\_NNN.json}, with the payload \code{uos-clin
   \code{clinical/observations.json}. A reader \MUST{} look in both places, and whoever
   removes the inference \MUST{} remove it from there too.
 \end{itemize}
+
+\subsection{Clinical values that a model proposed}\label{sec:inferredvalues}
+
+What a model read in a report, or a measurement that depends on a model, goes in a
+\code{derived/clinical\_NNN.json} of its own, with the payload \code{uos-clinical/2.0} of
+\S\ref{sec:clinical} and a sidecar \code{uos-clinical-inference/1.0} like the one above. What a pattern
+found written stays in \code{clinical/observations.json}.
+
+\code{source\_assets} names the document the value was read in. When that document is not in the case,
+\code{source\_assets} is empty and \code{source\_status} is \code{unresolved}: no name and no hash is
+made up in its place. Check 17f warns, and the reference writer adds a reason for a person to review it.
 
 % =============================================================================
 \section{views.json}\label{sec:views}
