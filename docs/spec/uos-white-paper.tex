@@ -190,9 +190,8 @@ with a size, a direction and a value, here a density or a colour.
 millimetres and in one scene, so one reader can draw both, and one tooth code finds a tooth in
 either. Teeth are numbered as in ISO~3950 \cite{iso3950} (FDI): tooth 11 is the upper right central
 incisor and tooth 23 the upper left canine. Each layer can be shown or hidden on its own, and those
-that come from a model can be taken out together. And the layers travel: they are PLY and glTF files,
-with every column described beside them, inside an open container rather than a scene locked in the
-program that made it.
+that come from a model can be taken out together. And the layers travel: they are PLY and glTF files, with every column
+described, in an open container and not locked in the program that made them.
 
 \paragraph{What they do not give.} They create no resolution. A Gaussian placed on a voxel knows
 what the voxel knew, and a smoother image is not a sharper measurement
@@ -250,19 +249,24 @@ clusters of the surface \cite{chung2020registration}, a learned separation of th
 curvature \cite{kim2023splitjaw}, crowns segmented in both images \cite{kim2023bioeng}, or a fit tooth by
 tooth that corrects the stitching error of the scan \cite{jang2024integration}. At least three of them
 measured what we have not, the error at landmarks that experts marked on real patients
-\cite{chung2020registration,kim2023bioeng,jang2024integration}; the last reports 0.11\,mm.
+\cite{chung2020registration,kim2023bioeng,jang2024integration}; the last reports 0.11\,mm. And the MICCAI challenge
+STSR~2025, on this very task, has scans of real patients whose place on their CBCT was adjusted by hand by clinicians and
+engineers \cite{stsr2025}. On 60 of its arches, set aside, APCReg reports a root mean square distance of 1.00\,mm to that fit
+\cite{apcreg}. The data
+are given on request, and we have not used them.
 
 The measure we use is not new, and neither is using it on a dental scan. Boundary-based registration
 aligns a known surface with a brain MRI by the change in intensity across it \cite{greve2009}, and Chung
 et al.\ refine their pose with the product of the scan's normals and the gradient of the CBCT
 \cite{chung2020registration}. What we add is not accuracy (\S\ref{sec:registration}). It is a search over positions and orientations
-that starts from the tooth codes and not from a network trained to guess the pose, a refusal when another pose fits
-as well, and the error at every point of the crowns where the true pose is known.
+that starts from the tooth codes and not from a network trained to guess the pose, a refusal when another pose fits as well,
+and the error at every point of the crowns where the true pose is known.
+APCReg also checks its result without knowing the answer, but to choose between its first pose and the refined
+one: it always gives a pose.
 
-\paragraph{One mesh, or two layers.} Others fuse the two images into one mesh, with the crown of the scan
+\paragraph{One mesh, or two layers.} Others fuse the two into one mesh, with the crown of the scan
 joined to the root of the CBCT \cite{liu2023fusion,baldini2025fusion,kim2024fusion,zhu2026fusion}. Once
-joined, nobody can tell which instrument measured which part. We keep the two apart on purpose, so that
-every layer says where it comes from.
+joined, nobody can tell which instrument measured which part. We keep them apart, so every layer says where it comes from.
 
 \paragraph{Files for a whole case.} The closest work to our manifest is the transformation tree of
 dpVision, whose \code{.dpw} file relates the CBCT, the intraoral scans and the face scans of a patient by
@@ -303,12 +307,12 @@ statement (Figure~\ref{fig:container}): which visit each asset belongs to, which
 lives in, which transform relates the frames, what each asset was derived from, and the SHA-256 of
 its bytes.
 
-The format allows the acquired originals inside or outside. Our writer leaves them outside, where the
-practice keeps them, and names them by that hash. The converted geometry, the Gaussian layers, the
+The format allows the acquired originals inside or outside. Our writer leaves them outside, with the practice, and names them
+by that hash. The converted geometry, the Gaussian layers, the
 clinical values, the saved views and the provenance travel inside. Such a container is not an archive of
-the acquisitions: whoever keeps it has to keep the originals too. Nor is it edited. Changing a case means
-writing a new version whose manifest names the hash of the previous one. Without signatures, which are not
-implemented, that chain shows consistency and not authorship.
+the acquisitions: whoever keeps it must keep the originals too. Nor is it edited. Changing a case means
+writing a new version whose manifest names the hash of the previous one. Without signatures, not implemented yet, that chain
+shows consistency and not authorship.
 
 \begin{figure}[t]
 \centering
@@ -399,8 +403,8 @@ A value that belongs to a tooth travels with its origin, its source, how it was 
 the colour, a confidence that is not the extractor's: it is that of the weakest link that attached the
 value to that tooth.
 
-A measurement may carry its error and say of which kind it is: \emph{precision}, how much the value
-changes when the same thing is measured another way, or \emph{accuracy}, how far it is from an independent
+A measurement may carry its error and say of which kind it is: \emph{precision}, how much the value changes when measured
+another way, or \emph{accuracy}, how far it is from an independent
 reference. An empty size means that somebody tried and it is not known; no error at all, that nobody
 declared one. When a person corrects the edge of a tooth, the file of tooth codes says in which teeth,
 when, from what source and in what role. The codes stay in the inference plane.
@@ -413,10 +417,10 @@ the same. Depending on what the case is sent for, the writer lists the gaps and 
 which only warn. It computes no stage, grade or risk.
 
 Sources also disagree. Our implementation, not the format, compares six of them in a finished container:
-the reports, what a model read in those reports, the record, the patient's list of teeth, the scan and the
-CBCT. Of its 22 fixed rules, seven block and fifteen warn. Each contradiction says what every source states
-and where, and none names a winner, because choosing in silence is the error nobody can later detect. The
-result goes to whoever reviews the case and is not stored in the container.
+the reports, what a model read in those reports, the record, the patient's tooth list, the scan and the CBCT. Of its 22 fixed
+rules, seven block and fifteen warn. Each contradiction says what every source states
+and where, and none names a winner, because choosing in silence is the error nobody can later detect. The result goes to
+whoever reviews the case, not into the container.
 
 \subsection{Conformance, and what openness means here}\label{sec:status}
 
@@ -481,7 +485,7 @@ has to divide by that factor.
 \paragraph{The fitted field} reproduces the same density with fewer, anisotropic Gaussians, whose
 position, shape, orientation and amplitude are optimised so that their sum matches the voxels. Here the sum
 is the density, and the descriptor of each layer says which of the two it is. It is fitted tooth by tooth
-with the codes of a model, so it belongs to the inference plane and is declared \emph{not measured}.
+with the codes of a model, so it is in the inference plane and declared \emph{not measured}.
 
 \paragraph{The appearance} is trained with \code{gsplat} \cite{gsplat} on renders of the scan, painted
 with the colours measured tooth by tooth in the patient's photographs. The optimiser moves, splits
@@ -537,14 +541,13 @@ We simulated what a CBCT keeps of a small detail, with the blur measured in a cl
 95\,\% of the contrast of a detail of 1\,mm and 2\,\% of that of a fissure of 0.15\,mm, a tenth of the
 noise. Interpolating those samples gives a smoother picture with the same information, and Gaussians
 placed on them are one more way of interpolating. The fissure is in the scan or it is nowhere. This
-holds for one acquisition written another way. A field trained on many overlapping views can resolve
-more than any one of them, and we have not measured that.
+holds for one acquisition written another way. A field trained on many overlapping views can resolve more than any of them;
+we have not measured that.
 
 \paragraph{No saving at the resolution of a CBCT.} We estimated how many primitives an arch needs if
 they are small only where the surface asks for it. At the pitch of our clinical scanner (0.21\,mm) it
 takes 2.7 times fewer Gaussians than cells of a sparse grid. At 0.30\,mm the advantage is gone. In bytes the
-Gaussians cost more: the density field of \S\ref{sec:example} takes 93\,MB, and the same voxels 25\,MB as a plain
-16-bit grid.
+Gaussians cost more: the density field of \S\ref{sec:example} takes 93\,MB, and the same voxels, as a 16-bit grid, 25\,MB.
 
 \paragraph{Then why one primitive?} A mesh and a voxel grid in the same container would show the same
 things, and the mesh travels too, because it is the geometry of record. What the Gaussians save is work for
@@ -570,7 +573,7 @@ moves the edge of the gum to the neck of thirteen crowns, a step that is off unl
 in its looser version (\S\ref{sec:teeth}). It places the CBCT on the scan, gives a tooth code to some 322{,}000 of
 the CBCT's Gaussians, paints each crown with the colour its photographs give, reads the report, writes the
 container and compares its sources. Apart from numbering the scan, which is a separate step, this takes 16 minutes on one
-consumer graphics card (NVIDIA RTX~5070), timed in a second run, and nearly half of them go into training the appearance.
+consumer graphics card (NVIDIA RTX~5070), timed in a second run, nearly half of them to train the appearance.
 
 \paragraph{What comes out.} One file of 126\,MB. It declares 21 assets, eight of which are
 originals named by their hash. Inside are the scene, the three Gaussian layers of Table~\ref{tab:layers} with their
@@ -578,7 +581,7 @@ tooth codes, the clinical values, the record and 19 saved views. The fitted fiel
 by 0.012 (root mean square, on a density that goes from 0 to 1, at the voxels it was fitted to). It is a smaller copy of those
 voxels and no way to interpolate between them: with one in five left out of the fit, it misses those by 0.14, and the plain mean
 of the four nearest voxels, by 0.055. The appearance
-reproduces renders it was not trained on at 34.8\,dB (peak signal-to-noise ratio, PSNR).
+reproduces renders it was not trained on at 34.8\,dB (peak signal-to-noise ratio).
 
 \begin{table}[t]
 \centering\small
@@ -615,16 +618,16 @@ declares identifiable data, because a CBCT can hold a face; it carries a text th
 and the record lacks four things that a second opinion needs, among them the state of thirteen lower
 teeth.
 
-\paragraph{What the viewer shows.} Figure~\ref{fig:layers}, in an open-source viewer of our own
-\cite{uosviewer}. Layers go on and off. Picking a tooth greys the others, draws it whole, crown and root, with
+\paragraph{What the viewer shows.} Figure~\ref{fig:layers}, in our open-source viewer \cite{uosviewer}. Layers go on and off.
+Picking a tooth greys the others, draws it whole, crown and root, with
 one code, and opens what each source says about it, where every value comes from, its error if it has one, and
-whether a person corrected its edge. Of the density it draws 600{,}000 Gaussians at most, a limit of its own.
+whether a person corrected its edge. Of the density it draws at most 600{,}000 Gaussians, a limit of its own.
 
 \paragraph{How wrong it is.} The crowns end 0.20\,mm from their true place (median; 0.35\,mm at the
 95th percentile, 0.47\,mm at the worst point). Three numbers should not be confused: the residual of the fit
 (0.21\,mm, \code{rms\_error\_mm}), the error the method estimates for itself (0.27\,mm, a sentence in the review
-notes, with no field yet) and the true error (0.20\,mm). In a person the third would not exist. This patient helped
-design the method, so it illustrates the result and does not prove it; the test is in \S\ref{sec:registration}.
+notes, with no field yet) and the true error (0.20\,mm). In a person the third would not exist. This patient helped design
+the method, so it proves nothing: the test is in \S\ref{sec:registration}.
 
 \paragraph{What is not right.} Six of the fifteen teeth have no colour of their own. The program refused the
 photograph of the left side, because mirrored it fitted the scan almost as well: 1.47 times worse, and the rule asks for
@@ -880,8 +883,8 @@ $^{h}$~Comparisons won: one lost, two tied.}
 
 \paragraph{The scan.} A point-cloud network trained on Teeth3DS+ gives every vertex a code.
 On 120 arches of that dataset that nobody had used, 1{,}583 of 1{,}662 teeth got their number (95.2\,\%) and 43
-teeth were invented. An earlier test had found too many invented teeth, and discarding wisdom teeth too small
-to be real fixed that. The average hides where it fails. Counted by quadrant over 240 arches, 96\,\% come
+teeth were invented. An earlier test had found too many, and discarding wisdom teeth too small to be real fixed that. The
+average hides where it fails. Counted by quadrant over 240 arches, 96\,\% come
 out whole when no tooth is missing, and 46\,\% when there is a gap with teeth behind it (24 of 52; 31 if
 invented teeth are not counted). The network counts positions.
 
@@ -950,8 +953,10 @@ questions again, \code{gemma4:12b} met all eight: one false answer, or two for a
 were true but left something out, which no criterion counts. Both readers were Claude, and no dentist has read the answers. With
 55 questions the true rate of false ones could still be about one in ten (95\,\% limit), so what it says has to be checked.
 
-\paragraph{What goes in comes out.} Reading a scan and writing it again as STL moves its vertices by at most $4.6\times10^{-6}$\,mm in the
-public meshes tested. That is rounding, and says nothing about the accuracy of the scanner.
+\paragraph{What goes in comes out.} In 120 public scans, reading an STL and writing it again gives back the same vertices.
+From an OBJ, whose text
+carries more digits, they move by less than $5\times10^{-6}$\,mm. That is rounding, and says nothing about the accuracy of
+the scanner.
 
 % =============================================================================
 \section{What did not work}\label{sec:negative}
@@ -1004,24 +1009,27 @@ treatment planning, implants and surgical guides, colour as a shade, and any dis
 software is a medical device depends on its intended purpose and not on whether it contains a model \cite{mdcg}. Nothing
 described here has been cleared for clinical use.
 
-\paragraph{Today} a dentist can open one arch, hide the gum, pick a tooth and read what the scan, the photographs, the report and
-the record say about it, and where each value comes from. They cannot yet measure between the scan and the CBCT, open the two
+\paragraph{Today} a dentist can open one arch, hide the gum, pick a tooth and read what each source says about it, and where
+every value comes from. They cannot yet measure between the scan and the CBCT, open the two
 arches in one file, or receive it signed.
 
 \paragraph{Limitations.}
 \begin{itemize}[beginpenalty=10000]
   \item \textbf{No error has been measured in a person.} The registration has been tested on simulated patients only, with a
   simulator we built, in which the CBCT and the scan share the mesh of the crowns. The sample has no implants, no braces
-  and no toothless arches. The published method it was compared with is our own version of it, written from the paper.
+  and no toothless arches. The published method it was compared with is our own version, written from the paper. In people,
+STSR~2025
+\cite{stsr2025} is where it could be compared with fits adjusted by hand.
   \item \textbf{The two clinical cases are not distributed} and support little: one has no registration figure, and the other no
   truth to compare with.
   \item \textbf{Few of the reference answers are clinical.} Clinicians labelled or checked the teeth of the public datasets, wrote
   the words on the bite and traced the gum line of one scan. Language models wrote the key for the reports and the questions for
   the assistants, and read their answers. We invented the cases with contradictions ourselves. No dentist has reviewed the fields of the record or
   what blocks.
-  \item \textbf{What is missing.} Our writer puts one arch and one visit in each container, though the format admits more.
-  Signals and signatures do not exist yet. And no hash covers the small files that describe the layers: one could be changed,
-  for instance the range of its grey values, and no check would notice.
+  \item \textbf{What is missing.} Our writer puts one arch and one visit in each container; the format admits more. Signals
+and signatures do not exist yet.
+And no hash covers the small files that describe the layers: a change in one, such as the range of its grey values, would go
+unnoticed.
   \item \textbf{Weights.} We publish none. Those of the network that numbers scans by default cannot be shared, because of the licence
   of its data, and the open one fell one tooth short of the limit we had set for publishing it. Anyone can train it again: the recipe
   and the data are public.
@@ -1030,9 +1038,9 @@ arches in one file, or receive it signed.
 % =============================================================================
 \section{Conclusion}
 
-The files of a dental case say little about each other. UOS writes that down: what belongs to which visit and to which tooth,
+The files of a dental case say little about each other. UOS writes that down: what belongs to which visit and which tooth,
 how well two images were aligned and by whom, what was measured, what a model proposed and what nobody asked. Written as
-Gaussians, the density of the CBCT and the appearance of the scan share one scene that can be taken apart by layer and by tooth.
+Gaussians, the density of the CBCT and the appearance of the scan share a scene that comes apart by layer and tooth.
 
 The measurements mark how far this goes. On simulated patients the scan and the CBCT come together within tenths of a millimetre.
 Ours is not the most accurate way: a plain method done with care does as well, and a published one does better when it is given the
@@ -1175,7 +1183,7 @@ density field of \S\ref{sec:seed}, whose Gaussians are samples half a voxel wide
 
 % =============================================================================
 \begin{thebibliography}{99}
-\footnotesize\setlength{\itemsep}{1.5pt}\hbadness=2000
+\footnotesize\setlength{\itemsep}{1.5pt}\setlength{\parskip}{3pt plus 1pt}\hbadness=2000
 
 \bibitem{kubik2024}
 T.~Kubík and M.~Španěl.
@@ -1208,8 +1216,7 @@ cavity}, 4th edition, 2016.
 \bibitem{xgaussian}
 Y.~Cai, Y.~Liang, J.~Wang, A.~Wang, Y.~Zhang, X.~Yang, Z.~Zhou and A.~Yuille.
 \emph{Radiative Gaussian Splatting for Efficient X-ray Novel View Synthesis}.
-In Computer Vision -- ECCV 2024, Lecture Notes in Computer Science, pages 283--299.
-Springer, 2024. \doi{10.1007/978-3-031-73232-4_16}. \arxiv{2403.04116}.
+In ECCV 2024, pages 283--299. Springer, 2024. \doi{10.1007/978-3-031-73232-4_16}. \arxiv{2403.04116}.
 
 \bibitem{r2gaussian}
 R.~Zha, T.~J.~Lin, Y.~Cai, J.~Cao, Y.~Zhang and H.~Li.
@@ -1267,7 +1274,7 @@ University of Bremen, 2026. Consulted 1 January 2027.
 M.~Fehrentz, A.~Winkler, T.~Heiliger, N.~Haouchine, C.~Heiliger and N.~Navab.
 \emph{BridgeSplat: Bidirectionally Coupled CT and Non-rigid Gaussian Splatting for Deformable
 Intraoperative Surgical Navigation}.
-In MICCAI 2025, Lecture Notes in Computer Science, pages 44--53. Springer, 2025.
+In MICCAI 2025, pages 44--53. Springer, 2025.
 \doi{10.1007/978-3-032-05141-7_5}. \arxiv{2509.18501}.
 
 \bibitem{insideout}
@@ -1337,6 +1344,17 @@ with stitching error correction via individual tooth segmentation and identifica
 Medical Image Analysis, 93:103096, 2024. \doi{10.1016/j.media.2024.103096}.
 \arxiv{2112.01784}.
 
+\bibitem{stsr2025}
+Y.~Wang, Z.~Li, C.~Wu, J.~Liu, Y.~Zhang, J.~Chen et al.
+\emph{MICCAI STSR 2025 Challenge: Semi-Supervised Teeth and Pulp Segmentation and CBCT-IOS Registration}.
+\arxiv{2512.02867}, 2025.
+
+\bibitem{apcreg}
+X.~Zheng, Y.~Wang, Z.~Li, J.~Bao, L.~Feng, Y.~Xia and S.~Wang.
+\emph{APCReg: Anatomical-Prior-Guided Coarse-to-Fine CBCT--IOS Registration via Multi-View Projection and
+Reliability-Controlled Residual Correction}.
+\arxiv{2608.09993}, 2026.
+
 \bibitem{greve2009}
 D.~N.~Greve and B.~Fischl.
 \emph{Accurate and robust brain image alignment using boundary-based registration}.
@@ -1357,7 +1375,7 @@ Journal of Dentistry, 153:105546, 2025. \doi{10.1016/j.jdent.2024.105546}.
 \bibitem{kim2024fusion}
 S.~Kim, Y.~Choi, J.~Na, I.-S.~Song, Y.-S.~Lee, B.-Y.~Hwang, H.-K.~Lim and S.~J.~Baek.
 \emph{Best of Both Modalities: Fusing CBCT and Intraoral Scan Data into a Single Tooth Image}.
-In MICCAI 2024, Lecture Notes in Computer Science, pages 553--563. Springer, 2024.
+In MICCAI 2024, pages 553--563. Springer, 2024.
 \doi{10.1007/978-3-031-72069-7_52}.
 
 \bibitem{zhu2026fusion}
@@ -1431,8 +1449,7 @@ Alliance for OpenUSD.
 
 \bibitem{openusd}
 Pixar Animation Studios.
-\emph{OpenUSD}, release 26.03, 2026. User guide of usdVol, with the schema
-\code{ParticleField3DGaussianSplat}.
+\emph{OpenUSD}, release 26.03, 2026. Schema \code{ParticleField3DGaussianSplat}.
 \web{openusd.org/release/user_guides/schemas/usdVol/overview.html}
 
 \bibitem{usdz}
@@ -1477,8 +1494,7 @@ PlayCanvas.
 \emph{three.js}, release 188, with its \code{GLTFGaussianSplatLoaderExtension}. \web{github.com/mrdoob/three.js}
 
 \bibitem{gsplat}
-V.~Ye, R.~Li, J.~Kerr, M.~Turkulainen, B.~Yi, Z.~Pan, O.~Seiskari, J.~Ye, J.~Hu,
-M.~Tancik et al.
+V.~Ye, R.~Li, J.~Kerr, M.~Turkulainen, B.~Yi, Z.~Pan et al.
 \emph{gsplat: An Open-Source Library for Gaussian Splatting}.
 Journal of Machine Learning Research, 26(34):1--17, 2025. \arxiv{2409.06765}.
 
