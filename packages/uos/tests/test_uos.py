@@ -128,8 +128,8 @@ def test_un_frame_desconectado_del_canonico_invalida(tmp_path, malla):
     """§6: el grafo DEBE ser conexo hacia el canonico. Si no, un asset queda sin forma de
     alinearse y el visor lo colocaria en el sitio equivocado sin poder detectarlo."""
     a = _asset(malla, frame="frame.huerfano")
-    salida = write_uos(tmp_path / "caso.uos", _manifiesto([a]),
-                         [("scene/scan.stl", malla)])
+    m = _manifiesto([a], frames=[Frame(id="frame.huerfano")])
+    salida = write_uos(tmp_path / "caso.uos", m, [("scene/scan.stl", malla)])
 
     inf = validate(salida)
     assert not inf.valid
@@ -139,7 +139,7 @@ def test_un_frame_desconectado_del_canonico_invalida(tmp_path, malla):
 def test_una_registracion_lo_conecta(tmp_path, malla):
     """Y con la registracion declarada, el mismo caso es valido."""
     a = _asset(malla, frame="frame.ct_001")
-    m = _manifiesto([a], registrations=[Registration(
+    m = _manifiesto([a], frames=[Frame(id="frame.ct_001")], registrations=[Registration(
         id="reg.ct_to_ios", source_frame="frame.ct_001", target_frame="frame.ios_master",
         transform_4x4_row_major=[1.0 if i % 5 == 0 else 0.0 for i in range(16)],
         method="icp_surface", verified_by="user:pedro",
@@ -154,7 +154,7 @@ def test_un_registro_automatico_sin_verificar_es_un_AVISO_no_un_error(tmp_path, 
     """No invalida el fichero, pero el visor tiene que presentarlo como PROVISIONAL: un
     alineamiento que nadie ha mirado no es lo mismo que uno firmado."""
     a = _asset(malla, frame="frame.ct_001")
-    m = _manifiesto([a], registrations=[Registration(
+    m = _manifiesto([a], frames=[Frame(id="frame.ct_001")], registrations=[Registration(
         id="reg.ct_to_ios", source_frame="frame.ct_001", target_frame="frame.ios_master",
         transform_4x4_row_major=[1.0 if i % 5 == 0 else 0.0 for i in range(16)],
         method="auto_dl", operator="auto:un-agente@0.1.0",
@@ -180,7 +180,7 @@ def test_provisional_mira_QUIEN_lo_calculo_y_no_con_que_algoritmo(tmp_path, mall
     describe la técnica y es otro dato.
     """
     a = _asset(malla, frame="frame.ct_001")
-    m = _manifiesto([a], registrations=[Registration(
+    m = _manifiesto([a], frames=[Frame(id="frame.ct_001")], registrations=[Registration(
         id="reg.ct_to_ios", source_frame="frame.ct_001", target_frame="frame.ios_master",
         transform_4x4_row_major=[1.0 if i % 5 == 0 else 0.0 for i in range(16)],
         method="icp_surface", rms_error_mm=0.666,
@@ -204,7 +204,7 @@ def test_una_registracion_automatica_TIENE_que_declarar_su_capa(tmp_path, malla)
     sobre dos nubes: capa 2.
     """
     a = _asset(malla, frame="frame.ct_001")
-    m = _manifiesto([a], registrations=[Registration(
+    m = _manifiesto([a], frames=[Frame(id="frame.ct_001")], registrations=[Registration(
         id="reg.ct_to_ios", source_frame="frame.ct_001", target_frame="frame.ios_master",
         transform_4x4_row_major=[1.0 if i % 5 == 0 else 0.0 for i in range(16)],
         method="icp_surface", operator="auto:geometric-fusion-agent@0.2.0",
@@ -224,7 +224,7 @@ def test_un_registro_de_una_PERSONA_sin_verificar_no_es_provisional(tmp_path, ma
     y le quitaría valor a la que importa.
     """
     a = _asset(malla, frame="frame.ct_001")
-    m = _manifiesto([a], registrations=[Registration(
+    m = _manifiesto([a], frames=[Frame(id="frame.ct_001")], registrations=[Registration(
         id="reg.ct_to_ios", source_frame="frame.ct_001", target_frame="frame.ios_master",
         transform_4x4_row_major=[1.0 if i % 5 == 0 else 0.0 for i in range(16)],
         method="manual", operator="user:pedro",
