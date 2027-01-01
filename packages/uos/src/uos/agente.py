@@ -136,7 +136,7 @@ SEGMENTADOR = "ash-seg-teeth"
 FRAME_IOS = "frame.ios_master"
 FRAME_CBCT = "frame.ct_001"
 # Lo que vive en el marco del CBCT, o sale de algo que vive en el: sin registracion no entra.
-ASSETS_DEL_CBCT = frozenset({"asset.ct_001", "asset.field", "asset.composite", "asset.field_fit"})
+ASSETS_DEL_CBCT = frozenset({"asset.ct_001", "asset.field", "asset.field_fit"})
 
 _MEDIA = {
     ".stl": "model/stl",
@@ -307,7 +307,6 @@ class UOSExportAgent(BaseExportAgent):
         malla: Path | None = None,
         escena_gs: Path | None = None,
         campo: Path | None = None,
-        compuesto: Path | None = None,
         imagenes: list[Path] | None = None,
         # ⚠️ **Los informes del caso, tal como llegaron.** Antes NO viajaba ninguno: el
         # `report-agent` los leia, sacaba lo que podia y el PDF se quedaba fuera. Para un
@@ -472,10 +471,9 @@ class UOSExportAgent(BaseExportAgent):
         if not registros:
             sin_sitio = [que for que, hay in (
                 ("la serie DICOM", cbct is not None and cbct.is_dir()),
-                ("el campo de densidad", any(x is not None for x in (
-                    campo, compuesto, campo_ajustado))),
+                ("el campo de densidad", campo is not None or campo_ajustado is not None),
             ) if hay]
-            cbct = campo = compuesto = campo_ajustado = None
+            cbct = campo = campo_ajustado = None
             process_records = {k: v for k, v in (process_records or {}).items()
                                if k not in ASSETS_DEL_CBCT}
             if sin_sitio:
@@ -617,9 +615,10 @@ class UOSExportAgent(BaseExportAgent):
             if splats_khr is None:
                 fuera.append("la apariencia entrenada")
 
-        # Las capas de gaussianas. Son tres cosas distintas con el mismo `kind`, asi que
-        # cada una lleva su descriptor: el campo es densidad MEDIDA, el compuesto es medida
-        # de dos modalidades, y la apariencia es reconstruccion contra renders.
+        # Las capas de gaussianas. Son cosas distintas con el mismo `kind`, asi que cada una
+        # lleva su descriptor: el campo es densidad MEDIDA y la apariencia, reconstruccion contra
+        # renders. El compuesto de CBCT y escaner no viaja: lo que lleva ya va en el campo y en
+        # la malla, y pesaba casi la mitad del contenedor.
         #
         # La apariencia que se entreno para el caso sustituye a la de `escena_gs`. Si esa no
         # ha podido entrar, entra esta.
@@ -627,9 +626,6 @@ class UOSExportAgent(BaseExportAgent):
             (campo, "asset.field", "twin density field", True, marco_campo,
              "density MEASURED by the CBCT: `density` is normalised sigma, not opacity, and "
              "scales are in linear millimetres, NOT logarithms"),
-            (compuesto, "asset.composite", "CBCT + scanner composite", True, marco_campo,
-             "two modalities in one file, with a per-Gaussian `source_modality` column. Gingiva "
-             "carries `density = 0` because the scanner does not measure attenuation"),
             (escena_gs if splats_khr is None else None,
              "asset.gs", "scanner appearance", False, FRAME_IOS,
              "reconstructed by training 3DGS against renders of the mesh, NOT measured. Its "
@@ -637,10 +633,8 @@ class UOSExportAgent(BaseExportAgent):
         ):
             if ruta is None or not ruta.exists():
                 continue
-            # ⚠️ **`n_primitives` sale del FICHERO, no del snapshot.** El snapshot lleva el
-            # numero del campo semilla, y el compuesto trae ademas las gaussianas del
-            # escaner: el sidecar declaraba 1.341.990 sobre un fichero de 1.454.057. Un
-            # descriptor describe lo que tiene delante o no describe nada.
+            # ⚠️ **`n_primitives` sale del FICHERO, no del snapshot**, que lleva el del campo
+            # semilla. Un descriptor describe lo que tiene delante o no describe nada.
             _u, _n, _props = self._cabecera_ply(ruta)
             if _u not in (None, "mm"):
                 aviso_derivados.append(f"la capa «{papel}» NO viaja: {_en_otras_unidades(_u)}")
@@ -688,20 +682,11 @@ class UOSExportAgent(BaseExportAgent):
                     derived_from=[id_],
                 ))
             # Con que paso y que umbral se eligieron las gaussianas del CBCT, si el artefacto
-            # lo trae. El compuesto lleva las mismas y tenia que decirlo igual: su perfil lo
-            # exige (§5.3) y solo lo decia el campo.
+            # lo trae. Lo exige el perfil de una capa medida (§5.3).
             submuestreo = None
             if medido and self.store is not None:
                 submuestreo = self._lee_submuestreo(snapshot)
-            if submuestreo is not None and "source_modality" in _props:
-                submuestreo["applies_to"] = "rows with source_modality = 0 (CBCT)"
-            # ⚠️ **El esquema tambien sale del fichero, no del snapshot.** `esquema_campo`
-            # describe el campo SEMILLA; el compuesto trae ademas `source_modality` —de que
-            # modalidad viene cada gaussiana—, que viajaba en los bytes y no en el
-            # descriptor. Un lector ajeno no podia separar el CBCT del escaner dentro de un
-            # fichero cuyo unico motivo de existir es mezclar los dos. Es el mismo fallo
-            # que aqui ya se arreglo para `n_primitives`, en la lista de columnas.
-            # El descriptor describe lo que VIAJA, y `region_id` ya no viaja.
+            # El esquema tambien sale del fichero, y describe lo que VIAJA: `region_id` no viaja.
             _props = [c for c in _props if c != "region_id"]
             _esq, _perfil = (esquema_de_propiedades(_props) if _props else None), None
             if "f_dc_0" in _props:
@@ -1600,7 +1585,6 @@ class UOSExportAgent(BaseExportAgent):
             "rotations": ("rot_0", "rot_1", "rot_2", "rot_3"),
             "density": ("density",),
             "region_id": ("region_id",),
-            "source_modality": ("source_modality",),
         }
         _TIPOS_PLY = {
             "x": ("double", np.float64), "y": ("double", np.float64),
@@ -1611,7 +1595,6 @@ class UOSExportAgent(BaseExportAgent):
             "rot_2": ("float", np.float32), "rot_3": ("float", np.float32),
             "density": ("float", np.float32),
             "region_id": ("short", np.int16),
-            "source_modality": ("short", np.int16),
         }
 
         cols = []
@@ -2017,7 +2000,7 @@ class UOSExportAgent(BaseExportAgent):
                 description="observaciones inferidas en derived/, payload uos-clinical/2.0, "
                             "con modelo y fuentes; fuente no resuelta exige revision",
             )
-        if any(a.id in ("asset.field", "asset.composite") for a in assets):
+        if "asset.field" in ids:
             fuera["uos_gs_measured"] = Extension(
                 name="uos_gs_measured", version="1.0",
                 description=(

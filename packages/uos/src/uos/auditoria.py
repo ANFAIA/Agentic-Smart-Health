@@ -254,7 +254,6 @@ def build_records(
         "asset.scene": ["asset.ios"],
         "asset.field": ["asset.ct_001"],
         "asset.field_fit": ["asset.field"],
-        "asset.composite": ["asset.ct_001", "asset.ios"],
         "asset.gs": ["asset.ios"],
     }
     for asset in assets:
@@ -301,13 +300,11 @@ def build_records(
             "asset.scene": "mesh-to-glTF",
             "asset.field": "DICOM-to-Gaussian-seed",
             "asset.field_fit": "Gaussian-density-optimization",
-            "asset.composite": "CBCT-IOS-composition",
             "asset.gs": "Gaussian-appearance-optimization",
             "asset.clinical": "report-transcription",
             "asset.record": "case-record-transcription",
         }.get(asset.id, "model-inference" if record.origin == "inferred" else "conversion")
-        if asset.id in ("asset.scene", "asset.field", "asset.composite", "asset.clinical",
-                        "asset.record"):
+        if asset.id in ("asset.scene", "asset.field", "asset.clinical", "asset.record"):
             process.reproducibility = "deterministic"
         if asset.id in ("asset.gs", "asset.field_fit", "asset.appearance"):
             process.reproducibility = "unknown" if asset.id == "asset.field_fit" else "stochastic"
