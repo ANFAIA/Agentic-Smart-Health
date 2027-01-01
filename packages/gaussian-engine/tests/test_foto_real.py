@@ -151,7 +151,10 @@ def test_cada_punto_lleva_el_color_de_su_diente(pintada) -> None:
         if codigo == 12 or not suyos.any():
             continue
         vistos += 1
-        assert np.percentile(_parecido_a(pintada.rgb[suyos], color), 99) < 0.06, codigo
+        # Igualar la luz mueve un poco el matiz; nunca hasta el del diente de al lado.
+        el_de_al_lado = bp.colores([codigo + 1])[codigo + 1]
+        suyo, ajeno = (_parecido_a(pintada.rgb[suyos], c) for c in (color, el_de_al_lado))
+        assert np.percentile(suyo / ajeno, 99) < 0.6, codigo
     assert vistos >= 8
 
 

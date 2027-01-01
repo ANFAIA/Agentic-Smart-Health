@@ -103,10 +103,9 @@ LUMINANCIA = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
 
 # ── La luz de las fotos ─────────────────────────────────────────────────────────────────
 #: Lo que se espera que cambie, en logaritmo, el tono de un trozo de diente a otro y la luz dentro
-#: de una foto. Primero la claridad y luego el color: el flash llega menos lejos, pero no cambia de
-#: color por el camino.
+#: de una foto, en claridad y en color. Al fondo de la boca llega menos luz, y más roja.
 TONO_CLARO, LUZ_CLARA = 0.20, 0.30
-TONO_COLOR, LUZ_COLOR = 0.12, 0.04
+TONO_COLOR, LUZ_COLOR = 0.20, 0.15
 RUIDO = 0.06
 #: La claridad y los dos ejes de color, sobre el logaritmo de rojo, verde y azul.
 EJES_DE_COLOR = np.array([[1, 1, 1], [1, 0, -1], [1, -2, 1]]) / np.sqrt([[3], [2], [6]])
@@ -637,10 +636,14 @@ def _sin_labios(miradas: Sequence[_Mirada], plano: np.ndarray) -> list[_Mirada]:
 
 def _nivel(miradas: dict[int, _Mirada], luces: Sequence[np.ndarray], color: np.ndarray,
            diente: np.ndarray) -> np.ndarray:
-    """Por cuánto multiplicar para dejar la luz de la foto mejor iluminada, sin quemar nada."""
-    claras = [np.median(luz[mirada.clase == 1], axis=0)
-              for mirada, luz in zip(miradas.values(), luces, strict=True)]
-    nivel = np.exp(max(claras, key=lambda x: float(x.mean())))
+    """Por cuánto multiplicar: la claridad de la foto mejor iluminada, sin quemar nada.
+
+    El matiz es el de la mediana de las fotos, porque cada una tiene su balance de blancos.
+    """
+    suyas = np.stack([np.median(luz[mirada.clase == 1], axis=0)
+                      for mirada, luz in zip(miradas.values(), luces, strict=True)])
+    claras = suyas.mean(1, keepdims=True)
+    nivel = np.exp(claras.max() + np.median(suyas - claras, axis=0))
     techo = np.percentile(color[diente] * nivel, 99, axis=0).max()
     return nivel * min(0.85 / max(float(techo), 1e-6), 1.0)
 

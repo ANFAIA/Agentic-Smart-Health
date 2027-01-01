@@ -1003,7 +1003,7 @@ class UOSExportAgent(BaseExportAgent):
                 ),
                 "encoding": {"format": "glTF", "extension": "KHR_gaussian_splatting"},
                 # De donde sale el color lo dice la nota, que se leyo del PLY. Alli va entero.
-                "note": descripcion_ap["note"]
+                "note": descripcion_ap["note"].rstrip(".")
                         + (". In this file that colour is divided by `color_gain`"
                            if ganancia != 1.0 else "")
                         + ". Per-case appearance model; label-conditioned colour may contain "

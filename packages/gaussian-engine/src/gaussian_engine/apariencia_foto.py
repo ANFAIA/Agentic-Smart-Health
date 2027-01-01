@@ -54,7 +54,7 @@ from .tono_foto import (
 
 #: Cuánto mide una gaussiana a lo ancho, frente a lo que la separa de las de al lado. Con menos se
 #: ve entre ellas lo de detrás, y con más se emborrona.
-ANCHO = 0.60
+ANCHO = 0.70
 #: Lo gruesa que es, frente a lo ancha.
 GRUESO = 0.3
 OPACIDAD = 0.97
