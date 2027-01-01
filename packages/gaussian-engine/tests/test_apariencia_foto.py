@@ -106,6 +106,7 @@ def test_el_tono_de_cada_diente_sale_de_su_foto(caso) -> None:
     amarillo, azul = tonos[11], tonos[12]
     assert amarillo.lab.shape == (3, 3)
     assert amarillo.lab[:, 2].min() > 5 > -5 > azul.lab[:, 2].max()
+    assert int(caso[0]["n_piezas_con_tono"]) == len(tonos)
 
 
 def test_el_fichero_dice_que_los_colores_son_pixeles_y_que_no_se_ha_entrenado(caso) -> None:

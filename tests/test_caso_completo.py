@@ -597,3 +597,44 @@ def test_el_segmentador_lee_cada_punto_en_su_corte(tmp_path, monkeypatch):
     suyo = (campo["centers"][:, 2] + campo["origin"][2] - alturas[0]) / paso
     assert np.ptp(corte - suyo) < 0.01  # el mismo corte para todos, contando desde el primero
     assert segmentador.escaneo is not None, "y mira el escaneo, encía incluida"
+
+
+@pytest.mark.parametrize("etiquetas, dice", [(None, "--fdi"), ([11], "--red-fotos")])
+def test_sin_numeros_o_sin_la_red_las_fotos_no_se_ponen_y_se_dice(
+        tmp_path: Path, etiquetas: Any, dice: str) -> None:
+    salida = cc.fotos_sobre_el_escaneo(tmp_path / "no-esta.pt", None, ([], []), etiquetas, [],
+                                       tmp_path)
+    assert salida[:2] == (None, None) and dice in salida[2]
+
+
+def test_las_fotos_se_situan_con_la_otra_arcada_si_se_da(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import numpy as np
+
+    (red := tmp_path / "red.pt").write_bytes(b"pesos")
+    np.savez(otra := tmp_path / "segmentacion_lower.npz", V=np.zeros((3, 3)), F=np.eye(3),
+             limpias=np.array([31, 31, 0]))
+    visto: dict[str, Any] = {}
+    monkeypatch.setattr("gaussian_engine.dientes_foto.carga", lambda ruta: ruta.read_bytes())
+    monkeypatch.setattr("gaussian_engine.apariencia_foto.proyecta_apariencia",
+                        lambda *que, **como: visto.update(como, que=que) or (None, "nada"))
+    salida = cc.fotos_sobre_el_escaneo(red, otra, ("v", "f"), [11], ["una.jpg"], tmp_path)
+    assert visto["que"] == ("v", "f", [11], ["una.jpg"], b"pesos")
+    assert visto["otra"][2].tolist() == [31, 31, 0] and visto["destino"] == tmp_path
+    # Si ninguna foto vale, lo que se sabe de ellas llega igual.
+    assert salida == (None, "nada", "ninguna foto encaja en el escaneo")
+    cc.fotos_sobre_el_escaneo(red, None, ("v", "f"), [11], ["una.jpg"], tmp_path)
+    assert visto["otra"] is None
+
+
+def test_una_antagonista_que_no_es_se_dice_antes_de_empezar(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str]) -> None:
+    (mala := tmp_path / "lower.npz").write_bytes(b"no es un npz")
+    (tmp_path / "caso").mkdir()
+    monkeypatch.setattr(sys, "argv", [
+        "caso_completo.py", "--caso", str(tmp_path / "caso"), "--antagonista", str(mala),
+        "--salida", str(tmp_path / "salida")])
+    with pytest.raises(SystemExit) as fin:
+        cc.main()
+    assert fin.value.code == 2 and "--antagonista" in capsys.readouterr().err

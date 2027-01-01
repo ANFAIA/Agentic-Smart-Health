@@ -894,6 +894,14 @@ def main() -> int:
         if not args.escaneo.is_file() or args.escaneo.suffix.lower() != ".stl":
             ap.error("--escaneo debe ser el fichero STL de un escaneo")
         caso = replace(caso, mesh=args.escaneo)
+    if args.antagonista is not None:
+        try:
+            with np.load(args.antagonista) as z:
+                esta = {"V", "F", "limpias"} <= set(z.files)
+        except (OSError, ValueError, BadZipFile):
+            esta = False
+        if not esta:
+            ap.error("--antagonista debe ser el `segmentacion_<arcada>.npz` de `segmentar_fdi.py`")
     mordida = lee_mordida(args.mordida, caso.mesh) if args.mordida else None
     if args.fdi:
         revisa_correcciones(args.fdi)

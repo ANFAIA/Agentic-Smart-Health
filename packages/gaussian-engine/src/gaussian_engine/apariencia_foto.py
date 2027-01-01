@@ -117,9 +117,10 @@ def proyecta_apariencia(
     if pintura is None:
         return None, ColorDeFotos(len(rutas), 0, motivos=[
             *motivos, f"ninguna de las {len(rutas)} foto(s) encaja en el escaneo"])
-    params = gaussianas(pintura) | _relieve(pintura, pos, tri, etq)
-    params |= _de_donde_sale(pintura, len(rutas), lector)
+    params = gaussianas(pintura)
+    params |= _relieve(pintura, pos, tri, etq) | {"region_id": numeros(params["means"], pos, etq)}
     tonos, de_los_tonos = tonos_por_pieza(pintura, huellas, pos, etq)
+    params |= _de_donde_sale(pintura, len(rutas), len(tonos), lector)
     en_diente = pintura.muestras.pieza > 0
     color = ColorDeFotos(
         fotos=len(rutas), situadas=len(pintura.miradas), n_gaussianas=len(pintura.rgb),
@@ -181,9 +182,17 @@ def gaussianas(pintura: Pintura) -> dict[str, np.ndarray]:
     }
 
 
+def numeros(centros: np.ndarray, vertices: np.ndarray, etiquetas: np.ndarray) -> np.ndarray:
+    """El diente de cada gaussiana: el que tiene ahí el escaneo, porque no se han movido de él."""
+    from scipy.spatial import cKDTree
+
+    _, cual = cKDTree(np.asarray(vertices, dtype=np.float64)).query(centros)
+    return np.asarray(etiquetas).reshape(-1)[cual].astype(np.int16)
+
+
 def _relieve(pintura: Pintura, pos: np.ndarray, caras: np.ndarray,
              etq: np.ndarray) -> dict[str, np.ndarray]:
-    """El relieve, la sombra de los huecos y el número de diente de cada gaussiana."""
+    """El relieve y la sombra de los huecos."""
     from scipy.spatial import cKDTree
 
     m = pintura.muestras
@@ -191,9 +200,7 @@ def _relieve(pintura: Pintura, pos: np.ndarray, caras: np.ndarray,
     # En un píxel de la foto el fondo de un surco ya sale oscuro: no se oscurece otra vez.
     sombra = _oclusion_ambiental(pos, _normales_de_malla(pos, caras))[vertice]
     lejos, _ = cKDTree(m.puntos[pintura.de == DE_FOTO]).query(m.puntos)
-    # Nada se ha movido de la superficie: el número es el que tiene ahí el escaneo.
-    salida = {"ao": 1.0 - (1.0 - sombra) * np.clip(lejos / SOMBRA_MM, 0.0, 1.0),
-              "region_id": etq[vertice].astype(np.int16)}
+    salida = {"ao": 1.0 - (1.0 - sombra) * np.clip(lejos / SOMBRA_MM, 0.0, 1.0)}
     normales, sh1 = _relieve_sh1(m.puntos, m.puntos, m.normales, np.clip(pintura.rgb, 0.0, 1.0),
                                  eje_rasante=_eje_oclusal(pos, etq))
     if normales is not None and sh1 is not None:
@@ -201,7 +208,8 @@ def _relieve(pintura: Pintura, pos: np.ndarray, caras: np.ndarray,
     return salida
 
 
-def _de_donde_sale(pintura: Pintura, fotos: int, lector: Lector) -> dict[str, np.ndarray]:
+def _de_donde_sale(pintura: Pintura, fotos: int, tonos: int,
+                   lector: Lector) -> dict[str, np.ndarray]:
     """Lo que dice de sí misma la capa: viaja con ella y de ahí salen su cabecera y su ficha."""
     de = pintura.de
     diente = pintura.muestras.pieza > 0
@@ -220,6 +228,9 @@ def _de_donde_sale(pintura: Pintura, fotos: int, lector: Lector) -> dict[str, np
         "n_diente_de_foto": np.asarray(int((diente & (de == DE_FOTO)).sum()), dtype=np.int64),
         "n_de_al_lado": np.asarray(int((de == DE_AL_LADO).sum()), dtype=np.int64),
         "n_vistas": np.asarray(0, dtype=np.int32), "iteraciones": np.asarray(0, dtype=np.int32),
+        # De qué diente es cada tono se ha comprobado contra el escaneo.
+        "tonos_contra_escaneo": np.asarray(1, dtype=np.int64),
+        "n_piezas_con_tono": np.asarray(tonos, dtype=np.int64),
         "uses_inferred_labels": np.asarray(True),
         "processing_json": np.frombuffer(json.dumps(proceso).encode(), dtype=np.uint8),
     }
