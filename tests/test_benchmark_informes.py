@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -96,11 +97,14 @@ def test_las_frases_traen_una_respuesta_posible(parte: str) -> None:
         assert {v.split()[1] for v in valores} <= {h.value for h in b.lector_local.Hallazgo}
 
 
-@pytest.mark.parametrize(("conjunto", "cuantos"), [("frases-prueba2", 60), ("tablas-prueba2", 20)])
-def test_los_textos_de_la_segunda_prueba_tienen_la_forma_de_los_demas(
-    conjunto: str, cuantos: int
+@pytest.mark.parametrize(("conjunto", "cuantos", "huella"), [
+    ("frases-prueba2", 60, "0e67fccfa7c8"), ("tablas-prueba2", 20, "91e74ef1cc4d")])
+def test_los_textos_de_la_segunda_prueba_son_los_que_se_fijaron(
+    conjunto: str, cuantos: int, huella: str
 ) -> None:
     """Sin pasarlos por el lector: se escribieron para medirlo una sola vez."""
+    ruta = b.FRASES / f"{conjunto}.json"
+    assert hashlib.sha256(ruta.read_bytes()).hexdigest().startswith(huella)
     filas, verdad = b.textos_y_verdad(conjunto, "")
     assert len({f["id"] for f in filas}) == len(verdad) == cuantos
     for fila in filas:

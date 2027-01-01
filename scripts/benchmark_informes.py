@@ -192,8 +192,9 @@ def carga(nombre: str) -> Any:
 def guarda(nombre: str, datos: Any) -> Path:
     SALIDA.mkdir(parents=True, exist_ok=True)
     ruta = SALIDA / f"{nombre}.json"
-    ruta.write_text(json.dumps(datos, ensure_ascii=False, indent=1), encoding="utf-8")
-    return ruta
+    a_medias = ruta.with_suffix(".parte")  # si se corta a media escritura, queda lo de antes
+    a_medias.write_text(json.dumps(datos, ensure_ascii=False, indent=1), encoding="utf-8")
+    return a_medias.replace(ruta)
 
 
 def textos_y_verdad(conjunto: str, idioma: str) -> tuple[list[dict[str, str]], dict[str, Any]]:

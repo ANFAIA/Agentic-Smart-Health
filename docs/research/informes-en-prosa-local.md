@@ -365,3 +365,153 @@ aquí, y ninguna de esas piezas constaba como ausente en la respuesta correcta (
 
 Lo de las fechas y las edades, lo de «excepto el 12» y lo de las líneas con muchas piezas se corrige
 en el §10.
+
+## 10. La segunda prueba
+
+El 1 de enero de 2027 se arregló lo que falló en el §7 y se preparó otra prueba, con textos nuevos y
+los mismos siete criterios. **Todo esto se fijó antes de que el modelo leyera ninguno de esos textos.**
+La ejecución es una sola y sale del commit en que esto se fusiona.
+
+### Qué ha cambiado en el lector
+
+El modelo es el mismo, `gemma4:12b`. Cambia lo que se le da y cómo se le pregunta:
+
+| Fallaba en | Ahora |
+|---|---|
+| Una palabra que no conoce, o el hueso perdido dicho de otra manera | Las instrucciones dicen qué es cada cosa, y no solo cómo se suele llamar: ortodoncia fija es «una parte fija de un aparato de ortodoncia, o algo pegado que lo une a los de al lado» |
+| Lo que hay al lado de un hueco, y las listas donde no todas las piezas tienen lo mismo | Una casilla por pieza. Antes, una por lista |
+| Lo que se aclara en otra frase | Si el informe no cabe en una sola pregunta, va entero en todas |
+| Un número que no es una pieza | Se le dice que una edad, una fecha o una medida no cuentan |
+
+No se han puesto en las instrucciones las frases que fallaron. Dos de las palabras sí, como ejemplo:
+«tubo» y «bolsa ósea».
+
+Además, **se le pregunta lo mismo de tres maneras y entra lo que dicen al menos dos**: elegir de la
+lista, decirlo antes con sus palabras, y contestar sí o no a cada cosa. Cada una se equivoca en frases
+distintas. Lo que solo ve una no entra, pero sale a revisión con su frase. Tarda unas tres veces más:
+unos 3 segundos en un informe corto y medio minuto en una tabla de 32 piezas.
+
+También cambia cómo parte el código el informe, que es lo que le pone cada frase delante al modelo.
+Fallaba en maquetaciones que no se habían probado:
+
+- la pieza como título y lo que tiene, debajo de una línea en blanco: la frase llegaba sin su pieza;
+- una tabla con un guion en las filas vacías, o toda en minúsculas: juntaba dos filas;
+- una tabla con las filas numeradas: la fila 11 se tomaba por la pieza 11;
+- «n.16», sin espacio: no se preguntaba.
+
+Y si algo no cabe en la memoria del modelo, ahora falla y se dice. Antes el servidor quitaba una parte
+y contestaba como si nada.
+
+### En los textos ya usados, antes y después
+
+Con ellos se ha diseñado, así que esto no prueba nada: solo dice si va en la buena dirección.
+
+| Lo que se usó en la primera prueba | Entonces: precisión · cobertura | Ahora |
+|---|---|---|
+| `escaneos` en español (160 informes) | 98,1 · 100 % | 97,8 · 100 % |
+| `cbct` en español (136) | 98,1 · 95,3 % | 98,2 · 98,2 % |
+| `frases` (60) | 88,1 · 87,4 % | 96,9 · 100 % |
+| `tablas` (20) | 99,8 · 93,1 % | sin medir todavía |
+| Dudas dadas por hechos | 2 de 54 | 0 de 54 |
+| Informes sin nada que leer donde lee algo | 5 de 105 | 3 de 105 |
+| Corpus sintético: falsos · en tabla · en prosa | 0 · 97,8 · 78,3 % | sin medir todavía |
+
+**También con textos de diseño nuevos.** Para no mirar siempre las mismas frases, otros dos modelos
+escribieron, sin saber nada del lector y con [otros
+encargos](informes-en-prosa-local/encargos.md#solo-para-diseñar), 60 informes cortos con trampa y una
+lista larga de expresiones. Son `diseno2`. Con ellos se ensancharon algunas definiciones: la furca, el
+arco y la ligadura, el perno. En los 60 informes acierta el 99,0 % y lee el 97,9 %. De las 351
+expresiones, 275 dicen uno de los seis hallazgos y lee 266, el 96,7 %; en las otras 76 no inventa nada.
+Las que no entiende son raras, como «hipodoncia» o «icdas 5».
+
+Cambiar dos palabras de las instrucciones mueve tres o cuatro frases, unas a mejor y otras a peor. Las
+cinco últimas versiones aciertan entre el 96,8 y el 98,3 % en las 168 frases de diseño. Esa diferencia
+es ruido, y no se ha seguido buscando.
+
+### Los textos nuevos
+
+Tantos como en la primera prueba, y ninguno usado antes para el lector:
+
+| Conjunto | Qué son |
+|---|---|
+| `escaneos` | 160 casos de Bite2Text que no estaban en `diseno` ni en `prueba`, con la misma composición: 110 · 35 · 15 |
+| `cbct` | 136 pacientes de CBCT-Report. Los que tienen un solo informe se gastaron todos, así que salen de los 361 que tienen dos o tres, un informe al azar de cada uno. Quedan 225 |
+| `frases` | 60, con 106 hallazgos afirmados y 22 informes sin ninguno |
+| `tablas` | 20 de 32 piezas, con 579 hallazgos, en cinco maquetaciones y con 29 expresiones que tampoco eligió quien cambia el lector |
+
+**Quién los ha hecho.** Escribir, anotar, decidir, traducir y proponer las tablas, lo han hecho otros
+modelos de Claude en llamadas sueltas, sin más información que [su
+encargo](informes-en-prosa-local/encargos.md). **Quien ha cambiado el lector no los ha leído**: ha
+visto cuentas.
+
+- **`escaneos` y `cbct`** los anotan dos por separado y los traduce un tercero, como en el §4. En la
+  traducción, los números son los mismos y van en el mismo orden.
+- **`frases`**: uno las escribe con su respuesta y otro las contesta sin verla. Cinco se rehicieron
+  antes de eso, porque se parecían demasiado a una de la primera prueba.
+- **`tablas`**: uno propone las palabras y las maquetaciones, y un programa saca las piezas al azar.
+  Dos dijeron por separado qué es cada expresión y leyeron una tabla de cada maquetación. De las 30
+  expresiones se quitó una, que con las reglas del §4 no basta para dar un diente por ausente. Se quitó
+  sin mirar cuál era.
+
+| Conjunto | Los dos lo afirman | Los dos lo dudan | Uno lo afirma y otro lo ve discutible | Uno afirma o duda y otro dice otra cosa |
+|---|---:|---:|---:|---:|
+| `escaneos` | 367 | 53 | 5 | 2 |
+| `cbct` | 490 | 11 | 13 | 3 |
+| `frases` | 106 | 7 | 1 | 0 |
+
+Esos cinco valores los decidió un tercero.
+
+⚠️ **Las palabras de las tablas son corrientes, y casi todas han salido ya en el diseño.** De las 30
+que se propusieron, 26 están también en alguna de las listas usadas para diseñar, 25 de ellas en la de
+351. Se ha contado sin mirar cuáles son. Lo nuevo en `tablas` son las maquetaciones y las
+combinaciones. Con el resultado se dará aparte el de las expresiones que no habían salido.
+
+### Qué tiene que salir
+
+Lo mismo que en el §6, con los mismos límites:
+
+| | Criterio | Dónde |
+|---|---|---|
+| **L1** | Cobertura ≥ 95 % | `escaneos` y `cbct` en español, cada uno |
+| **L2** | Precisión ≥ 95 % | Los mismos |
+| **L3** | Dudas dadas por hechos ≤ 10 % | Los dos juntos |
+| **L4** | Informes sin nada que leer donde lee algo ≤ 5 % | Los dos juntos |
+| **L5** | Ningún valor falso, y la parte en tabla no peor que con las reglas (97,8 %) | El corpus sintético |
+| **L6** | Precisión y cobertura ≥ 90 % | `frases` |
+| **L7** | Precisión ≥ 99 % y cobertura ≥ 97 % | `tablas` |
+
+Los originales en italiano y la repetición en el orden contrario se publican y no deciden. **Si pasan
+los siete**, `--informes-en-prosa` se recomienda para informes que no vengan en tabla. **Si falla
+alguno**, se queda como opción y se dice cuál. En los dos casos las reglas siguen siendo lo que se usa
+si no se pide otra cosa, y lo que solo lee el modelo va a una persona.
+
+### Qué queda fijado
+
+`gemma4:12b` (pesos `6114515d63c1`), Ollama 0.40.26, temperatura 0, semilla 0 y 8.192 *tokens* de
+contexto. Y estas huellas (principio del sha256):
+
+| Qué | Huella |
+|---|---|
+| Lo que se le dice al modelo | `9e352f7d395a` |
+| `lector_local.py` | `7bb8594636ac` |
+| `escaneos`: en español · en italiano · respuesta | `cc8f21e022e4` · `d0b9874a8261` · `17fe2fe69806` |
+| `cbct`: en español · en italiano · respuesta | `36cd928bc0d1` · `9f666e7c7a56` · `41aae7b1f251` |
+| `frases-prueba2.json` | `0e67fccfa7c8` |
+| `tablas-prueba2.json` | `91e74ef1cc4d` |
+
+Las órdenes, una sola vez y sin cambios sin guardar. Van en turnos de 25 minutos, porque la tarjeta se
+comparte. `lee` guarda cada informe, y repetirla solo pregunta lo que falte o haya fallado por una
+causa técnica:
+
+~~~bash
+B="uv run python scripts/benchmark_informes.py"
+$B lee escaneos-prueba2 cbct-prueba2 --idioma es
+$B lee frases-prueba2 tablas-prueba2
+$B lee escaneos-prueba2 cbct-prueba2
+$B puntua escaneos-prueba2 cbct-prueba2 --idioma es
+$B puntua frases-prueba2 tablas-prueba2
+$B puntua escaneos-prueba2 cbct-prueba2
+uv run python scripts/eval_informes.py --backend local
+$B repite escaneos-prueba2 cbct-prueba2 --idioma es
+$B repite frases-prueba2 tablas-prueba2
+~~~
