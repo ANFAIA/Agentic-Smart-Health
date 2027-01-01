@@ -415,6 +415,23 @@ def test_una_ficha_que_no_encaja_se_dice_antes_de_empezar(
     assert porque in dicho and "otra.jpg" not in dicho  # el nombre suele ser el del paciente
 
 
+@pytest.mark.parametrize("registro, dice", [
+    ("cortes", "0146eba08b5c95d280fb585d42d2269d148c507c"),
+    ("anatomico", "0146eba08b5c95d280fb585d42d2269d148c507c"),
+    ("bordes", "se espera auto o clasico"),
+])
+def test_un_registro_que_no_existe_se_dice_antes_de_empezar(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+        registro: str, dice: str) -> None:
+    """`cortes` y `anatomico` se quitaron: se dice en qué commit está su código."""
+    monkeypatch.setattr(sys, "argv", ["caso_completo.py", "--caso", str(tmp_path), "--registro",
+                                      registro, "--salida", str(tmp_path / "salida")])
+    with pytest.raises(SystemExit) as fin:
+        cc.main()
+    assert fin.value.code == 2 and not (tmp_path / "salida").exists()
+    assert dice in capsys.readouterr().err
+
+
 def test_la_mordida_solo_entra_si_salio_del_escaneo_de_este_caso(tmp_path: Path) -> None:
     import hashlib
     import json

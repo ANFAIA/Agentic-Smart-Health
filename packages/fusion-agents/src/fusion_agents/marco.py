@@ -25,6 +25,11 @@ import numpy as np
 GRADO_ARCO = 4  # el arco dental es casi una parábola; 4 absorbe la asimetría
 DECIL_CRESTA = 80  # percentil axial que se considera "cresta oclusal"
 
+# Ejes del paciente en el marco del DICOM (LPS): derecha, anterior, superior. Lo fija el
+# estándar, no el equipo: x crece hacia la izquierda del paciente, y hacia posterior, z hacia
+# la cabeza.
+EJES_LPS = np.array([[-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]])
+
 
 def marco_arcada(V: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, float]:
     """Lleva la arcada a `[largo, ancho, axial]` con el eje axial hacia oclusal.
@@ -123,3 +128,19 @@ def a_marco_de(
     if normales is None:
         return V2
     return V2, normales @ M
+
+
+def pose_inicial(ejes_escaner: np.ndarray) -> np.ndarray:
+    """Rotación que lleva los ejes anatómicos del escáner sobre los del DICOM.
+
+    `ejes_escaner` tiene por filas derecha, anterior y superior del paciente en el marco del
+    escáner. Si forman una base a izquierdas, el escaneo está en espejo y ninguna rotación lo
+    arregla: se dice en vez de registrar algo reflejado.
+    """
+    b = np.asarray(ejes_escaner, dtype=np.float64)
+    if np.linalg.det(b) <= 0:  # los del DICOM van a derechas
+        raise ValueError(
+            "los ejes anatómicos del escáner tienen la quiralidad contraria a los del "
+            "DICOM: uno de los dos está en espejo y una rotación no lo corrige"
+        )
+    return EJES_LPS.T @ b

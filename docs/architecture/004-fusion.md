@@ -208,6 +208,8 @@ registro es un error de diseño.
 
 ### 2.6.2 Enmienda 2026-11-20: un registro anatómico opcional, sin azar y sin vueltas
 
+**Retirada el 2027-01-01 (§2.6.4).**
+
 La medida 1 sobre el caso B
 ([`consistencia-registro-caso-b.md`](../research/consistencia-registro-caso-b.md)) mostró
 dos fallos del camino de series densas:
@@ -216,22 +218,12 @@ dos fallos del camino de series densas:
   0,3–2,1 mm;
 - en ~30 % de semillas da la vuelta, con el mismo rms que una pose buena.
 
-`fusion_agents.anatomico` (`registro="anatomico"`) es el método nuevo:
-- orienta con los ejes FDI del escáner y los LPS del CBCT;
-- ajusta contornos del CBCT a una banda por diente del escáner, desde arranques fijos;
-- elige con una distancia por secciones que no es la función ajustada;
-- veta lo que contradice la anatomía (`RegistrationResult.veto`, confianza 0).
-
-No sustituye a `auto`. Funciona en el fantasma y **falla en el caso A**: la banda de corona
-acaba encajando contra las raíces y todas las cuencas quedan vetadas. (2026-12-31: el escaneo de ese
-caso [no encaja en ese CBCT](../research/dataset-noviembre.md#6--el-escaneo-de-arriba-no-era-el-de-ese-cbct),
-así que el veto era lo correcto y no dice nada del método.) Por eso el protocolo
-de precisión del caso B
-([`registro-anatomico-protocolo.md`](../research/registro-anatomico-protocolo.md)) está
-suspendido y sin congelar. El cambio de valor por defecto, si algún día se justifica, irá
-en un commit aparte. (2026-12-31: en pacientes simulados deja las coronas a 1 mm de mediana y la mitad
-de los escaneos fuera de 1,5 mm, [`registro-simulado.md`](../research/registro-simulado.md) §7. No se
-justifica.) Diseño: [`registro-anatomico.md`](../research/registro-anatomico.md).
+Se añadió como opción un registro que orientaba con los ejes FDI del escáner y los LPS del CBCT,
+ajustaba contornos del CBCT a una banda por diente desde arranques fijos y vetaba lo que contradecía la
+anatomía. En pacientes simulados dejaba las coronas a 1 mm de mediana y la mitad de los escaneos fuera de
+1,5 mm ([`registro-simulado.md`](../research/registro-simulado.md) §7). De él queda el veto:
+`RegistrationResult.veto`, que pone la confianza a 0. Diseño y resultados:
+[`registro-anatomico.md`](../research/registro-anatomico.md).
 
 ### 2.6.3 Enmienda 2026-12-31: se registra por el borde de cada diente
 
@@ -248,8 +240,20 @@ van de la pose correcta aunque arranquen en ella.
 
 El cambio lo decidió una sola medida en 24 escaneos apartados, con los criterios fijados antes: 0,14 mm
 de error mediano con la serie completa y con huecos, y el peor punto de corona a 0,76 mm.
-`cortes` es lo que hacía `auto` hasta entonces. Diseño y límites:
-[`registro-por-bordes.md`](../research/registro-por-bordes.md).
+Hasta entonces `auto` registraba por cortes si la serie tenía huecos, y con el ICP clásico si no.
+Diseño y límites: [`registro-por-bordes.md`](../research/registro-por-bordes.md).
+
+### 2.6.4 Enmienda 2027-01-01: se quitan el registro por cortes y el anatómico
+
+El registro por bordes los gana en todo lo medido, y mantenerlos confunde a quien lee y cuesta en cada
+cambio. Quedan dos:
+- `auto`, por el borde de cada diente;
+- `clasico`, el ICP de siempre, al que cae `auto` cuando el escaneo no trae etiquetas FDI.
+
+El código quitado está en el commit `0146eba08b5c95d280fb585d42d2269d148c507c`, y lo que enseñó, en sus
+notas: [`registro-por-cortes.md`](../research/registro-por-cortes.md) y
+[`registro-anatomico.md`](../research/registro-anatomico.md). Un `.uos` que diga `icp_slices` o
+`icp_anatomical` se lee y se valida como antes.
 
 ### 2.7 El registro se valida en dos niveles
 

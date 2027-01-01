@@ -1,5 +1,8 @@
 # Registro escáner↔CBCT anatómico por banda de escáner
 
+> **El código se quitó el 1 de enero de 2027** y está en el commit
+> `0146eba08b5c95d280fb585d42d2269d148c507c`.
+>
 > ⚠️ **2026-12-31: el caso A no vale para esto.** El escaneo con el que se hizo
 > [no encaja en ese CBCT](dataset-noviembre.md#6--el-escaneo-de-arriba-no-era-el-de-ese-cbct).
 > Lo que esta nota dice del caso A no mide el registro, ni a favor ni en contra.

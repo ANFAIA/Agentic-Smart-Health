@@ -6,7 +6,8 @@
 > **Estado (2026-12-31):** medido una vez en doce pacientes apartados, con los criterios fijados antes
 > (§6). Cumple todos los que se podían evaluar, y `auto` pasa a usarlo: 0,14 mm de error mediano, y 0,76
 > en el peor punto de los 24 escaneos. `auto` dejaba 12,4 mm con la serie completa y 2,3 con huecos.
-> En el resto de la nota `auto` es el de antes, que ahora se pide con `--registro cortes`.
+> En el resto de la nota `auto` es el de antes. Su registro por cortes se quitó el 1 de enero de 2027 y está
+> en el commit `0146eba08b5c95d280fb585d42d2269d148c507c`.
 >
 > **Qué es esto y qué no.** Las cifras salen del simulador de
 > [`registro-simulado.md`](registro-simulado.md): error exacto, con anatomía real e imágenes

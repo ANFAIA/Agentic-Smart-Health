@@ -715,6 +715,25 @@ def test_el_method_dice_COMO_se_registro(tmp_path, malla):
         assert _registro_de(salida.path)["method"] == metodo
 
 
+def test_un_contenedor_de_un_registro_que_ya_no_existe_se_lee_y_valida_igual(tmp_path, malla):
+    """`icp_slices` e `icp_anatomical` los escribian dos registros que se quitaron el 2027-01-01,
+    y los casos que ya lo dicen no se van a volver a exportar."""
+    import numpy as np
+    from uos.agente import UOSExportAgent
+
+    almacen = _Almacen(np.random.default_rng(0).normal(0, 5, (30, 3)))
+    informes = []
+    for metodo in ("icp_surface", "icp_slices", "icp_anatomical"):
+        salida = UOSExportAgent(almacen).export(
+            _con_registro(), tmp_path / metodo, malla=malla, pseudonimo="P-1",
+            metodo_registro=metodo,
+        )
+        registro = read_manifest(salida.path).registrations[0]
+        assert (registro.id, registro.method) == ("reg.ct_to_ios", metodo)
+        informes.append(validate(salida.path).as_dict())
+    assert informes[0]["valid"] and informes[0] == informes[1] == informes[2]
+
+
 def test_un_registro_vetado_no_se_declara_apto_y_se_dice_aunque_no_haya_informe(tmp_path, malla):
     """El motivo del veto va en la capa clinica, y sin informe no hay capa clinica: el contenedor
     salia igual que el de un registro bueno, y declarado apto para mirar."""
