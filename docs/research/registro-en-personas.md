@@ -156,6 +156,12 @@ hacen falta para P3 y P4: si en 200 escaneos no falla ninguno, la tasa de fallo 
 cuánto en vertical; si la escala de los cien es la de los doce; de cuántos escaneos aceptados pide el programa que los mire
 alguien, y en cuántas personas lo que declara cubre `D`.
 
+**Añadido con los criterios ya fijados, antes de ver nada del examen: el hueco entre las muelas.** `D` no sirve con la boca
+abierta, y lo está en tres de cada cuatro. Pero ese hueco se ve en el CBCT, y tiene que ser el que dejan los dos escaneos, cada
+uno donde lo pone su registro. Se hace con ellos un CBCT de mentira y se mide con la misma regla. Si las dos arcadas se
+hundieran hacia su raíz, saldría de más. En diseño hay 15 lados donde se ve bien, de 1,1 a 6,4 mm: entre los escaneos sale
+0,19 mm menos, de mediana, y solo uno se aparta más de medio milímetro. No tiene criterio, así que no decide nada.
+
 Un fallo de la máquina no cuenta: se sigue donde se quedó, y se dice. Si se cumple cada criterio lo dice el programa
 (`registro_en_personas.py resume`), no una cuenta a mano.
 

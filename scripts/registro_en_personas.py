@@ -20,8 +20,9 @@ se juzga, cómo se eligieron `ESCALA_CBCT` y `HUECO_CERRADA_MM`, y qué no se pu
 `docs/research/registro-en-personas.md`.
 
 `mide` escribe un JSON por persona y se salta los que ya están: si se corta, se vuelve a lanzar
-igual. `resume` saca las tablas y dice si se cumple cada criterio. `comprueba` son las pruebas que
-se hicieron con las personas de diseño.
+igual. `resume` saca las tablas y dice si se cumple cada criterio. `huecos` mira si los escaneos
+colocados separan las muelas lo mismo que se ve en el CBCT, también con la boca abierta. `comprueba`
+son las pruebas que se hicieron con las personas de diseño.
 """
 
 from __future__ import annotations
@@ -77,6 +78,7 @@ ETIQUETAS = RAIZ / "data/processed/registro-en-personas/fdi"
 SIMULADOS = RAIZ / "data/processed/registro-simulado"
 SORTEO = RAIZ / "docs/research/registro-en-personas-sorteo.json"
 ARCADAS = ("upper", "lower")
+PERSONA_JSON = "[0-9][0-9][0-9].json"
 
 # --- lo que se fijó con las doce personas de diseño ------------------------- #
 # El CBCT de este conjunto mide un 2,75 % más que el escaneo, igual en todas.
@@ -96,6 +98,7 @@ DENTADURA_MM = (82, 66, 56)  # lo que mide como mucho una dentadura: ancho, fond
 MUELAS_MM = (18, 48)  # cuánto quedan por detrás del diente más adelantado
 MAXIMO_HUECO_MM, ESMALTE_MM = 10.0, 1.25
 COLUMNAS_MINIMAS = 300
+HUECO_A_LA_VISTA_MM = 0.75  # a las bocas abiertas a propósito, desde aquí lo mide bien
 PASO_MM = 0.125
 
 
@@ -635,19 +638,23 @@ def en_el_simulador(carpetas: list[Path], pacientes: Path) -> None:
 
 
 def juguete(arriba: Escaneo, abajo: Escaneo, abierta_mm: float) -> cbct_agent.Serie:
-    """Un CBCT de mentira con las coronas de los dos escaneos, para saber qué ve `entre_muelas`.
-
-    Muerden como en el escáner, y luego la arcada de abajo baja `abierta_mm`. Cada corona es 1,3 mm
-    de esmalte sobre dentina, con vóxeles de 0,25 mm, el desenfoque y el ruido de estos CBCT.
-    """
-    paso = 0.25
+    """Un CBCT de mentira para saber qué ve `entre_muelas`: los dos escaneos muerden como en el
+    escáner, y luego la arcada de abajo baja `abierta_mm`."""
     marco, motivo = anatomical_frame(arriba.V, arriba.fdi)
     if marco is None:
         raise ValueError(motivo)
     a_lps = np.stack([-marco.derecha, -marco.anterior, marco.superior])
+    return de_mentira(replace(arriba, V=arriba.V @ a_lps.T),
+                      replace(abajo, V=abajo.V @ a_lps.T - [0, 0, abierta_mm]))
+
+
+def de_mentira(arriba: Escaneo, abajo: Escaneo) -> cbct_agent.Serie:
+    """Un CBCT con las coronas de dos escaneos que ya están en LPS: cada una, 1,3 mm de esmalte
+    sobre dentina, con vóxeles de 0,25 mm, el desenfoque y el ruido de los de este conjunto."""
+    paso = 0.25
     puntos = []
-    for e, baja in ((arriba, 0.0), (abajo, abierta_mm)):
-        T = (e.V @ a_lps.T - [0, 0, baja])[e.F[(e.fdi[e.F] > 0).all(axis=1)]]
+    for e in (arriba, abajo):
+        T = e.V[e.F[(e.fdi[e.F] > 0).all(axis=1)]]
         puntos.append(np.vstack([T.reshape(-1, 3), (T + np.roll(T, 1, axis=1)).reshape(-1, 3) / 2,
                                  T.mean(axis=1)]))
     todos = np.vstack(puntos)
@@ -668,6 +675,47 @@ def juguete(arriba: Escaneo, abajo: Escaneo, abierta_mm: float) -> cbct_agent.Se
     return cbct_agent.Serie(
         volume=v.astype(np.float32), spacing=(paso, paso, paso), patient_id="", z=z, huecos=0,
         z_es_superior=True, origin_xy=(float(x[0]), float(y[0])))
+
+
+def hueco_de_los_escaneos(escaneos: dict[str, Escaneo], dice: dict[str, dict]) -> dict:
+    """Lo que ve `entre_muelas` en un CBCT de mentira con cada escaneo donde lo pone su registro.
+
+    Si están en su sitio, es el hueco del CBCT de verdad, mordiera la persona o no. Si las dos
+    arcadas se hunden hacia su raíz, es mayor."""
+    return entre_muelas(de_mentira(*(replace(escaneos[a], V=lleva(dice[a], escaneos[a].V))
+                                     for a in ARCADAS)))
+
+
+def compara_huecos(carpeta: Path, datos: Path, etiquetas: Path) -> None:
+    """El hueco entre las muelas de cada lado, en el CBCT y entre los dos escaneos colocados."""
+    pares: dict[str, dict] = {}
+    for ruta in sorted(carpeta.glob(PERSONA_JSON)):
+        x = json.loads(ruta.read_text(encoding="utf-8"))
+        if "right_mm" not in x["mouth"] or not all(vale(x["own"][a]) for a in ARCADAS):
+            continue
+        try:
+            b = hueco_de_los_escaneos(
+                {a: lee_escaneo(datos, etiquetas, x["person"], a) for a in ARCADAS}, x["own"])
+        except ValueError as e:
+            pares[x["person"]] = {"why": str(e)}
+            continue
+        pares[x["person"]] = {q: [x["mouth"][f"{q}_mm"], b[f"{q}_mm"]] for q in ("right", "left")}
+        print(x["person"], *(f"{q}: {c:.2f} y {e:.2f}" for q, (c, e) in
+                             pares[x["person"]].items()), flush=True)
+    (carpeta / "huecos.json").write_text(json.dumps(pares, indent=1) + "\n", encoding="utf-8")
+    print(frase_de_los_huecos(pares))
+
+
+def frase_de_los_huecos(pares: dict[str, dict]) -> str:
+    """Cuánto se parecen, donde el hueco del CBCT se ve bien."""
+    p = np.array([v for x in pares.values() if "why" not in x for v in x.values()])
+    p = p[p[:, 0] >= HUECO_A_LA_VISTA_MM]
+    d = p[:, 1] - p[:, 0]
+    return (f"{len(p)} lados con {HUECO_A_LA_VISTA_MM} mm de hueco o más en el CBCT, de "
+            f"{p[:, 0].min():.1f} a {p[:, 0].max():.1f}: entre los escaneos hay "
+            f"{np.median(d):+.2f} mm (mediana); la mitad se aparta {np.median(np.abs(d)):.2f} como "
+            f"mucho, y {int((np.abs(d) <= 0.5).sum())}, 0,5 como mucho; el que más, "
+            f"{np.abs(d).max():.2f}.")
 
 
 def escala_en_el_simulador(pacientes: list[Path]) -> None:
@@ -748,11 +796,14 @@ def main(argv: list[str] | None = None) -> int:
                    help="Empieza aunque haya escaneos que no se han podido numerar.")
     r = orden.add_parser("resume", help="Las tablas y los criterios de una carpeta ya medida.")
     r.add_argument("salida", type=Path)
+    h = orden.add_parser("huecos", help="El hueco entre las muelas en el CBCT y entre los dos "
+                                        "escaneos colocados, en una carpeta ya medida.")
+    h.add_argument("salida", type=Path)
     c = orden.add_parser("comprueba", help="Las pruebas de diseño.")
     c.add_argument("que", choices=("regla", "espejo", "mueve", "simulador", "escala"))
     c.add_argument("cuales", nargs="+", help="Personas. Con `simulador`, carpetas ya medidas; con "
                                              "`escala`, las de los pacientes simulados.")
-    for q in (m, c):
+    for q in (m, h, c):
         q.add_argument("--datos", type=Path, default=DATOS)
         q.add_argument("--etiquetas", type=Path, default=ETIQUETAS)
     args = ap.parse_args(argv)
@@ -766,6 +817,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.orden == "comprueba":
         with TemporaryDirectory(dir=args.etiquetas) as tmp:
             comprueba(args.que, args.cuales, args.datos, args.etiquetas, Path(tmp))
+        return 0
+    if args.orden == "huecos":
+        compara_huecos(args.salida, args.datos, args.etiquetas)
         return 0
     if args.orden == "mide":
         ejecucion = registro_ejecucion(sys.argv if argv is None else argv, 0)
@@ -784,7 +838,7 @@ def main(argv: list[str] | None = None) -> int:
         ejecucion["finished_at"] = datetime.now(UTC).isoformat()
         escribe_registro(ejecucion, args.salida)
     filas = [json.loads(p.read_text(encoding="utf-8"))
-             for p in sorted(args.salida.glob("[0-9][0-9][0-9].json"))]
+             for p in sorted(args.salida.glob(PERSONA_JSON))]
     resumen = resume(filas)
     for nombre, texto in (("resumen.json", json.dumps(resumen, indent=2) + "\n"),
                           ("resumen.md", informe_md(resumen, filas))):

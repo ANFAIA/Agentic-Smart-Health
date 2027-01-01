@@ -205,6 +205,36 @@ def test_registra_de_verdad_y_d_ve_la_mordida_cambiada(boca, tmp_path: Path,
     assert [mal[k] - bien[k] for k in ("left_mm", "back_mm")] == pytest.approx([0, 0], abs=0.05)
 
 
+@pytest.mark.parametrize("abierta", [1.0, 3.0])
+def test_los_escaneos_en_su_sitio_dejan_el_hueco_del_cbct(boca, abierta: float) -> None:
+    """Los dos hundidos medio milímetro hacia su raíz dejan uno de más, y se ve."""
+    R = np.diag([-1.0, -1.0, 1.0]) @ GIRO.T  # a LPS: la x y la y de la arcada, al revés
+    e = dict(zip(rp.ARCADAS, boca, strict=True))
+    en_el_cbct = rp.entre_muelas(rp.juguete(*boca, abierta))
+    for hundidos in (0.0, 0.5):
+        b = rp.hueco_de_los_escaneos(e, {"upper": pose(R, np.array([0, 0, hundidos])),
+                                         "lower": pose(R, np.array([0, 0, -abierta - hundidos]))})
+        for lado in ("right_mm", "left_mm"):
+            assert b[lado] - en_el_cbct[lado] == pytest.approx(2 * hundidos, abs=0.1)
+
+
+def test_los_huecos_se_cuentan_donde_se_ven(boca, tmp_path: Path, monkeypatch, capsys) -> None:
+    for k, hueco in (("001", 2.0), ("002", 0.1), ("003", 3.0)):
+        x = fila(int(k), propios=(k != "003", True))
+        x["mouth"] |= {"right_mm": hueco, "left_mm": hueco}
+        (tmp_path / f"{k}.json").write_text(json.dumps(x))
+    monkeypatch.setattr(rp, "lee_escaneo", lambda *q: boca[0])
+    monkeypatch.setattr(rp, "hueco_de_los_escaneos",
+                        lambda e, dice: {"right_mm": 2.1, "left_mm": 1.4})
+    assert rp.main(["huecos", str(tmp_path)]) == 0
+    pares = json.loads((tmp_path / "huecos.json").read_text())
+    assert pares == {"001": {"right": [2.0, 2.1], "left": [2.0, 1.4]},
+                     "002": {"right": [0.1, 2.1], "left": [0.1, 1.4]}}  # la 003 tiene un veto
+    texto = capsys.readouterr().out
+    assert "2 lados con 0.75 mm" in texto and "-0.25 mm (mediana)" in texto
+    assert "0.35 como mucho, y 1, 0,5 como mucho; el que más, 0.60" in texto
+
+
 # --- una persona ------------------------------------------------------------ #
 def test_de_una_persona_queda_todo_escrito_y_no_se_repite(boca, tmp_path: Path,
                                                           monkeypatch: pytest.MonkeyPatch) -> None:
