@@ -117,8 +117,8 @@ red leyera como el ortodoncista.
 
 **Lo que no entra.** {fuera}
 
-**En bocas simuladas** la cámara se sabe. Con los contornos exactos, el programa deja cada diente a 0,07 mm de su sitio de
-mediana, en 72 fotos de 24 bocas. El diente peor puesto de cada foto queda a 0,11 mm de mediana, y el peor de todos, a 1,06.
+**En bocas simuladas** la cámara se sabe. Con los contornos exactos, el programa deja cada diente a 0,05 mm de su sitio de
+mediana, en 72 fotos de 24 bocas. El diente peor puesto de cada foto queda a 0,08 mm de mediana, y el peor de todos, a 1,03.
 
 **Lo que se probó y no ayuda.** Corregir la deformación de la lente no mejora el encaje de las fotos que no entran: los dientes
 no están igual en la foto y en el escaneo, o el escaneo está mal numerado.

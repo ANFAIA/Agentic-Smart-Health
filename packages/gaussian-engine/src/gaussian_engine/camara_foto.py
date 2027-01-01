@@ -26,12 +26,12 @@ from .dientes_foto import DienteFoto, simplifica
 DISTANCIA_MM = 350.0
 #: Cuánto puede variar 1/distancia sin que cueste.
 ANCHO_CERCA = 1 / 300.0
-#: La más corta que se admite.
-DISTANCIA_MINIMA_MM = 60.0
+#: Entre qué distancias se busca: más cerca no cabe la boca, y de más lejos no hace nadie la foto.
+DISTANCIA_MINIMA_MM, DISTANCIA_MAXIMA_MM = 100.0, 1000.0
 
 #: La cuadrícula con la que se mira el escaneo, en mm: primero a bulto y luego fino.
 CELDA_GRUESA_MM = 0.5
-CELDA_FINA_MM = 0.3
+CELDA_FINA_MM = 0.2
 #: Separación de los puntos con que se cubre el escaneo.
 PASO_NUBE_MM = 0.2
 #: La encía que se guarda alrededor de los dientes: lo demás ni tapa ni se ve.
@@ -680,7 +680,8 @@ def _paso(camara: Camara, h: np.ndarray, b: np.ndarray, dientes: int) -> tuple[C
     return replace(
         camara, giro=_gira(d[:3]) @ camara.giro, sitio=camara.sitio + d[3:5] * camara.escala,
         escala=float(camara.escala * np.exp(np.clip(d[5], -0.2, 0.2))),
-        cerca=float(np.clip(camara.cerca + d[6] * ANCHO_CERCA, 1e-5, 1 / DISTANCIA_MINIMA_MM))), d
+        cerca=float(np.clip(camara.cerca + d[6] * ANCHO_CERCA, 1 / DISTANCIA_MAXIMA_MM,
+                            1 / DISTANCIA_MINIMA_MM))), d
 
 
 def _gira(w: np.ndarray) -> np.ndarray:
