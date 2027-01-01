@@ -323,10 +323,11 @@ why the `report-agent` is the only one that can use a language model — and onl
 measure the others against.
 
 With `local` (`--informes-en-prosa` in `caso_completo.py` and `denticion.py`) the code
-finds which teeth each piece of the report names, and the model fills in one box per group
-of teeth from a closed list: missing, restored, caries, pulp calcification, bone loss,
-fixed appliance, or nothing. It cannot mention a tooth the report does not name, or skip
-one it does. How it was chosen and measured:
+finds which teeth each piece of the report names, and the model fills in one box per tooth
+from a closed list: missing, restored, caries, pulp calcification, bone loss, fixed
+appliance, or nothing. It cannot mention a tooth the report does not name, or skip one it
+does. It is asked in three ways, and a finding counts as read if two agree; what only one
+sees goes to a person. How it was chosen and measured:
 [`informes-en-prosa-local.md`](../../docs/research/informes-en-prosa-local.md).
 
 | What the report says | With `rules` | With `local` |

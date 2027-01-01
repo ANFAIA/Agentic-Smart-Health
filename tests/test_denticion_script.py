@@ -123,8 +123,8 @@ def _con_modelo(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *extra: str,
 
     monkeypatch.setattr(guion, "version", lambda m: f"{m}@0123")
     monkeypatch.setattr(lector_local, "version", lambda m: f"{m}@0123")
-    monkeypatch.setattr(lector_local, "pregunta", lambda bloque, _: {
-        c.clave: ["falta"] if set(c.piezas) & {"14", "15"} else ["restaurada"]
+    monkeypatch.setattr(lector_local, "pregunta", lambda bloque, *_: {
+        c.clave: ["falta"] if c.pieza in {"14", "15"} else ["restaurada"]
         for c in bloque.casillas})
     informe, salida = tmp_path / "informe.txt", tmp_path / "lista.json"
     informe.write_text(texto, encoding="utf-8")
@@ -223,7 +223,7 @@ def test_si_un_informe_se_queda_sin_leer_no_se_escribe_la_lista(
     """Puede ser el que dice cuál falta, y con `--resto-presentes` salía «presente»."""
     from ingestion_agents import lector_local
 
-    def pregunta(bloque: lector_local.Bloque, _: str) -> dict:
+    def pregunta(bloque: lector_local.Bloque, *_: str) -> dict:
         if "Falta la 14" in str(bloque):
             raise RuntimeError("se ha cortado la conexión")
         return {c.clave: ["nada"] for c in bloque.casillas}

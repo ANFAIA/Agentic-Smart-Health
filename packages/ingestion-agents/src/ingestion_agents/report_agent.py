@@ -968,8 +968,8 @@ def lee_tabla(text: str) -> Tabla:
     for r in filter(None, lector_local.lineas(text)):  # «Faltan:» puede llevar la lista debajo
         lista = previo.endswith(":") or _TITULO_FALTA.fullmatch(previo)
         for frase in lector_local.trozos(f"{previo} {r}" if lista else r):
-            for x in lector_local.casillas(0, frase) if _FALTA.search(frase) else ():
-                for c in (*x.piezas, *x.quiza):  # «Faltan del 14 al 16»
+            for _, _, piezas, _ in lector_local.piezas_de(frase) if _FALTA.search(frase) else ():
+                for c in piezas:  # «Faltan del 14 al 16»
                     if c not in ausentes:
                         faltan.setdefault(c, Discard(f"{c}: ausente", _NO_SUELTO, frase))
         previo = r
@@ -1275,7 +1275,7 @@ def lee_en_local(text: str, *, model: str) -> tuple[list[Leido], list[Discard], 
     """
     version = lector_local.version(model)
     hallazgos, rechazos = lector_local.lee(text, model)
-    if lector_local.otra_numeracion(text):
+    if any(r.que == lector_local.TODAS for r in rechazos):
         return [], [Discard(*r) for r in rechazos], []
 
     ph, descartes = extract_ph_by_rules(text)
@@ -1305,8 +1305,9 @@ def lee_en_local(text: str, *, model: str) -> tuple[list[Leido], list[Discard], 
     ], [
         *descartes, *tabla.discards,
         *(Discard(*r) for r in rechazos),
-        *(Discard(f"{pieza}: {h.value}", "lo leen las reglas y el modelo no")
-          for pieza, h in sorted((de_reglas | set(tabla.dudosos)) - set(hallazgos))),
+        *(Discard(que, "lo leen las reglas y el modelo no")
+          for pieza, h in sorted((de_reglas | set(tabla.dudosos)) - set(hallazgos))
+          if (que := f"{pieza}: {h.value}") not in {r.que for r in rechazos}),
     ], [f"{pieza}: {h.value} — «{hallazgos[pieza, h]}»"
         + (f" ({_OTRA_COSA})" if (d := tabla.dudosos.get((pieza, h))) and d.reason == _OTRA_COSA
            else "") for pieza, h in solo_modelo]
@@ -1345,7 +1346,7 @@ class ReportAgent(BaseIngestionAgent):
     """Ingiere el informe clínico y produce la capa dispersa de atributos por FDI."""
 
     name = "report-agent"
-    version = "0.3.1"
+    version = "0.4.0"
     modality = Modality.REPORT
     support = Support.REGIONAL
 

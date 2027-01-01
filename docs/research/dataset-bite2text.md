@@ -6,8 +6,12 @@
 > el [segundo intento del solapamiento](mordida.md#9-segundo-intento-del-solapamiento): hasta que se
 > midan, sus escaneos no se usan en nada más. Con 376 de los gastados y 52
 > arcadas más, en las que el informe dice que falta un diente, se midió el [modelo
-> abierto](modelo-fdi-abierto.md): tampoco se entrena ni se elige nada con ellos. §2 cuenta lo comprobado sobre
-> los ficheros; el resto se escribió el 2026-07-23 a partir de la página oficial.
+> abierto](modelo-fdi-abierto.md): tampoco se entrena ni se elige nada con ellos. Para el [lector de
+> informes](informes-en-prosa-local.md) se han usado los textos de 380 casos: 60 para diseñarlo y 160
+> en cada una de sus dos pruebas. Los de la primera ya sirven para diseñar. Entre ellos hay un informe
+> del `F4969`, un caso cuyas fotos, según la versión 4 del conjunto, eran de otra persona; el informe no
+> lo discuten. §2 cuenta lo comprobado sobre los ficheros; el resto se escribió el 2026-07-23 a partir de
+> la página oficial.
 >
 > **Licencia: CC BY-NC-SA 4.0**, la más restrictiva de las dos que declaran sus autores. Se
 > publica solo código y resultados agregados. Ver §3 y su condición de reactivación.
