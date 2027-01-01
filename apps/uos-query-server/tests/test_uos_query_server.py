@@ -323,8 +323,9 @@ class Contenedor:
             dia = self._junto(id_).get("observed")
             return "lo propone un modelo" if capa == 3 or derivation == "inferred" else (
                 f"lo dice el informe del {_dia(dia)}" if dia else "lo dice el informe")
-        return {"teeth": "lo midió un programa en las fotos", "views":
-                "es una vista guardada del caso", "registrations": "lo calculó un programa"}.get(
+        return {"teeth": "lo midió un programa en las fotos, y qué diente es lo dijo un modelo",
+                "views": "es una vista guardada del caso",
+                "registrations": "lo calculó un programa"}.get(
                     que, "lo dice el propio caso, no el informe")
 
     def dice(self, id_: str) -> str:
@@ -786,7 +787,7 @@ def test_cada_dato_dice_a_su_lado_quien_lo_dice(uos_con_ficha: Path) -> None:
         "informe": {DEL_INFORME[2:-1], "lo dice el informe"},
         "informe_inferido": {DE_UN_MODELO[2:-1]},
         "lista_de_piezas": {DE_LA_LISTA[2:-1]},
-        "color": {"lo midió un programa en las fotos"},
+        "color": {"lo midió un programa en las fotos, y qué diente es lo dijo un modelo"},
         "segmentacion": {"lo vio un modelo en el escaneo, y no consta que nadie lo revisara",
                          # Las dos cosas que se dicen de la 14.
                          "lo vio un modelo en el escaneo",

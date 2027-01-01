@@ -179,7 +179,7 @@ QUIEN_LO_DICE = {
     "informe": "lo dice el informe",
     "informe_inferido": "lo propone un modelo",
     "lista_de_piezas": "lo dice la lista de piezas",
-    "color": "lo midió un programa en las fotos",
+    "color": "lo midió un programa en las fotos, y qué diente es lo dijo un modelo",
     "segmentacion": "lo vio un modelo en el escaneo",
     "vistas": "es una vista guardada del caso",
 }
