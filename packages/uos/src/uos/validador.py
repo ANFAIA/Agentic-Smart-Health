@@ -52,6 +52,7 @@ from uos.manifiesto import (
     digesto_de_partes,
 )
 from uos.procedencia import CHAIN, SIGNATURES, Chain, desorden, revisa_cadena
+from uos.version import Lectura, como_leer
 from uos.vistas import VIEWS, View
 
 # La version del INFORME, que no es la del contenedor validado: el esquema publicado
@@ -287,11 +288,13 @@ def validate(ruta: Path) -> Report:
         except (ValueError, RuntimeError, zipfile.BadZipFile) as e:
             inf.error("4", f"{MANIFIESTO} no encaja en el contrato del formato: {_motivo(e)}")
             return inf
-        if ignorados:
-            inf.warn("4", f"el contenedor declara uos_version {m.uos_version!r} y este validador "
-                f"implementa {UOS_VERSION!r}: se han IGNORADO {len(ignorados)} campo(s) que "
-                "no conoce, y por eso no puede emitir una version nueva de este caso: "
-                + ", ".join(ignorados)
+        # Se dice siempre, tambien sin campos nuevos: lo que no se conoce puede ir en un sidecar.
+        mas_nueva = como_leer(m.uos_version) is Lectura.PERMISIVA
+        if mas_nueva:
+            inf.warn("4", f"el contenedor declara uos_version {m.uos_version!r} y se lee como "
+                f"{UOS_VERSION!r}: este validador no puede emitir una version nueva de este caso"
+                + (f": se han IGNORADO {len(ignorados)} campo(s) que no conoce: "
+                   + ", ".join(ignorados) if ignorados else "")
             )
         # Los nombres de la 0.3 se leen como los de la 0.4, y se DICE: quien procese el
         # informe tiene que saber que este contenedor no usa los nombres que el lee.
@@ -300,18 +303,14 @@ def validate(ruta: Path) -> Report:
                 f"{len(legados)} identificador(es) de la 0.3, que se leen con su nombre "
                 f"{UOS_VERSION}: " + ", ".join(f"{v} -> {LEGADO_0_3[v]}" for v in legados)
             )
-        # ⚠️ **Y el esquema DESPUES de la rama, que es el orden que faltaba (T-3).** El
-        # esquema publicado lleva `additionalProperties: false`, asi que un contenedor de
-        # minor superior —que el §15.2 obliga a leer con indulgencia, ignorando y nombrando
-        # lo que no se conoce— salia con un aviso de «campo desconocido» por cada campo
-        # nuevo. El algoritmo contradecia a la compatibilidad que un minor promete, y lo
-        # hacia en el unico caso para el que esa promesa existe.
-        if not ignorados:
-            _valida_esquema(crudo, inf)
-        else:
+        # El esquema publicado no admite campos desconocidos, y una menor mas nueva puede traerlos
+        # (§15.2): contrastarla con el la daria por mala justo en lo que promete.
+        if mas_nueva:
             inf.warn("4", "no se contrasta contra el JSON Schema publicado: el contenedor declara "
                 "una version menor superior y sus campos nuevos saldrian como desconocidos"
             )
+        else:
+            _valida_esquema(crudo, inf)
         from uos.auditoria import validate_audit
 
         _revisa(inf, z, "4", _valida_ids, m, inf)

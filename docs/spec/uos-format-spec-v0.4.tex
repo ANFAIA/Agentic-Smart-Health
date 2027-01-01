@@ -3018,8 +3018,9 @@ fallen behind is the schema we publish, not the file.\\
 4 & E/W & The manifest fits the contract: types, dates, required fields, the form of every \code{uri}
 (\S\ref{sec:container}), no unknown or repeated keys, and no two assets with the same \code{id}. A later
 \textbf{major} version is an error too: it says that this validator cannot read the container, not that
-it is wrong (\S\ref{sec:versioning}). Two things only warn: the fields of a higher minor that were
-ignored, each by its name, and the 0.3 names of \S\ref{sec:legacy03} that were read as those of 0.4.\\
+it is wrong (\S\ref{sec:versioning}). Three things only warn: that a higher minor was read as this
+version, with the name of each field that was ignored; that check 3 was skipped because of it; and the
+0.3 names of \S\ref{sec:legacy03} that were read as those of 0.4.\\
 5 & E & For each non-external asset: the \code{uri} exists in the ZIP; its SHA-256 and byte
 length match.\\
 6 & W & Referenced originals: \textbf{one} line per container naming how many there are
