@@ -1194,19 +1194,14 @@ def tabla_sistemas() -> str:
 
 
 def tabla_reglas() -> str:
-    """Lo que bloquea y lo que avisa, tal como está en `reglas.csv`."""
+    """Lo que bloquea y lo que avisa, tal como está en `reglas.csv`, junto lo de cada propósito."""
     from uos.ficha.catalogo import RULES
 
     hechos = {"@scan": "the case has a scan or a CBCT", "@cbct": "the case has a CBCT"}
     cada = {"position": "each tooth position", "neighbor": "the tooth and its neighbours",
             "concern_site": "the six sites of the tooth the case is about"}
-    filas: list[str] = []
-    destinos: tuple[str, ...] = ()
+    grupos: dict[tuple[str, ...], list[str]] = {}
     for r in RULES:
-        if r.purposes != destinos:
-            destinos = r.purposes
-            filas.append("\\multicolumn{3}{l}{" + _tex(" and ".join(f"`{p}`" for p in destinos))
-                         + "}\\\\*")
         pide = "; ".join(_codigos(f.split("|")).replace(", ", " or ") for f in r.fields) or r.en
         if r.needs:
             pide += " with " + ", ".join(
@@ -1218,7 +1213,14 @@ def tabla_reglas() -> str:
                 r.each[0] if len(r.each) == 1 else "of " + ", ".join(r.each))))
         if r.stale:
             cuando.append("older than " + (r.stale if " " in r.stale else f"`{r.stale}`"))
-        filas.append(_fila_tex(r.action, pide, "; ".join(cuando) or "always"))
+        grupos.setdefault(r.purposes, []).append(
+            _fila_tex(r.action, pide, "; ".join(cuando) or "always"))
+    filas = []
+    for destinos, suyas in grupos.items():
+        filas += ["\\addlinespace"] if filas else []
+        filas.append("\\multicolumn{3}{l}{\\textbf{For} "
+                     + _tex(" and ".join(f"`{p}`" for p in destinos)) + "}\\\\*")
+        filas += suyas
     return _tabla_tex("L{1.4cm} L{7.4cm} L{6.6cm}", ("Action", "What", "When"), filas)
 
 

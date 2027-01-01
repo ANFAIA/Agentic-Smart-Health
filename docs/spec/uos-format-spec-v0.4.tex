@@ -180,8 +180,9 @@ payloads live in, and the measured transforms that relate those frames.
   \item \textbf{It is not a replacement for DICOM, glTF or FHIR.} It references them. A
   reader that already has a DICOM parser, a glTF loader and a FHIR client needs almost no
   new code (\S\ref{sec:cookbook}).
-  \item \textbf{It is not a clinical validation.} Everything produced by a model is
-  isolated under \code{derived/} and marked \code{investigational} (\S\ref{sec:derived}).
+  \item \textbf{It is not a clinical validation.} What a model produced is kept apart, under
+  \code{derived/} (\S\ref{sec:derived}), and that a container is valid says nothing of whether it is
+  right.
   \item \textbf{It is not yet a standard.} It is a proposal with a schema and a validator. Until
   somebody else implements it, it is nothing more.
 \end{itemize}
@@ -226,8 +227,8 @@ Two failure classes are used throughout and they are not interchangeable:
 \midrule
 \endhead
 \textbf{Error} & The container is invalid. A reader \MUST{} refuse to present it as a
-valid case; it \MAY{} read it to show what is wrong with it. Errors are always about internal
-contradiction --- a declared hash that does not match, an asset that is referenced and absent.\\
+valid case; it \MAY{} read it to show what is wrong with it. An error is always about the container
+itself, such as a hash that does not match or an asset that should be inside and is not.\\
 \textbf{Warning} & The container is valid but carries a weaker guarantee than it could,
 and the reader \MUST{} surface that to the user rather than swallow it. An unverified
 registration is the canonical example. Some come out of almost every container: \S\ref{sec:algo}
@@ -259,7 +260,8 @@ algorithm.\\
 Two more schemas & \code{uos-validation-report-0.4.schema.json}, for the validation report
 (\S\ref{sec:report}), and \code{uos-fidelity-provenance-1.0.schema.json}, for the record of losses and
 processing (\S\ref{sec:fidelity}). Same directory and same tag.\\
-Reference implementation & The Python package \code{uos}. Its public names are in English
+Reference implementation & The Python package \code{uos}, in \code{packages/uos} of the reference
+repository, \url{https://github.com/ANFAIA/Agentic-Smart-Health}. Its public names are in English
 (\code{read\_manifest}, \code{validate}, \code{write\_uos}, \code{Manifest}, \code{report.valid}). Its
 module files have Spanish names and follow the sections here:
 \code{contenedor.py} (\S\ref{sec:container}), \code{marcos.py} (\S\ref{sec:frames}),
@@ -305,8 +307,8 @@ that is fetching 4\,MB of scene instead of 126\,MB of case. A deflated entry has
 its start, so there is no useful range to ask for.
 
 It costs size: deflated, the example would be 3.6 times smaller (34.7\,MB). The place to compress is
-inside the asset: a mesh with Draco or splats stored as SPZ shrink and are still one range of
-bytes. Entries are not aligned, as \code{.usdz} aligns them, because a range request does not need it.
+inside the asset: a mesh with Draco, or splats in SPZ, take less and are still one range of bytes.
+Entries are not aligned, as \code{.usdz} aligns them, because a range request does not need it.
 
 \paragraph{Rationale: why the manifest goes first.} It identifies the file. A reader opens the first
 bytes, sees the entry and its \code{uos\_version}, and knows what it is holding without trusting the
@@ -550,7 +552,7 @@ reference writer puts that of the export and says so in the reasons for review (
 64 characters. \code{bytes} is their length. A reader \MUST{} verify both.
 
 \subsubsection{Directory assets}\label{sec:dirasset}
-A \textbf{directory asset} is one whole multi-file series --- in practice a DICOM study.
+A \textbf{directory asset} is one whole multi-file series --- in practice, a DICOM series.
 What identifies it is that it carries a \code{parts[]} array, one entry per file, with a
 relative \code{name}, a \code{sha256} and \code{bytes}. Its \code{uri} follows the same
 rule as any other asset: a path ending in \code{/} if the series travels, a content address
@@ -1105,12 +1107,9 @@ individual.\\
 \paragraph{The obligation this puts on a writer.} The originals that the container does not hold are
 part of the case too (\S\ref{sec:external}). DICOM headers carry \code{PatientName}, \code{PatientBirthDate},
 \code{InstitutionName} and friends; a writer declaring \code{pseudonymized} \MUST{} have
-inspected those tags at ingestion rather than assumed someone else's work: once the series is
-referenced, the container cannot be re-inspected. \code{PatientID} is not on that list, because a
+inspected those tags at ingestion rather than assumed someone else's work: nobody can look at them
+from the container once the series is only referenced. \code{PatientID} is not on that list, because a
 correctly pseudonymised export fills it with an opaque token.
-
-Referencing the series changes nothing here: its tags still exist where it is kept, and
-\code{phi\_state} still speaks for them.
 
 \subsection{What already exists elsewhere, and where UOS maps to it}\label{sec:mappings}
 
@@ -1420,9 +1419,9 @@ Where the codes go instead & \code{derived/seg\_teeth.bin} carries one code per 
 its own order. Both are \code{int16} little-endian with a \code{.meta.json} sidecar
 declaring what they index.\\
 Vertex order is invariant & The scene \MUST{} preserve the vertex order of the mesh it was
-built from. This is what allows \code{derived/seg\_teeth.bin} to be a flat array indexed by
-vertex, joined by position and nothing else. A writer that re-orders vertices here breaks
-that join silently, and it is the \emph{only} route to per-tooth selection.\\
+built from. That is why \code{derived/seg\_teeth.bin} can be a flat array with one code per vertex,
+matched by its place in the list and nothing else. A writer that re-orders vertices here breaks
+that match silently, and it is the \emph{only} route to per-tooth selection.\\
 Where picking comes from & A reader that wants per-tooth selection builds it at load time
 from \code{derived/seg\_teeth.bin}, by vertex index; for the Gaussians of a layer, from its
 \code{derived/seg\_gaussians.<layer>.bin}, by their order. \textbf{Picking without
@@ -1507,7 +1506,8 @@ in $[0,1]$, to be multiplied into the colour at draw time.\\
 \end{longtable}
 
 A primitive without one of the five that are \MUST{} is an error (check 17i), also when all it has of
-Gaussian is the extension object. Compressed ones may leave them out.
+Gaussian is the extension object. One that is compressed, with another extension inside that object, may
+leave them out.
 
 \paragraph{Reconstructing colour from SH.} The zeroth-order coefficient is not a colour;
 it becomes one through the SH basis constant and the training bias:
@@ -1516,7 +1516,7 @@ it becomes one through the SH basis constant and the training bias:
 \]
 A writer emitting the \code{COLOR\_0} fallback \MUST{} compute it as that expression
 clamped to $[0,1]$; for an sRGB \code{colorSpace} it must be converted from sRGB to linear
-before storage. \textbf{UOS does not emit \code{COLOR\_0}}, which means a glTF viewer
+before storage. \textbf{The reference writer does not emit \code{COLOR\_0}}, so a glTF viewer
 without the extension draws the appearance layer as an uncoloured point cloud. Writers
 \SHOULD{} emit it; this is expected to become a \MUST{} in v1.0.
 
@@ -1731,7 +1731,7 @@ disagree, a reader \MUST{} go by the layer.
 \subsection{What a viewer must do, in order}\label{sec:vieweralgo}
 
 \begin{enumerate}
-  \item Read \code{manifest.json}; check \code{uos\_version}.
+  \item Read \code{manifest.json}; check \code{uos\_version} (\S\ref{sec:versioning}).
   \item Sort \code{assets} by \code{load\_priority} and fetch in that order. Several
   assets share \code{kind: mesh\_gs\_scene}; the one to fetch first is the glTF binary,
   which the manifest gives the lowest priority and which alone is enough to show the case.
@@ -1755,9 +1755,9 @@ A CBCT series is a \textbf{directory asset} (\S\ref{sec:dirasset}): \code{kind: 
 one \code{parts[]} entry per slice with its own hash. Being an acquired original, its \code{uri} is a
 content address (\S\ref{sec:external}): the slices do not travel; \code{parts[]} and the sidecar do.
 
-\paragraph{What a validator can check.} The container cannot check a series it does not hold, and
-\MUSTNOT{} claim to. Where a series \emph{is} carried, a validator \MUST{} check it in both directions:
-a slice present in the ZIP that
+\paragraph{What a validator can check.} A series that is not inside cannot be checked from the
+container, and a validator \MUSTNOT{} claim that it was. Where a series \emph{is} carried, a validator
+\MUST{} check it in both directions: a slice present in the ZIP that
 the manifest does not declare is as fatal as a declared slice that is missing. Either means
 the series coming out is not the one claimed to have gone in.
 
@@ -2447,8 +2447,7 @@ the opposite error: a viewer expects them (check 17k).
 
 Modifying a case is \textbf{not} editing its \code{.uos}. It is writing a new version of
 the manifest that points at the hash of the previous one. Assets are never touched in
-place. So the recipient can verify that the case has changed without
-trusting the sender and without holding the intermediate versions.
+place. So whoever keeps one version can check, without trusting anybody, that the next one continues it.
 
 A new version continues the chain of the \emph{same} subject. A writer that finds a container of
 another \code{subject.pseudonym} where it is about to write \MUSTNOT{} continue its chain, and
@@ -3657,8 +3656,8 @@ When it is published & When its release tag is created (\S\ref{sec:alongside}).\
   \item \textbf{Signatures are unspecified.} Which key signs, and where it lives, is not decided
   (\S\ref{sec:provenance}).
   \item \textbf{There is no field for the camera pose of a photograph} (\S\ref{sec:image2d}).
-  \item \textbf{\code{COLOR\_0} is not emitted} on splat primitives, so non-extension
-  viewers see an uncoloured point cloud (\S\ref{sec:khr}).
+  \item \textbf{The reference writer emits no \code{COLOR\_0}}, so a viewer without the splat extension
+  shows an uncoloured point cloud (\S\ref{sec:khr}).
   \item \textbf{A Gaussian layer comes whole.} An HTTP client can fetch one asset without the rest of the
   case, but \code{scene/field.ply} is 93\,MB in one file: there is no level of detail and no loading by
   region. A future version could split it into \code{parts[]}, by tooth or by block.
@@ -3706,8 +3705,9 @@ Where is the CBCT? & Not in the container. A \code{kind: volume} directory asset
 slice by slice. What \emph{is} in the ZIP is its \code{.volume.json} sidecar under
 \code{volume/}, so you can inspect the geometry with no DICOM parser.\\
 How do two frames relate? & \code{registrations[]}, row-major, mm. Transpose for glTF.\\
-Is this alignment trustworthy? & \code{rms\_error\_mm} + \code{verified\_by}. \code{null}
-means nobody checked.\\
+Is this alignment trustworthy? & Only if somebody checked it: \code{verified\_by} says who, and
+\code{null}, that nobody did. \code{rms\_error\_mm} does not answer that, because a wrong alignment can
+have a small one. \code{fit\_for} says what it is good for.\\
 What did a model produce? & Everything under \code{derived/}, and only that. Layer 3.\\
 Did a person correct a tooth's border? & \code{corrections} in
 \code{derived/seg\_teeth.meta.json}, by FDI code. If it is not there, nobody has declared it.\\
@@ -4500,7 +4500,8 @@ carries. Related fields share it: the dose of medicine 2 is \code{medication\_do
 \subsection{What blocks and what warns}
 
 Fields separated by a semicolon are all needed; of those joined by \emph{or}, one is enough.
-\emph{With} names the values the first field has to include. Every condition of \emph{When}
+\emph{With} names the values the first field has to include, and there it is the comma that separates
+what is all needed. Every condition of \emph{When}
 has to hold, and one with \code{!=} also holds while nothing is known. \emph{Each tooth} is
 each of \code{work\_teeth}, and \emph{each image}, each one that the case declares or the record
 names. A tooth position is asked once, whether it holds the primary or the
@@ -4514,7 +4515,7 @@ Two conditions are not fields: \code{age} is the current year minus \code{birth\
 \textbf{Action} & \textbf{What} & \textbf{When}\\
 \midrule
 \endhead
-\multicolumn{3}{l}{\code{treatment} and \code{second\_opinion}}\\*
+\multicolumn{3}{l}{\textbf{For} \code{treatment} and \code{second\_opinion}}\\*
 block & \code{visit\_\allowbreak{}reason} or \code{visit\_\allowbreak{}reason\_\allowbreak{}code} & always\\
 block & \code{condition} or \code{condition\_\allowbreak{}code} & always\\
 block & \code{medication} & always\\
@@ -4549,18 +4550,18 @@ warn & \code{tobacco}; \code{alcohol} & always\\
 warn & \code{caries}; \code{restoration\_\allowbreak{}type}; \code{soft\_\allowbreak{}tissue\_\allowbreak{}lesion} & always\\
 warn & \code{gum\_\allowbreak{}screening} & each sextant\\
 warn & \code{probing\_\allowbreak{}depth} & \code{gum\_\allowbreak{}screening = 3, 4, 3*, 4*}; each site\\
-\multicolumn{3}{l}{\code{treatment}}\\*
-warn & \code{lesion\_\allowbreak{}site}; \code{lesion\_\allowbreak{}size}; \code{lesion\_\allowbreak{}duration} & \code{soft\_\allowbreak{}tissue\_\allowbreak{}lesion}; each lesion\\
-warn & \code{lesion\_\allowbreak{}photo} & \code{soft\_\allowbreak{}tissue\_\allowbreak{}lesion}; each lesion\\
-\multicolumn{3}{l}{\code{treatment} and \code{second\_opinion}}\\*
 warn & \code{image\_\allowbreak{}report} & \code{image\_\allowbreak{}kind = cbct}\\
 warn & \code{image\_\allowbreak{}date} & older than \code{procedure\_\allowbreak{}date}\\
 warn & \code{priority}; \code{support\_\allowbreak{}need} & always\\
 warn & \code{birth\_\allowbreak{}year} & always\\
 warn & \code{support\_\allowbreak{}need} with \code{responsible\_\allowbreak{}adult} & \code{age < 18}\\
-\multicolumn{3}{l}{\code{treatment}}\\*
+\addlinespace
+\multicolumn{3}{l}{\textbf{For} \code{treatment}}\\*
+warn & \code{lesion\_\allowbreak{}site}; \code{lesion\_\allowbreak{}size}; \code{lesion\_\allowbreak{}duration} & \code{soft\_\allowbreak{}tissue\_\allowbreak{}lesion}; each lesion\\
+warn & \code{lesion\_\allowbreak{}photo} & \code{soft\_\allowbreak{}tissue\_\allowbreak{}lesion}; each lesion\\
 warn & \code{request\_\allowbreak{}type}; \code{specialty} & always\\
-\multicolumn{3}{l}{\code{second\_opinion}}\\*
+\addlinespace
+\multicolumn{3}{l}{\textbf{For} \code{second\_opinion}}\\*
 block & \code{question}; \code{pending\_\allowbreak{}decision} & always\\
 block & \code{planned\_\allowbreak{}procedure} or \code{planned\_\allowbreak{}procedure\_\allowbreak{}code} & \code{pending\_\allowbreak{}decision = confirm\_\allowbreak{}plan}\\
 block & \code{specialty} & always\\
@@ -4578,7 +4579,8 @@ warn & \code{tooth\_\allowbreak{}status} & \code{specialty = orthodontics}; \cod
 warn & \code{unerupted\_\allowbreak{}palpable} & \code{specialty = orthodontics}; \code{age >= 10}; \code{tooth\_\allowbreak{}status = unerupted}; each of 13, 23\\
 warn & \code{request\_\allowbreak{}type}; \code{deadline} & always\\
 warn & \code{consent\_\allowbreak{}scope} & always\\
-\multicolumn{3}{l}{\code{lab\_manufacturing}}\\*
+\addlinespace
+\multicolumn{3}{l}{\textbf{For} \code{lab\_manufacturing}}\\*
 block & \code{work\_\allowbreak{}type} & always\\
 block & \code{repair\_\allowbreak{}request} & \code{work\_\allowbreak{}type = repair}\\
 block & \code{prescription\_\allowbreak{}date}; \code{signed\_\allowbreak{}prescription} & always\\
@@ -4612,25 +4614,23 @@ warn & \code{enclosure} with \code{parts} & \code{work\_\allowbreak{}type = impl
 block & \code{splint\_\allowbreak{}arch} & \code{work\_\allowbreak{}type = splint}\\
 warn & \code{splint\_\allowbreak{}hardness}; \code{splint\_\allowbreak{}thickness}; \code{splint\_\allowbreak{}position}; \code{splint\_\allowbreak{}opening} & \code{work\_\allowbreak{}type = splint}\\
 remind & What is specific to this work is not checked yet, only what every order needs. & \code{work\_\allowbreak{}type = partial\_\allowbreak{}denture, complete\_\allowbreak{}denture, orthodontic\_\allowbreak{}appliance, aligners, surgical\_\allowbreak{}guide}\\
-\multicolumn{3}{l}{\code{research} and \code{model\_training}}\\*
+\addlinespace
+\multicolumn{3}{l}{\textbf{For} \code{research} and \code{model\_training}}\\*
 block & \code{consent\_\allowbreak{}scope} & always\\
 block & \code{recognizable\_\allowbreak{}person} & the case has a CBCT\\
 block & \code{reviewed} & always\\
 warn & \code{tooth\_\allowbreak{}status} & each tooth position\\
-\multicolumn{3}{l}{\code{research}}\\*
-warn & \code{author} & always\\
-\multicolumn{3}{l}{\code{model\_training}}\\*
-block & \code{author} & always\\
-\multicolumn{3}{l}{\code{research} and \code{model\_training}}\\*
 warn & \code{cbct\_\allowbreak{}model}; \code{cbct\_\allowbreak{}voxel} & the case has a CBCT\\
-\multicolumn{3}{l}{\code{research}}\\*
-warn & \code{terms\_\allowbreak{}of\_\allowbreak{}use} & always\\
-\multicolumn{3}{l}{\code{model\_training}}\\*
-block & \code{terms\_\allowbreak{}of\_\allowbreak{}use} & always\\
-\multicolumn{3}{l}{\code{research}}\\*
-remind & Ethics committee opinion, when a medical device is being tested. & always\\
-\multicolumn{3}{l}{\code{research} and \code{model\_training}}\\*
 remind & Data protection impact assessment. & always\\
+\addlinespace
+\multicolumn{3}{l}{\textbf{For} \code{research}}\\*
+warn & \code{author} & always\\
+warn & \code{terms\_\allowbreak{}of\_\allowbreak{}use} & always\\
+remind & Ethics committee opinion, when a medical device is being tested. & always\\
+\addlinespace
+\multicolumn{3}{l}{\textbf{For} \code{model\_training}}\\*
+block & \code{author} & always\\
+block & \code{terms\_\allowbreak{}of\_\allowbreak{}use} & always\\
 \bottomrule
 \end{longtable}
 % /generado: ficha-reglas
