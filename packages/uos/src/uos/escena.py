@@ -30,10 +30,10 @@ de la malla es el marco canonico; cada capa de gaussianas va debajo con la trans
 la lleva alli. Asi un `GLTFLoader` cualquiera coloca las gaussianas en su sitio sin leer el
 manifiesto — y el manifiesto sigue siendo la version auditable de esa misma relacion.
 
-⚠️ **`extras.uos_gs_uri` es el fallback declarado**, no un invento: `KHR_gaussian_splatting`
-es release candidate de Khronos y el §13 dice que en v1.0, tras ratificarse, este camino se
-retira. Hasta entonces el payload va como fichero aparte DENTRO del contenedor y el nodo
-apunta a el.
+⚠️ **`extras.uos_gs_uri` es para lo que no cabe en `KHR_gaussian_splatting`**, que Khronos
+ratifico en septiembre de 2026. La apariencia va dentro del glTF con esa extension. El campo
+medido guarda densidad, y la extension solo sabe de opacidad: va como fichero aparte DENTRO del
+contenedor y el nodo apunta a el.
 
 ⚠️ **`extras.uos_fdi` NO se emite, y `_REGION_ID` tampoco.** Las dos cosas son el codigo
 FDI, y el codigo FDI sale de un segmentador: es Layer 3. Metido aqui quedaria horneado en
@@ -324,7 +324,7 @@ def build_glb(
 
     # ⚠️ **La apariencia va DENTRO del glTF, que es lo que el §5.1 pedia desde el
     # principio.** Iba como `.ply` aparte con un `extras.uos_gs_uri` apuntandolo — el
-    # fallback que el borrador admite mientras `KHR_gaussian_splatting` no este ratificada.
+    # camino que el borrador admitia mientras `KHR_gaussian_splatting` no estaba ratificada.
     # El precio de ese fallback es que solo lo lee quien conozca la convencion: un visor
     # glTF cualquiera abria la escena, veia un puntero a un fichero opaco y no dibujaba
     # nada. Con la extension, la capa la renderiza cualquier implementacion conforme sin

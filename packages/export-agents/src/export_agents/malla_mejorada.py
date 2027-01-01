@@ -14,8 +14,8 @@ sacar la malla mejorada de lo que hay dentro. Si el color viniera de un fichero 
 el campo no estaría aportando nada y la cadena no cerraría.
 
 ⚠️ **La arcada entera y sin raíz.** Componer corona del escáner con raíz del CBCT une dos
-superficies medidas por aparatos distintos, con un registro de 0,666 mm entre ellas, y la
-costura se ve. El STL base del escáner NO tiene raíz, así que meterle una lo convierte en
+superficies medidas por aparatos distintos, y lo que se equivoque el registro se ve en la
+costura. El STL base del escáner NO tiene raíz, así que meterle una lo convierte en
 otra cosa: la reversibilidad pide devolver mejorada la misma pieza que entró. Las piezas
 sueltas, además, dependen de una segmentación que hoy no separa bien las coronas.
 
