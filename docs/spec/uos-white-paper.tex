@@ -5,7 +5,8 @@
 %  Single-file LaTeX source. Compiles with pdfLaTeX.
 %
 %  What is still waiting for a result is in red, as \pend{N}{...}, or marked with a letter between
-%  brackets in a comment. N: the test of the network that numbers teeth and was trained on open data.
+%  brackets in a comment. N: the test of the network that numbers teeth and was trained on open data,
+%  and how long the example takes.
 %  To find them: grep -n 'pend{\|% .*\[N\]' uos-white-paper.tex
 % =============================================================================
 \documentclass[11pt,a4paper]{article}
@@ -449,12 +450,16 @@ picked; the roots and the bone, which are densities; and where each value comes 
 \paragraph{Is the text enough?} Not as it was. From nothing but the specification, its schemas and those 22 containers, under
 other names and without their expected results, a language model, Claude, wrote a reader that rejects the fourteen broken
 ones, each for its own defect, and reads exactly the position, the grey value and the colour it was asked for, but accepts
-only seven of the eight valid ones. That meets two of the four criteria set beforehand. About the one it rejects it was right: the
-container names a coordinate frame that it does not declare, and our validator had not noticed. It also left forty questions
-about the text, which has been corrected since and not tested again.
+only seven of the eight valid ones. That meets two of the four criteria set beforehand.
 
-This is not a second implementation. Claude had also helped to write the specification, the writer, the validator and the
-viewer have the same author, and nobody outside the project has written a reader. Until somebody does, UOS is a
+It was right about the one it rejected: the container named a coordinate frame that it did not declare, and our validator had not
+noticed. It also left forty questions about the text. Two of them, on how the Gaussians of a layer add up, uncovered a fault in our
+program: it fitted the density (\S\ref{sec:seed}) as if only the eight Gaussians nearest to each voxel counted, so whoever added
+them all, as the specification says, read grey values some 4\,\% too high. The container, the validator, the program and the text
+have been corrected since. Nobody has tested the corrected text: that takes a reader that has not seen it.
+
+This is not a second implementation. Claude had also helped to write the specification. The writer, the validator and the
+viewer all have the same author. Nobody outside the project has written a reader, and until somebody does, UOS is a
 proposal and not a standard.
 
 % =============================================================================
@@ -499,7 +504,7 @@ was acquired (1), computed (2) or inferred (3), as in \S\ref{sec:planes}.}
 \midrule
 Density field & a voxel of hard tissue: position, size, density & yes & 2 & 1{,}659{,}904\\
 Fitted field & an ellipsoid optimised to reproduce the density & no & 3 & 265{,}319\\
-Appearance & a translucent coloured ellipsoid, trained on renders & no & 3 & 88{,}278\\
+Appearance & a translucent coloured ellipsoid, trained on renders & no & 3 & 88{,}400\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -568,14 +573,16 @@ A filter drops a wisdom tooth that the network had invented, and the fifteen tha
 moves the edge of the gum to the neck of thirteen crowns, a step that is off unless asked for and that ran here
 in its looser version (\S\ref{sec:teeth}). It places the CBCT on the scan, gives a tooth code to some 322{,}000 of
 the CBCT's Gaussians, paints each crown with the colour its photographs give, reads the report, writes the
-container and compares its sources. Apart from numbering the scan, which is a separate step, it took
+container and compares its sources. Apart from numbering the scan, which is a separate step, it took % [N]
 15 minutes on one consumer graphics card (NVIDIA RTX~5070), half of them spent training the appearance.
 
 \paragraph{What comes out.} One file of 126\,MB. It declares 21 assets, eight of which are
 originals named by their hash. Inside are the scene, the three Gaussian layers of Table~\ref{tab:layers} with their
 tooth codes, the clinical values, the record and 19 saved views. The fitted field departs from the density field
-by 0.012 (root mean square, on a density that goes from 0 to 1, at the voxels it was fitted to). The appearance
-reproduces renders it was not trained on at 34.7\,dB (peak signal-to-noise ratio, PSNR).
+by 0.012 (root mean square, on a density that goes from 0 to 1, at the voxels it was fitted to). It is a smaller copy of those
+voxels and no way to interpolate between them: with one in five left out of the fit, it misses those by 0.14, and the plain mean
+of the four nearest voxels, by 0.055. The appearance
+reproduces renders it was not trained on at 34.8\,dB (peak signal-to-noise ratio, PSNR).
 
 \begin{table}[t]
 \centering\small
@@ -603,10 +610,10 @@ compressed ZIP would take 35\,MB.
 tooth codes, the coloured teeth, the colour of each one, the fitted field and the saved views are gone. The
 registration stays.
 
-\paragraph{What the validator says.} Valid, \code{UOS-Core} and \code{UOS-Vol}, no errors and 35
-warnings. Twenty-nine of them say that something is not known: what was lost before the files arrived,
-whether a step repeats exactly, which weights a model used. Three say that no authority has cleared the
-layers that come from a model, two that the registration is provisional, and one that eight
+\paragraph{What the validator says.} Valid, \code{UOS-Core} and \code{UOS-Vol}, no errors and 34
+warnings. Twenty-eight of them say that something is not known: what was lost before the files arrived,
+whether a step repeats exactly, which weights a model used. Three say that a file that depends on a model declares no
+clearance from any authority, two that the registration is provisional, and one that eight
 originals were not checked because they are not there. It is not distributable, and it says why: it
 declares identifiable data, because a CBCT can hold a face; it carries a text that nobody has reviewed;
 and the record lacks four things that a second opinion needs, among them the state of thirteen lower
@@ -968,7 +975,7 @@ somebody measures it, and that a registration says what it is fit for.
 the tissues came labelled. A patient's do not, and our own network only tells tooth from bone, so the pipeline does not do it.
 
 \paragraph{A sharp appearance.} The appearance matches renders it has not seen and still looks soft. Its median Gaussian is
-841\,\textmu m long, one standard deviation along its longest axis, and the target set before trying was 563. Four attempts to
+843\,\textmu m long, one standard deviation along its longest axis, and the target set before trying was 563. Four attempts to
 sharpen it missed as well.
 
 \paragraph{Two tests of the assistants.} In the first two tests of \S\ref{sec:reading} both models gave more false answers than the
@@ -1103,7 +1110,7 @@ Any errors remain the author's.
 
 \section{The case as a graph}\label{app:graph}
 
-Let $F$ be the frames named in a case and $f_0\in F$ the canonical one. Every asset $a$ declares one frame $\phi(a)\in F$, and
+Let $F$ be the frames that a case declares and $f_0\in F$ the canonical one. Every asset $a$ names one of them, $\phi(a)\in F$, and
 every registration is an edge with a rigid transform
 \[
   T_{ij}=\begin{pmatrix}R_{ij}&t_{ij}\\ \mathbf{0}^{\!\top}&1\end{pmatrix}\in SE(3),
@@ -1113,8 +1120,8 @@ that maps points from frame $i$ to frame $j$, in millimetres, in axes that are r
 backwards with the inverse. An asset is placed by composing the transforms along a path to $f_0$,
 $T_{i\to0}=T_{i_k0}\cdots T_{i_1i_2}T_{ii_1}$, so a path has to exist. When there are several, the shortest is taken, ties are
 broken by the identifiers of the registrations, and a warning says how far the others disagree. That is a convention that always
-gives the same answer, not an estimate of which path is more accurate. The validator rejects matrices that are not rigid. It does
-not check the handedness that a frame declares.
+gives the same answer, not an estimate of which path is more accurate. The validator rejects
+matrices that are not rigid and frames that are named but not declared, and warns about one that is not right-handed.
 
 \section{Registration by the edge of the crowns}\label{app:edge}
 
@@ -1471,7 +1478,7 @@ Journal of Machine Learning Research, 26(34):1--17, 2025. \arxiv{2409.06765}.
 
 \bibitem{uosviewer}
 L.~Garbayo Fernández.
-\emph{uos-viewer}, commit 1979783, 2026. MIT licence.
+\emph{uos-viewer}, commit a84cb14, 2027. MIT licence.
 \url{https://github.com/lgarbayo/uos-viewer}
 
 \bibitem{rtk}

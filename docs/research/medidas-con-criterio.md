@@ -84,11 +84,11 @@ Donde solo hay un número, es un apartado de [segmentacion-fdi-escaner](segmenta
 
 | Apartado | Está en |
 |---|---|
-| Figura 1, §3.3 y §5 | [paciente-de-ejemplo](paciente-de-ejemplo.md) |
+| Figura 1, §3.3 y §5 | [paciente-de-ejemplo](paciente-de-ejemplo.md). La figura 1 es de su exportación anterior, y lo que ha cambiado no se ve en ella |
 | §3.2, las dos versiones que dejaban pasar números de diente | [`uos-v0.3-review-response.md`](../spec/uos-v0.3-review-response.md) |
 | §3.4, las reglas que comparan fuentes | [`reglas.csv`](../../packages/uos/src/uos/contradicciones/reglas.csv) y [ADR 008](../architecture/008-contradicciones.md) |
-| §3.5, los contenedores de prueba, los programas ajenos y el lector | [`expected.json`](../../fixtures/uos-0.4/expected.json), [paciente-de-ejemplo](paciente-de-ejemplo.md) y [lector-independiente](lector-independiente.md) |
-| §4.1, cómo se siembra la densidad | [`cbct_agent.py`](../../packages/ingestion-agents/src/ingestion_agents/cbct_agent.py) |
+| §3.5, los contenedores de prueba, los programas ajenos y el lector | [`expected.json`](../../fixtures/uos-0.4/expected.json), [paciente-de-ejemplo](paciente-de-ejemplo.md) y [lector-independiente](lector-independiente.md); el 4 % que sobraba, en la [norma](../spec/uos-format-spec-v0.4.tex), 5.6 |
+| §4.1, cómo se siembra la densidad y cómo se ajusta | [`cbct_agent.py`](../../packages/ingestion-agents/src/ingestion_agents/cbct_agent.py) y [`ajuste.py`](../../packages/gaussian-engine/src/gaussian_engine/ajuste.py) |
 | §4.3, resolución y tamaño | [resolucion-modalidades](resolucion-modalidades.md), 2, 4 y 10; [3dgs-volumetrico-cbct](3dgs-volumetrico-cbct.md), hallazgos 1 y 4; paciente-de-ejemplo, lo que pesan la densidad y su rejilla |
 | §6.1, pacientes simulados y datos | [registro-simulado](registro-simulado.md), 2 a 4, y las fichas `dataset-*.md` |
 | §6.2, figura 3 y apéndice B | [registro-por-bordes](registro-por-bordes.md), 3, 4 y 6; registro-simulado, 7; registro-comparado, 2 a 6; [`bordes.py`](../../packages/fusion-agents/src/fusion_agents/bordes.py) |
