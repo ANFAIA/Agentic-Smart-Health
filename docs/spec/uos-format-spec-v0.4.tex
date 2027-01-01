@@ -262,7 +262,8 @@ its sidecar. That is why \S\ref{sec:conformance} requires both the schema and th
 algorithm.\\
 Two more schemas & \code{uos-validation-report-0.4.schema.json}, for the validation report
 (\S\ref{sec:report}), and \code{uos-fidelity-provenance-1.0.schema.json}, for the record of losses and
-processing (\S\ref{sec:fidelity}). Same directory and same tag.\\
+processing (\S\ref{sec:fidelity}). Same directory and same tag. No other file of a container has a
+published schema: the tables of this document define them.\\
 Reference implementation & The Python package \code{uos}, in \code{packages/uos} of the reference
 repository, \url{https://github.com/ANFAIA/Agentic-Smart-Health}. Its public names are in English
 (\code{read\_manifest}, \code{validate}, \code{write\_uos}, \code{Manifest}, \code{report.valid}). Its
@@ -2607,8 +2608,7 @@ Nobody has looked at slices that arrive later in a complete export of the same s
 \MUSTNOT{} carry the marks over to images with another value. \code{needs\_specialist} repeats a
 training requirement of the guideline. It does not say that whoever marked the region meets it.
 
-\paragraph{The fields of the two volume files.} Their schemas are not published, and these tables define
-them. Every field
+\paragraph{The fields of the two volume files.} Every field
 is always there, and a reader \MUST{} ignore any other.
 
 \Needspace{7\baselineskip}
