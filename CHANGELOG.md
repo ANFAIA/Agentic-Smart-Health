@@ -23,6 +23,13 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Added
 
+- **How the registration will be measured on real people, written before opening the data**
+  ([`scripts/registro_en_personas.py`](scripts/registro_en_personas.py)). Its error, 0.14 mm, is only known on simulated
+  patients. A public dataset has the CBCT and both scans of the same person, placed as they bite. Each arch is registered
+  on its own, and in the CBCT they have to bite the same way. The scan of somebody else has to be refused. Twelve people
+  were used to prepare it and a hundred, drawn beforehand, are left for the one run. Two things were found on the way: in
+  this dataset the CBCT measures 2.7 % more than the scans, so one fixed figure corrects it, and only one in four was
+  biting during the CBCT. See [the note](docs/research/registro-en-personas.md).
 - **The specification was tested by writing another reader from it.** A language model with nothing but the text, the
   schemas and the 22 test containers under other names wrote one in Go. It rejects the 14 broken ones, each for its own
   defect, and reads position, grey and colour right, but accepts 7 of the 8 valid ones: two of the four criteria are not met.
