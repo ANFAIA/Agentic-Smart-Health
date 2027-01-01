@@ -119,6 +119,22 @@ def test_una_foto_buena_vale_y_dice_que_dientes_se_pintan(boca, frente, posturas
     assert all(frente[0][i].fdi == pieza for pieza, i in s.firmes.items())
 
 
+def test_si_una_arcada_no_encaja_vale_la_otra_salvo_que_diga_lo_contrario(
+        boca, frente, posturas) -> None:
+    def con(p: Postura, **errores: float) -> Postura:
+        return replace(p, **{n: [replace(e, error=mm) for e in getattr(p, n)]
+                             for n, mm in errores.items()})
+
+    derecha, espejo = posturas
+    derecha = con(derecha, arriba=0.5, abajo=0.10, juntas=0.4)
+    s = fr.decide(boca, frente[0], TAM, derecha, con(espejo, arriba=0.5, abajo=0.3, juntas=0.5))
+    assert s.vale and s.arriba is None and s.abajo is not None
+    assert s.firmes and all(pieza > 30 for pieza in s.firmes)
+    # La de arriba encaja en espejo: una de las dos miente, y no se sabe cuál.
+    s = fr.decide(boca, frente[0], TAM, derecha, con(espejo, arriba=0.1, abajo=0.3, juntas=0.5))
+    assert not s.vale and not s.firmes
+
+
 def test_en_espejo_no_vale_y_lo_dice(boca, frente, posturas) -> None:
     derecha, espejo = posturas
     s = fr.decide(boca, en_espejo(frente[0], TAM[0]), TAM, espejo, derecha)

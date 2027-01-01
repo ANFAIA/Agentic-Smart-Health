@@ -48,8 +48,8 @@ LADO_MAXIMO = 2048
 JUNTAS_MAXIMO_MM = 0.19
 #: Lo mismo en una foto de las caras de masticar, donde solo sale una arcada pero entera.
 MASTICAR_MAXIMO_MM = 0.18
-#: Y de frente o de lado con una sola, que se confunde más. También si salen las dos pero no encajan
-#: juntas porque la boca no está cerrada igual: entonces, cada una por su lado.
+#: Y de frente o de lado con una sola, que se confunde más. También si salen las dos y no encajan
+#: juntas: entonces, cada una por su lado.
 CADA_UNA_MAXIMO_MM = 0.125
 #: Cuántas veces peor tiene que encajar en espejo.
 VENTAJA_ESPEJO = 1.15
@@ -190,10 +190,10 @@ def decide(boca: Boca, dientes: Sequence[DienteFoto], tam: tuple[int, int], dere
         juntas = prueba("juntas", JUNTAS_MAXIMO_MM)
         if juntas.vale:
             return juntas
-        # Quizá la boca no está cerrada igual que al escanearla. Entonces tienen que encajar las
-        # dos arcadas, cada una por su lado, y muy bien.
+        # Quizá la boca no está cerrada igual que al escanearla, o una de las dos está mal numerada.
+        # Vale entonces la que encaja por su lado, y muy bien, si la otra no dice lo contrario.
         una, otra = prueba("arriba", CADA_UNA_MAXIMO_MM), prueba("abajo", CADA_UNA_MAXIMO_MM)
-        if una.vale and otra.vale:
+        if (una.vale or otra.vale) and not {una.motivo, otra.motivo} & {EN_ESPEJO, GIRADA}:
             return Situada("", una.arriba, otra.abajo, una.firmes | otra.firmes)
         return juntas
     solas = []

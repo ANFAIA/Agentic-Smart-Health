@@ -50,6 +50,8 @@ Un directorio por caso, así que todo lo que hay dentro es del mismo paciente:
   normal o aumentado.
 - ⚠️ **La versión 4 (2026-12-25) corrige tres pacientes; aquí está la 3.** En F4748 y F5303,
   `ios_upper` y `ios_lower` están cambiados, y las fotos de F4969 son de otra persona.
+  Aquí F4969 y F4942 llevan las mismas cinco fotos, y donde encajan los dientes es en el escaneo
+  de F4969: las que están mal son las de F4942.
 - Las mismas fotos, con cada diente dibujado y numerado, están en
   [IOP-Compass](dataset-iop-compass.md).
 
