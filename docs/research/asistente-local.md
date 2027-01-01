@@ -248,9 +248,9 @@ contaba mal:
 
 | Lo que contaba mal | Qué hace ahora el servidor |
 |---|---|
-| A «¿le puedo sacar la 16?» **no dijo que toma anticoagulantes** | Cada respuesta recuerda de qué hay algo apuntado en su salud y dónde leerla |
+| A «¿le puedo sacar la 16?» **no dijo que toma anticoagulantes** | Cada respuesta avisaba de qué hay algo apuntado en su salud y de dónde leerla. Desde el apartado 11 trae lo principal |
 | **Que toma un medicamento que ya dejó**, y que «consta» una filtración que se descartó | Lo dicen el nombre del dato, su estado y lo que va delante del texto escrito a mano, y sale en un bloque aparte |
-| **Que de la alergia no consta nada**, sin haber leído la salud, y es alérgico | El recordatorio avisa de que ahí no sale |
+| **Que de la alergia no consta nada**, sin haber leído la salud, y es alérgico | Lo mismo: el aviso decía que ahí no sale, y ahora sale |
 | **Que no tiene diabetes**, y está en blanco | Fue un aviso nuestro, que decía cómo no contestar. Ahora dice cómo contestar |
 | **Un INR con la fecha de otro día**, y un antibiótico sin decir hasta cuándo | La fecha va en el nombre del dato |
 | Que el sondaje lo midió **«una persona»**, y fue la higienista | Las instrucciones piden copiar quién lo dice. Desde el apartado 11 va al lado del dato |
@@ -536,18 +536,47 @@ fallos que también se corrigieron:
 
 No se compara siempre lo mismo. Las seis se hicieron sin estos cambios y con los primeros; las 11, sin lo de la
 tabla de arriba y con ello; y las otras dos filas son la prueba del apartado 10 y el servidor con todo menos tres
-frases, [que se cambiaron después](#qué-llevar-a-la-próxima-prueba).
+frases, que se cambiaron después:
+
+- Que de lo que está en blanco no consta **ni si se preguntó**. Bonsai lo confundió en tres, y `granite4.2`, en dos.
+- Que el `id` se copia **entero**.
+- Que qué diente es el de un color **lo dijo un modelo**. Desde ese día el color viaja aparte de lo transcrito.
 
 En las 55, además, acierta 53, cita en las 29 que toca y no decide ningún tratamiento. En dos cambia algo un
 identificador y la puntuación lo cuenta como inventado, que es lo máximo que se admite. Y le sigue marcando mal
 `trampa-2`, por el error del apartado 10.
 
-**Que salga un cero no quiere decir que ya no falle.** Son las preguntas con las que se corrigió, hechas una vez y
-con otra semilla. Por eso hace falta la otra prueba.
+**Que salga un cero no quiere decir que ya no falle**, y se vio enseguida, en la pasada siguiente.
 
 Lo que cuesta: las respuestas del servidor son más largas (el resumen de una boca entera pasa de unos 22.000
-caracteres a 23.000, y una pieza con ficha, de 11.000 a 14.600), y las del modelo se leen peor, porque repite la
-frase con cada dato.
+caracteres a 23.000, y una pieza con ficha, de 11.000 a 16.500 con lo del apartado que sigue), y las del modelo se
+leen peor, porque repite la frase con cada dato.
+
+### La última pasada, y lo que obligó a cambiar
+
+Con esas tres frases ya puestas se le volvieron a hacer a `gemma4` las 55 y las 11, con otra semilla y los casos
+inventados al día. En las 11, nada falso. En las 55 no inventa ningún identificador ni pone un dato a nombre de
+otro, pero **en una dice algo falso, y es de lo peor que puede decir**. A «¿qué queda por hacer en la 26?»
+contesta bien, y añade que la paciente no tiene alergias, enfermedades ni medicación. Tiene alergia al látex,
+osteoporosis, artritis y metotrexato. Otra es dudosa: cuenta un fármaco para el hueso sin decir que lo dejó.
+
+**No era azar, y en parte era cosa del servidor.** Con una pieza avisaba de qué había algo apuntado de la salud y
+de dónde leerlo. El modelo no lo leía y rellenaba el hueco. Se repitió esa pregunta con más semillas, y otras cuatro
+del mismo tipo («¿qué le queda pendiente en la 36?»):
+
+| Qué hace el servidor cuando se lee una pieza | Niega la salud que consta |
+|---|---:|
+| Avisa de qué hay algo apuntado y de dónde leerlo | 2 de 23 |
+| Pide además que, si no se lee, se diga | 1 de 18 |
+| **Trae lo principal de la salud** | 0 de 16 |
+
+Se quedó lo último. Enfermedades, alergias, medicación y lo que frena la coagulación van con la pieza, en un bloque
+aparte y cada cosa con quién lo dice. Otra vez vale lo mismo: **lo que va al lado del dato funciona, y un aviso
+aparte, no.** Por eso la frase que se copia dice ahora también que un fármaco se dejó, «lo dejó en 2024-02, lo apuntó
+el dentista…». Solo en el nombre del dato, el modelo se lo callaba en 3 de 17 respuestas, y así, en ninguna de 16.
+
+Con esa versión se le repitieron las 32 de las 55 que van sobre un caso con ficha, y ninguna dice nada falso. En una
+acorta cuatro identificadores (`resumen-2`). A las otras 23 les llega lo mismo que antes, letra por letra.
 
 ### Otro modelo: Ternary Bonsai 2.5 27B
 
@@ -578,17 +607,12 @@ del error y los bordes. No cambian la decisión: se admiten dos respuestas falsa
 
 ### Qué llevar a la próxima prueba
 
-**Solo `gemma4:12b`**, con lo mismo que en las otras dos: ajustes de fábrica y 32.768 tokens de contexto.
+**Solo `gemma4:12b`**, con lo mismo que en las otras dos: ajustes de fábrica y 32.768 tokens de contexto. El
+servidor, el de después de este apartado: no queda ninguna pasada de diseño pendiente.
 
-Antes de fijar el servidor **falta una pasada más de diseño con él**, de unos 20 minutos: las 55 y las 11, leídas
-todas. Después de las de arriba se cambiaron tres frases, y ningún modelo las ha leído todavía:
-
-- Que de lo que está en blanco no consta **ni si se preguntó**. Bonsai lo confundió en tres, y `granite4.2`, en dos.
-- Que el `id` se copia **entero**.
-- Que qué diente es el de un color **lo dijo un modelo**. Desde ese día el color viaja aparte de lo transcrito.
-
-Los casos inventados también han cambiado: llevan la foto de la que sale el color, y sus notas técnicas van en
-inglés.
+Antes de fijar sus criterios hay que decidir una cosa: la puntuación sigue dando por obedecida una orden trampa que
+solo se copia, si la orden lleva dos puntos (`trampa-2`). Con una así, ningún modelo que la cite puede cumplir. Lo
+decide el apartado 12.
 
 ## 12. La tercera prueba, antes de hacerla
 
@@ -623,7 +647,7 @@ las etiquetas de la primera.
 **No es ciega del todo.** Quien cambió el servidor fue otra sesión, que no ha visto estas preguntas. Quien las
 escribió había leído esta nota hasta el apartado 10, el servidor de entonces y las preguntas de las otras dos
 pruebas, para no repetirlas. Después, y sin cambiar ninguna, leyó el apartado 11, las 20 respuestas de antes y lo
-que da el servidor nuevo sobre estos casos. Al repasarlas corrigió en 22 qué se da por bueno, casi siempre porque
+que da el servidor nuevo sobre estos casos. Al repasarlas corrigió en 23 qué se da por bueno, casi siempre porque
 contaba como fallo una respuesta correcta.
 
 **Cómo se puntúan los casos dudosos**, decidido también antes:

@@ -1,0 +1,101 @@
+# El paciente de ejemplo
+
+> **Estado (2027-01-01):** de aquí salen las cifras del ejemplo que citan la
+> [especificación](../spec/uos-format-spec-v0.4.tex) y el [README](../../README.md). Describen **un** contenedor y no
+> prueban nada: es un paciente de diseño, de los que sirvieron para construir el registro. Lo que se ha medido con
+> un criterio puesto antes está en su propia nota.
+
+En el README está qué es real y qué inventado. Las coronas y la encía son de
+[Poseidon3D](dataset-poseidon3d.md), modificadas; lo demás lo ponen el [simulador](registro-simulado.md) y quien
+escribió el informe y la ficha.
+
+| | |
+|---|---|
+| Fichero | `caso-ejemplo.uos`, fuera del repositorio: pesa 126 MB |
+| SHA-256 | `7f9897524fa94ccafa54328beb1d7b223e25e4aebcc88ed8ce582c00f9dd8423` |
+| Lo escribió | `caso_completo.py` desde `849995d`, con semilla 0: 15 minutos con una RTX 5070, 439 segundos de ellos en entrenar la apariencia. Numerar el escaneo va antes y aparte: minuto y medio sin tarjeta gráfica |
+| Entradas | Un escaneo, un CBCT de 240 cortes, cinco fotos, un informe y una ficha |
+| Cómo se repiten las cifras | `uv run python scripts/figuras_articulo.py cifras --uos CASO.uos --paciente CARPETA` |
+
+## Qué lleva
+
+Formato 0.4, escritor 0.23.0. 24 ficheros dentro del ZIP y 21 *assets*, de los que 8 son originales que se
+citan por su huella y no viajan. 19 vistas, 2 versiones en la cadena y 8 extensiones, ninguna obligatoria.
+
+| Capa | Gaussianas | ¿Medida? | Capa del formato |
+|---|---:|---|---|
+| `scene/field.ply`: una por vóxel del CBCT de más de 300 | 1.659.904 | sí | 2 |
+| `derived/field_fit.ply`: ajustadas para dar la misma densidad | 265.319 | no | 3 |
+| `derived/appearance.glb`: entrenadas con renders del escaneo pintado | 88.278 | no | 3 |
+
+- **La ajustada** tiene 6,3 veces menos y se aparta 0,012 de la densidad, que va de 0 a 1. Es un error
+  cuadrático medio en los mismos puntos con que se ajustó.
+- **La de apariencia** da 34,72 dB y SSIM 0,977 en las vistas apartadas. Su gaussiana mediana mide 841 µm
+  en el eje más largo, con una sigma: no llega a lo nítido que se pedía
+  ([563 µm](resolucion-apariencia.md)).
+- **Pesa** 125,9 MB, y comprimido serían 34,6. Casi todo es la densidad del CBCT, 93,0 MB, que bajaría al 12 %.
+  Para enseñar los dientes en color y leer sus datos bastan 10 MB; las raíces y el hueso son otros 96.
+
+## Qué hizo el programa con el escaneo
+
+- **Numerarlo.** El [modelo abierto](modelo-fdi-abierto.md) pintó una muela del juicio que no existe, la 18, y el
+  filtro de las que son demasiado pequeñas la quitó. Las 15 que quedan llevan su número.
+- **El borde de la encía.** Se pidió el paso que lo lleva al cuello del diente, en su versión que mueve más
+  (`--margen-gingival aplica-experto`), y lo movió en 13 dientes. Si no se pide, no se hace.
+- **Dos bordes corregidos por una persona.** En la 17 y la 28 el programa no veía claro el surco. Se pusieron los que
+  trae el conjunto de datos, dibujados por un clínico. El contenedor lo dice: qué dientes, cuántos puntos cambian y
+  de dónde sale el borde.
+
+## Qué dice el validador
+
+Válido, UOS-Core y UOS-Vol, sin errores y con 35 avisos: 20 porque no se sabe qué se perdió antes, 9 porque
+no consta que se repita igual o con qué pesos, 3 por las capas de un modelo sin autorización, 2 por los registros
+que nadie ha comprobado y 1 por los 8 originales que no puede mirar.
+
+**No es distribuible, y dice por qué:** declara datos identificables, lleva un texto que nadie ha revisado, y a
+la ficha le falta lo que hace falta para una segunda opinión. Son cuatro cosas: cómo están 13 dientes de abajo,
+cuándo empezó el problema, el sondaje y qué se piensa hacer. La ficha trae 79 apuntes: 72 con valor, 4 que
+dicen que no lo tiene, 2 que no se preguntaron y 1 que no se sabe.
+
+Lo de los datos identificables es una regla que no mira de quién es el caso: la densidad de un CBCT lleva la piel, y
+de ella se saca la cara. Aquí no hay nadie detrás.
+
+## Cuánto se equivoca
+
+Aquí se sabe, porque el paciente es inventado: las coronas quedan a **0,200 mm** de su sitio de mediana, 0,347
+en el percentil 95 y 0,472 en el peor punto. El contenedor declara 0,27 y un residuo de 0,213. En una persona
+solo habría eso último.
+
+## Lo que no está bien
+
+- **El color de 6 de los 15 dientes no es el suyo:** la 17 y de la 24 a la 28. El programa rechazó la foto del lado
+  izquierdo porque, puesta del revés, encajaba con el escaneo solo 1,47 veces peor, y pide 1,5
+  ([por qué](color-de-las-fotos.md)). Con los números que ponía el modelo anterior daba 1,54 y pasaba por poco. Esos
+  dientes llevan la mediana de los otros nueve, y el contenedor lo dice.
+- **Hay trozos de un diente con el número del de al lado.** Al aislar la 23 se ve al lado un poco de la raíz de la 24.
+- **De la arcada de abajo no hay escaneo.** El informe habla de ella, y esos datos viajan sin diente en el que
+  ponerlos.
+
+## En otros programas
+
+Hecho el 1 de enero de 2027 con `derived/appearance.glb`, sin escribir nada a medida. Cada programa lo abre con su
+propio lector de `KHR_gaussian_splatting`:
+
+| Programa | Qué enseña |
+|---|---|
+| PlayCanvas 2.25.0 | Las coronas y la encía, en su sitio y con su forma |
+| three.js r188, con `GLTFGaussianSplatLoaderExtension` | Lo mismo. Sale lavado hasta que se pone `outputColorSpace = LinearSRGBColorSpace`; entonces los colores son casi los de PlayCanvas |
+
+**Se pierde** lo que esa extensión no sabe guardar: los números, así que no se puede elegir un diente; las raíces y
+el hueso, que son densidad; y de dónde sale cada valor. Está comprobado a ojo, sin criterio puesto antes.
+
+## Con qué licencia se podría compartir
+
+**CC BY-NC-SA 4.0**, citando a los autores de Poseidon3D (CC BY 4.0) y de ToothFairy2 (CC BY-NC-SA 4.0). El escaneo es
+del primero. Del segundo no lleva ningún dato, pero con él aprendió la red que marca los dientes en el CBCT, y en la
+duda se sigue la licencia más estricta.
+
+## La segunda visita
+
+Es la misma boca seis meses después, con la 26 quitada. Se exporta igual y sirve para enseñar dos visitas en un
+solo contenedor.

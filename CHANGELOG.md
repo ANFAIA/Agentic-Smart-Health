@@ -23,6 +23,16 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Added
 
+- **The specification uses an example anyone can look at.** Its figures come from the
+  [example patient](docs/research/paciente-de-ejemplo.md), who does not exist, and no longer from a real case. The
+  patient was made again with the openly licensed numbering model: the container weighs 126 MB instead of 231, and the
+  README shows it. Six of its fifteen teeth have no colour of their own, because the program refused one photograph.
+- **Our registration is as accurate as others done well, not more**
+  ([`scripts/registro_comparado.py`](scripts/registro_comparado.py)). On the 24 simulated scans it was judged with
+  (0.14 mm), a plain ICP that starts from the centre of each tooth ends as close. The published registration of Kim
+  et al. (MICCAI 2024) ends closer when it is given perfect teeth from the CBCT (0.04 mm), and as close when a network
+  marks them and its last stage is left out (0.15 mm). Ours needs neither those teeth nor a grey threshold. The
+  criteria were fixed beforehand and it was run once. See [the note](docs/research/registro-comparado.md).
 - **A test container with Gaussians** (`fixtures/uos-0.4/gaussian-layers.uos`). None of the twenty had any, so
   a reader could pass every test without having read one. It has the measured density, the field fitted to it
   and the appearance, with their tooth codes, the registration and the colour of each tooth. `expected.json`
@@ -104,8 +114,10 @@ human-readable and linked to the relevant pull request or issue where applicable
   Now they come with the tooth, marked as of that area and not of the tooth. And three of those five
   answers had the value right and its source wrong, so every value now says next to it who says it. The
   figures of both tests are from before these fixes, which still have to be measured with new questions:
-  with the ones already seen, `gemma4:12b` goes from five false answers to none. The script takes other
-  question banks (`--banco`), scored the same way, and refuses to start its test if the bank is not ready.
+  with the ones already seen, `gemma4:12b` goes from five false answers to one. That one denied allergies and
+  medicines that were on record, so a tooth now comes with the essentials of the patient's health. The
+  script takes other question banks (`--banco`), scored the same way, and refuses to start its test if the
+  bank is not ready.
 - **Check a CBCT before working with it** ([`scripts/control_cbct.py`](scripts/control_cbct.py)). One
   command says whether the series is usable, what it covers and which regions a person still has to
   read. It finds missing, repeated, blank or misplaced slices, mixed series, unsupported
