@@ -23,6 +23,13 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Added
 
+- **The specification was tested by writing another reader from it.** A language model with nothing but the text, the
+  schemas and the 22 test containers under other names wrote one in Go. It rejects the 14 broken ones, each for its own
+  defect, and reads position, grey and colour right, but accepts 7 of the 8 valid ones: two of the four criteria are not met.
+  In the one it rejects it was right, because our container names a frame it does not declare and our validator does not
+  look. It also left 40 places where the text is not clear. They are fixed separately, and the test is not repeated. This is
+  not a second implementation: nobody outside has written one yet. See
+  [the note](docs/research/lector-independiente.md).
 - **The specification uses an example anyone can look at.** Its figures come from the
   [example patient](docs/research/paciente-de-ejemplo.md), who does not exist, and no longer from a real case. The
   patient was made again with the openly licensed numbering model: the container weighs 126 MB instead of 231, and the
