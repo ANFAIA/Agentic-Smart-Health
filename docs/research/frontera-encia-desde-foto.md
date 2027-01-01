@@ -113,7 +113,7 @@ con su procedencia — de qué foto vino cada vértice y con qué ángulo de inc
 
 ## 5 · Por qué esto cambia el plan
 
-En `docs/cierre-mvp.md` §4 el primer punto era «meter el color por vértice en la ingesta»,
+En el cierre de agosto (`docs/cierre-mvp.md`, versión del 2026-08-25, §4) el primer punto era «meter el color por vértice en la ingesta»,
 pensando en los ficheros nativos del escáner, que hoy se leen como STL y pierden el color.
 Sigue valiendo, pero **esta vía es mejor por tres razones**:
 

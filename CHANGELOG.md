@@ -30,6 +30,17 @@ human-readable and linked to the relevant pull request or issue where applicable
   look. It also left 40 places where the text is not clear. They are fixed separately, and the test is not repeated. This is
   not a second implementation: nobody outside has written one yet. See
   [the note](docs/research/lector-independiente.md).
+- **A model that numbers teeth, trained only on open data** ([`scripts/entrena_fdi_abierto.py`](scripts/entrena_fdi_abierto.py)).
+  It learned from Poseidon3D, which is CC BY 4.0. It was measured once, with the criteria fixed beforehand, and is **one
+  tooth short of the bar for publishing its weights**: given the patient's tooth list it gets 480 of 506 right, and 481
+  were needed. It passes the eleven criteria that compare it with the default model, whose weights cannot be shared, but the
+  rule asked for all of them, so the default stays. It runs with `--checkpoint`, and anyone can train it again. See
+  [the note](docs/research/modelo-fdi-abierto.md).
+- **The project close-out, written again** ([`docs/cierre-mvp.md`](docs/cierre-mvp.md)). The one in August said what eight
+  weeks had left done. This one says what has been measured with the criterion fixed first, what passed and what did not,
+  and what is left for others. The four figures of the brief are met.
+- **The example patient, with two visits.** [Its note](docs/research/paciente-de-ejemplo.md) has the figures of the second
+  one, six months later and with a tooth out. The container was exported again after correcting the fitted field.
 - **The specification uses an example anyone can look at.** Its figures come from the
   [example patient](docs/research/paciente-de-ejemplo.md), who does not exist, and no longer from a real case. The
   patient was made again with the openly licensed numbering model: the container weighs 126 MB instead of 231, and the
