@@ -2,8 +2,10 @@
 """Entrenar el modelo que numera dientes solo con Poseidon3D, para poder publicar sus pesos.
 
     ~/.venvs/dental-gpu/bin/python scripts/entrena_fdi_abierto.py prepara
-    ~/.venvs/dental-gpu/bin/python scripts/entrena_fdi_abierto.py entrena --receta base \\
-        --parte entrenar --salida data/processed/modelo-fdi-abierto/base-s0.pt --reanuda
+    ~/.venvs/dental-gpu/bin/python scripts/entrena_fdi_abierto.py entrena --receta firme \\
+        --parte con-test --epocas 600 --semilla 0 --salida SEMILLA-0.pt --reanuda
+    ~/.venvs/dental-gpu/bin/python scripts/entrena_fdi_abierto.py cierra SEMILLA-*.pt \\
+        --version abierto-2 --salida data/processed/a3-checkpoints/fdi-abierto-2.pt
 
 **Por qué existe.** C3 aprendió de Teeth3DS+, que es CC BY-NC-ND: sus pesos no se pueden publicar.
 Poseidon3D es CC BY 4.0. Este script no lee nada de Teeth3DS+: ni pesos de partida, ni poses, ni
@@ -16,8 +18,9 @@ lo que no hacen falta arcadas de referencia para usar el modelo.
 
 **El reparto.** De las 159 arcadas abiertas y numeradas quedan fuera las dos del caso de ejemplo
 (`EJEMPLO`). De las otras 157, una de cada cuatro sirve para elegir la receta (`elegir`) y el resto
-para entrenarla (`entrenar`). El modelo final se entrena con las 157 (`todas`). Las 40 de los dos
-`test` de los autores no aparecen aquí: están cerradas.
+para entrenarla (`entrenar`). `abierto-1` se entrenó con las 157 (`todas`) y se midió con las 39 de
+los dos `test` de los autores (`test`). Ya no sirven para medir, así que los siguientes aprenden
+también de ellas: 196 (`con-test`).
 
 **Cada muestra depende solo de la semilla, la época y la arcada**, no de lo que se hizo antes: así
 el entrenamiento se puede cortar y seguir otro día (`--minutos`, `--reanuda`). Repetirlo da un
@@ -77,6 +80,8 @@ CITA = ("Trained on a modified copy of Poseidon3D, by Tibor Kubík and Michal Š
         "T. Kubík and M. Španěl, LMVSegRNN and Poseidon3D: Addressing Challenging Teeth "
         "Segmentation Cases in 3D Dental Surface Orthodontic Scans, Bioengineering 11(10), 1014, "
         "2024. doi:10.3390/bioengineering11101014. Data: https://zenodo.org/records/15608906")
+# Cuándo no hay que fiarse de lo que ve el modelo (`denticion.Limites`). Viajan con los pesos.
+LIMITES = {"encia": 0.12, "numero": 0.6, "tamano": 1.8}
 # Encía y los 32 códigos permanentes, en el orden de las salidas del modelo.
 CODIGOS = [0, *(10 * q + p for q in range(1, 5) for p in range(1, 9))]
 PESO_MAXIMO = 50.0       # tope del peso de una clase rara
@@ -114,7 +119,17 @@ def huella(nombres: list[str]) -> str:
 
 
 def arcadas_de(parte: str) -> list[str]:
-    return reparto(bh.arcadas_abiertas())[parte]
+    abiertas = reparto(bh.arcadas_abiertas())
+    if parte in abiertas:
+        return abiertas[parte]
+    test = [bh.nombre(f) for f in bh.arcadas_de_indice(fp.NPZ / "test")]
+    return sorted(test if parte == "test" else [*abiertas["todas"], *test])
+
+
+def ruta_de(caso: str) -> Path:
+    """La malla de una arcada, abierta o de los `test`."""
+    abierta = bh.ABIERTAS / f"{caso}.npz"
+    return abierta if abierta.is_file() else fp.NPZ / "test" / abierta.name
 
 
 # ── Una arcada, lista para entrenar ─────────────────────────────────────────────
@@ -274,11 +289,11 @@ def prepara_arcada(caso: str) -> str:
     destino = CACHE / f"{caso}.npz"
     if destino.is_file():
         return caso
-    m = fp.carga(bh.ABIERTAS / f"{caso}.npz")
+    m = fp.carga(ruta_de(caso))
     tri = m["tri"].astype(np.int64)
     # Las normales, con la misma función con que se calculan al usar el modelo.
     normales = _carga("segmentar_fdi").normales_vtk
-    with np.load(bh.ABIERTAS / f"{caso}.npz") as z:
+    with np.load(ruta_de(caso)) as z:
         pos, todas, zocalo = z["pos"], z["tri"].astype(np.int64), z["zocalo"]
     solo_base = np.setdiff1d(todas[zocalo], todas[~zocalo])
     a = arcada_lista(caso, m["pos"], tri, m["labels"], normales(m["pos"], tri),
@@ -729,8 +744,35 @@ def entrena(args: argparse.Namespace) -> int:
 SIN_ACABAR = 75   # código de salida: queda entrenamiento por hacer
 
 
+def reune(semillas: list[dict[str, Any]], version: str) -> dict[str, Any]:
+    """Los pesos que se usan: los de una semilla, o varias de la misma orden para promediarlas."""
+    suyo = ("state_dict", "seed", "history", "run_record", "version")
+    comun = {k: v for k, v in semillas[0].items() if k not in suyo}
+    if any({k: v for k, v in x.items() if k not in suyo} != comun for x in semillas[1:]):
+        raise ValueError("no son el mismo entrenamiento: cambia algo más que la semilla")
+    if len({x["seed"] for x in semillas}) != len(semillas):
+        raise ValueError("hay dos con la misma semilla")
+    if len(semillas) == 1:
+        propio = {k: semillas[0][k] for k in suyo}
+    else:
+        propio = {"state_dicts": [x["state_dict"] for x in semillas],
+                  "name": f"{comun['name']} · {len(semillas)} semillas",
+                  **{k: [x[k] for x in semillas] for k in ("seed", "history", "run_record")}}
+    return {**comun, **propio, "version": version, "limits": LIMITES}
+
+
+def cierra(args: argparse.Namespace) -> int:
+    import torch
+
+    with torch.serialization.safe_globals([torch.torch_version.TorchVersion]):
+        semillas = [torch.load(p, map_location="cpu", weights_only=True) for p in args.pesos]
+    torch.save(reune(semillas, args.version), args.salida)
+    print(f"→ {args.salida}", flush=True)
+    return 0
+
+
 def prepara(args: argparse.Namespace) -> int:
-    casos = [*arcadas_de("todas"), *EJEMPLO]
+    casos = [*arcadas_de("con-test"), *EJEMPLO]
     with ProcessPoolExecutor(args.procesos) as ex:
         for k, caso in enumerate(ex.map(prepara_arcada, casos), 1):
             if k % 20 == 0 or k == len(casos):
@@ -747,7 +789,7 @@ def main() -> int:
     p.set_defaults(func=prepara)
     e = ordenes.add_parser("entrena", help="Entrena una receta (GPU).")
     e.add_argument("--receta", choices=sorted(RECETAS), required=True)
-    e.add_argument("--parte", choices=("entrenar", "todas"), required=True)
+    e.add_argument("--parte", choices=("entrenar", "todas", "con-test"), required=True)
     e.add_argument("--salida", type=Path, required=True)
     e.add_argument("--version", default=None, help="La que declara el modelo que se va a usar.")
     e.add_argument("--puntos", type=int, default=8192)
@@ -763,6 +805,11 @@ def main() -> int:
                         "gráfica. Se sigue con --reanuda. Sale con el código 75.")
     e.add_argument("--reanuda", action="store_true", help="Sigue desde el estado guardado.")
     e.set_defaults(func=entrena)
+    j = ordenes.add_parser("cierra", help="Deja los pesos listos: una semilla o varias juntas.")
+    j.add_argument("pesos", type=Path, nargs="+")
+    j.add_argument("--salida", type=Path, required=True)
+    j.add_argument("--version", required=True)
+    j.set_defaults(func=cierra)
     args = ap.parse_args()
     return int(args.func(args))
 

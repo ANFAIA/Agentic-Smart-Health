@@ -86,6 +86,42 @@ def test_el_reparto_no_comparte_arcadas_y_deja_fuera_las_del_ejemplo() -> None:
     assert abs(len(con_hueco & set(p["elegir"])) - len(con_hueco) / 4) <= 1
 
 
+def test_las_del_primer_examen_solo_entran_en_la_parte_que_las_nombra(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    abiertas, test = _filas(20), [{**f, "case": f"9{f['case']}"} for f in _filas(4)]
+    monkeypatch.setattr(ea.bh, "arcadas_abiertas", lambda: abiertas)
+    monkeypatch.setattr(ea.bh, "arcadas_de_indice", lambda carpeta: test)
+    suyas = {ea.bh.nombre(f) for f in test}
+    assert set(ea.arcadas_de("test")) == suyas and not set(ea.arcadas_de("todas")) & suyas
+    assert ea.arcadas_de("con-test") == sorted([*ea.arcadas_de("todas"), *suyas])
+    # Y cada una se busca donde está.
+    monkeypatch.setattr(ea.fp, "NPZ", tmp_path)
+    monkeypatch.setattr(ea.bh, "ABIERTAS", tmp_path / "abiertas")
+    (tmp_path / "abiertas").mkdir()
+    (tmp_path / "abiertas/uno.npz").touch()
+    assert ea.ruta_de("uno") == tmp_path / "abiertas/uno.npz"
+    assert ea.ruta_de("otro") == tmp_path / "test/otro.npz"
+
+
+def _pesos(semilla: int, **cambia) -> dict:  # type: ignore[no-untyped-def]
+    return {"state_dict": {"w": semilla}, "name": "modelo", "epochs": 600, "seed": semilla,
+            "history": [semilla], "run_record": {"seed": semilla}, "version": None, **cambia}
+
+
+def test_una_semilla_sale_como_estaba_y_varias_juntas() -> None:
+    una = ea.reune([_pesos(3)], "v2")
+    assert una == {**_pesos(3), "version": "v2", "limits": ea.LIMITES}
+    dos = ea.reune([_pesos(0), _pesos(1)], "v2")
+    assert dos["state_dicts"] == [{"w": 0}, {"w": 1}] and "state_dict" not in dos
+    assert dos["seed"] == [0, 1] and dos["epochs"] == 600 and dos["version"] == "v2"
+
+
+@pytest.mark.parametrize("otra", [_pesos(0), _pesos(1, epochs=300), _pesos(1, name="otro")])
+def test_no_se_juntan_dos_entrenamientos_distintos_ni_uno_consigo_mismo(otra: dict) -> None:
+    with pytest.raises(ValueError, match="semilla"):
+        ea.reune([_pesos(0), otra], "v2")
+
+
 def test_cada_codigo_tiene_su_salida() -> None:
     assert ea.a_clase(np.array(ea.CODIGOS)).tolist() == list(range(33))
 
