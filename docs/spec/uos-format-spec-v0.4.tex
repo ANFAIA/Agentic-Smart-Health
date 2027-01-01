@@ -3321,7 +3321,7 @@ Re-validate. The result is a valid, complete \code{.uos} at the same conformance
 it buys. The format is versioned so that it can keep being developed without stranding the
 implementations already written against it.
 
-\subsection{What each kind of version change promises}
+\subsection{What each kind of version change promises}\label{sec:changes}
 
 \begin{longtable}{L{3.0cm} L{12.2cm}}
 \toprule
@@ -3427,17 +3427,14 @@ an identifier this specification defines, and no reader compares it.
 
 \subsection{Deprecation}
 
-A field being withdrawn \MUST{} spend one full version marked deprecated before it goes:
+Before 1.0 a field may go with no more notice than the changelog (\S\ref{sec:changes}). From 1.0 on, a
+field being withdrawn \MUST{} spend one full version marked deprecated before it goes:
 
 \begin{enumerate}
   \item In the version that deprecates it, the field is still emitted, still valid, and the
   validator \MUST{} warn that it is on its way out and say what replaces it.
-  \item In the next version it is removed from the schema.
+  \item In the next major version it is removed from the schema.
 \end{enumerate}
-
-One version of notice is what lets an implementer migrate on their own schedule instead of
-discovering the change when their reader breaks. The warning is also the written record of
-\emph{why} the field went, which a diff of the schema does not carry.
 
 \subsection{What is versioned alongside the format}
 
