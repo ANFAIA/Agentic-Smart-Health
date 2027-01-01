@@ -6,6 +6,7 @@ import gzip
 import json
 import struct
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 
@@ -238,12 +239,39 @@ def test_si_un_fichero_no_se_puede_leer_cuenta_en_contra_y_se_dice(tmp_path: Pat
     rp.mide_persona("001", "002", tmp_path, tmp_path, tmp_path, "abc")
     x = json.loads((tmp_path / "001.json").read_text())
     assert "FileNotFoundError" in x["own"]["upper"]["exception"]
-    filas = [fila(k) for k in range(2, 12)] + [x]
+    filas = [fila(k) for k in range(2, 101)] + [x]
     r = rp.resume(filas)
-    assert (r["criteria"]["P3"]["count"], r["criteria"]["P4"]["count"]) == (20, 20)
-    assert r["criteria"]["P3"]["of"] == r["criteria"]["P4"]["of"] == 22
+    assert [r["criteria"][p]["count"] for p in ("P3", "P4")] == [198, 198]
+    assert [r["criteria"][p]["of"] for p in ("P3", "P4")] == [200, 200]
     assert r["errors"] == ["001"] and r["mouth"]["unknown"] == 1
     assert "se ha roto: 001" in rp.informe_md(r, filas)
+
+
+def test_no_se_empieza_si_falta_algo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Medir con la descarga a medias haría pasar por fallo lo que solo no ha llegado."""
+    sorteo = tmp_path / "sorteo.json"
+    sorteo.write_text(json.dumps({"examen": ["001", "002"]}))
+    monkeypatch.setattr(rp, "SORTEO", sorteo)
+    hechas: list[str] = []
+    monkeypatch.setattr(rp, "mide_persona", lambda caso, *resto: hechas.append(caso))
+    monkeypatch.setattr(rp, "ProcessPoolExecutor", ThreadPoolExecutor)
+    monkeypatch.setattr(rp, "resume", lambda filas: {})
+    monkeypatch.setattr(rp, "informe_md", lambda r, filas: "")
+    orden = ["mide", "examen", "--salida", str(tmp_path / "s"), "--datos", str(tmp_path / "d"),
+             "--etiquetas", str(tmp_path / "e")]
+    for c in ("001", "002"):
+        for donde, nombres in (("d", ("cbct.nii.gz", "UpperJawScan.stl", "LowerJawScan.stl")),
+                               ("e", ("etiquetas_upper.npy", "etiquetas_lower.npy"))):
+            (tmp_path / donde / c).mkdir(parents=True)
+            for n in nombres:
+                (tmp_path / donde / c / (f"{c}_{n}" if donde == "d" else n)).touch()
+    (tmp_path / "e/002/etiquetas_lower.npy").unlink()
+    with pytest.raises(SystemExit, match="002/etiquetas_lower.npy"):
+        rp.main(orden)
+    assert rp.main([*orden, "--sin-numerar"]) == 0 and hechas == ["001", "002"]
+    (tmp_path / "d/001/001_cbct.nii.gz").unlink()
+    with pytest.raises(SystemExit, match="001/001_cbct.nii.gz"):
+        rp.main([*orden, "--sin-numerar"])
 
 
 # --- los criterios ---------------------------------------------------------- #
@@ -268,11 +296,11 @@ def cumple(filas: list[dict]) -> dict[str, bool | None]:
 
 
 def test_si_todo_va_como_en_el_simulador_se_cumplen_los_cuatro() -> None:
-    filas = [fila(k, d=0.1 + k / 200, cerrada=k < 20) for k in range(40)]
+    filas = [fila(k, d=0.1 + k / 200, cerrada=k < 20) for k in range(100)]
     r = rp.resume(filas)
     assert cumple(filas) == {"P1": True, "P2": True, "P3": True, "P4": True}
-    assert r["mouth"] | {"closed_vetoed": None} == {
-        "closed": 20, "open": 20, "unknown": 0, "closed_without_bite": 0, "closed_vetoed": None}
+    assert r["mouth"] == {"closed": 20, "open": 80, "unknown": 0, "closed_without_bite": 0,
+                          "closed_vetoed": []}
     assert r["D"]["people"] == 20 and r["D"]["median_mm"] == pytest.approx(0.1475)
     a, b = r["D"]["median_interval_mm"]
     assert 0.1 < a < 0.1475 < b < 0.2
@@ -280,46 +308,72 @@ def test_si_todo_va_como_en_el_simulador_se_cumplen_los_cuatro() -> None:
     assert r["D"]["flat_mm"] == pytest.approx(0.1475 / 3)
     assert r["declared_covers"] == 20  # las dos declaran 0,15: juntas, 0,21
     texto = rp.informe_md(r, filas)
-    assert "40 de 40" not in texto and "80 de 80" in texto and "| 000 |" in texto
+    assert "| 20 de 20 |" in texto and "200 de 200" in texto and "| 000 |" in texto
+
+
+def test_con_otras_personas_que_las_del_examen_no_se_juzga_nada() -> None:
+    filas = [fila(k) for k in range(99)]
+    assert cumple(filas) == dict.fromkeys(("P1", "P2", "P3", "P4"))
+    assert "no se juzga" in rp.informe_md(rp.resume(filas), filas)
+
+
+def test_el_resumen_se_escribe_desde_los_ficheros_de_cada_persona(tmp_path: Path, capsys) -> None:
+    filas = [fila(k) for k in range(100)]
+    for x in filas:
+        (tmp_path / f"{x['person']}.json").write_text(json.dumps(x))
+    (tmp_path / "run-record.json").write_text("{}")
+    assert rp.main(["resume", str(tmp_path)]) == 0
+    assert json.loads((tmp_path / "resumen.json").read_text()) == rp.resume(filas)
+    assert (tmp_path / "resumen.md").read_text() == rp.informe_md(rp.resume(filas), filas)
+    assert "100 personas, 100 con la boca cerrada" in capsys.readouterr().out
 
 
 def test_la_mediana_y_el_peor_punto_se_juzgan_por_separado() -> None:
-    assert cumple([fila(k, d=0.31) for k in range(20)])["P1"] is False
-    assert cumple([fila(k, peor=1.6 if k < 1 else 0.4) for k in range(20)])["P2"] is True
-    assert cumple([fila(k, peor=1.6 if k < 2 else 0.4) for k in range(20)])["P2"] is False
+    """De veinte que mordían, a una se le deja pasar de 1,5 mm en algún punto."""
+    def filas(**de_quien_mordia) -> list[dict]:
+        return [fila(k, cerrada=k < 20, **{q: f(k) for q, f in de_quien_mordia.items()})
+                for k in range(100)]
+
+    assert cumple(filas(d=lambda k: 0.31))["P1"] is False
+    assert cumple(filas(peor=lambda k: 1.6 if k < 1 else 0.4))["P2"] is True
+    assert cumple(filas(peor=lambda k: 1.6 if k < 2 else 0.4))["P2"] is False
 
 
 def test_con_pocas_bocas_cerradas_no_se_juzga_d_pero_los_vetos_si() -> None:
-    filas = [fila(k, cerrada=k < 9) for k in range(40)]
+    filas = [fila(k, cerrada=k < 9) for k in range(100)]
     assert cumple(filas) == {"P1": None, "P2": None, "P3": True, "P4": True}
-    assert "no se juzga" in rp.informe_md(rp.resume(filas), filas)
 
 
 def test_nadie_se_cae_de_la_cuenta() -> None:
     """Un veto suyo quita a esa persona de `D`, pero cuenta en P3 y se dice quién es; los de la boca
     abierta o sin saberse cuentan en P3 y en P4."""
-    filas = [fila(k) for k in range(12)] + [
-        fila(12, d=5.0, propios=(False, True)), fila(13, d=6.0, propios=(False, False)),
-        fila(14, d=7.0, cerrada=False), fila(15, d=8.0, cerrada=None),
-        fila(16, d=9.0, en_mordida=False), fila(17, ajenos_vetados=(True, False), cerrada=False)]
+    filas = [fila(k) for k in range(94)] + [
+        fila(94, d=5.0, propios=(False, True)), fila(95, d=6.0, propios=(False, False)),
+        fila(96, d=7.0, cerrada=False), fila(97, d=8.0, cerrada=None),
+        fila(98, d=9.0, en_mordida=False), fila(99, ajenos_vetados=(True, False), cerrada=False)]
     r = rp.resume(filas)
-    assert r["D"]["people"] == 12 and r["D"]["range_mm"] == [0.15, 0.15]
-    assert r["mouth"]["closed_vetoed"] == ["012", "013"] and r["both_vetoed"] == ["013"]
+    assert r["D"]["people"] == 94 and r["D"]["range_mm"] == [0.15, 0.15]
+    assert r["mouth"]["closed_vetoed"] == ["094", "095"] and r["both_vetoed"] == ["095"]
     assert r["mouth"]["closed_without_bite"] == 1
-    assert (r["criteria"]["P3"]["count"], r["criteria"]["P3"]["of"]) == (33, 36)
-    assert r["criteria"]["P3"]["met"] is False
-    assert (r["criteria"]["P4"]["count"], r["criteria"]["P4"]["met"]) == (35, True)
-    assert "012, 013" in rp.informe_md(r, filas)
+    assert [r["criteria"][p]["count"] for p in ("P3", "P4")] == [197, 199]
+    assert "094, 095" in rp.informe_md(r, filas)
+
+
+def test_los_vetos_se_juzgan_en_95_de_cada_100_escaneos() -> None:
+    for fallan, bien in ((10, True), (11, False)):
+        filas = [fila(k, propios=(k >= fallan, True)) for k in range(100)]
+        assert cumple(filas)["P3"] is bien and cumple(filas)["P4"] is True
+        filas = [fila(k, ajenos_vetados=(k >= fallan, True)) for k in range(100)]
+        assert cumple(filas)["P4"] is bien and cumple(filas)["P3"] is True
 
 
 def test_un_escaneo_sin_registrar_cuenta_en_contra_en_los_dos_vetos() -> None:
-    filas = [fila(k) for k in range(20)]
+    filas = [fila(k) for k in range(100)]
     for x in filas[:3]:
         x["own"]["upper"] = {"exception": "ValueError: x"}
         x["other_scan"]["upper"] = {"exception": "ValueError: x"}
     c = rp.resume(filas)["criteria"]
-    assert (c["P3"]["count"], c["P4"]["count"]) == (37, 37)
-    assert c["P3"]["met"] is c["P4"]["met"] is False
+    assert (c["P3"]["count"], c["P4"]["count"]) == (197, 197)
 
 
 def test_el_sorteo_versionado_no_se_cruza() -> None:

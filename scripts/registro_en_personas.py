@@ -81,6 +81,7 @@ ESCALA_CBCT = 1.0275
 PERCENTIL_HUECO, HUECO_CERRADA_MM = 5, 0.25
 
 # --- los criterios ---------------------------------------------------------- #
+PERSONAS = 100  # las del examen: con otras no se juzga nada
 D_MEDIANA_MM = 0.30  # P1: la D mediana, de todos los que mordían
 PEOR_PUNTO_MM = EPSILON_IOS_CBCT_MM  # P2: ningún punto de la corona más lejos que esto…
 CASI_TODOS = 0.95  # …en 95 de cada 100. Lo mismo para P3 y P4, los vetos
@@ -388,6 +389,17 @@ def escala_de(serie: cbct_agent.Serie, e: Escaneo, dice: dict) -> float:
     return float(1 + r.x[6] / brazo)
 
 
+def que_falta(casos: list[str], datos: Path, etiquetas: Path) -> tuple[list[str], list[str]]:
+    """Los ficheros que no están, y los escaneos sin numerar. Si se empezara sin ellos, contarían
+    como fallos del registro."""
+    ficheros = [datos / c / f"{c}_{n}" for c in casos
+                for n in ("cbct.nii.gz", *(f"{a.capitalize()}JawScan.stl" for a in ARCADAS))]
+    numeros = [etiquetas / c / f"etiquetas_{a}.npy" for c in casos for a in ARCADAS]
+    sin_fichero, sin_numero = ([str(Path(r.parent.name) / r.name) for r in rutas if not r.is_file()]
+                               for rutas in (ficheros, numeros))
+    return sin_fichero, sin_numero
+
+
 def mide_persona(caso: str, otro: str, datos: Path, etiquetas: Path, destino: Path, commit: str
                  ) -> None:
     """Todo lo de una persona, en un JSON."""
@@ -462,7 +474,8 @@ def resume(filas: list[dict]) -> dict:
 
     `D` se mira en quien mordía en el CBCT, trae los escaneos en mordida y tiene sus dos registros
     sin vetar. A nadie se le quita por lo que salga. Un escaneo suyo sin una pose que valga cuenta
-    en P3, tenga o no veto; uno de otra persona solo cuenta en P4 si se veta.
+    en P3, tenga o no veto; uno de otra persona solo cuenta en P4 si se veta. Un criterio es `None`
+    si no están las personas del examen, o si para P1 y P2 mordían muy pocas.
     """
     cerradas = [x for x in filas if x["mouth"]["closed"]]
     con_mordida = [x for x in cerradas if x["scans_in_bite"]]
@@ -471,7 +484,8 @@ def resume(filas: list[dict]) -> dict:
     escaneos = len(ARCADAS) * len(filas)
     buenos = sum(vale(x["own"][a]) for x in filas for a in ARCADAS)
     vetados = sum(x["other_scan"][a].get("vetoed", False) for x in filas for a in ARCADAS)
-    bastan = d is not None and d["people"] >= PERSONAS_MINIMAS
+    estan = len(filas) == PERSONAS
+    bastan = estan and d is not None and d["people"] >= PERSONAS_MINIMAS
     escala = np.array([e for x in filas for e in x["scale"].values()])
     return {
         "commits": sorted({x["commit"] for x in filas}), "people": len(filas),
@@ -484,7 +498,8 @@ def resume(filas: list[dict]) -> dict:
         "D_uncorrected": cifras_de_d([x["D_own_uncorrected"] for x in juzgadas
                                       if "D_own_uncorrected" in x]),
         "declared_covers": sum(
-            x["D_own"]["median_mm"] <= np.hypot(*(x["own"][a]["declared_mm"] for a in ARCADAS))
+            x["D_own"]["median_mm"] <= float(np.hypot(*(x["own"][a]["declared_mm"]
+                                                        for a in ARCADAS)))
             for x in juzgadas),
         "uncorrected_good": sum(vale(x["own_uncorrected"][a]) for x in filas for a in ARCADAS),
         "scale": None if not len(escala) else {
@@ -498,8 +513,10 @@ def resume(filas: list[dict]) -> dict:
                    "median_mm": d["median_mm"] if d else None},
             "P2": {"met": d["within"] >= CASI_TODOS * d["people"] if d and bastan else None,
                    "count": d["within"] if d else 0, "of": d["people"] if d else 0},
-            "P3": {"met": buenos >= CASI_TODOS * escaneos, "count": buenos, "of": escaneos},
-            "P4": {"met": vetados >= CASI_TODOS * escaneos, "count": vetados, "of": escaneos}},
+            "P3": {"met": buenos >= CASI_TODOS * escaneos if estan else None,
+                   "count": buenos, "of": escaneos},
+            "P4": {"met": vetados >= CASI_TODOS * escaneos if estan else None,
+                   "count": vetados, "of": escaneos}},
         "seconds_median": float(np.median([x["seconds"] for x in filas]))}
 
 
@@ -717,6 +734,8 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("grupo", choices=("diseno", "examen", "reserva"))
     m.add_argument("--salida", type=Path, required=True)
     m.add_argument("--procesos", type=int, default=1)
+    m.add_argument("--sin-numerar", action="store_true",
+                   help="Empieza aunque haya escaneos que no se han podido numerar.")
     r = orden.add_parser("resume", help="Las tablas y los criterios de una carpeta ya medida.")
     r.add_argument("salida", type=Path)
     c = orden.add_parser("comprueba", help="Las pruebas de diseño.")
@@ -742,8 +761,11 @@ def main(argv: list[str] | None = None) -> int:
         ejecucion = registro_ejecucion(sys.argv if argv is None else argv, 0)
         codigo = ejecucion["code"]
         commit = codigo["git_head"][:10] + (" con cambios" if codigo["git_dirty"] else "")
-        args.salida.mkdir(parents=True, exist_ok=True)
         casos = json.loads(SORTEO.read_text(encoding="utf-8"))[args.grupo]
+        faltan, sin_numero = que_falta(casos, args.datos, args.etiquetas)
+        if faltan or (sin_numero and not args.sin_numerar):
+            raise SystemExit(f"⚠ no empiezo: faltan {', '.join(faltan + sin_numero)}")
+        args.salida.mkdir(parents=True, exist_ok=True)
         with ProcessPoolExecutor(args.procesos) as ex:
             for hecha in [ex.submit(mide_persona, caso, otro, args.datos, args.etiquetas,
                                     args.salida, commit)

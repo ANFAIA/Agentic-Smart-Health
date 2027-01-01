@@ -80,9 +80,9 @@ propósito:
 |---|---|---|---|---|---|
 | Dice que mordía | 12 de 12 | 10 | 3 | 0 | 0 |
 
-Así que se puede colar alguien con la boca abierta hasta medio milímetro, y eso suma en `D`. Antes de registrar a nadie más
-que a la 265, Claude había mirado a ojo unos cortes de cada uno, y vio cuatro cerradas. El programa da tres. En la que no,
-`D` es de 0,78 mm, casi todo en vertical: estaba abierta tres cuartos de milímetro y a ojo no se notaba.
+Así que se puede colar alguien con la boca abierta hasta medio milímetro, y eso suma en `D`. Claude había mirado antes unos
+cortes a ojo y vio cuatro cerradas. El programa da tres. En la que no, `D` es de 0,78 mm, casi todo en vertical: estaba
+abierta tres cuartos de milímetro, y a ojo no se notaba.
 
 **El milímetro no es el mismo en las dos pruebas.** El CBCT mide un 2,74 % más que el escaneo, y lo mismo en las 24 arcadas
 (desviación, 0,25). En el simulador, donde tendría que salir cero, esa medida da +0,08 con la misma desviación. Así que es
@@ -99,9 +99,18 @@ ha elegido con estas doce, y no se toca más. Al lado se dará todo sin corregir
 | Escaneos suyos que el programa da por buenos | 24 de 24 | 23 de 24 |
 | Escaneos de otra persona que rechaza | 24 de 24 | |
 
+El programa rechaza un escaneo si no encaja uno de cada tres dientes. En los de otra persona no encajan entre el 43 % y el
+87 %, y en los suyos, con la escala corregida, el 7 % como mucho.
+
+**`D` ve lo que se cambia a propósito.** En las tres que mordían se movió el escaneo de abajo un cuarto de milímetro, medio y
+uno, en los seis sentidos, y se registró otra vez. Las 54 veces, `D` cambió justo lo que se había movido.
+
+**El CBCT no está en el espejo.** Dado la vuelta a propósito, los 24 escaneos encajan peor. Pero el programa, él solo, no lo
+habría notado en 16.
+
 **Un límite del programa.** El recorte que busca los dientes no funciona en estos CBCT, porque su hueso es tan claro como el
-esmalte de otros. El registro trabaja entonces con la cabeza entera y a medio milímetro, en vez de un cuarto. Se deja así.
-Repetido a resolución entera en las tres que mordían, `D` cambia 0,04 mm como mucho.
+esmalte de otros. El registro trabaja entonces con la cabeza entera y a medio milímetro, en vez de a un cuarto. Se deja así.
+Mirado aparte en las tres que mordían, con la resolución entera `D` cambia 0,04 mm como mucho.
 
 ## 6 · Qué se mide y cómo se leerá
 
@@ -110,7 +119,7 @@ Las 100 personas de `examen`, una sola vez, desde un commit limpio. Los límites
 | | Criterio | De dónde sale |
 |---|---|---|
 | **P1** | En quien mordía, la mediana de `D` no pasa de **0,30 mm** | Con esa `D`, en el simulador el error no pasa de 0,23 |
-| **P2** | En 95 de cada 100 de ellos, `D` no pasa de **1,5 mm** <!--const:EPSILON_IOS_CBCT_MM--> en ningún punto | Es el límite de siempre, y `D` lo ha visto las 66 veces |
+| **P2** | En 95 de cada 100 de ellos, `D` no pasa de **1,5 mm** <!--const:EPSILON_IOS_CBCT_MM--> en ningún punto | Es el límite con el que se juzgó en el simulador, y allí `D` vio las 66 veces que se pasaba |
 | **P3** | El programa da por buenos 95 de cada 100 escaneos suyos | En el simulador y en diseño, todos: 48 de 48 |
 | **P4** | Y rechaza 95 de cada 100 de otra persona | También 48 de 48 |
 
@@ -122,7 +131,7 @@ por buenos. En P3 y P4, a los cien.
 - Si el programa rechaza el escaneo de alguien, su `D` no cuenta, pero cuenta en contra en P3 y se dice quién es.
 - Puede haber parejas mal hechas, con un escaneo que no es de ese CBCT. Desde fuera no se distinguen de un fallo nuestro,
   así que cuentan como fallo.
-- Un fichero que no se puede leer, o un registro que se rompe, también cuenta en contra.
+- Un fichero que no se puede leer, un escaneo que no se puede numerar o un registro que se rompe también cuentan en contra.
 - Con menos de diez personas que mordieran, P1 y P2 no se juzgan.
 
 **Cuántas hacen falta.** Si mordía una de cada cuatro, saldrán unas 25, y con eso la mediana se sabe a ±0,05 mm. Las cien
@@ -133,9 +142,10 @@ hacen falta para P3 y P4: si en 200 escaneos no falla ninguno, la tasa de fallo 
 
 | Si… | Se dirá |
 |---|---|
-| se cumplen P1 y P2 | En personas que mordían, los dos registros se contradicen en tanto, como en el simulador. Es un tope de lo que se contradicen, no el error. |
-| falla P1 | En personas no va como en el simulador, o la mordida cambia más de lo pensado. `D` no dice cuál de las dos. El 0,14 es del simulador y de nada más. |
-| falla P2 | A veces se va y no avisa. Cuántas y cuánto. |
+| se cumplen P1 y P2, y la mediana cae entre 0,07 y 0,19 mm | En personas que mordían, los dos registros se contradicen lo mismo que en el simulador, donde el error es de 0,14 mm. Con las cifras, y que no es el error. |
+| se cumplen, y la mediana queda por encima | Se contradicen algo más que en el simulador, y no se sabe si es por el registro o por la mordida. |
+| falla P1 | En personas no va como en el simulador, o la mordida cambia más de lo pensado. El 0,14 es del simulador y de nada más. |
+| falla P2 | A veces se va y no avisa, o mordían de otra manera. Cuántas y cuánto. |
 | falla P3 | Rechaza escaneos buenos, o hay parejas mal hechas. No se sabe cuál. |
 | falla P4 | El aviso de que el escaneo es de otra persona no vale tanto como en el simulador. |
 
@@ -149,6 +159,8 @@ Un fallo de la máquina no cuenta: se sigue donde se quedó, y se dice. Si se cu
 
 - **Cuál es el error en una persona.** Lo que se vaya igual en las dos arcadas no se ve.
 - **Que en vertical se acierte porque `D` salga cero.** Una boca algo abierta y dos arcadas que se quedan cortas se compensan.
+- **Que la escala sea esa también en altura.** Las coronas son bajas y ahí no se ve. Si fuera otra, `D` cambiaría una o dos
+  décimas en vertical.
 - **Que valga sin corregir la escala**, ni que otros CBCT la necesiten.
 - **Que valga para otros.** Son personas de 19 a 28 años de un solo conjunto, todas con el mismo tipo de CBCT y la serie
   entera.
@@ -156,16 +168,10 @@ Un fallo de la máquina no cuenta: se sigue donde se quedó, y se dice. Si se cu
 ## 8 · Cómo se repite
 
 ```bash
-P=data/processed/registro-en-personas
 uv run python scripts/fetch_cbct_ios.py examen
-for c in $(python3 -c "import json; print(*json.load(open('docs/research/registro-en-personas-sorteo.json'))['examen'])"); do
-  for a in Upper Lower; do
-    CUDA_VISIBLE_DEVICES="" ~/.venvs/dental-gpu/bin/python scripts/segmentar_fdi.py --arcada ${a,,} --salida $P/fdi/$c \
-      --checkpoint data/processed/a3-checkpoints/fdi-abierto-1.pt --escaneo data/raw/cbct-ios-289/$c/${c}_${a}JawScan.stl
-  done
-done
-uv run python scripts/registro_en_personas.py mide examen --procesos 2 --salida $P/examen
+scripts/mide_personas.sh examen
 ```
 
-Numerar los 200 escaneos es hora y media en la CPU, y medir, dos horas con 6 GB de memoria. Las pruebas del §4 y del §5 las
-repite `registro_en_personas.py comprueba`.
+Lo segundo numera los 200 escaneos y mide. Son unas tres horas y media, con seis núcleos, sin tarjeta gráfica y con 6 GB de
+memoria. Se salta lo que ya está hecho: si se corta, se vuelve a lanzar igual. Las pruebas del §4 y del §5 las repite
+`registro_en_personas.py comprueba`.
