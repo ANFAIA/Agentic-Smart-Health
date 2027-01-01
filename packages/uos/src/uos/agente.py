@@ -566,7 +566,7 @@ class UOSExportAgent(BaseExportAgent):
                 # ⚠️ **No hay `asset.apariencia` ni `GSNode`: la capa ES la primitiva.**
                 # Habia las dos cosas —un `.ply` de 12,5 MB declarado como asset y un nodo
                 # con `extras.uos_gs_uri` apuntandolo— porque era el fallback que el
-                # borrador admite mientras `KHR_gaussian_splatting` no este ratificada. Con
+                # borrador admitia mientras `KHR_gaussian_splatting` no estaba ratificada. Con
                 # la primitiva dentro, mantenerlos seria llevar el mismo dato dos veces y
                 # dejar que diverjan sin que nadie sepa cual manda.
                 #

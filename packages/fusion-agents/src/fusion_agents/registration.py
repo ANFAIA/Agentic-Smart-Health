@@ -1,19 +1,18 @@
-"""Registration rígido de dos nubes de puntos (ADR 004 §2.6).
+"""Registro rígido de dos nubes de puntos (ADR 004 §2.6).
 
 El algoritmo vive **detrás de un `Protocol`** y no dentro del agente, por tres
 motivos: se puede sustituir sin tocar el contrato, se puede testear el agente con
 un registrador trivial, y permite enchufar una etapa gruesa distinta cuando el dato
 real diga que hace falta.
 
-**Qué hay implementado y qué no.** Aquí está el **ICP multiescala** (la etapa fina),
-en numpy + scipy. La etapa **gruesa** del ADR —RANSAC sobre descriptores FPFH— *no*
-está: es la que da una pose inicial cuando las dos nubes están muy desalineadas, y
-depende de una librería pesada (Open3D). El `Protocol` deja el hueco preparado.
+**Qué hay aquí.** `icp`, la etapa fina: un ICP multiescala en numpy + scipy. Converge solo si
+la pose inicial ya está cerca. `icp_global`, la etapa gruesa: prueba orientaciones al azar y
+refina las mejores. El ADR pensaba hacerla con RANSAC sobre descriptores FPFH, que necesita
+una librería pesada (Open3D).
 
-Consecuencia práctica, dicha sin rodeos: **el ICP de aquí converge solo si la pose
-inicial ya está razonablemente cerca**. Con mallas derivadas del propio volumen eso
-se cumple por construcción; con un intraoral y un CBCT capturados por separado,
-habrá que medirlo antes de dar el registro por bueno.
+El escáner y el CBCT de un caso no se registran con ninguna de las dos, sino por el borde de
+cada diente (`fusion_agents.bordes`). `icp` es a lo que se recurre si el escaneo no trae los
+números de los dientes.
 """
 
 from __future__ import annotations
@@ -379,7 +378,7 @@ def icp_global(
     overlap_mm: float = DEFAULT_OVERLAP_MM,
     seed: int = 0,
 ) -> RegistrationResult:
-    """Registration **con etapa gruesa**: barre SO(3) al azar y refina las mejores poses.
+    """Registro **con etapa gruesa**: barre SO(3) al azar y refina las mejores poses.
 
     Es el hueco que el ADR 004 dejaba para RANSAC-FPFH, resuelto por fuerza bruta.
     Basta, y no arrastra Open3D: la traslación la resuelve el propio ICP alineando

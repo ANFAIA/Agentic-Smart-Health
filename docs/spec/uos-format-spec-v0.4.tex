@@ -128,7 +128,7 @@ and the \emph{relations between them}, in one file.}\\[2.2cm]
 \textbf{File extension} & \code{.uos}\\
 \textbf{Manifest schema} & \code{schemas/uos-manifest-0.4.schema.json}\\
  & (JSON Schema 2020-12; see \S\ref{sec:artifacts} for its \code{\$id})\\
-\textbf{Dependencies} & glTF 2.0 and \code{KHR\_gaussian\_splatting} (Release Candidate)\\
+\textbf{Dependencies} & glTF 2.0 and \code{KHR\_gaussian\_splatting} (ratified in September 2026)\\
 \textbf{References} & DICOM PS3.10; FHIR R4; ISO 3950 (FDI)\\
 \textbf{Audience} & Implementers of readers, writers, viewers and agents\\
 \end{tabular}
@@ -1252,8 +1252,9 @@ half of a rehabilitation is about. \code{uos\_site} is reserved with
 
 \paragraph{Fitness for use.} \code{rms\_error\_mm} is a global average and \textbf{does not
 decide a clinical use}: for guided implant surgery what matters is the maximum local error
-in the region of interest, and 0.666\,mm RMS is acceptable for viewing and not for
-planning. \code{Registration} therefore carries optional \code{max\_error\_mm},
+in the region of interest. It does not even say whether the alignment is right: the 0.666\,mm
+of the example above belong to a scan that later turned out not to fit its CBCT.
+\code{Registration} therefore carries optional \code{max\_error\_mm},
 \code{target\_registration\_error\_mm} --- the \textbf{Target Registration Error}
 (\textbf{TRE}), measured at points \emph{not} used to compute
 the registration, unlike the RMS, which is measured on the points that were and is
@@ -1535,10 +1536,11 @@ from the referenced DICOM; without them the layer is not.
 
 \subsection{Appearance: the \code{KHR\_gaussian\_splatting} primitive}\label{sec:khr}
 
-\paragraph{Upstream status.} \code{KHR\_gaussian\_splatting} is a Khronos \emph{Release
-Candidate} at the time of writing, written against the glTF 2.0 spec. UOS emits it and
-additionally keeps the external-layer fallback of \S\ref{sec:gsnodes}. When the extension
-is ratified, UOS v1.0 retires that fallback.
+\paragraph{Upstream status.} \code{KHR\_gaussian\_splatting} is written against the glTF 2.0
+spec, and Khronos has listed it as ratified since September 2026. UOS emits the appearance with it. An
+appearance \MAY{} still travel as an external layer (\S\ref{sec:gsnodes}), and UOS v1.0 retires that
+path. The measured field stays external: its values are density, and the extension only knows
+opacity.
 
 \vspace{6px}
 The primitive \MUST{} use \code{mode: 0} (POINTS) --- each Gaussian is a point, and the
@@ -2965,8 +2967,8 @@ opened and the one that asserts least, and the descriptor says so rather than le
 loss pass for absence.
 
 \paragraph{Whole arch, no root, no per-tooth files.} Composing a scanner crown with a CBCT
-root joins two surfaces measured by different machines across a 0.666\,mm registration, and
-the seam shows. The scanner STL has no root, so giving it one makes it a different object:
+root joins two surfaces measured by different machines, and whatever the registration is off by
+shows at the seam. The scanner STL has no root, so giving it one makes it a different object:
 reversibility asks for the same piece back, improved. Per-tooth files additionally depend on
 a segmentation that does not currently separate crowns reliably (\S\ref{sec:limits}).
 
@@ -4340,8 +4342,9 @@ null & That a registration carries its own error and its own verification status
 (\S\ref{sec:manifest}) --- this one is provisional, a viewer must say so, and \textbf{the
 validator says so too}: it emits a warning naming the registration, so the obligation does
 not rest on the viewer remembering. It also now declares \code{regulatory} (layer 2, an
-automatic computation) and \code{fit\_for: ["visualization"]} --- 0.666\,mm RMS is fine to
-look at and does not license planning.\\
+automatic computation) and \code{fit\_for: ["visualization"]}. \textbf{It was also wrong}: that
+scan does not fit that CBCT, and the residual did not show it. What the figure backs is the two
+fields, not the alignment.\\
 
 Mesh reversibility & $4.59\times10^{-6}$\,mm against a 0.1\,mm budget & That reversibility
 means regenerating the mesh from what travels, not returning the ingested file
@@ -4373,9 +4376,9 @@ A reader cannot implement UOS without these.
 \begin{itemize}
   \item Khronos Group, \emph{glTF 2.0 Specification}.
   \url{https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html}
-  \item Khronos Group, \emph{\code{KHR\_gaussian\_splatting}} --- \textbf{Release
-  Candidate}, not yet ratified; ratification was announced for Q2 2026. Cited here as it
-  stood on 2026-08-28.
+  \item Khronos Group, \emph{\code{KHR\_gaussian\_splatting}} --- \textbf{ratified}: its
+  repository lists it so since 2026-09-03. UOS implements it as it stood on 2026-08-28, as a
+  release candidate; checked again on 2027-01-01, the attributes UOS writes are the same.
   \url{https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_gaussian_splatting}
   \item ISO/IEC 21320-1:2015, \emph{Document Container File --- Part 1: Core} --- the ZIP
   profile \S\ref{sec:container} requires.

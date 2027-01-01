@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Estado** | **Propuesto** |
+| **Estado** | **Aceptado** el 2027-01-01 por el responsable del proyecto: una contradicción entre dos cosas escritas bloquea. Las tablas de reglas siguen sin que las revise un dentista (§5) |
 | **Fecha** | 2026-12-30 |
 | **Ámbito** | Qué se hace cuando dos fuentes de un mismo `.uos` no dicen lo mismo. Cierra la decisión D4 del [pipeline](multi-agent-pipeline.md#7-decisiones-abiertas-nivel-2--pendientes-de-spike-o-de-adr) |
 | **Código** | [`uos.contradicciones`](../../packages/uos/src/uos/contradicciones/__init__.py), las tablas y la comparación · [`scripts/contradicciones.py`](../../scripts/contradicciones.py) |
