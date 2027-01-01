@@ -474,10 +474,10 @@ source in \code{derived\_from} and, where the conversion loses something, saying
 (\S\ref{sec:scenes}). Immutable: a writer never edits an asset in place
 (\S\ref{sec:provenance}).\\
 \textbf{Presentation} & \code{views.json} & Camera states, layer visibility, clipping.
-Layer 1, disposable, versionable, cheap to rewrite.\\
+Disposable, versionable, cheap to rewrite. It declares no regulatory layer.\\
 \textbf{Inference} & \code{derived/} & Anything a model produced, or that depends on what
-one produced. Regulatory layer 3. \textbf{Removable}: deleting the directory and its manifest
-entries leaves a valid, complete \code{.uos}.\\
+one produced. Regulatory layer 3. \textbf{Removable}: without it the case is still a valid, complete
+\code{.uos}, written as a new version (\S\ref{rec:distribute}).\\
 \bottomrule
 \end{longtable}
 
@@ -2405,7 +2405,9 @@ gaps, not mistakes: what is written can still be wrong.
 \textbf{The three hard rules}
 \begin{enumerate}
   \item Everything a model produced, and every value that depends on what one produced, lives
-  \textbf{only} under \code{derived/}. The exception is a registration (\S\ref{sec:frames}).
+  \textbf{only} under \code{derived/}. There are two exceptions. A registration computed with tooth
+  codes stays when the inference goes (\S\ref{sec:frames}). A view framed with them goes with it
+  (\S\ref{sec:views}).
   \item Every such asset declares \code{regulatory.layer: 3}, and \emph{nothing outside}
   \code{derived/} may declare layer 3. A validator \MUST{} report an error in both
   directions.
@@ -2413,8 +2415,8 @@ gaps, not mistakes: what is written can still be wrong.
   with which weights hash, over which source assets.
 \end{enumerate}
 And the consequence that makes them worth enforcing: \textbf{a \code{.uos} with no
-\code{derived/} is still valid and complete}. Deleting the directory and its manifest
-entries is a supported operation, requiring no re-export.
+\code{derived/} is still valid and complete}. Taking the inference out needs nothing from outside the
+container, and the result is a new version like any other. \S\ref{rec:distribute} says how.
 
 \newpage
 \subsection{Tooth segmentation}\label{sec:seg}
@@ -2566,7 +2568,7 @@ travel in one \code{derived/clinical\_NNN.json}, with the payload \code{uos-clin
 \section{views.json}\label{sec:views}
 
 A view is a stored presentation state: ``what the clinician was looking at''. Views are
-layer 1, cheap, versionable, and they are the natural mechanism for deep links
+cheap, versionable, and they are the natural mechanism for deep links
 (\code{caso.uos\#view=view.pieza\_24} --- a \textbf{proposed} fragment syntax, since the
 media type that would define it is not registered and no viewer implements it yet) and for
 longitudinal comparison: the same view applied to \code{v1} and \code{v2}, side by side.
@@ -3361,9 +3363,9 @@ fine.
   \code{generated}, and an \code{encoding} block that says \textbf{what the bytes index}.
   \item Declare the payload as an asset with \code{regulatory.layer: 3} and name the sidecar in its
   \code{sidecar\_uri}. The sidecar is not an asset.
-  \item Verify the removability invariant: delete \code{derived/} and its manifest entries,
-  re-run the validator, and confirm the container is still valid. If it is not, you have
-  put inference in the wrong plane.
+  \item Verify that it can be removed: write a version without the inference, as
+  \S\ref{rec:distribute} says, and validate it. If it is not valid, you have put inference in the wrong
+  plane.
 \end{enumerate}
 
 \subsection{Write version $N{+}1$}\label{rec:version}
@@ -3476,18 +3478,25 @@ shows at the seam. The scanner STL has no root, so giving it one makes it a diff
 reversibility asks for the same piece back, improved. Per-tooth files additionally depend on
 a segmentation that does not currently separate crowns reliably (\S\ref{sec:limits}).
 
-\subsection{Prepare a container for distribution}
+\subsection{Prepare a container for distribution}\label{rec:distribute}
 
 Stripping inference is one of three steps, and doing only it produces a container that is
 regulatorily clean and still legally undeclared.
 
 \begin{enumerate}
-  \item \textbf{Remove the inference plane.} Delete every entry under \code{derived/},
-  delete the corresponding \code{assets[]} entries, re-serialise, and write a new version
-  with a note saying what was removed. In a container written before 2027-01-01, take the
-  \code{color} of each tooth out of \code{clinical/observations.json} too (\S\ref{sec:colour}). The note
-  also names the registrations kept that used the tooth codes (\S\ref{sec:frames}).
-  \code{uos.remove\_inference} does all of it.
+  \item \textbf{Remove the inference plane}, and write the result as a new version (\S\ref{rec:version}).
+  \code{uos.remove\_inference} does all of this:
+  \begin{itemize}
+    \item Leave out every entry under \code{derived/} and, in the manifest, its assets, their lines in
+    \code{fhir\_map} and the extension \code{uos\_clinical\_inference}.
+    \item Take the records of those assets out of the fidelity extension: it covers the same assets as
+    the manifest, or it is an error (check 20).
+    \item Take out the views framed with the tooth codes. Those of the reference writer all are.
+    \item In a container written before 2027-01-01, take the \code{color} of each tooth out of
+    \code{clinical/observations.json} too (\S\ref{sec:colour}).
+    \item In the \code{note} of the new link of the chain, say what was removed, and name the
+    registrations kept that used the tooth codes (\S\ref{sec:frames}).
+  \end{itemize}
   \item \textbf{Declare the purpose.} Set \code{purpose\_of\_use} to the act this copy is
   for, and check it against \code{subject.consent.scope} (\S\ref{sec:consent}).
   \item \textbf{Check the PHI claim against the payload} (\S\ref{sec:phi}). In particular,
@@ -3979,9 +3988,9 @@ Has this case changed? & \code{provenance.prev\_manifest\_sha256} and
 \code{provenance/chain.json}.\\
 Can I add data? & Yes: new asset + hash + frame + visit, then a \textbf{new version}. Never
 edit in place.\\
-Can I remove the AI output? & Yes: delete \code{derived/} and its manifest entries. The
-container stays valid. Registrations stay, and the \code{note} of the chain says which ones used the
-tooth codes.\\
+Can I remove the AI output? & Yes, as a new version without \code{derived/} and what the manifest says of
+it (\S\ref{rec:distribute}). Registrations stay, and the \code{note} of the chain says which ones used
+the tooth codes.\\
 What must I never do? & Invent a hash; put a local path in an external \code{uri}; put a
 patient name anywhere; re-order scene vertices; treat an empty \code{fdi\_targets} as ``no
 teeth''; treat \code{derivation: null} as deterministic; treat a measurement with no \code{error} as
