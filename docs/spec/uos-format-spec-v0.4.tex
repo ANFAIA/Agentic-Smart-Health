@@ -2345,21 +2345,20 @@ made up in its place. Check 17f warns, and the reference writer adds a reason fo
 % =============================================================================
 \section{views.json}\label{sec:views}
 
-A view is a stored presentation state: ``what the clinician was looking at''. Views are
-cheap, versionable, and they are the natural mechanism for deep links
-(\code{caso.uos\#view=view.pieza\_24} --- a \textbf{proposed} fragment syntax, since the
-media type that would define it is not registered and no viewer implements it yet) and for
-longitudinal comparison: the same view applied to \code{v1} and \code{v2}, side by side.
-The example container stores 19: four of the whole arch and one per tooth.
+A view is a stored presentation state: what somebody was looking at. It can be linked to
+(\code{case.uos\#view=view.pieza\_24}, \S\ref{sec:mediatype}), and applied to two visits it shows them
+side by side. The example container stores 19: four of the whole arch and one per tooth.
 
 \begin{lstlisting}[style=js]
 { "views": [
   { "id": "view.oclusal", "label": "Oclusal", "visit": "v1",
-    "camera": { "position": [-11.852,-179.860, 31.622],
-                "target":   [ -3.013,   0.415,   3.980],
-                "up":       [ -0.256,   0.159,   0.953], "fov": 35.0 },
-    "layers": { "mesh": {"visible": true, "opacity": 1.0} },
-    "mpr": null, "clip_planes": null } ] }
+    "camera": { "position": [-17.507, -175.781, 80.008],
+                "target":   [ -1.909,    3.686,  1.922],
+                "up":       [ -0.096,    0.404,  0.910], "fov": 35.0 },
+    "layers": { "mesh":   {"visible": true,  "opacity": 1.0},
+                "volume": {"visible": false, "opacity": 0.6} },
+    "mpr": { "enabled": false, "plane": null, "window": null },
+    "clip_planes": [] }, ... ] }
 \end{lstlisting}
 
 \begin{longtable}{L{2.9cm} L{2.9cm} C{1.2cm} L{7.8cm}}
@@ -2375,7 +2374,8 @@ The example container stores 19: four of the whole arch and one per tooth.
 \code{camera} & object & \MUST & \code{position}, \code{target}, \code{up} (3 numbers each,
 mm, canonical frame) and \code{fov} in degrees, default 35.\\
 \code{layers} & map & --- & Per layer \code{\{visible: bool, opacity: 0..1\}}. Known keys:
-\code{mesh}, \code{gs}, \code{volume}.\\
+\code{mesh}, \code{gs} (the appearance) and \code{volume}. One that is not there is for the viewer to
+choose.\\
 \code{mpr} & object\,|\,null & --- & The slice of the volume, \code{\{enabled, plane, window\}}:
 below.\\
 \code{clip\_planes} & array\,|\,null & --- & Planes that hide what is on one side of them: below.\\
@@ -2410,24 +2410,17 @@ at the form of those in this document.
 \end{itemize}
 
 \paragraph{Normative: \code{mpr} and \code{clip\_planes} are null when there is no volume.}
-They are volume controls. In a \code{.uos} that carries no volume, emitting them --- even
-empty --- implies there is a plane to cut and a window to adjust. When a volume \emph{is}
-present, omitting them is the opposite error: a viewer expects them.
+They are volume controls. In a case with no \code{volume} asset, emitting them --- even
+empty --- implies there is a plane to cut and a window to adjust. In a case with one, omitting them is
+the opposite error: a viewer expects them (check 17k).
 
-\vspace{6px}
-Four conventions worth copying, each with its reason:
+\paragraph{What the reference writer does, and why:}
 
 \begin{itemize}
-  \item The appearance layer defaults to \code{opacity: 0.85}, below 1.0, because it is
-  reconstructed rather than measured and the viewer must let the mesh show through.
-  \item The volume layer defaults to \textbf{off}. Composing translucent Gaussians with a
-  translucent volume has no exact solution in two independent passes, so enabling it by
-  default would store the view in the one state the format itself calls ill-defined.
-  \item \code{fov} of 35$^\circ$: narrower flattens the arch, wider distorts its edges. It
-  is the range in which a molar does not read as a cylinder.
-  \item \code{time\_cursor\_s} is not
-  emitted by a writer that produces no signals --- a temporal cursor over a case with no
-  time series points at nothing.
+  \item The volume layer starts \textbf{off}. Translucent Gaussians and a
+  translucent volume, composed in two independent passes, have no exact result.
+  \item \code{fov} is 35$^\circ$: narrower flattens the arch, and wider distorts its edges.
+  \item \code{time\_cursor\_s} is not written when the case has no signals.
 \end{itemize}
 
 % =============================================================================
@@ -2437,7 +2430,7 @@ Four conventions worth copying, each with its reason:
 
 Modifying a case is \textbf{not} editing its \code{.uos}. It is writing a new version of
 the manifest that points at the hash of the previous one. Assets are never touched in
-place. That turns ``this case has changed'' into something the recipient can verify without
+place. So the recipient can verify that the case has changed without
 trusting the sender and without holding the intermediate versions.
 
 A new version continues the chain of the \emph{same} subject. A writer that finds a container of
@@ -2454,25 +2447,23 @@ of the bytes of the previous version's \code{manifest.json}.\\
 \end{longtable}
 
 \begin{lstlisting}[style=js]
-{ "case_id": "urn:uuid:6a91c924-de59-5abc-94ec-8432c9f446ed",
+{ "case_id": "urn:uuid:6a798f08-2eb1-541f-93db-4e89136caeea",
   "links": [
-    { "version": 1, "manifest_sha256": "f25b5a65...", "prev_manifest_sha256": null,
-      "created": "2026-08-27T21:20:52.280181Z",
-      "generator": {"name": "agentic-smart-health", "version": "0.4.0"},
-      "assets": 19, "note": "18 view(s), 1 registration(s)" },
-    { "version": 2, "manifest_sha256": "5f2e4a35...",
-      "prev_manifest_sha256": "f25b5a65...", ... } ] }
+    { "version": 1, "manifest_sha256": "2ed97e44...", "prev_manifest_sha256": null,
+      "created": "2027-01-01T13:11:56.623583Z",
+      "generator": {"name": "agentic-smart-health", "version": "0.23.0"},
+      "assets": 19, "note": "19 view(s), 2 registration(s)" },
+    { "version": 2, "manifest_sha256": "c86cb192...",
+      "prev_manifest_sha256": "2ed97e44...", ... } ] }
 \end{lstlisting}
 
 Each link \MUST{} have \code{version}, \code{manifest\_sha256} and \code{created}. No other key is valid,
 neither in a link nor in the file.
 
-\paragraph{What the chain does and does not guarantee.}
-\code{chain.json} is a \emph{materialisation}: it makes the history legible at a glance and
-walkable without opening every version. It adds no cryptographic guarantee --- it is not
-covered by any hash in the manifest, and whoever rewrites the file breaks nothing
-cryptographic. What a validator does detect, and what actually matters, is the chain and
-the manifests \textbf{telling different stories}.
+\paragraph{What the chain is worth.}
+\code{chain.json} lets anyone read the history without opening every version. It adds no cryptographic
+guarantee: no hash in the manifest covers it. What a validator does detect is that the chain and
+the manifests \textbf{tell different stories}.
 
 \paragraph{Hashing the manifest.} The hash is over the \textbf{exact bytes written into the
 ZIP entry}. A writer therefore \MUST{} serialise once and hash those bytes; re-serialising
@@ -2480,55 +2471,33 @@ to compute the hash leaves it pointing at a second copy that merely resembles th
 The reference implementation emits canonical JSON (stable key order, \code{indent=1}, nulls
 retained, UTF-8).
 
-\paragraph{Signatures.} \code{provenance/signatures/} is reserved. \textbf{This version does not
-specify signing.} What is missing is not code but a decision --- which key signs (the
-issuing clinic, the platform, or both) and where it lives. Signing with an invented key
-would produce a \code{.uos} that \emph{looks} signed, which is worse than one that declares
-it is not. A validator that encounters the directory \MUST{} warn that the signatures are
+\paragraph{Signatures.} \code{provenance/signatures/} is reserved, and \textbf{this version does not
+specify signing}: which key signs (the issuing clinic, the platform, or both) and where it lives is not
+decided. A \code{.uos} that \emph{looks} signed is worse than one that says it is not. A validator that
+encounters the directory \MUST{} warn that the signatures are
 present and unverified rather than ignore them silently.
 
-\textbf{When it is specified, UOS \MUSTNOT{} define a signature scheme of its own.} The
-open question is one of key infrastructure, and healthcare has answered it. A signature is
-over the exact bytes of \code{manifest.json} --- the ones \S\ref{sec:provenance} already
-requires be hashed --- as a detached \textbf{JWS} (JSON Web Signature, RFC 7515) or
-\textbf{COSE Sign1}. Both admit Ed25519, so the current reservation is not lost; both carry
-a key identifier (\code{kid}) pointing at the issuing clinic or the platform; both have
-libraries in every language and a worked answer for key rotation. Multiple signatures ---
-clinic \emph{and} platform --- then cost nothing: one entry per signer. The validator
-verifies what it can (format, and the trust chain if given one) and keeps reporting the
-rest as present and unverified, exactly as today. This is \MUST{} for v1.0.
+\textbf{When it is specified, UOS \MUSTNOT{} define a signature scheme of its own.} A signature will be
+over the exact bytes of \code{manifest.json}, as a detached \textbf{JWS} (JSON Web Signature, RFC 7515)
+or \textbf{COSE Sign1} (RFC 9052). Both admit Ed25519 and carry a key identifier (\code{kid}) that
+points at whoever signs, with one entry per signer. This is \MUST{} for v1.0.
 
 % =============================================================================
 \section{Extensions}\label{sec:extensions}
 
-\paragraph{One prefix, and who owns it.}
+UOS takes its extension mechanism from glTF: a reader sees which extensions a container carries, and
+knows whether it can read it whole, in part or not at all. One that does not implement
+\code{uos\_clinical} still opens the case, still renders it, and can say what it left unread.
+
+\paragraph{One prefix.}
 Every extension this specification defines is named \code{uos\_}. It is the
 \textbf{single} reserved prefix: a writer \MUSTNOT{} coin a second one under this format's
-name, and an implementer adding their own extension \MUST{} use a prefix of their own.
-
-\textbf{The prefix names the format, not its maintainer.} Identifiers travel inside
-containers and outlive whoever maintains the document; a reader who finds a company's name
-in them concludes the format belongs to that company. Version 0.3 used \code{histora\_},
-a company's registered trademark, next to \code{uos\_fidelity\_provenance}: two prefixes,
-one of which tied the format to a company. Version
-0.4 keeps one (\S\ref{sec:legacy03}). The prefix shares its spelling with keys the core
+name, and an implementer adding their own extension \MUST{} use a prefix of their own. It names the
+format and not whoever maintains it. It shares its spelling with keys the core
 defines --- \code{uos\_version} in the manifest, \code{uos\_gs\_uri} and the other
 \code{extras.uos\_*} keys in glTF --- but not their namespace: an extension name is a key of
 \code{extensions} and a value of \code{extensions\_used}, and no extension \MAY{} take a name
 the core already uses for a key.
-
-UOS builds on glTF, which has had \code{extensionsUsed} / \code{extensionsRequired} since
-glTF 1.0 and carries them unchanged into 2.0: a reader opens the file, sees which extensions it carries, and
-knows whether it can read it fully, partly, or not at all. An earlier draft did not
-inherit that mechanism at container level, and the practical consequence showed up
-immediately: our extensions lived in their own directories and \textbf{a foreign reader
-ignored them without noticing that it was ignoring them}. That turns an open format into
-one only its author reads completely --- exactly what UOS exists to avoid.
-
-\paragraph{And that gap is what the rest of this section closes.} With the mechanism
-below, a reader that does not implement \code{uos\_clinical} still opens the case, still
-renders it, and can say precisely what it left unread. Being open was never the problem;
-being silent about what a reader was missing was.
 
 % generado: tabla-Extension — no editar a mano
 \begin{longtable}{L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}}
@@ -2545,7 +2514,7 @@ being silent about what a reader was missing was.
 \end{longtable}
 % /generado: tabla-Extension
 
-\paragraph{Normative: \code{used} versus \code{required} is the whole mechanism.}
+\paragraph{Normative: \code{used} and \code{required}.}
 \begin{itemize}
   \item \code{extensions\_used} --- ``this file contains this; ignore it if you must''. A
   reader that does not know it \MUST{} warn and \MUST{} still open the case. The warning is for the
@@ -2560,8 +2529,7 @@ being silent about what a reader was missing was.
   \textbf{never} in \code{required} --- otherwise a conformant viewer refuses a case whose
   geometry it could have shown perfectly.
 \end{itemize}
-Every extension the reference implementation emits is \code{used}; \code{required} is
-empty, deliberately.
+The reference writer puts nothing in \code{extensions\_required}.
 
 \subsection{Registered extensions}
 
@@ -2578,10 +2546,9 @@ with their error when it is declared. \S\ref{sec:clinical}. Carried at
 diagnosis, treatment, laboratory order and request, with four states per datum and the
 warnings about what is missing. \S\ref{sec:record}. Carried at
 \code{clinical/record.json}.\\
-\code{uos\_gs\_measured} & 1.0 & The \code{.gs.json} descriptor per Gaussian layer:
-whether it is \emph{measured} or reconstructed, how its density is read and the schema of its columns.
-\S\ref{sec:gsjson}. The base format treats 3DGS as appearance in a reconstruction frame;
-here there are fields fitted to CBCT density, in the patient frame, with error in the field's own unit. \textbf{Not in HU}: a CBCT is not calibrated in Hounsfield units (\S\ref{sec:volume}).\\
+\code{uos\_gs\_measured} & 1.0 & The \code{.gs.json} descriptor of each Gaussian layer:
+whether it is \emph{measured} or reconstructed, how its density is read and what is in each column.
+\S\ref{sec:gsjson}.\\
 \code{uos\_clinical\_inference} & 1.0 & Clinical values under \code{derived/}, layer 3, that a
 model proposed or that depend on one, such as the colour of each tooth. Payload
 \code{uos-clinical/2.0}, each with its model and source assets; an unresolved source is declared and
@@ -2609,7 +2576,7 @@ guideline named in the file, a person says they have looked at, and on which ima
 \code{not\_reviewed}. It becomes \code{reviewed}, \code{not\_in\_field} or
 \code{not\_assessable} only with the \emph{role} of a person (\code{dentist},
 \code{radiologist}) in \code{by} and a time with its zone in \code{at}; the name does not travel.
-There is deliberately no field for a finding. A writer \MUSTNOT{} set any of the three on behalf of a
+There is no field for a finding. A writer \MUSTNOT{} set any of the three on behalf of a
 program. A reader \MUSTNOT{} show \code{reviewed} as ``nothing was found'', and \MUSTNOT{} read a
 missing file as ``nobody looked''. Taking a mark back is recorded too, as \code{not\_reviewed} with
 \code{by} and \code{at}; between two copies of a list, the later \code{at} of each region wins.
