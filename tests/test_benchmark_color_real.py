@@ -84,6 +84,15 @@ def test_el_mapa_dice_de_quien_es_cada_pixel() -> None:
     assert b._mapa(v, [[5, 5], [25, 5], [15, 5], [-3, 5], [500, 5]]).tolist() == [11, 21, 0, 0, 0]
 
 
+def test_un_diente_en_media_luna_es_de_quien_dice_el_experto() -> None:
+    """Su centro cae en el de al lado, pero lo que hay dentro del contorno es suyo."""
+    media_luna = np.array([[0.0, 0], [60, 0], [60, 8], [8, 8], [8, 60], [0, 60]])
+    otro = np.array([[8.0, 8], [60, 8], [60, 60], [8, 60]])
+    v: dict[str, Any] = {"contornos": {21: [otro], 22: [media_luna]}}
+    assert b._de_quien(v, media_luna) == 22 and b._de_quien(v, otro) == 21
+    assert b._de_quien(v, media_luna + 300) == 0
+
+
 def _fila(caso: str, **cambia: Any) -> dict[str, Any]:
     """Un paciente con una foto buena."""
     no = dict.fromkeys(b.CON, b.fr.NO_ENCAJA)
@@ -135,3 +144,28 @@ def test_los_pacientes_sin_ninguna_foto_cuentan() -> None:
     assert r["without_any"] == ["A"]
     assert not r["criteria"]["C3_patients_without_any"]["pass"]
     assert r["criteria"]["C3_photos_with_colour"]["value"] == 4
+
+
+def test_si_la_marca_esta_del_reves_el_fallo_no_es_de_la_foto() -> None:
+    """Los autores voltearon una foto que estaba bien: sus números son los del otro lado."""
+    una = _fila("A", mirrored_by_clinic=True)
+    for p in una["jaws"]["arriba"]["painted"]["Center"].values():
+        p |= {"own": 0.0, "other": 1.0}
+    fiado, mirado = b.resume([una, _fila("B")]), b.resume([una, _fila("B")], {("A", "Center")})
+    for nombre in ("C1_photos_misplaced", "C1_teeth_with_somebody_elses_pixels",
+                   "C2_photos_that_must_not_give_colour"):
+        assert not fiado["criteria"][nombre]["pass"] and mirado["criteria"][nombre]["pass"]
+    # La foto sigue dando color, y volteada sigue sin tener que darlo.
+    assert mirado["criteria"]["C3_photos_with_colour"]["value"] == 2
+    una["photos"]["Center"]["mirrored_rejected"]["las dos"] = ""
+    coladas = b.resume([una, _fila("B")], {("A", "Center")})["let_through"]
+    assert coladas == [("A", "Center", "mirrored", "las dos")]
+
+
+def test_de_una_foto_sin_marcas_solo_se_sabe_si_da_color() -> None:
+    una = _fila("A", mirrored_by_clinic=None, quarter_turns_by_clinic=None, numbers=[],
+                confirmed=dict.fromkeys(b.CON))
+    una["jaws"]["arriba"]["painted"]["Center"] = None
+    r = b.resume([una, _fila("B")])
+    assert r["criteria"]["C3_photos_with_colour"] == {"value": 2, "of": 2, "pass": True}
+    assert r["criteria"]["C1_photos_misplaced"]["of"] == 1
