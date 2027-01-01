@@ -263,3 +263,88 @@ casos en que falla: discrepa de un clínico igual con aviso que sin él, el 15 %
 - **Es un solo conjunto de datos y dos clínicos.** No es una validación clínica.
 - **Estos 376 casos ya están gastados**, y con ellos todos los que tenían un informe de cada clínico.
   Quedan 533 con el escaneo sin mirar, casi todos con informes de uno solo.
+
+## 9. Segundo intento del solapamiento
+
+Escrito el 1 de enero de 2027, **antes de numerar ni medir ningún caso nuevo**. No cambia cómo se mide
+ni nada del resalte: solo los dos límites que separan «reducido», «normal» y «aumentado» en el
+solapamiento. El resultado, cuando lo haya, irá en su propia sección.
+
+### 9.1 Cómo se eligen los límites
+
+Con la misma regla de la primera vez (§2): donde «normal» deja de ser la palabra más probable, con los
+dos clínicos pesando igual y redondeado a medio milímetro. Cambian los casos: entonces eran 80 y ahora
+son los 456 gastados, que para diseñar sí valen. Lo calcula `benchmark_mordida.py limites`, que con los
+80 de entonces da los mismos 0,61 y 3,07 que están publicados.
+
+### 9.2 Los casos
+
+Quedan 533 con la mordida sin mirar. Ya no hay pares: casi todos tienen informes de un solo clínico, el
+`12`.
+
+| | Casos |
+|---|---:|
+| Sin gastar | 533 |
+| Su mordida ya está medida: 8 por el [banco del modelo abierto](modelo-fdi-abierto.md), sin que nadie mirase el resultado, y 1 que es el mismo escaneo que uno gastado | −9 |
+| Sin informe del `12` | −31 |
+| El `12` no dice nada del solapamiento | −8 |
+| **Valen** | **485** |
+
+κ depende de cuántos casos hay de cada palabra, y en estos hay más «reducido» y menos «normal» que en los
+376 pares de la primera vez. Así no se podrían comparar los dos acuerdos. Por eso **se sortean tantos como
+pares y con las mismas palabras**:
+
+| El `12` escribe | Reducido | Normal | Aumentado |
+|---|---:|---:|---:|
+| En los 369 pares en que los dos dicen la palabra | 64 (17 %) | 128 (35 %) | 177 (48 %) |
+| En los 485 que valen | 112 (23 %) | 140 (29 %) | 233 (48 %) |
+| **En los 369 que se sortean** | **64** | **128** | **177** |
+
+El sorteo solo mira los textos, lleva una semilla fija y está en el código con una prueba que falla si
+alguien lo cambia. En lo demás que se ve en los textos, los dos grupos se parecen: el `12` reparte casi
+igual las palabras del resalte y matiza la suya («lievemente») igual de poco.
+
+Con estos escaneos sí se han comprobado otras dos cosas: que la arcada para imprimir sale cerrada, en
+todos, y cómo numera el modelo abierto, en una arcada de 23 de ellos. La mordida, en ninguno.
+
+### 9.3 El criterio
+
+La pregunta es si el programa coincide con el `12` tanto como coincide el otro clínico:
+
+> **Δ** = κ(programa, `12`) en los casos nuevos − κ(`18`, `12`) en los pares
+
+**Se da por bueno si el límite inferior de Δ queda por encima de −0,10**, igual que la primera vez. El
+límite es el percentil 5 de 10.000 remuestreos, y como son casos distintos cada grupo se remuestrea por
+su lado. κ(`18`, `12`) ya se conoce, 0,75, así que el programa tendrá que llegar a 0,72 más o menos.
+
+- Un caso que no se mide cuenta como desacuerdo.
+- Se numera como la primera vez: `segmentar_fdi.py` por defecto, con 18 referencias y sin lista de
+  piezas. Una arcada que falle se intenta otra vez.
+- El resalte se vuelve a medir y se informa. No decide nada.
+- **Una sola evaluación.** Si no cumple, el solapamiento sigue desactivado y los límites no se mueven.
+
+### 9.4 Cuántos casos hacen falta
+
+La probabilidad de que cumpla un programa que coincidiera con el `12` justo como el `18`
+(`benchmark_mordida.py cuantos`):
+
+| Casos | 200 | 250 | 300 | **369** |
+|---|---:|---:|---:|---:|
+| Cumple | 65 % | 72 % | 82 % | **88 %** |
+
+Con 300 ya pasa del 80 %. Se sortean 369 para que haya los mismos que pares.
+
+### 9.5 Lo que no dirá
+
+- **Que mida bien los milímetros.** Siguen siendo palabras.
+- **Que coincida con cualquier clínico.** Aquí solo se compara con el `12`. Del `18` quedan 31 casos, muy
+  pocos para decir algo.
+
+### 9.6 Cómo se repite
+
+```
+uv run python scripts/benchmark_mordida.py limites
+uv run python scripts/benchmark_mordida.py cuantos
+~/.venvs/dental-gpu/bin/python scripts/benchmark_mordida.py numera --parte nuevos
+uv run python scripts/benchmark_mordida.py evalua --parte nuevos
+```
