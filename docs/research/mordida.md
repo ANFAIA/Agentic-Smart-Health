@@ -378,3 +378,14 @@ uv run python scripts/benchmark_mordida.py cuantos --veces 4000
 ~/.venvs/dental-gpu/bin/python scripts/benchmark_mordida.py numera --parte nuevos
 uv run python scripts/benchmark_mordida.py evalua --parte nuevos
 ```
+
+### 9.7 Lo que supimos con la prueba ya en marcha
+
+Escrito el 1 de enero de 2027 a las 18:30, con 25 de las 564 arcadas numeradas y **sin haber medido
+ninguna**. Los autores publicaron el 25 de diciembre la versión 4 de Bite2Text, con correcciones, y aquí se
+usa la 3. De los 282 casos toca a uno: el F5303 tiene intercambiados los ficheros de arriba y de abajo. Los
+informes de los 282 son idénticos en las dos versiones.
+
+- **Decide la cuenta que estaba fijada**, con los 282 casos tal como están en la versión 3.
+- Al lado se dará la misma cuenta con el F5303 puesto del derecho: se numera otra vez con cada fichero en su
+  sitio y se repite el criterio, sin tocar nada más. **No decide nada.**
