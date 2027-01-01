@@ -1,0 +1,601 @@
+"""Pone los píxeles de las fotos del paciente sobre los dientes de su escaneo.
+
+`dientes_foto` lee qué dientes salen en cada foto y `camara_foto` busca desde dónde se hizo. Aquí se
+decide si esa foto vale y cada punto del escaneo coge el color del píxel que se ve desde él.
+
+**Una foto vale** si los dientes caen en su sitio y si, puesta en espejo, caen claramente peor. Una
+foto en espejo pondría los colores en el lado contrario, y una de otra persona, en cualquier parte:
+ninguna de las dos encaja. Se comprueba con la forma de los dientes, no con sus números.
+
+**Un diente se pinta** si su número en el escaneo y en la foto es el mismo y si su contorno cae en
+su sitio también cuando la cámara se calcula sin él. De lo que no se ve en ninguna foto se dice qué
+color lleva: el de lo más cercano del mismo diente, o la mediana de los demás.
+
+⚠️ **No sirve para decidir un tono.** La luz de cada foto se iguala con las demás, no con una
+referencia: una serie clínica no la lleva.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+
+from .camara_foto import (
+    Arcada,
+    Boca,
+    Camara,
+    Encaje,
+    Postura,
+    _densifica,
+    _mira,
+    _normales,
+    _poligono,
+    _rejilla,
+    afina,
+    separacion,
+    situa,
+)
+from .dientes_foto import DienteFoto, en_espejo
+
+#: Lado largo con el que se trabaja, en píxeles. Una arcada entera queda a unos 27 por mm.
+LADO_MAXIMO = 2048
+
+# ── Cuándo vale una foto ────────────────────────────────────────────────────────────────
+#: Lo que se pueden apartar los contornos, en mm, con las dos arcadas a la vez.
+JUNTAS_MAXIMO_MM = 0.22
+#: Lo mismo con una sola arcada, que se confunde más.
+SOLA_MAXIMO_MM = 0.20
+#: Cuántas veces peor tiene que encajar en espejo.
+VENTAJA_ESPEJO = 1.15
+#: Dientes que tienen que caer en su sitio y llevar el mismo número.
+MINIMO_FIRMES = 5
+#: Parte de los dientes emparejados que tiene que llevar el mismo número.
+MISMO_NUMERO = 0.5
+#: Lo más que puede estar girada la foto.
+GIRO_MAXIMO = np.radians(45.0)
+
+# ── Cuándo se pinta un diente ───────────────────────────────────────────────────────────
+#: Lo que se puede apartar su contorno, también con la cámara calculada sin él.
+DIENTE_MAXIMO_MM = 0.5
+#: Qué parte de lo que se ve de él tiene que caer dentro de su contorno.
+DENTRO_MINIMO = 0.75
+#: Qué parte puede caer dentro del contorno de otro.
+AJENO_MAXIMO = 0.10
+
+# ── Cuándo se coge un píxel ─────────────────────────────────────────────────────────────
+#: Lo más cerca que puede estar un píxel de otro diente.
+MARGEN_MM = 0.25
+#: Coseno mínimo entre la superficie y la cámara. Más de canto, un píxel cubre demasiado.
+COSENO_MINIMO = 0.25
+#: La encía que se pinta alrededor de un diente firme.
+ENCIA_MM = 4.0
+#: Cuánto más roja que los dientes es la encía, en `a*`.
+ROJO = 6.0
+#: Por debajo de esta parte de la luz de los dientes, lo que se ve es un hueco.
+OSCURO = 0.10
+
+#: Separación de las gaussianas en los dientes, en la encía de alrededor y en lo demás.
+PASO_DIENTE_MM = 0.20
+PASO_ENCIA_MM = 0.32
+PASO_LEJOS_MM = 0.60
+
+#: De dónde sale el color de un punto.
+DE_FOTO, DE_AL_LADO, PRESTADO = 1, 2, 3
+
+
+@dataclass(frozen=True)
+class Foto:
+    """Una foto derecha, con los dientes que se han leído en ella."""
+
+    rgb: np.ndarray
+    """`(alto, ancho, 3)`, sRGB de 0 a 255."""
+    dientes: Sequence[DienteFoto]
+
+    @property
+    def tam(self) -> tuple[int, int]:
+        return self.rgb.shape[1], self.rgb.shape[0]
+
+
+def abre_foto(ruta: Path, lado: int = LADO_MAXIMO) -> np.ndarray:
+    """La foto derecha, como la enseña cualquier programa, y no más grande que `lado`."""
+    from PIL import Image, ImageOps
+
+    with Image.open(ruta) as abierta:
+        abierta.draft("RGB", (lado, lado))
+        im = ImageOps.exif_transpose(abierta).convert("RGB")
+    k = lado / max(im.size)
+    if k < 1:
+        im = im.resize((round(im.width * k), round(im.height * k)), Image.Resampling.BOX)
+    return np.asarray(im)
+
+
+# ── Si la foto vale ─────────────────────────────────────────────────────────────────────
+
+@dataclass(frozen=True)
+class Situada:
+    """Lo que se sabe de una foto después de buscarle la cámara en el escaneo."""
+
+    motivo: str
+    """Por qué no da color. Vacío si lo da."""
+    arriba: Encaje | None = None
+    abajo: Encaje | None = None
+    firmes: dict[int, int] = field(default_factory=dict)
+    """Los dientes que se pueden pintar: de su número a su posición en la lista de la foto."""
+
+    @property
+    def vale(self) -> bool:
+        return not self.motivo
+
+
+def situa_foto(boca: Boca, dientes: Sequence[DienteFoto], tam: tuple[int, int]) -> Situada:
+    """Desde dónde se hizo la foto, o por qué no se sabe."""
+    derecha = situa(boca, dientes, tam)
+    espejo = situa(boca, en_espejo(dientes, tam[0]), tam)
+    return decide(boca, dientes, tam, derecha, espejo)
+
+
+def decide(boca: Boca, dientes: Sequence[DienteFoto], tam: tuple[int, int], derecha: Postura,
+           espejo: Postura) -> Situada:
+    """Si la foto vale, comparando cómo encaja tal cual y en espejo."""
+    if len(dientes) < MINIMO_FIRMES:
+        return Situada("se leen pocos dientes en ella")
+    encajes = {"juntas": (derecha.juntas, espejo.juntas, JUNTAS_MAXIMO_MM),
+               "arriba": (derecha.arriba, espejo.arriba, SOLA_MAXIMO_MM),
+               "abajo": (derecha.abajo, espejo.abajo, SOLA_MAXIMO_MM)}
+    motivo = "los dientes que se ven en ella no encajan en el escaneo"
+    for cual, (bien, mal, tope) in encajes.items():
+        if not bien or bien[0].error > tope:
+            if mal and mal[0].error <= tope and (
+                    not bien or bien[0].error > VENTAJA_ESPEJO * mal[0].error):
+                motivo = "está en espejo: encaja en el escaneo al darle la vuelta"
+            continue
+        if mal and mal[0].error < VENTAJA_ESPEJO * bien[0].error:
+            motivo = "encaja casi igual en espejo, y no se sabe de qué lado es cada diente"
+            continue
+        camara = bien[0].camara
+        suya = {"arriba": None, "abajo": None}
+        for nombre in suya:
+            arcada = getattr(boca, nombre)
+            if arcada is not None and cual in ("juntas", nombre):
+                suya[nombre] = _la_de_esta_arcada(
+                    arcada, nombre, dientes, tam, getattr(derecha, nombre), camara)
+        firmes: dict[int, int] = {}
+        emparejados = iguales = 0
+        for e in suya.values():
+            if e is not None:
+                firmes |= _firmes(e, dientes)
+                emparejados += len(e.caidas)
+                iguales += sum(c.pieza == dientes[i].fdi for i, c in e.caidas.items())
+        if len(firmes) < MINIMO_FIRMES or iguales < MISMO_NUMERO * emparejados:
+            motivo = "los números de los dientes no son los mismos en la foto y en el escaneo"
+            continue
+        if _girada(camara, suya["arriba"], suya["abajo"], dientes):
+            motivo = "está girada"
+            continue
+        return Situada("", suya["arriba"], suya["abajo"], firmes)
+    return Situada(motivo)
+
+
+def _la_de_esta_arcada(arcada: Arcada, nombre: str, dientes: Sequence[DienteFoto],
+                       tam: tuple[int, int], propias: Sequence[Encaje],
+                       camara: Camara) -> Encaje | None:
+    """La cámara ajustada a una sola arcada: la boca no está cerrada igual en la foto y al escanear.
+
+    Solo vale si da casi lo mismo que la otra.
+    """
+    for e in propias:
+        if separacion(camara, e.camara) < 1.5:
+            return e
+    suyos = [i for i, d in enumerate(dientes) if (d.fdi < 30) == (nombre == "arriba")]
+    otros = [dientes[i] for i in range(len(dientes)) if i not in suyos]
+    for e in afina(arcada, [dientes[i] for i in suyos], tam, otros, [camara]):
+        if separacion(camara, e.camara) < 1.5:
+            return Encaje(e.camara, e.error, {suyos[i]: c for i, c in e.caidas.items()})
+    return None
+
+
+def _firmes(encaje: Encaje, dientes: Sequence[DienteFoto]) -> dict[int, int]:
+    """Los dientes que caen en su sitio y llevan el mismo número en la foto y en el escaneo."""
+    return {c.pieza: i for i, c in encaje.caidas.items()
+            if c.pieza == dientes[i].fdi and c.mm <= DIENTE_MAXIMO_MM
+            and not c.solo_mm > DIENTE_MAXIMO_MM
+            and c.dentro >= DENTRO_MINIMO and c.ajeno <= AJENO_MAXIMO}
+
+
+def _girada(camara: Camara, arriba: Encaje | None, abajo: Encaje | None,
+            dientes: Sequence[DienteFoto]) -> bool:
+    """Si la foto no está derecha.
+
+    De frente y de lado, los dientes de arriba van encima de los de abajo. En las de una sola
+    arcada, los incisivos van arriba si es la de arriba y abajo si es la de abajo.
+    """
+    def centro(lista: list[int]) -> np.ndarray:
+        return np.mean([dientes[i].contorno.mean(0) for i in lista], axis=0)
+
+    vistos = [i for e in (arriba, abajo) if e is not None for i in e.caidas]
+    de_arriba = [i for i in vistos if dientes[i].fdi < 30]
+    de_abajo = [i for i in vistos if dientes[i].fdi > 30]
+    if de_arriba and de_abajo:
+        # Se compara en la misma parte de la foto: en una de lado las dos filas bajan hacia un lado.
+        v = np.mean([dientes[j].contorno.mean(0) - dientes[i].contorno.mean(0)
+                     for i in de_arriba for j in de_abajo
+                     if dientes[i].fdi % 10 == dientes[j].fdi % 10
+                     and dientes[i].fdi // 10 + dientes[j].fdi // 10 == 5] or [np.zeros(2)], axis=0)
+        if not v.any():
+            v = centro(de_abajo) - centro(de_arriba)
+    else:
+        delante = [i for i in vistos if dientes[i].fdi % 10 <= 2]
+        detras = [i for i in vistos if dientes[i].fdi % 10 >= 4]
+        if not delante or not detras:
+            return False
+        v = centro(detras) - centro(delante)
+        v = v if de_arriba else -v
+    return bool(np.arctan2(abs(v[0]), v[1]) > GIRO_MAXIMO)
+
+
+# ── Los puntos del escaneo ──────────────────────────────────────────────────────────────
+
+@dataclass(frozen=True)
+class Muestras:
+    """Los puntos de la superficie que llevan color: uno por gaussiana."""
+
+    puntos: np.ndarray
+    normales: np.ndarray
+    pieza: np.ndarray
+    """El número del diente, o 0 si es encía."""
+    vecino: np.ndarray
+    """El número del diente más cercano, a menos de `ENCIA_MM`; 0, ninguno."""
+    al_cuello: np.ndarray
+    """En un diente, los mm que hay hasta la encía."""
+
+    def __len__(self) -> int:
+        return len(self.puntos)
+
+
+def muestrea(vertices: np.ndarray, caras: np.ndarray, codigos: np.ndarray) -> Muestras:
+    """Reparte puntos por la superficie: más juntos en los dientes, menos en la encía."""
+    from scipy.spatial import cKDTree
+
+    codigos = np.asarray(codigos, dtype=np.int64)
+    p, n, q = _densifica(vertices, caras, _normales(vertices, caras), codigos,
+                         0.8 * PASO_DIENTE_MM)
+    diente, encia = q > 0, q == 0
+    lejos, cual = cKDTree(vertices[codigos > 0]).query(p, distance_upper_bound=ENCIA_MM)
+    codigo = np.append(codigos[codigos > 0], 0)[cual]
+    elegidos = []
+    for zona, paso in ((diente, PASO_DIENTE_MM), (encia & np.isfinite(lejos), PASO_ENCIA_MM),
+                       (encia & ~np.isfinite(lejos), PASO_LEJOS_MM)):
+        i = np.flatnonzero(zona)
+        if len(i):
+            # De cada celda, el punto más centrado: quedan más igualados.
+            r = (p[i] - p[i].min(0)) / paso
+            i = i[np.argsort(np.abs(r - np.floor(r) - 0.5).max(1), kind="stable")]
+            elegidos.append(i[_rejilla(p[i], paso)])
+    e = np.concatenate(elegidos)
+    cuello = np.zeros(len(e))
+    if encia.any():
+        cuello, _ = cKDTree(p[encia]).query(p[e])
+    return Muestras(p[e], n[e], q[e], np.where(q[e] > 0, q[e], codigo[e]), cuello)
+
+
+# ── El color de cada punto en una foto ──────────────────────────────────────────────────
+
+@dataclass
+class _Mirada:
+    """Lo que se ve de cada punto en una foto."""
+
+    color: np.ndarray
+    """`(n, 3)`, luz lineal; `nan` donde no se ha podido coger."""
+    clase: np.ndarray
+    """1, diente; 2, encía; 0, nada."""
+    peso: np.ndarray
+    """Lo bien que se ve: de frente, de cerca y lejos del borde."""
+    sitio: np.ndarray
+    """Dónde cae en la foto, de -1 a 1 en lo ancho y en lo alto a la misma escala."""
+    coseno: np.ndarray
+
+
+def _lineal(srgb: np.ndarray) -> np.ndarray:
+    v = np.asarray(srgb, dtype=np.float32) / 255.0
+    return np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4).astype(np.float32)
+
+
+def _srgb(lineal: np.ndarray) -> np.ndarray:
+    v = np.clip(lineal, 0.0, 1.0)
+    return np.where(v <= 0.0031308, 12.92 * v, 1.055 * v ** (1 / 2.4) - 0.055)
+
+
+def _lab(lineal: np.ndarray) -> np.ndarray:
+    a_xyz = np.array([[0.4124, 0.3576, 0.1805], [0.2126, 0.7152, 0.0722],
+                      [0.0193, 0.1192, 0.9505]])
+    xyz = np.maximum(lineal, 0.0) @ a_xyz.T / np.array([0.95047, 1.0, 1.08883])
+    f = np.where(xyz > 0.008856, np.cbrt(xyz), 7.787 * xyz + 16 / 116)
+    return np.stack([116 * f[..., 1] - 16, 500 * (f[..., 0] - f[..., 1]),
+                     200 * (f[..., 1] - f[..., 2])], axis=-1)
+
+
+def _brillos(rgb: np.ndarray, luz: np.ndarray, px_mm: float) -> np.ndarray:
+    """Los reflejos del flash en lo mojado: píxeles quemados o mucho más claros que su entorno."""
+    from scipy import ndimage
+
+    salto = max(int(px_mm / 8), 1)
+    chica = luz[::salto, ::salto]
+    medio = ndimage.median_filter(chica, size=max(int(2.5 * px_mm / salto) | 1, 3))
+    filas = np.minimum(np.arange(luz.shape[0]) // salto, chica.shape[0] - 1)
+    columnas = np.minimum(np.arange(luz.shape[1]) // salto, chica.shape[1] - 1)
+    brilla = (rgb.min(-1) > 240) | (luz > 1.45 * medio[filas][:, columnas] + 0.02)
+    brilla = ndimage.binary_opening(brilla)
+    return ndimage.binary_dilation(brilla, iterations=max(int(0.12 * px_mm), 1))
+
+
+def _mira_foto(foto: Foto, encaje: Encaje, firmes: dict[int, int], arcada: Arcada,
+               m: Muestras) -> _Mirada:
+    """El color que tiene en la foto cada punto que se ve en ella."""
+    from scipy import ndimage
+
+    camara, (ancho, alto) = encaje.camara, foto.tam
+    px, y, _ = camara.lleva(m.puntos)
+    coseno = camara.de_frente(m.puntos, m.normales)
+    ve = (coseno > COSENO_MINIMO) & np.isin(m.vecino, list(firmes)) & (
+        (px > 2) & (px < np.array(foto.tam) - 3)).all(1)
+    ve[ve] = _no_lo_tapa(arcada, camara, px[ve], y[ve, 2])
+    suyo, otro = _lejos_del_borde(foto, firmes, px, ve, m.vecino, camara.escala)
+    ve &= otro > MARGEN_MM
+    # El centro de un píxel está en medio: el 0 de la foto es el borde del primero.
+    i = np.flatnonzero(ve)
+    u, v = px[i, 0] - 0.5, px[i, 1] - 0.5
+    lineal = _lineal(foto.rgb)
+    luz = lineal @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    suave = max(0.3 * PASO_DIENTE_MM * camara.escala, 0.5)
+    c = np.stack([ndimage.map_coordinates(ndimage.gaussian_filter(lineal[..., k], suave), [v, u],
+                                          order=1) for k in range(3)], axis=1)
+    lab = _lab(c)
+    dentro = suyo[i] > 0.4
+    color = np.full((len(m), 3), np.nan)
+    clase = np.zeros(len(m), dtype=np.int8)
+    if dentro.sum() >= 50:
+        tono = np.median(lab[dentro], axis=0)
+        brilla = _brillos(foto.rgb, luz, camara.escala)[
+            np.clip(np.round(v).astype(int), 0, alto - 1),
+            np.clip(np.round(u).astype(int), 0, ancho - 1)]
+        claro = c[:, 1] > OSCURO * np.median(c[dentro, 1])
+        rojo = lab[:, 1] > tono[1] + ROJO
+        corona, cerca = m.pieza[i] > 0, m.al_cuello[i] < 1.0
+        es_diente = corona & ((suyo[i] > MARGEN_MM) | ((suyo[i] > 0) & cerca))
+        es_encia = (suyo[i] < -0.05) & rojo & (~corona | (m.al_cuello[i] < 2.5))
+        vale = claro & ~brilla & (es_diente | es_encia)
+        color[i[vale]] = c[vale]
+        clase[i[vale]] = np.where(es_diente[vale], 1, 2)
+    borde = np.clip(np.minimum(np.abs(suyo), otro) / 0.6, 0.15, 1.0)
+    peso = np.where(clase > 0, np.maximum(coseno, 0.0) * borde
+                    * min(camara.escala / 25.0, 1.0) ** 0.5, 0.0)
+    return _Mirada(color, clase, peso, (2 * px - foto.tam) / ancho, coseno)
+
+
+def _no_lo_tapa(arcada: Arcada, camara: Camara, px: np.ndarray, fondo: np.ndarray) -> np.ndarray:
+    """Cuáles de esos puntos no tienen delante otra parte de su arcada."""
+    vista = _mira(arcada, camara, MARGEN_MM)
+    alto, ancho = vista.punto.shape
+    i = np.floor(((px - camara.sitio) / camara.escala - vista.origen) / vista.celda).astype(int)
+    cae = ((i >= 0) & (i < [ancho, alto])).all(1)
+    delante = np.full((alto, ancho), np.inf)
+    hay = vista.punto >= 0
+    delante[hay] = camara.lleva(arcada.puntos[vista.punto[hay]])[1][:, 2]
+    libre = np.zeros(len(px), dtype=bool)
+    libre[cae] = fondo[cae] < delante[i[cae, 1], i[cae, 0]] + 0.35
+    return libre
+
+
+def _lejos_del_borde(foto: Foto, firmes: dict[int, int], px: np.ndarray, ve: np.ndarray,
+                     vecino: np.ndarray, escala: float) -> tuple[np.ndarray, np.ndarray]:
+    """Lo metido que está cada punto en el contorno de su diente y lo lejos que está de otros."""
+    suyo, otro = np.full(len(px), -np.inf), np.full(len(px), np.inf)
+    de_quien = {i: pieza for pieza, i in firmes.items()}
+    for i, diente in enumerate(foto.dientes):
+        p = _poligono(diente, foto.tam)
+        if p is None:
+            continue
+        mio = np.flatnonzero(ve & (vecino == de_quien.get(i, -1)))
+        if len(mio):
+            suyo[mio] = -p.distancia(px[mio])[0] / escala
+        margen = 2.0 * escala
+        cerca = ((px >= p.puntos.min(0) - margen) & (px <= p.puntos.max(0) + margen)).all(1)
+        ajeno = np.flatnonzero(ve & (vecino != de_quien.get(i, -1)) & cerca)
+        if len(ajeno):
+            otro[ajeno] = np.minimum(otro[ajeno], p.distancia(px[ajeno])[0] / escala)
+    return suyo, otro
+
+
+# ── La luz de cada foto ─────────────────────────────────────────────────────────────────
+
+def _iguala_luz(miradas: Sequence[_Mirada], m: Muestras) -> list[np.ndarray]:
+    """Cuánta luz de más o de menos hay en cada punto de cada foto, en logaritmo y por canal.
+
+    El flash llega peor al fondo de la boca, y cada foto tiene su exposición. Las dos cosas cambian
+    poco a poco a lo ancho de la foto; el color de un diente, no. Se busca a la vez el tono de cada
+    trocito de diente y una luz suave en cada foto que expliquen lo que se ve. Un diente más oscuro
+    que los de al lado sigue saliendo más oscuro.
+    """
+    from scipy.sparse import coo_matrix, diags
+    from scipy.sparse.linalg import spsolve
+
+    # Trozos de 2 mm de cada diente: cada uno es un tono desconocido.
+    celda = np.column_stack([np.floor(m.puntos / 2.0).astype(np.int64), m.pieza])
+    trozo = np.unique(celda, axis=0, return_inverse=True)[1].reshape(-1)
+    n = int(trozo.max()) + 1
+    filas: list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] = []
+    for k, mirada in enumerate(miradas):
+        i = np.flatnonzero((mirada.clase == 1) & (mirada.coseno > 0.4))
+        cuantos = np.bincount(trozo[i], minlength=n)
+        t = np.flatnonzero(cuantos >= 8)
+        if len(t):
+            def media(x: np.ndarray, i: np.ndarray = i, t: np.ndarray = t,
+                      cuantos: np.ndarray = cuantos) -> np.ndarray:
+                return np.column_stack([np.bincount(trozo[i], c, n)[t] / cuantos[t] for c in x.T])
+
+            filas.append((np.full(len(t), k), t, media(np.log(np.maximum(mirada.color[i], 1e-3))),
+                          media(mirada.sitio[i])))
+    nada = [np.zeros((len(m), 3)) for _ in miradas]
+    if not filas:
+        return nada
+    foto, cual, visto, sitio = (np.concatenate(x) for x in zip(*filas, strict=True))
+    usados, cual = np.unique(cual, return_inverse=True)
+    nt, r = len(usados), np.arange(len(foto))
+    forma = _suave(sitio)
+    columnas = [cual, *(nt + foto * 6 + j for j in range(6))]
+    valores = [np.ones(len(r)), np.ones(len(r)), *forma.T]
+    x = coo_matrix((np.concatenate(valores), (np.tile(r, 7), np.concatenate(columnas))),
+                   shape=(len(r), nt + 6 * len(miradas))).tocsr()
+    # Lo que varía un tono de un trozo a otro, lo que varía la luz en una foto y el ruido.
+    ruido, tono, luz = 0.06, 0.12, 0.30
+    freno = diags(np.concatenate([np.full(nt, (ruido / tono) ** 2),
+                                  np.tile([1e-6, *[(ruido / luz) ** 2] * 5], len(miradas))]))
+    medio = np.median(visto, axis=0)
+    peso = np.ones(len(r))
+    for _ in range(6):
+        sol = spsolve((x.T @ diags(peso) @ x + freno).tocsc(),
+                      x.T @ (peso[:, None] * (visto - medio)))
+        peso = 1 / (1 + (np.linalg.norm(visto - medio - x @ sol, axis=1) / 0.17) ** 2)
+    salida = []
+    for k, mirada in enumerate(miradas):
+        suya = sol[nt + 6 * k:nt + 6 * k + 6]
+        i = np.flatnonzero(foto == k)
+        if not len(i):
+            salida.append(nada[k])
+            continue
+        # Fuera de donde había dientes no se sabe: vale la luz del borde.
+        donde = np.clip(mirada.sitio, sitio[i].min(0), sitio[i].max(0))
+        salida.append(suya[0] + _suave(donde) @ suya[1:])
+    return salida
+
+
+def _suave(s: np.ndarray) -> np.ndarray:
+    return np.column_stack([s[:, 0], s[:, 1], s[:, 0] ** 2, s[:, 0] * s[:, 1], s[:, 1] ** 2])
+
+
+# ── Juntar y rellenar ───────────────────────────────────────────────────────────────────
+
+@dataclass(frozen=True)
+class Pintura:
+    """El escaneo con el color de sus fotos."""
+
+    muestras: Muestras
+    rgb: np.ndarray
+    """`(n, 3)`, sRGB de 0 a 1."""
+    de: np.ndarray
+    """De dónde sale cada color: `DE_FOTO`, `DE_AL_LADO` o `PRESTADO`."""
+    foto: np.ndarray
+    """Qué foto manda en cada punto; -1, ninguna."""
+    miradas: dict[int, _Mirada]
+    situadas: list[Situada]
+    """Una por foto, en el orden en que entraron."""
+
+
+def pinta(vertices: np.ndarray, caras: np.ndarray, codigos: np.ndarray, boca: Boca, nombre: str,
+          fotos: Sequence[Foto], situadas: Sequence[Situada] | None = None) -> Pintura | None:
+    """Pinta la arcada `nombre` («arriba» o «abajo») con las fotos que valgan.
+
+    `None` si ninguna la ve.
+    """
+    situadas = list(situadas) if situadas is not None else [
+        situa_foto(boca, f.dientes, f.tam) for f in fotos]
+    arcada: Arcada = getattr(boca, nombre)
+    m = muestrea(vertices, caras, codigos)
+    miradas: dict[int, _Mirada] = {}
+    for k, (foto, s) in enumerate(zip(fotos, situadas, strict=True)):
+        encaje = getattr(s, nombre)
+        suyos = {p: i for p, i in s.firmes.items() if p in arcada.piezas}
+        if s.vale and encaje is not None and suyos:
+            mirada = _mira_foto(foto, encaje, suyos, arcada, m)
+            if (mirada.clase == 1).any():
+                miradas[k] = mirada
+    if not miradas:
+        return None
+    cuales = list(miradas)
+    luces = _iguala_luz(list(miradas.values()), m)
+    # Manda la foto que lo ve mejor; las demás solo ayudan donde casi empatan.
+    peso = np.stack([miradas[k].peso for k in cuales])
+    fuerte = peso ** 4
+    suma = fuerte.sum(0)
+    plano = np.stack([np.nan_to_num(miradas[k].color) / np.exp(luz)
+                      for k, luz in zip(cuales, luces, strict=True)])
+    visto = suma > 0
+    color = np.zeros((len(m), 3))
+    color[visto] = ((fuerte[..., None] * plano).sum(0)[visto] / suma[visto, None])
+    color *= _nivel(miradas, luces, color, visto & (m.pieza > 0))
+    clase = np.stack([miradas[k].clase for k in cuales])[peso.argmax(0), np.arange(len(m))]
+    color, de = _rellena(m, color, np.where(visto, clase, 0), peso.max(0))
+    foto_ = np.where(visto, np.array(cuales)[peso.argmax(0)], -1)
+    return Pintura(m, _srgb(color), de, foto_, miradas, situadas)
+
+
+def _nivel(miradas: dict[int, _Mirada], luces: Sequence[np.ndarray], color: np.ndarray,
+           diente: np.ndarray) -> np.ndarray:
+    """Por cuánto multiplicar para dejar la luz de la foto mejor iluminada, sin quemar nada."""
+    claras = [np.median(luz[mirada.clase == 1], axis=0)
+              for mirada, luz in zip(miradas.values(), luces, strict=True)]
+    nivel = np.exp(max(claras, key=lambda x: float(x.mean())))
+    techo = np.percentile(color[diente] * nivel, 99, axis=0).max()
+    return nivel * min(0.85 / max(float(techo), 1e-6), 1.0)
+
+
+def _rellena(m: Muestras, color: np.ndarray, clase: np.ndarray,
+             peso: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Da color a lo que no se ve en ninguna foto.
+
+    En un diente con fotos, el de lo que se ve más cerca y, al alejarse, el que tiene ese diente a
+    esa altura. En uno sin fotos, el que tienen los demás a esa altura. En la encía, lo mismo sin
+    alturas.
+    """
+    from scipy.spatial import cKDTree
+
+    de = np.where(clase > 0, DE_FOTO, PRESTADO).astype(np.int8)
+    salida = color.copy()
+    piezas = [int(x) for x in np.unique(m.pieza)]
+    altura = np.zeros(len(m))
+    tonos: dict[int, np.ndarray] = {}
+    for pieza in piezas:
+        suyo = np.flatnonzero(m.pieza == pieza)
+        if pieza:
+            altura[suyo] = m.al_cuello[suyo] / max(np.percentile(m.al_cuello[suyo], 98), 1e-6)
+        hay = suyo[clase[suyo] == (1 if pieza else 2)]
+        if len(hay) >= 60:
+            tonos[pieza] = _por_tercios(altura[hay], color[hay])
+    de_todos = np.median([t for p, t in tonos.items() if p], axis=0) if any(tonos) else None
+    for pieza in piezas:
+        suyo = np.flatnonzero(m.pieza == pieza)
+        falta = suyo[clase[suyo] == 0]
+        if not len(falta):
+            continue
+        tono = tonos.get(pieza, de_todos if pieza else None)
+        if tono is None:
+            tono = np.tile([0.42, 0.14, 0.12] if not pieza else [0.62, 0.52, 0.38], (3, 1))
+        lejos = _a_la_altura(tono, altura[falta])
+        salida[falta] = lejos
+        if pieza not in tonos:
+            continue
+        hay = suyo[clase[suyo] == (1 if pieza else 2)]
+        d, j = cKDTree(m.puntos[hay]).query(m.puntos[falta], k=min(24, len(hay)))
+        w = np.exp(-(d / np.maximum(d[:, :1], 0.25)) ** 2) * np.maximum(peso[hay][j], 1e-3)
+        cerca = (w[..., None] * color[hay][j]).sum(1) / w.sum(1)[:, None]
+        mezcla = np.clip((d[:, :1] - 0.8) / 2.5, 0.0, 1.0)
+        salida[falta] = cerca * (1 - mezcla) + lejos * mezcla
+        # La encía de lejos ya no es «lo de al lado».
+        de[falta] = np.where((mezcla[:, 0] < 1) | (pieza > 0), DE_AL_LADO, PRESTADO)
+    return salida, de
+
+
+def _por_tercios(altura: np.ndarray, color: np.ndarray) -> np.ndarray:
+    """La mediana del color junto al cuello, en medio y en el borde: `(3, 3)`."""
+    medio = np.median(color, axis=0)
+    partes = [color[(altura >= a) & (altura < b)] for a, b in ((0, 1 / 3), (1 / 3, 2 / 3),
+                                                              (2 / 3, np.inf))]
+    return np.stack([np.median(p, axis=0) if len(p) >= 30 else medio for p in partes])
+
+
+def _a_la_altura(tono: np.ndarray, altura: np.ndarray) -> np.ndarray:
+    return np.column_stack([np.interp(altura, [1 / 6, 1 / 2, 5 / 6], tono[:, k])
+                            for k in range(3)])
