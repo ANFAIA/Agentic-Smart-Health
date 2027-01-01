@@ -1366,7 +1366,8 @@ def revisar_version_uos(ficheros: set[str]) -> list[str]:
     if not spec.exists():
         problemas.append(f"falta `docs/spec/uos-format-spec-v{v}.tex`.")
     else:
-        macro = re.search(r"\\newcommand\{\\uosver\}\{([^}]*)\}", spec.read_text(encoding="utf-8"))
+        norma = spec.read_text(encoding="utf-8")
+        macro = re.search(r"\\newcommand\{\\uosver\}\{([^}]*)\}", norma)
         if macro is None:
             problemas.append(
                 f"`docs/spec/uos-format-spec-v{v}.tex` no define `\\uosver`. Es lo que evita "
@@ -1374,6 +1375,20 @@ def revisar_version_uos(ficheros: set[str]) -> list[str]:
             )
         else:
             exige(f"docs/spec/uos-format-spec-v{v}.tex", macro.group(1), v, "`\\uosver`")
+        # Publicar cambia las tres cosas a la vez: la portada, el sufijo y la direccion impresa.
+        estado = re.search(r"\\newcommand\{\\uosstatus\}\{([^}]*)\}", norma)
+        dicho = estado.group(1) if estado else None
+        if (dicho == "Draft") != bool(sufijo):
+            problemas.append(
+                f"`docs/spec/uos-format-spec-v{v}.tex` dice en la portada {dicho!r} y el `$id` "
+                f"nombra `{tag}`. Con `-draft` la portada dice `Draft`, y sin el, no: cambia "
+                "`\\uosstatus` o `PRELANZAMIENTO`."
+            )
+        if f"/{tag}/schemas/" not in norma:
+            problemas.append(
+                f"`docs/spec/uos-format-spec-v{v}.tex` no da la direccion del esquema en `{tag}`, "
+                "que es la que dice su `$id` (§1.5)."
+            )
 
     animacion = REPO / "docs" / "assets" / "pipeline-demo.svg"
     if not animacion.exists():

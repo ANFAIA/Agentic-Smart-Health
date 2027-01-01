@@ -184,6 +184,4 @@ La implementación del contrato no sustituye esos experimentos.
 Los cambios están versionados. El 10 de octubre se movió el tag de pre-publicación
 `uos-spec-v0.3-draft` a una revisión que incluye el esquema corregido del manifiesto,
 con autorización del autor, y desde entonces el guardián de documentación comprueba
-también la copia publicada del esquema de esta extensión. Para publicar quedan quitar
-el sufijo `-draft`, regenerar los esquemas y crear el tag definitivo en `main`, que
-son decisiones del autor.
+también la copia publicada del esquema de esta extensión.
