@@ -392,10 +392,15 @@ Para C3 no cambia nada: no dice lo seguro que está, y con él la lista hace lo 
 ### Avisa cuando duda
 
 Un cuadrante puede estar mal y cuadrar con la lista. Ahora salta además un aviso, con lista o sin ella, en dos casos
-(`denticion.dudas`): si el modelo le da a un diente menos de ⟦60⟧ % de probabilidad de llevar el número que le ha puesto, o si
+(`denticion.dudas`): si el modelo le da a un diente menos de un 60 % de probabilidad de llevar el número que le ha puesto, o si
 un diente mide más de 1,8 veces lo normal en esa boca, porque serán dos.
 
-⟦tabla avisos⟧
+| Cuadrantes de las 39 arcadas, sin lista al numerar | Antes | Ahora, con los mismos pesos | Ahora, con dos entrenamientos |
+|---|---:|---:|---:|
+| Está mal, y avisa | 11 de 16 | 15 de 16 | 14 de 16 |
+| Está bien, y avisa | 1 de 54 | 2 de 54 | 3 de 54 |
+
+El 60 % es el límite más alto con el que no avisa de más de uno de cada veinte cuadrantes que están bien del todo.
 
 Estos límites y los de la lista viajan dentro del fichero de pesos, porque dependen del modelo.
 
@@ -404,7 +409,22 @@ Estos límites y los de la lista viajan dentro del fichero de pesos, porque depe
 - **Aprende de 181 arcadas.** De las 157 de antes, las 148 bien numeradas; y las 33 de las difíciles, que ya no sirven para medir.
   Siguen fuera las dos del caso de ejemplo.
 - **La receta es la misma**, `firme` con 600 épocas.
-- ⟦semillas⟧
+- **Son dos entrenamientos que opinan juntos**, con las semillas 0 y 1: se hace la media de lo que cree cada uno. Ayuda un poco,
+  lo que pedía la regla. Se probó con las 157 de antes: en las 39 difíciles, sumando sin lista y con ella, sueltos aciertan 963 y
+  969 dientes de 1.012, y juntos 973. En las mismas mallas estropeadas a propósito (con poca encía, con ruido, con otros
+  triángulos), 2.270 y 2.235 de 2.513, y juntos 2.280. Para que numerar no tarde el doble, cada uno mira el escaneo dos veces en vez
+  de tres, y entonces son 969.
+
+Con esa pareja de prueba y todo lo de esta sección, en las 33 arcadas bien numeradas del primer examen:
+
+| | Dientes con su número |
+|---|---:|
+| Sin lista | 426 de 436 |
+| Con lista | 434 |
+| … en las once arcadas a las que les falta alguno | 126 de 128 |
+
+**De los pesos que se congelan no hay ninguna cifra.** Han aprendido de todas las arcadas numeradas que había, y no queda ninguna
+con la que compararlos hasta el examen.
 
 ### Lo que se ha probado y no entra
 
@@ -468,7 +488,22 @@ midió.
 
 ## 12 · Lo que espero que salga
 
-⟦⟧
+Escrito sin haber pasado ningún modelo por el examen. La otra vez fui demasiado optimista (§9). Ahora las cifras de diseño son
+mejores, pero salen otra vez de arcadas ya usadas, del mismo conjunto del que aprendió el modelo.
+
+| | Espero | Límite |
+|---|---|---|
+| P1 · sin lista | 92 %, entre 89 y 95 | 90 % |
+| P2 · con lista | 97 %, entre 95 y 98,5 | 95 % |
+| P3 · arcadas con menos de la mitad bien | 4, entre 1 y 8 | 5 |
+| P7 · con lista, donde falta algún diente | 95,5 %, entre 92 y 98 | 95 % |
+
+- **Donde se juega es en P7.** En las 33 arcadas bien numeradas del primer examen sale un 98 %, pero ahí solo son once bocas con
+  dientes que faltan. Ahora son 107, de otro escáner.
+- **P1 también puede fallar.** Uno de cada tres cuadrantes tiene un hueco, casi el doble que entonces, y sin la lista es donde el
+  modelo cuenta en vez de reconocer.
+- **P4, P5 y P6, sin sustos:** a `abierto-1` le sobraba margen en los tres.
+- **¿Se podrá publicar?** Algo menos de la mitad de posibilidades. **¿Y sustituir a C3?** Una entre cuatro.
 
 ## 13 · Cómo repetirlo
 
