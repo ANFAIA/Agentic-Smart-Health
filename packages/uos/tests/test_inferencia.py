@@ -1,4 +1,8 @@
-"""Lo que depende de los números de diente que puso un modelo."""
+"""Lo que depende de los números de diente que puso un modelo.
+
+El color de cada pieza va en `derived/` y se va con la inferencia. Algunos registros los usaron y se
+quedan, así que el contenedor sin inferencia lo dice.
+"""
 
 from __future__ import annotations
 
@@ -209,3 +213,24 @@ def test_si_una_fuente_del_color_no_va_en_el_caso_se_dice(tmp_path: Path, falta:
     assert meta["source_assets"] == (
         ["asset.img_000"] if falta == "las etiquetas" else ["asset.seg_teeth"])
     assert any(DEL_COLOR in m and "no resuelta" in m for m in salida.hitl_reasons)
+
+
+# --- Los registros ---------------------------------------------------------------------------- #
+@pytest.mark.parametrize(("metodo", "uso_numeros"), [
+    ("crown_edge", True), ("icp_slices", True), ("icp_anatomical", True),
+    ("icp_surface", False), ("manual", False)])
+def test_sin_inferencia_la_cadena_dice_que_registros_usaron_los_numeros_de_diente(
+    tmp_path: Path, metodo: str, uso_numeros: bool
+) -> None:
+    """La transformada se queda: sin ella el CBCT no tiene sitio. Pero eligió sus puntos con unos
+    números que ya no están, y quien reciba el caso no tiene otra forma de saberlo."""
+    salida = _exporta(tmp_path, metodo=metodo)
+    assert salida.ok, salida.detail
+    sin = remove_inference(salida.path, tmp_path / "sin.uos")
+    antes, despues = read_manifest(salida.path).registrations, read_manifest(sin).registrations
+    assert antes == despues and len(despues) == 2
+    nota = _lee(sin, CHAIN)["links"][-1]["note"]
+    assert nota.startswith("inference removed")
+    dicho = (f"reg.ct_to_ios ({metodo}), "
+             f"reg.ct_centered_to_ios (recorded_origin_then_{metodo})")
+    assert (dicho in nota) is uso_numeros and ("reg." in nota) is uso_numeros

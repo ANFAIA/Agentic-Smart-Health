@@ -36,6 +36,10 @@ from uos.manifiesto import Asset, AssetKind, Extension, Manifest, Regulatory
 if TYPE_CHECKING:
     from uos.validador import Report
 
+#: Registration methods that pick their points with the tooth codes a model gave the scan. The last
+#: two are only found in older containers.
+WITH_TOOTH_CODES = ("crown_edge", "icp_slices", "icp_anatomical")
+
 
 def unknown_records(manifest: Manifest) -> dict[str, AssetRecord]:
     """Legacy containers carry no implicit fidelity or reproducibility guarantees."""
@@ -107,7 +111,8 @@ def write_successor(
 def remove_inference(source: Path, destination: Path) -> Path:
     """Create a successor without inferred payloads, preserving lineage and integrity.
 
-    Saved views are cleared because their framing may have used inferred tooth labels.
+    Saved views are cleared because their framing may have used inferred tooth labels. Registrations
+    stay, since without them the CBCT has no place, and the chain note names those that used them.
     This operates on one container; it makes no claim about deleting older copies.
     """
     from uos.vistas import VIEWS
@@ -148,6 +153,9 @@ def remove_inference(source: Path, destination: Path) -> Path:
         rewrite_audit(audit, manifest, content)
     if VIEWS in content:
         content[VIEWS] = b'{"views": []}'
+    if kept := [f"{r.id} ({r.method})" for r in manifest.registrations
+                if r.method.endswith(WITH_TOOTH_CODES)]:
+        note += "; kept, although computed with the tooth codes now removed: " + ", ".join(kept)
     return write_successor(source, destination, manifest, content, note=note)
 
 

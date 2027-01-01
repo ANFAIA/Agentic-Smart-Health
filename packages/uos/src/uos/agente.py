@@ -1670,11 +1670,11 @@ class UOSExportAgent(BaseExportAgent):
             rms_error_mm=t.rms_mm,
             computed=ahora,
             operator=operador,
-            # ⚠️ **La capa se DECLARA, no se hereda de un defecto (B-5).** Un ICP es
-            # computo determinista sobre dos nubes de capa 1: capa 2. Antes el campo
-            # llevaba `default_factory` y toda registracion salia con `layer: 1`, de modo
-            # que una transformada calculada por una maquina era, sobre el papel, tan
-            # adquirida como el CBCT del que salio.
+            # ⚠️ **La capa se DECLARA, no se hereda de un defecto (B-5).** Es la 2 porque la
+            # transformada la calcula un programa. Eso no quiere decir que no dependa de un
+            # modelo: `crown_edge` sabe que parte del escaneo es corona por los numeros de
+            # diente, que los puso uno. Se queda al quitar la inferencia, porque sin ella el
+            # CBCT no tiene sitio, y `remove_inference` lo deja dicho en la cadena.
             regulatory=Regulatory(layer=2),
             # ⚠️ **Solo visualizacion, y es una afirmacion medida (D-9).** El residuo que
             # tenemos es el RMS sobre la poblacion solapada; no hay TRE ni error maximo
