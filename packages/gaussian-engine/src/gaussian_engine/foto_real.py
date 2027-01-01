@@ -113,6 +113,8 @@ EJES_DE_COLOR = np.array([[1, 1, 1], [1, 0, -1], [1, -2, 1]]) / np.sqrt([[3], [2
 DE_CANTO = 0.3
 #: Con qué fuerza manda la foto que mejor ve un punto.
 MANDA = 4.0
+#: De un diente del que se ve esta parte, lo que falta va a medias entre su tono y el de los demás.
+POCO_VISTO = 0.2
 
 
 @dataclass(frozen=True)
@@ -653,14 +655,15 @@ def _rellena(m: Muestras, color: np.ndarray, clase: np.ndarray,
     """Da color a lo que no se ve en ninguna foto.
 
     En un diente con fotos, el de lo que se ve más cerca y, al alejarse, el que tiene ese diente a
-    esa altura. En uno sin fotos, el que tienen los demás a esa altura. En la encía, lo mismo sin
-    alturas.
+    esa altura: cuanto menos se ve de él, más cerca del de los demás. En uno sin fotos, el que
+    tienen los demás a esa altura. En la encía, lo mismo sin alturas.
     """
     de = np.where(clase > 0, DE_FOTO, PRESTADO).astype(np.int8)
     salida = color.copy()
     piezas = [int(x) for x in np.unique(m.pieza)]
     altura = np.zeros(len(m))
     tonos: dict[int, np.ndarray] = {}
+    visto: dict[int, float] = {}
     for pieza in piezas:
         suyo = np.flatnonzero(m.pieza == pieza)
         if pieza:
@@ -668,7 +671,13 @@ def _rellena(m: Muestras, color: np.ndarray, clase: np.ndarray,
         hay = suyo[clase[suyo] == (1 if pieza else 2)]
         if len(hay) >= 60:
             tonos[pieza] = _por_tercios(altura[hay], color[hay])
+            visto[pieza] = len(hay) / len(suyo)
     de_todos = np.median([t for p, t in tonos.items() if p], axis=0) if any(tonos) else None
+    for pieza in tonos:
+        if pieza:
+            # De una esquina de un diente no se saca el tono del diente entero.
+            suya = visto[pieza] ** 2 / (visto[pieza] ** 2 + POCO_VISTO ** 2)
+            tonos[pieza] = suya * tonos[pieza] + (1 - suya) * de_todos
     for pieza in piezas:
         suyo = np.flatnonzero(m.pieza == pieza)
         falta = suyo[clase[suyo] == 0]

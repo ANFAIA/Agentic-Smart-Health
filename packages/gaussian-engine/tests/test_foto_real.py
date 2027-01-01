@@ -210,6 +210,26 @@ def test_lo_que_no_se_ve_del_diente_lleva_lo_que_se_ve_de_el(pintada) -> None:
     assert np.percentile(_parecido_a(pintada.rgb[suyos], color), 95) < 0.06
 
 
+@pytest.mark.parametrize("se_ve, se_parece_a", [(0.05, "los demás"), (0.6, "sí mismo")])
+def test_de_una_esquina_no_se_saca_el_color_del_diente(se_ve: float, se_parece_a: str) -> None:
+    """Del 48 se ven cuatro píxeles al fondo de la boca, y son grises. Los demás son amarillos."""
+    n = 2000
+    x = np.tile(np.linspace(0, 10, n), 4)
+    pieza = np.repeat([45, 46, 47, 48], n)
+    m = fr.Muestras(np.column_stack([x, 20.0 * pieza, 0 * x]), np.tile([0.0, 0, 1], (4 * n, 1)),
+                    pieza, pieza, x)
+    amarillo, gris = np.array([0.5, 0.4, 0.25]), np.array([0.3, 0.3, 0.32])
+    color = np.where((pieza == 48)[:, None], gris, amarillo)
+    clase = np.where((pieza != 48) | (x < 10 * se_ve), 1, 0)
+    salida, de = fr._rellena(m, np.where(clase[:, None] > 0, color, 0.0), clase, np.ones(4 * n))
+    lejos = (pieza == 48) & (x > 9.5)
+    assert (de[lejos] == fr.DE_AL_LADO).all()
+    a_los_demas, a_si_mismo = (np.linalg.norm(salida[lejos].mean(0) - c) for c in (amarillo, gris))
+    assert (a_los_demas < a_si_mismo) == (se_parece_a == "los demás")
+    # Y lo que se ve no se toca.
+    assert (salida[clase > 0] == color[clase > 0]).all()
+
+
 def test_la_encia_es_encia(pintada) -> None:
     suya = (pintada.muestras.pieza == 0) & (pintada.de == fr.DE_FOTO)
     assert suya.sum() > 200

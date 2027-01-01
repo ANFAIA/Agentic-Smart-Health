@@ -1031,8 +1031,9 @@ def _comentarios_color(params: dict) -> list[str]:
             "comment the teeth of the scan on those outlines, and it was checked tooth by tooth.",
             f"comment {cuenta('n_diente_de_foto')} of the {cuenta('n_diente')} Gaussians on teeth "
             "carry their own pixel. What no",
-            "comment photograph sees takes the colour seen nearest on the same tooth and, on a",
-            "comment tooth that is in none, the median of the others, which is NOT its colour.",
+            "comment photograph sees takes the colour seen nearest on the same tooth and, where",
+            "comment little or none of it is seen, the median of the others, which is NOT its",
+            "comment colour.",
             "comment The light of each photograph was evened out against the others. There is no",
             "comment grey reference, so this is NOT a shade reading.",
         ]

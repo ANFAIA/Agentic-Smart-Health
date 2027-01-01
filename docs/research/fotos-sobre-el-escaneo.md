@@ -93,11 +93,64 @@ salía antes. A los dos se les da la misma luz que a la foto, suave, para que no
 
 ## 5 · Lo visto en el diseño
 
-PENDIENTE
+Nada de esto decide: son los pacientes con los que se ha elegido todo. La columna de la derecha es hasta dónde se llegaría si la
+red leyera como el ortodoncista.
+
+| | Con la red | Con las marcas del ortodoncista |
+|---|---:|---:|
+| Fotos que dan color | {C3} | {C3e} |
+| Pacientes que se quedan sin ninguna | {C3b} | {C3be} |
+| Fotos enteras mal puestas | {C1} | {C1e} |
+| Dientes pintados con píxeles de otro | {C1b} | {C1be} |
+| Lecturas con color de las que no deben darlo | {C2} | {C2e} |
+| Lo que se aparta el borde de cada diente (mm): la mitad, 99 de cada 100 y el peor | {C4} | {C4e} |
+| Comparaciones en que se parece más a la foto que tres tonos | {C5} | {C5e} |
+| Error de color, frente al de tres tonos | {C5b} | {C5be} |
+| Superficie de los dientes con su propio píxel (mediana) | {propio} | {propioe} |
+
+**La red.** {red}
+
+**Por vistas.** {vistas}
+
+**Con una sola arcada**, {una}
+
+**Lo que no entra.** {fuera}
+
+**En bocas simuladas** la cámara se sabe. Con los contornos exactos, el programa deja cada diente a 0,07 mm de su sitio de
+mediana, en 72 fotos de 24 bocas. El diente peor puesto de cada foto queda a 0,11 mm de mediana, y el peor de todos, a 1,06.
+
+**Lo que se probó y no ayuda.** Corregir la deformación de la lente no mejora el encaje de las fotos que no entran: los dientes
+no están igual en la foto y en el escaneo, o el escaneo está mal numerado.
 
 ## 6 · Qué tiene que cumplirse
 
-PENDIENTE
+Los 120 pacientes de `examen`, una sola vez, desde un commit limpio y con los pesos que dice el programa
+(`benchmark_color_real.PESOS_SHA256`).
+
+| | Criterio | De dónde sale |
+|---|---|---|
+| **C1** | Ninguna foto entera mal puesta. Dientes pintados con píxeles de otro, como mucho 1 de cada 200 | Lo pidió quien encargó el trabajo. Un color en el diente de al lado es peor que ninguno |
+| **C2** | Ninguna foto en espejo, del revés o de otra persona da color: ni con las dos arcadas ni con una sola | Igual |
+| **C3** | Dan color al menos 6 de cada 10 fotos, y como mucho 1 de cada 10 pacientes se queda sin ninguna | Igual. Antes eran 1 de cada 9 y 1 de cada 2 |
+| **C4** | El borde de la mitad de los dientes no se aparta más de {c4a} mm del que dibujó el ortodoncista, y el de 99 de cada 100, no más de {c4b} | {c4de} |
+| **C5** | En 8 de cada 10 comparaciones lo pintado se parece más a la foto que tres tonos por diente, y el error de color baja al menos un 10 % | {c5de} |
+
+**Los fallos se miran uno a uno**, con las fotos y el escaneo delante, y se dice qué ha pasado. Mirarlos no cambia la cuenta. De
+los dientes, el peor también se dirá, pero uno solo entre miles no decide: por eso C4 mira 99 de cada 100.
+
+**A nadie se le quita por lo que salga.** Un escaneo mal numerado, unas fotos de otro día o una boca que ha cambiado cuentan en
+contra en C3.
+
+**Qué se espera.** {espera}
+
+| Si… | Se dirá |
+|---|---|
+| se cumplen los cinco | Con fotos de este conjunto, lo que se pinta es del diente que toca y se parece a la foto. Con las cifras |
+| falla C1 | Cuántos colores acaban en otro diente, y el programa no pinta con las fotos mientras no se sepa por qué |
+| falla C2 | Qué fotos se cuelan. Lo mismo: no se pinta con ellas |
+| falla C3 | Sirve para menos fotos de las pedidas. Cuántas |
+| falla C4 | Los bordes no caen como en el diseño. Cuánto |
+| falla C5 | Llegan los píxeles, pero no se nota frente a tres tonos |
 
 ## 7 · Lo que no se podrá afirmar
 
@@ -108,8 +161,24 @@ PENDIENTE
 
 ## 8 · Lo que se propone
 
-PENDIENTE
+Nada de esto está hecho.
+
+- **Que la foto compruebe el número del diente.** El color de un diente se guarda en el caso solo si su número está comprobado, y
+  hoy eso lo hace la lista de dientes que da una persona. {numeros}
+- **Que la lista de dientes salga de las fotos.** {lista}
+- **Que una foto en espejo se voltee sola.** El programa ya sabe que lo está. Hoy la rechaza y lo dice.
 
 ## 9 · Cómo se repite
 
-PENDIENTE
+Hacen falta Bite2Text y IOP-Compass, que se piden a sus autores, y los pesos de la red, que se entrenan en una hora y media con
+una RTX 5070:
+
+```bash
+~/.venvs/dental-gpu/bin/python scripts/entrena_dientes_foto.py prepara
+~/.venvs/dental-gpu/bin/python scripts/entrena_dientes_foto.py entrena --reanuda
+~/.venvs/dental-gpu/bin/python scripts/benchmark_color_real.py lee examen
+uv run python scripts/benchmark_color_real.py mide examen --procesos 2
+uv run python scripts/benchmark_color_real.py resume examen
+```
+
+Medir son {dura}. Se salta lo que ya está hecho: si se corta, se vuelve a lanzar igual.
