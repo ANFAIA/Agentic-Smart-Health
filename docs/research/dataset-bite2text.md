@@ -1,8 +1,10 @@
 # Dataset — bite2text (malla intraoral + foto RGB + informe clínico)
 
-> **Estado (2026-12-31):** **descargado y en uso**, 997 casos en local, fuera del repositorio.
+> **Estado (2027-01-01):** **descargado y en uso**, 997 casos en local, fuera del repositorio.
 > Lo usa la [medida de la mordida](mordida.md), solo para evaluar. Ahí se gastaron 456 casos, entre
-> ellos todos los que tienen un informe de cada uno de los dos clínicos. §2 cuenta lo comprobado sobre
+> ellos todos los que tienen un informe de cada uno de los dos clínicos. Con 376 de ellos y 52
+> arcadas más, en las que el informe dice que falta un diente, se midió el [modelo
+> abierto](modelo-fdi-abierto.md): tampoco se entrena ni se elige nada con ellos. §2 cuenta lo comprobado sobre
 > los ficheros; el resto se escribió el 2026-07-23 a partir de la página oficial.
 >
 > **Licencia: CC BY-NC-SA 4.0**, la más restrictiva de las dos que declaran sus autores. Se
