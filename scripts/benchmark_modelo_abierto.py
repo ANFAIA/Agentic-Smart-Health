@@ -445,17 +445,21 @@ def mismos_numeros(piezas: set[int], foto: set[int]) -> bool:
     return hasta > 0 and {p for p in piezas if p <= hasta} == {p for p in foto if p <= hasta}
 
 
-def _un_paciente(trabajo: tuple[str, str, dict[str, np.ndarray], Tallas, dict[int, set[int]]]
+def _un_paciente(trabajo: tuple[str, str, str, list[str], Tallas, dict[int, set[int]]]
                  ) -> dict[str, Any]:
-    """Qué números salen en cada cuadrante de un escaneo de la clínica, y su resalte."""
-    parte, paciente, crudas, tallas, fotos = trabajo
+    """Qué números salen en cada cuadrante de un escaneo de la clínica, si avisa, y su resalte."""
+    modelo, parte, paciente, suyas, tallas, fotos = trabajo
     faltan = _faltan(paciente)
     fila: dict[str, Any] = {"case": paciente, "quadrants": []}
     arcadas = {}
-    for arcada, cruda in crudas.items():
-        pos, tri, _ = malla_de(parte, f"{paciente}_{arcada}")
-        limpias = _limpias(pos, tri, cruda, tallas)
+    for arcada in suyas:
+        caso = f"{paciente}_{arcada}"
+        pos, tri, _ = malla_de(parte, caso)
+        limpias = _limpias(pos, tri, cruda_de(modelo, parte, caso), tallas)
         arcadas[arcada] = bmo.Arcada(pos, tri, limpias)
+        seguridad = seguridad_de(modelo, parte, caso)
+        duda = None if seguridad is None else {
+            d.fdi // 10 for d in dudas(limpias, area_por_vertice(pos, tri), seguridad, tallas)}
         areas = areas_de_instancia(pos, tri, separa_piezas(pos, tri, limpias)[0])
         for q in fp.CUADRANTES[arcada]:
             suyo = None if faltan is None else faltan[q]
@@ -466,7 +470,8 @@ def _un_paciente(trabajo: tuple[str, str, dict[str, np.ndarray], Tallas, dict[in
                 "missing": None if suyo is None else sorted(suyo),
                 "possible": None if suyo is None else secuencia_posible(piezas, suyo),
                 "photo": sorted(fotos[q]) if q in fotos else None,
-                "as_in_photo": mismos_numeros(piezas, fotos[q]) if q in fotos else None})
+                "as_in_photo": mismos_numeros(piezas, fotos[q]) if q in fotos else None,
+                "alert": None if duda is None else q in duda})
     if len(arcadas) < 2:
         return fila
     fila["words"] = {clinico: bmo.lee_palabras(fs[0].read_text(encoding="utf-8", errors="replace"))
@@ -487,8 +492,9 @@ def resume_clinica(filas: list[dict[str, Any]]) -> dict[str, Any]:
               "gap": [q for q in claros if hay_hueco(set(q["missing"]))],
               "back_missing": [q for q in claros
                                if q["missing"] and not hay_hueco(set(q["missing"]))]}
+    vistos = [q for f in filas for q in f["quadrants"] if q["photo"]]
     fotos: dict[str, list[bool]] = {"complete": [], "gap": [], "short": []}
-    for q in (q for f in filas for q in f["quadrants"] if q["photo"]):
+    for q in vistos:
         hueco = hay_hueco(set(range(1, 8)) - set(q["photo"]))
         fotos["gap" if hueco else "complete" if len(q["photo"]) > 5 else "short"].append(
             q["as_in_photo"])
@@ -498,6 +504,10 @@ def resume_clinica(filas: list[dict[str, Any]]) -> dict[str, Any]:
             **{k: {"quadrants": len(v), "possible": sum(q["possible"] for q in v)}
                for k, v in grupos.items()},
             "photos": {k: {"quadrants": len(v), "right": sum(v)} for k, v in fotos.items()},
+            # C3 no dice cuándo duda.
+            "alerts": {k: {"quadrants": len(v), "alerted": sum(q["alert"] is True for q in v)}
+                       for k, v in (("wrong", [q for q in vistos if not q["as_in_photo"]]),
+                                    ("right", [q for q in vistos if q["as_in_photo"]]))},
             "overjet": bmo.resume([f for f in filas if "words" in f and f["case"] in de_la_mordida],
                                   "resalte")}
 
@@ -511,6 +521,9 @@ def tabla_clinica(por_modelo: dict[str, dict[str, Any]]) -> str:
         *((f"Cuadrantes {n} en las fotos, con los números del ortodoncista",
            lambda r, k=k: _de("right", "quadrants")(r["photos"][k]))
           for n, k in (("completos", "complete"), ("con hueco", "gap"), ("cortos", "short"))),
+        *((f"… avisa en los que los llevan {n}",
+           lambda r, k=k: _de("alerted", "quadrants")(r["alerts"][k]))
+          for n, k in (("mal", "wrong"), ("bien", "right"))),
         ("Resalte: κ con cada clínico", lambda r: "{kappa_system_1:.2f} y {kappa_system_2:.2f}"
          .format(**r["overjet"])),
         ("… y entre ellos", lambda r: f"{r['overjet']['kappa_clinicians']:.2f}"),
@@ -677,12 +690,12 @@ def puntua(modelo: str, parte: str, trabajos: int) -> list[dict[str, Any]]:
     with ProcessPoolExecutor(trabajos) as ex:
         if parte not in CLINICA:
             return list(ex.map(_una, [(modelo, parte, c, tallas) for c in casos]))
-        pacientes: dict[str, dict[str, np.ndarray]] = {}
+        pacientes: dict[str, list[str]] = {}
         for caso in casos:
             paciente, arcada = caso.rsplit("_", 1)
-            pacientes.setdefault(paciente, {})[arcada] = cruda_de(modelo, parte, caso)
+            pacientes.setdefault(paciente, []).append(arcada)
         fotos = numeros_de_las_fotos(list(pacientes))
-        return list(ex.map(_un_paciente, [(parte, p, x, tallas, fotos[p])
+        return list(ex.map(_un_paciente, [(modelo, parte, p, x, tallas, fotos[p])
                                           for p, x in pacientes.items()]))
 
 

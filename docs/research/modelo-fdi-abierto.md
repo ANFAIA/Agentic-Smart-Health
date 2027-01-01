@@ -5,9 +5,9 @@
 >
 > **Estado (2027-01-01):** la primera versión, `abierto-1`, se midió una vez y **se quedó a un diente del criterio para
 > publicarla** (§9): con la lista de dientes acierta 480 de 506, y hacían falta 481. Los once criterios que la comparan
-> con C3 los cumple. La segunda, `abierto-2`, usa mejor esa lista, ha aprendido de más arcadas y avisa cuando duda
-> (§10). Se medirá una vez en 201 arcadas que nadie ha visto, con los criterios ya escritos (§11). **Todavía no se ha
-> medido.** Mientras tanto, C3 sigue por defecto.
+> con C3 los cumple. Después se vio que el experto había numerado mal quince arcadas de Poseidon3D. La segunda,
+> `abierto-2`, ya no aprende de ellas, usa mejor la lista y avisa cuando duda (§10). Se medirá una vez en 201 arcadas que
+> nadie ha visto, con los criterios ya escritos (§11). **Todavía no se ha medido.** Mientras tanto, C3 sigue por defecto.
 
 De la §2 a la §9, todo es de `abierto-1`.
 
@@ -299,7 +299,7 @@ Lo que solo se informa:
   experto. Lo que él llama 35 mide 304 mm², casi como el 46 de la misma boca (316), y 99 de cada 100 segundos
   premolares de abajo de Poseidon3D miden menos de 242: parece un molar. Si el experto se equivocó, lo más probable
   es que P2 se cumpliera. Pero eso lo tiene que decir un dentista que no sepa lo que está en juego, y **no cambia el
-  resultado**.
+  resultado**. (Después se ha visto que no es la única: §10.)
 
 ### Frente a C3
 
@@ -325,15 +325,27 @@ con la lista, engañaba.
 
 ## 10 · La segunda versión
 
-`abierto-1` falló en dos cosas que se podían arreglar: la lista le estropeaba dientes y a veces se equivocaba sin avisar.
-Todo lo de esta sección se ha decidido con arcadas ya usadas, así que sus cifras **no prueban nada**. Las buenas saldrán
-del examen de la §11.
+`abierto-1` falló por tres cosas que se podían arreglar: aprendió de arcadas mal numeradas, la lista le estropeaba dientes, y
+a veces se equivocaba sin avisar. Todo lo de esta sección se ha decidido con arcadas ya usadas, así que sus cifras **no prueban
+nada**. Las buenas saldrán del examen de la §11.
+
+### El experto numeró mal quince arcadas
+
+Buscando por qué el modelo cuenta dientes en vez de reconocerlos salió esto: en 15 de las 198 arcadas de Poseidon3D los números
+están corridos ([su ficha](dataset-poseidon3d.md), §4). Casi siempre falta un premolar, los demás dientes cerraron el hueco, y el
+primer molar se quedó con el 5. Se ve en su tamaño. `abierto-1` aprendió de nueve, y otras seis estaban entre las 39 de su examen.
+
+- **Ya no enseñan.** Le decían al modelo que un molar detrás de un solo premolar es un 5: que cuente.
+- **Explican el primer resultado, pero no lo cambian.** En las otras 33 arcadas, `abierto-1` acierta con la lista 424 dientes de
+  436 (97,2 %); en estas seis, 56 de 70. Pero esto se ha mirado después de ver la nota, y quitar entonces lo que salió mal no
+  vale. Por eso hay otro examen.
+- **En el examen nuevo se ha mirado antes**, con la misma regla y sin pasar ningún modelo.
 
 ### La lista ya no estropea lo que estaba bien
 
-Cinco de los nueve dientes que estropeó la lista eran culpa de un 48 que el modelo veía en la encía. Detrás del último molar
-la encía sube casi hasta la mordida, y por la altura parecía un diente más; para que salieran las cuentas, el programa
-corría a los otros. El modelo ya dudaba de ese 48, pero nadie se lo preguntaba.
+De los nueve dientes que estropeó la lista, cuatro eran de una de esas arcadas. Los otros cinco, culpa de un 48 que el modelo veía
+en la encía. Detrás del último molar la encía sube casi hasta la mordida, y por la altura parecía un diente más; para que
+salieran las cuentas, el programa corría a los otros. El modelo ya dudaba de ese 48, pero nadie se lo preguntaba.
 
 Ahora se le pregunta, en dos sitios de `analysis_agents.colocacion`:
 
@@ -342,15 +354,15 @@ Ahora se le pregunta, en dos sitios de `analysis_agents.colocacion`:
 - **Cambiarle el número a un diente cuesta más cuanto más cree el modelo en otro.** Antes que correr cinco dientes de los
   que está seguro, quita el trozo del que dudaba.
 
-Las mismas etiquetas de `abierto-1` en las 39 arcadas con las que se midió:
+Las mismas etiquetas de `abierto-1` en las 39 arcadas con las que se midió, con la lista de antes y con la de ahora:
 
-| | Con la lista de antes | Con la de ahora |
-|---|---:|---:|
-| Dientes con su número, sin lista | 471 de 506 | igual |
-| Dientes con su número, con lista | 480 | **492** |
-| … en las 17 arcadas a las que les falta alguno | 172 de 198 | 184 |
-| Dientes que estaban bien y la lista estropea | 9 | 0 |
-| Dientes inventados, con lista | 8 | 1 |
+| | Antes | Ahora | Solo las 33 bien numeradas |
+|---|---:|---:|---:|
+| Dientes con su número, sin lista | 471 de 506 | igual | 425 de 436 |
+| Dientes con su número, con lista | 480 | **492** | 424 → 431 |
+| … en las arcadas a las que les falta alguno | 172 de 198 | 184 | 116 → 123 de 128 |
+| Dientes que estaban bien y la lista estropea | 9 | 1 | 5 → 0 |
+| Dientes inventados, con lista | 8 | 1 | 5 → 0 |
 
 ⟦listas con errores⟧
 
@@ -369,12 +381,22 @@ Estos límites y los de la lista viajan dentro del fichero de pesos, porque depe
 
 ### Los pesos
 
-- **Aprende de 196 arcadas y no de 157.** Las 39 difíciles ya no sirven para medir. Siguen fuera las dos del caso de ejemplo.
+- **Aprende de 181 arcadas.** De las 157 de antes, las 148 bien numeradas; y las 33 de las difíciles, que ya no sirven para medir.
+  Siguen fuera las dos del caso de ejemplo.
 - **La receta es la misma**, `firme` con 600 épocas.
 - ⟦semillas⟧
-- **`000127_lower` se queda dentro.** Es la arcada que se les cae a todos los modelos, y su «35» mide como un molar. Pero en
-  Poseidon3D hay otras siete arcadas con un 5 así de ancho, que puede ser una muela de leche con el código del que le sucede.
-  Sin un dentista no se puede saber, y una arcada de 196 no decide nada.
+
+### Lo que se ha probado y no entra
+
+- **Otro modelo que mire cada diente por separado**, como el de la
+  [§6.11 a §6.13 de la nota de C3](segmentacion-fdi-escaner.md). Allí quitaba dientes inventados y también alguno bueno. Aquí, con la
+  lista, queda un diente inventado en 39 arcadas, y se equivocaba de número en los mismos dientes que el grande. No se ha
+  entrenado.
+- **Corregir el número por la anchura y el área de los dientes, sin lista.** De unos 4.300 dientes arregla y estropea casi los
+  mismos: tres más o tres menos, según los pesos que se le den.
+- **Llamar molar al «5» tan grande como su 6.** Es la regla que encuentra las arcadas mal numeradas. En lo que pone C3 arregla 21
+  dientes y estropea 9; en lo que pone el abierto no arregla ninguno.
+- **Quitar sin lista lo que el modelo cree que es encía.** Se lleva 21 de 77 dientes inventados y 14 buenos.
 
 ## 11 · El examen nuevo y los criterios
 
@@ -382,39 +404,45 @@ Esta sección y la siguiente se han escrito antes de pasar ningún modelo por el
 
 | Parte | Qué es | Qué se sabe de cada arcada |
 |---|---|---|
-| `examen` | 201 arcadas de [IOSLandmarks-1k](dataset-ioslandmarks.md), de la Universidad de Granada, con 2.698 dientes. A 111 les falta alguno; en el primer examen, a 17 de 39 | El número de cada diente. No dicen quién lo puso |
-| `clinica` | Las mismas 804 arcadas de Bite2Text que la primera vez (§6). C3 no se vuelve a pasar: valen sus números de entonces | Qué dientes da por ausentes el informe |
+| `examen` | 201 arcadas de [IOSLandmarks-1k](dataset-ioslandmarks.md), de la Universidad de Granada, con 2.698 dientes. A 107 les falta alguno; en el primer examen, a 17 de 39 | El número de cada diente. No dicen quién lo puso |
+| `clinica` | 802 arcadas de Bite2Text: las mismas que la primera vez (§6), menos dos. C3 no se vuelve a pasar: valen sus números de entonces | Qué dientes da por ausentes el informe |
 
 **El examen no es fácil a propósito.** Otra boca, otro país y otro escáner que no se dice, y más de la mitad de las arcadas
 con dientes que faltan. Su licencia no deja usarlo para hacer el modelo, y no se ha usado: no ha entrenado, no ha elegido
 nada y no ha fijado ninguna constante.
 
 ⚠️ **`clinica` ya no es nueva.** Con ella se midió `abierto-1`. No se ha elegido nada mirándola, pero lo que se sabe de ella
-es que iba bien.
+es que iba bien. Faltan las dos de `F4748`: sus dos ficheros están cambiados, el de arriba es el de abajo, y lo dicen sus autores
+en la cuarta versión. Quince de las 802 son de pacientes reservados para medir el solapamiento de la
+[mordida](mordida.md). Aquí solo se numeran, y son una sola arcada de cada uno, de la que no sale ninguna mordida.
 
 **¿Es bastante bueno para publicarlo?** Los mismos seis criterios, y uno más para que las arcadas fáciles no tapen a las
 difíciles:
 
 | | Criterio | Límite |
 |---|---|---|
-| P1 | Dientes con su número, sin lista | ≥ 90 % |
-| P2 | Dientes con su número, con lista | ≥ 95 % |
+| P1 | Dientes con su número, sin lista | ≥ 90 %: 2.429 de 2.698 |
+| P2 | Dientes con su número, con lista | ≥ 95 %: 2.564 |
 | P3 | Arcadas con menos de la mitad de los dientes bien, sin lista | ≤ 2,5 %: 5 de 201 |
 | P4 | Coronas que pierden más del 15 % de su área | ≤ 2 % |
 | P5 | Distancia del borde entre vecinos al del experto, mediana | ≤ 0,25 mm |
 | P6 | `clinica`, cuadrantes sin nada ausente: números posibles | ≥ 85 % |
-| **P7** | Dientes con su número, con lista, solo en las arcadas a las que les falta alguno | ≥ 95 % |
+| **P7** | Dientes con su número, con lista, solo en las arcadas a las que les falta alguno | ≥ 95 %: 1.281 de 1.348 |
 
 `abierto-1` no habría pasado P7: 172 de 198, un 87 %.
 
 **¿Puede sustituir a C3 por defecto?** Tiene que cumplir los siete de arriba y los mismos once de la §6, con C3 medido en el
-mismo examen. Cambia uno, S3, que pedía «no menos que C3 − 1» de 51 cuadrantes completos: ahora son 223, y se pide no menos
+mismo examen. Cambia uno, S3, que pedía «no menos que C3 − 1» de 51 cuadrantes completos: ahora son 227, y se pide no menos
 que C3 − 1 %.
 
 Si cumple los P y falla algún S, se propone publicarlo y C3 sigue por defecto. Si falla un P, no se propone. Salga lo que salga, se
 escribe. Y **si falla, no hay tercer intento** sin que lo decida antes el responsable del proyecto.
 
-Se informa sin que decida lo mismo que la primera vez.
+**Se informa sin que decida** lo mismo que la primera vez, y dos cosas más de `clinica`. En cuántos cuadrantes salta el aviso. Y
+si los números son los que puso un ortodoncista sobre las fotos de esos mismos pacientes: los ha publicado
+[IOP-Compass](https://ditto.ing.unimore.it/iop-compass/) (CC BY-NC-SA 4.0), y tampoco aquí se usan más que para medir. Es mejor
+verdad que el informe, porque dice qué diente es cada uno y no solo cuántos faltan. Los de leche y los implantes llevan el número del
+permanente.
 
 **Una sola vez.** [`scripts/benchmark_modelo_abierto.py`](../../scripts/benchmark_modelo_abierto.py) no abre el examen si los
 pesos no son los de la huella escrita en él, si las arcadas no son las fijadas, si hay código sin confirmar o si ya se

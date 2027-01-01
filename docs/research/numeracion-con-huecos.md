@@ -204,9 +204,9 @@ abierto sí, desde su segunda versión: [su nota](modelo-fdi-abierto.md), §10.
 
 ![Una arcada con los números corridos sin la lista y bien con ella](numeracion-con-huecos-ejemplo.png)
 
-*En naranja, los dientes con el número de otro. Arcada 000009 de Poseidon3D (T. Kubík y M. Španěl,
+*En naranja, los dientes con el número de otro. Arcada 000096 de Poseidon3D (T. Kubík y M. Španěl,
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), del grupo `diseno`; se ha quitado el
-zócalo y cambiado de lado la numeración.*
+zócalo y cambiado de lado la numeración. Antes el ejemplo era la 000009, que el experto numeró mal (§9).*
 
 Cuadrantes de `diseno` con cada diente presente con su número. Sirvió para elegir, así que **no
 cuenta como prueba**:

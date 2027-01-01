@@ -177,6 +177,24 @@ def test_los_dientes_de_las_fotos_van_al_paciente_y_al_cuadrante_suyos(
     assert ba.numeros_de_las_fotos(["F1"]) == {"F1": {}}
 
 
+def test_en_la_clinica_se_cuenta_si_avisa_donde_los_numeros_no_son_los_de_la_foto(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ba.bmo, "casos_de", lambda parte: [])
+    monkeypatch.setattr(ba.bmo, "resume", lambda filas, medida: {})
+    filas = [{"case": "F1", "quadrants": [
+        {"missing": None, "photo": foto, "as_in_photo": iguales, "alert": avisa}
+        for foto, iguales, avisa in (
+            ([1, 2, 3, 4, 5, 6, 7], True, False), ([1, 2, 3, 4, 5, 6], True, True),
+            ([1, 2, 3, 5, 6, 7], False, True), ([1, 2, 3, 5, 6], False, False),
+            ([1, 2, 3, 4], True, False), (None, None, True))]}]
+    r = ba.resume_clinica(filas)
+    assert r["photos"] == {"complete": {"quadrants": 2, "right": 2},
+                           "gap": {"quadrants": 2, "right": 0},
+                           "short": {"quadrants": 1, "right": 1}}
+    assert r["alerts"] == {"wrong": {"quadrants": 2, "alerted": 1},
+                           "right": {"quadrants": 3, "alerted": 1}}
+
+
 def _resumen(bien: int, *, completos: int = 98, huecos: int = 7, inventados: int = 20,
              danadas: int = 3, borde: float = 0.10, hundidas: int = 0, donde_falta: int = 195
              ) -> dict:
