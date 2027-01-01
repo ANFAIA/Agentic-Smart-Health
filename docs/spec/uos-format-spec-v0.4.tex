@@ -331,7 +331,7 @@ open whole before touching anything.
 
 \paragraph{And what STORE costs, measured rather than assumed.} It is not free, and the
 usual justification --- ``the payloads are already compressed'' --- is only half true here.
-On the example container the entries total 125.9\,MB stored against 34.6\,MB deflated: the
+On the example container the entries total 125.9\,MB stored against 34.7\,MB deflated: the
 appearance is near its limit at 90\,\%, but the measured density, which is three quarters of the
 container, falls to 12\,\%. The container is therefore 3.6 times the size a
 compressed archive would be, and a writer should know that before quoting a transfer time. The trade is still taken, because \textbf{the right place to compress is inside the asset,
@@ -1895,7 +1895,7 @@ Three real descriptors, abridged:
 
 // derived/appearance.meta.json -- the trained appearance, in derived/appearance.glb
 { "role": "real appearance trained with gsplat", "measured": false,
-  "profile": "uos-gs-appearance/1.0", "frame": "frame.ios_master", "n_primitives": 88278,
+  "profile": "uos-gs-appearance/1.0", "frame": "frame.ios_master", "n_primitives": 88400,
   "color_gain": 1.373837388640886,
   "note": "f_dc_* = colour MEASURED PER TOOTH ... NOT measured=true: the optimiser moved,
            split and pruned the Gaussians, so there is no 1:1 correspondence with what was
@@ -4662,7 +4662,7 @@ Provenance chain & 2 versions\\
 Mesh & 85{,}731 vertices and 165{,}106 triangles in one primitive\\
 CBCT density field & 1{,}659{,}904 Gaussians, one per voxel above the threshold\\
 Field fitted to it & 265{,}319 Gaussians, 6.3 times fewer\\
-Appearance & 88{,}278 Gaussians, SH degree 1\\
+Appearance & 88{,}400 Gaussians, SH degree 1\\
 \bottomrule
 \end{longtable}
 
