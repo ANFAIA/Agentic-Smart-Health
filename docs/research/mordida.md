@@ -5,6 +5,9 @@
 > normal o aumentado el programa coincide con dos clínicos tanto como ellos entre sí (κ 0,72 y 0,74;
 > entre ellos, 0,71). En el solapamiento coincide menos (0,63 y 0,67; entre ellos, 0,75). Se comparan
 > palabras: de la exactitud en milímetros no dice nada (§6).
+>
+> **2027-01-01:** el solapamiento tiene límites nuevos y un segundo intento preparado, con casos que nadie
+> ha mirado y el criterio ya fijado. Falta medirlo (§9).
 
 ## 1. Qué se mide y para qué
 
@@ -58,7 +61,8 @@ la mordida está abierta.
 Los límites salen de los 80 casos de diseño: donde «normal» deja de ser la palabra más probable, con
 los dos clínicos pesando igual y redondeado a medio milímetro. Sin redondear, 1,04 y 3,46; 0,61 y
 3,07. El menos firme es el de abajo del solapamiento: el `12` escribe «reducido» por debajo de 1 mm y
-el `18` solo cerca de cero.
+el `18` solo cerca de cero. Son los de la primera prueba. Desde el 1 de enero de 2027, el solapamiento
+normal va de 1 a 3,5 mm (§9.1).
 
 ## 3. Contra qué se compara
 
@@ -223,8 +227,8 @@ Falla casi siempre hacia el mismo lado: de las 150 veces en que lo mide y no coi
 pasaba de 3 mm; en estos, el 28 %.
 
 Con los límites medio milímetro más arriba, de 1 a 3,5 mm, habría cumplido (Δ +0,015, límite −0,030).
-**Eso no vale como prueba:** es elegirlos después de ver el resultado. Así que no se mueven, y el
-solapamiento sigue desactivado mientras no lo cumpla con casos nuevos.
+**Eso no vale como prueba:** es elegirlos después de ver el resultado. El solapamiento sigue
+desactivado mientras no lo cumpla con casos nuevos (§9).
 
 ## 7. Qué se da y cuándo lo mira una persona
 
@@ -262,7 +266,8 @@ casos en que falla: discrepa de un clínico igual con aviso que sin él, el 15 %
 - **No se sabe cuánto cambia al volver a escanear** al mismo paciente.
 - **Es un solo conjunto de datos y dos clínicos.** No es una validación clínica.
 - **Estos 376 casos ya están gastados**, y con ellos todos los que tenían un informe de cada clínico.
-  Quedan 533 con el escaneo sin mirar, casi todos con informes de uno solo.
+  Quedan 533 con el escaneo sin mirar, casi todos con informes de uno solo. De ellos salen los del
+  segundo intento (§9.2).
 
 ## 9. Segundo intento del solapamiento
 
@@ -277,6 +282,17 @@ dos clínicos pesando igual y redondeado a medio milímetro. Cambian los casos: 
 son los 456 gastados, que para diseñar sí valen. Lo calcula `benchmark_mordida.py limites`, que con los
 80 de entonces da los mismos 0,61 y 3,07 que están publicados.
 
+Escrita la regla (`d04ce0c`), se aplicó: salen 0,83 y 3,41 mm, que redondeados son **1 y 3,5 mm**.
+
+| Solapamiento | Reducido | Normal | Aumentado |
+|---|---|---|---|
+| La primera vez | menos de 0,5 mm | de 0,5 a 3 mm | más de 3 mm |
+| **Ahora** | menos de 1 mm | de 1 a 3,5 mm | más de 3,5 mm |
+
+Remuestreando los casos, 90 de cada 100 veces el de abajo queda entre 0,73 y 0,93, y el de arriba, entre
+3,30 y 3,50. Son los mismos límites que habrían cumplido la primera vez (§6.2). No prueba nada, porque
+salen en gran parte de aquellos casos: por eso hacen falta otros.
+
 ### 9.2 Los casos
 
 Quedan 533 con la mordida sin mirar. Ya no hay pares: casi todos tienen informes de un solo clínico, el
@@ -287,7 +303,7 @@ Quedan 533 con la mordida sin mirar. Ya no hay pares: casi todos tienen informes
 | Sin gastar | 533 |
 | Su mordida ya está medida: 8 por el [banco del modelo abierto](modelo-fdi-abierto.md), sin que nadie mirase el resultado, y 1 que es el mismo escaneo que uno gastado | −9 |
 | Sin informe del `12` | −31 |
-| El `12` no dice nada del solapamiento | −8 |
+| El `12` no dice nada del solapamiento. Si escribió dos informes, cuenta el primero | −8 |
 | **Valen** | **485** |
 
 κ depende de cuántos casos hay de cada palabra, y en estos hay más «reducido» y menos «normal» que en los
@@ -304,8 +320,10 @@ El sorteo solo mira los textos, lleva una semilla fija y está en el código con
 alguien lo cambia. En lo demás que se ve en los textos, los dos grupos se parecen: el `12` reparte casi
 igual las palabras del resalte y matiza la suya («lievemente») igual de poco.
 
-Con estos escaneos sí se han comprobado otras dos cosas: que la arcada para imprimir sale cerrada, en
-todos, y cómo numera el modelo abierto, en una arcada de 23 de ellos. La mordida, en ninguno.
+Con estos escaneos sí se han hecho otras cosas. En todos se comprobó que la arcada para imprimir sale
+cerrada. En 23, el banco del modelo abierto numeró una de las dos arcadas. Y 14 están entre las 40 bocas al
+azar de las que se sacaron cifras de conjunto para hacer los pacientes simulados. La mordida de cada uno no
+la ha visto nadie.
 
 ### 9.3 El criterio
 
@@ -330,9 +348,14 @@ La probabilidad de que cumpla un programa que coincidiera con el `12` justo como
 
 | Casos | 200 | 250 | 300 | **369** |
 |---|---:|---:|---:|---:|
-| Cumple | 65 % | 72 % | 82 % | **88 %** |
+| Cumple | 67 % | 72 % | 81 % | **87 %** |
 
-Con 300 ya pasa del 80 %. Se sortean 369 para que haya los mismos que pares.
+Con 300 ya pasa del 80 %. Se sortean 369 para que haya los mismos que pares. Si coincidiera 0,10 menos que
+el `18`, se daría por bueno 1 o 2 veces de cada 100.
+
+**Lo que esperamos.** En los casos gastados, con los límites nuevos, κ con el `12` es 0,75; eligiendo los
+límites en una mitad y midiendo en la otra, 0,74. Si en los nuevos pasa lo mismo, cumplirá 85 de cada 100
+veces.
 
 ### 9.5 Lo que no dirá
 

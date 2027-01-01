@@ -305,9 +305,10 @@ def test_hacen_falta_seis_dientes_y_los_restos_de_etiqueta_no_son_dientes() -> N
 
 
 def test_el_metodo_y_los_limites_son_los_que_se_congelaron() -> None:
-    """Fijados el 2026-12-31, antes de medir: cambiar uno invalida `docs/research/mordida.md`."""
+    """El método, el 2026-12-31, y los límites del solapamiento, el 2027-01-01, antes de medir con
+    ellos: cambiar uno invalida `docs/research/mordida.md`."""
     m = mordida
-    assert m.NORMAL_MM == {"resalte": (1.0, 3.5), "solapamiento": (0.5, 3.0)}
+    assert m.NORMAL_MM == {"resalte": (1.0, 3.5), "solapamiento": (1.0, 3.5)}
     assert (m.SUPERIORES, m.CORONA_MM, m.BORDE_MM, m.ANCHO_UTIL) == ((11, 21), 3.0, 0.5, 0.7)
     assert (m.RODAJA_MM, m.MIN_RODAJAS, m.PASO_MM, m.CUADRO_MM) == (0.5, 5, 0.2, 0.25)
     assert (m.HUECO_MAXIMO_MM, m.ATRAVIESAN_MAXIMO_MM) == (1.5, 1.5)
@@ -352,9 +353,9 @@ def test_en_el_contrato_van_como_inferidas_con_su_error_y_su_origen() -> None:
     assert "Sería normal." in resalte.texto and "Sería reducido." in solapamiento.texto
     # «Reducido» a secas no dice que la relación está invertida.
     assert "negativo" not in resalte.texto and "está abierta por delante" in solapamiento.texto
-    for x, (minimo, maximo) in zip((resalte, solapamiento), mordida.NORMAL_MM.values(),
-                                   strict=True):
-        assert f"de {minimo:g} a {maximo:g} mm" in x.texto
+    assert "de 1 a 3.5 mm" in resalte.texto and "en 80 casos" in resalte.texto
+    assert "de 1 a 3.5 mm" in solapamiento.texto and "en 456 casos" in solapamiento.texto
+    for x in (resalte, solapamiento):
         # Lo que quien lea el número no puede ver por su cuenta.
         assert all(aviso in x.texto for aviso in ("leche", "con calibre", "no se nota"))
     for x in (resalte, solapamiento):

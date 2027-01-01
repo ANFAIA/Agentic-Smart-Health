@@ -68,7 +68,7 @@ ARCADAS = ("upper", "lower")
 N_REFERENCIAS = 18
 MEDIDAS = tuple(NORMAL_MM)
 # Los dos clínicos que firman casi todos los informes, por el prefijo del fichero.
-CLINICOS = ("12", "18")
+CLINICOS = DOCE, DIECIOCHO = ("12", "18")
 NO_MEDIDO = "sin medida"
 # Los pesos con los que se numera: C3, `fdi-8k-rot15-s0-gastadas.pt`.
 PESOS = "b0a280644590e2dc7861d3f448b8321115d459d1f38b9158d74089a3f37006ea"
@@ -76,8 +76,8 @@ SIN_ACABAR = 75   # código de salida: quedan arcadas por numerar
 # Lo que falla por la máquina y no por el escaneo se vuelve a numerar: no es «sin medida».
 DE_LA_MAQUINA = re.compile(r"cuda|cudnn|cublas|memory|allocat|no space", re.IGNORECASE)
 
-# ── Reparto, fijado antes de numerar o medir ningún caso: `medida`, el 2026-12-28; `nuevos`, el
-# 2027-01-01 ─────────────────────────────────────────────────────────────────────────
+# ── Reparto, fijado antes de numerar o medir ningún caso ────────────────────────────────
+# El de `medida`, el 2026-12-28, y el de `nuevos`, el 2027-01-01.
 HUELLAS = {
     "diseno": "f77d314925b4fd201ec7a8f6eec59fb5b744d621e54224003489a3b69236755b",   # 80 casos
     "medida": "4b831791be1249f0d83758bc21d0c514d6d01ed882b08bc1a358b021b89fe9a5",   # 376
@@ -109,7 +109,6 @@ REMUESTRAS = 10_000
 # casos hay de cada palabra: por eso `nuevos` tiene tantos como los pares y con las mismas palabras
 # del `12`, que firma casi todos los informes que quedan. El resalte se informa y no decide.
 DECIDE = "solapamiento"
-QUIEN = "12"
 # Su mordida ya está medida. Los ocho primeros, por el banco del modelo abierto, aunque nadie ha
 # mirado lo que salió. El último es el mismo escaneo que uno de los gastados.
 YA_MEDIDOS = ("F2017", "F2111", "F4670", "F4672", "F4837", "F5192", "F5319", "F5320", "F2180")
@@ -162,7 +161,7 @@ def sorteo() -> list[str]:
     fuera = set(YA_MEDIDOS).union(*particion().values())
     sin_tocar: dict[str, list[str]] = {n: [] for n in NIVELES}
     for caso in _con_malla():
-        if caso not in fuera and (dice := palabras_de(caso).get(QUIEN, {}).get(DECIDE)):
+        if caso not in fuera and (dice := palabras_de(caso).get(DOCE, {}).get(DECIDE)):
             sin_tocar[dice].append(caso)
     hacen_falta = Counter(doce for _, doce in los_pares(DECIDE))
     azar = random.Random(0)
@@ -245,7 +244,7 @@ def palabras_de(caso: str) -> dict[str, dict[str, str | None]]:
 
 def los_pares(medida: str) -> list[tuple[str, str]]:
     """Las palabras del `18` y del `12` en cada caso de `medida` donde los dos la dicen."""
-    dichas = [[palabras_de(c)[q][medida] for q in ("18", QUIEN)] for c in casos_de("medida")]
+    dichas = [[palabras_de(c)[q][medida] for q in (DIECIOCHO, DOCE)] for c in casos_de("medida")]
     return [(a, b) for a, b in dichas if a and b]
 
 
@@ -420,8 +419,8 @@ def criterio(ternas: list[tuple[str, str, str]]) -> dict[str, Any]:
             "pass": limite > -MARGEN}
 
 
-def criterio_nuevos(nuevos: list[tuple[str, str]], pares: list[tuple[str, str]],
-                    remuestras: int = REMUESTRAS) -> dict[str, Any]:
+def criterio_nuevos(nuevos: list[tuple[str, str]], pares: list[tuple[str, str]]
+                    ) -> dict[str, Any]:
     """Δ entre dos grupos de casos distintos, su límite inferior y si pasa.
 
     `nuevos` son parejas (sistema, `12`), y `pares`, (`18`, `12`).
@@ -429,7 +428,7 @@ def criterio_nuevos(nuevos: list[tuple[str, str]], pares: list[tuple[str, str]],
     azar = np.random.default_rng(0)
     k, k_azar = [], []
     for T in (_codifica([*nuevos]), _codifica([*pares])):
-        i = azar.integers(0, len(T), (remuestras, len(T)))
+        i = azar.integers(0, len(T), (REMUESTRAS, len(T)))
         k.append(float(kappa(T[:, 0], T[:, 1])))
         k_azar.append(kappa(T[i, 0], T[i, 1]))
     limite = float(np.percentile(k_azar[0] - k_azar[1], 100 * ALFA))
@@ -478,7 +477,7 @@ def resume(filas: list[dict[str, Any]], medida: str) -> dict[str, Any]:
 
 def resume_nuevos(filas: list[dict[str, Any]], medida: str) -> dict[str, Any]:
     """Lo mismo para `nuevos`, donde solo se compara con el `12`."""
-    parejas = [(f["system"][medida], dice) for f in filas if (dice := f["words"][QUIEN][medida])]
+    parejas = [(f["system"][medida], dice) for f in filas if (dice := f["words"][DOCE][medida])]
     pares = los_pares(medida)
     return {**criterio_nuevos(parejas, pares), "decides": medida == DECIDE,
             "agree": sum(a == b for a, b in parejas),
@@ -486,14 +485,18 @@ def resume_nuevos(filas: list[dict[str, Any]], medida: str) -> dict[str, Any]:
             "not_measured": sum(a == NO_MEDIDO for a, _ in parejas),
             "opposite": sum({a, b} == {"reducido", "aumentado"} for a, b in parejas),
             "confusion": _cuenta(parejas), "confusion_18_12": _cuenta(pares),
-            **_milimetros(filas, medida, (QUIEN,))}
+            **_milimetros(filas, medida, (DOCE,))}
+
+
+def _cabecera_md(r: dict[str, Any]) -> list[str]:
+    otros = r["run_record"].get("numbered_from", {}).get("commits", [])
+    return [f"# Mordida · `{r['part']}` · commit `{r['commit'][:12]}`", "",
+            *(f"Arcadas numeradas desde `{c[:12]}`, con el mismo código.\n" for c in otros),
+            f"{r['cases']} casos, {r['not_measured']} sin medida.", ""]
 
 
 def informe_md(r: dict[str, Any]) -> str:
-    otros = r["run_record"].get("numbered_from", {}).get("commits", [])
-    lineas = [f"# Mordida · `{r['part']}` · commit `{r['commit'][:12]}`", "",
-              *(f"Arcadas numeradas desde `{c[:12]}`, con el mismo código.\n" for c in otros),
-              f"{r['cases']} casos, {r['not_measured']} sin medida.", "",
+    lineas = [*_cabecera_md(r),
               "| Medida | Casos | κ sistema–12 | κ sistema–18 | κ 12–18 | Δ | Límite inferior | |",
               "|---|---:|---:|---:|---:|---:|---:|---|"]
     for m, x in r["measures"].items():
@@ -515,8 +518,7 @@ def informe_md(r: dict[str, Any]) -> str:
 
 
 def informe_nuevos_md(r: dict[str, Any]) -> str:
-    lineas = [f"# Mordida · `{r['part']}` · commit `{r['commit'][:12]}`", "",
-              f"{r['cases']} casos, {r['not_measured']} sin medida. Decide el {DECIDE}.", "",
+    lineas = [*_cabecera_md(r),
               "| Medida | Casos | κ sistema–12 | Pares | κ 18–12 | Δ | Límite inferior | |",
               "|---|---:|---:|---:|---:|---:|---:|---|"]
     for m, x in r["measures"].items():
@@ -644,7 +646,7 @@ def cuantos(args: argparse.Namespace) -> int:
         bien = sum(criterio_nuevos(
             [(str(x), p) for p, suyas in dice.items()
              for x in azar.choice(suyas, round(n * len(suyas) / len(pares)))],
-            pares, remuestras=1000)["pass"] for _ in range(args.veces))
+            pares)["pass"] for _ in range(args.veces))
         print(f"{n} casos: {bien / args.veces:.0%}", flush=True)
     return 0
 

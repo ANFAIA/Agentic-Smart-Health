@@ -1054,13 +1054,16 @@ difference. Full result in [the note](docs/research/mordida.md).
 | Overbite | 0.63 and 0.67 | 0.75 | −0.155 | **No** |
 
 Overbite misses one way: in 128 of its 150 disagreements it says more than the clinician. That points to
-word limits set on only 80 cases. Moving them now would be choosing them after seeing the result, so it
-stays off until it meets the criterion on new cases.
+word limits set on only 80 cases. The same rule on the 456 cases already used calls normal 1 to 3.5 mm,
+and not 0.5 to 3, so that is what the code says now. It proves nothing, because those limits come from the
+cases they are checked against: overbite stays off until it is judged once on 369 cases whose bite nobody
+has looked at, with [the criterion already fixed](docs/research/mordida.md#9-segundo-intento-del-solapamiento).
 
 **Change history**
 
 | Date | Change |
 |---|---|
+| 2027-01-01 | New limits for the overbite words, 1 to 3.5 mm, from the 456 cases already used, and a second test with its cases and its criterion fixed before opening any of them. Overbite is still not given, and the overjet does not change. |
 | 2027-01-01 | The error travels in a field of its own (`Medida.error`, contract 1.10.0), which says that it is precision, or that it is not known. Until now it was only in the sentence next to the value. What is measured does not change. |
 | 2026-12-31 | Initial registration: overjet and overbite from the two numbered arches, judged once with the criterion fixed in `fd1c743` and the method in `b2972a7`. Overjet passes and is given; overbite fails and is not. |
 

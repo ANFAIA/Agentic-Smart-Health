@@ -121,7 +121,7 @@ def test_los_nuevos_estan_sin_mirar_y_tienen_las_mismas_palabras_que_los_pares(
 def test_el_reparto_y_el_criterio_estan_fijados_como_se_preregistraron() -> None:
     assert (bm.MARGEN, bm.ALFA, bm.REMUESTRAS, bm.CLINICOS) == (0.10, 0.05, 10_000, ("12", "18"))
     assert bm.MEDIDAS == ("resalte", "solapamiento") and bm.N_REFERENCIAS == 18
-    assert (bm.DECIDE, bm.QUIEN, bm.UNA_VEZ) == ("solapamiento", "12", ("medida", "nuevos"))
+    assert (bm.DECIDE, bm.UNA_VEZ) == ("solapamiento", ("medida", "nuevos"))
     assert {k: v[:8] for k, v in bm.HUELLAS.items()} == {
         "diseno": "f77d3149", "medida": "4b831791", "nuevos": "533f6fa3"}
 
@@ -194,7 +194,9 @@ def test_no_medir_cuenta_como_no_coincidir() -> None:
     assert faltan["cases"] == todos["cases"]
 
 
-def test_en_el_segundo_intento_cada_grupo_se_remuestrea_por_su_lado() -> None:
+def test_en_el_segundo_intento_cada_grupo_se_remuestrea_por_su_lado(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(bm, "REMUESTRAS", 300)
     nuevos = [(sistema, uno) for sistema, uno, _ in _ternas(50, 0.3, 0.1)]
     pares = [(otro, uno) for _, uno, otro in _ternas(40, 0.3)]
     codigo = {n: i for i, n in enumerate((*bm.NIVELES, bm.NO_MEDIDO))}
@@ -205,7 +207,7 @@ def test_en_el_segundo_intento_cada_grupo_se_remuestrea_por_su_lado() -> None:
 
     azar = np.random.default_rng(0)
     de_nuevos, de_pares = azar.integers(0, 50, (300, 50)), azar.integers(0, 40, (300, 40))
-    r = bm.criterio_nuevos(nuevos, pares, remuestras=300)
+    r = bm.criterio_nuevos(nuevos, pares)
     assert (r["cases"], r["pairs"]) == (50, 40)
     assert r["delta"] == pytest.approx(delta(S, P))
     assert r["lower_limit"] == pytest.approx(np.percentile(
@@ -251,10 +253,10 @@ def test_solo_cuentan_los_casos_en_que_se_pronuncian_los_dos() -> None:
 
 # El resalte y el solapamiento de cada boca, y lo que escribe de ellos cada clínico. Los valores
 # rozan los límites por los dos lados.
-BOCAS = {"F1": ((0.8, 0.7), ("ridotto", "nella norma"), ("ridotto", "nella norma")),
-         "F2": ((4.0, 3.5), ("aumentato", "aumentato"), ("aumentato", "nella norma")),
-         "F3": ((1.2, 0.3), ("nella norma", "ridotto"), ("nella norma", "ridotto")),
-         "F4": ((3.3, 2.8), ("nella norma", "nella norma"), ("nella norma", "nella norma")),
+BOCAS = {"F1": ((0.8, 1.2), ("ridotto", "nella norma"), ("ridotto", "nella norma")),
+         "F2": ((4.0, 3.8), ("aumentato", "aumentato"), ("aumentato", "nella norma")),
+         "F3": ((1.2, 0.8), ("nella norma", "ridotto"), ("nella norma", "ridotto")),
+         "F4": ((3.3, 3.3), ("nella norma", "nella norma"), ("nella norma", "nella norma")),
          "F5": ((2.5, 2.0), ("nella norma", "nella norma"), ("nella norma", "nella norma")),
          "F6": ((2.5, 2.0), ("nella norma", "nella norma"), ("nella norma", "nella norma"))}
 
