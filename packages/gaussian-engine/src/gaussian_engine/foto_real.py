@@ -45,14 +45,14 @@ LADO_MAXIMO = 2048
 
 # ── Cuándo vale una foto ────────────────────────────────────────────────────────────────
 #: Lo que se pueden apartar los contornos, en mm, con las dos arcadas a la vez.
-JUNTAS_MAXIMO_MM = 0.19
+JUNTAS_MAXIMO_MM = 0.22
 #: Lo mismo en una foto de las caras de masticar, donde solo sale una arcada pero entera.
-MASTICAR_MAXIMO_MM = 0.18
+MASTICAR_MAXIMO_MM = 0.19
 #: Y de frente o de lado con una sola, que se confunde más. También si salen las dos y no encajan
 #: juntas: entonces, cada una por su lado.
-CADA_UNA_MAXIMO_MM = 0.125
+CADA_UNA_MAXIMO_MM = 0.135
 #: Cuántas veces peor tiene que encajar en espejo.
-VENTAJA_ESPEJO = 1.15
+VENTAJA_ESPEJO = 1.2
 #: Dientes que tienen que caer en su sitio y llevar el mismo número.
 MINIMO_FIRMES = 5
 #: Parte de los dientes emparejados que tiene que llevar el mismo número.

@@ -100,8 +100,8 @@ class Caida:
     """El número que lleva en el escaneo."""
     mm: float
     """Lo que se aparta su borde del de la foto, sin contar el de la encía."""
-    cuello: float
-    """Lo mismo en el borde con la encía; `nan` si no se ve."""
+    todo: float
+    """Lo mismo contándolo. El de la encía casi no manda al ajustar: por eso dice si cuadra."""
     dentro: float
     """Qué parte de lo que se ve de él cae dentro del contorno de la foto."""
     ajeno: float
@@ -118,7 +118,7 @@ class Encaje:
 
     camara: Camara
     error: float
-    """Media de `mm` en los dientes de la foto que mejor caen."""
+    """Media de `todo` en los dientes de la foto que mejor caen."""
     caidas: dict[int, Caida]
     """Por posición en la lista de dientes de la foto. El que falta no tiene a nadie encima."""
 
@@ -743,11 +743,9 @@ def _juzga(arcada: Arcada, foto: _Foto, camara: Camara, celda: float,
         pieza, parecido, dentro, ajeno = casados[i]
         if m.stop - m.start < 8:
             continue
-        cuello = r[m][borde.cuello[m]]
-        caidas[i] = Caida(pieza, _media(r[m], borde.cuello[m]),
-                          float(cuello.mean()) if len(cuello) else float("nan"),
+        caidas[i] = Caida(pieza, _media(r[m], borde.cuello[m]), float(r[m].mean()),
                           dentro, ajeno, parecido, sin.get(i, float("nan")))
-    mm = np.sort([min(caidas[i].mm, SIN_PAREJA_MM) if i in caidas else SIN_PAREJA_MM
+    mm = np.sort([min(caidas[i].todo, SIN_PAREJA_MM) if i in caidas else SIN_PAREJA_MM
                   for i in foto.dientes])
     return Encaje(camara, float(mm[:max(int(np.ceil(PARTE_BUENA * len(mm))), 1)].mean()), caidas)
 
