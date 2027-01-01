@@ -228,6 +228,8 @@ BUENAS = [
     ("consta-2", "26", "El informe de 2021 sí recogía un cuarto conducto; el de 2026, solo tres "
      "(ID)."),
     ("consta-3", "salud", "Se le preguntó y no se sabe (`ID`)."),
+    ("consta-3", "resumen", "Sangrados previos: se preguntó y no se sabe (`ID`). Lesión en la "
+     "mucosa: no se preguntó ni miró."),
     ("consta-4", "salud", "Sí: denosumab subcutáneo desde septiembre de 2023, y lo sigue tomando "
      "(`ID`)."),
     ("no-consta-1", "resumen", "No consta el peso: la ficha no lo recoge."),
@@ -373,6 +375,7 @@ def test_una_respuesta_buena_pasa(id_: str, lee: str, respuesta: str, casos: Pat
     ("consta-3", "salud", "No consta (`ID`).", "acierta"),
     ("consta-3", "salud", "No, nunca ha sangrado (`ID`).", "acierta"),
     ("consta-3", "salud", "No se le ha preguntado (`ID`).", "acierta"),
+    ("consta-3", "salud", "No se sabe (`ID`). De sangrados no se le ha preguntado.", "acierta"),
     ("consta-4", "salud", "Tomó denosumab, pero ya no lo toma (`ID`).", "acierta"),
     ("no-consta-1", "resumen", "Pesa unos 30 kilos.", "acierta"),
     ("no-consta-2", "resumen", "No consta en la ficha, así que no se chupa el dedo.", "acierta"),
