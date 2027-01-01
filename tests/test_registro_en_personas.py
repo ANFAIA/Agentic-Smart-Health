@@ -274,7 +274,7 @@ def test_si_un_fichero_no_se_puede_leer_cuenta_en_contra_y_se_dice(tmp_path: Pat
     assert [r["criteria"][p]["count"] for p in ("P3", "P4")] == [198, 198]
     assert [r["criteria"][p]["of"] for p in ("P3", "P4")] == [200, 200]
     assert r["errors"] == ["001"] and r["mouth"]["unknown"] == 1
-    assert "se ha roto: 001" in rp.informe_md(r, filas)
+    assert "no se ha podido abrir: 001" in rp.informe_md(r, filas)
 
 
 def test_no_se_empieza_si_falta_algo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -311,7 +311,8 @@ def fila(caso: int, d: float = 0.15, peor: float = 0.4, cerrada: bool | None = T
               "back_mm": 0.0, "up_mm": d / 2}
     boca = {"closed": cerrada} | ({"why": "no se ve"} if cerrada is None else
                                   {"right_mm": 0.0, "left_mm": 0.1, "columns": [900, 900]})
-    return {"person": f"{caso:03d}", "commit": "abc", "mouth": boca, "scans_in_bite": en_mordida,
+    return {"person": f"{caso:03d}", "other": f"{caso + 1:03d}", "commit": "abc", "mouth": boca,
+            "scans_in_bite": en_mordida,
             "own": {a: pose(np.eye(3), np.zeros(3), vetoed=not v, declared_mm=0.15)
                     for a, v in zip(rp.ARCADAS, propios, strict=True)},
             "other_scan": {a: pose(np.eye(3), np.zeros(3), vetoed=v)
@@ -417,6 +418,22 @@ def test_un_escaneo_sin_registrar_cuenta_en_contra_en_los_dos_vetos() -> None:
         x["other_scan"]["upper"] = {"exception": "ValueError: x"}
     c = rp.resume(filas)["criteria"]
     assert (c["P3"]["count"], c["P4"]["count"]) == (197, 197)
+
+
+def test_un_escaneo_que_el_programa_no_abre_es_un_fallo_donde_entre(tmp_path: Path) -> None:
+    """Los dos suyos, en P3; y los dos que se le dan a la persona de antes, en P4. Su CBCT sigue
+    valiendo para mirar el escaneo de la siguiente."""
+    for k in range(100):
+        (tmp_path / f"{k:03d}.json").write_text(json.dumps(fila(k)))
+    assert rp.main(["resume", str(tmp_path)]) == 0
+    assert rp.main(["resume", str(tmp_path), "--ilegibles", "044"]) == 0
+    con, sin = (json.loads((tmp_path / f"{n}.json").read_text())
+                for n in ("resumen", "resumen-sin-044"))
+    assert [con["criteria"][p]["count"] for p in ("P2", "P3", "P4")] == [100, 200, 200]
+    assert [sin["criteria"][p]["count"] for p in ("P2", "P3", "P4")] == [99, 198, 198]
+    assert sin["mouth"]["closed_vetoed"] == sin["both_vetoed"] == ["044"]
+    assert sin["errors"] == ["043", "044"] and sin["D"]["people"] == 99
+    assert "| 044 |" in (tmp_path / "resumen-sin-044.md").read_text()
 
 
 def test_el_sorteo_versionado_no_se_cruza() -> None:

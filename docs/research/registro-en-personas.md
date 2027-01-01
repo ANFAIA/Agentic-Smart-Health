@@ -137,6 +137,12 @@ aceptados. En P3 y P4, a los cien.
 - Un fichero que no se puede leer, un escaneo que no se puede numerar o un registro que se rompe también cuentan en contra.
 - Con menos de diez personas que mordieran, P1 y P2 no se juzgan.
 
+**La 244 cuenta como fallo.** Decidido el 1 de enero de 2027 a las 19:10, con el examen recién lanzado y ningún resultado. Trae
+sus dos escaneos en PLY, y el programa solo abre STL y OBJ. Se vio por el nombre de los ficheros, antes de empezar. Con esa
+persona el programa no daría nada, así que es un fallo donde entren sus escaneos: los dos suyos, en P3, y los dos que se le dan a
+la anterior del sorteo, la 150, en P4. Su `D` no cuenta. Al lado, sin decidir nada, irá la cuenta con sus mallas pasadas a STL,
+con los mismos vértices y caras.
+
 **Cuántas hacen falta.** Si mordía una de cada cuatro, saldrán unas 25, y con eso la mediana se sabe a ±0,05 mm. Las cien
 hacen falta para P3 y P4: si en 200 escaneos no falla ninguno, la tasa de fallo está por debajo del 2 %.
 

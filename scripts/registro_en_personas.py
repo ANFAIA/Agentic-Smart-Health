@@ -530,6 +530,16 @@ def resume(filas: list[dict]) -> dict:
         "seconds_median": float(np.median([x["seconds"] for x in filas]))}
 
 
+def sin_abrir(filas: list[dict], ilegibles: list[str]) -> list[dict]:
+    """Lo mismo, con los escaneos de esas personas como los deja el programa: sin abrir. Son fallos
+    en P3 y, donde se le dan a otra persona, en P4."""
+    nada = dict.fromkeys(ARCADAS, {"exception": "el programa no abre este escaneo"})
+    suyos = {"own": nada, "own_uncorrected": nada, "scale": {}}
+    return [{k: v for k, v in x.items() if not (k.startswith("D_") and x["person"] in ilegibles)}
+            | (suyos if x["person"] in ilegibles else {})
+            | ({"other_scan": nada} if x["other"] in ilegibles else {}) for x in filas]
+
+
 def informe_md(r: dict, filas: list[dict]) -> str:
     """Las tablas que van a la nota."""
     si = {True: "sí", False: "no", None: "no se juzga"}
@@ -569,9 +579,11 @@ def informe_md(r: dict, filas: list[dict]) -> str:
                       "{:.2f}; desviación {:.2f}).".format(
                           100 * e["median"] - 100, e["scans"], *(100 * q - 100 for q in e["range"]),
                           100 * e["sd"]))
-    for frase, quien in (("Bocas cerradas que no se miran por un rechazo", boca["closed_vetoed"]),
-                         ("Personas con sus dos escaneos rechazados", r["both_vetoed"]),
-                         ("Personas en las que algo se ha roto", r["errors"])):
+    for frase, quien in (("Bocas cerradas que no se miran porque algún escaneo suyo no vale",
+                          boca["closed_vetoed"]),
+                         ("Personas sin ningún escaneo suyo que valga", r["both_vetoed"]),
+                         ("Personas en las que algo se ha roto o no se ha podido abrir",
+                          r["errors"])):
         lineas.append(f"{frase}: {', '.join(quien) or 'ninguna'}.")
     lineas.append(f"Bocas cerradas cuyos escaneos no vienen en mordida: "
                   f"{boca['closed_without_bite']}.")
@@ -796,6 +808,9 @@ def main(argv: list[str] | None = None) -> int:
                    help="Empieza aunque haya escaneos que no se han podido numerar.")
     r = orden.add_parser("resume", help="Las tablas y los criterios de una carpeta ya medida.")
     r.add_argument("salida", type=Path)
+    r.add_argument("--ilegibles", nargs="+", default=[], metavar="PERSONA",
+                   help="Personas cuyos escaneos el programa no abre: cuentan como fallo. El "
+                        "resumen va en otro fichero.")
     h = orden.add_parser("huecos", help="El hueco entre las muelas en el CBCT y entre los dos "
                                         "escaneos colocados, en una carpeta ya medida.")
     h.add_argument("salida", type=Path)
@@ -839,9 +854,11 @@ def main(argv: list[str] | None = None) -> int:
         escribe_registro(ejecucion, args.salida)
     filas = [json.loads(p.read_text(encoding="utf-8"))
              for p in sorted(args.salida.glob(PERSONA_JSON))]
+    ilegibles = args.ilegibles if args.orden == "resume" else []
+    filas, cual = sin_abrir(filas, ilegibles), "-sin-".join(["resumen", *ilegibles])
     resumen = resume(filas)
-    for nombre, texto in (("resumen.json", json.dumps(resumen, indent=2) + "\n"),
-                          ("resumen.md", informe_md(resumen, filas))):
+    for nombre, texto in ((f"{cual}.json", json.dumps(resumen, indent=2) + "\n"),
+                          (f"{cual}.md", informe_md(resumen, filas))):
         (args.salida / nombre).write_text(texto, encoding="utf-8")
     print(texto)
     return 0
