@@ -1,0 +1,220 @@
+"""`benchmark_modelo_abierto.py`: qué cuenta como un diente bien y qué se lee de un informe.
+
+Las frases son inventadas: los informes de Bite2Text no se copian aquí.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+RUTA = Path(__file__).resolve().parent.parent / "scripts/benchmark_modelo_abierto.py"
+_spec = importlib.util.spec_from_file_location("benchmark_modelo_abierto", RUTA)
+assert _spec and _spec.loader
+ba = importlib.util.module_from_spec(_spec)
+sys.modules["benchmark_modelo_abierto"] = ba
+_spec.loader.exec_module(ba)
+
+CODIGOS = [17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27]
+LADO = 12.0      # mm de cada diente, cuadrado: 144 mm², más de medio de cualquiera
+
+
+def _fila_de_dientes(faltan: tuple[int, ...] = ()) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """`(pos, tri, experto)`: una tira plana con un cuadrado por diente y encía a los lados."""
+    x = np.arange(0, LADO * len(CODIGOS) + 0.01, 1.0)
+    y = np.arange(-LADO, 2 * LADO + 0.01, 1.0)
+    X, Y = np.meshgrid(x, y, indexing="ij")
+    pos = np.c_[X.ravel(), Y.ravel(), np.zeros(X.size)]
+    a = (np.arange(len(x) - 1)[:, None] * len(y) + np.arange(len(y) - 1)).ravel()
+    tri = np.r_[np.c_[a, a + len(y), a + 1], np.c_[a + 1, a + len(y), a + len(y) + 1]]
+    cual = np.minimum((pos[:, 0] // LADO).astype(int), len(CODIGOS) - 1)
+    experto = np.where((pos[:, 1] >= 0) & (pos[:, 1] <= LADO), np.array(CODIGOS)[cual], 0)
+    experto[np.isin(experto, faltan)] = 0
+    return pos, tri, experto
+
+
+def test_con_los_numeros_del_experto_todo_esta_bien() -> None:
+    pos, tri, y = _fila_de_dientes()
+    m = ba.mide_arcada(pos, tri, y, y, "upper")
+    assert m["right"] == m["teeth"] == sorted(CODIGOS)
+    assert not (m["lost"] or m["invented"] or m["damaged"] or m["split_crowns"])
+    assert [(q["kind"], q["right"]) for q in m["quadrants"]] == [("complete", True)] * 2
+
+
+def test_numeros_corridos_detras_de_un_hueco() -> None:
+    """Falta la 16 y el modelo llama 16 a la 17: un diente mal, uno inventado, ninguno perdido."""
+    pos, tri, y = _fila_de_dientes(faltan=(16,))
+    m = ba.mide_arcada(pos, tri, np.where(y == 17, 16, y), y, "upper")
+    assert set(m["teeth"]) - set(m["right"]) == {17}
+    assert m["invented"] == [16] and m["lost"] == []
+    uno, otro = m["quadrants"]
+    assert (uno["kind"], uno["right"], uno["invented"]) == ("gap", False, [16])
+    assert (otro["kind"], otro["right"], otro["invented"]) == ("complete", True, [])
+
+
+def test_un_diente_que_queda_en_encia_esta_perdido_y_media_corona_robada_la_parte() -> None:
+    pos, tri, y = _fila_de_dientes()
+    pred = np.where(y == 21, 0, y)
+    pred[(y == 14) & (pos[:, 1] > 0.7 * LADO)] = 13
+    m = ba.mide_arcada(pos, tri, pred, y, "upper")
+    assert m["lost"] == [21] and m["split_crowns"] == [14] and 14 in m["right"]
+    assert m["damaged"] == [21] and m["invented"] == []      # dañada es que pasa a ser encía
+
+
+def test_el_resumen_cuenta_dientes_cuadrantes_y_avisos() -> None:
+    pos, tri, y = _fila_de_dientes(faltan=(16,))
+    fila = {v: ba.mide_arcada(pos, tri, p, y, "upper")
+            for v, p in (("libre", np.where(y == 17, 16, y)), ("lista", y))}
+    for q in fila["libre"]["quadrants"]:
+        q["alert"] = q["quadrant"] == 1
+    libre, lista = (ba.resume([fila, fila], v) for v in ba.VARIANTES)
+    assert (libre["right"], libre["teeth"], libre["invented"]) == (24, 26, 2)
+    assert (lista["right"], lista["invented"]) == (26, 0)
+    assert libre["gap"] == {"quadrants": 2, "right": 0, "whole": 0}
+    assert lista["gap"]["whole"] == lista["complete"]["whole"] == 2
+    assert libre["alerts"] == {"when_wrong": 2, "wrong": 2, "when_right": 0, "right": 2}
+    tabla = ba.tabla({"uno": libre, "otro": libre})
+    assert "| Dientes con su número | 24 de 26 (92.3%) | 24 de 26 (92.3%) |" in tabla
+
+
+@pytest.mark.parametrize(("informe", "faltan"), [
+    ("In arcata risultano assenti gli elementi 15 e 25.", {15, 25}),
+    ("Non è presente in arcata superiore l'elemento 36.", {36}),
+    ("Non sono presenti in arcata 14-24 e il 34.", {14, 24, 34}),
+    ("La classe molare non è definibile per la mancanza dell'elemento 46, il canino è in prima.",
+     {46}),
+    ("Gli elementi 12 e 22 sono assenti.", {12, 22}),
+    ("Si nota l'assenza in arcata inferiore degli elementi 35-45 e il 31 è ruotato.", {35, 45}),
+    ("Prima classe molare, cross bite sul 12 e sul 22.", set()),
+    ("Affollamento assente in arcata superiore, lieve sul 33.", set()),
+])
+def test_el_informe_dice_que_dientes_faltan(informe: str, faltan: set[int]) -> None:
+    assert ba.dientes_que_faltan(informe) == faltan
+
+
+@pytest.mark.parametrize("informe", [
+    "Non è presente il 15, ancora in arcata il deciduo.",         # hay uno de leche en su sitio
+    "Assente il 36, sostituito da un ponte.",                     # repuesto
+    "Assente il 45 con il 85 in arcata.",                         # el de leche, por su número
+    "Sono assenti gli elementi 35-37.",                           # ¿dos o el tramo entero?
+    "Si nota l'assenza di un premolare nel primo quadrante.",     # no dice cuál
+    "Il 13 non è ancora erotto.",
+])
+def test_con_dudas_el_informe_no_cuenta(informe: str) -> None:
+    assert ba.dientes_que_faltan(informe) is None
+
+
+def test_dos_informes_que_no_coinciden_dejan_el_cuadrante_sin_saber() -> None:
+    uno, otro = "Sono assenti gli elementi 15 e 36.", "Sono assenti gli elementi 15 e 37."
+    assert ba.faltan_por_cuadrante([uno, otro]) == {1: {5}, 2: set(), 3: None, 4: set()}
+    assert ba.faltan_por_cuadrante([uno, "Prima classe molare."])[3] == {6}
+    assert ba.faltan_por_cuadrante([uno, "Manca il 15, con il 55 in arcata."]) is None
+    assert ba.faltan_por_cuadrante([]) is None
+
+
+@pytest.mark.parametrize(("piezas", "faltan", "posible"), [
+    ({1, 2, 3, 4, 5, 6, 7}, set(), True),
+    ({1, 2, 3, 4, 5, 6}, set(), True),          # al último no siempre llega el escáner
+    ({1, 2, 3, 4, 5}, set(), False),
+    ({1, 2, 3, 5, 6, 7}, set(), False),         # nadie dice que falte la 4
+    ({1, 2, 3, 4, 5, 7}, {6}, True),
+    ({1, 2, 3, 4, 5, 6}, {6}, False),           # la 7, con el número de la que falta
+    ({1, 2, 3, 4, 5}, {6}, False),              # la de detrás del hueco, sin número
+    ({1, 2, 3, 4, 5, 6}, {7}, True),
+    ({1, 2, 3, 4, 5}, {6, 7}, True),            # acaba en el 5, y detrás no hay nada
+    ({1, 2, 3, 5, 6}, {4}, True),
+    (set(), set(), False),
+])
+def test_los_numeros_de_un_cuadrante_pueden_ser_o_no(piezas: set[int], faltan: set[int],
+                                                     posible: bool) -> None:
+    assert ba.secuencia_posible(piezas, faltan) is posible
+
+
+def test_solo_hay_hueco_si_queda_un_diente_detras() -> None:
+    assert ba.hay_hueco({6}) and ba.hay_hueco({4, 7}) and ba.hay_hueco({1, 2})
+    assert not ba.hay_hueco({7}) and not ba.hay_hueco({6, 7}) and not ba.hay_hueco(set())
+
+
+def _resumen(bien: int, *, completos: int = 50, huecos: int = 7, inventados: int = 20,
+             danadas: int = 3, borde: float = 0.10, hundidas: int = 0) -> dict:
+    """El de una parte de Poseidon3D, con 500 dientes."""
+    return {"right": bien, "teeth": 500, "invented": inventados, "damaged": danadas,
+            "contact_p50_mm": borde, "arches_under_half": hundidas,
+            "complete": {"right": completos, "quadrants": 51},
+            "gap": {"right": huecos, "quadrants": 14}}
+
+
+def _clinica(nada: int = 860, huecos: int = 60, resalte: bool = True) -> dict:
+    return {"nothing_missing": {"possible": nada, "quadrants": 900},
+            "gap": {"possible": huecos, "quadrants": 110},
+            "overjet": {"lower_limit": -0.05, "pass": resalte}}
+
+
+def _claves(criterios: list) -> set[str]:
+    return {c.clave for c in criterios if not c.cumple}
+
+
+def test_un_modelo_igual_que_c3_cumple_todo() -> None:
+    a = {"libre": _resumen(480), "lista": _resumen(495)}
+    assert not _claves(ba.para_publicar(a, _clinica()))
+    assert not _claves(ba.para_sustituir(a, a, _clinica(), _clinica()))
+
+
+@pytest.mark.parametrize(("libre", "lista", "clinica", "falla"), [
+    ({"bien": 449}, {}, {}, "P1"),
+    ({}, {"bien": 474}, {}, "P2"),
+    ({"hundidas": 2}, {}, {}, "P3"),
+    ({"danadas": 11}, {}, {}, "P4"),
+    ({"borde": 0.26}, {}, {}, "P5"),
+    ({}, {}, {"nada": 764}, "P6"),
+])
+def test_cada_criterio_de_publicar_puede_fallar_solo(libre: dict, lista: dict, clinica: dict,
+                                                    falla: str) -> None:
+    a = {"libre": _resumen(**{"bien": 480, **libre}), "lista": _resumen(**{"bien": 495, **lista})}
+    assert _claves(ba.para_publicar(a, _clinica(**clinica))) == {falla}
+
+
+@pytest.mark.parametrize(("libre", "lista", "clinica", "falla"), [
+    ({"bien": 474}, {}, {}, "S1"),               # cinco dientes de margen de 500, y pierde seis
+    ({}, {"bien": 489}, {}, "S2"),
+    ({"completos": 48}, {}, {}, "S3"),
+    ({"huecos": 6}, {}, {}, "S4"),
+    ({"inventados": 21}, {}, {}, "S5"),
+    ({"danadas": 9}, {}, {}, "S6"),
+    ({"borde": 0.16}, {}, {}, "S7"),
+    ({}, {}, {"nada": 850}, "S8"),
+    ({}, {}, {"huecos": 59}, "S9"),
+    ({}, {}, {"resalte": False}, "S10"),
+])
+def test_cada_criterio_de_sustituir_puede_fallar_solo(libre: dict, lista: dict, clinica: dict,
+                                                     falla: str) -> None:
+    c3 = {"libre": _resumen(480), "lista": _resumen(495)}
+    a = {"libre": _resumen(**{"bien": 480, **libre}), "lista": _resumen(**{"bien": 495, **lista})}
+    assert _claves(ba.para_sustituir(a, c3, _clinica(**clinica), _clinica())) == {falla}
+
+
+def test_lo_cerrado_se_abre_una_vez_y_con_los_pesos_fijados(tmp_path: Path,
+                                                           monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ba, "SALIDA", tmp_path)
+    limpio = {"git_head": "a" * 40, "git_dirty": False}
+    cc = type("cc", (), {"revision_de_codigo": staticmethod(lambda: limpio),
+                         "entorno_de_software": staticmethod(dict)})
+    monkeypatch.setitem(sys.modules, "caso_completo", cc)
+    assert ba._registro_de_una_vez()["code"] == limpio
+    for parte in ba.UNA_VEZ:
+        for modelo in ba.PESOS:
+            ruta = ba.ruta_pred(modelo, parte) / "modelo.json"
+            ruta.parent.mkdir(parents=True)
+            ruta.write_text('{"sha256": "otros pesos"}')
+    with pytest.raises(SystemExit, match="pesos fijados"):
+        ba.medida(ba.argparse.Namespace(trabajos=1))
+    limpio["git_dirty"] = True
+    with pytest.raises(SystemExit, match="sin confirmar"):
+        ba._registro_de_una_vez()
+    (tmp_path / "medida.json").write_text("{}")
+    with pytest.raises(SystemExit, match="una sola vez"):
+        ba._registro_de_una_vez()
