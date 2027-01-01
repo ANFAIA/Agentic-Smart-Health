@@ -489,10 +489,15 @@ def _firma(e: dict[str, Any]) -> str:
     return f"{QUIEN[e['author']]}, {e.get('observed', 'sin fecha')}"
 
 
-def _quien_lo_dice(e: dict[str, Any]) -> str:
-    """Lo mismo, en la frase que va al lado del valor."""
+def _quien_lo_dice(e: dict[str, Any], entradas: list[dict[str, Any]]) -> str:
+    """Lo mismo, en la frase que va al lado del valor. Si es un medicamento con fecha de fin que
+    apuntó la misma persona ese día, empieza por ella."""
     copiado = e["author"] == "software" and "source_ref" in e
-    return (LO_APUNTO[e["author"]] + " a partir de otra fuente del caso" * copiado
+    campo, estado = _campo_y_estado(e, entradas)
+    con_fin = (e["field"] in ("medication", "bone_drug") and " · " not in campo
+               and estado.startswith(("hasta ", "lo dejó en ")))
+    return (f"{estado}, " * con_fin + LO_APUNTO[e["author"]]
+            + " a partir de otra fuente del caso" * copiado
             + (f" el {_dia(e['observed'])}" if "observed" in e else ""))
 
 
@@ -565,8 +570,11 @@ def ficha_sin_origen(uos_: Contenedor, salida: dict[str, Any]) -> Iterator[str]:
         campo, estado = _campo_y_estado(e, doc["entries"])
         antes, aparte = f"{YA_NO}, " * (estado == YA_NO), f", {YA_NO}" * _aparte(e, doc["entries"])
         campo, dice = (re.escape(x) for x in (
-            campo, antes * firma + _con_palabras(e) + f" ({_quien_lo_dice(e)})" * firma))
-        if (nombre != f"ficha, {quien}{aparte}"
+            campo, antes * firma + _con_palabras(e)
+            + f" ({_quien_lo_dice(e, doc['entries'])})" * firma))
+        su_salud = [SALUD + ", un programa" * (e["author"] == "software")] * (
+            CAMPOS[e["field"]]["group"] == "Health" and not aparte)
+        if (nombre not in (f"ficha, {quien}{aparte}", *su_salud)
                 or not re.fullmatch(rf"{campo}( \([^()]*\))?: {dice}", frase)
                 or suya not in (None, pieza)):
             yield f"{nombre}: «{frase}» ({pieza}) no es lo que hay en {id_}"
@@ -587,7 +595,7 @@ def ficha_sin_origen(uos_: Contenedor, salida: dict[str, Any]) -> Iterator[str]:
     nombres = {f["es"] for f in CAMPOS.values()} | {h.value for h in Hallazgo} | {
         "Embarazo o lactancia (la ficha no lo pregunta)"}
     puntos = {(en_palabras(e["target"]["tooth"]), CAMPOS[e["field"]]["es"], e["target"]["site"]):
-              (_con_palabras(e), _quien_lo_dice(e))
+              (_con_palabras(e), _quien_lo_dice(e, doc["entries"]))
               for e in doc["entries"] if "site" in e.get("target", {})}
     for nombre, b in salida["bloques"].items():
         if not nombre.startswith("ficha"):
@@ -598,7 +606,7 @@ def ficha_sin_origen(uos_: Contenedor, salida: dict[str, Any]) -> Iterator[str]:
             suya = uos_.resuelve(x["id"].rsplit("/", 1)[0])
             if x["estado"] != _campo_y_estado(suya, doc["entries"])[1]:
                 yield f"{x['id']}: su estado no es «{x['estado']}»"
-            if x["quien_lo_dice"] != _quien_lo_dice(suya):
+            if x["quien_lo_dice"] != _quien_lo_dice(suya, doc["entries"]):
                 yield f"{x['id']}: no lo dice quien pone ahí"
         for frase, ids in b.get("dice", {}).items():
             for id_ in ids:
@@ -1219,6 +1227,7 @@ def test_una_segmentacion_ilegible_se_declara(uos_sintetico: Path, tmp_path: Pat
 # --- La ficha --------------------------------------------------------------------------------- #
 DENTISTA, HIGIENISTA = "ficha, dentista, 2026-11-20", "ficha, higienista, 2026-11-21"
 PROGRAMA, EN_BLANCO = "ficha, un programa, sin fecha", "ficha, en blanco"
+SALUD = "ficha, salud del paciente"
 LO_DEJADO = f"{DENTISTA}, {YA_NO}"
 DEL_DENTISTA = " (lo apuntó el dentista el 20 de noviembre de 2026)"
 DE_LA_HIGIENISTA = " (lo apuntó la higienista el 21 de noviembre de 2026)"
@@ -1261,6 +1270,9 @@ def test_toda_cifra_de_la_ficha_tiene_origen(
     lambda b, _: b[DENTISTA].update(motivo="Tiene 2 caries."),
     lambda b, _: b[DENTISTA].update(sin_dato=["Lo que sea"]),
     lambda b, _: b[HIGIENISTA]["entradas"][0].update(pieza="17 segundo molar superior derecho"),
+    lambda b, _: b.update({SALUD: b.pop(DENTISTA)}),
+    lambda b, _: b[SALUD].update(dice=dict(zip(
+        b[SALUD]["dice"], reversed(b[SALUD]["dice"].values()), strict=True))),
     lambda _, textos: textos.update(Dolor=textos.popitem()[1]),
 ])
 def test_y_la_comprobacion_de_la_ficha_caza_lo_que_no_es(uos_con_ficha: Path, estropea) -> None:
@@ -1334,6 +1346,7 @@ def test_lo_que_da_la_vuelta_a_un_dato_va_en_el(uos_con_ficha: Path) -> None:
                                          ("Medicamento (lo dejó en 2026-10) (n.º 2): ya no es así",
                                           "Enalapril")]
     assert list(p26["texto_de_terceros"]["de_la_ficha"]) == [
+        "Medicamento (n.º 1)",
         "Diagnóstico (descartado) (n.º 1), 26 primer molar superior izquierdo: ya no es así"]
 
 
@@ -1382,6 +1395,28 @@ def test_dejar_el_farmaco_del_hueso_no_lo_borra(uos_con_ficha: Path, tmp_path: P
     assert dichas["Clase de fármaco del hueso (lo dejó en 2024-05)", "n.º 1"] == (
         "lo dejó en 2024-05", "bifosfonato")
     assert not list(ficha_sin_origen(Contenedor(ruta), salud))
+
+
+@pytest.mark.parametrize(("quien", "frase"), [
+    ({}, "lo dejó en 2024-05, lo apuntó el dentista el 20 de noviembre de 2026"),
+    # Si que lo dejó lo apuntó otra persona, no puede salir a nombre de esta: va en el nombre.
+    ({"author": "hygienist"}, "lo apuntó el dentista el 20 de noviembre de 2026")])
+def test_que_dejo_el_farmaco_del_hueso_va_tambien_en_la_frase_que_se_copia(
+        uos_con_ficha: Path, tmp_path: Path, quien: dict[str, str], frase: str) -> None:
+    """Solo en el nombre, un modelo lo listó con lo que toma sin decir que lo dejó."""
+    ruta = _con_estas(uos_con_ficha, tmp_path, _entrada("bone_drug", "Alendronato"),
+                      _entrada("bone_drug_class", "bisphosphonate"),
+                      _entrada("bone_drug_end", "2024-05") | quien)
+    salidas = salud, p16 = pregunta(
+        ruta, ("leer_ficha", {"apartado": "salud"}), ("leer_pieza", {"pieza": "16"}))
+    suyas = {x["campo"].split(" (")[0]: x["quien_lo_dice"]
+             for x in salud["bloques"][DENTISTA]["entradas"]}
+    assert suyas["Fármaco que puede dañar el hueso de la mandíbula"] == frase
+    # En los detalles no se repite: son cinco, y alargan la respuesta.
+    assert suyas["Clase de fármaco del hueso"] == DEL_DENTISTA[2:-1]
+    [dicho] = p16["bloques"][SALUD]["dice"]
+    assert dicho.startswith("Fármaco que puede dañar") and dicho.endswith(f" ({frase})")
+    assert not [f for r in salidas for f in ficha_sin_origen(Contenedor(ruta), r)]
 
 
 def test_lo_que_apunto_otra_persona_no_sale_a_nombre_de_esta(
@@ -1520,37 +1555,64 @@ def test_si_esta_el_codigo_no_esta_en_blanco(uos_con_ficha: Path, tmp_path: Path
     assert "Medicamento" in salud["bloques"][EN_BLANCO]["sin_dato"]
 
 
-def test_de_un_tratamiento_se_recuerda_la_salud_del_paciente(uos_con_ficha: Path) -> None:
-    """A «¿le puedo sacar la 16?», un modelo leyó la pieza y no dijo que toma anticoagulantes."""
-    [p16] = pregunta(uos_con_ficha, ("leer_pieza", {"pieza": "16"}))
-    assert p16["al_contestar"].split("apartado «salud».")[1] == (
-        " Hay algo apuntado de: Medicamento; Fármacos que frenan la coagulación o las plaquetas."
-        " Se preguntó y no se sabe: Fármaco que puede dañar el hueso de la mandíbula."
-        " No se preguntó ni miró: Riesgo de endocarditis, según el clínico.")
-    assert "qué está en blanco" in p16["al_contestar"]
+def test_con_cada_pieza_va_lo_principal_de_la_salud_del_paciente(uos_con_ficha: Path) -> None:
+    """A «¿le puedo sacar la 16?», un modelo leyó la pieza y no dijo que toma anticoagulantes. Con
+    solo un aviso de que hay algo apuntado de su medicación, contestó que no toma nada."""
+    *sin_ella, salud, resumen, valor = pregunta(
+        uos_con_ficha, ("leer_pieza", {"pieza": "16"}), ("buscar", {"hallazgo": "caries"}),
+        ("leer_ficha", {"apartado": "implantes"}), ("leer_ficha", {"apartado": "salud"}),
+        ("resumen_caso", {}), ("leer_valor", {"id": "aaaaaaaaaaaa#/no/hay"}))
+    for r in sin_ella:
+        b = r["bloques"][SALUD]
+        # El enalapril lo dejó. Los cuatro estados se distinguen, y cada uno lleva su `id`.
+        assert b["dice"].keys() == {
+            f"Alergia: a qué: Ninguna alergia conocida{DEL_DENTISTA}",
+            f"Medicamento (n.º 1): {EN_TEXTO}{DEL_DENTISTA}",
+            "Fármacos que frenan la coagulación o las plaquetas: antagonista de la vitamina K, "
+            f"como la warfarina{DEL_DENTISTA}",
+            "Fármaco que puede dañar el hueso de la mandíbula: se preguntó y no se sabe"
+            f"{DEL_DENTISTA}",
+            f"Riesgo de endocarditis, según el clínico: no se preguntó ni miró{DEL_DENTISTA}",
+            "INR (medido el 2026-11-18): 2.6 (lo apuntó el dentista el 18 de noviembre de 2026)"}
+        assert all(b["dice"].values()) and "no de una pieza" in b["motivo"]
+        textos = r["texto_de_terceros"]["de_la_ficha"]
+        assert [*textos["Medicamento (n.º 1)"].values()] == ["Sintrom"]
+        assert "solo va lo principal, en el bloque «ficha, salud del" in r["al_contestar"]
+    # Donde va entera no se repite. Y al comprobar una cita, ni va ni se pide que se hable de ella.
+    assert all(SALUD not in r["bloques"] and "lo principal" not in r["al_contestar"]
+               for r in (salud, resumen, valor))
+    assert ["qué está en blanco" in r["al_contestar"] for r in (*sin_ella, salud, resumen, valor)
+            ] == [True] * 5 + [False]
 
 
-def test_de_la_salud_se_recuerda_todo_y_no_solo_lo_que_se_pide_siempre(
+def test_de_la_salud_no_se_calla_ni_un_detalle_suelto_ni_que_este_en_blanco(
         uos_con_ficha: Path, tmp_path: Path) -> None:
-    """`reglas.csv` no pide siempre la necrosis previa del hueso, y no se puede callar."""
-    def otra_salud(d: dict[str, Any]) -> None:
-        suyas = [e for e in d["entries"] if CAMPOS[e["field"]]["group"] == "Health"][:4]
-        for e, (campo, estado, valor) in zip(suyas, [
-                ("previous_osteonecrosis", "known", True), ("allergy_kind", "known", "latex"),
-                ("bleeding_drug_lifelong", "unknown", None), ("diabetes", "absent", None)],
-                strict=True):
-            for sobra in ("value", "unit", "reviewed", "target"):
-                e.pop(sobra, None)
-            e.update({"field": campo, "status": estado} | ({"value": valor} if valor else {}))
-        d["entries"] = [e for e in d["entries"]
-                        if e in suyas or CAMPOS[e["field"]]["group"] != "Health"]
-
-    [p16] = pregunta(_con_otra_ficha(uos_con_ficha, tmp_path, otra_salud),
+    """De qué clase es la alergia, sin decir a qué, también cuenta. Si se sabe a qué, ya no."""
+    clase = _entrada("allergy_kind", "latex")
+    ruta = _con_estas(uos_con_ficha, tmp_path, clase, _entrada("previous_osteonecrosis", True),
+                      _entrada("bleeding_drug_lifelong", estado="unknown"))
+    [p16] = pregunta(ruta, ("leer_pieza", {"pieza": "16"}))
+    assert p16["bloques"][SALUD]["dice"].keys() == {
+        f"Clase de alergia (n.º 1): látex{DEL_DENTISTA}",
+        f"Necrosis previa del hueso: sí{DEL_DENTISTA}"}
+    [p16] = pregunta(_con_estas(uos_con_ficha, tmp_path, clase, _entrada("allergy", "Látex")),
                      ("leer_pieza", {"pieza": "16"}))
-    # De la clase de alergia se dice que hay algo de alergia. Que no se sepa si algo es de por vida
-    # no quiere decir que no se sepa si lo toma.
-    assert p16["al_contestar"].split("apartado «salud».")[1] == (
-        " Hay algo apuntado de: Necrosis previa del hueso; Alergia: a qué.")
+    assert p16["bloques"][SALUD]["dice"].keys() == {
+        f"Alergia: a qué (n.º 1): {EN_TEXTO}{DEL_DENTISTA}"}
+    # Lo que rellenó un programa, aparte de lo que apuntó una persona, también aquí.
+    ruta = _con_estas(uos_con_ficha, tmp_path, _entrada("allergy", "Látex"),
+                      _entrada("diabetes", True) | {"author": "software"})
+    [p16] = pregunta(ruta, ("leer_pieza", {"pieza": "16"}))
+    [diabetes] = p16["bloques"][f"{SALUD}, un programa"]["dice"]
+    assert "lo rellenó un programa" in diabetes and len(p16["bloques"][SALUD]["dice"]) == 1
+    assert "no las cuentes como dos" in p16["bloques"][f"{SALUD}, un programa"]["motivo"]
+    assert not list(ficha_sin_origen(Contenedor(ruta), p16))
+    # Si de su salud no hay nada, no hay bloque, y se dice dónde está que está en blanco.
+    [p16] = pregunta(_con_estas(uos_con_ficha, tmp_path, _entrada("tobacco", "current")),
+                     ("leer_pieza", {"pieza": "16"}))
+    assert SALUD not in p16["bloques"]
+    assert p16["al_contestar"].endswith("Aquí no sale: léela antes con `leer_ficha`, apartado "
+                                        "«salud».")
 
 
 def test_lo_que_no_se_miro_no_sale_como_que_consta(uos_con_ficha: Path, tmp_path: Path) -> None:
@@ -1879,7 +1941,7 @@ def test_una_ficha_llena_cabe(tmp_path: Path) -> None:
     encia = caso.apartado("encía y hueso")
     assert len(encia.bloques[HIGIENISTA].por_puntos) == 32
     assert len(encia.model_dump_json()) < 12_000
-    assert max(len(caso.pieza(p).model_dump_json()) for p in PIEZAS) < 13_000
+    assert max(len(caso.pieza(p).model_dump_json()) for p in PIEZAS) < 14_000
 
 
 # --- Texto de terceros ------------------------------------------------------------------------ #

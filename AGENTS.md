@@ -2049,9 +2049,13 @@ whether the file reproduces the twin, not whether the twin is well registered.
 - ⚠️ **"Has no allergies", "nobody knows", "nobody asked" and a blank are four different answers**, and
   the dental record (`uos_record`) can give any of them. The summary carries health and what
   `ficha/reglas.csv` always asks for before treating someone, and says which of those are blank. The
-  rest comes by tooth or by section, and every answer without the patient's health says so, where it
-  is and what it is about. A tooth brings the laboratory order that names it, and a section says that
-  it is only the record and where the rest is.
+  rest comes by tooth or by section. A tooth brings the laboratory order that names it, and a section
+  says that it is only the record and where the rest is.
+- **Every answer but `leer_valor` carries the essentials of the patient's health**, in a block of their
+  own because they are not of the tooth: conditions, allergies, medicines and what slows clotting, also
+  when the answer is that there are none or that nobody asked. Saying that something was on record and
+  where to read it was not enough: asked what a tooth still needs, a model did not read it and said that
+  no allergies or medicines are on record for a patient with both.
 - **What is no longer so says it in its name and in its state, and has a block of its own**: a
   diagnosis that was ruled out, a cancelled treatment, a medicine no longer taken, an implant that was
   removed. Written in the next entry it was not enough: a model told the first three as if they still
@@ -2084,9 +2088,9 @@ whether the file reproduces the twin, not whether the twin is well registered.
   cases and against criteria fixed beforehand ([note](docs/research/asistente-local.md)), and neither met
   them all. The closest, `gemma4:12b`, said something false in 3 of 55 answers the first time and in 5 of 55
   the second, where two were allowed. Both runs are from before every value said next to it who says it, and
-  before `leer_pieza` gave the general measurements that name a tooth: that still has to be measured with
-  new questions. It needs a 32,768-token context: with the 4,096 Ollama sets on a 12 GB card it answers
-  about another tooth.
+  before a tooth came with the patient's health and the general measurements that name it: that still has to
+  be measured with new questions. It needs a 32,768-token context: with the 4,096 Ollama sets on a 12 GB
+  card it answers about another tooth.
 - Investigational use: it says what the case holds. It does not diagnose, measure, propose changes,
   compare the sources or work out what is missing for a treatment.
 
@@ -2094,6 +2098,7 @@ whether the file reproduces the twin, not whether the twin is well registered.
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-01 | 0.1.0 | **A tooth comes with the essentials of the patient's health.** In the last design pass, `gemma4:12b` answered what the 26 still needs and added that the patient has no allergies, conditions or medicines. All three are on record. What it had read said that there was something and where to read it; it did not, and filled the gap, in 2 of 23 answers of that kind. Asking it to say so when it had not read it was not enough either (1 of 18). Now a tooth, a search and a section of the record bring conditions, allergies, medicines and what slows clotting, each with who says it, in a block of their own: 0 of 16. And that a bone drug was left is also in the phrase to copy: left out in 3 of 17 answers before, in none of 16 now. So the figure of the row below was not the last word: with the final phrases the 55 spent questions give one false answer, that one, and not none. After the change, the 32 of them about a case with a record were asked again, and none says anything false. All of it is design, with questions already seen ([note, section 11](docs/research/asistente-local.md)). No format change. |
 | 2027-01-01 | 0.1.0 | **Every value says next to it who says it.** 11 of the 32 false answers of the two tests had the value right and its source wrong: who said it was only in the name of the block. Now each value and each list carries it in a phrase to copy, with the date if the case has it. A colour says that a model decided which tooth it is, wherever the container keeps it; a label of the scan, that no review of it is on record; a corrected border, who corrected it; and a blank, that not even whether it was asked is on record. Reading a tooth brings the laboratory order that names it, and the drug "that affects the jaw bone" is now one that can damage it. Asked again the 55 questions of the second test, `gemma4:12b` goes from five answers with something false to none. A third model, Ternary Bonsai 2.5 27B, gives six in 51, so only the first is proposed for the next test. These figures are of design, with questions already seen, and from before the last three phrases ([note, section 11](docs/research/asistente-local.md)). No format change. |
 | 2027-01-01 | 0.1.0 | **A measurement comes with its error, and a tooth says if a person corrected its border.** The error goes next to the value with its kind, and a notice says that precision does not mean the value is right, or that it was tried and is not known. The corrected border is one more value of the tooth, with its identifier: the role, the day and how many vertices changed. If the labels changed and nobody declared it, or it cannot be checked, the label says so. A case with none of this gets the same answers as before, byte for byte. Not measured with any model. |
 | 2026-12-31 | 0.1.0 | **Reading a tooth gives the general measurements that name it.** The bone around the 36 was on record and both local models said it was not, because `leer_pieza` left it out while its description promised everything on record. A source with nothing else about that tooth now answers `consta` instead of `no consta`; one that gives the tooth as missing still does. `buscar` still says that a finding is not on record, and adds that there are measurements. A code only counts after a word that introduces it, and when in doubt the measurement stays only in the summary: of 564 made-up names, three give it to a wrong tooth and 171 of the 333 that name one lose it. A pattern of the report reader that could hang on a text written for it now accepts the same text without hanging. When no measurement names the tooth, the answer is the same as before, byte for byte. The published figures of both tests are from before this change and no model has been run again: it has to be measured with new questions. No format change. |

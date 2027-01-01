@@ -88,6 +88,8 @@ Apartado = Literal[
     "visita", "salud", "hábitos", "dientes", "implantes", "encía y hueso",
     "nervio y punta de la raíz", "diagnóstico", "tratamientos", "mordida", "mucosa",
     "encargo al laboratorio", "petición e imágenes", "lo que falta"]
+#: Cuánto lleva una respuesta de lo que la ficha dice de la salud del paciente.
+Salud = Literal["entera", "en corto", "ninguna"]
 #: Lo que se deja pasar de un valor. `None` si es texto libre; una excepción si no se entiende.
 Filtro = Callable[[Any], Any]
 
@@ -218,10 +220,9 @@ FICHA_LEIDA = (
 )
 SU_SALUD = (" Si preguntan por un tratamiento o por un medicamento, di también qué hay apuntado de "
             "la salud del paciente, qué no se sabe y qué está en blanco.")
-#: A «¿le puedo sacar la 16?», un modelo leyó la pieza y no dijo que el paciente toma Sintrom. Por
-#: eso se nombra también de qué hay algo. Y que ahí no sale: otra vez, sin haber leído su salud,
-#: contestó que de la alergia no consta nada.
 DONDE_ESTA_SU_SALUD = " Aquí no sale: léela antes con `leer_ficha`, apartado «salud»."
+EL_RESTO_DE_SU_SALUD = (" Aquí solo va lo principal, en el bloque «ficha, salud del paciente». El "
+                        "resto, con `leer_ficha`, apartado «salud».")
 PROVISIONAL = "Registro automático que nadie ha revisado: es provisional."
 
 EXTENSIONES = {EXT_CLINICAL, EXT_CLINICAL_INFERENCE, EXT_RECORD}
@@ -909,7 +910,7 @@ class Caso:
             x for x in ETIQUETAS.values() if any(x in d.avisos for d in de("segmentacion")))
         bloques["sin_leer"].estado, bloques["sin_leer"].motivo = "consta", SIN_LEER
         return self._responde(
-            bloques | (self._ficha.resumen() if self._ficha else {}), con_salud=True)
+            bloques | (self._ficha.resumen() if self._ficha else {}), salud="entera")
 
     @staticmethod
     def _resume(bloque: Bloque) -> None:
@@ -951,7 +952,8 @@ class Caso:
         """Un apartado de la ficha entero, también lo que está en blanco."""
         if self._ficha is None:
             raise ValueError("Este caso no trae una ficha que se pueda leer.")
-        r = self._responde(self._ficha.apartado(nombre), con_salud=nombre == "salud")
+        r = self._responde(self._ficha.apartado(nombre),
+                           salud="entera" if nombre == "salud" else "en corto")
         r.al_contestar += SOLO_LA_FICHA
         return r
 
@@ -1005,7 +1007,8 @@ class Caso:
         if id_ in self._indices["revision"].get(MOTIVOS, []):
             bloques = {"revision": _bloque([], texto)}
             bloques["revision"].motivo = REVISION
-        return self._responde(bloques or {"valor": _bloque([], texto, ID_DESCONOCIDO)})
+        return self._responde(bloques or {"valor": _bloque([], texto, ID_DESCONOCIDO)},
+                              salud="ninguna")
 
     def busca(self, hallazgo: Hallazgo | None = None, pieza: str | None = None) -> Respuesta:
         """Dónde consta un hallazgo, en todo el caso o en una pieza; o todo lo de una pieza."""
@@ -1048,9 +1051,11 @@ class Caso:
             bloques | (self._ficha.busca(hallazgo, pieza) if self._ficha else {}), pieza)
 
     def _responde(self, bloques: Mapping[str, Bloque], pieza: str | None = None,
-                  con_salud: bool = False) -> Respuesta:
-        """Los bloques, y aparte los textos de terceros que citan. `con_salud`, si entre ellos va lo
+                  salud: Salud = "en corto") -> Respuesta:
+        """Los bloques, y aparte los textos de terceros que citan. `salud`, cuánto va en ellos de lo
         que la ficha dice de la salud del paciente."""
+        if self._ficha and salud == "en corto":
+            bloques = {**bloques, **self._ficha.su_salud()}
         citados: list[str] = []
         for nombre, b in bloques.items():
             # Con solo el código, un modelo le puso al 16 el nombre de la 26.
@@ -1071,7 +1076,7 @@ class Caso:
                                else Terceros(textos=textos)),
             al_contestar=AL_CONTESTAR + NOMBRE_DE_LAS_MEDIDAS * bool(medidas)
             + SU_ERROR * any("error" in d.valor for d in medidas)
-            + (self._ficha.al_contestar(con_salud) if self._ficha
+            + (self._ficha.al_contestar(salud) if self._ficha
                else FICHA * (EXT_RECORD in {*self._m.extensions, *self._m.extensions_used})))
 
 
@@ -1161,10 +1166,8 @@ SIN_MIRAR = ("Aquí está apuntado que esto no se preguntó ni se miró. Dilo ta
 #: Con un apartado delante, un modelo contestó que la placa no consta, y la daba el informe.
 SOLO_LA_FICHA = (" Esto es solo la ficha. Lo que dicen el informe y las demás fuentes está en "
                  "`resumen_caso` y en `leer_pieza`.")
-#: Lo que se recuerda de su salud. «Hay algo apuntado de: Alergia» no puede ser que no se preguntó.
-DE_SU_SALUD = {EntryStatus.KNOWN: "Hay algo apuntado de",
-               EntryStatus.UNKNOWN: "Se preguntó y no se sabe",
-               EntryStatus.NOT_ASKED: "No se preguntó ni miró"}
+DEL_PACIENTE = ("Es del paciente, no de una pieza. Aquí no salen los detalles, lo que ya no es así "
+                "ni lo que está en blanco.")
 #: Lo que puede dar la vuelta a otra entrada, cómo se dice en su nombre y a cuáles. En la entrada
 #: de al lado no bastó: un modelo contó un diagnóstico sin decir que se descartó, y que el paciente
 #: toma algo que ya dejó. Solo en el nombre, tampoco: con el estado en «consta», dijo que consta.
@@ -1232,29 +1235,49 @@ class _Ficha:
             if dicho:
                 x.campo, x.estado = f"{x.campo} ({dicho})", estado
                 self._cambia[x.id] = otra
+                a_la_vez = _quien_y_cuando(otra[0]) == _quien_y_cuando(e)
                 if estado == YA_NO:
                     self._aparte.add(x.id)
-                    if _quien_y_cuando(otra[0]) == _quien_y_cuando(e):
+                    if a_la_vez:
                         self._aparte.add(otra[1].id)
+                elif estado != "consta" and a_la_vez and _cosa(campo) == campo:
+                    # Solo en el nombre, un modelo dio un fármaco del hueso sin decir que lo dejó.
+                    x.quien_lo_dice = f"{estado}, {x.quien_lo_dice}"
             elif estado == YA_NO:  # la que ya no vale es esa nota. Suelta, se la pondrían a esta
                 otra[1].campo = f"{CATALOG[suyo].es} (lo de antes)"
                 self._aparte.add(otra[1].id)
                 if suyo != "implant_removed":  # que se quitó uno sigue siendo verdad
                     otra[1].estado = YA_NO
         self._avisos = [(n.action, *self._aviso(i, n)) for i, n in enumerate(record.notices)]
-        self._salud: dict[EntryStatus, dict[str, None]] = {}
-        for e in record.entries:
-            c, cosa = CATALOG[e.field], _cosa(e.field)
-            # Una cifra (INR, HbA1c) ya va con lo que mide. Un detalle solo cuenta si se conoce.
-            if c.group == APARTADOS["salud"] and c.type != "number" and (
-                    e.status is EntryStatus.KNOWN or cosa == e.field):
-                self._salud.setdefault(e.status, {})[CATALOG[cosa].es] = None
+        # De un detalle solo se habla si falta aquello de lo que lo es: de qué clase es la alergia,
+        # sin decir a qué.
+        self._principal = [
+            (e, x) for e, x in self._entradas if CATALOG[e.field].group == APARTADOS["salud"]
+            and x.id not in self._aparte and (_cosa(e.field) == e.field or (
+                e.status is EntryStatus.KNOWN
+                and (_cosa(e.field), mismo_sitio(e.target)) not in dichas))]
 
-    def al_contestar(self, con_salud: bool) -> str:
-        """Lo que recuerda cada respuesta. Si en ella no va su salud, de qué hay algo y dónde."""
-        return FICHA_LEIDA + SU_SALUD + ("" if con_salud else DONDE_ESTA_SU_SALUD + "".join(
-            f" {como}: {'; '.join(self._salud[estado])}." for estado, como in DE_SU_SALUD.items()
-            if estado in self._salud))
+    def su_salud(self) -> dict[str, BloqueFicha]:
+        """Lo principal de su salud, en corto, para las respuestas que no la llevan. A «¿le puedo
+        sacar la 16?», un modelo leyó la pieza y no dijo que toma Sintrom. Y con solo un aviso de
+        que hay algo apuntado de alergias, no lo leyó y contestó que no tiene ninguna."""
+        bloques = {}
+        for nombre, motivo, de_programa in (
+                ("ficha, salud del paciente", DEL_PACIENTE, False),
+                ("ficha, salud del paciente, un programa", f"{DE_PROGRAMA} {DEL_PACIENTE}", True)):
+            suyas = [(e, x) for e, x in self._principal
+                     if (e.author is AuthorRole.SOFTWARE) is de_programa]
+            if suyas:
+                bloques[nombre] = _en_corto(suyas)
+                bloques[nombre].motivo = motivo
+        return bloques
+
+    def al_contestar(self, salud: Salud) -> str:
+        """Lo que recuerda cada respuesta. Si en ella no va entera su salud, dónde está."""
+        if salud == "ninguna":
+            return FICHA_LEIDA
+        resto = EL_RESTO_DE_SU_SALUD if self._principal else DONDE_ESTA_SU_SALUD
+        return FICHA_LEIDA + SU_SALUD + resto * (salud == "en corto")
 
     # --- Con palabras ---------------------------------------------------------------------- #
     def _entrada(self, i: int, e: RecordEntry) -> Entrada:
