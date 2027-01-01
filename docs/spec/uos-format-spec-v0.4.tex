@@ -1288,11 +1288,11 @@ confused:
   \item A \textbf{measured} layer is a measurement expressed as Gaussians. The density field of the
   CBCT has one primitive per occupied voxel, with the attenuation the scanner measured there:
   \code{density} is normalised sigma (Beer--Lambert), and the scales are linear millimetres.
-  \item A \textbf{reconstructed} layer is what an optimiser fitted. There are two: the
-  density field fitted to the measured one, with fewer Gaussians, and the appearance, the trained
-  colour of the arch. That colour \textbf{is the patient's own}, sampled from their photographs, but
-  the optimiser moved, split and pruned the primitives, so no Gaussian corresponds one-to-one
-  with the pixels its colour came from.
+  \item A \textbf{reconstructed} layer was worked out by a program, and its numbers are not
+  measurements. There are two: the density field fitted to the measured one, with fewer Gaussians, and
+  the appearance, the colour of the arch. That colour \textbf{is the patient's own}, sampled from their
+  photographs, but the reference writer trains the layer, and the optimiser moves, splits and prunes its
+  Gaussians: none of them corresponds one-to-one with the pixels its colour came from.
 \end{itemize}
 
 The usual 3DGS files hold only the second kind, and give their columns that meaning. A measured layer

@@ -243,6 +243,9 @@ human-readable and linked to the relevant pull request or issue where applicable
 - **The specification is maintained by its editor.** The draft of 0.4 named Histora, which stays in the credits of the
   clinical case. No identifier changes, because none carried the name of whoever maintains the format, and anyone may
   still implement it without asking.
+- **The specification is shorter, and no rule is lost.** It has 87 pages and had 108. It says what to do and why, and no
+  longer tells what earlier drafts got wrong. What is different in the containers written while 0.4 was a draft is now in
+  one table.
 
 ### Removed
 
@@ -273,6 +276,11 @@ human-readable and linked to the relevant pull request or issue where applicable
   and two of the files in `derived/`. Nor did it say that the fidelity record has to be the asset
   `asset.fidelity_provenance`, which the validator asks for. A test now looks for every key of the test containers in the
   text.
+- **The specification no longer contradicts itself.** It said both that the scene should name the scan it comes from and
+  that it must: it must. It said that a field can go before 1.0 with no more notice than this file, and that it has to
+  spend a version as deprecated: that is from 1.0 on. And it said that turning the scan into glTF loses precision, which
+  is so from an OBJ and not from an STL. It also says what the program did and nobody could know from outside, such as what
+  a `confidence` of 0 or an empty `fit_for` mean.
 - **The recipes of the specification work.** Adding a file and writing the next version called functions that no longer
   exist, and in an order that broke the chain. The checklist did not say that a new file needs its line in the fidelity
   record, without which the container is not valid. A test now runs them as they are printed.
