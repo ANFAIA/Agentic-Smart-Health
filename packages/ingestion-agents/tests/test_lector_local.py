@@ -42,10 +42,14 @@ def _lee(texto: str, *respuestas: list[str]) -> Lectura:
 
 
 # --- cómo se parte el informe ----------------------------------------------- #
-def test_un_texto_hecho_para_eso_no_cuelga_la_busqueda_de_piezas() -> None:
-    """Este tardaba 11 segundos, y el doble con cada «y.» de más."""
+@pytest.mark.parametrize("texto", [
+    "36 " + "y. " * 24 + "z 37", "36 al " + "elemento " * 30 + "z 37",
+    "elemento " * 30 + "z 36\n\n37",
+])
+def test_un_texto_hecho_para_eso_no_cuelga_la_busqueda_de_piezas(texto: str) -> None:
+    """Estos tardaban más de diez segundos, y el doble con cada palabra de más."""
     empieza = time.perf_counter()
-    assert _piezas("36 " + "y. " * 24 + "z 37") == ["36", "37"]
+    assert _piezas(texto) == ["36", "37"]
     assert time.perf_counter() - empieza < 1
 
 
@@ -57,8 +61,10 @@ def test_un_texto_hecho_para_eso_no_cuelga_la_busqueda_de_piezas() -> None:
      ["Diente 16 - Caries - Corona", "Diente 17 - Sano"]),
     ("El 16 tiene caries. También lleva una corona. Falta el 26.",
      ["El 16 tiene caries. También lleva una corona.", "Falta el 26."]),
-    # Un párrafo nuevo es otro tema.
+    # Un párrafo nuevo es otro tema, salvo que el de encima sea solo el nombre de la pieza.
     ("Falta el 26.\n\nHigiene deficiente.", ["Falta el 26.", "Higiene deficiente."]),
+    ("PIEZA 16\n\nCaries.\nCorona.\n\n17 · segundo molar\n\nSano.\n\nHigiene deficiente.",
+     ["PIEZA 16 Caries. Corona.", "17 · segundo molar Sano.", "Higiene deficiente."]),
     # Un PDF parte las líneas a mitad de frase.
     ("Diente 46, Signos de caries (Dentina,\noclusal). Retenedor del 33\nal 43.",
      ["Diente 46, Signos de caries (Dentina, oclusal).", "Retenedor del 33 al 43."]),
@@ -149,12 +155,14 @@ def test_una_frase_con_muchas_piezas_se_reparte() -> None:
 
 
 def test_un_informe_que_no_cabe_entero_se_pregunta_por_partes() -> None:
-    """El servidor recorta sin avisar lo que no cabe, así que no se le manda."""
+    """Cada pregunta lleva solo sus frases, y juntas son todas."""
     texto = "\n\n".join(f"Caries en {q}{p}. {'Higiene correcta. ' * 15}"
                         for q in (1, 2, 3, 4) for p in range(1, 9))
-    for bloque in bloques(texto):
+    preguntas = bloques(texto)
+    for bloque in preguntas:
         assert bloque.informe == ""
         assert sum(map(len, bloque.trozos)) <= lector_local.LETRAS_POR_VEZ
+    assert len({c.pieza for b in preguntas for c in b.casillas}) == 32
 
 
 def test_un_informe_sin_piezas_no_se_pregunta() -> None:
@@ -379,7 +387,7 @@ def test_cada_fallo_del_servidor_dice_lo_que_ha_pasado(
 
 
 def test_una_frase_que_no_cabe_no_se_lee_recortada(monkeypatch: pytest.MonkeyPatch) -> None:
-    """El servidor recorta sin avisar, y lo que falta parecería que el informe no lo dice."""
+    """Lo que se quedara fuera parecería que el informe no lo dice."""
     monkeypatch.setattr(lector_local, "_pide", lambda *_: pytest.fail("no se pregunta"))
     with pytest.raises(RuntimeError, match="demasiado larga"):
         lee("Caries en el 16 " + "y más cosas del caso sin ningún punto " * 200, "m")
@@ -522,6 +530,13 @@ def test_lo_que_solo_leen_las_reglas_no_entra_y_lo_decide_alguien(
     assert "26: caries" in salida.detail and "el modelo no" in salida.detail
 
 
+def test_de_un_mismo_valor_se_avisa_una_vez(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    salida = _ingiere(tmp_path, monkeypatch, "Diente 26 Diente, caries.", _26=["posible caries"])
+    assert salida.detail.count("26: caries") == 1 and "no lo afirma" in salida.detail
+
+
 def test_lo_que_el_informe_niega_no_hace_falta_revisarlo(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -539,7 +554,7 @@ def test_un_numero_dentro_de_una_frase_tampoco_entra_con_el_modelo(
 def test_lo_que_lee_en_un_plan_se_ensena_con_ese_aviso(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Al modelo le llega la frase sin su título: «Diente 26, restauración» suena a ya hecha."""
+    """«Diente 26, restauración» suena a ya hecha, y el modelo puede no fijarse en el título."""
     salida = _ingiere(tmp_path, monkeypatch, "Plan de tratamiento\nDiente 26, restauración.",
                       _26=["restaurada"])
     (obs,) = salida.regional

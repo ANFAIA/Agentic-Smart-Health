@@ -1305,8 +1305,9 @@ def lee_en_local(text: str, *, model: str) -> tuple[list[Leido], list[Discard], 
     ], [
         *descartes, *tabla.discards,
         *(Discard(*r) for r in rechazos),
-        *(Discard(f"{pieza}: {h.value}", "lo leen las reglas y el modelo no")
-          for pieza, h in sorted((de_reglas | set(tabla.dudosos)) - set(hallazgos))),
+        *(Discard(que, "lo leen las reglas y el modelo no")
+          for pieza, h in sorted((de_reglas | set(tabla.dudosos)) - set(hallazgos))
+          if (que := f"{pieza}: {h.value}") not in {r.que for r in rechazos}),
     ], [f"{pieza}: {h.value} — «{hallazgos[pieza, h]}»"
         + (f" ({_OTRA_COSA})" if (d := tabla.dudosos.get((pieza, h))) and d.reason == _OTRA_COSA
            else "") for pieza, h in solo_modelo]

@@ -88,17 +88,18 @@ NO_EXISTE = re.compile(
     r"\b(?:diente|pieza|elemento|dente|tooth|e\.d\.)\s+(?!(?:[1-4][1-8]|[5-8][1-5])\b)"
     r"(\d{1,2})\b(?![.,]\d)", re.IGNORECASE)
 
-_ARTICULOS = (r"el|la|los|las|il|lo|i|gli|al|del|dei|degli|della|elementos?|element[oi]|piezas?"
+# Cada palabra, de una sola manera: con dos, una lista de «elemento» tardaba el doble por cada una.
+_ARTICULOS = (r"el|la|los|las|il|lo|i|gli|al|del|dei|degli|della|elementos?|elementi|piezas?"
               r"|dientes?|dent[ei]|tooth|teeth|e\.d|ed")
 _TRAMO = re.compile(
     rf"\s*(?:hasta|fino(?:\s+ad?\b)?|al(?:la?)?|ad?|to|through)(?:\s|['’]|(?:{_ARTICULOS})\b\.?)*",
     re.IGNORECASE)
-# El punto de «el.» cuenta como signo y no con la palabra. Con las dos lecturas, «y. y. y. …»
-# tardaba el doble por cada una más.
-_LISTA = re.compile(
-    rf"(?:\s|[,./+&–-]|\b(?:y|e|and|en|in|su|sul|sui|{_ARTICULOS})\b|(?:de)?ll?['’]|sull['’])*",
-    re.IGNORECASE)
 _GUION = re.compile(r"\s*[-–]\s*")
+_SOLO_LA_PIEZA = re.compile(
+    rf"(?:[\W\d_]|\b(?:{_ARTICULOS}|fdi|(?:pre)?molare?|canino|incisivo|prim(?:er)?o?|segundo"
+    r"|secondo|tercer|terzo|central|lateral|superior|inferior|centrale|laterale|superiore"
+    r"|inferiore|derech[oa]|izquierd[oa]|destr[oa]|sinistr[oa])\b)*", re.IGNORECASE)
+"""Un título que solo dice de qué pieza es lo de debajo: «Pieza 16», «16 · primer molar»."""
 
 
 class Casilla(NamedTuple):
@@ -124,7 +125,7 @@ def lineas(texto: str) -> list[str]:
 
 def trozos(texto: str) -> list[str]:
     """Cada frase que nombra piezas, con lo que la sigue sin nombrar otras: «Diente 16.» y debajo,
-    en otra línea, «Caries». Una línea en blanco lo corta."""
+    en otra línea, «Caries». Una línea en blanco lo corta, salvo debajo de un título."""
     fuera: list[str] = []
     seguido = False
     for linea in lineas(texto):
@@ -136,7 +137,7 @@ def trozos(texto: str) -> list[str]:
             else:
                 fuera.append(frase)
             seguido = True
-        seguido = seguido and bool(linea)
+        seguido = seguido and bool(linea or _SOLO_LA_PIEZA.fullmatch(fuera[-1]))
     return fuera
 
 
@@ -554,8 +555,7 @@ def pregunta(bloque: Bloque, modelo: str, forma: str) -> dict[str, Any]:
     Con `temperature=0` y semilla fija casi siempre se repite, pero no siempre: el servidor
     aprovecha lo calculado en la pregunta anterior, y eso cambia los últimos decimales.
     """
-    if bloque.letras() > LETRAS_POR_VEZ:
-        # Un texto sin puntos. El servidor recorta sin decirlo lo que no le cabe.
+    if bloque.letras() > LETRAS_POR_VEZ:  # un texto sin puntos no se puede repartir
         raise RuntimeError("El informe trae una frase demasiado larga para leerla entera.")
     respuesta = _pide("/api/chat", {
         "model": modelo,

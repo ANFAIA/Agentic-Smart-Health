@@ -273,11 +273,13 @@ def lee(conjunto: str, modelo: str, idioma: str) -> None:
     for i, fila in enumerate(textos, 1):
         if "respuestas" in hecho["informes"].get(fila["id"], {}):
             continue
-        t0 = time.time()
+        t0, preguntas = time.time(), _preguntas(fila["texto"])
         try:
             lectura: dict[str, Any] = {"respuestas": {
-                forma: [lector_local.pregunta(b, modelo, forma) for b in _preguntas(fila["texto"])]
+                forma: [lector_local.pregunta(b, modelo, forma) for b in preguntas]
                 for forma in lector_local.FORMAS}}
+            for respuestas in lectura["respuestas"].values():  # lo que no valga es un error suyo
+                lector_local.valida(list(zip(preguntas, respuestas, strict=True)))
         except (RuntimeError, ValueError, KeyError) as exc:
             lectura = {"error": f"{type(exc).__name__}: {exc}"}
         hecho["informes"][fila["id"]] = lectura | {"segundos": round(time.time() - t0, 2)}
