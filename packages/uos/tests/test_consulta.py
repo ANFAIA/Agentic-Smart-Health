@@ -50,11 +50,14 @@ def _variante(tmp_path: Path, *, manifiesto: Callable[[dict], Any] | None = None
 # --- Qué se abre ------------------------------------------------------------------------------ #
 @pytest.mark.parametrize("caso", CASOS, ids=lambda c: c["file"])
 def test_solo_se_abre_lo_que_el_validador_da_por_bueno(caso: dict[str, str]) -> None:
+    def abre() -> Caso:
+        return Caso(BANCO / caso["file"], permitir_identificado=True)
+
     if caso["expects"] == "error":
         with pytest.raises(CasoRechazado):
-            Caso(BANCO / caso["file"])
+            abre()
     else:
-        assert Caso(BANCO / caso["file"]).resumen().bloques["caso"].estado == "consta"
+        assert abre().resumen().bloques["caso"].estado == "consta"
 
 
 @pytest.mark.parametrize("estado", ["identified", "quarantined"])

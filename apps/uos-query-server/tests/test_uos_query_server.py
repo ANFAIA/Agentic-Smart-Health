@@ -669,10 +669,13 @@ def test_preguntas_con_respuesta_conocida(uos_sintetico: Path) -> None:
     assert _valores(p26["bloques"]["informe"]) == [
         ("número de raíces", 3), ("número de conductos", 4)]
     [color] = p26["bloques"]["color"]["datos"]
-    assert (color["capa"], color[FIRMEZA], color["no_declarado"]) == (2, None, [FIRMEZA])
+    # Capa 3: se mide en la foto, pero el número del diente lo puso un modelo.
+    assert (color["capa"], color[FIRMEZA], color["no_declarado"]) == (3, None, [FIRMEZA])
     assert color["valor"]["cervical"] == [55.4, 9.6, 22.0]
     assert "No es del informe" in color["avisos"][0]
-    assert color["fuente"]["originales"] == ["sha256:" + "a" * 64]
+    with zipfile.ZipFile(uos_sintetico) as z:
+        numeros = hashlib.sha256(z.read("derived/seg_teeth.bin")).hexdigest()
+    assert color["fuente"]["originales"] == ["sha256:" + "a" * 64, f"sha256:{numeros}"]
     assert color["fuente"]["fecha"] is None  # las fotos no dicen de qué día son
 
     # Dos observaciones del mismo valor: salen las dos y se dice que nadie ha elegido.
@@ -694,7 +697,7 @@ def test_preguntas_con_respuesta_conocida(uos_sintetico: Path) -> None:
     # Dos cosas que un modelo contó mal: de quién son los motivos y qué es `occlusion`, que contó
     # como «una oclusión de arco único».
     assert "no es del informe" in resumen["bloques"]["revision"]["motivo"]
-    [motivo, _] = resumen["bloques"]["revision"]["indice"]["motivos"]
+    motivo, *_ = resumen["bloques"]["revision"]["indice"]["motivos"]
     [suelto] = pregunta(uos_sintetico, ("leer_valor", {"id": motivo}))
     assert suelto["bloques"]["revision"]["motivo"] == resumen["bloques"]["revision"]["motivo"]
     [mordida] = [d for d in resumen["bloques"]["caso"]["datos"]

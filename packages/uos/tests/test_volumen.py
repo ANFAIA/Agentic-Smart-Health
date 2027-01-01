@@ -98,7 +98,7 @@ def test_el_sidecar_describe_la_serie_sin_abrir_un_solo_pixel(serie):
     assert all(s > 0 for s in sidecar["spacing_mm"])
     assert sidecar["modality"] == "CT"
     assert sidecar["origin_mm"] is not None
-    assert "registrations" in sidecar["nota"]
+    assert "registrations" in sidecar["note"]
     assert isinstance(avisos, list)
 
 
@@ -446,7 +446,7 @@ def test_una_serie_CON_nombre_de_paciente_no_viaja_y_se_dice_que_tag(serie, mall
     # Quien reciba el caso no ve la consola de quien lo hizo.
     with zipfile.ZipFile(salida.path) as z:
         assert motivo in json.loads(z.read("clinical/observations.json"))["review"]["reasons"]
-        assert "datos identificables" in z.read("provenance/chain.json").decode()
+        assert "identifying data" in z.read("provenance/chain.json").decode()
     # Y el motivo dice QUÉ tag, no el valor: repetir el nombre lo sacaría igualmente.
     assert "APELLIDO" not in motivo and "Ejemplo" not in motivo
 

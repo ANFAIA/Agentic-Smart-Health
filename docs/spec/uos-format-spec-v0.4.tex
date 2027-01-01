@@ -182,8 +182,10 @@ payloads live in, and the measured transforms that relate those frames.
 \subsection{What a \code{.uos} is not}
 
 \begin{itemize}
-  \item \textbf{It is not a pixel format.} UOS never re-encodes source data. DICOM travels
-  byte-identical; the STL travels byte-identical. What UOS adds is composition.
+  \item \textbf{It is not a pixel format.} UOS never alters an original. By default the DICOM
+  series, the scan, the photographs and the reports stay out, each one named by the hash of its bytes
+  (\S\ref{sec:external}); a writer that does carry one carries it unchanged. What UOS adds is
+  composition, and representations computed from them, which say what they were computed from.
   \item \textbf{It is not a replacement for DICOM, glTF or FHIR.} It references them. A
   reader that already has a DICOM parser, a glTF loader and a FHIR client needs almost no
   new code, see \S\ref{sec:cookbook}.
@@ -383,10 +385,11 @@ content at them; a reader \MAY{} rely on their meaning.
 \midrule
 \endhead
 \code{manifest.json} & \MUST, first entry & \S\ref{sec:manifest}\\
-\code{scene/} & --- & Mesh scene, Gaussian layers, their descriptors (\S\ref{sec:scenes})\\
-\code{scene/scene.glb} & by convention & The glTF binary scene\\
-\code{scene/*.gs.json} & --- & Gaussian layer descriptors, extension
-\code{uos\_gs\_measured}\\
+\code{scene/} & --- & The mesh, and the Gaussian layers that depend on no model
+(\S\ref{sec:scenes})\\
+\code{scene/scene.glb} & by convention & The mesh of the scan, converted to glTF binary\\
+\code{scene/*.gs.json}, \code{derived/*.gs.json} & --- & Gaussian layer descriptors, extension
+\code{uos\_gs\_measured} (\S\ref{sec:gsjson})\\
 \code{volume/<id>.volume.json} & --- & The volume sidecar --- dimensions, spacing,
 orientation, encoding (\S\ref{sec:volume}). The DICOM series it describes is referenced,
 not carried, so this file and the next are normally the only things under \code{volume/}\\
@@ -398,7 +401,16 @@ not carried, so this file and the next are normally the only things under \code{
 have looked at, extension \code{uos\_volume\_reading}\\
 \code{clinical/record.json} & --- & The dental record a person fills in, extension
 \code{uos\_record} (\S\ref{sec:record})\\
-\code{derived/} & --- & \textbf{Everything} produced by inference (\S\ref{sec:derived})\\
+\code{derived/} & --- & \textbf{Everything} a model produced, or that depends on what one
+produced (\S\ref{sec:derived})\\
+\code{derived/seg\_teeth.bin} & --- & One tooth code per vertex of the mesh (\S\ref{sec:seg})\\
+\code{derived/seg\_gaussians.<layer>.bin} & --- & One tooth code per Gaussian of a layer
+(\S\ref{sec:picking})\\
+\code{derived/appearance.glb} & by convention & The appearance of the arch (\S\ref{sec:khr})\\
+\code{derived/clinical\_NNN.json} & --- & Clinical values that come from a model or depend on one,
+extension \code{uos\_clinical\_inference}; the colour of each tooth is one (\S\ref{sec:colour})\\
+\code{metadata/fidelity-provenance.json} & --- & What each asset lost and how it was made, extension
+\code{uos\_fidelity\_provenance}\\
 \code{views.json} & --- & Stored presentation states (\S\ref{sec:views})\\
 \code{provenance/chain.json} & --- & Version chain (\S\ref{sec:provenance})\\
 \code{provenance/signatures/} & --- & Reserved for Ed25519 signatures; \textbf{not
@@ -416,23 +428,31 @@ logical one, which would be a promise about a location inside an archive the fil
 A hash is neither: it says which file it is and nothing about where anyone keeps it.
 \newline
 
-\begin{lstlisting}[style=plain, caption={Directory layout of the example container}]
-manifest.json                 <- first entry, always
-scene/scene.glb               <- glTF scene: mesh + appearance splats
-scene/field.ply               <- Gaussian field of the CBCT (measured density)
-scene/field.gs.json           <- its column descriptor
-scene/composite.ply           <- scanner + CBCT in one frame
-scene/composite.gs.json
-scene/appearance.gs.json      <- descriptor of the splats embedded in scene.glb
-views.json                    <- 18 stored camera states
-clinical/observations.json    <- per-tooth findings, keyed by FDI
-derived/seg_teeth.bin         <- int16 FDI label per vertex  (layer 3)
-derived/seg_teeth.meta.json   <- which model produced it     (layer 3)
-derived/seg_gaussians.field.bin       <- one code per Gaussian  (layer 3)
-derived/seg_gaussians.field.meta.json
-derived/seg_gaussians.composite.bin   <- one file per layer: each has
-derived/seg_gaussians.composite.meta.json   its own count and order
-provenance/chain.json         <- 3 versions of this case
+\begin{lstlisting}[style=plain, caption={What the reference writer puts in a case with everything}]
+manifest.json                       <- first entry, always
+scene/scene.glb                     <- the mesh of the scan, as glTF           (layer 2)
+scene/field.ply                     <- the density the CBCT measured           (layer 2)
+scene/field.gs.json                 <- its descriptor
+volume/ct_001.volume.json           <- size, spacing and orientation of the series
+volume/ct_001.check.json            <- whether the series is complete and readable
+clinical/observations.json          <- what the reports say of each tooth
+clinical/record.json                <- the dental record a person fills in
+clinical/volume_reading.json        <- which regions a person says they looked at
+derived/seg_teeth.bin               <- one tooth code per vertex of the mesh   (layer 3)
+derived/seg_teeth.meta.json         <- which model gave them
+derived/appearance.glb              <- colour of the arch, as Gaussian splats  (layer 3)
+derived/appearance.meta.json        <- its descriptor
+derived/field_fit.ply               <- the field fitted to the measured one    (layer 3)
+derived/field_fit.gs.json           <- its descriptor
+derived/seg_gaussians.field.bin     <- one tooth code per Gaussian. One file per layer,
+derived/seg_gaussians.field.meta.json    because each has its own count and order
+derived/seg_gaussians.appearance.bin
+derived/seg_gaussians.appearance.meta.json
+derived/clinical_020.json           <- colour of each tooth                    (layer 3)
+derived/clinical_020.meta.json
+metadata/fidelity-provenance.json   <- what each asset lost and how it was made
+views.json                          <- stored camera states
+provenance/chain.json               <- the versions of the case
 \end{lstlisting}
 
 % =============================================================================
@@ -455,9 +475,9 @@ source in \code{derived\_from} and, where the conversion loses something, saying
 (\S\ref{sec:provenance}).\\
 \textbf{Presentation} & \code{views.json} & Camera states, layer visibility, clipping.
 Layer 1, disposable, versionable, cheap to rewrite.\\
-\textbf{Inference} & \code{derived/} & Anything a model produced. Regulatory layer 3.
-\textbf{Removable}: deleting the directory and its manifest entries leaves a valid,
-complete \code{.uos}.\\
+\textbf{Inference} & \code{derived/} & Anything a model produced, or that depends on what
+one produced. Regulatory layer 3. \textbf{Removable}: deleting the directory and its manifest
+entries leaves a valid, complete \code{.uos}.\\
 \bottomrule
 \end{longtable}
 
@@ -476,17 +496,19 @@ series, a scanner mesh, a photograph; the pH someone measured and wrote down.\\
 \textbf{2} & \textbf{Computed} from declared sources without a pretrained clinical
 model. Reproducibility is a separate property, recorded by the fidelity/provenance
 extension; the layer number does not guarantee identical repeated results.
-Automatic registrations, format conversions, subsampling and photograph-based colour.
+Automatic registrations, format conversions and subsampling.
 Sources must remain traceable; unresolved provenance must be explicit.\\
-\textbf{3} & \textbf{Model output.} Lives only under \code{derived/}
-(\S\ref{sec:derived}).\\
+\textbf{3} & \textbf{Model output, or a value that depends on one.} The colour of a tooth is a
+median of pixels, and which pixels are of that tooth comes from the codes a model gave. Lives
+only under \code{derived/} (\S\ref{sec:derived}).\\
 \bottomrule
 \end{longtable}
 
 Layer numbers describe provenance rather than establish accuracy or reproducibility.
 An ICP transform, a converted mesh and a subsampled density field are computations,
 not new acquisitions. Outputs influenced by inferred segmentation remain removable,
-even when a subsequent computation removes the label column.
+even when a subsequent computation removes the label column. There is one exception, and it has to
+be named: a registration computed with inferred tooth codes stays (\S\ref{sec:frames}).
 
 \paragraph{Rationale.} Separating inferred payloads permits creating a successor
 without them, updating its inventory, fidelity records, views and provenance chain.
@@ -546,6 +568,26 @@ translational entries and is not a distance in mm, TRE or clinical error bound.
 The reference implementation resolves this in \code{uos.marcos}:
 \code{resuelve\_al\_canonico} returns the composed transform and
 \code{discrepancia\_maxima} the spread.
+
+\paragraph{Normative: a registration may depend on tooth codes.} The method \code{crown\_edge} fits
+the scan by the edge of each crown, and it knows which part of the scan is a crown from the codes a
+model gave. No model does the arithmetic, and the result is a rigid transform with its own residual,
+so it is layer 2; but it depends on an inference. So do \code{icp\_slices} and
+\code{icp\_anatomical}, in older containers. \code{icp\_surface} uses no codes.
+
+When the inference is removed, the registration \textbf{stays}, because without it the CBCT has no
+place in the case, and the container that comes out \MUST{} say so. The \code{note} of its link in the
+chain names, by \code{id} and \code{method}, each registration kept that was computed with codes that
+are no longer there:
+
+\begin{lstlisting}[style=plain]
+inference removed; label-dependent saved views cleared; kept, although computed with the
+tooth codes now removed: reg.ct_to_ios (crown_edge),
+reg.ct_centered_to_ios (recorded_origin_then_crown_edge)
+\end{lstlisting}
+
+Containers of writers before 0.20.0 say \code{icp\_surface} whatever the method was, so there it
+cannot be known.
 
 \paragraph{Conventions within a container.}
 
@@ -685,7 +727,8 @@ is the one this case was built from, slice by slice (\S\ref{sec:dirasset}) --- a
 the scene itself (\S\ref{sec:extensions}). Reversibility here means producing the mesh
 again from what travels, not handing back the file that was ingested. And what comes back is not the file that went in: the regenerated mesh carries per-vertex
 colour sampled from the patient's own photographs and an FDI code per vertex, neither of
-which the ingested STL ever had. It is exported as \code{.ply}, \code{.stl} or \code{.3mf}
+which the ingested STL ever had. Both come from \code{derived/}: without it, what comes back is the
+geometry. It is exported as \code{.ply}, \code{.stl} or \code{.3mf}
 --- the colour and the codes surviving in the two formats able to carry them --- so the
 practical answer to ``why not just keep the STL'' is that the container hands back an
 improved one.
@@ -1345,7 +1388,8 @@ keeping them apart:
   scanner actually measured --- \code{density} is normalised sigma, Beer--Lambert, in the
   patient's frame and in linear millimetres. It is clinical data that happens to be
   rendered by a splat rasteriser, not a rendering that happens to look like data.
-  \item A \textbf{reconstructed} layer is appearance fitted by an optimiser: the trained
+  \item A \textbf{reconstructed} layer is what an optimiser fitted. There are two: the
+  density field fitted to the measured one, with fewer Gaussians, and the appearance, the trained
   colour of the arch. The colour \textbf{is the patient's own}, sampled from their
   photographs; what \code{measured: false} denies is narrower and specific --- the
   optimiser moved, split and pruned the primitives, so no Gaussian corresponds one-to-one
@@ -1374,14 +1418,15 @@ With that established, the three things:
 \textbf{Thing} & \textbf{Where} & \textbf{What it is}\\
 \midrule
 \endhead
-\textbf{The scene graph} & \code{scene/scene.glb} & A glTF 2.0 binary asset. The node
-hierarchy \emph{is} the spatial composition: node 0 is the canonical frame and every other
-layer hangs off it with its registration baked into the node transform.\\
-\textbf{Embedded appearance} & a primitive inside that GLB & A
-\code{KHR\_gaussian\_splatting} point primitive. Any conformant glTF loader renders it
-without knowing anything about UOS.\\
-\textbf{External Gaussian layers} & \code{scene/*.ply} + \code{*.gs.json} & Layers too
-large or too semantically specific to embed --- notably the \emph{measured} CBCT density
+\textbf{The scene graph} & \code{scene/scene.glb} & A glTF 2.0 binary asset with the mesh. The
+node hierarchy \emph{is} the spatial composition: node 0 is the canonical frame and every other
+layer of \code{scene/} hangs off it with its registration baked into the node transform.\\
+\textbf{The appearance} & \code{derived/appearance.glb} & A glTF of its own with one
+\code{KHR\_gaussian\_splatting} point primitive, in the canonical frame. Any loader with that
+extension renders it without knowing anything about UOS. It is not in the scene because its colour
+depends on the tooth codes: it goes with the inference.\\
+\textbf{External Gaussian layers} & \code{*.ply} + \code{*.gs.json} & Layers whose values
+\code{KHR\_gaussian\_splatting} has no place for --- notably the \emph{measured} CBCT density
 field. Referenced from a glTF node via \code{extras.uos\_gs\_uri}.\\
 \bottomrule
 \end{longtable}
@@ -1421,19 +1466,16 @@ the inputs and stated for all of them.
 The rule that \code{scene.glb} \MUST{} declare its source in \code{derived\_from} stands,
 for the right reason: \textbf{provenance and regulatory layer} (\S\ref{sec:planes}), not
 resolution. A converted mesh is a layer-2 representation of a layer-1 acquisition, and that
-is true no matter how exact the conversion is.
+is true no matter how exact the conversion is. The scene is therefore layer 2 in the manifest.
 
 \subsection{The scene graph}\label{sec:graph}
 
 \begin{lstlisting}[style=plain]
 scene 0
 `-- node 0  "scan"                       mesh 0   <- THE CANONICAL FRAME
-    |-- node 1  "apariencia real..."     mesh 1   <- KHR_gaussian_splatting primitive
-    |                                              (no matrix: trained in the canonical
-    |                                               frame, so transform = identity)
-    |-- node 2  "campo gaussiano..."     no mesh  <- external layer, extras.uos_gs_uri
-    |                                              matrix = reg.ct_to_ios, COLUMN-major
-    `-- node 3  "compuesto CBCT+escaner" no mesh  <- external layer
+    `-- node 1  "twin density field"     no mesh  <- external layer, extras.uos_gs_uri
+                                                   matrix = reg.ct_centered_to_ios,
+                                                            COLUMN-major
 \end{lstlisting}
 
 Normative rules for the graph:
@@ -1441,9 +1483,12 @@ Normative rules for the graph:
 \begin{enumerate}
   \item \code{scenes[0].nodes} \MUST{} contain exactly the root node, and that root node
   \MUST{} carry the mesh geometry expressed in the canonical frame.
-  \item Every Gaussian layer, embedded or external, \MUST{} be a \textbf{child} of the root
+  \item Every Gaussian layer that is not layer 3 \MUST{} be a \textbf{child} of the root
   node. Its node transform \MUST{} be the registration that carries it into the canonical
   frame. The identity transform \MAY{} be omitted.
+  \item A layer under \code{derived/} \MUSTNOT{} hang from this scene, which would keep pointing at
+  it once the inference is gone. A reader finds it in \code{assets[]} and places it with its
+  \code{frame} and \code{registrations[]}.
   \item Node \code{matrix} is \textbf{column-major} (glTF rule) while
   \code{transform\_4x4\_row\_major} in the manifest is row-major. A writer \MUST{}
   transpose; a reader converting the other way \MUST{} transpose back.
@@ -1462,16 +1507,17 @@ Normative rules for the graph:
 \begin{lstlisting}[style=js]
 "extras": { "uos_frame": "frame.ios_master", "uos_units": "mm",
             "uos_source_asset": "asset.ios",
-            "uos_note": "presentation: float32 from float64. The original is asset.ios,
-                         referenced by content address and not carried here; the mesh is
-                         regenerated from this scene" }
+            "uos_note": "presentation in float32. From an STL the conversion loses nothing,
+                         because a binary STL is float32 already; from an OBJ it does. The
+                         original is asset.ios, named by its content address and not included
+                         here; the mesh is regenerated from this scene" }
 \end{lstlisting}
 
 \subsection{Mesh primitives and semantic picking}\label{sec:picking}
 
 The mesh travels \textbf{unpartitioned}: a single primitive, a single index buffer, and
-\emph{no} \code{uos\_fdi} anywhere. \code{scene/scene.glb} is a layer-1 asset and it
-carries layer-1 content only.
+\emph{no} \code{uos\_fdi} anywhere. \code{scene/scene.glb} is a layer-2 asset, the mesh of the scan
+converted, and it carries nothing a model decided.
 
 \begin{longtable}{L{4.2cm} L{11.2cm}}
 \toprule
@@ -1510,7 +1556,7 @@ tooth}. That is a real loss of interoperability and it is accepted deliberately.
 
 Version 0.2 of this document specified the opposite: the mesh was split into one primitive
 per tooth, each carrying its code, so that picking worked in any glTF viewer. The partition
-comes from a segmentation model --- layer 3 --- and it was baked into a layer-1 scene, so
+comes from a segmentation model --- layer 3 --- and it was baked into the scene, so
 deleting \code{derived/} no longer erased every trace of inference; it left the mesh split
 into fourteen pieces carrying their codes. \S\ref{sec:planes} justifies the third plane
 with a concrete case: distributing the case ``in a jurisdiction where the AI module is not
@@ -1537,8 +1583,8 @@ from the referenced DICOM; without them the layer is not.
 \subsection{Appearance: the \code{KHR\_gaussian\_splatting} primitive}\label{sec:khr}
 
 \paragraph{Upstream status.} \code{KHR\_gaussian\_splatting} is written against the glTF 2.0
-spec, and Khronos has listed it as ratified since September 2026. UOS emits the appearance with it. An
-appearance \MAY{} still travel as an external layer (\S\ref{sec:gsnodes}), and UOS v1.0 retires that
+spec, and Khronos has listed it as ratified since September 2026. UOS emits the appearance with it, in
+\code{derived/appearance.glb}. An appearance \MAY{} still travel as an external layer (\S\ref{sec:gsnodes}), and UOS v1.0 retires that
 path. The measured field stays external: its values are density, and the extension only knows
 opacity.
 
@@ -1583,10 +1629,11 @@ perspective camera.\\
 mm.\\
 \code{KHR\_gaussian\_splatting:OPACITY} & SCALAR & \MUST & \textbf{Linear}, in $[0,1]$.\\
 \code{KHR\_gaussian\_splatting:}\allowbreak\code{SH\_DEGREE\_0\_COEF\_0} & VEC3 f32 & \MUST & DC term of the
-spherical-harmonic colour.\\
+spherical-harmonic colour. With \code{color\_gain} in the descriptor, divided by it: see below.\\
 \code{KHR\_gaussian\_splatting:}\allowbreak\code{SH\_DEGREE\_$l$\_COEF\_$k$} & VEC3 f32 & \MAY & Degrees
 1--3. If a degree is present, \textbf{all lower degrees \MUST{} be present and complete}
-(degree 1 is exactly three VEC3 coefficients). Partial degrees are prohibited.\\
+(degree 1 is exactly three VEC3 coefficients). Partial degrees are prohibited. The reference writer
+puts a relief in degree 1, divided by the same \code{color\_gain}.\\
 \code{COLOR\_0} & VEC3\allowbreak/VEC4 & \SHOULD & Fallback diffuse colour for renderers without the
 extension. See below.\\
 \code{NORMAL} & VEC3 f32 & \MAY & Standard glTF semantic; a point primitive may carry it.
@@ -1606,6 +1653,28 @@ clamped to $[0,1]$; for an sRGB \code{colorSpace} it must be converted from sRGB
 before storage. \textbf{UOS does not emit \code{COLOR\_0}}, which means a glTF viewer
 without the extension draws the appearance layer as an uncoloured point cloud. Writers
 \SHOULD{} emit it; this is expected to become a \MUST{} in v1.0.
+
+\paragraph{Relief, and why the colour is divided by \code{color\_gain}.}
+The reference writer computes degree 1 from the normals of the mesh: it is a relief, so that a tooth
+reads with volume, and not a measurement. It lights what faces the viewer, so a face seen head-on
+would come out 37\,\% lighter than its colour and a light tooth would burn to white. The writer
+divides degrees 0 and 1 by that factor, the same for every Gaussian, and declares it as
+\code{color\_gain} in the descriptor of the layer:
+\[
+  \mathrm{RGB}_{\text{given}} \;=\; \text{\code{color\_gain}} \times
+  \left(\mathrm{SH}_{0,0} \times 0.2820947917738781 \;+\; 0.5\right)
+\]
+
+\begin{itemize}
+  \item \textbf{To draw the layer, do nothing with it.} A program that evaluates the degrees as the
+  extension says shows each face seen head-on with its colour. Those that look along the axis of the
+  arch, such as the chewing ones, come out about 5\,\% lighter.
+  \item \textbf{To read a colour, multiply by it.} $\mathrm{RGB}_{\text{given}}$ is the colour each
+  Gaussian was given, and the one to compare with the colour of its tooth (\S\ref{sec:colour}) or to
+  put on the mesh (\S\ref{rec:reversible}).
+  \item \textbf{Without the key, it is 1}: nothing was divided. Containers written before 2027-01-01
+  are read that way.
+\end{itemize}
 
 \paragraph{Extent.} Splats assume a $3\sigma$ cut-off (Mahalanobis distance 3). This is the
 same convention the \code{uos\_reversible} extension uses when sampling colour per vertex,
@@ -1640,7 +1709,7 @@ child node:
   "extras": { "uos_gs_uri": "scene/field.ply",
               "uos_descriptor_uri": "scene/field.gs.json",
               "uos_measured": true },
-  "matrix": [ /* 16 numbers, COLUMN-major: the transpose of reg.ct_to_ios */ ] }
+  "matrix": [ /* 16 numbers, COLUMN-major: the transpose of reg.ct_centered_to_ios */ ] }
 \end{lstlisting}
 
 A reader that does not understand \code{uos\_gs\_uri} sees an empty node and renders the
@@ -1648,10 +1717,24 @@ rest of the scene correctly. A reader that does \MUST{} read the descriptor
 (\S\ref{sec:gsjson}) before interpreting any column, because the column names collide with
 de-facto 3DGS and \emph{mean something else}.
 
+\paragraph{Where the composite went.} Containers written before 2027-01-01 have one more layer,
+\code{scene/composite.ply}: the teeth of the CBCT and the surface of the scan in one cloud. The format
+still admits it, and the reference writer no longer puts it in, because everything in it is in another
+layer:
+
+\begin{itemize}
+  \item The teeth of the CBCT, in \code{scene/field.ply}, with the code of each Gaussian in
+  \code{derived/seg\_gaussians.field.bin}.
+  \item The surface of the scan, in the mesh of \code{scene/scene.glb}, with the code of each vertex in
+  \code{derived/seg\_teeth.bin}. A case with no photographs has no appearance, and its crowns are drawn
+  from there.
+\end{itemize}
+
 \subsection{The \code{.gs.json} layer descriptor}\label{sec:gsjson}
 
 Declared by extension \code{uos\_gs\_measured}. One descriptor per Gaussian layer,
-column by column.
+column by column. That of \code{derived/appearance.glb} has the same shape and is called
+\code{derived/appearance.meta.json}.
 
 \begin{longtable}{L{3.0cm} L{2.2cm} L{9.8cm}}
 \toprule
@@ -1661,18 +1744,22 @@ column by column.
 \code{role} & string & Human-readable role of the layer.\\
 \code{measured} & bool & \textbf{The load-bearing field.} \code{true} = the values are a
 physical measurement; \code{false} = they are a reconstruction.\\
-\code{profile} & string & e.g. \code{uos-twin/1.0}, \code{uos-gs-appearance/1.0}.\\
+\code{profile} & string & \code{uos-twin/1.0}, the density the CBCT measured;
+\code{uos-twin-fitted/1.0}, the field fitted to it; \code{uos-gs-appearance/1.0}, the appearance.\\
 \code{frame} & string & The frame the coordinates are in.\\
 \code{units} & string & \code{"mm"}.\\
 \code{n\_primitives} & int & Gaussian count.\\
 \code{columns} & object[] & Per column: \code{name}, \code{unit}, \code{scale}
 (\code{linear}\,|\,\code{log}), \code{measured}, \code{derived\_from}, \code{meaning},
 \code{vocabulary}.\\
+\code{density} & object & How its density is read, in a layer that has that column. Below.\\
+\code{color\_gain} & number & What the colour was divided by, in an appearance that has relief
+(\S\ref{sec:khr}). Without it, 1.\\
 \code{note} & string & What a consumer would otherwise get wrong.\\
 \multicolumn{3}{@{}p{14.8cm}@{}}{\small A profile \MAY{} add keys of its own ---
 \code{uos-twin/1.0} carries \code{subsampling} with the voxel step and the counts before
-and after. A reader \MUST{} ignore keys it does not know; the fields above are the ones
-every descriptor has.}\\
+and after. A reader \MUST{} ignore keys it does not know. Every descriptor has the fields
+above, except \code{density} and \code{color\_gain}.}\\
 \bottomrule
 \end{longtable}
 
@@ -1683,15 +1770,54 @@ logarithms}. Those column names are identical to de-facto 3DGS and mean somethin
 consumer that assumes the usual convention will exponentiate a value that is already
 linear and render a physically meaningless image that looks fine.
 
-\newpage
-Two real descriptors, abridged:
+\paragraph{How the density is read.} Two layers have a \code{density} column, with the same unit, and
+each is read in its own way. The \code{density} block says which:
+
+\begin{itemize}
+  \item \code{sample}, the layer the CBCT measured. Each Gaussian is a voxel, and the density where it
+  is centred is its own value. Its neighbours overlap it, because $\sigma$ is half a voxel, and adding
+  them gives about twice the density: $(2\pi)^{3/2}/8 \approx 1.97$ times, on average, where the tissue
+  is uniform.
+  \item \code{sum}, the layer fitted to it. The density at a point is what all the Gaussians add up to
+  there. The value of one on its own says nothing.
+\end{itemize}
+
+% generado: tabla-DensityReading — no editar a mano
+\begin{longtable}{L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}}
+\toprule
+\textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
+\midrule
+\endhead
+\code{reading} & \code{sample} $|$ \code{sum} & \MUST{} & \code{sample}: the density where a Gaussian is centred is its own value, and its neighbours are not added to it. \code{sum}: the density at a point is what all the Gaussians add up to there.\\
+\code{grey\_range} & number[] & --- & \code{[low, high]}, the grey values of the source volume that a density of 0 and 1 stand for. Tissue at or below \code{low} left no Gaussian, and grey above \code{high} was cut to 1. Not HU. Absent when nobody declared it.\\
+\bottomrule
+\end{longtable}
+% /generado: tabla-DensityReading
+
+With the density $\rho$ read that way, the grey value of the source volume is
+$\mathrm{low} + \rho\,(\mathrm{high}-\mathrm{low})$. It is not in HU (\S\ref{sec:volume}).
+
+\textbf{Without the block, the profile says it}: \code{uos-twin/1.0} is a \code{sample} and
+\code{uos-twin-fitted/1.0}, a \code{sum}. That is how containers written before 2027-01-01 are read.
+Their grey range is only in a comment of the header of the \code{.ply}, called \code{hu\_range}
+although it is not in HU. With any other profile and no block, how to read the density is not declared.
+A block \MUSTNOT{} contradict its profile.
+
+\paragraph{A layer that is not measured has no measured columns.} With \code{measured: false} in the
+layer, no column \MAY{} say \code{true}. In containers written before 2027-01-01 the fitted field says so
+in all its columns but the tooth code, so a validator warns and does not reject (check 17u). If they
+disagree, a reader \MUST{} go by the layer.
+
+\vspace{6px}
+Three real descriptors, abridged:
 
 \begin{lstlisting}[style=js]
 // scene/field.gs.json -- the CBCT density field
 { "role": "twin density field", "measured": true, "profile": "uos-twin/1.0",
-  "frame": "frame.ct_001", "units": "mm", "n_primitives": 1341990,
+  "frame": "frame.ct_001.centered", "units": "mm", "n_primitives": 1341990,
   "note": "density MEASURED by the CBCT: `density` is normalised sigma, not opacity, and
-           the scales are in linear millimetres, NOT logarithms",
+           scales are in linear millimetres, NOT logarithms",
+  "density": {"reading": "sample", "grey_range": [300.0, 2000.0]},
   "subsampling": {"step_voxels": [3,3,1], "from": 12072785, "to": 1341990,
                   "method": "stride",
                   "occupancy": {"threshold": ..., "unit": "grey_value",
@@ -1704,12 +1830,26 @@ Two real descriptors, abridged:
                {"name":"density","unit":"normalised_sigma","scale":"linear",
                 "measured":true, ...} ] }
 
-// scene/appearance.gs.json -- the trained appearance embedded in scene.glb
+// derived/field_fit.gs.json -- the field fitted to it, tooth by tooth
+{ "role": "density field fitted to the measured one", "measured": false,
+  "profile": "uos-twin-fitted/1.0", "frame": "frame.ct_001.centered", "units": "mm", ...,
+  "density": {"reading": "sum", "grey_range": [300.0, 2000.0]},
+  "columns": [ {"name":"x","unit":"mm","measured":false,
+                "derived_from":"gaussian-engine",  ...}, ... ],
+  "model": {"name": "segmentation-conditioned-density-optimization", "weights_sha256": null},
+  "source_assets": ["asset.field", "asset.seg_field"],
+  "encoding": {"format": "PLY", "profile": "uos-twin-fitted/1.0"} }
+
+// derived/appearance.meta.json -- the trained appearance, in derived/appearance.glb
 { "role": "real appearance trained with gsplat", "measured": false,
   "profile": "uos-gs-appearance/1.0", "frame": "frame.ios_master", "n_primitives": 113827,
+  "color_gain": 1.373837388640886,
   "note": "f_dc_* = colour MEASURED PER TOOTH ... NOT measured=true: the optimiser moved,
            split and pruned the Gaussians, so there is no 1:1 correspondence with what was
-           projected" }
+           painted. In this file that colour is divided by `color_gain` ...",
+  "model": {"name": "gaussian-engine.apariencia", "weights_sha256": null},
+  "source_assets": ["asset.ios", "asset.seg_teeth", "asset.img_000", ...],
+  "encoding": {"format": "glTF", "extension": "KHR_gaussian_splatting"}, ... }
 \end{lstlisting}
 
 \subsection{What a viewer must do, in order}\label{sec:vieweralgo}
@@ -1728,15 +1868,17 @@ Two real descriptors, abridged:
   (\S\ref{sec:views}).
   \item Read \code{registrations[]} and mark every provisional one in the UI.
   \item If \code{derived/} is present and the deployment is permitted to show inference,
-  load it \emph{as a separate toggleable layer} labelled with its regulatory status.
+  load it \emph{as a separate toggleable layer} labelled with its regulatory status. The colour of the
+  arch is there: \code{derived/appearance.glb}, already in the canonical frame.
 \end{enumerate}
 
 % =============================================================================
 \paragraph{Clinical inference export.}
 The reference writer exports each inferred regional observation separately under
 \code{derived/clinical\_NNN.json}, with layer 3, model metadata and matched report asset
-references. Deterministic transcriptions and independently computed colour stay in
-\code{clinical/observations.json}. An unavailable report reference is explicitly unresolved:
+references. Deterministic transcriptions stay in
+\code{clinical/observations.json}. The colour of the teeth goes in one more of those files
+(\S\ref{sec:colour}). An unavailable report reference is explicitly unresolved:
 no filename or invented source hash is substituted. The writer adds a human-review reason
 and check 17f warns; a valid container with that warning does not have complete provenance.
 The clinical payload schema is \code{uos-clinical/2.0}.
@@ -1892,14 +2034,14 @@ reproducible. Silence never gets promoted to an assertion.
 \newpage
 \begin{lstlisting}[style=js]
 { "schema": "uos-clinical/2.0",
-  "vocabulary": "ISO-3950 (FDI) for teeth; the finding vocabulary is closed",
+  "vocabulary": { "body_site": "ISO 3950 (FDI) ...", "findings": "..." },
   "regulatory": {
     "layer": 1, "default": true,
-    "note": "THE FILE DEFAULT, not a claim about all of its content: every value in
-             teeth[] declares its own layer and overrides this one",
-    "confidence": "a value's confidence is NOT how sure the extractor was: it is the
-                   weakest link in the chain that attached this value to THIS tooth, and
-                   it is dominated by the segmenter's confidence in the FDI code" },
+    "note": "This is the default of the file, not a claim about everything in it: each
+             value in `teeth[]` declares its own layer, and that is the one that counts ...",
+    "confidence": "the `confidence` of a value is NOT how sure the extractor was: it is the
+                   weakest link of the chain that put the value on THIS tooth, and the
+                   segmenter's confidence in the FDI code dominates it ..." },
   "teeth": [
     { "fdi": "11",
       "findings": { "value": [ { "system": "http://snomed.info/sct", "code": null,
@@ -1908,21 +2050,7 @@ reproducible. Silence never gets promoted to an assertion.
                     "regulatory": {"layer": 1}, "derivation": "deterministic",
                     "confidence": 0.745, "agent": "report-agent@0.1.0",
                     "observed": "2024-03-11T00:00:00+00:00", ... },
-      "n_roots": { "value": 1, "regulatory": {"layer": 1}, ... },
-      "color":   { "regulatory": {"layer": 2}, "derivation": "deterministic",
-                   "derived_from": ["sha256:baeb31fa..."],
-                   "value": { "space": "CIELAB",
-                              "cervical": [74.89, 9.83, 24.06],
-                              "middle":   [74.83, 6.70, 20.93],
-                              "incisal":  [71.56, 6.77, 19.14],
-                              "from_photo": "sha256:baeb31fa...", "n_pixels": 33508,
-                              "measured": true,
-                              "illumination_slope": [0.649, 0.577, 0.677],
-                              "note": "measured per tooth; NOT a certified shade-guide
-                                       value; flash falloff removed using the patient's
-                                       own gingiva as reference, so teeth ARE comparable
-                                       to each other; the absolute level is not, because
-                                       the photograph carries no grey reference" } } } ] }
+      "n_roots": { "value": 1, "regulatory": {"layer": 1}, ... } } ] }
 \end{lstlisting}
 
 \paragraph{What \code{observed} says.}
@@ -1931,17 +2059,14 @@ midnight UTC (\code{2024-03-11T00:00:00+00:00}). When the report gives none, or 
 clear which is its own, \code{observed} is \code{null}, which means not declared, and the reasons for
 review say which report it is. The date of the report's file does not take its place, because it is often
 the day somebody copied it. Containers written before \code{report-agent} 0.3.1 do carry that date, and
-its time of day gives it away. A \code{color} is measured on a photograph: it is \code{null} while the
-photograph's \code{acquisition.time} is.
+its time of day gives it away.
 
 \paragraph{Regulatory layer per value, not per file.}
-This file used to declare \code{layer: 1} once, for everything in it, on the grounds that
-it is ``the transcription of a report a person signed''. Most of it is. The \code{color}
-block is not: nobody signed a CIELAB triple per crown third with the flash falloff
-regressed out --- the pipeline computes it from the photographs. The format had extraction
-provenance per value (\code{derivation}, answering \emph{how} a value was obtained) and no
-regulatory layer per value, so nothing answered \emph{who answers for it}. A reader who
-deleted \code{derived/} kept computed measurements believing they kept a signed report.
+This file is the transcription of a report a person signed, and it \MAY{} also hold values a program
+computed. One \code{layer: 1} for everything in it would pass those off as signed: \code{derivation}
+says \emph{how} a value was obtained, and its layer, \emph{who answers for it}. So every value
+declares its own. Nor does any value here depend on a model: the colour of each tooth does, and it
+goes elsewhere (\S\ref{sec:colour}).
 
 Two rules, both of them \S\ref{sec:derived}'s carried inside the file:
 
@@ -1966,15 +2091,6 @@ chain that attached it to \emph{this tooth} holds up. It is a minimum over that 
 in practice the segmenter's confidence in the FDI code dominates it. Deleting it where the
 extraction was deterministic, which is the obvious-looking fix, would throw away the one
 thing worth knowing: the report says this, and we are not certain which tooth it is about.
-
-For the same reason \code{color} carries \textbf{no} \code{confidence}. That number is
-about the report-to-tooth chain and says nothing about a colour measurement, which is
-qualified by its own support: \code{n\_pixels}, \code{illumination\_slope},
-\code{measured}.
-
-Note the shape of that \code{note}: it states what the measurement supports (relative
-comparison between teeth) and what it does not (absolute shade), instead of shipping a
-number that looks like a shade match.
 
 \paragraph{Measurements, and how far off they may be.}
 A value that is not attached to one tooth goes in \code{measurements[]}: here if a report states it,
@@ -2150,7 +2266,8 @@ gaps, not mistakes: what is written can still be wrong.
 
 \textbf{The three hard rules}
 \begin{enumerate}
-  \item Everything a model produced lives \textbf{only} under \code{derived/}.
+  \item Everything a model produced, and every value that depends on what one produced, lives
+  \textbf{only} under \code{derived/}. The exception is a registration (\S\ref{sec:frames}).
   \item Every such asset declares \code{regulatory.layer: 3}, and \emph{nothing outside}
   \code{derived/} may declare layer 3. A validator \MUST{} report an error in both
   directions.
@@ -2246,6 +2363,52 @@ absent & Nobody checked.\\
   said of the rest, nor the number of that same tooth.
   \item Another asset \MAY{} copy these codes, as \code{derived/seg\_gaussians.<layer>.bin} does for
   the appearance. The correction is declared only here, in the labels it was made on.
+\end{itemize}
+
+\subsection{The colour of each tooth}\label{sec:colour}
+
+A program measures it on the photographs: the median of the pixels of each third of the crown. No model
+does that, but which pixels are of which tooth comes from the codes a model gave, so without the
+model the value belongs to no tooth. It is layer 3, and it goes when the inference does. All the teeth
+travel in one \code{derived/clinical\_NNN.json}, with the payload \code{uos-clinical/2.0}:
+
+\begin{lstlisting}[style=js]
+// derived/clinical_020.json
+{ "schema": "uos-clinical/2.0", "regulatory": { "layer": 3, "default": true, ... },
+  "teeth": [
+    { "fdi": "11", "body_site": { ... },
+      "color": { "regulatory": {"layer": 3}, "derivation": "deterministic",
+                 "derived_from": ["sha256:baeb31fa...", "asset.seg_teeth"],
+                 "observed": null,
+                 "value": { "space": "CIELAB",
+                            "cervical": [74.89, 9.83, 24.06],
+                            "middle":   [74.83, 6.70, 20.93],
+                            "incisal":  [71.56, 6.77, 19.14],
+                            "from_photo": "sha256:baeb31fa...", "n_pixels": 33508,
+                            "measured": true,
+                            "illumination_slope": [0.649, 0.577, 0.677],
+                            "note": "colour measured on the photograph; which tooth it belongs
+                                     to comes from a model. NOT a certified shade-guide
+                                     reading; ..." } } } ] }
+
+// derived/clinical_020.meta.json
+{ "schema": "uos-clinical-inference/1.0",
+  "model": {"name": "ash-seg-teeth", "version": null, "weights_sha256": "ea0060d5..."},
+  "source_assets": ["asset.img_002", "asset.seg_teeth"], "source_status": "resolved",
+  "encoding": {"format": "json", "schema": "uos-clinical/2.0"} }
+\end{lstlisting}
+
+\begin{itemize}
+  \item \code{model} is the one that gave the codes. \code{derivation} is \code{deterministic} because no
+  model proposed the value.
+  \item \code{note} says what the measurement is good for: comparing the teeth of one patient with each
+  other. The absolute shade is not, because the photograph carries no grey reference.
+  \item It carries \textbf{no} \code{confidence}. What backs it is \code{n\_pixels},
+  \code{illumination\_slope} and \code{measured}.
+  \item \code{observed} is \code{null} while the \code{acquisition.time} of the photograph is.
+  \item \textbf{Containers written before 2027-01-01} carry this same block, as layer 2, in
+  \code{clinical/observations.json}. A reader \MUST{} look in both places, and whoever
+  removes the inference \MUST{} remove it from there too.
 \end{itemize}
 
 % =============================================================================
@@ -2444,8 +2607,8 @@ empty, deliberately.
 \textbf{Name} & \textbf{Version} & \textbf{What it adds}\\
 \midrule
 \endhead
-\code{uos\_clinical} & 2.0 & Per-tooth clinical attributes (pH, roots, canals, findings,
-measured colour) with per-value extraction provenance, and measurements of the mouth or of an area,
+\code{uos\_clinical} & 2.0 & Per-tooth clinical attributes (pH, roots, canals, findings)
+with per-value extraction provenance, and measurements of the mouth or of an area,
 with their error when it is declared. \S\ref{sec:clinical}. Carried at
 \code{clinical/observations.json}.\\
 \code{uos\_record} & 1.0 & The dental record a person fills in: visit, health, teeth, gum,
@@ -2453,20 +2616,21 @@ diagnosis, treatment, laboratory order and request, with four states per datum a
 warnings about what is missing. \S\ref{sec:record}. Carried at
 \code{clinical/record.json}.\\
 \code{uos\_gs\_measured} & 1.0 & The \code{.gs.json} descriptor per Gaussian layer:
-whether it is \emph{measured} or reconstructed, and the schema of its columns.
+whether it is \emph{measured} or reconstructed, how its density is read and the schema of its columns.
 \S\ref{sec:gsjson}. The base format treats 3DGS as appearance in a reconstruction frame;
 here there are fields fitted to CBCT density, in the patient frame, with error in the field's own unit. \textbf{Not in HU}: a CBCT is not calibrated in Hounsfield units (\S\ref{sec:volume}).\\
-\code{uos\_clinical\_inference} & 1.0 & Inferred clinical observations under
-\code{derived/}, layer 3, payload \code{uos-clinical/2.0}, each with its model and source
-assets; an unresolved source is declared and sent to human review. \S\ref{sec:derived}.\\
+\code{uos\_clinical\_inference} & 1.0 & Clinical values under \code{derived/}, layer 3, that a
+model proposed or that depend on one, such as the colour of each tooth. Payload
+\code{uos-clinical/2.0}, each with its model and source assets; an unresolved source is declared and
+sent to human review. \S\ref{sec:derived}.\\
 \code{uos\_fidelity\_provenance} & 1.0 & Per-asset losses, inherited history, source lineage
 and evidence, at \code{metadata/fidelity-provenance.json}; schema
 \code{uos-fidelity-provenance/1.0}. \S\ref{sec:planes}.\\
-\code{uos\_reversible} & 1.0 & Declares that an arch mesh with per-vertex colour, FDI code
-and a \code{measured} column can be \emph{regenerated} from \code{asset.scene}: geometry
-and FDI from \code{derived/seg\_teeth.bin}, colour from the
-\code{KHR\_gaussian\_splatting} primitive, taking Gaussians that cover each vertex within
-$3\sigma$ and weighting by alpha. \textbf{The mesh does not travel: it is reconstructed.}\\
+\code{uos\_reversible} & 1.0 & Declares that the mesh of the arch can be \emph{regenerated} from
+\code{asset.scene}, with the geometry and the vertex order of the scan. While \code{derived/} is there,
+with the FDI code of each vertex, from \code{derived/seg\_teeth.bin}, with its colour, from
+\code{derived/appearance.glb}, and with a column that says which vertices got one (\S\ref{rec:reversible}).
+\textbf{The mesh does not travel: it is reconstructed.}\\
 \code{uos\_volume\_check} & 1.0 & The state of the DICOM series as a set of files: missing,
 repeated or blank slices with their heights, clipped greys, size of the imaged field. Computed
 with no model: layer 2, \code{derived\_from} the volume. At \code{volume/<id>.check.json};
@@ -2652,7 +2816,7 @@ is under \code{derived/}. This verifies where layer 3 is \emph{declared}.\\
 \code{regulatory.layer} is not 3, a \code{.glb} declares neither \code{extras.uos\_fdi} nor
 the \code{\_REGION\_ID} attribute on any primitive, and a \code{.ply} declares no
 \code{region\_id} property. This verifies where layer 3 \emph{is}, which is the other half
---- and without it check 17 passes on a container whose layer-1 payloads are full of model
+--- and without it check 17 passes on a container whose other payloads are full of model
 output.\\
 17c & E & Layer 2 declares \code{derived\_from} (\S\ref{sec:planes}); a registration whose
 \code{operator} begins with \code{auto:} declares \code{regulatory}.\\
@@ -2734,6 +2898,11 @@ measurement with no \code{error} is not a finding.\\
 \code{corrections} is not empty and does not come with \code{unchanged}; each of its teeth is among the
 codes that travel, read from the bytes, and its entry fits its table and counts no more vertices than
 there are. Declaring nothing is not a finding.\\
+17t & E & How the values of a Gaussian layer are read (\S\ref{sec:gsjson}): a \code{density} block fits
+its table, does not contradict the \code{profile} and comes with a \code{density} column;
+\code{color\_gain} is a finite number above zero. Declaring nothing is not a finding.\\
+17u & W & A descriptor says \code{measured: false} and some of its columns say \code{true}
+(\S\ref{sec:gsjson}), as in containers written before 2027-01-01.\\
 18 & E & Extensions: \code{used} $\subseteq$ \code{extensions}; \code{required} $\subseteq$
 \code{used}; every non-null extension \code{uri} is a declared asset.\\
 19 & W & Extensions declared but unused; and one warning per required extension, since a
@@ -2801,9 +2970,11 @@ step needs anything but a ZIP reader, a JSON parser and SHA-256.
 
 Follow \S\ref{sec:vieweralgo} exactly. The minimum viable viewer is: read the manifest,
 extract \code{scene/scene.glb}, hand it to a stock glTF loader, apply
-\code{views.json}[0]. That already gives correct geometry, correct appearance and the
-clinician's framing, and it is roughly thirty lines. Everything after that --- volume, MPR,
-provisional badges, derived toggles --- is additive.
+\code{views.json}[0]. That already gives the geometry and the
+clinician's framing, and it is roughly thirty lines. The patient's colour is one more glTF,
+\code{derived/appearance.glb}, for a loader that knows \code{KHR\_gaussian\_splatting}: no matrix and
+no conversion, and it goes in the layer the user can switch off. Everything after that --- volume, MPR,
+provisional badges, the other derived layers --- is additive.
 
 \subsection{Add an asset (e.g. a clinical photograph)}\label{rec:add}
 
@@ -2913,8 +3084,11 @@ per-vertex FDI code, neither of which the ingested STL ever had.
   \emph{mesh} primitive. The per-vertex FDI code is \emph{not} in the scene: read it from
   \code{derived/seg\_teeth.bin} (\S\ref{sec:derived}), and if that directory was stripped,
   the mesh regenerates without it.
-  \item From the \code{KHR\_gaussian\_splatting} primitive take \code{POSITION},
-  \code{SH\_DEGREE\_0\_COEF\_0}, \code{OPACITY} and \code{SCALE}.
+  \item From the \code{KHR\_gaussian\_splatting} primitive of \code{derived/appearance.glb} take
+  \code{POSITION}, \code{SH\_DEGREE\_0\_COEF\_0}, \code{OPACITY} and \code{SCALE}. The colour of each
+  Gaussian is that of its degree 0 \textbf{times the \code{color\_gain}} of
+  \code{derived/appearance.meta.json}, or times 1 if it is not there (\S\ref{sec:khr}). Left undone, the
+  mesh comes out 27\,\% darker. If \code{derived/} was stripped, the mesh regenerates without colour.
   \item For each mesh vertex, take the Gaussians within $3\sigma$ --- the same cut-off the
   extension defines (\S\ref{sec:khr}) --- and average their colour weighted by
   \emph{opacity $\times$ Gaussian falloff}. That is the colour \emph{seen} at that point,
@@ -2980,7 +3154,10 @@ regulatorily clean and still legally undeclared.
 \begin{enumerate}
   \item \textbf{Remove the inference plane.} Delete every entry under \code{derived/},
   delete the corresponding \code{assets[]} entries, re-serialise, and write a new version
-  with a note saying what was removed.
+  with a note saying what was removed. In a container written before 2027-01-01, take the
+  \code{color} of each tooth out of \code{clinical/observations.json} too (\S\ref{sec:colour}). The note
+  also names the registrations kept that used the tooth codes (\S\ref{sec:frames}).
+  \code{uos.remove\_inference} does all of it.
   \item \textbf{Declare the purpose.} Set \code{purpose\_of\_use} to the act this copy is
   for, and check it against \code{subject.consent.scope} (\S\ref{sec:consent}).
   \item \textbf{Check the PHI claim against the payload} (\S\ref{sec:phi}). In particular,
@@ -3168,13 +3345,24 @@ discovering the change when their reader breaks. The warning is also the written
 \end{itemize}
 
 \paragraph{What changes no version.} The rules above are about the manifest, whose schema is closed.
-An optional key in the clinical layer, or in a sidecar under \code{derived/}, changes no version when a
+An optional key in the clinical layer, in a sidecar under \code{derived/} or in the descriptor of a
+Gaussian layer, changes no version when a
 reader that does not know it shows less and nothing wrong. A reader \MUST{} ignore the keys it does not
 know there, and whoever writes the next version of the case \MUST{} keep them as they are. The
-\code{error} of a measurement (\S\ref{sec:clinical}) and \code{corrections} (\S\ref{sec:seg}) were added
+\code{error} of a measurement (\S\ref{sec:clinical}), \code{corrections} (\S\ref{sec:seg}) and the
+\code{density} block (\S\ref{sec:gsjson}) were added
 this way: with a new version of \code{uos-clinical}, today's readers would refuse cases they read well.
 Where no unknown key is admitted, a new one does need a version: in the manifest, in the dental record,
-inside \code{error} and inside each entry of \code{corrections}.
+inside \code{error}, inside \code{density} and inside each entry of \code{corrections}.
+
+Nor does leaving something out, or putting it in the plane where it belongs, when the format admitted
+both. So went the composite (\S\ref{sec:gsnodes}) and the colour of each tooth (\S\ref{sec:colour}): a
+reader that looks for them where they were shows less.
+
+\code{color\_gain} (\S\ref{sec:khr}) is the exception, and it is possible only because this version is a
+draft. A reader that does not know the key draws the appearance well, and better than before, but one
+that reads the colour of a Gaussian reads it darker. Once 0.4 is published, a change like this one takes
+a new \code{profile}.
 
 % =============================================================================
 \section{The conformance fixture}\label{sec:fixture}
@@ -3183,12 +3371,17 @@ A specification whose only executable definition lives inside its reference impl
 forces a second implementer to check their reader against \emph{their own output}, which is
 checking nothing. The fixture is what makes that unnecessary.
 
-It ships five \textbf{valid} containers, two that are valid but must warn, and thirteen broken ones, each carrying \emph{a single}
+It ships six \textbf{valid} containers, two that are valid but must warn, and fourteen broken ones, each carrying \emph{a single}
 defect, with the class of result each should produce written beside it in
 \code{expected.json}, and the \code{code} of the finding (\S\ref{sec:report}) that must be
 among those reported. An implementer runs their validator over the directory and compares.
-Accepting one of the broken ones, or rejecting the valid one, tells them precisely what
+Accepting one of the broken ones, or rejecting a valid one, tells them precisely what
 they are missing.
+
+A validator can pass all of that without reading a single Gaussian. \code{gaussian-layers.uos} also has
+\code{readings} in \code{expected.json}: the position of a Gaussian in the canonical frame, the grey
+value there and the colour of a tooth. A reader that gets those three has the registration, the two
+densities and the \code{color\_gain} right.
 
 \begin{longtable}{L{6.3cm} L{2.2cm} L{6.5cm}}
 \toprule
@@ -3241,6 +3434,12 @@ corrected by a dentist (\S\ref{sec:seg}). A reader that knows neither opens it a
 neither \code{precision} nor \code{accuracy}.\\
 \code{correction-of-missing-tooth.uos} & \code{error} & The corrected border of a tooth that is not in
 the labels.\\
+\code{gaussian-layers.uos} & \code{valid} & One Gaussian layer of each kind: the density the CBCT
+measured, the field fitted to it and the appearance (\S\ref{sec:scenes}). With them, the tooth codes of
+each, the registration that places the CBCT and the colour of each tooth. It is \code{identified},
+because a face can be reconstructed from that density, and so it is not \code{UOS-Distributable}.\\
+\code{density-read-as-sum.uos} & \code{error} & The descriptor of the measured layer says that its
+density is a \code{sum} (\S\ref{sec:gsjson}).\\
 \bottomrule
 \end{longtable}
 
@@ -3369,8 +3568,15 @@ walking the ZIP; the manifest is exhaustive.\\
 Can I trust a payload? & Re-hash it. \code{sha256} + \code{bytes} on every asset;
 \code{parts[]} for directories.\\
 Where is the geometry? & \code{scene/scene.glb}, stock glTF 2.0. Node 0 = canonical frame.\\
-Where is the colour? & The \code{KHR\_gaussian\_splatting} primitive in that GLB.
-$\mathrm{RGB} = \mathrm{SH}_0 \times 0.282094791 + 0.5$.\\
+Where is the colour? & \code{derived/appearance.glb}, a \code{KHR\_gaussian\_splatting} primitive in
+the canonical frame. Layer 3. To read it,
+$\mathrm{RGB} = g \times (\mathrm{SH}_0 \times 0.282094791 + 0.5)$, with $g$ the \code{color\_gain} of its
+descriptor, or 1. To draw it, nothing. That of each tooth, as a number, is in
+\code{derived/clinical\_NNN.json}.\\
+How dense is the tissue at a point? & \code{scene/field.ply}: the value of the Gaussian centred there,
+without adding its neighbours. In \code{field\_fit.ply} it is the other way round: all of them added up.
+\code{density} in the descriptor says which, and the range that turns it into grey values, which are not
+HU.\\
 Which tooth is this? & \code{derived/seg\_teeth.bin}, per vertex, FDI/ISO-3950. Layer 3
 only: a stripped container has no tooth identity, and that is correct.\\
 Where is the CBCT? & Not in the container. A \code{kind: volume} directory asset,
@@ -3396,7 +3602,8 @@ Has this case changed? & \code{provenance.prev\_manifest\_sha256} and
 Can I add data? & Yes: new asset + hash + frame + visit, then a \textbf{new version}. Never
 edit in place.\\
 Can I remove the AI output? & Yes: delete \code{derived/} and its manifest entries. The
-container stays valid.\\
+container stays valid. Registrations stay, and the \code{note} of the chain says which ones used the
+tooth codes.\\
 What must I never do? & Invent a hash; put a local path in an external \code{uri}; put a
 patient name anywhere; re-order scene vertices; treat an empty \code{fdi\_targets} as ``no
 teeth''; treat \code{derivation: null} as deterministic; treat a measurement with no \code{error} as
@@ -3527,24 +3734,26 @@ the one the whole format is built on.
 \begin{lstlisting}[style=js]
 {
  "uos_version": "0.4",
- "case_id": "urn:uuid:f8b5f549-b3a0-5f57-b6cb-dfe16b0bb7f1",
- "created": "2026-12-11T11:54:36.974041Z",
+ "case_id": "urn:uuid:0eeb1292-d3a5-57a1-8db8-889beeae8202",
+ "created": "2027-01-01T07:58:30.399413Z",
  "generator": {
   "name": "agentic-smart-health",
-  "version": "0.19.0"
+  "version": "0.23.0"
  },
  "phi_state": "pseudonymized",
  "deidentification": {
   "profile": "DICOM PS3.15 E.1 Basic Application Level Confidentiality Profile",
-  "options": [],
+  "options": [
+   "RetainLongitudinalTemporalInformationFullDates"
+  ],
   "applied_to": [],
   "tool": {
    "name": "agentic-smart-health",
-   "version": "0.19.0",
+   "version": "0.23.0",
    "sha256": null
   },
   "date_shift_days": null,
-  "note": "el identificador de paciente se sustituye por un HMAC-SHA256 truncado con sal por emisor (`ASH_PSEUDONYM_SALT`), estable entre adquisiciones y no invertible sin la sal. NO se limpian descriptores ni rasgos visuales reconocibles"
+  "note": "the patient identifier is replaced by a truncated HMAC-SHA256, with a salt of the issuer (`ASH_PSEUDONYM_SALT`), stable across acquisitions and not invertible without that salt. Descriptors and recognisable visual features are NOT cleaned, and dates are exact, not shifted"
  },
  "purpose_of_use": null,
  "subject": {
@@ -3554,26 +3763,17 @@ the one the whole format is built on.
  },
  "canonical_frame": {
   "id": "frame.ios_master",
-  "description": "Escaner intraoral, hub geometrico del caso",
+  "description": "Intraoral scan, the geometric hub of the case",
   "units": "mm",
   "handedness": "right",
   "anatomical": null,
   "dicom_frame_of_reference_uid": null
  },
- "frames": [
-  {
-   "id": "frame.ct_001",
-   "description": "Volumen CBCT, centrado",
-   "units": "mm",
-   "handedness": "right",
-   "anatomical": null,
-   "dicom_frame_of_reference_uid": null
-  }
- ],
+ "frames": [],
  "visits": [
   {
    "id": "v1",
-   "date": "2026-12-11",
+   "date": "2027-01-01",
    "label": "Baseline"
   }
  ],
@@ -3588,7 +3788,7 @@ the one the whole format is built on.
    "bytes": 546181,
    "frame": "frame.ios_master",
    "acquisition": {
-    "time": "2026-12-11T11:54:36.968987Z",
+    "time": null,
     "device": {
      "manufacturer": null,
      "model": null,
@@ -3615,8 +3815,8 @@ the one the whole format is built on.
    "visit": "v1",
    "uri": "scene/scene.glb",
    "media_type": "model/gltf-binary",
-   "sha256": "56d0ad70dcd688f3ba4ae45ded2d94badf71bca25279aa983323e8353f30c898",
-   "bytes": 283808,
+   "sha256": "befd488d19257ed28cf283260caf478fbcb155ee4a271b31b11949853fd1a016",
+   "bytes": 283804,
    "frame": "frame.ios_master",
    "acquisition": {
     "time": null,
@@ -3648,8 +3848,8 @@ the one the whole format is built on.
    "visit": "v1",
    "uri": "clinical/observations.json",
    "media_type": "application/json",
-   "sha256": "750008fe488b244eeb8d39a16f05ba260a36e1422490dc8c08713bd76bb8ed5c",
-   "bytes": 3329,
+   "sha256": "2520badfb01d3fd7abf422c0319d99b9616ac20596d000353c426635f9e1de9e",
+   "bytes": 3234,
    "frame": "frame.ios_master",
    "acquisition": {
     "time": null,
@@ -3679,8 +3879,8 @@ the one the whole format is built on.
    "visit": "v1",
    "uri": "metadata/fidelity-provenance.json",
    "media_type": "application/json",
-   "sha256": "d9a55b0dc6fea6321e53d4266532630f4800abc62ce6bae8b799a9c5eff41f17",
-   "bytes": 4482,
+   "sha256": "826dfb72302e5a0ceedbedd317592a41b95b507b4506f77724e344cbd1f70b58",
+   "bytes": 4462,
    "frame": "frame.ios_master",
    "acquisition": {
     "time": null,
@@ -3711,22 +3911,22 @@ the one the whole format is built on.
   "case": {
    "resource_type": "DocumentReference",
    "resource": null,
-   "note": "el .uos entero como adjunto, content_type application/vnd.uos+zip"
+   "note": "the whole .uos as an attachment, content_type application/vnd.uos+zip"
   },
   "asset.ios": {
    "resource_type": "DocumentReference",
    "resource": null,
-   "note": "informe u otro documento del caso"
+   "note": "a report or another document of the case"
   },
   "asset.scene": {
    "resource_type": "DocumentReference",
    "resource": null,
-   "note": "malla y apariencia 3D: FHIR R4 no tiene recurso para geometria dental, y `Media` es para foto, video y audio. `DocumentReference` es el sobre generico de binarios clinicos, que es lo que son"
+   "note": "3D mesh or Gaussians: FHIR R4 has no resource for dental geometry, and `Media` is for photo, video and audio. `DocumentReference` is the generic envelope for clinical binaries, which is what they are"
   },
   "asset.clinical": {
    "resource_type": "Observation",
    "resource": null,
-   "note": "una Observation por pieza y por medida, con su `subject` y su `bodySite` en FDI"
+   "note": "one Observation per tooth and per measurement, with its `subject` and its FDI `bodySite`"
   }
  },
  "extensions": {
@@ -3735,14 +3935,14 @@ the one the whole format is built on.
    "version": "2.0",
    "uri": "clinical/observations.json",
    "schema_id": "uos-clinical/2.0",
-   "description": "atributos clinicos por pieza (pH, raices, conductos, hallazgos) y medidas no regionales, con la procedencia de cada valor. El borrador los manda a FHIR (§9) y entonces un .uos suelto no puede contestar que dice el informe de una pieza"
+   "description": "clinical attributes per tooth (pH, roots, canals, findings) and measurements that belong to no tooth, each with where it comes from. The base format sends them to FHIR, and then a .uos on its own could not answer what the report says about a tooth"
   },
   "uos_reversible": {
    "name": "uos_reversible",
    "version": "1.0",
    "uri": null,
    "schema_id": "uos-reversible/1.0",
-   "description": "de `asset.scene` se regenera una malla de arcada con color por vertice, codigo FDI y una columna `medido` que dice que vertices llevan color del paciente y cuales el degradado de respaldo. La geometria sale de su primitiva de malla y el FDI de `derived/seg_teeth`, indexado por vertice (B-1: la escena no lo lleva); el color, de su primitiva `KHR_gaussian_splatting`, tomandolo de las gaussianas que cubren cada vertice dentro de 3 sigmas y ponderandolo por alfa. La malla no viaja: se reconstruye"
+   "description": "the mesh of the arch is regenerated from `asset.scene`, with the geometry and the vertex order of the scan. What a model decided is added from `derived/` while it is there: the FDI code of each vertex from `derived/seg_teeth`, by index, and its colour from `derived/appearance.glb`: that of the Gaussians covering it within 3 sigmas, weighted by alpha, each with the colour of its degree 0 times `color_gain`. A column says which vertices got one"
   },
   "uos_fidelity_provenance": {
    "name": "uos_fidelity_provenance",

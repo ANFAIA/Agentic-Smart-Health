@@ -91,7 +91,7 @@ def test_el_error_declarado_en_el_esquema_es_el_que_se_midio(almacen):
                             iteraciones=50, dispositivo="cpu")
 
     aviso = next(c.significado for c in nuevo.esquema_campo if c.nombre == "scale_0")
-    assert f"{r.rmse_hu:.0f}" in aviso
+    assert f"±{r.rmse:.4f} in normalised sigma" in aviso
 
 
 def test_un_snapshot_sin_campo_se_declara_en_vez_de_inventarlo(almacen):

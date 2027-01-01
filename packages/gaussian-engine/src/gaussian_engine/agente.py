@@ -9,7 +9,8 @@ la misma colisión que obliga a declarar el perfil entre el PLY del twin y el de
 
 from __future__ import annotations
 
-from typing import Protocol
+from functools import partial
+from typing import Any, Protocol
 
 import numpy as np
 from core_schemas import ColumnaCampo, TwinSnapshot
@@ -37,7 +38,8 @@ class CampoStore(Protocol):
 def esquema(rmse: float) -> list[ColumnaCampo]:
     """Qué es cada columna del campo ajustado, en el formato que ya usa el contrato.
 
-    `scale_*` lleva el aviso porque es donde está la trampa: quien mida sobre estas
+    Ninguna es una medida: el ajuste mueve, gira y estira cada elipsoide, y le cambia la amplitud.
+    `scale_*` lleva además el aviso porque es donde está la trampa: quien mida sobre estas
     escalas está midiendo un ajuste, no un tejido.
 
     ⚠️ **El error va en la unidad del CAMPO y no en HU (D-7).** Decía `±N HU`, y un CBCT
@@ -52,20 +54,57 @@ def esquema(rmse: float) -> list[ColumnaCampo]:
         f"(±{rmse:.4f} in normalised sigma; NOT HU: a CBCT is not calibrated in "
         f"Hounsfield units), NOT measured on the tissue"
     )
+    columna = partial(ColumnaCampo, medido=False, derivado_de="gaussian-engine")
     return [
-        *(ColumnaCampo(nombre=n, unidad="mm", significado="Gaussian centre")
+        *(columna(nombre=n, unidad="mm", significado="Gaussian centre, moved by the fit")
           for n in ("x", "y", "z")),
-        *(ColumnaCampo(nombre=f"scale_{i}", unidad="mm", significado=forma)
+        *(columna(nombre=f"scale_{i}", unidad="mm", significado=forma)
           for i in range(3)),
-        *(ColumnaCampo(
+        *(columna(
             nombre=f"rot_{i}", unidad="",
             significado="normalised quaternion (w, x, y, z) — ellipsoid orientation",
         ) for i in range(4)),
-        ColumnaCampo(
+        columna(
             nombre="density", unidad="normalised_sigma",
             significado="Gaussian amplitude; summed with its neighbours it gives the density",
         ),
     ]
+
+
+def descriptor(
+    aj: Ajuste, *, semilla: int, compresion: float, compresion_region: float,
+) -> dict[str, Any]:
+    """El `.gs.json` del campo ajustado, con lo que sabe quien lo ajustó.
+
+    Quien escribe el `.uos` le pone el marco y cómo se lee la densidad. De qué vóxeles sale lo dice
+    el descriptor de la semilla.
+    """
+    return {
+        "role": "density field fitted to the measured one",
+        "measured": False,
+        "note": "ellipsoids optimised against the density of the CBCT: their scale is a fit, NOT a "
+                "measurement of the tissue",
+        "profile": PERFIL,
+        "units": "mm",
+        "n_primitives": len(aj.centers),
+        "columns": [
+            {"name": c.nombre, "unit": c.unidad, "scale": c.escala, "measured": c.medido,
+             "derived_from": c.derivado_de, "meaning": c.significado, "vocabulary": c.vocabulario}
+            for c in esquema(aj.rmse)
+        ],
+        # En los grises del volumen de origen. No son HU.
+        "reconstruction_error_grey": aj.rmse_hu,
+        "compression": aj.compresion,
+        "processing": {
+            "operation": "Gaussian-density-optimization",
+            "agent": "gaussian-engine.ajuste",
+            "reproducibility": "unknown",
+            "software": {"numpy": np.__version__},
+            "seeds": {"numpy": semilla, "torch": semilla},
+            "parameters": {"iterations": aj.iteraciones, "compression": compresion,
+                           "tooth_compression": compresion_region},
+        },
+    }
 
 
 def ajusta_campo(
@@ -127,10 +166,8 @@ def ajusta_campo(
     for clave in ("origin", "hu_range"):
         if clave in campo:
             arrays[clave] = campo[clave]
-    # `paso` y `n_origen` viajan con el artefacto para que el `.uos` pueda declarar
-    # la submuestrea: un PLY con 100K gaussianas y paso (3,3,1) indica que el volumen
-    # original tenia ~2,7M vóxeles. Sin esto el consumidor no sabe si el campo es
-    # completo o una submuestra. Ver `_lee_submuestreo` en `uos/agente.py`.
+    # `paso` y `n_origen` viajan con el artefacto para que se sepa de cuantos voxeles sale:
+    # un campo de 100K gaussianas y paso (3,3,1) indica que el volumen original tenia ~2,7M.
     for clave in ("paso", "n_origen"):
         if clave in campo:
             arrays[clave] = campo[clave]
@@ -138,6 +175,6 @@ def ajusta_campo(
     nuevo = snapshot.model_copy(update={
         "gaussian_field_ref": store.put(**arrays),
         "perfil_campo": PERFIL,
-        "esquema_campo": esquema(r.rmse_hu),
+        "esquema_campo": esquema(r.rmse),
     })
     return nuevo, r

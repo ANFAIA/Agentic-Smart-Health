@@ -176,7 +176,7 @@ def test_la_cabecera_lleva_lo_que_hace_falta_para_invertir(ingerido) -> None:
     assert "field-export-agent@" in cabecera
     assert "ACQ-001" in cabecera
     assert "frame cbct" in cabecera
-    assert "origin_mm" in cabecera and "hu_range" in cabecera
+    assert "origin_mm" in cabecera and "grey_range" in cabecera
 
 
 def test_las_etiquetas_de_diente_sobreviven_al_fichero(ingerido) -> None:

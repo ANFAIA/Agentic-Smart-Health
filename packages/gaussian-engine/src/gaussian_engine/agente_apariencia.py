@@ -18,15 +18,28 @@ from collections.abc import Iterable
 from core_schemas import ColumnaCampo
 
 from gaussian_engine.apariencia import (
+    FUERZA_RELIEVE,
     GANANCIA_OCLUSION,
     OCLUSION_MINIMA,
     PERFIL,
     PROPIEDADES_INRIA,
     RADIO_OCLUSION_MM,
+    RASANTE_GRADOS,
+    RELLENO_GRADOS,
+    RELLENO_RELIEVE,
     VECINOS_OCLUSION,
+    ganancia_de_frente,
 )
 
 PERFIL_APARIENCIA = PERFIL
+
+_RELIEVE = (
+    "degree-1 SH coefficient COMPUTED by the writer, not trained: it equals "
+    f"{abs(FUERZA_RELIEVE):g}*albedo*(n' . v), with n' the normal in nx,ny,nz turned "
+    f"{RASANTE_GRADOS:g} degrees about the up axis of the arch plus {RELLENO_RELIEVE:.2f} times "
+    f"that normal turned {RELLENO_GRADOS:g}. It is a shape cue so the tooth reads with volume; "
+    "NOT measured. Zero when there was no mesh to compute normals from. "
+)
 
 # Qué es cada propiedad del PLY INRIA, **en máquina**. Es una tabla y no una lista porque
 # el fichero no siempre lleva las mismas columnas: `region_id` solo viaja si alguien
@@ -60,7 +73,7 @@ ESQUEMA_INRIA: dict[str, dict] = {
     # ⚠️ **La oclusión va aquí y NO dentro de `f_dc_*`, y ésa es toda la decisión.**
     # Un surco está oscuro se mire desde donde se mire, así que dentro de los armónicos
     # sólo cabría en el grado 0, que es el color. Meterla ahí contaminaría el tono que
-    # `clinical/observations.json` declara al lado — y una lectura de color no debe
+    # el `.uos` declara al lado — y una lectura de color no debe
     # oscurecerse porque la pieza tenga una fisura pegada.
     "ao": {
         "unidad": "",
@@ -85,12 +98,10 @@ ESQUEMA_INRIA: dict[str, dict] = {
     },
     **{f"f_rest_{i}": {
         "unidad": "",
-        "significado": (
-            "degree-1 SH coefficient COMPUTED by the writer, not trained: it equals "
-            "0.35*albedo*(n . v) with the normal from nx,ny,nz. It is a shape cue so the "
-            "tooth reads with volume; NOT measured, and it does NOT touch the colour, "
-            "which lives entirely in degree 0. Reading f_dc_* alone recovers the albedo "
-            "with nothing baked in. Zero when there was no mesh to compute normals from"
+        "significado": _RELIEVE + (
+            "The colour lives entirely in degree 0: f_dc_* alone is the albedo with nothing baked "
+            "in. Drawing both degrees shows a face seen head-on, with its normal square to that "
+            f"axis, {100 * (ganancia_de_frente() - 1):.0f} % lighter than its colour"
         ),
         "medido": False,
     } for i in range(9)},
@@ -139,8 +150,25 @@ ESQUEMA_INRIA: dict[str, dict] = {
 }
 
 #: Lo que cambia cuando estas gaussianas viajan como primitiva `KHR_gaussian_splatting`: la
-#: extension guarda la opacidad y la escala en lineal, y el cuaternion en el orden de glTF.
+#: extension guarda la opacidad y la escala en lineal, y el cuaternion en el orden de glTF. Y el
+#: color va dividido por lo que el relieve aclara, para que cualquier programa lo enseñe bien.
 _EN_GLTF: dict[str, dict] = {
+    **{f"f_dc_{i}": {
+        "significado": (
+            "SH DC coefficient. The colour this Gaussian was given, which is that of the renders "
+            "the optimiser was trained on, is `color_gain` times (0.5 + 0.28209479*f_dc); with no "
+            "`color_gain` in this descriptor, it is 1. `note` says where that colour comes from. "
+            "`measured: false` because the optimiser moved, split and pruned the Gaussians: there "
+            "is no 1:1 correspondence with the vertex that received the colour"
+        ),
+    } for i in range(3)},
+    **{f"f_rest_{i}": {
+        "significado": _RELIEVE + (
+            "It lights a face seen head-on, with its normal square to that axis, by "
+            f"{100 * (ganancia_de_frente() - 1):.0f} %, so both degrees are stored divided by "
+            "`color_gain`: drawn as they are, that face shows the colour it was given"
+        ),
+    } for i in range(9)},
     "opacity": {
         "unidad": "",
         "significado": "display opacity in [0, 1], NOT radiological attenuation",
