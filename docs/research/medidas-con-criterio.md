@@ -14,9 +14,9 @@
 Las fechas están en un historial público, pero nadie de fuera las ha comprobado. Nada de esto es validación
 clínica.
 
-## 2. Lo que el programa hace hoy: 17
+## 2. Lo que el programa hace hoy: 18
 
-Dieciséis juzgan una parte del programa. La última compara nuestro registro con otros dos.
+Diecisiete juzgan una parte del programa o su norma. La última compara nuestro registro con otros dos.
 
 | Qué | Con qué datos | Cumple | Desde el commit | Nota y apartado |
 |---|---|---|---|---|
@@ -25,11 +25,12 @@ Dieciséis juzgan una parte del programa. La última compara nuestro registro co
 | Numerar con la lista de dientes | 106 arcadas | 4 de 4 | `8a2c244` | [numeracion-con-huecos](numeracion-con-huecos.md), 7 |
 | Resalte | 376 casos | 1 de 1 | `b2972a7` | [mordida](mordida.md), 6 |
 | Contradicciones entre fuentes | 3.975 y 4.225 casos inventados | 7 de 7, 7 de 7 | `80e8e11`, `2027322` | [contradicciones](contradicciones-entre-fuentes.md), 8 y 10 |
-| **Falla y luego pasa, con datos nuevos (4)** | | | | |
+| **Falla y luego pasa, con datos nuevos (5)** | | | | |
 | Numerar un escaneo | 80 arcadas; 120 nuevas tres veces; un escaneo clínico | 3 de 6, 4 de 4, 4 de 5, 2 de 2, 4 de 4 | `c4d3839`, `54bf7fc`, `3f36c4c`, `e081440`, `ccc4e37` | [segmentacion-fdi-escaner](segmentacion-fdi-escaner.md), 6.6, 6.19 y 6.21 a 6.23 |
 | El número de cada punto del CBCT | 24 escaneos simulados, dos veces; el caso B | 3 de 4, 4 de 4, 5 de 5 | `dbc560b`, `c90e367`, `4b23406` | [numero-de-cada-punto](numero-de-cada-punto.md), 5 y 6; segmentacion-fdi-escaner, 6.24 |
 | Borde de la encía | 120 arcadas; un escaneo clínico | 6 de 6, 2 de 2. Antes fallaron otras variantes (apartados 3 y 4) | `54bf7fc`, `ce45fa0` | segmentacion-fdi-escaner, 6.19 y 6.20 |
 | Color de las fotos | 18 y 24 bocas simuladas | 0 de 4, 3 de 3 | `ffeb1fd`, `ba7c140` | [color-de-las-fotos](color-de-las-fotos.md), 2 y 5 |
+| Un asistente local, `gemma4:12b` | 55 preguntas, nuevas cada vez | 7 de 8, 6 de 8, 8 de 8. `granite4.2:8b` hizo las dos primeras y no pasó, con 6 y 5 de 8: no se cuenta aparte | `8c945fb`, `c26f2d5`, `887212e` | [asistente-local](asistente-local.md), 4, 10 y 13 |
 | **Falla y luego pasa, con los mismos datos (1)** | | | | |
 | Frontera entre dos dientes | 98 arcadas, cuatro veces | 3 de 4, y 5 de 5 tres veces | `8ec4bce`, `e49c42c`, `95763c7`, `7d88dc4` | [dientes-partidos](dientes-partidos.md), 5 y 6 |
 | **No pasa (7)** | | | | |
@@ -38,8 +39,8 @@ Dieciséis juzgan una parte del programa. La última compara nuestro registro co
 | Solapamiento | 376 casos | 0 de 1 | `b2972a7` | mordida, 6 |
 | Informes en prosa | 296 informes, 60 frases trampa, 20 tablas | 5 de 7 | `304cc7c` | [informes-en-prosa-local](informes-en-prosa-local.md), 7 |
 | Control del CBCT | 21 series con fallos puestos a propósito | 4 de 5; 6 de 6 en la mitad sintética | `71875fb`, donde entró todo junto | [control-cbct](control-cbct.md), 7 y 8 |
-| Dos asistentes locales | 55 preguntas, dos veces | uno, 7 y 6 de 8; el otro, 6 y 5 de 8 | `8c945fb`, `c26f2d5` | [asistente-local](asistente-local.md), 4 y 10 |
 | Nitidez de la apariencia | Un escaneo clínico, cinco entrenamientos | 0 de 1 ⚠️ | `e15bd46` | [resolucion-apariencia](resolucion-apariencia.md), 1 y 2 |
+| Un lector escrito solo con la norma | 22 contenedores de prueba | 2 de 4 | `cac94fe` | [lector-independiente](lector-independiente.md), 5 y 6 |
 | **Comparado con otros, y no gana (1)** | | | | |
 | Registro por el borde de cada diente, contra el publicado de Kim et al. y un ICP bien hecho | Los mismos 24 escaneos | gana 0 de 3: pierde una y empata dos | `27b22a4` | [registro-comparado](registro-comparado.md), 5 y 6 |
 
@@ -86,11 +87,11 @@ Donde solo hay un número, es un apartado de [segmentacion-fdi-escaner](segmenta
 | Figura 1, §3.3 y §5 | [paciente-de-ejemplo](paciente-de-ejemplo.md) |
 | §3.2, las dos versiones que dejaban pasar números de diente | [`uos-v0.3-review-response.md`](../spec/uos-v0.3-review-response.md) |
 | §3.4, las reglas que comparan fuentes | [`reglas.csv`](../../packages/uos/src/uos/contradicciones/reglas.csv) y [ADR 008](../architecture/008-contradicciones.md) |
-| §3.5, los contenedores de prueba y los programas ajenos | [`expected.json`](../../fixtures/uos-0.4/expected.json) y [paciente-de-ejemplo](paciente-de-ejemplo.md) |
+| §3.5, los contenedores de prueba, los programas ajenos y el lector | [`expected.json`](../../fixtures/uos-0.4/expected.json), [paciente-de-ejemplo](paciente-de-ejemplo.md) y [lector-independiente](lector-independiente.md) |
 | §4.1, cómo se siembra la densidad | [`cbct_agent.py`](../../packages/ingestion-agents/src/ingestion_agents/cbct_agent.py) |
 | §4.3, resolución y tamaño | [resolucion-modalidades](resolucion-modalidades.md), 2, 4 y 10; [3dgs-volumetrico-cbct](3dgs-volumetrico-cbct.md), hallazgos 1 y 4; paciente-de-ejemplo, lo que pesan la densidad y su rejilla |
 | §6.1, pacientes simulados y datos | [registro-simulado](registro-simulado.md), 2 a 4, y las fichas `dataset-*.md` |
 | §6.2, figura 3 y apéndice B | [registro-por-bordes](registro-por-bordes.md), 3, 4 y 6; registro-simulado, 7; registro-comparado, 2 a 6; [`bordes.py`](../../packages/fusion-agents/src/fusion_agents/bordes.py) |
-| §6.3 y §6.4 | las notas del apartado 2; la red que se puede compartir, en [modelo-fdi-abierto](modelo-fdi-abierto.md), 2; lo que se mueve la malla, en [`cierre-mvp.md`](../cierre-mvp.md) |
-| §7 | registro-por-bordes, 1; registro-simulado, 7; registro-navaja-arranques, registro-incertidumbre-arranque y registro-dispersion-semilla, 9; registro-comparado, 6; 3dgs-volumetrico-cbct; resolucion-apariencia y paciente-de-ejemplo, la gaussiana mediana; asistente-local; [dataset-histora](dataset-histora.md), 4 |
-| §8 | [`uos-uso-previsto-v0.2.md`](../spec/uos-uso-previsto-v0.2.md) |
+| §6.3 y §6.4 | las notas del apartado 2; la red que se puede compartir, en [modelo-fdi-abierto](modelo-fdi-abierto.md), 2; lo que se mueve la malla, en [`cierre-mvp.md`](../cierre-mvp.md); «una de cada diez», en el [README del servidor](../../apps/uos-query-server/README.md) |
+| §7 | registro-por-bordes, 1; registro-simulado, 7; registro-navaja-arranques, registro-incertidumbre-arranque y registro-dispersion-semilla, 9; registro-comparado, 6; 3dgs-volumetrico-cbct; resolucion-apariencia y paciente-de-ejemplo, la gaussiana mediana; asistente-local, 4, 5, 10 y 11; [dataset-histora](dataset-histora.md), 4 |
+| §8 | [`uos-uso-previsto-v0.2.md`](../spec/uos-uso-previsto-v0.2.md); lo que ninguna huella cubre, en lector-independiente, 7 |

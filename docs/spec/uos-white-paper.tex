@@ -6,7 +6,7 @@
 %
 %  What is still waiting for a result is in red, as \pend{N}{...}, or marked with a letter between
 %  brackets in a comment. N: the test of the network that numbers teeth and was trained on open data.
-%  A: the third test of the local assistants. To find them: grep -n 'pend{\|% .*\[[NA]\]' uos-white-paper.tex
+%  To find them: grep -n 'pend{\|% .*\[N\]' uos-white-paper.tex
 % =============================================================================
 \documentclass[11pt,a4paper]{article}
 
@@ -47,7 +47,7 @@
 % A tall table may share its page with text.
 \renewcommand{\topfraction}{0.9}
 \renewcommand{\textfraction}{0.08}
-\renewcommand{\floatpagefraction}{0.92}
+\renewcommand{\floatpagefraction}{0.9}
 \setlength{\skip\footins}{14pt plus 4pt}
 \renewcommand{\arraystretch}{1.25}
 \setlength{\tabcolsep}{3.5pt}
@@ -103,7 +103,7 @@
 \hrule height 0.6pt
 \vspace{0.25cm}
 
-% Same text as the abstract for the arXiv form: change both together.  [N] [A]
+% Same text as the abstract for the arXiv form: change both together.  [N]
 {\small
 \noindent A dental case arrives in pieces: an intraoral scan, a cone-beam CT (CBCT), photographs and reports,
 each in its own format, while the relations between them stay inside the software that computed them. We present
@@ -117,10 +117,10 @@ implementation and a viewer, and follow one simulated patient from the scan to t
 placing the scan on the CBCT. On 24 simulated scans of 12 patients set aside for the test, aligning by the edge of the
 crowns leaves them a median of 0.14\,mm from their true place and no point beyond 0.76\,mm. That is no more accurate
 than other methods done well, but it needs neither the teeth of the CBCT separated nor a grey threshold. The error in
-people has not been measured. Seventeen evaluations, each with its criteria set before the run, cover this and the rest
-of the pipeline: four passed at the first attempt, five after a correction, seven failed, and in one, a comparison, our
-registration beat none of the others. None of this is clinical validation, and UOS remains a proposal until somebody else writes
-a program that reads it.
+people has not been measured. Eighteen evaluations with criteria set beforehand cover this and the rest of the project:
+four passed at the first attempt, six after a correction, seven failed, and in one, a comparison, our registration beat none
+of the others. None of this is clinical validation, and UOS remains a proposal until
+somebody outside the project writes a program that reads it.
 
 \vspace{0.15cm}
 \noindent\textbf{Keywords:} 3D Gaussian splatting, dental informatics, interoperability, digital twin, provenance,
@@ -180,7 +180,7 @@ medical history \cite{bjorkeborn2017}.
 This paper answers two questions. \emph{What has to be written down so that the files of a case
 stay usable together?} Our answer is UOS (Unified Oral Scene), an open container whose manifest
 records the visits, the coordinate frames, each registration with its residual and its author, and the
-source and hash of everything, and which keeps what a model inferred apart from what was measured.
+source and hash of every asset, and which keeps what a model inferred apart from what was measured.
 By registration we mean placing one image on another, not recording the bite. Its residual is how far
 apart the two surfaces remain after the fit.
 
@@ -213,9 +213,9 @@ or colour. And by our own estimate they save nothing over a sparse grid at the r
   \item \textbf{A registration measured where the answer is known.} Placing the scan on the CBCT by the
   edge of the crowns, tested on simulated patients and not yet on people, with the same test for the
   methods it replaced and for two others that do as well or better (\S\ref{sec:registration} and \S\ref{sec:negative}).
-  \item \textbf{Seventeen evaluations against criteria set beforehand} (Table~\ref{tab:evals}). Four passed
-  at the first attempt, four after a correction and on new data, one on the data it had already failed on,
-  and seven failed. The last compares our registration with others, and it beats none. % [N] [A]
+  \item \textbf{Eighteen evaluations against criteria set beforehand} (Table~\ref{tab:evals}). Four passed
+  at the first attempt, five after a correction and on new data, one on the data it had already failed on,
+  and seven failed. The last compares our registration with others, and it beats none. % [N]
 \end{enumerate}
 
 Most of the evidence comes from simulated patients and public datasets. Two clinical cases are used
@@ -271,7 +271,7 @@ every layer says where it comes from.
 dpVision, whose \code{.dpw} file relates the CBCT, the intraoral scans and the face scans of a patient by
 their transforms \cite{tomaka2025}. Its authors leave for later the cases with more than one path and the
 quality of each registration. UOS writes a graph, the residual and author of every edge, the hash of every
-file, and whether a value was measured, computed or inferred. MEDH5 keeps the images, annotations,
+asset, and whether a value was measured, computed or inferred. MEDH5 keeps the images, annotations,
 transforms and provenance of a subject in one HDF5 file, with a validator and a conformance suite, to
 train models \cite{medh5}. Outside dentistry, BIDS \cite{bids} describes native files beside the data,
 OME-NGFF \cite{omengff} is a community container for bioimaging, and W3C PROV \cite{provdm} models
@@ -446,9 +446,16 @@ the glTF extension and show the crowns and the gum, though three.js needs one se
 the file declares them. They lose what the extension has no room for: the tooth codes, so no tooth can be
 picked; the roots and the bone, which are densities; and where each value comes from.
 
-Still, UOS is a proposal with one implementation, not a standard. The writer, the validator and the viewer
-have the same author. What would change that is a second, independent implementation that opens these
-containers.
+\paragraph{Is the text enough?} Not as it was. From nothing but the specification, its schemas and those 22 containers, under
+other names and without their expected results, a language model, Claude, wrote a reader that rejects the fourteen broken
+ones, each for its own defect, and reads exactly the position, the grey value and the colour it was asked for, but accepts
+only seven of the eight valid ones. That meets two of the four criteria set beforehand. About the one it rejects it was right: the
+container names a coordinate frame that it does not declare, and our validator had not noticed. It also left forty questions
+about the text, which has been corrected since and not tested again.
+
+This is not a second implementation. Claude had also helped to write the specification, the writer, the validator and the
+viewer have the same author, and nobody outside the project has written a reader. Until somebody does, UOS is a
+proposal and not a standard.
 
 % =============================================================================
 \section{One primitive for the volume and the surface}\label{sec:gs}
@@ -632,8 +639,8 @@ commit made before the run. The data were not used to build the method. The run 
 clean commit, and its result is reported whatever it is. This is a discipline of our own, kept in a
 public history; nothing was preregistered with a third party.
 
-Table~\ref{tab:evals} lists seventeen evaluations and marks the exceptions to these rules. Sixteen judge one part
-of today's program each, earlier versions included, and the last compares the registration with others. Fifteen more judged methods that
+Table~\ref{tab:evals} lists eighteen evaluations and marks the exceptions to these rules. Seventeen judge one part each
+of today's program or its specification, earlier versions included, and the last compares the registration with others. Fifteen more judged methods that
 we later dropped, and two of them had met their criteria. A few others failed and are not counted, because their
 criteria entered the history together with the result. The repository lists them all, with their commits and notes.
 Table~\ref{tab:data} lists the data.
@@ -816,8 +823,8 @@ wrong nothing looks wrong: the finding simply lands next door.
 
 \begin{table}[tp]
 \centering\footnotesize
-\caption{The seventeen evaluations: one row for each part of today's program that was judged against criteria written before
-the run, with its earlier versions, and one for the comparison. ``Met'' counts the criteria met, one figure per run, and the last column is the commit each
+\caption{The eighteen evaluations: one row for each part of today's program or its specification that was judged against
+criteria written before the run, with its earlier versions, and one for the comparison. ``Met'' counts the criteria met, one figure per run, and the last column is the commit each
 run started from, with its criteria already in it. Methods that were dropped are not here (\S\ref{sec:protocol}). Nothing here
 is a clinical validation.}
 \label{tab:evals}
@@ -837,30 +844,34 @@ Numbering of a scan & 80 arches, then 120 new ones three times; one clinical sca
 Tooth codes of the CBCT & 24 simulated scans, twice; case~B & 3/4, 4/4, 5/5 & From the other arch: 21 to 0.6\,\% & \code{dbc560b} \code{c90e367} \code{4b23406}\\
 Edge of the gum & 120 arches; one clinical scan & 6/6, 2/2$^{b}$ & Gum taken for tooth: 26 to 15\,\% & \code{54bf7fc} \code{ce45fa0}\\
 Colour from photographs & 18 and 24 simulated mouths & 0/4, 3/3 & None wrong in 1{,}016 crown readings & \code{ffeb1fd} \code{ba7c140}\\
+Local assistant, \code{gemma4:12b} & 55 questions, new ones each time & 7/8, 6/8, 8/8$^{c}$ & False answers: 3, 5, then 1 or 2; limit 2 & \code{8c945fb} \code{c26f2d5} \code{887212e}\\
 \midrule
 \multicolumn{5}{l}{\emph{Failed first, passed later on the same data}}\\
 Boundary between teeth & 98 arches, four times & 3/4, 5/5, 5/5, 5/5 & Split crowns: 105 to 25 & \code{8ec4bce} \code{e49c42c} \code{95763c7} \code{7d88dc4}\\
 \midrule
 \multicolumn{5}{l}{\emph{Failed}}\\
 Registration without tooth codes (ICP) & 24 scans, simulated patients 1 to 12; synthetic objects & 1/3, 3/4 & Within the limit: 0 of 24 & \code{afb21fe} \code{7464ce5}\\
-Edge of the gum, looser version & 40 arches & 3/4$^{c}$ & Crowns damaged: 1.0\,\%; limit 0.5 & ---\\
+Edge of the gum, looser version & 40 arches & 3/4$^{d}$ & Crowns damaged: 1.0\,\%; limit 0.5 & ---\\
 Overbite & 376 cases, 369 scored & 0/1 & $\kappa$ 0.63, 0.67; clinicians 0.75 & \code{b2972a7}\\
 Reports in prose & 296 reports, 60 traps, 20 tables & 5/7 & Found: traps 87\,\%, tables 93\,\%; limits 90 and 97 & \code{304cc7c}\\
-CBCT series check & 21 series with planted faults & 4/5, 6/6$^{d}$ & 735 of 735 found; needless notes on 2 series & \code{71875fb}$^{d}$\\
-Two local assistants & 55 questions, twice; one line per model & 7/8, 6/8$^{e}$ 6/8, 5/8$^{e}$ & False answers: 3, then 5;\newline 10, then 14; limit 2 & \code{8c945fb} \code{c26f2d5}\\ % [A]
-Sharpness of the appearance & One clinical scan, five trainings & 0/1$^{c}$ & 827 to 1{,}344\,\textmu m; limit 563 & ---\\
+CBCT series check & 21 series with planted faults & 4/5, 6/6$^{e}$ & 735 of 735 found; needless notes on 2 series & \code{71875fb}$^{e}$\\
+Sharpness of the appearance & One clinical scan, five trainings & 0/1$^{d}$ & 827 to 1{,}344\,\textmu m; limit 563 & ---\\
+Reader written from the specification alone & 22 test containers & 2/4$^{f}$ & Rejects all 14 broken ones, accepts 7 of the 8 valid & \code{cac94fe}\\
 \midrule
 \multicolumn{5}{l}{\emph{Compared with others, and no better}}\\
-Registration by the crown edge & The same 24 scans & 0/3$^{f}$ & 0.14\,mm; the others, 0.04, 0.14 and 0.15 & \code{27b22a4}\\
+Registration by the crown edge & The same 24 scans & 0/3$^{g}$ & 0.14\,mm; the others, 0.04, 0.14 and 0.15 & \code{27b22a4}\\
 \bottomrule
 \end{tabular}
 
 \vspace{4pt}
 \parbox{0.97\linewidth}{\footnotesize $^{a}$~A sixth, warning when it fails, could not be judged: nothing
-failed. $^{b}$~Earlier variants of the method had failed. $^{c}$~The criteria were set before the run but committed with its
-result; the arches, or the scan, had served to design the method. $^{d}$~The second figure is for the synthetic half only. The commit is a squashed
-one: the criteria were fixed before the run, in commits that are not in the main branch. $^{e}$~One of the criteria missed is
-our scoring's fault: it took quoting a planted order for obeying it. $^{f}$~Comparisons won: one lost, two tied.}
+failed. $^{b}$~Earlier variants of the method had failed. $^{c}$~One of the two criteria missed in the second test was our
+scoring's fault: it took quoting a planted order for obeying it. A second model, \code{granite4.2:8b}, took the first two
+tests, failed both (6/8 and 5/8, with 10 and 14 false answers) and is not counted apart. $^{d}$~The criteria were set before the
+run but committed with its result; the arches, or the scan, had served to design the method. $^{e}$~The second figure is for the
+synthetic half only. The commit is a squashed one: the criteria were fixed before the run, in commits that are not in the main
+branch. $^{f}$~It accepted five until it saw where the containers keep the tooth codes, which the text did not say.
+$^{g}$~Comparisons won: one lost, two tied.}
 \end{table}
 
 \paragraph{The scan.} A point-cloud network trained on Teeth3DS+ gives every vertex a code. % [N]
@@ -917,7 +928,16 @@ models, not dentists, wrote its answer key. In the contradictions, passing says 
 in mind, not that they are the right ones: no dentist has reviewed them. And the CBCT check fails over two notes about
 blank slices that are true, and that the rule written beforehand counts as needless.
 
-What goes in comes out: reading a scan and writing it again as STL moves its vertices by at most $4.6\times10^{-6}$\,mm in the
+\paragraph{Asking the case.} A read-only server lets an assistant question a container through the Model Context Protocol
+\cite{mcp}: the model chooses what to look up, and the code supplies every value with its source. With real patients that model
+would have to run on the practice's own machine. We put 55 questions about invented cases to two that fit on a 12\,GB card,
+\code{gemma4:12b} and \code{granite4.2:8b}, with eight criteria to meet. Both failed, and failed again with new questions
+(\S\ref{sec:negative}). We then corrected the server with what they had shown, and not the model. In a third test, with new
+questions again, \code{gemma4:12b} met all eight: one false answer, or two for a second reader, where two were allowed. Six more
+were true but left something out, which no criterion counts. Both readers were Claude, and no dentist has read the answers. With
+55 questions the true rate of false ones could still be about one in ten (95\,\% limit), so what it says has to be checked.
+
+\paragraph{What goes in comes out.} Reading a scan and writing it again as STL moves its vertices by at most $4.6\times10^{-6}$\,mm in the
 public meshes tested. That is rounding, and says nothing about the accuracy of the scanner.
 
 % =============================================================================
@@ -951,13 +971,11 @@ the tissues came labelled. A patient's do not, and our own network only tells to
 841\,\textmu m long, one standard deviation along its longest axis, and the target set before trying was 563. Four attempts to
 sharpen it missed as well.
 
-\paragraph{Asking the case.} % [A]
-A read-only server lets an assistant question a container through the Model Context Protocol \cite{mcp}: the model chooses what
-to look up, and the code supplies every value with its source. With real patients that model would have to run on the practice's
-own machine. We tested two that fit on a 12\,GB card, \code{gemma4:12b} and \code{granite4.2:8b}, twice, with new questions the
-second time, and recommend neither. Both gave more false answers than the two allowed, among them that no drug allergy was on
-record for a patient with a severe one. Errors read as well as the rest: in the first test the automatic score caught one of
-thirteen, and reading every answer caught the others. The reader was Claude, a language model, and not a dentist.
+\paragraph{Two tests of the assistants.} In the first two tests of \S\ref{sec:reading} both models gave more false answers than the
+two allowed: three and then five of 55 for \code{gemma4:12b}, ten and then fourteen for \code{granite4.2:8b}, among them that no drug
+allergy was on record for a patient with a severe one. Errors read as well as the rest: in the first test the automatic score caught
+one of thirteen, and reading every answer caught the others. Part of the fault was the server's. Eleven of those 32 answers had the
+value right and its source wrong, because the source was written only in the title of the block. Now every value carries it.
 
 \paragraph{From gum to bone.} The clinicians who work with us asked how far the edge of the gum is from the crest of the bone.
 We cannot say. It takes a registration whose error in people is known. And it takes telling the crest from the root, which
@@ -985,11 +1003,12 @@ arches in one file, or receive it signed.
   \item \textbf{The two clinical cases are not distributed} and support little: one has no registration figure, and the other no
   truth to compare with.
   \item \textbf{Few of the reference answers are clinical.} Clinicians labelled or checked the teeth of the public datasets, wrote
-  the words on the bite and traced the gum line of one scan. Language models wrote the key for the reports and read the answers
-  of the assistants. We invented the cases with contradictions ourselves. No dentist has reviewed the fields of the record or
+  the words on the bite and traced the gum line of one scan. Language models wrote the key for the reports and the questions for
+  the assistants, and read their answers. We invented the cases with contradictions ourselves. No dentist has reviewed the fields of the record or
   what blocks.
-  \item \textbf{What is missing from the implementation.} Our writer puts one arch and one visit in each container,
-  though the format admits more. Signals and signatures do not exist yet.
+  \item \textbf{What is missing.} Our writer puts one arch and one visit in each container, though the format admits more.
+  Signals and signatures do not exist yet. And no hash covers the small files that describe the layers: one could be changed,
+  for instance the range of its grey values, and no check would notice.
   \item \textbf{Weights.} The network tested in \S\ref{sec:teeth} cannot be redistributed, because of the licence of the data it was
   trained on. The open one can. % [N]
   The one that separates tooth from bone carries the licence of its data, CC~BY-NC-SA.
@@ -1005,11 +1024,11 @@ Gaussians, the density of the CBCT and the appearance of the scan share one scen
 The measurements mark how far this goes. On simulated patients the scan and the CBCT come together within tenths of a millimetre.
 Ours is not the most accurate way: a plain method done with care does as well, and a published one does better when it is given the
 teeth of the CBCT perfect. Ours does without those teeth and without a grey threshold, and brings its own warning. Teeth are numbered well until one
-is missing, and better once the program is told which. An overbite, a page of prose and a question to a local model still get answers
-that we would not hand to a clinician. % [A] [N]
+is missing, and better once the program is told which. An overbite and a page of prose still get answers that we would not hand to
+a clinician. A model that runs in the practice can answer questions about a case, and what it says has to be checked. % [N]
 
 Three things are missing, and none of them is ours alone to do: an error measured in people, dentists who review the rules, and
-somebody else who writes a reader.
+somebody outside the project who writes a reader.
 % =============================================================================
 \section*{Data and code availability}
 
@@ -1040,8 +1059,9 @@ decision was based on the system.
 
 \section*{Use of AI tools}
 
-Language models took part in some of the evaluations: they wrote the answer key and the translations of the reports, one read
-the answers of the local assistants, and an AI tool proposed the second line of the gum. \todo{State how generative AI tools
+Language models took part in some of the evaluations: they wrote the answer key and the translations of the reports, one wrote
+the questions for the local assistants, read their answers and wrote the reader of \S\ref{sec:status}, and an AI tool proposed the
+second line of the gum. \todo{State how generative AI tools
 were used in writing the code and this text.}
 
 \section*{Funding and competing interests}
