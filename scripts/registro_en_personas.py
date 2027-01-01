@@ -21,8 +21,9 @@ se juzga, cómo se eligieron `ESCALA_CBCT` y `HUECO_CERRADA_MM`, y qué no se pu
 
 `mide` escribe un JSON por persona y se salta los que ya están: si se corta, se vuelve a lanzar
 igual. `resume` saca las tablas y dice si se cumple cada criterio. `huecos` mira si los escaneos
-colocados separan las muelas lo mismo que se ve en el CBCT, también con la boca abierta. `comprueba`
-son las pruebas que se hicieron con las personas de diseño.
+colocados separan las muelas lo mismo que se ve en el CBCT, también con la boca abierta. `despues`
+son las cuentas que se hicieron sabiendo ya el resultado, y `comprueba`, las pruebas que se hicieron
+con las personas de diseño.
 """
 
 from __future__ import annotations
@@ -368,20 +369,25 @@ def desacuerdo(arriba: dict, abajo: dict, X: np.ndarray) -> dict[str, float]:
             "left_mm": float(izquierda), "back_mm": float(atras), "up_mm": float(alto)}
 
 
-def escala_de(serie: cbct_agent.Serie, e: Escaneo, dice: dict) -> float:
-    """Por cuánto hay que multiplicar el escaneo para que encaje en el CBCT. Desde la pose del
-    registro, y a resolución entera, se ajustan a la vez la escala, el giro y el sitio."""
-    P, N, _ = bordes.corona_del_escaner(e.V, e.F, e.fdi)
-    p, n = lleva(dice, P)[::5], N[::5] @ np.asarray(dice["rotation"]).T
+def rejilla_de(serie: cbct_agent.Serie, p: np.ndarray) -> bordes.Rejilla:
+    """El CBCT alrededor de los puntos `p`, a resolución entera, con el gris como lo guarda el
+    campo: sin lo que no llega a tejido duro, y con techo."""
     ejes = ejes_de(serie)
     caja = tuple(slice(*np.searchsorted(q, (a - 8, b + 8)))
                  for q, a, b in zip(ejes, p.min(0)[::-1], p.max(0)[::-1], strict=True))
     g = serie.volume[caja]
     z, y, x = (q[c] for q, c in zip(ejes, caja, strict=True))
-    # El gris, como lo guarda el campo: sin lo que no llega a tejido duro, y con techo.
-    rejilla = bordes.Rejilla(
+    return bordes.Rejilla(
         np.where(g >= 300, np.minimum(g, 2000), bordes.FUERA).astype(np.float32), z,
         np.array([y[0], x[0]]), np.array([y[1] - y[0], x[1] - x[0]]))
+
+
+def escala_de(serie: cbct_agent.Serie, e: Escaneo, dice: dict) -> float:
+    """Por cuánto hay que multiplicar el escaneo para que encaje en el CBCT. Desde la pose del
+    registro, y a resolución entera, se ajustan a la vez la escala, el giro y el sitio."""
+    P, N, _ = bordes.corona_del_escaner(e.V, e.F, e.fdi)
+    p, n = lleva(dice, P)[::5], N[::5] @ np.asarray(dice["rotation"]).T
+    rejilla = rejilla_de(serie, p)
     f = bordes.afina(rejilla, p, n, np.eye(3), np.zeros(3), bordes.SALTOS[1:])
     p, n = f.lleva(p), n @ f.rot.T
     centro, brazo, (salto, _) = p.mean(axis=0), bordes.BRAZO_MM, bordes.SALTOS[-1]
@@ -476,17 +482,23 @@ def cifras_de_d(d: list[dict]) -> dict | None:
             "up_mm": [float(np.median(alto)), float(alto.min()), float(alto.max())]}
 
 
+def se_juzga(x: dict) -> bool:
+    """Si entra en P1 y P2: mordía en el CBCT, trae los escaneos en mordida y valen sus dos
+    registros."""
+    return bool(x["mouth"]["closed"] and x["scans_in_bite"]
+                and all(vale(x["own"][a]) for a in ARCADAS))
+
+
 def resume(filas: list[dict]) -> dict:
     """Las cifras y los criterios.
 
-    `D` se mira en quien mordía en el CBCT, trae los escaneos en mordida y tiene sus dos registros
-    sin vetar. A nadie se le quita por lo que salga. Un escaneo suyo sin una pose que valga cuenta
-    en P3, tenga o no veto; uno de otra persona solo cuenta en P4 si se veta. Un criterio es `None`
-    si no están las personas del examen, o si para P1 y P2 mordían muy pocas.
+    A nadie se le quita por lo que salga. Un escaneo suyo sin una pose que valga cuenta en P3,
+    tenga o no veto; uno de otra persona solo cuenta en P4 si se veta. Un criterio es `None` si no
+    están las personas del examen, o si para P1 y P2 mordían muy pocas.
     """
     cerradas = [x for x in filas if x["mouth"]["closed"]]
     con_mordida = [x for x in cerradas if x["scans_in_bite"]]
-    juzgadas = [x for x in con_mordida if all(vale(x["own"][a]) for a in ARCADAS)]
+    juzgadas = [x for x in filas if se_juzga(x)]
     d = cifras_de_d([x["D_own"] for x in juzgadas])
     escaneos = len(ARCADAS) * len(filas)
     buenos = sum(vale(x["own"][a]) for x in filas for a in ARCADAS)
@@ -642,6 +654,9 @@ def en_el_simulador(carpetas: list[Path], pacientes: Path) -> None:
                   "{:.2f} y {:.2f}".format(*_intervalo(f[:, 0], 25)) +
                   f"; error {np.median(f[:, 1]):.2f}; con algún punto a más de {PEOR_PUNTO_MM} mm, "
                   f"{lejos.sum()}, y D lo ve en {(f[lejos, 2] > PEOR_PUNTO_MM).sum()}", flush=True)
+            dicen = [q for p in personas.values() for q in p.values()]
+            if all("tooth_shift_mm" in q.get("report", {}) for q in dicen):
+                print(f"  {dientes_sueltos(dicen)}", flush=True)
     f = np.vstack(todos)
     bien = f[:, 0] <= D_MEDIANA_MM
     print(f"con D de {D_MEDIANA_MM:.2f} mm o menos, {bien.sum()} de {len(f)}; el error de la que "
@@ -698,11 +713,10 @@ def hueco_de_los_escaneos(escaneos: dict[str, Escaneo], dice: dict[str, dict]) -
                                      for a in ARCADAS)))
 
 
-def compara_huecos(carpeta: Path, datos: Path, etiquetas: Path) -> None:
+def compara_huecos(filas: list[dict], salida: Path, datos: Path, etiquetas: Path) -> None:
     """El hueco entre las muelas de cada lado, en el CBCT y entre los dos escaneos colocados."""
     pares: dict[str, dict] = {}
-    for ruta in sorted(carpeta.glob(PERSONA_JSON)):
-        x = json.loads(ruta.read_text(encoding="utf-8"))
+    for x in filas:
         if "right_mm" not in x["mouth"] or not all(vale(x["own"][a]) for a in ARCADAS):
             continue
         try:
@@ -714,7 +728,7 @@ def compara_huecos(carpeta: Path, datos: Path, etiquetas: Path) -> None:
         pares[x["person"]] = {q: [x["mouth"][f"{q}_mm"], b[f"{q}_mm"]] for q in ("right", "left")}
         print(x["person"], *(f"{q}: {c:.2f} y {e:.2f}" for q, (c, e) in
                              pares[x["person"]].items()), flush=True)
-    (carpeta / "huecos.json").write_text(json.dumps(pares, indent=1) + "\n", encoding="utf-8")
+    salida.write_text(json.dumps(pares, indent=1) + "\n", encoding="utf-8")
     print(frase_de_los_huecos(pares))
 
 
@@ -728,6 +742,41 @@ def frase_de_los_huecos(pares: dict[str, dict]) -> str:
             f"{np.median(d):+.2f} mm (mediana); la mitad se aparta {np.median(np.abs(d)):.2f} como "
             f"mucho, y {int((np.abs(d) <= 0.5).sum())}, 0,5 como mucho; el que más, "
             f"{np.abs(d).max():.2f}.")
+
+
+def borde(serie: cbct_agent.Serie, e: Escaneo, dice: dict) -> float:
+    """Cuánto cae el gris por mm, de media, al cruzar hacia fuera las coronas puestas en esa pose.
+    Es lo que el registro busca que sea lo mayor posible."""
+    P, N, _ = bordes.corona_del_escaner(e.V, e.F, e.fdi)
+    p, n = lleva(dice, P)[::3], N[::3] @ np.asarray(dice["rotation"]).T
+    return bordes.caida(rejilla_de(serie, p), p, n, bordes.SALTOS[-1][0])[0]
+
+
+def mira_despues(filas: list[dict], datos: Path, etiquetas: Path) -> None:
+    """En quien mordía, cuánto se marca en el CBCT el borde de los dientes donde pone cada arcada
+    su registro, y donde la pondrían el de la otra y la mordida del escáner. Si uno de los dos se
+    hubiera ido, su arcada se vería igual de bien en el otro sitio. Y de todos los escaneos suyos
+    que valen, lo que se iría cada diente suelto."""
+    for x in sorted(filter(se_juzga, filas), key=lambda x: x["D_own"]["median_mm"]):
+        caso, frases = x["person"], []
+        serie = a_escala(lee_nifti(datos / caso / f"{caso}_cbct.nii.gz"), 1 / ESCALA_CBCT)
+        for a, otra in zip(ARCADAS, ARCADAS[::-1], strict=True):
+            e = lee_escaneo(datos, etiquetas, caso, a)
+            suyo, el_otro = (borde(serie, e, x["own"][q]) for q in (a, otra))
+            frases.append(f"{a} {suyo:.0f} y {el_otro:.0f} ({100 * el_otro / suyo - 100:+.0f} %)")
+        print(f"{caso} D {x['D_own']['median_mm']:.2f} mm; el gris cae, por mm, en su sitio y en "
+              f"el que dice la otra: {', '.join(frases)}", flush=True)
+    print(dientes_sueltos([x["own"][a] for x in filas for a in ARCADAS if vale(x["own"][a])]))
+
+
+def dientes_sueltos(dicen: list[dict]) -> str:
+    """Lo que se iría cada diente, soltado él solo desde donde lo deja el registro."""
+    todos = [s for r in dicen for s in r["report"]["tooth_shift_mm"].values()]
+    vistos = np.array([s for s in todos if s is not None])
+    lejos = len(todos) - int((vistos <= bordes.DIENTE_SUELTO_MM).sum())
+    return (f"{len(todos)} dientes de {len(dicen)} escaneos: sueltos se irían "
+            f"{np.median(vistos):.2f} mm (mediana; percentil 90, {np.percentile(vistos, 90):.2f}); "
+            f"{lejos}, a más de {bordes.DIENTE_SUELTO_MM:.0f} mm o sin borde")
 
 
 def escala_en_el_simulador(pacientes: list[Path]) -> None:
@@ -807,18 +856,20 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--sin-numerar", action="store_true",
                    help="Empieza aunque haya escaneos que no se han podido numerar.")
     r = orden.add_parser("resume", help="Las tablas y los criterios de una carpeta ya medida.")
-    r.add_argument("salida", type=Path)
-    r.add_argument("--ilegibles", nargs="+", default=[], metavar="PERSONA",
-                   help="Personas cuyos escaneos el programa no abre: cuentan como fallo. El "
-                        "resumen va en otro fichero.")
     h = orden.add_parser("huecos", help="El hueco entre las muelas en el CBCT y entre los dos "
                                         "escaneos colocados, en una carpeta ya medida.")
-    h.add_argument("salida", type=Path)
+    d = orden.add_parser("despues", help="Dónde se ve mejor el borde de los dientes, y cuánto se "
+                                         "iría cada uno suelto, en una carpeta ya medida.")
+    for q in (r, h, d):
+        q.add_argument("salida", type=Path)
+        q.add_argument("--ilegibles", nargs="+", default=[], metavar="PERSONA",
+                       help="Personas cuyos escaneos el programa no abre: cuentan como fallo. El "
+                            "resumen va en otro fichero.")
     c = orden.add_parser("comprueba", help="Las pruebas de diseño.")
     c.add_argument("que", choices=("regla", "espejo", "mueve", "simulador", "escala"))
     c.add_argument("cuales", nargs="+", help="Personas. Con `simulador`, carpetas ya medidas; con "
                                              "`escala`, las de los pacientes simulados.")
-    for q in (m, h, c):
+    for q in (m, h, d, c):
         q.add_argument("--datos", type=Path, default=DATOS)
         q.add_argument("--etiquetas", type=Path, default=ETIQUETAS)
     args = ap.parse_args(argv)
@@ -832,9 +883,6 @@ def main(argv: list[str] | None = None) -> int:
     if args.orden == "comprueba":
         with TemporaryDirectory(dir=args.etiquetas) as tmp:
             comprueba(args.que, args.cuales, args.datos, args.etiquetas, Path(tmp))
-        return 0
-    if args.orden == "huecos":
-        compara_huecos(args.salida, args.datos, args.etiquetas)
         return 0
     if args.orden == "mide":
         ejecucion = registro_ejecucion(sys.argv if argv is None else argv, 0)
@@ -852,11 +900,16 @@ def main(argv: list[str] | None = None) -> int:
                 hecha.result()
         ejecucion["finished_at"] = datetime.now(UTC).isoformat()
         escribe_registro(ejecucion, args.salida)
-    filas = [json.loads(p.read_text(encoding="utf-8"))
-             for p in sorted(args.salida.glob(PERSONA_JSON))]
-    ilegibles = args.ilegibles if args.orden == "resume" else []
-    filas, cual = sin_abrir(filas, ilegibles), "-sin-".join(["resumen", *ilegibles])
-    resumen = resume(filas)
+    ilegibles = [] if args.orden == "mide" else args.ilegibles
+    filas = sin_abrir([json.loads(p.read_text(encoding="utf-8"))
+                       for p in sorted(args.salida.glob(PERSONA_JSON))], ilegibles)
+    if args.orden == "huecos":
+        compara_huecos(filas, args.salida / "huecos.json", args.datos, args.etiquetas)
+        return 0
+    if args.orden == "despues":
+        mira_despues(filas, args.datos, args.etiquetas)
+        return 0
+    resumen, cual = resume(filas), "-sin-".join(["resumen", *ilegibles])
     for nombre, texto in ((f"{cual}.json", json.dumps(resumen, indent=2) + "\n"),
                           (f"{cual}.md", informe_md(resumen, filas))):
         (args.salida / nombre).write_text(texto, encoding="utf-8")

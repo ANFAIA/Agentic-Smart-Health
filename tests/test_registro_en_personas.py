@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import re
 import struct
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -233,6 +234,34 @@ def test_los_huecos_se_cuentan_donde_se_ven(boca, tmp_path: Path, monkeypatch, c
     texto = capsys.readouterr().out
     assert "2 lados con 0.75 mm" in texto and "-0.25 mm (mediana)" in texto
     assert "0.35 como mucho, y 1, 0,5 como mucho; el que más, 0.60" in texto
+    # Con los escaneos que el programa no abre no hay nada que mirar.
+    assert rp.main(["huecos", str(tmp_path), "--ilegibles", "002"]) == 0
+    assert list(json.loads((tmp_path / "huecos.json").read_text())) == ["001"]
+
+
+def test_despues_se_ve_cual_de_las_dos_arcadas_se_ha_ido(boca, tmp_path: Path, monkeypatch,
+                                                         capsys) -> None:
+    """La de arriba está en su sitio y la de abajo, a 0,7 mm del suyo. Donde la otra dice, la de
+    arriba se ve peor y la de abajo, mejor."""
+    R = np.diag([-1.0, -1.0, 1.0]) @ GIRO.T
+    sueltos = {"tooth_shift_mm": {"11": 0.2, "12": None, "13": 1.5}}
+    filas = [fila(1, d=0.7), fila(2, cerrada=False), fila(3, propios=(True, False))]
+    for x in filas:
+        for a, t in (("upper", 0.0), ("lower", 0.7)):
+            x["own"][a] |= pose(R, np.array([t, 0, 0]), report=sueltos,
+                                vetoed=x["own"][a]["vetoed"])
+        (tmp_path / f"{x['person']}.json").write_text(json.dumps(x))
+    leidas: list[str] = []
+    serie = rp.a_escala(rp.juguete(*boca, 0.0), rp.ESCALA_CBCT)
+    monkeypatch.setattr(rp, "lee_nifti", lambda ruta: leidas.append(ruta.name) or serie)
+    monkeypatch.setattr(rp, "lee_escaneo", lambda *q: boca[rp.ARCADAS.index(q[-1])])
+    assert rp.main(["despues", str(tmp_path)]) == 0
+    assert leidas == ["001_cbct.nii.gz"]  # las otras no se juzgan
+    texto = capsys.readouterr().out
+    arriba, abajo = (int(q) for q in re.findall(r"\(([+-]\d+) %\)", texto))
+    assert arriba < -25 and abajo > 25
+    assert "15 dientes de 5 escaneos: sueltos se irían 0.85 mm" in texto
+    assert "; 10, a más de 1 mm o sin borde" in texto
 
 
 # --- una persona ------------------------------------------------------------ #
