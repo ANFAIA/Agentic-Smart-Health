@@ -49,11 +49,14 @@
 \titleformat{\section}{\Large\bfseries\color{uosblack}}{\thesection}{0.7em}{}
 \titleformat{\subsection}{\large\bfseries\color{uosblack}}{\thesubsection}{0.7em}{}
 \titleformat{\subsubsection}{\normalsize\bfseries}{\thesubsubsection}{0.7em}{}
-% Un título no se queda solo al pie de la página, con su tabla en la siguiente.
-\pretocmd{\section}{\Needspace{9\baselineskip}}{}{}
-\pretocmd{\subsection}{\Needspace{8\baselineskip}}{}{}
+% Un título no se queda solo al pie de la página, con su tabla o su primer apartado en la siguiente.
+\makeatletter
+\pretocmd{\section}{\Needspace{12\baselineskip}}{}{}
+\pretocmd{\subsection}{\if@nobreak\else\Needspace{8\baselineskip}\fi}{}{}
+\pretocmd{\subsubsection}{\if@nobreak\else\Needspace{8\baselineskip}\fi}{}{}
 % Ni una frase se separa de la lista que anuncia, ni un listado corto se parte.
-\makeatletter\@beginparpenalty=10000\makeatother
+\@beginparpenalty=10000
+\makeatother
 \BeforeBeginEnvironment{lstlisting}{\Needspace{5\baselineskip}}
 % Version, estado y fecha, escritos una vez. `scripts/docs_sync.py` compara \uosver con `UOS_VERSION`.
 \newcommand{\uosver}{0.4}
