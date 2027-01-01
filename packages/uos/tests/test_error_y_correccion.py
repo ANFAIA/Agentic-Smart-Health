@@ -279,7 +279,11 @@ def test_de_un_diente_se_dice_si_una_persona_corrigio_su_borde(caso: Path) -> No
     p16 = abierto.pieza("16").bloques["segmentacion"].datos
     assert [(d.campo, d.avisos) for d in p16 if d.campo != "recorte"] == [("etiqueta", [])]
     resumen = abierto.resumen().bloques["segmentacion"]
-    assert resumen.con_cifras["borde corregido"] == ["17", "27"] and resumen.motivo == ""
+    # En el resumen, con quién lo corrigió al lado: sin eso, un modelo dijo que otro modelo.
+    assert {que: [p[:2] for p in piezas] for que, piezas in resumen.piezas.items()} == {
+        "borde corregido (lo corrigió el dentista el 4 de noviembre de 2026)": ["17"],
+        "borde corregido (lo corrigió el técnico el 5 de noviembre de 2026)": ["27"]}
+    assert resumen.motivo == ""
 
 
 @pytest.mark.parametrize(("estado", "dice"), [
@@ -295,7 +299,7 @@ def test_sin_correccion_declarada_se_dice_lo_que_se_sabe_de_las_etiquetas(
         assert resumen.motivo == "" and etiqueta.avisos == []
     else:
         assert resumen.motivo.startswith(dice) and etiqueta.avisos == [resumen.motivo]
-    assert "borde corregido" not in resumen.con_cifras
+    assert resumen.piezas == {}
 
 
 def test_si_no_se_puede_comprobar_lo_corregido_consta_y_lo_demas_no(tmp_path: Path) -> None:

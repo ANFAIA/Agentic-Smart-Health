@@ -57,8 +57,9 @@ inventa ninguna cifra ni decide ningún tratamiento, pero la primera vez dijo al
 respuestas y la segunda en 5, y se admitían 2. El detalle está en
 [la nota](../../docs/research/asistente-local.md).
 
-Esas cifras son de antes del último arreglo: al leer una pieza no salía el hueso medido en su zona, y los dos
-contestaron que no constaba. Ahora sale, y falta medirlo con preguntas nuevas.
+Esas cifras son de antes de los últimos arreglos. Al leer una pieza no salía el hueso medido en su zona, y los
+dos contestaron que no constaba. Y tres de esas cinco respuestas daban bien el dato y mal de quién es: ahora lo
+lleva cada uno al lado. Falta medirlo con preguntas nuevas.
 
 Para probarlo, con casos que no sean de nadie:
 
@@ -152,8 +153,9 @@ avisa.
 Con eso debería contestar: «El pH es 5,2 (lo dice el informe del 11 de diciembre de 2026,
 `750008fe488b#/teeth/1/ph/value`). De caries no consta nada, y eso no es descartarla».
 
+- `quien_lo_dice`: quién y, si el caso lo trae, qué día. Es la frase que hay que copiar junto al valor.
 - `capa`: 1, adquirido o transcrito; 2, calculado; 3, propuesto por un modelo.
-- `null`: el caso no lo declara. No quiere decir «determinista» ni «seguro».
+- `null`: el caso no lo declara. No quiere decir «determinista» ni «seguro». `no_declarado` dice qué falta.
 - `firmeza_de_la_atribucion`: la `confidence` del formato, lo firme que es atribuir el valor a esa pieza.
   No es lo seguro que es el hallazgo. Con el otro nombre, los modelos contaban «una caries con una
   confianza de 0,745».

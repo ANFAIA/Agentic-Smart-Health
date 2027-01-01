@@ -329,6 +329,8 @@ class Contenedor:
         """Un hallazgo o un estado, con la palabra del resumen. Un diente de leche solo está en la
         lista si está en la boca."""
         crudo = self.resuelve(id_)
+        if "#/corrections/" in id_:
+            return "borde corregido"
         return "presente" if "/primary_teeth/" in id_ else EN_ESPANOL.get(crudo, crudo)
 
     def piezas_con(self, campo: str) -> set[str]:
@@ -342,7 +344,6 @@ class Contenedor:
                 "etiqueta": set(map(str, doc.get("labels", {}).get("present", []))),
                 "etiqueta_del_sucesor": set(doc.get("dentition", {}).get("primary_teeth", {})),
                 "recorte": set(doc.get("per_tooth_boundary", {}).get("teeth", {})),
-                "borde corregido": set(doc.get("corrections", {})),
             }.get(campo, set())
         return fuera
 
@@ -454,6 +455,8 @@ def _dato_sin_origen(uos_: Contenedor, dato: dict[str, Any]) -> Iterator[str]:
         yield f"{dato['id']}: cita un original que el contenedor no nombra"
     marcas = {k: dato[k] for k in ("capa", "derivation", FIRMEZA)}
     marcas["originales"] = fuente["originales"] or None
+    if dato["campo"] == "medida":
+        marcas["error"] = uos_.resuelve(dato["id"]).get("error")
     if {k for k, v in marcas.items() if v is None} != set(dato["no_declarado"]):
         yield f"{dato['id']}: `no_declarado` no cuadra con lo que falta"
 
@@ -817,9 +820,12 @@ def test_una_medida_trae_su_error_y_un_diente_quien_corrigio_su_borde(
     [asim], [tors] = (resumen["bloques"][b]["datos"] for b in ("informe_inferido", "informe"))
     assert asim["valor"]["error"] == {"value": 0.8, "kind": "precision"}
     assert "No dice si el valor es correcto" in asim["avisos"][0]
-    assert "di de qué clase es" in resumen["al_contestar"]
-    # De la otra nadie declaró el error, y no se dice que no lo tenga.
-    assert "error" not in tors["valor"] and tors["avisos"] == []
+    assert "di de qué clase es y copia lo que explica su aviso" in resumen["al_contestar"]
+    # De la otra nadie declaró el error. Sin decirlo, a «¿qué error tiene?» un modelo contestó con
+    # el rango.
+    assert ("error" not in tors["valor"], tors["avisos"], tors["no_declarado"]) == (
+        True, [], ["error"])
+    assert asim["no_declarado"] == []
 
     def bordes(salida: dict[str, Any]) -> list[dict[str, Any]]:
         return [d for d in salida["bloques"]["segmentacion"]["datos"]
@@ -828,7 +834,9 @@ def test_una_medida_trae_su_error_y_un_diente_quien_corrigio_su_borde(
     [borde] = bordes(p14)
     assert borde["valor"] == {"by": "dentist", "date": "2026-11-04", "vertices_changed": 21}
     assert "una persona (dentista), no el modelo" in borde["avisos"][0] and borde["capa"] == 3
+    assert p14["bloques"]["segmentacion"]["sin_dato"] == []
     assert bordes(p16) == []
+    assert p16["bloques"]["segmentacion"]["sin_dato"] == ["borde corregido"]
 
     # Y la comprobación de las cifras también los mira.
     contenedor = Contenedor(uos_sintetico)
@@ -912,7 +920,7 @@ def test_el_resumen_dice_lo_mismo_que_las_piezas(uos_sintetico: Path) -> None:
             for d in bloque["datos"]:
                 que = d["valor"] if d["campo"] in ("hallazgo", "estado") else d["campo"]
                 que = EN_ESPANOL.get(que, que)
-                if d["campo"] == "hallazgo" or fuente == "lista_de_piezas":
+                if d["campo"] in ("hallazgo", "borde corregido") or fuente == "lista_de_piezas":
                     que += f" ({d['quien_lo_dice']})"
                 en_piezas.add((fuente, que, d["pieza"][:2]))
                 capas.setdefault(fuente, set()).update({d["capa"]} - {None})
@@ -920,6 +928,8 @@ def test_el_resumen_dice_lo_mismo_que_las_piezas(uos_sintetico: Path) -> None:
     assert {("informe", CON_CARIES, "16"), ("informe", f"ausente{DEL_INFORME}", "24"),
             ("informe_inferido", f"caries{DE_UN_MODELO}", "21"),
             ("lista_de_piezas", f"ausente{DE_LA_LISTA}", "15"),
+            ("segmentacion",
+             "borde corregido (lo corrigió el dentista el 4 de noviembre de 2026)", "14"),
             ("color", "color", "26")} <= en_resumen
     assert {f: set(resumen["bloques"][f]["capas"]) for f in capas} == capas
 

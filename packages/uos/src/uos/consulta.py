@@ -123,6 +123,7 @@ SIN_LEER = (
 VARIAS = "Hay varias observaciones de este valor y nadie ha elegido entre ellas."
 TEXTO_LIBRE = "No es una palabra del vocabulario del formato: está en `texto_de_terceros`."
 RECORTE = "Es el ancho del recorte que hizo el modelo, no una medida clínica del diente."
+CORREGIDO = "borde corregido"
 #: Las etiquetas del escáner, si alguien las tocó después del modelo.
 BORDE_CORREGIDO = "El borde de esta pieza en el escaneo lo corrigió una persona ({}), no el modelo."
 ETIQUETAS = {
@@ -199,7 +200,8 @@ NOMBRE_DE_LAS_MEDIDAS = (
     " Llama a cada medida por su nombre: está en `texto_de_terceros`, en el `id` que acaba en "
     "`/name`."
 )
-SU_ERROR = " Si una medida trae `error`, dilo con ella y di de qué clase es."
+SU_ERROR = (" Si una medida trae `error`, dilo con ella, di de qué clase es y copia lo que explica "
+            "su aviso.")
 #: Nombra todos los grupos del catálogo: de lo que no nombre, un asistente dirá que no consta.
 FICHA = (
     " El caso trae además una ficha que rellenó una persona y que este lector no lee. Puede traer "
@@ -770,7 +772,7 @@ class Caso:
         for pieza, dato in corregidas.items():
             ruta, persona = f"/corrections/{pieza}", AuthorRole(dato["by"])
             self._anota(f, ruta, _del_modelo(LabelCorrection, "by", "date", "vertices_changed"),
-                        "segmentacion", "borde corregido", marca=ruta, pieza=pieza,
+                        "segmentacion", CORREGIDO, marca=ruta, pieza=pieza,
                         textos=_en(ruta, "source"),
                         avisos=[BORDE_CORREGIDO.format(LO_PUSO[persona])],
                         quien=f"lo corrigió {UNA_PERSONA[persona]} el {_el_dia(dato['date'])}")
@@ -842,6 +844,8 @@ class Caso:
         marcas = {"capa": capa, "derivation": derivation,
                   "firmeza_de_la_atribucion": seguridad,
                   "originales": self._originales(f, marca)}
+        if campo == "medida":
+            marcas["error"] = valor.get("error")
         fechas = (f.lee(f"{marca}/{k}")
                   for k in ("observed", "generated", "computed", "acquisition/time"))
         fecha = next((_fecha(x) for x in fechas if x), None)
@@ -917,10 +921,12 @@ class Caso:
                 bloque.datos.append(d.model_copy(update={"textos": textos}))
             elif d.pieza is None:
                 bloque.indice.setdefault(d.campo, []).append(d.id)
-            elif d.campo == "hallazgo" or d.bloque == "lista_de_piezas":
+            elif d.campo in ("hallazgo", CORREGIDO) or d.bloque == "lista_de_piezas":
                 # Con la palabra del informe, para que «ausente» salga igual en las dos fuentes. Y
-                # con quién lo dice: un modelo juntó las dos listas y las dio por la misma.
-                que = d.valor or d.campo if d.campo == "hallazgo" else _en_la_lista(d)[0]
+                # con quién lo dice: un modelo juntó las dos listas y las dio por la misma, y dijo
+                # que el borde que corrigió una persona lo había corregido un modelo.
+                que = _en_la_lista(d)[0] if d.bloque == "lista_de_piezas" else (
+                    d.valor if isinstance(d.valor, str) else d.campo)
                 que += f" ({d.quien_lo_dice})"
                 bloque.piezas.setdefault(que, {}).setdefault(
                     en_palabras(d.pieza), []).append(d.id)
@@ -971,6 +977,8 @@ class Caso:
             bloque.sin_dato = [c for c in CAMPOS_DEL_INFORME if c not in {d.campo for d in datos}]
             if fdi in self._con_campos_de_mas:
                 bloque.motivo = f"{bloque.motivo} {CAMPOS_DE_MAS}".strip()
+        if fuente == "segmentacion" and datos and all(d.campo != CORREGIDO for d in datos):
+            bloque.sin_dato = [CORREGIDO]
         if de_su_zona := self._de_su_zona(fuente, fdi):
             if bloque.estado == "no consta":
                 bloque.estado, bloque.motivo = "consta", QUE_ES.get(fuente, DEL_DIENTE_NADA)
