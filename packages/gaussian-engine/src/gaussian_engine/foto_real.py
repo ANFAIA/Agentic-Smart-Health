@@ -87,6 +87,9 @@ ENCIA_MM = 4.0
 ROJO = 6.0
 #: Por debajo de esta parte de la luz de los dientes, lo que se ve es un hueco.
 OSCURO = 0.10
+#: Por encima de esta, con la luz ya igualada, no es encía: es el labio o la mejilla, que están más
+#: cerca del flash y el escaneo no sabe que están delante.
+ENCIA_CLARA = 0.85
 
 #: Separación de las gaussianas en los dientes, en la encía de alrededor y en lo demás.
 PASO_DIENTE_MM = 0.20
@@ -95,6 +98,8 @@ PASO_LEJOS_MM = 0.60
 
 #: De dónde sale el color de un punto.
 DE_FOTO, DE_AL_LADO, PRESTADO = 1, 2, 3
+
+LUMINANCIA = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
 
 
 @dataclass(frozen=True)
@@ -372,7 +377,7 @@ def _mira_foto(foto: Foto, encaje: Encaje, firmes: dict[int, int], arcada: Arcad
     i = np.flatnonzero(ve)
     u, v = px[i, 0] - 0.5, px[i, 1] - 0.5
     lineal = _lineal(foto.rgb)
-    luz = lineal @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    luz = lineal @ LUMINANCIA
     suave = max(0.3 * PASO_DIENTE_MM * camara.escala, 0.5)
     c = np.stack([ndimage.map_coordinates(ndimage.gaussian_filter(lineal[..., k], suave), [v, u],
                                           order=1) for k in range(3)], axis=1)
@@ -490,9 +495,10 @@ def _iguala_luz(miradas: Sequence[_Mirada], m: Muestras) -> list[np.ndarray]:
         if not len(i):
             salida.append(nada[k])
             continue
-        # Fuera de donde había dientes no se sabe: vale la luz del borde.
-        donde = np.clip(mirada.sitio, sitio[i].min(0), sitio[i].max(0))
-        salida.append(suya[0] + _suave(donde) @ suya[1:])
+        # Fuera de donde había dientes no se sabe, y la curva se dispara: no pasa de lo que se vio.
+        en_dientes = suya[0] + _suave(sitio[i]) @ suya[1:]
+        salida.append(np.clip(suya[0] + _suave(mirada.sitio) @ suya[1:],
+                              en_dientes.min(0), en_dientes.max(0)))
     return salida
 
 
@@ -542,12 +548,13 @@ def pinta(vertices: np.ndarray, caras: np.ndarray, codigos: np.ndarray, boca: Bo
         return None
     cuales = list(miradas)
     luces = _iguala_luz(list(miradas.values()), m)
+    plano = np.stack([np.nan_to_num(miradas[k].color) / np.exp(luz)
+                      for k, luz in zip(cuales, luces, strict=True)])
+    _quita_el_labio(list(miradas.values()), plano)
     # Manda la foto que lo ve mejor; las demás solo ayudan donde casi empatan.
     peso = np.stack([miradas[k].peso for k in cuales])
     fuerte = peso ** 4
     suma = fuerte.sum(0)
-    plano = np.stack([np.nan_to_num(miradas[k].color) / np.exp(luz)
-                      for k, luz in zip(cuales, luces, strict=True)])
     visto = suma > 0
     color = np.zeros((len(m), 3))
     color[visto] = ((fuerte[..., None] * plano).sum(0)[visto] / suma[visto, None])
@@ -556,6 +563,16 @@ def pinta(vertices: np.ndarray, caras: np.ndarray, codigos: np.ndarray, boca: Bo
     color, de = _rellena(m, color, np.where(visto, clase, 0), peso.max(0))
     foto_ = np.where(visto, np.array(cuales)[peso.argmax(0)], -1)
     return Pintura(m, _srgb(color), de, foto_, miradas, encajes)
+
+
+def _quita_el_labio(miradas: Sequence[_Mirada], plano: np.ndarray) -> None:
+    """Olvida lo que parecía encía y es demasiado claro para serlo."""
+    luz = plano @ LUMINANCIA
+    diente = np.median(np.concatenate([y[x.clase == 1]
+                                       for y, x in zip(luz, miradas, strict=True)]))
+    for y, mirada in zip(luz, miradas, strict=True):
+        fuera = (mirada.clase == 2) & (y > ENCIA_CLARA * diente)
+        mirada.clase[fuera], mirada.peso[fuera] = 0, 0.0
 
 
 def _nivel(miradas: dict[int, _Mirada], luces: Sequence[np.ndarray], color: np.ndarray,
@@ -576,8 +593,6 @@ def _rellena(m: Muestras, color: np.ndarray, clase: np.ndarray,
     esa altura. En uno sin fotos, el que tienen los demás a esa altura. En la encía, lo mismo sin
     alturas.
     """
-    from scipy.spatial import cKDTree
-
     de = np.where(clase > 0, DE_FOTO, PRESTADO).astype(np.int8)
     salida = color.copy()
     piezas = [int(x) for x in np.unique(m.pieza)]
@@ -604,14 +619,39 @@ def _rellena(m: Muestras, color: np.ndarray, clase: np.ndarray,
         if pieza not in tonos:
             continue
         hay = suyo[clase[suyo] == (1 if pieza else 2)]
-        d, j = cKDTree(m.puntos[hay]).query(m.puntos[falta], k=min(24, len(hay)))
-        w = np.exp(-(d / np.maximum(d[:, :1], 0.25)) ** 2) * np.maximum(peso[hay][j], 1e-3)
-        cerca = (w[..., None] * color[hay][j]).sum(1) / w.sum(1)[:, None]
-        mezcla = np.clip((d[:, :1] - 0.8) / 2.5, 0.0, 1.0)
+        cerca, d = _lo_de_al_lado(m.puntos[hay], color[hay], peso[hay] ** 2, m.puntos[falta])
+        mezcla = np.clip((d[:, None] - 0.8) / 2.5, 0.0, 1.0)
         salida[falta] = cerca * (1 - mezcla) + lejos * mezcla
         # La encía de lejos ya no es «lo de al lado».
         de[falta] = np.where((mezcla[:, 0] < 1) | (pieza > 0), DE_AL_LADO, PRESTADO)
     return salida, de
+
+
+def _lo_de_al_lado(puntos: np.ndarray, color: np.ndarray, peso: np.ndarray,
+                   faltan: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """El color de lo que se ve cerca de cada punto que falta, y a qué distancia está.
+
+    Cuanto más lejos, más trozo se promedia: si no, el último píxel del borde, que es el peor, se
+    alarga en una raya.
+    """
+    from scipy.spatial import cKDTree
+
+    lejos, _ = cKDTree(puntos).query(faltan)
+    salida, desde = np.zeros((len(faltan), 3)), 0.0
+    for celda in (0.25, 0.5, 1.0, 2.0):
+        hasta = celda if celda < 2 else np.inf
+        i = np.flatnonzero((lejos >= desde) & (lejos < hasta))
+        desde = hasta
+        if not len(i):
+            continue
+        cual = np.unique(np.floor(puntos / celda), axis=0, return_inverse=True)[1].reshape(-1)
+        suma = np.bincount(cual, peso)
+        medio, centro = (np.column_stack([np.bincount(cual, peso * c) for c in x.T])
+                         / suma[:, None] for x in (color, puntos))
+        d, j = cKDTree(centro).query(faltan[i], k=np.arange(1, min(12, len(centro)) + 1))
+        w = np.exp(-(d / np.maximum(d[:, :1], celda)) ** 2) * suma[j]
+        salida[i] = (w[..., None] * medio[j]).sum(1) / w.sum(1)[:, None]
+    return salida, lejos
 
 
 def _por_tercios(altura: np.ndarray, color: np.ndarray) -> np.ndarray:
