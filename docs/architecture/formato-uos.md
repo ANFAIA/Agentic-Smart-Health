@@ -48,11 +48,10 @@ referencia lleva **12 entradas y 18 assets, 13 de ellos externos**.
 
 | Ruta | Qué es |
 |---|---|
+| `scene/scene.glb` | la malla del escaneo, convertida a glTF |
 | `scene/field.ply` | el campo gaussiano del CBCT: una primitiva por vóxel ocupado, con la atenuación que el escáner midió |
-| `scene/composite.ply` | escáner y CBCT en el mismo espacio, con columna `origen` por gaussiana |
-| `scene/scene.glb` | la malla para el visor |
-| `derived/` | lo que infirió un algoritmo, separable de un tirón |
-| `clinical/observations.json` | las observaciones colgadas de sus códigos FDI |
+| `derived/` | lo que salió de un modelo o depende de uno, separable de un tirón: el número de cada diente, la apariencia, el campo ajustado y el color |
+| `clinical/observations.json` | lo que dicen los informes, colgado de sus códigos FDI |
 | `volume/<id>.check.json` | si la serie CBCT está entera y se lee bien, y cuánto mide su campo ([`control-cbct.md`](../research/control-cbct.md)) |
 | `clinical/volume_reading.json` | qué regiones del CBCT dice haber mirado una persona; nunca lo que vio |
 | `clinical/record.json` | la ficha que rellena una persona, si la hay: motivo, salud, dientes, encía, encargo al laboratorio |
@@ -324,3 +323,24 @@ las fotos por contenido y las posiciones y el color del artefacto contra el GLB
 anterior. Registra los hashes de origen y declara que no hubo entrenamiento nuevo.
 La migración acepta campos de manifiestos legados que el contrato estricto actual
 rechaza; esto no acredita la conformidad actual del archivo anterior.
+
+## 2027-01-01 — Cada capa dice lo que es
+
+Alguien de fuera leyó el artículo, abrió el contenedor del caso de ejemplo y encontró capas que decían de sí
+mismas lo que no eran. Lo que se decidió:
+
+- **El color de cada diente pasa a `derived/`.** Lo mide un programa en la foto, pero de qué diente es cada
+  píxel lo dicen los números que puso un modelo. Iba en `clinical/observations.json`, como capa 2, y al quitar
+  la inferencia se quedaba.
+- **La densidad dice cómo se lee.** En el campo medido, el valor de un vóxel es el de su gaussiana; en el
+  ajustado, la suma de todas. Las dos usan la misma columna, y leída al revés sale casi el doble o la mitad.
+  El campo ajustado, además, deja de dar sus columnas por medidas.
+- **El compuesto se queda al lado del `.uos`.** Era casi la mitad del peso, y todo lo que lleva está en el
+  campo y en la malla.
+- **El tono se arregla en el fichero.** El relieve de la apariencia aclaraba los dientes un 37 % en cualquier
+  programa que la dibujara tal cual. El escritor lo descuenta y lo declara en `color_gain`, y quien lee el
+  color lo deshace.
+- **El registro por el borde de los dientes se conserva al quitar la inferencia**, aunque usa sus números: sin
+  él, el CBCT no tiene sitio. Lo dice la nota de la cadena.
+
+Los contenedores de antes se leen igual, y la versión del formato no cambia. Los detalles, en la especificación.
