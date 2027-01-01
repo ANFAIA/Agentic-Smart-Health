@@ -42,6 +42,28 @@ _HORA = (r"(?:[ ,-]{0,3}(?:T|a las |hora:? ?)?\d\d?(?::\d\d(?::\d\d)?|[^\w/-]\d\
          r"(?: ?h(?:s|oras)?\b)?(?: ?[+-]\d\d'?:?\d\d'?)?)?")
 _TRATAR = (r"tratam\w*|implant\w*|endodon\w*|exodon\w*|extrac\w*|cirug\w*|interven\w*"
            r"|coloca\w*")
+# Lo que va entre el título y la fecha y no es de otro día ni un tratamiento: qué papel es y para
+# quién.
+_PAPEL = (
+    r"caso|ejemplo|datos (?:de ejemplo|simulados|inventados|ficticios)|titulo(?= ?:)|hoja|borrador"
+    r"|copia|duplicado|original|urgente|version (?:definitiva|final)"
+    r"|(?:solo )?(?:para )?uso (?:interno|clinico|profesional)|cc(?= ?:)|a la atencion|atn"
+    r"|(?:para|enviad[oa] (?:por|a)) ?:? ?(?:el |la )?(?:dra?|doctora?)|para el paciente(?=\W*$)"
+    r"|(?:solicitud|peticion|episodio|orden|factura)(?=\W*\d)|(?:peso|talla|tutora?)(?= ?:)"
+    r"|(?:alergias?|medicacion|embarazo|fumadora?) ?: ?(?:no|sin|ninguna)")
+# Cómo se hizo la imagen. Solo lo que no puede ser otra cosa: ni «Exposición del canino», ni
+# «Técnica: colgajo», ni «Modelo: BLX», que es un implante. `_llano` separa «kV» y «mGy».
+_IMAGEN = (
+    r"campo(?= ?:| de vision)|fov|voxel|tamano (?:de|del) (?:voxel|campo|corte)|cortes? de \d"
+    r"|espesor de corte|k ?vp?|m ?a(?= ?:| ?\d)|(?:con|sin) contraste|boca (?:cerrada|abierta)"
+    r"|volumen completo|calidad(?= ?:| (?:de|del) )|artefactos?|limitaciones|software(?= ?:)"
+    r"|(?:tecnica|protocolo|parametros|exposicion|resolucion|dosis)(?=.{0,80}(?:\d ?(?:s|mm)\b"
+    r"|grafi[ac]|\b(?:cbct|tc|tac|haz|voxel|fov|k ?vp?|m ?gy|adquisicion)\b))")
+# Y qué se ve en ella, si el renglón no dice nada más.
+_ARCADA = (
+    r"(?:(?:ambas )?arcadas?|(?:bi|hemi)?maxilar|(?:hemi)?mandibula|senos maxilares|atm|sector)"
+    r"(?:[ ,]+(?:y|maxilar|mandibula|superior(?:es)?|inferior(?:es)?|derech[oa]|izquierd[oa]"
+    r"|anterior|posterior|complet[oa]))*(?=\W*$)")
 _LETRAS = {
     "D": rf"{_SEMANA}(?P<dia>{_DIA}){_HORA}",
     "_": ":",
@@ -63,7 +85,7 @@ _LETRAS = {
     "c": r"cbct|tac|tc|rx|opg|tomografia|radiografia|ortopantomografia|panoramica"
          r"|escane(?:r|o|ado)",
     # Lo que las acompaña sin cambiar de qué hablan: palabras de enlace, y adjetivos.
-    "a": r"y|de|del|la|el|los|en|con|of|the",
+    "a": r"y|de|del|la|el|los|en|con|of|the|este(?= (?:informe|documento|estudio)\b)",
     "q": r"a|hora|hoy|actual|realizad[oa]|clinico|dental|oral|intraoral|3d|computarizada|periapical"
          r"|digital|(?:odonto|radio)logic[oa]|(?:radio|tomo)grafic[oa]|dd|mm|aaaa|yyyy",
     # Los campos de la cabecera, quién hace el informe y dónde, y la firma o el saludo de una carta.
@@ -75,10 +97,14 @@ _LETRAS = {
          r"|codigo|ref|referencia|expediente|registro|dra?|doctora?|medic[oa]|dentista|profesional"
          r"|especialidad|colegiad[oa]|responsable|autora?|solicitante|remitente|procedencia|tipo de"
          r"|(?:realiz|inform|solicit|valor|elabor|redact)ad[oa] por|(?:remit|refer|atend)id[oa] por"
-         r"|modalidad|equipo|confidencial|pag|pagina|patient|name|age|sex",
-    "m": r"motivo|indicacion|asunto|zona|region",
+         r"|modalidad|equipo|confidencial|pag|pagina|patient|name|age|sex"
+         rf"|{_PAPEL}|{_IMAGEN}|{_ARCADA}",
+    "m": r"motivo|indicacion|asunto|zona|region|diagnostico de presuncion"
+         r"|(?:objetivo|sospecha|(?:justificacion|informacion|datos)(?: clinic[oa]s?)?)(?= ?:)",
     "s": r"clinica|centro|hospital|consultorio|gabinete|servicio de|\w+olog(?:o|a|ia)|\w+doncista"
-         r"|tel|telefono|c(?=/)|calle|avda|avenida|plaza|paseo|rua|web|www|e-?mail|correo|cif",
+         r"|tel|telefono|c(?=/)|calle|avda|avenida|plaza|paseo|rua|web|www|e-?mail|correo|cif"
+         r"|departamento|dpto|unidad de|sede|sucursal|radiodiagnostico"
+         r"|diagnostico por (?:la )?imagen",
     "f": r"fdo|asdo|firma|firmad[oa]|asinad[oa]|signed|(?<!fecha )estimad[oa]s?",
     "t": r"dientes?|piezas?|tooth|teeth|p ?h",  # y a partir de aquí, los datos
     # Otro día u otro papel, y lo que se le hace a un paciente en una fecha.
