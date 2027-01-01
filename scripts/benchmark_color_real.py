@@ -21,7 +21,7 @@ import os
 import sys
 import time
 from collections import Counter
-from collections.abc import Collection, Sequence
+from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 from pathlib import Path
@@ -79,9 +79,9 @@ CONTORNO_MEDIANA_MM, CONTORNO_PEOR_MM = 0.20, 0.60
 #: 5. Comparaciones en que se parece más a la foto que con tres tonos, y cuánto baja el error.
 GANA_MINIMO, RAZON_MAXIMA = 0.80, 0.90
 
-#: Fotos que los autores voltearon estando bien: la marca da a cada diente el número del otro lado.
-#: Lo dicen las demás fotos del mismo paciente, miradas una a una. De ellas no se cree a la marca.
-MARCA_DEL_REVES = {("F4786", "PatientRight"), ("F4786", "PatientLeft")}
+#: Cuántas veces peor tiene que encajar una foto como la dejaron los autores que como la entregó la
+#: clínica, con los contornos del propio experto, para decir que la voltearon estando bien.
+MARCA_DEL_REVES = 1.5
 
 #: A cuántos píxeles por milímetro se compara lo pintado con la foto.
 PX_MM = 10.0
@@ -261,6 +261,7 @@ def mide_caso(trabajo: tuple[str, str, str, bool]) -> dict[str, Any]:
                           for p, lado in ((derecha, ""), (espejo, "mirrored_"))
                           for n in ("arriba", "abajo", "juntas") for k in (lado + n,)},
             "confirmed": {k: _confirmados(x, dientes, v) for k, x in decidido.items()},
+            "marks_flipped": _la_voltearon_mal(boca, caso, vista, v),
             "numbers": _numeros(s, dientes, v)}
         fotos.append(fr.Foto(fr.abre_foto(iop.foto_de_la_clinica(caso, vista)), dientes))
         situadas.append(s)
@@ -293,6 +294,23 @@ def _confirmados(s: fr.Situada, dientes: list[DienteFoto],
     if v is None:
         return None
     return [len(s.firmes), sum(p != _de_quien(v, dientes[i].contorno) for p, i in s.firmes.items())]
+
+
+def _la_voltearon_mal(boca: Boca, caso: str, vista: str, v: dict[str, Any] | None) -> bool:
+    """Si los autores voltearon una foto que estaba bien: su marca da los números del otro lado.
+
+    Lo dicen el escaneo y los contornos del experto, sin que intervenga lo que ha leído la red. Solo
+    puede pasar en las que voltearon, que son pocas.
+    """
+    if v is None or not v["espejo"]:
+        return False
+    leida = lectura_del_experto(caso)["fotos"][vista]
+    dientes, tam = _de_lista(leida["tal_cual"]), tuple(leida["tam"])
+    bien, al_reves = situa(boca, dientes, tam), situa(boca, en_espejo(dientes, tam[0]), tam)
+    pares = [(a[0].error, b[0].error) for a, b in ((bien.arriba, al_reves.arriba),
+                                                   (bien.abajo, al_reves.abajo)) if a and b]
+    return bool(pares) and min(a for a, _ in pares) <= fr.CADA_UNA_MAXIMO_MM and all(
+        b >= MARCA_DEL_REVES * a for a, b in pares)
 
 
 def _numeros(s: fr.Situada, dientes: list[DienteFoto], v: dict[str, Any] | None) -> list[Any]:
@@ -580,10 +598,14 @@ def mide(args: argparse.Namespace) -> int:
     return 0
 
 
-def resume(filas: list[dict[str, Any]],
-           del_reves: Collection[tuple[str, str]] = ()) -> dict[str, Any]:
-    """Los criterios y lo que hace falta para entenderlos. En `del_reves` no se cree a la marca."""
+def resume(filas: list[dict[str, Any]], fiarse: bool = False) -> dict[str, Any]:
+    """Los criterios y lo que hace falta para entenderlos.
+
+    De las fotos que los autores voltearon estando bien no se cree de quién es cada píxel. Con
+    `fiarse`, también.
+    """
     fotos = [((f["case"], v), x, f["jaws"]) for f in filas for v, x in f["photos"].items()]
+    del_reves = {cv for cv, x, _ in fotos if x["marks_flipped"] and not fiarse}
     pintadas = {cv: [j["painted"][cv[1]] for j in bocas.values() if cv[1] in j["painted"]]
                 for cv, _, bocas in fotos}
     con_color = [cv for cv, suyas in pintadas.items() if suyas]
@@ -653,6 +675,7 @@ def resume(filas: list[dict[str, Any]],
                 np.median(de / antes) <= RAZON_MAXIMA)},
         "wrong_teeth": [[c, v, int(p), y] for c, v, p, y in mal],
         "misplaced": enteras, "let_through": coladas, "without_any": sin_nada,
+        "marks_flipped": sorted(del_reves),
         "rejected": dict(Counter(x["rejected"]["las dos"] for _, x, _ in fotos)),
         "with_one_jaw": {k: dict(zip(("photos", "with_colour", "teeth", "wrong_teeth"), x,
                                      strict=True)) for k, x in de_una.items()},
@@ -742,15 +765,11 @@ def main() -> int:
     origen = carpeta(args.parte, "medida" + ("-experto" if args.experto else ""))
     filas = [json.loads((origen / f"{c}.json").read_text()) for c in iop.reparto()[args.parte]
              if (origen / f"{c}.json").is_file()]
-    del_reves = {cv for cv in MARCA_DEL_REVES if cv[0] in {f["case"] for f in filas}}
-    r = resume(filas, del_reves)
-    if del_reves:
-        r["marks_flipped"] = sorted(del_reves)
-        r["criteria_trusting_every_mark"] = resume(filas)["criteria"]
+    r = resume(filas) | {"criteria_trusting_every_mark": resume(filas, fiarse=True)["criteria"]}
     (origen.parent / f"{args.parte}.json").write_text(
         json.dumps(r, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     for nombre, c in r["criteria"].items():
-        todas = r.get("criteria_trusting_every_mark", r["criteria"])[nombre]
+        todas = r["criteria_trusting_every_mark"][nombre]
         print("CUMPLE   " if c["pass"] else "NO CUMPLE", nombre, c["value"], "de", c["of"],
               "" if todas == c else f"(con todas las marcas, {todas['value']} de {todas['of']})")
     print(json.dumps({k: v for k, v in r.items() if not k.startswith("criteria")},

@@ -8,6 +8,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+from gaussian_engine.camara_foto import Encaje
 
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "scripts"))
@@ -99,6 +100,7 @@ def _fila(caso: str, **cambia: Any) -> dict[str, Any]:
     foto = {"rejected": dict.fromkeys(b.CON, ""), "mirrored_rejected": dict(no),
             "upside_down_rejected": dict(no), "mirrored_by_clinic": False,
             "quarter_turns_by_clinic": 0, "confirmed": dict.fromkeys(b.CON, [10, 0]),
+            "marks_flipped": False,
             "numbers": [[11, 11, 11], [12, 12, 12], [24, 25, 25]]} | cambia
     pieza = {"points": 100, "own": 1.0, "other": 0.0, "whose": None, "contour_mm": 0.1}
     comparada = {"photos": {"delta_e": 2.0, "detail": 0.5},
@@ -148,18 +150,39 @@ def test_los_pacientes_sin_ninguna_foto_cuentan() -> None:
 
 def test_si_la_marca_esta_del_reves_el_fallo_no_es_de_la_foto() -> None:
     """Los autores voltearon una foto que estaba bien: sus números son los del otro lado."""
-    una = _fila("A", mirrored_by_clinic=True)
+    una = _fila("A", mirrored_by_clinic=True, marks_flipped=True)
     for p in una["jaws"]["arriba"]["painted"]["Center"].values():
         p |= {"own": 0.0, "other": 1.0}
-    fiado, mirado = b.resume([una, _fila("B")]), b.resume([una, _fila("B")], {("A", "Center")})
+    filas = [una, _fila("B")]
+    fiado, mirado = b.resume(filas, fiarse=True), b.resume(filas)
     for nombre in ("C1_photos_misplaced", "C1_teeth_with_somebody_elses_pixels",
                    "C2_photos_that_must_not_give_colour"):
         assert not fiado["criteria"][nombre]["pass"] and mirado["criteria"][nombre]["pass"]
     # La foto sigue dando color, y volteada sigue sin tener que darlo.
     assert mirado["criteria"]["C3_photos_with_colour"]["value"] == 2
     una["photos"]["Center"]["mirrored_rejected"]["las dos"] = ""
-    coladas = b.resume([una, _fila("B")], {("A", "Center")})["let_through"]
-    assert coladas == [("A", "Center", "mirrored", "las dos")]
+    assert b.resume(filas)["let_through"] == [("A", "Center", "mirrored", "las dos")]
+
+
+@pytest.mark.parametrize("espejo, arriba, abajo, mal", [
+    (True, (0.09, 0.20), (0.25, 0.54), True),    # en todas mejor sin voltear
+    (True, (0.29, 0.13), None, False),           # bien volteada
+    (True, (0.09, 0.20), (0.11, 0.15), False),   # una no lo ve claro
+    (True, (0.20, 0.60), None, False),           # ninguna encaja de verdad
+    (False, (0.09, 0.20), None, False),          # no la tocaron
+])
+def test_que_la_voltearon_mal_lo_dice_el_escaneo(
+        monkeypatch: pytest.MonkeyPatch, espejo: bool, arriba: Any, abajo: Any, mal: bool) -> None:
+    def encaje(mm: float) -> list[Any]:
+        return [Encaje(CAMARA, mm, {})]
+
+    lados = iter(b.Postura(*([] if x is None else encaje(x[k]) for x in (arriba, abajo)), [])
+                 for k in (0, 1))
+    monkeypatch.setattr(b, "situa", lambda *_: next(lados))
+    monkeypatch.setattr(b, "lectura_del_experto", lambda _: {"fotos": {"Center": {
+        "tal_cual": [], "tam": [10, 10]}}})
+    assert b._la_voltearon_mal(None, "A", "Center", {"espejo": espejo}) is mal
+    assert b._la_voltearon_mal(None, "A", "Center", None) is False
 
 
 def test_de_una_foto_sin_marcas_solo_se_sabe_si_da_color() -> None:
