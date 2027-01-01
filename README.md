@@ -173,8 +173,9 @@ agents are deterministic and *fail-loud*: they never raise, they return status a
 confidence, and there is a **human-in-the-loop gate** on a threshold (0.7). The <!--const:DEFAULT_HITL_THRESHOLD-->
 orchestrator honours a budget of <60 s. <!--const:LATENCY_BUDGET_S-->
 
-**It does not do**: colour pixel by pixel, which was tried and did not work, so each crown carries one tone per
-third; nor the `pathology-agent`. `3dgs-engine` is an empty placeholder: the Gaussians are trained in
+**It does not do**: the `pathology-agent`. Colour pixel by pixel needs a network whose weights cannot be
+published, and [it has not been measured yet](docs/research/fotos-sobre-el-escaneo.md): without it each crown
+carries one tone per third. `3dgs-engine` is an empty placeholder: the Gaussians are trained in
 [`gaussian-engine`](packages/gaussian-engine/).
 
 > 📋 **The closing inventory** — what was measured, what met its criterion and what did not, what is not solved
@@ -609,6 +610,7 @@ Technical documentation aimed at developers and contributors stays in this READM
 | [`docs/research/frontera-encia-desde-foto.md`](docs/research/frontera-encia-desde-foto.md) | where the tooth-gum boundary actually is, and what is missing to use it |
 | [`docs/research/color-por-pieza-desde-foto.md`](docs/research/color-por-pieza-desde-foto.md) | the shade of each crown, and how the flash falloff is discounted without inverting it |
 | [`docs/research/color-de-las-fotos.md`](docs/research/color-de-las-fotos.md) | which tooth the colour of a photo belongs to, and when no tooth gets it |
+| [`docs/research/fotos-sobre-el-escaneo.md`](docs/research/fotos-sobre-el-escaneo.md) | how the pixels of a photo reach the right tooth of the scan, and how it will be measured |
 | [`docs/research/segmentacion-diente-cbct.md`](docs/research/segmentacion-diente-cbct.md) | how far a classifier gets on the CBCT, and where it stops getting there |
 | [`docs/research/mordida.md`](docs/research/mordida.md) | whether measured overjet and overbite agree with two clinicians, and why only the overjet is given |
 | [`docs/spec/uos-uso-previsto-v0.1.md`](docs/spec/uos-uso-previsto-v0.1.md) | the intended use the system is evaluated against, with acceptance criteria fixed before evaluating |
