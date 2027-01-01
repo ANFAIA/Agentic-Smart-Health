@@ -50,11 +50,14 @@ def _variante(tmp_path: Path, *, manifiesto: Callable[[dict], Any] | None = None
 # --- Qué se abre ------------------------------------------------------------------------------ #
 @pytest.mark.parametrize("caso", CASOS, ids=lambda c: c["file"])
 def test_solo_se_abre_lo_que_el_validador_da_por_bueno(caso: dict[str, str]) -> None:
+    def abre() -> Caso:
+        return Caso(BANCO / caso["file"], permitir_identificado=True)
+
     if caso["expects"] == "error":
         with pytest.raises(CasoRechazado):
-            Caso(BANCO / caso["file"])
+            abre()
     else:
-        assert Caso(BANCO / caso["file"]).resumen().bloques["caso"].estado == "consta"
+        assert abre().resumen().bloques["caso"].estado == "consta"
 
 
 @pytest.mark.parametrize("estado", ["identified", "quarantined"])
@@ -131,7 +134,8 @@ def test_un_hallazgo_escrito_con_otras_palabras_no_se_calla(tmp_path: Path) -> N
     assert respuesta.texto_de_terceros.textos[dato.textos["valor"]] == "lesión cariosa"
 
     resumen = caso.resumen()
-    [id_] = resumen.bloques["informe"].piezas["hallazgo"]["16 primer molar superior derecho"]
+    [id_] = resumen.bloques["informe"].piezas["hallazgo (lo dice el informe)"][
+        "16 primer molar superior derecho"]
     assert resumen.texto_de_terceros.textos[id_] == "lesión cariosa"
 
 
@@ -145,6 +149,24 @@ def test_se_leen_los_hallazgos_de_los_primeros_contenedores(tmp_path: Path) -> N
         "informe"].datos
     assert (dato.valor, dato.derivation) == ("caries", "deterministic")
     assert dato.firmeza_de_la_atribucion == 0.7
+
+
+def test_del_color_de_un_contenedor_de_antes_se_dice_lo_mismo(tmp_path: Path) -> None:
+    """Hasta el 2027-01-01 viajaba con lo transcrito, en capa 2. Qué diente es ya lo decía un
+    modelo."""
+    foto = "sha256:" + "a" * 64
+
+    def informe(c: dict) -> None:
+        c["teeth"][1]["color"] = {
+            "value": {"space": "CIELAB", "cervical": [55.4, 9.6, 22.0], "middle": [58.1, 8.9, 21.0],
+                      "incisal": [57.2, 9.0, 26.1], "from_photo": foto, "n_pixels": 10205},
+            "regulatory": {"layer": 2}, "derivation": "deterministic", "derived_from": [foto]}
+
+    [color] = Caso(_variante(tmp_path, informe=informe)).pieza("16").bloques["color"].datos
+    assert (color.capa, color.valor["cervical"]) == (2, [55.4, 9.6, 22.0])
+    assert color.quien_lo_dice == (
+        "lo midió un programa en las fotos, y qué diente es lo dijo un modelo")
+    assert color.fuente.originales == [foto]
 
 
 def test_lo_que_no_se_interpreta_se_dice(tmp_path: Path) -> None:
@@ -165,7 +187,7 @@ def test_el_texto_ajeno_sale_sin_trucos_y_con_tope(tmp_path: Path) -> None:
     ruta = _variante(tmp_path, informe=lambda c: c["review"].update(reasons=motivos))
     resumen = Caso(ruta).resumen()
     escondido, largo = (resumen.texto_de_terceros.textos[i]
-                        for i in resumen.bloques["revision"].indice["motivos"])
+                        for ids in resumen.bloques["revision"].indice.values() for i in ids)
     assert escondido == "nor\ufffdmal\ufffd \ufffd fin"
     assert largo == "x" * LARGO_MAXIMO + " […]"
 

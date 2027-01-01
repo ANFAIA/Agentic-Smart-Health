@@ -20,6 +20,7 @@ emite los nombres nuevos.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from typing import Literal
 
 # ── Los identificadores 0.4 que el codigo compara, no solo escribe ─────────────────────
 EXT_CLINICAL = "uos_clinical"
@@ -40,6 +41,11 @@ ESQUEMA_RECORD = "uos-record/1.0"
 PERFIL_TWIN = "uos-twin/1.0"
 PERFIL_TWIN_FITTED = "uos-twin-fitted/1.0"
 PERFIL_GS_APPEARANCE = "uos-gs-appearance/1.0"
+
+#: Como se lee la densidad de cada perfil, que es lo que vale si su descriptor no lo dice.
+LECTURA_DE_DENSIDAD: dict[str, Literal["sample", "sum"]] = {
+    PERFIL_TWIN: "sample", PERFIL_TWIN_FITTED: "sum",
+}
 
 # ── La 0.3, nombre antiguo -> nombre 0.4 ───────────────────────────────────────────────
 #

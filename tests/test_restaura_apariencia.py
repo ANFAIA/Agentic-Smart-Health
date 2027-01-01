@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import json
 import struct
 import sys
+import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 
 _RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_RAIZ / "scripts"))
@@ -64,9 +67,8 @@ def test_cambiar_de_pieza_no_cruza_la_frontera_diente_encia() -> None:
     assert cruzan == 0
 
 
-def test_un_uos_escrito_hoy_se_puede_reutilizar(tmp_path: Path) -> None:
-    """No se podía con ninguno desde octubre: el color salió de la escena y va en su propio asset, y
-    en la capa clínica cada dato lleva su valor aparte."""
+def _caso(tmp_path: Path) -> SimpleNamespace:
+    """Una apariencia entrenada de dos gaussianas, con su relieve, y cómo se exporta su caso."""
     from core_schemas import (
         ClinicalAttributes,
         ColorCorona,
@@ -75,14 +77,18 @@ def test_un_uos_escrito_hoy_se_puede_reutilizar(tmp_path: Path) -> None:
         RegionalObservation,
         TwinSnapshot,
     )
+    from gaussian_engine.apariencia import _relieve_sh1
     from uos import UOSExportAgent
 
+    centros, colores = np.array([[0.0, 0, 0], [1, 1, 1]]), np.array([[0.8, 0.7, 0.6], [0.3] * 3])
+    normales, sh1 = _relieve_sh1(centros, centros, np.array([[1.0, 0, 0], [0, 1, 0]]), colores,
+                                 np.array([0.0, 0, 1]))
     apariencia = {
-        "means": np.array([[0, 0, 0], [1, 1, 1]], dtype=np.float32),
+        "means": centros.astype(np.float32), "colors": colores.astype(np.float32),
         "quats": np.array([[1, 0, 0, 0]] * 2, dtype=np.float32),
         "scales": np.full((2, 3), -1, dtype=np.float32),
         "opacities": np.zeros(2, dtype=np.float32),
-        "colors": np.full((2, 3), 0.5, dtype=np.float32),
+        "normales": normales, "sh1": sh1, "ao": np.ones(2),
         "region_id": np.array([11, 12], dtype=np.int16),
         "scan_scale": np.array(1.0), "scan_offset": np.zeros(3),
         "tonos_contra_escaneo": np.array(1),
@@ -101,19 +107,70 @@ def test_un_uos_escrito_hoy_se_puede_reutilizar(tmp_path: Path) -> None:
             region_id="11", attributes=ClinicalAttributes(color=tono), timestamp=datetime.now(UTC),
             provenance=Provenance(modality=Modality.IMAGE, **origen))])
 
-    class Almacen:
-        def load(self, _ref: str) -> dict[str, np.ndarray]:
-            return apariencia
+    def exporta(nombre: str, params: dict[str, np.ndarray]) -> Path:
+        salida = UOSExportAgent(SimpleNamespace(load=lambda _ref: params)).export(
+            snapshot, tmp_path / nombre, malla=malla, imagenes=[foto], pseudonimo="P-1")
+        assert salida.ok, salida.detail
+        return salida.path
 
-    salida = UOSExportAgent(Almacen()).export(
-        snapshot, tmp_path / "caso", malla=malla, imagenes=[foto], pseudonimo="P-1")
-    assert salida.ok, salida.detail
+    return SimpleNamespace(apariencia=apariencia, artefacto=artefacto, malla=malla, foto=foto,
+                           exporta=exporta)
 
-    params, tonos, motivos = ra.restaura(salida.path, artefacto, malla, [foto])
+
+def _apariencia_de(uos: Path) -> tuple[bytes, dict]:
+    with zipfile.ZipFile(uos) as z:
+        return z.read("derived/appearance.glb"), json.loads(z.read("derived/appearance.meta.json"))
+
+
+@pytest.mark.parametrize("relieve", ["compensado", "sin compensar", "sin relieve"])
+def test_exportar_reutilizar_y_exportar_otra_vez_da_la_misma_apariencia(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, relieve: str
+) -> None:
+    """El color del fichero va dividido por lo que el relieve aclara. Quien lo reutiliza tiene que
+    deshacerlo, y los `.uos` de antes, que no lo llevan, se reutilizan igual."""
+    from malla_mejorada import lee_apariencia_glb
+
+    caso = _caso(tmp_path)
+    if relieve == "sin compensar":  # como se escribía antes del 2027-01-01
+        monkeypatch.setattr("gaussian_engine.apariencia.ganancia_de_frente", lambda: 1.0)
+    elif relieve == "sin relieve":
+        del caso.apariencia["sh1"]
+        np.savez(caso.artefacto, **caso.apariencia)
+    antes = caso.exporta("antes", caso.apariencia)
+    params, tonos, motivos = ra.restaura(antes, caso.artefacto, caso.malla, [caso.foto])
     assert params["region_id"].tolist() == [11, 12]
     assert [(t.fdi, t.lab, t.n_pixeles) for t in tonos] == [
         (11, ((70, 1, 2), (71, 1, 2), (72, 1, 2)), 9)]
     assert motivos == []
+
+    (glb, meta), (otro, _) = _apariencia_de(antes), _apariencia_de(caso.exporta("otra", params))
+    assert glb == otro
+    assert ("color_gain" in meta) is (relieve == "compensado")
+    leido = lee_apariencia_glb(glb, meta)
+    dc = np.stack([leido[f"f_dc_{i}"] for i in range(3)], 1)
+    assert np.allclose(0.5 + 0.28209479177387814 * dc, caso.apariencia["colors"], atol=1e-6)
+
+
+def test_una_cara_de_frente_ensena_su_color_en_cualquier_programa(tmp_path: Path) -> None:
+    """Se dibuja como lo haría uno que no sabe nada de UOS: los dos grados, tal cual van."""
+    caso = _caso(tmp_path)
+    glb, meta = _apariencia_de(caso.exporta("caso", caso.apariencia))
+    largo = int.from_bytes(glb[12:16], "little")
+    doc = json.loads(glb[20:20 + largo])
+    atributos = doc["meshes"][0]["primitives"][0]["attributes"]
+
+    def lee(nombre: str) -> np.ndarray:
+        vista = doc["bufferViews"][doc["accessors"][atributos[nombre]]["bufferView"]]
+        return np.frombuffer(glb, "<f4", 6, 28 + largo + vista["byteOffset"]).reshape(2, 3)
+
+    grado = "KHR_gaussian_splatting:SH_DEGREE_{}_COEF_{}".format
+    x, y, z = (-lee("NORMAL")).T[:, :, None]  # de la cámara a la cara
+    se_ve = 0.5 + 0.28209479177387814 * lee(grado(0, 0)) + 0.4886025119029199 * (
+        -y * lee(grado(1, 0)) + z * lee(grado(1, 1)) - x * lee(grado(1, 2)))
+    assert np.allclose(se_ve, caso.apariencia["colors"], atol=1e-6)
+    # Y el descriptor dice cómo se lee el color, que ya no es el grado 0 a secas.
+    textos = {c["name"]: c["meaning"] for c in meta["columns"]}
+    assert all("`color_gain`" in textos[c] for c in ("f_dc_0", "f_rest_0"))
 
 
 def _tonos(*piezas: int) -> list[SimpleNamespace]:

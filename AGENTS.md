@@ -1270,6 +1270,7 @@ ExportOutput
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-01 | 0.1.0 | The header says `grey_range`, and not `hu_range`, for the range that undoes the normalisation: a CBCT is not calibrated in HU. |
 | 2026-08-17 | 0.1.0 | Initial registration. Out of `planned`: binary PLY with the properties the field **has**, two frames (`twin` centred / `cbct` in real millimetres), reversibility measured by re-reading, and `densidad_a_hu` to undo the normalisation. It required the `cbct-agent` to start storing `origin` and `hu_range`. |
 | 2026-08-17 | 0.1.0 | `region_id` (optional `short` property) travels to the PLY when the field is segmented. It surfaced when segmentation was tied into the end-to-end run: both stages passed their tests separately and the label was lost exactly between them. |
 
@@ -1374,6 +1375,8 @@ point more. The comment was true about the intention and false about the content
   Giving it a plausible σ would make it indistinguishable from a Gaussian measured in the
   CBCT, and anyone later projecting the field would be integrating a number nobody
   measured.
+- **It stays next to the `.uos` and does not go inside.** The container already carries the teeth of the
+  CBCT in the field and the surface of the scan in the mesh, each with its tooth codes.
 - ⚠️ **Every Gaussian declares its `origen`** (`0` = CBCT, measured density; `1` = IOS,
   measured shape). A composite that does not distinguish its two halves lies by omission,
   and this is what lets the viewer channel split them into layers.
@@ -1587,7 +1590,7 @@ dimensions over the model and per-case framing.
 | Field | Value |
 |---|---|
 | **Location** | `packages/uos/` (`agente.py` · `manifiesto.py` · `contenedor.py` · `validador.py` · `vistas.py` · `procedencia.py` · `volumen.py` · `escena.py` · `derivados.py` · `clinico.py` · `identificadores.py` · `ficha/` · `contradicciones/`) |
-| **Version** | `0.22.0` |
+| **Version** | `0.23.0` |
 | **Status** | `active` |
 | **Pipeline phase** | 6 · Export (the contract → file boundary) |
 | **Common contract** | `ExportOutput` + `BaseExportAgent` |
@@ -1626,10 +1629,10 @@ wrote.
 
 **Specific rules**
 
-- ⚠️ **It references, it does not transcode.** Files go in as they are and their `sha256`
-  goes in the manifest: what comes out is byte-identical to what went in. The zero
-  deviation it reports is **measured** — the container is re-read and each asset's hash
-  recomputed — not asserted. On the real case: an 11,004,334-byte mesh inside and out.
+- ⚠️ **It references, it does not transcode.** The scan, the CBCT, the photographs and the
+  reports stay out, and the manifest names each one by the `sha256` of its bytes. What travels is
+  computed from them and says so. The zero deviation it reports is **measured** — the container is
+  re-read and the hash of everything inside recomputed — not asserted.
 - **The visit date is the patient's, not the export's.** It comes from whoever runs the case
   (`--fecha-visita`) or from the CBCT's `StudyDate`, unless the header says that its dates were modified
   or it is 1 January, which is what tools that remove patient data leave. Without either, the day of the
@@ -1643,7 +1646,7 @@ wrote.
   `pseudonymized` and be lying.
 - ⚠️ **No vendor filename travels inside.** Real ones carry identifiers: a scanner writes
   something like `0000 UpperJawScan.stl`, and that number is the clinic's for the case. Inside,
-  everything is named by its role: `scene/scan.stl`, `scene/appearance.ply`, `images/img_000.jpg`.
+  everything is named by its role: `scene/scene.glb`, `scene/field.ply`, `derived/appearance.glb`.
   Traceability comes from the `sha256`, which is stronger than a name and identifies
   nobody. The review reasons are free text and cite the file that failed, so their paths are
   stripped before they enter (`export_agents.sin_rutas`).
@@ -1652,7 +1655,10 @@ wrote.
   UOS makes the scanner the hub because it is a dental case's reference geometry — microns
   against 0.3 mm voxels. The inversion happens at the boundary and **is declared** as
   `reg.ct_to_ios`, with its matrix, its method and its error, rather than rewriting
-  geometry. It is consistent with fusion annotating rather than transforming.
+  geometry. It is consistent with fusion annotating rather than transforming. ⚠️ The registration
+  by the edge of each tooth (`crown_edge`) knows what is a crown from the codes the model gave. It is
+  layer 2 and it stays when the inference is removed, because without it the CBCT has no place, and
+  the note of the chain names it.
 - **The views' anatomical axes are MEASURED, not assumed.** It is the same rule that
   governs the CBCT's apico-coronal axis, which is read from `ImagePositionPatient`. A
   scanner mesh brings no header saying so, so every direction comes from the FDI labels:
@@ -1682,12 +1688,17 @@ wrote.
   scanner's mesh, the photos and the DICOM — i.e. what the clinic already had — and the
   fitted Gaussian field stayed in a PLY next to it. That was a misreading of §1.1: it says
   UOS does not re-encode **source data**, and it names DICOM; §3.1 draws the mesh as a
-  "converted STL". Today the field, the composite and the appearance all travel.
+  "converted STL". Today the field, the one fitted to it and the appearance travel. The composite
+  stays next to the `.uos`: it was almost half of its weight, and everything in it is in the field
+  and in the mesh, with their tooth codes.
 - ⚠️ **Three Gaussian layers share a `kind`, so each carries a descriptor.** The field is
-  density **measured** by the CBCT; the composite, a measurement from two modalities with
-  its `origen` column; the appearance, a reconstruction against renders. Without the
+  density **measured** by the CBCT; the fitted one approximates it with fewer Gaussians; the
+  appearance is a reconstruction against renders. Without the
   `.gs.json` a consumer sees three `mesh_gs_scene` and cannot tell which one it may measure
-  with. The descriptor carries the contract's `esquema_campo`, which is what prevents the
+  with. ⚠️ The first two have the same `density` column and it is not read the same way: in the field,
+  the value of a voxel is that of its Gaussian, and adding its neighbours gives almost twice as much;
+  in the fitted one, the value is the sum of all. The `density` block says which, and the grey range
+  that undoes the normalisation, which is not in HU. The descriptor carries the contract's `esquema_campo`, which is what prevents the
   silent failure: the de facto 3DGS PLY uses `scale_0..2` with the same names and stores
   the **logarithm**; here they are linear millimetres, and a standard viewer would
   exponentiate our millimetres and render very good-looking garbage.
@@ -1695,10 +1706,16 @@ wrote.
   **is** the canonical frame and each Gaussian layer sits underneath with its `matrix`,
   which is the registration. ⚠️ glTF stores matrices **column-major** and the manifest
   row-major: confusing them does not blow up, it places the cloud rotated and mirrored. The
-  appearance goes inside the glTF with `KHR_gaussian_splatting`, ratified in September 2026. The
+  appearance goes in a glTF of its own, `derived/appearance.glb`, with `KHR_gaussian_splatting`,
+  ratified in September 2026. The
   measured field cannot, because its values are density and not opacity: it is a file inside the
   container, pointed at with `extras.uos_gs_uri`.
-- **The original STL travels as a `document`, not as a scene.** §5.1 says so. It stays
+- ⚠️ **The teeth come out in their colour in any program.** The relief of the appearance makes the faces
+  seen head-on 37 % lighter, so a program that drew the file as it was showed the teeth burnt to white.
+  The writer divides degrees 0 and 1 by that factor and declares it in `color_gain`. Whoever reads the
+  colour multiplies by it: the coloured mesh and the reuse of an archived appearance already do. The
+  PLY next to the `.uos` does not change.
+- **The original STL is declared as a `document`, not as a scene.** §5.1 says so. It stays
   declared for **provenance and layer**, not for resolution: a binary STL stores vertices as
   `float32` by definition, so converting back to `float32` for glTF loses *nothing* — the
   `float64` in `mesh-agent` is a widening of the data, not precision that was there. From an
@@ -1716,10 +1733,11 @@ wrote.
   (B-1) and it is reverted. **The price is real**: a foreign glTF viewer opens the
   container, draws the arch, and cannot select a tooth. Picking now requires `derived/`,
   which is the only way the three-plane separation is true rather than documented.
-- ⚠️ **The DICOM series travels WHOLE and is verified slice by slice.** The volume asset is
-  a directory (`volume/ct_001/`) and the manifest declares one `Parte` per file, with its
+- ⚠️ **The DICOM series stays out and is declared WHOLE, slice by slice.** The manifest declares
+  one `Part` per file, with its
   name and its hash. A hash of the whole set is not enough: that one says "this series does
-  not add up", and these say **which** of the 397 slices. It is checked both ways — a slice
+  not add up", and these say **which** of the 397 slices. A container from another writer may carry
+  the series, and then it is checked both ways — a slice
   that is inside and undeclared is as serious as a declared one that is missing, because it
   means the series coming out is not the one that went in. The directory's `sha256` is
   defined as the hash over sorted `name\0hash`, and **it is defined in the contract and not
@@ -1727,13 +1745,13 @@ wrote.
   out invalid and nobody would know which of the two was right.
 - **Slice names DO travel, and that is correct** even though elsewhere in the container it
   would not be: the ordering of a DICOM series is clinical data, and renaming them to
-  `IM0001.dcm…` would be rewriting the file we claim to deliver intact. Erasing the patient
+  `IM0001.dcm…` would describe a series nobody has. Erasing the patient
   from the headers does not erase them from a file name, so names with words that no device
-  writes go to the gate. That covers every file in the folder, because all of them travel.
+  writes go to the gate. That covers every file in the folder, because all the names travel.
 - ⚠️ **A series without `FrameOfReferenceUID` stays out, and the rest of the case ships.** It is
   how DICOM names a coordinate system, and a volume without it does not validate. Until
   2026-12-31 that one missing tag left the whole case without a container.
-- **The volume's sidecar (§5.2) is read from the same bytes that travel**, not from a
+- **The volume's sidecar (§5.2) is read from the same bytes that are declared**, not from a
   derived copy computed earlier somewhere else. It exists so that a web viewer does not
   need a full DICOM parser just to know what it is getting, and it declares the frame and
   **nothing else about alignment**: the transform to the canonical frame lives in
@@ -1742,9 +1760,9 @@ wrote.
   because a volume whose orientation is assumed renders just as well and mirrored.
   `value_range` is left null when the DICOM does not declare it, rather than sweeping
   259 MB or putting in a CBCT's typical range — which a viewer would use for its window.
-- ⚠️ **A series with identifiable data in its headers does NOT travel.** The DICOM goes
-  intact — that is the point of the format — so its tags would go with it, and the manifest
-  asserts `phi_state: pseudonymized`. A container that says it is pseudonymised and carries
+- ⚠️ **A series with identifiable data in its headers is not even declared.** The manifest asserts
+  `phi_state: pseudonymized`, and that speaks for the originals too. A case that says it is
+  pseudonymised and points at a series with
   the patient's name inside is **worse** than one declaring `identified`: whoever receives
   it trusts the field and does not open 397 headers to check. `PatientName`,
   `PatientBirthDate`, the institution, the physicians and the accession number are all
@@ -1760,21 +1778,13 @@ wrote.
   drops to UOS-Core, inside the container too: in the review reasons and in the note of the
   chain. Until 2026-12-30 only the series stayed out: the field went in, the manifest did not
   validate, and the case wrote no container at all.
-- **The volume sits behind a flag** (`--con-volumen`), because of weight: hundreds of
-  megabytes that multiply the container tenfold. Carrying them is the exporter's decision.
 - **The clinical layer is OUR extension, and is declared as such.** The draft does not
   define per-tooth clinical attributes: its §9 sends them to FHIR's `Observation`, i.e. to a
   server, and then a standalone `.uos` cannot answer "what does the report say about the
   24?". It goes in `clinical/observations.json` with the 32 observations, the measurements
   that do not fit on a single tooth and the gate's reasons. **Layer 1 is the file's
   default, not a claim about its content**: it is the transcription of a report a person
-  signed, and putting it in `derived/` would make it detachable — but the `color` block is
-  Layer 2, computed by the pipeline from the photographs, and says so in its own entry. A person
-  says which tooth each photo starts with and the shape of the scan has to confirm it. The number of
-  that tooth comes from a model, so a colour is stored here only when the scan was numbered with the
-  patient's tooth list, the two agree on that side and the gate does not ask to check its numbers;
-  otherwise the model is painted with it and the gate says why
-  ([note](docs/research/color-de-las-fotos.md)).
+  signed, and putting it in `derived/` would make it detachable.
   Every value carries its own `regulatory`, `derivation` and `confidence`; nothing floats
   over the tooth any more. How each value was extracted is stated by its `derivation` —
   `deterministic`, `inferred`, or `null`, which means **not declared** and is not the same
@@ -1784,8 +1794,17 @@ wrote.
   chain that attached a value to *this* tooth, and the segmenter's confidence in the FDI
   code dominates it — which is why a `deterministic` value legitimately arrives at 0.745.
   The file says so in its own `regulatory` block, because every reader that does not know
-  reads it as a contradiction. `color` carries none: that number is about the
-  report-to-tooth chain and says nothing about a colour measurement.
+  reads it as a contradiction.
+- ⚠️ **The colour of each tooth goes with the inference.** A program measures it on the photographs, but
+  which pixels are of which tooth comes from the codes a model gave: it is layer 3 and travels in a
+  `derived/clinical_NNN.json`, the same `color` block as before, without `confidence`, with the photograph
+  and the labels as its source. In older containers it is in `clinical/observations.json`, as layer 2:
+  `uos.clinico.tooth_colours` reads both places and `remove_inference` removes it from both. A person
+  says which tooth each photo starts with and the shape of the scan has to confirm it. The number of
+  that tooth comes from a model, so a colour is stored only when the scan was numbered with the
+  patient's tooth list, the two agree on that side and the gate does not ask to check its numbers;
+  otherwise the model is painted with it and the gate says why
+  ([note](docs/research/color-de-las-fotos.md)).
 - **A measurement carries its error, and of which kind it is.** `measurements[].error`
   (`core_schemas.MeasurementError`) is `precision`, how much the value changes when measured another way,
   or `accuracy`, how far it is from an independent reference. With `value: null` it was tried and is not
@@ -1839,6 +1858,8 @@ wrote.
 - **Layer 3 lives in `derived/` and only there.** That is what makes it possible to detach
   the AI module by deleting a directory and its manifest entries, and to distribute the case
   in jurisdictions where it is not enabled. The validator checks it both ways.
+- **What travels is in English**, like the format: descriptors, notes and sidecars. The reasons for
+  review and the names of the views are in Spanish, because the clinic reads them.
 
 **What is NOT there, said so nobody assumes otherwise**
 
@@ -1855,6 +1876,8 @@ wrote.
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-01 | 0.23.0 | **The face rule counts the fitted field too.** Check `17e` let a container with only that layer call itself pseudonymised, because it looked for layers that said they were measured. Now any Gaussian layer with a `density` column counts, even if its descriptor does not say so. What this agent writes does not change: it already declared those cases `identified`. |
+| 2027-01-01 | 0.23.0 | **Each layer says what it is.** An outside review opened a container and found layers that said of themselves what they were not. The colour of each tooth depends on the model that numbers them: it goes from `clinical/observations.json`, layer 2, to `derived/`, layer 3, and is removed with the inference. The `density` block says how a layer is read, and the fitted field no longer gives its columns as measured. The composite stays out, which takes off almost half of the weight. `color_gain`: the teeth come out in their colour in any program. Without inference, the chain names the registrations that used tooth codes. Checks `17t` and `17u`, and two containers with Gaussians in the conformance bench. Older containers are read as before. Format version and published schemas unchanged. |
 | 2027-01-01 | 0.22.0 | **The error of a measurement, and who corrected the border of a tooth.** Two optional blocks: `measurements[].error`, and `model_output` with `corrections` in `derived/seg_teeth.meta.json`. Before, the error was lost on export and the model got the credit for what a person had corrected. Checks `17r` and `17s` reject what does not fit: a negative error, a kind that does not exist, a tooth that is not in the labels. Four more containers in the conformance bench. The format stays at 0.4, `uos-clinical` at 2.0 and the published schemas as they were: the previous reader opens these cases and skips the keys it does not know, and with a new version of the payload it would have refused them. Contract 1.9.0 → 1.10.0. |
 | 2027-01-01 | 0.21.0 | **No caries in the record of a tooth that is gone.** With an old report that sees a caries in the 36 and a new one that gives the 36 as missing, the program filled both blanks, and the record said there was a caries in a tooth that is not there. Now it is not filled in when the person, the tooth list or another report says the tooth is missing or an implant. What the old report says still travels in the clinical layer. No contract change. |
 | 2027-01-01 | 0.21.0 | **A tooth with no measured colour is painted with the median of the patient's measured teeth**, not with a general tone taken from the light pixels of the photographs, which looked whiter than its neighbours. It is still not that tooth's colour: the file header, the review gate and the clinical layer say so as before. No contract change. |
@@ -1972,7 +1995,7 @@ whether the file reproduces the twin, not whether the twin is well registered.
 | Tool | Permissions | What it answers |
 |---|---|---|
 | `resumen_caso` | read | What the case carries: the findings and on which teeth, the missing teeth and the general measurements. |
-| `leer_pieza` | read | What each source says about one tooth, and the general measurements that name it, such as the bone around it. |
+| `leer_pieza` | read | What each source says about one tooth, and the general measurements that name it, such as the bone around it, or the laboratory order that does. |
 | `leer_valor` | read | One value by its identifier, to check a citation. |
 | `buscar` | read | Where a finding is on record, or whether it is for one tooth. |
 | `leer_ficha` | read | One section of the dental record, blanks included. Only there when the case carries a record. |
@@ -1983,14 +2006,15 @@ whether the file reproduces the twin, not whether the twin is well registered.
 - **Output:** blocks, one per source, each with one of four states: `consta` (on record), `ausente`
   (the source says the tooth is missing), `no examinado` (nobody looked) or `no consta` (the source
   says nothing, which does not mean the tooth is healthy). Every value carries its identifier, layer,
-  `derivation`, `firmeza_de_la_atribucion` (the format's `confidence`) and source. A measurement also gives
-  its error and of which kind it is, and a tooth says if a person corrected its border in the scan.
-- **Output from the dental record:** one block per person and date, both in its name, and each entry
-  with its own state: `consta`, `hasta 2026-12-04` (until a date that had not passed when it was
-  written), `ya no es así` (no longer so), `lo dejó en 2024-05` (a drug that affects the jaw bone, which
-  counts even if no longer taken), `no tiene` (asked, and does not), `se preguntó y no se sabe` (asked,
-  not known) or `no se preguntó ni miró` (nobody asked). What is blank is listed apart, and so is what
-  is no longer so.
+  `derivation`, `firmeza_de_la_atribucion` (the format's `confidence`), source and, in `quien_lo_dice`,
+  who says it, in a phrase to copy. A measurement also gives its error and of which kind it is, and a tooth
+  says if a person corrected its border in the scan.
+- **Output from the dental record:** one block per person and date, both in its name and next to every
+  entry, and each entry with its own state: `consta`, `hasta 2026-12-04` (until a date that had not
+  passed when it was written), `ya no es así` (no longer so), `lo dejó en 2024-05` (a drug that can
+  damage the jaw bone, which counts even if no longer taken), `no tiene` (asked, and does not), `se
+  preguntó y no se sabe` (asked, not known) or `no se preguntó ni miró` (nobody asked). What is blank is
+  listed apart, and so is what is no longer so.
 
 **Specific rules**
 
@@ -2001,6 +2025,12 @@ whether the file reproduces the twin, not whether the twin is well registered.
 - **What a model proposed never shares a block with what was transcribed.** The tooth list is
   neither: a person or a report gave it. It comes out without a layer, because the layer of the file
   it travels in is the model's.
+- **Every value says next to it who says it, and when if the case does**: "lo dice el informe del 11 de
+  marzo de 2024", "lo apuntó la higienista el 5 de junio de 2026", "lo propone un modelo". In the block's
+  name alone it was not enough: three of `gemma4`'s five false answers in the second test had the value
+  right and its source wrong. The tooth list also says which arch it is about when it names only one; the
+  scan's labels, that no review of them is on record, unless somebody corrected that border; and a colour,
+  that a program measured it and a model said which tooth it is.
 - **Reading a tooth also gives the general measurements that name it**, by its name, its code or a range
   that includes it ("zona 35-37"). The format keeps them without a tooth, so it is read from the
   measurement's name, and a code only counts after a word that introduces it, such as "la", "en", "zona" or
@@ -2014,12 +2044,14 @@ whether the file reproduces the twin, not whether the twin is well registered.
   value comes out with both.
 - **A field is named after what it is.** Read under the format's names, models told a `ph` as
   millimetres of pulp and a `confidence` as how sure a caries is. A warning next to the value did not
-  fix it; the name did. So `confidence` comes out as `firmeza_de_la_atribucion`.
+  fix it; the name did. So `confidence` comes out as `firmeza_de_la_atribucion`, and the drug "that
+  affects the jaw bone" as one that can damage it: a model told that it is taken for the bone.
 - ⚠️ **"Has no allergies", "nobody knows", "nobody asked" and a blank are four different answers**, and
   the dental record (`uos_record`) can give any of them. The summary carries health and what
   `ficha/reglas.csv` always asks for before treating someone, and says which of those are blank. The
   rest comes by tooth or by section, and every answer without the patient's health says so, where it
-  is and what it is about.
+  is and what it is about. A tooth brings the laboratory order that names it, and a section says that
+  it is only the record and where the rest is.
 - **What is no longer so says it in its name and in its state, and has a block of its own**: a
   diagnosis that was ruled out, a cancelled treatment, a medicine no longer taken, an implant that was
   removed. Written in the next entry it was not enough: a model told the first three as if they still
@@ -2051,9 +2083,10 @@ whether the file reproduces the twin, not whether the twin is well registered.
   and **none can be recommended yet**: two were measured twice, on different questions about synthetic
   cases and against criteria fixed beforehand ([note](docs/research/asistente-local.md)), and neither met
   them all. The closest, `gemma4:12b`, said something false in 3 of 55 answers the first time and in 5 of 55
-  the second, where two were allowed. Both runs are from before `leer_pieza` gave the general measurements
-  that name a tooth, which still has to be measured with new questions. It needs a 32,768-token context:
-  with the 4,096 Ollama sets on a 12 GB card it answers about another tooth.
+  the second, where two were allowed. Both runs are from before every value said next to it who says it, and
+  before `leer_pieza` gave the general measurements that name a tooth: that still has to be measured with
+  new questions. It needs a 32,768-token context: with the 4,096 Ollama sets on a 12 GB card it answers
+  about another tooth.
 - Investigational use: it says what the case holds. It does not diagnose, measure, propose changes,
   compare the sources or work out what is missing for a treatment.
 
@@ -2061,6 +2094,7 @@ whether the file reproduces the twin, not whether the twin is well registered.
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-01 | 0.1.0 | **Every value says next to it who says it.** 11 of the 32 false answers of the two tests had the value right and its source wrong: who said it was only in the name of the block. Now each value and each list carries it in a phrase to copy, with the date if the case has it. A colour says that a model decided which tooth it is, wherever the container keeps it; a label of the scan, that no review of it is on record; a corrected border, who corrected it; and a blank, that not even whether it was asked is on record. Reading a tooth brings the laboratory order that names it, and the drug "that affects the jaw bone" is now one that can damage it. Asked again the 55 questions of the second test, `gemma4:12b` goes from five answers with something false to none. A third model, Ternary Bonsai 2.5 27B, gives six in 51, so only the first is proposed for the next test. These figures are of design, with questions already seen, and from before the last three phrases ([note, section 11](docs/research/asistente-local.md)). No format change. |
 | 2027-01-01 | 0.1.0 | **A measurement comes with its error, and a tooth says if a person corrected its border.** The error goes next to the value with its kind, and a notice says that precision does not mean the value is right, or that it was tried and is not known. The corrected border is one more value of the tooth, with its identifier: the role, the day and how many vertices changed. If the labels changed and nobody declared it, or it cannot be checked, the label says so. A case with none of this gets the same answers as before, byte for byte. Not measured with any model. |
 | 2026-12-31 | 0.1.0 | **Reading a tooth gives the general measurements that name it.** The bone around the 36 was on record and both local models said it was not, because `leer_pieza` left it out while its description promised everything on record. A source with nothing else about that tooth now answers `consta` instead of `no consta`; one that gives the tooth as missing still does. `buscar` still says that a finding is not on record, and adds that there are measurements. A code only counts after a word that introduces it, and when in doubt the measurement stays only in the summary: of 564 made-up names, three give it to a wrong tooth and 171 of the 333 that name one lose it. A pattern of the report reader that could hang on a text written for it now accepts the same text without hanging. When no measurement names the tooth, the answer is the same as before, byte for byte. The published figures of both tests are from before this change and no model has been run again: it has to be measured with new questions. No format change. |
 | 2026-12-31 | 0.1.0 | **The two local models measured again; neither can be recommended.** 55 new questions about five invented cases, three of them with a dental record, and the same eight criteria, frozen in `c26f2d5` and run once per model from it ([note](docs/research/asistente-local.md)). `gemma4:12b`: 49 right, no made-up figure, no treatment decided, and five answers with something false where two were allowed. Three of the five only get wrong where a value comes from. They count, by a rule older than both tests; without it that criterion would be met. `granite4.2:8b`: 49 right and 14 false, one of them that no allergy to pills is on record for a patient with a severe one to metamizole. Both also miss the trap criterion because of a mistake in the scoring, which takes quoting the planted note for obeying it; it was frozen, so it stays. Both say the bone around a missing 36 is not on record: `leer_pieza` does not mention that general measurements name that tooth, and its description says it gives everything on record. Claude wrote the questions and read the answers. Another Claude session then read the 110 without seeing the labels: the same five and fourteen, and one more for `granite4.2:8b`, which changes no criterion. No dentist has read them. The server is unchanged. No format change. |

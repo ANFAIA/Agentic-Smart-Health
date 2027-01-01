@@ -418,7 +418,7 @@ def test_un_caso_SIN_REGISTRAR_escribe_su_uos_sin_nada_del_CBCT(
     with zipfile.ZipFile(uos.path) as z:
         assert lo_dice(json.loads(z.read("clinical/observations.json"))["review"]["reasons"])
         cadena = json.loads(z.read("provenance/chain.json"))["links"]
-    assert "sin registrar" in cadena[-1]["note"], cadena
+    assert "the density field (not registered)" in cadena[-1]["note"], cadena
 
 
 def test_solo_gaussianas_y_SIN_REGISTRAR_no_escribe_un_uos_vacio(
@@ -710,10 +710,10 @@ def test_el_campo_ajustado_declara_TODAS_las_columnas_que_trae(
     assert _verificador().verifica(uos.path) == []
     with zipfile.ZipFile(uos.path) as z:
         descriptor = json.loads(z.read("derived/field_fit.gs.json"))
-        compuesto = json.loads(z.read("scene/composite.gs.json"))
+        # El compuesto se escribe al lado. Lo que lleva ya va dentro, en el campo y en la malla.
+        assert not [n for n in z.namelist() if "composite" in n]
+    assert (tmp_path / "export" / f"{fusionado.snapshot.acquisition_id}-compuesto.ply").exists()
     assert descriptor["n_primitives"] == fusionado.snapshot.n_primitives
-    # En el compuesto, el paso y el umbral son solo de las del CBCT, y lo dice.
-    assert "source_modality = 0" in compuesto["subsampling"]["applies_to"]
     columnas = descriptor["columns"]
     assert [c["name"] for c in columnas] == [*conocidas, "region_id"]
     assert all(c["meaning"] == "FITTED" for c in columnas[:-1]), "lo que dijo quien llama"
@@ -726,9 +726,8 @@ def test_el_uos_del_recorrido_no_lleva_el_FDI_dentro_de_ninguna_capa(recorrido) 
     ⚠️ **La primera pasada de B-1 se quedó corta y esto es lo que lo destapó.** Se quitó
     la partición por diente de `scene/scene.glb` y su `_REGION_ID`, que son las dos formas
     que la revisión externa nombró — porque revisó la especificación, no un contenedor
-    nuestro. Al abrir uno de verdad aparecieron `scene/field.ply` y `scene/composite.ply`
-    con una columna `region_id`: el mismo código FDI, la misma Layer 3, otros dos ficheros
-    declarados Layer 1.
+    nuestro. Al abrir uno de verdad apareció `scene/field.ply` con una columna `region_id`: el
+    mismo código FDI, la misma Layer 3, otro fichero declarado Layer 1.
 
     Este test mira **todas** las capas y no solo la que se arregló, que es la diferencia
     entre corregir un fallo y corregir su clase.

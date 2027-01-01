@@ -91,9 +91,11 @@ colorimétrica o clínica.
 
 ## Separación de inferencias y cálculos
 
-La escena base conserva la malla convertida. Los campos semilla y compuestos se
-declaran como representaciones calculadas, con sus fuentes y parámetros
-disponibles; no como nuevas adquisiciones.
+La escena base conserva la malla convertida. El campo semilla se declara como
+representación calculada, con sus fuentes y parámetros disponibles; no como nueva
+adquisición. El color de cada diente depende de los códigos que puso un modelo y va
+bajo `derived/`. Un registro calculado con esos códigos se conserva al quitar la
+inferencia, y la nota de la cadena lo nombra.
 
 La apariencia ajustada se exporta en `derived/appearance.glb`, con la primitiva
 `KHR_gaussian_splatting` y su sidecar. No duplica la malla dentro de ese GLB.

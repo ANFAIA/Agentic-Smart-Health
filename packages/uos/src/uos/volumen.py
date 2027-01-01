@@ -222,12 +222,12 @@ def describe_series(
         "pixel_encoding": _codificacion(primera),
         "modality": str(getattr(primera, "Modality", "") or ""),
         "transfer_function_presets": list(PRESETS),
-        "nota": (
-            "leido de las cabeceras de la serie que viaja en este contenedor. La "
-            "transformada al frame canonico NO esta aqui: vive en `registrations`. "
-            "`calibrated_hu: false` significa que este escritor NO ha acreditado la "
-            "calibracion; `calibration_status: unknown` no afirma que el equipo carezca "
-            "de ella. Ni Modality=CT ni rescale bastan para acreditarla."
+        "note": (
+            "read from the headers of the series this container declares. The transform to the "
+            "canonical frame is NOT here: it lives in `registrations`. `calibrated_hu: false` "
+            "means that this writer has NOT established the calibration; `calibration_status: "
+            "unknown` does not say that the scanner lacks one. Neither Modality=CT nor rescale is "
+            "enough to establish it"
         ),
     }, avisos
 
