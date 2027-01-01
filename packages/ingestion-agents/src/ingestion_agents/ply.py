@@ -105,8 +105,8 @@ def _lee(data: bytes, sitio: int, e: _Elemento, orden: str) -> tuple[dict[str, n
                                                                     dict[str, np.ndarray], int]:
     """`(valores de cada propiedad, cuántos tiene cada lista, dónde acaba el elemento)`. Los
     valores de una lista van seguidos, los de una fila detrás de los de la anterior."""
-    cortado = ValueError(f"el PLY dice que trae {e.cuantos} «{_papel(e)}» y no caben en el "
-                         "fichero: está cortado, o la cuenta es imposible")
+    cortado = ValueError(f"el PLY dice que trae {e.cuantos} {_papel(e)} y no caben en el fichero: "
+                         "está cortado, o la cuenta es imposible")
     quedan = len(data) - sitio
     minimo = sum(struct.calcsize(orden + (p.cuenta or p.tipo)) for p in e.propiedades)
     if e.cuantos * minimo > quedan:

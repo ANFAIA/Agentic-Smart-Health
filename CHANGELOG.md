@@ -34,8 +34,8 @@ human-readable and linked to the relevant pull request or issue where applicable
   people who were biting they disagree by a median of 0.27 mm, against 0.13 in the simulator, and in three of them some
   point is more than 1.5 mm apart. It accepted 188 of 200 of their own scans, when 190 were needed, and refused 196 of 200
   of somebody else's. People and criteria were fixed beforehand and it was run once. Looked at afterwards, the largest
-  disagreements seem to come from the bite. Two failures are ours: the program does not open scans in PLY, and a lead
-  collar drew the dental crop away from the teeth. In this dataset the CBCT measures 2.8 % more than the scans, so one
+  disagreements seem to come from the bite. Two failures were ours and are fixed since: the program did not open scans
+  in PLY, and a lead collar drew the dental crop away from the teeth. In this dataset the CBCT measures 2.8 % more than the scans, so one
   fixed figure corrects it. See [the note](docs/research/registro-en-personas.md).
 - **The specification was tested again, with another company's model and 20 containers nobody had seen.** Codex wrote a
   reader in Go from the corrected text. It meets three of the four criteria: it rejects the 12 broken containers, accepts
