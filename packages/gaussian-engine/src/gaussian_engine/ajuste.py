@@ -255,7 +255,9 @@ def _llegan(
         cuantos = np.fromiter(map(len, listas), dtype=np.int64, count=len(listas))
         g = np.repeat(np.arange(inicio, inicio + len(listas)), cuantos)
         p = np.fromiter(chain.from_iterable(listas), dtype=np.int64, count=int(cuantos.sum()))
-        d2 = ((_a_local(puntos[p] - medias[g], rotaciones[g]) / escalas[g]) ** 2).sum(axis=-1)
+        # Una gaussiana con una sigma de 0 no tiene volumen y no llega a ningun punto.
+        with np.errstate(divide="ignore", invalid="ignore"):
+            d2 = ((_a_local(puntos[p] - medias[g], rotaciones[g]) / escalas[g]) ** 2).sum(axis=-1)
         cerca = d2 < alcance**2
         yield g[cerca], p[cerca], d2[cerca]
 
