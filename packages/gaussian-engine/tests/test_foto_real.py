@@ -130,9 +130,10 @@ def test_si_una_arcada_no_encaja_vale_la_otra_salvo_que_diga_lo_contrario(
     s = fr.decide(boca, frente[0], TAM, derecha, con(espejo, arriba=0.5, abajo=0.3, juntas=0.5))
     assert s.vale and s.arriba is None and s.abajo is not None
     assert s.firmes and all(pieza > 30 for pieza in s.firmes)
-    # La de arriba encaja en espejo: una de las dos miente, y no se sabe cuál.
-    s = fr.decide(boca, frente[0], TAM, derecha, con(espejo, arriba=0.1, abajo=0.3, juntas=0.5))
-    assert not s.vale and not s.firmes
+    # La de arriba encaja en espejo, o las dos juntas: algo miente, y no se sabe qué.
+    for errores in ({"arriba": 0.1, "juntas": 0.5}, {"arriba": 0.5, "juntas": 0.1}):
+        s = fr.decide(boca, frente[0], TAM, derecha, con(espejo, abajo=0.3, **errores))
+        assert not s.vale and not s.firmes
 
 
 def test_en_espejo_no_vale_y_lo_dice(boca, frente, posturas) -> None:
@@ -335,6 +336,20 @@ def test_la_sombra_de_la_mejilla_no_parece_una_caries(de_masticar: bool) -> None
     assert (salida.peso > 0).tolist() == queda.tolist()
     # De lo que no está en sombra solo se va la orilla.
     assert queda[~(media | fondo)].mean() > 0.95
+
+
+def test_si_lo_poco_que_se_ve_esta_en_sombra_no_se_pinta_nada(monkeypatch) -> None:
+    n = 400
+    oscuro = np.arange(n) > 0.6 * n
+    sitio = np.column_stack([np.linspace(0.8, 0.95, n), np.zeros(n)])
+    # Medio milímetro de una muela, y a un lado ya no llega la luz.
+    m = fr.Muestras(np.column_stack([np.linspace(0, 0.5, n), np.zeros((n, 2))]),
+                    np.tile([0.0, 0, 1], (n, 1)), np.full(n, 37), np.full(n, 37), np.ones(n))
+    mirada = fr._Mirada(np.where(oscuro, 0.01, 0.5)[:, None].repeat(3, 1), np.ones(n, np.int8),
+                        np.ones(n), sitio, np.ones(n))
+    monkeypatch.setattr(fr, "_iguala_luz",
+                        lambda *_: [np.where(oscuro, -1.0, 0.0)[:, None].repeat(3, 1)])
+    assert fr.colorea(m, {0: mirada}, {}) is None
 
 
 def test_una_mancha_no_se_alarga_a_lo_que_no_se_ve() -> None:

@@ -191,9 +191,10 @@ def decide(boca: Boca, dientes: Sequence[DienteFoto], tam: tuple[int, int], dere
         if juntas.vale:
             return juntas
         # Quizá la boca no está cerrada igual que al escanearla, o una de las dos está mal numerada.
-        # Vale entonces la que encaja por su lado, y muy bien, si la otra no dice lo contrario.
+        # Vale entonces la que encaja por su lado, y muy bien, si nada dice lo contrario.
         una, otra = prueba("arriba", CADA_UNA_MAXIMO_MM), prueba("abajo", CADA_UNA_MAXIMO_MM)
-        if (una.vale or otra.vale) and not {una.motivo, otra.motivo} & {EN_ESPEJO, GIRADA}:
+        contra = {s.motivo for s in (juntas, una, otra)} & {EN_ESPEJO, GIRADA}
+        if (una.vale or otra.vale) and not contra:
             return Situada("", una.arriba, otra.abajo, una.firmes | otra.firmes)
         return juntas
     solas = []
@@ -629,8 +630,11 @@ def colorea(m: Muestras, miradas: dict[int, _Mirada],
     visto = suma > 0
     color = np.zeros((len(m), 3))
     color[visto] = ((fuerte[..., None] * plano).sum(0)[visto] / suma[visto, None])
-    color *= _nivel(miradas, luces, color, visto & (m.pieza > 0))
     clase = np.stack([miradas[k].clase for k in cuales])[peso.argmax(0), np.arange(len(m))]
+    if not (visto & (clase == 1) & (m.pieza > 0)).any():
+        # Solo se veían dientes en la sombra.
+        return None
+    color *= _nivel(miradas, luces, color, visto & (m.pieza > 0))
     color, de = _rellena(m, color, np.where(visto, clase, 0), peso.max(0))
     foto = np.where(visto, np.array(cuales)[peso.argmax(0)], -1)
     return Pintura(m, _srgb(color), de, foto, miradas, encajes)
