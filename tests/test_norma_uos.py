@@ -78,7 +78,7 @@ def _claves(nodo: Any, por_nombre: bool = False) -> set[str]:
 
 
 def test_la_norma_nombra_cada_clave_que_escribe_el_programa() -> None:
-    """La ficha del volumen llevaba seis que nadie había contado, y la capa clínica, siete."""
+    """Una clave que sale en un contenedor y no está en la norma no la entiende nadie de fuera."""
     texto = NORMA.split("% generado: manifiesto-completo")
     texto = (texto[0] + texto[1].split("% /generado: manifiesto-completo")[1]).replace(
         r"\allowbreak", "")

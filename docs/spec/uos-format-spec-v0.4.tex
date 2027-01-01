@@ -61,7 +61,9 @@
 % Version, estado y fecha, escritos una vez. `scripts/docs_sync.py` compara \uosver con `UOS_VERSION`.
 \newcommand{\uosver}{0.4}
 \newcommand{\uosstatus}{Draft}
-\newcommand{\uosdate}{1 January 2027}
+\newcommand{\uosdate}{2 January 2027}
+\hypersetup{pdftitle={UOS v\uosver: Unified Oral Scene, format specification},
+  pdfauthor={Luis Garbayo Fernández}, pdflang={en}}
 
 \pagestyle{fancy}\fancyhf{}
 \fancyhead[L]{\footnotesize\color{uosgrey}UOS: Unified Oral Scene v\uosver}
@@ -730,7 +732,7 @@ the text after the table says so, and it is the text that counts.
 \code{volume} 30, \code{signal} 30, \code{derived\_seg} 40, \code{document} 50. The mesh
 scene comes first because it is what lets a viewer show something useful having fetched
 only the manifest and one asset. A writer \MAY{} override a single asset's value --- the
-example container gives its Gaussian field 25, ahead of the volume it was fitted to.
+example container gives its two density layers 25, ahead of the volume they come from.
 
 \paragraph{On \code{derived\_from}.} \code{scene/scene.glb} is the scan converted to glTF, with the
 same triangles as the STL, and its \code{derived\_from} names \code{asset.ios}. So the manifest says,
@@ -1736,9 +1738,8 @@ disagree, a reader \MUST{} go by the layer.
 
 \begin{enumerate}
   \item Read \code{manifest.json}; check \code{uos\_version} (\S\ref{sec:versioning}).
-  \item Sort \code{assets} by \code{load\_priority} and fetch in that order. Several
-  assets share \code{kind: mesh\_gs\_scene}; the one to fetch first is the glTF binary,
-  which the manifest gives the lowest priority and which alone is enough to show the case.
+  \item Sort \code{assets} by \code{load\_priority}, lowest first, and fetch in that order. Where
+  several have the same number, \code{scene/scene.glb} goes first: it alone is enough to show the case.
   \item Load \code{scene/scene.glb} with any glTF 2.0 loader. Node 0 is already in the
   canonical frame; children are already positioned.
   \item For each child node carrying \code{extras.uos\_gs\_uri}: fetch the descriptor,
