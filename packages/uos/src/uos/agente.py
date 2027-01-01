@@ -36,7 +36,7 @@ from uos.auditoria import (
     record_image_encoding,
     record_mesh_precision,
 )
-from uos.clinico import OBSERVATIONS, clinical_layer
+from uos.clinico import OBSERVATIONS, clinical_layer, colour_layer
 from uos.contenedor import (
     asset_de,
     asset_de_bytes,
@@ -58,7 +58,14 @@ from uos.derivados import (
     separa_region_id,
     sha256_de_fichero,
 )
-from uos.escena import MEDIA_GLB, GSNode, build_glb, columnas_de, lee_stl_binario
+from uos.escena import (
+    MEDIA_GLB,
+    DensityReading,
+    GSNode,
+    build_glb,
+    columnas_de,
+    lee_stl_binario,
+)
 from uos.ficha import (
     RECORD,
     Record,
@@ -71,7 +78,13 @@ from uos.ficha import (
 )
 from uos.ficha.falta import facts, missing, notices
 from uos.fidelidad import Process
-from uos.identificadores import ESQUEMA_RECORD, EXT_RECORD, normaliza_perfil
+from uos.identificadores import (
+    ESQUEMA_RECORD,
+    EXT_RECORD,
+    LECTURA_DE_DENSIDAD,
+    PERFIL_TWIN_FITTED,
+    normaliza_perfil,
+)
 from uos.manifiesto import (
     MEDIA_TYPE,
     UOS_VERSION,
@@ -115,25 +128,27 @@ from uos.volumen import (
 # resolverlo. Se afirma el tipo, que es verdad hoy, y se deja `resource` vacio.
 _RECURSO = {
     # El spec lo fija: el `.uos` entero se publica como adjunto con su media type (§9).
-    AssetKind.IMAGE2D: ("Media", "foto clinica; `Media` es el recurso de imagen no-DICOM"),
-    AssetKind.VOLUME: ("ImagingStudy", "serie DICOM intacta"),
+    AssetKind.IMAGE2D: ("Media", "clinical photograph; `Media` is the resource for images that "
+                        "are not DICOM"),
+    AssetKind.VOLUME: ("ImagingStudy", "DICOM series"),
     AssetKind.MESH_GS_SCENE: (
         "DocumentReference",
-        "malla y apariencia 3D: FHIR R4 no tiene recurso para geometria dental, y `Media` "
-        "es para foto, video y audio. `DocumentReference` es el sobre generico de binarios "
-        "clinicos, que es lo que son",
+        "3D mesh or Gaussians: FHIR R4 has no resource for dental geometry, and `Media` is for "
+        "photo, video and audio. `DocumentReference` is the generic envelope for clinical "
+        "binaries, which is what they are",
     ),
-    AssetKind.DOCUMENT: ("DocumentReference", "informe u otro documento del caso"),
+    AssetKind.DOCUMENT: ("DocumentReference", "a report or another document of the case"),
     AssetKind.DERIVED_SEG: (
-        "Observation",
-        "salida de inferencia: no es una adquisicion, es una lectura sobre ella",
-    ),
+        "Observation", "output of a model: not an acquisition but a reading of one"),
 }
+
+#: El modelo que puso los números de diente del escaneo.
+SEGMENTADOR = "ash-seg-teeth"
 
 FRAME_IOS = "frame.ios_master"
 FRAME_CBCT = "frame.ct_001"
 # Lo que vive en el marco del CBCT, o sale de algo que vive en el: sin registracion no entra.
-ASSETS_DEL_CBCT = frozenset({"asset.ct_001", "asset.field", "asset.composite", "asset.field_fit"})
+ASSETS_DEL_CBCT = frozenset({"asset.ct_001", "asset.field", "asset.field_fit"})
 
 _MEDIA = {
     ".stl": "model/stl",
@@ -164,12 +179,16 @@ def _calidad_frontera(malla: Any, etq: Any) -> dict[int, dict] | None:
         return None
 
 
-def _splats_khr(ruta_ply: Path, columnas: Any) -> Any:
+def _splats_khr(ruta_ply: Path, columnas: Any, ganancia: float = 1.0) -> Any:
     """El PLY de apariencia leido y convertido a las convenciones de `KHR_gaussian_splatting`.
 
-    ⚠️ **Se lee el FICHERO recien escrito, no los arrays del almacen.** Es la misma fuente
-    que el `.ply` que viaja, asi que la primitiva del glTF y el PLY llevan exactamente los
-    mismos numeros. Reconstruirlo de `params` volveria a pasar por las correcciones de
+    `ganancia` es lo que el relieve del grado 1 aclara una cara que mira a la camara. La serie
+    entera sale dividida por ella: asi esa cara enseña su color en cualquier programa, sepa o no
+    lo que es un `.uos`. Para leer el color hay que deshacerlo (`color_gain` del descriptor).
+
+    ⚠️ **Se lee el FICHERO recien escrito, no los arrays del almacen**, asi que la primitiva del
+    glTF y el PLY que queda al lado del `.uos` salen de los mismos numeros.
+    Reconstruirlo de `params` volveria a pasar por las correcciones de
     normalizacion de Blender, y basta que una se aplique dos veces —o ninguna— para que la
     nube salga 32 veces mas pequeña con el descriptor afirmando milimetros. Ya pasó.
 
@@ -189,7 +208,7 @@ def _splats_khr(ruta_ply: Path, columnas: Any) -> Any:
     """
     import numpy as np
 
-    from uos.escena import SplatsKHR
+    from uos.escena import SplatsKHR, escala_color
 
     crudo = ruta_ply.read_bytes()
     fin = crudo.index(b"end_header\n") + len(b"end_header\n")
@@ -239,13 +258,16 @@ def _splats_khr(ruta_ply: Path, columnas: Any) -> Any:
         # coeficiente, asi que hay que trasponer y no solo recortar.
         crudo_sh1 = np.stack([col[f"f_rest_{k}"] for k in range(9)], 1).reshape(-1, 3, 3)
         sh1 = np.transpose(crudo_sh1, (0, 2, 1))
+    sh0 = apila("f_dc_0", "f_dc_1", "f_dc_2")
+    if sh1 is not None and ganancia != 1.0:
+        sh0, sh1 = escala_color(sh0, 1 / ganancia), sh1 / ganancia
 
     return SplatsKHR(
         posiciones=apila("x", "y", "z").astype(np.float32),
         rotacion=rot.astype(np.float32),
         escala=apila("scale_0", "scale_1", "scale_2").astype(np.float32),
         opacidad=col["opacity"].astype(np.float32),
-        sh0=apila("f_dc_0", "f_dc_1", "f_dc_2").astype(np.float32),
+        sh0=sh0.astype(np.float32),
         sh1=None if sh1 is None else sh1.astype(np.float32),
         # La oclusion y las normales viajan si el PLY las trae. Sin `ao` el visor dibuja la
         # arcada sin sombreado; sin normales no pasa nada al dibujar —el relieve ya esta en
@@ -261,6 +283,17 @@ def _en_otras_unidades(unidades: str | None) -> str:
     """Por que no entra una capa que no esta en milimetros. Convertirla exigiria una escala
     que el fichero no trae; meterla tal cual la pinta como una mota en el origen."""
     return f"su fichero dice estar en {unidades!r} y el contenedor va en mm (§5.3)"
+
+
+def _lectura(perfil: str, campo: dict[str, Any]) -> dict[str, Any]:
+    """El bloque `density` del descriptor de una capa: cómo se lee y qué gris es cada valor."""
+    if perfil not in LECTURA_DE_DENSIDAD:
+        return {}
+    rango = campo.get("hu_range")
+    return {"density": DensityReading(
+        reading=LECTURA_DE_DENSIDAD[perfil],
+        grey_range=None if rango is None else (float(rango[0]), float(rango[1])),
+    ).model_dump(mode="json", exclude_none=True)}
 
 
 def _columna(c: ColumnaCampo) -> dict[str, Any]:
@@ -280,7 +313,7 @@ class UOSExportAgent(BaseExportAgent):
     """
 
     name = "uos-export-agent"
-    version = "0.22.0"
+    version = "0.23.0"
 
     def __init__(self, store: Any, **kwargs: Any) -> None:
         super().__init__(**kwargs)
@@ -297,7 +330,6 @@ class UOSExportAgent(BaseExportAgent):
         malla: Path | None = None,
         escena_gs: Path | None = None,
         campo: Path | None = None,
-        compuesto: Path | None = None,
         imagenes: list[Path] | None = None,
         # ⚠️ **Los informes del caso, tal como llegaron.** Antes NO viajaba ninguno: el
         # `report-agent` los leia, sacaba lo que podia y el PDF se quedaba fuera. Para un
@@ -412,6 +444,8 @@ class UOSExportAgent(BaseExportAgent):
                 format="uos",
             )
 
+        pesos_segmentador = pesos_segmentacion_sha256 or (
+            None if modelo_segmentacion is None else sha256_de_fichero(modelo_segmentacion))
         visita = Visit(id="v1", date=snapshot.timestamp.date().isoformat(),
                         label="Baseline")
         ficheros: dict[str, Path] = {}
@@ -458,16 +492,16 @@ class UOSExportAgent(BaseExportAgent):
         # es lo unico que lo dice dentro de un caso sin informe.
         fuera: list[str] = []
         if not registros:
-            sin_sitio = [que for que, hay in (
-                ("la serie DICOM", cbct is not None and cbct.is_dir()),
-                ("el campo de densidad", any(x is not None for x in (
-                    campo, compuesto, campo_ajustado))),
-            ) if hay]
-            cbct = campo = compuesto = campo_ajustado = None
+            sin_sitio = {que: en for que, en, hay in (
+                ("la serie DICOM", "the DICOM series", cbct is not None and cbct.is_dir()),
+                ("el campo de densidad", "the density field",
+                 campo is not None or campo_ajustado is not None),
+            ) if hay}
+            cbct = campo = campo_ajustado = None
             process_records = {k: v for k, v in (process_records or {}).items()
                                if k not in ASSETS_DEL_CBCT}
             if sin_sitio:
-                fuera += [f"{que} (sin registrar)" for que in sin_sitio]
+                fuera += [f"{en} (not registered)" for en in sin_sitio.values()]
                 aviso_derivados.append(
                     f"el CBCT NO viaja (se queda fuera: {' y '.join(sin_sitio)}): el "
                     "snapshot no trae la transformada de la fusion, asi que su frame no conecta "
@@ -482,7 +516,8 @@ class UOSExportAgent(BaseExportAgent):
 
         # ── Apariencia entrenada (gsplat contra fotos) ─────────────────────
         # El PLY INRIA con color real del paciente, entrenado contra renders de
-        # Blender. Viaja como `asset.apariencia` con `layer=1, status="derived"`.
+        # Blender. Viaja como `asset.appearance`, en `derived/`: qué color lleva cada punto
+        # depende de los números de diente que puso un modelo.
         # El esquema de columnas es INRIA (f_dc_*, opacity, scale en log), NO
         # el del campo de densidad — por eso pasamos `esquema_override`.
         #
@@ -500,6 +535,7 @@ class UOSExportAgent(BaseExportAgent):
                 from gaussian_engine.apariencia import (
                     escribe_inria as _escribe_inria,
                 )
+                from gaussian_engine.apariencia import ganancia_de_frente
                 datos_ap = self.store.load(snapshot.apariencia_ref)
                 if "processing_json" in datos_ap:
                     proceso_ap = Process.model_validate_json(
@@ -533,10 +569,10 @@ class UOSExportAgent(BaseExportAgent):
                 # codigo FDI viajaba en los bytes y no en el sidecar.
                 #
                 # ⚠️ **`region_id` se cae aqui, y el descriptor tiene que caerse con el.**
-                # La primitiva `KHR_gaussian_splatting` que se escribe en la escena ya no
-                # lleva `_REGION_ID` (B-1: es Layer 3 y la escena es Layer 1). Declararlo
-                # igualmente describiria una columna que el contenedor no lleva, que es
-                # exactamente el fallo que este bloque arreglo la primera vez.
+                # La primitiva `KHR_gaussian_splatting` no lleva `_REGION_ID`: los codigos
+                # van en `derived/seg_gaussians.appearance`. Declararlo igualmente
+                # describiria una columna que el contenedor no lleva, que es exactamente el
+                # fallo que este bloque arreglo la primera vez.
                 # El esquema de LECTURA: describe el PLY entero, y solo sirve para que
                 # `_splats_khr` sepa en que unidad viene cada columna (logit, log(mm)).
                 esq_lectura = esquema_apariencia(_props_ap)
@@ -579,8 +615,10 @@ class UOSExportAgent(BaseExportAgent):
                 # otro fichero. Coincidian mientras la primitiva era copia fiel del PLY;
                 # dejaron de coincidir con B-1 y se tapo con un filtro. Ahora se le
                 # pregunta a lo que se envia, que es lo unico que un lector va a abrir.
+                # Solo si lleva el relieve de este emisor: sin grado 1 no hay nada que compensar.
+                ganancia = ganancia_de_frente() if "sh1" in datos_ap else 1.0
                 try:
-                    splats_khr = _splats_khr(destino_ap, esq_lectura)
+                    splats_khr = _splats_khr(destino_ap, esq_lectura, ganancia)
                 except (KeyError, ValueError) as e:
                     splats_khr = None
                     aviso_derivados.append(
@@ -595,14 +633,17 @@ class UOSExportAgent(BaseExportAgent):
                     # escala y la opacidad en lineal, y el cuaternion en otro orden.
                     descripcion_ap = _descriptor(
                         esquema_apariencia(columnas_de(splats_khr), en_gltf=True))
+                    if ganancia != 1.0:
+                        descripcion_ap["color_gain"] = ganancia
             except (KeyError, OSError, ValueError) as e:
                 aviso_derivados.append(f"la apariencia entrenada NO viaja: {e}")
             if splats_khr is None:
-                fuera.append("la apariencia entrenada")
+                fuera.append("the trained appearance")
 
-        # Las capas de gaussianas. Son tres cosas distintas con el mismo `kind`, asi que
-        # cada una lleva su descriptor: el campo es densidad MEDIDA, el compuesto es medida
-        # de dos modalidades, y la apariencia es reconstruccion contra renders.
+        # Las capas de gaussianas. Son cosas distintas con el mismo `kind`, asi que cada una
+        # lleva su descriptor: el campo es densidad MEDIDA y la apariencia, reconstruccion contra
+        # renders. El compuesto de CBCT y escaner no viaja: lo que lleva ya va en el campo y en
+        # la malla, y pesaba casi la mitad del contenedor.
         #
         # La apariencia que se entreno para el caso sustituye a la de `escena_gs`. Si esa no
         # ha podido entrar, entra esta.
@@ -610,9 +651,6 @@ class UOSExportAgent(BaseExportAgent):
             (campo, "asset.field", "twin density field", True, marco_campo,
              "density MEASURED by the CBCT: `density` is normalised sigma, not opacity, and "
              "scales are in linear millimetres, NOT logarithms"),
-            (compuesto, "asset.composite", "CBCT + scanner composite", True, marco_campo,
-             "two modalities in one file, with a per-Gaussian `source_modality` column. Gingiva "
-             "carries `density = 0` because the scanner does not measure attenuation"),
             (escena_gs if splats_khr is None else None,
              "asset.gs", "scanner appearance", False, FRAME_IOS,
              "reconstructed by training 3DGS against renders of the mesh, NOT measured. Its "
@@ -620,14 +658,12 @@ class UOSExportAgent(BaseExportAgent):
         ):
             if ruta is None or not ruta.exists():
                 continue
-            # ⚠️ **`n_primitives` sale del FICHERO, no del snapshot.** El snapshot lleva el
-            # numero del campo semilla, y el compuesto trae ademas las gaussianas del
-            # escaner: el sidecar declaraba 1.341.990 sobre un fichero de 1.454.057. Un
-            # descriptor describe lo que tiene delante o no describe nada.
+            # ⚠️ **`n_primitives` sale del FICHERO, no del snapshot**, que lleva el del campo
+            # semilla. Un descriptor describe lo que tiene delante o no describe nada.
             _u, _n, _props = self._cabecera_ply(ruta)
             if _u not in (None, "mm"):
                 aviso_derivados.append(f"la capa «{papel}» NO viaja: {_en_otras_unidades(_u)}")
-                fuera.append(f"la capa «{papel}»")
+                fuera.append(papel)
                 continue
             # El nombre dentro del contenedor describe QUE es, no de que variable sale.
             # `asset.gs` daria `scene/gs.ply`, que no dice nada a quien lo abra.
@@ -637,8 +673,8 @@ class UOSExportAgent(BaseExportAgent):
             descriptor = f"{prefijo}/{corto}.gs.json"
             ficheros[uri] = ruta
             # ⚠️ **`region_id` no entra en el contenedor dentro de la capa (B-1).** Es el
-            # codigo FDI por gaussiana y sale del segmentador, o sea Layer 3; estos PLY son
-            # Layer 1. Viajaba dentro, asi que quitar `derived/` dejaba la inferencia
+            # codigo FDI por gaussiana y sale del segmentador, o sea Layer 3. Viajaba dentro
+            # de un PLY de `scene/`, asi que quitar `derived/` dejaba la inferencia
             # puesta — el mismo fallo que la escena partida por diente, en otro fichero y
             # sin que ningun check lo mirase. Se extrae y se reescribe al lado, indexado
             # por gaussiana, que es el hermano de `derived/seg_teeth` para estas capas.
@@ -671,20 +707,9 @@ class UOSExportAgent(BaseExportAgent):
                     derived_from=[id_],
                 ))
             # Con que paso y que umbral se eligieron las gaussianas del CBCT, si el artefacto
-            # lo trae. El compuesto lleva las mismas y tenia que decirlo igual: su perfil lo
-            # exige (§5.3) y solo lo decia el campo.
-            submuestreo = None
-            if medido and self.store is not None:
-                submuestreo = self._lee_submuestreo(snapshot)
-            if submuestreo is not None and "source_modality" in _props:
-                submuestreo["applies_to"] = "rows with source_modality = 0 (CBCT)"
-            # ⚠️ **El esquema tambien sale del fichero, no del snapshot.** `esquema_campo`
-            # describe el campo SEMILLA; el compuesto trae ademas `source_modality` —de que
-            # modalidad viene cada gaussiana—, que viajaba en los bytes y no en el
-            # descriptor. Un lector ajeno no podia separar el CBCT del escaner dentro de un
-            # fichero cuyo unico motivo de existir es mezclar los dos. Es el mismo fallo
-            # que aqui ya se arreglo para `n_primitives`, en la lista de columnas.
-            # El descriptor describe lo que VIAJA, y `region_id` ya no viaja.
+            # lo trae. Lo exige el perfil de una capa medida (§5.3).
+            semilla = self._campo_semilla(snapshot) if medido else {}
+            # El esquema tambien sale del fichero, y describe lo que VIAJA: `region_id` no viaja.
             _props = [c for c in _props if c != "region_id"]
             _esq, _perfil = (esquema_de_propiedades(_props) if _props else None), None
             if "f_dc_0" in _props:
@@ -695,23 +720,24 @@ class UOSExportAgent(BaseExportAgent):
                 _esq, _perfil = esquema_apariencia(_props), "uos-gs-appearance/1.0"
                 # Y de donde sale el color, tambien: hay PLY con falso color por diente.
                 nota = f"{nota}. {self._nota_color_ply(ruta)}"
-            extras_escena[descriptor] = json_de(self._descriptor_gs(
+            meta_gs = self._descriptor_gs(
                 snapshot, papel=papel, medido=medido, marco=marco, nota=nota,
-                submuestreo=submuestreo,
+                submuestreo=self._submuestreo(semilla),
                 esquema_override=_esq,
                 perfil_override=_perfil,
                 n_primitives_override=_n,
                 unidades_override=_u,
-            ))
+            )
+            if "density" in _props:
+                meta_gs.update(_lectura(meta_gs["profile"], semilla))
             if id_ == "asset.gs":
-                meta_gs = json.loads(extras_escena[descriptor])
                 meta_gs.update({
                     "model": {"name": "per-case-3DGS-appearance", "weights_sha256": None},
                     "source_assets": ["asset.ios"],
                     "source_status": "unresolved",
                     "encoding": {"format": "PLY"},
                 })
-                extras_escena[descriptor] = json_de(meta_gs)
+            extras_escena[descriptor] = json_de(meta_gs)
             # ⚠️ El asset se declara sobre los bytes QUE VIAJAN. Al extraer `region_id`
             # el payload cambia, y hashear el fichero de disco dejaria el manifiesto
             # declarando un sha256 que el contenedor no contiene.
@@ -724,12 +750,8 @@ class UOSExportAgent(BaseExportAgent):
                 frame=marco, media_type="application/octet-stream",
                 # El orden de carga del §4.1: malla 10 -> fotos 20 -> GS 25 -> volumen 30.
                 load_priority=25, sidecar_uri=descriptor,
-                # ⚠️ **LayerState 2, y antes decia `layer=1, status="derived"` (B-5).** Es
-                # 3DGS ajustado contra renders de la malla: computo reproducible a partir
-                # de un asset de capa 1, sin modelo entrenado. No es adquisicion —nadie
-                # midio esto— y tampoco es inferencia clinica, asi que no va a `derived/`.
-                # El `status="derived"` era esa idea dicha en un campo de texto libre que
-                # ningun lector podia interpretar; ahora es la capa, que si se comprueba.
+                # La apariencia es capa 3: su color puede venir de los numeros de diente que
+                # puso un modelo, y el PLY no siempre lo dice.
                 **({"regulatory": Regulatory(layer=3), "derived_from": ["asset.ios"]}
                    if id_ == "asset.gs" else {}),
             ))
@@ -744,15 +766,13 @@ class UOSExportAgent(BaseExportAgent):
 
         # ── Campo ajustado (gaussian-engine) ──────────────────────────────────
         # El ajuste optimiza el campo semilla contra la densidad medida. El resultado
-        # viaja APARTE en el `.uos` como `asset.field_fit`, sin sustituir la semilla.
-        # Razón: el twin reversible lleva la semilla (que es dato medido); el ajustado
-        # es DERIVADO (optimización numérica, no una medición nueva) y va en `scene/`
-        # con `regulatory.layer=1, status="derived"` — no en `derived/`, que es Layer 3
-        # (inferencia clínica con modelo entrenado).
+        # viaja APARTE en el `.uos` como `asset.field_fit`, sin sustituir la semilla, que es
+        # la que lleva el dato medido. Ajustado diente a diente depende de los números que
+        # puso un modelo: capa 3, en `derived/`. Si no, es cómputo: capa 2, en `scene/`.
         #
         # `campo_ajustado` es un ref (hash/URI del almacén); `campo_ajustado_descriptor`
-        # es un dict plano construido en `caso_completo.py` con `gaussian_engine.esquema`
-        # y `gaussian_engine.PERFIL` — este paquete no importa `gaussian_engine`.
+        # es un dict plano que construye `gaussian_engine.descriptor` — este paquete no importa
+        # `gaussian_engine`.
         if (campo_ajustado is not None and campo_ajustado_descriptor is not None
                 and self.store is not None):
             try:
@@ -764,8 +784,9 @@ class UOSExportAgent(BaseExportAgent):
                     destination / uri_fit, datos_aj,
                 )
                 descriptor_fit = f"{prefijo_fit}/field_fit.gs.json"
-                descriptor_fit_data = dict(campo_ajustado_descriptor)
-                descriptor_fit_data["frame"] = marco_campo
+                descriptor_fit_data = {
+                    "profile": PERFIL_TWIN_FITTED, **campo_ajustado_descriptor,
+                    "frame": marco_campo, **_lectura(PERFIL_TWIN_FITTED, datos_aj)}
                 # ⚠️ **Las columnas salen del FICHERO, como en las demas capas.** Quien llama
                 # describe las que conoce —y sus textos se respetan: avisan de que la escala
                 # es un ajuste—, pero un campo segmentado trae ademas `region_id`, que viajaba
@@ -785,8 +806,7 @@ class UOSExportAgent(BaseExportAgent):
                         "model": {"name": "segmentation-conditioned-density-optimization",
                                   "weights_sha256": None},
                         "source_assets": fuentes_fit,
-                        "encoding": {"format": "PLY",
-                                     "profile": normaliza_perfil(snapshot.perfil_campo)},
+                        "encoding": {"format": "PLY", "profile": descriptor_fit_data["profile"]},
                     })
                 extras_escena[descriptor_fit] = json_de(descriptor_fit_data)
                 assets.append(asset_de(
@@ -801,7 +821,7 @@ class UOSExportAgent(BaseExportAgent):
                 if not condicionado:
                     nodos_gs.append(GSNode(
                     uri=uri_fit,
-                    nombre="campo ajustado contra densidad medida",
+                    nombre="density field fitted to the measured one",
                     matriz_fila=al_canonico,
                     extras={
                         "uos_descriptor_uri": descriptor_fit,
@@ -810,7 +830,7 @@ class UOSExportAgent(BaseExportAgent):
                     ))
             except (KeyError, OSError, ValueError) as e:
                 aviso_derivados.append(f"el campo ajustado NO viaja: {e}")
-                fuera.append("el campo ajustado")
+                fuera.append("the fitted field")
 
         # La ESCENA, con la malla y los nodos GS colgando de ella.
         malla_ingerida = self._malla_ingerida(snapshot)
@@ -832,7 +852,7 @@ class UOSExportAgent(BaseExportAgent):
                     f"la malla del escaner no se ha podido convertir en escena "
                     f"(`scene/scene.glb`): {e}"
                 )
-                fuera.append("la malla")
+                fuera.append("the mesh")
         if malla_ingerida is not None:
             glb = build_glb(
                 malla_ingerida["positions"], malla_ingerida["faces"],
@@ -843,7 +863,7 @@ class UOSExportAgent(BaseExportAgent):
                 splats=None,
                 # ⚠️ La escena NO se parte por diente y NO lleva el FDI. Se partia (0.4.0)
                 # para que el picking del §11.3 funcionase en un visor ajeno, y el precio
-                # era hornear Layer 3 en un asset de Layer 1: quitar `derived/` dejaba de
+                # era hornear Layer 3 fuera de `derived/`: quitar ese directorio dejaba de
                 # quitar la inferencia. Las etiquetas siguen viajando en
                 # `derived/seg_teeth`, indexadas por vertice, y quien las quiera las cruza
                 # por indice — que es exacto porque la escena conserva el orden.
@@ -858,11 +878,10 @@ class UOSExportAgent(BaseExportAgent):
                     # nombra. Y la reversibilidad no es devolverlo, es regenerar la malla
                     # desde esta escena (extension `uos_reversible`).
                     "uos_note": (
-                        "presentacion en float32. Desde un STL la conversion no "
-                        "pierde nada —el STL binario ya es float32— y desde un OBJ "
-                        "si. El original es asset.ios, "
-                        "referenciado por su direccion de contenido y no incluido aqui; "
-                        "la malla se regenera desde esta escena"
+                        "presentation in float32. From an STL the conversion loses nothing, "
+                        "because a binary STL is float32 already; from an OBJ it does. The "
+                        "original is asset.ios, named by its content address and not included "
+                        "here; the mesh is regenerated from this scene"
                     ),
                 },
             )
@@ -872,12 +891,6 @@ class UOSExportAgent(BaseExportAgent):
                     glb, "scene/scene.glb", id_="asset.scene", kind=AssetKind.MESH_GS_SCENE,
                     visit=visita.id, frame=FRAME_IOS, media_type=MEDIA_GLB,
                     load_priority=10,
-                    # El descriptor de las columnas de la capa 3DGS que va DENTRO de este
-                    # glTF. `KHR_gaussian_splatting` transporta gaussianas; no tiene donde
-                    # decir que `region_id` es inferencia con vocabulario ISO-3950 ni que
-                    # `f_dc` es color medido corona a corona. Eso lo dice el sidecar, y sin
-                    # el unas etiquetas de modelo se leerian como medidas.
-                    sidecar_uri=None,
                     # De donde sale esta malla, DICHO EN EL MANIFIESTO. Es el escaner
                     # reindexado a glTF —misma geometria, mismos 220.085 triangulos—, y sin
                     # esta linea la unica forma de saberlo era parsear el GLB entero.
@@ -894,7 +907,7 @@ class UOSExportAgent(BaseExportAgent):
                     crudo = codifica_etiquetas(etq)
                     meta = meta_segmentacion(
                         etq, asset_origen="asset.scene",
-                        modelo="ash-seg-teeth",
+                        modelo=SEGMENTADOR,
                         # ⚠️ La version del SEGMENTADOR, no la de este agente. Aqui se
                         # escribia `self.version` —la del exportador— en el unico campo
                         # que existe para saber que modelo produjo la inferencia. Es el
@@ -903,9 +916,7 @@ class UOSExportAgent(BaseExportAgent):
                         # inventarlo. El hash de los pesos sigue siendo lo que identifica
                         # el checkpoint de verdad.
                         version=version_segmentador,
-                        pesos_sha256=(pesos_segmentacion_sha256
-                                      or (None if modelo_segmentacion is None
-                                          else sha256_de_fichero(modelo_segmentacion))),
+                        pesos_sha256=pesos_segmentador,
                         calidad=_calidad_frontera(malla_ingerida, etq),
                         margen=margen_gingival,
                         denticion=denticion,
@@ -940,7 +951,7 @@ class UOSExportAgent(BaseExportAgent):
         if splats_khr is not None and malla_ingerida is None:
             aviso_derivados.append(
                 "la apariencia entrenada NO viaja: sin la malla del escaner no tiene donde ir")
-            fuera.append("la apariencia entrenada")
+            fuera.append("the trained appearance")
         elif splats_khr is not None and malla_ingerida is not None:
             uri_ap = "derived/appearance.glb"
             meta_ap = "derived/appearance.meta.json"
@@ -958,9 +969,12 @@ class UOSExportAgent(BaseExportAgent):
                          or "asset.seg_teeth" in fuentes_ap) else "unresolved"
                 ),
                 "encoding": {"format": "glTF", "extension": "KHR_gaussian_splatting"},
-                # De donde sale el color lo dice la nota, que se leyo del fichero.
-                "note": f"{descripcion_ap['note']}. Per-case appearance model; "
-                        "label-conditioned colour may contain inference",
+                # De donde sale el color lo dice la nota, que se leyo del PLY. Alli va entero.
+                "note": descripcion_ap["note"]
+                        + (". In this file that colour is divided by `color_gain`"
+                           if ganancia != 1.0 else "")
+                        + ". Per-case appearance model; label-conditioned colour may contain "
+                          "inference",
             })
             extras_escena[meta_ap] = json_de(descripcion_ap)
             glb_ap = build_glb(
@@ -985,7 +999,7 @@ class UOSExportAgent(BaseExportAgent):
                 extras_escena[meta_etq] = json_de(meta_segmentacion(
                     etiquetas_apariencia, asset_origen="asset.appearance",
                     modelo=("gaussian-engine.apariencia" if pesos_ap is None
-                            else "ash-seg-teeth"),
+                            else SEGMENTADOR),
                     version=None, unidad="gaussian",
                     pesos_sha256=(None if pesos_ap is None
                                   else np.asarray(pesos_ap, dtype=np.uint8).tobytes().decode()),
@@ -1091,6 +1105,34 @@ class UOSExportAgent(BaseExportAgent):
             "regional": [stable_provenance(value) for value in snapshot.regional],
             "medidas": [stable_provenance(value) for value in snapshot.medidas],
         })
+
+        def mete_inferido(
+            i: int, contenido: dict[str, Any], modelo: dict[str, Any], fuentes: list[str],
+            completas: bool,
+        ) -> str:
+            """Un documento clínico de capa 3, con quién lo produjo y de qué sale."""
+            nonlocal motivos
+            uri, meta_uri = f"derived/clinical_{i:03d}.json", f"derived/clinical_{i:03d}.meta.json"
+            if not completas:
+                motivos = [*(motivos or []),
+                           f"{uri}: fuente de extraccion no resuelta; requiere revision"]
+            crudo = json_de(contenido)
+            extras_escena[uri] = crudo
+            extras_escena[meta_uri] = json_de({
+                "schema": "uos-clinical-inference/1.0",
+                "model": modelo,
+                "source_assets": fuentes,
+                "source_status": "resolved" if completas else "unresolved",
+                "encoding": {"format": "json", "schema": "uos-clinical/2.0"},
+            })
+            assets.append(asset_de_bytes(
+                crudo.encode("utf-8"), uri, id_=f"asset.clinical_inferred_{i:03d}",
+                kind=AssetKind.DOCUMENT, visit=visita.id, frame=FRAME_IOS,
+                media_type="application/json", regulatory=Regulatory(layer=3),
+                sidecar_uri=meta_uri, derived_from=fuentes,
+            ))
+            return assets[-1].id
+
         # Una observacion por asset evita mezclar modelos o pisar valores del mismo FDI.
         # Both regional values and global measurements can be inferred (e.g. OCR).
         valores = [
@@ -1116,28 +1158,32 @@ class UOSExportAgent(BaseExportAgent):
                         and doc.resolve() == Path(obs.provenance.source_file).resolve())
                 )
             ]
-            uri_inferido = f"derived/clinical_{i:03d}.json"
-            meta_uri = f"derived/clinical_{i:03d}.meta.json"
-            if not fuentes:
-                motivos = [*(motivos or []),
-                           f"{uri_inferido}: fuente de extraccion no resuelta; requiere revision"]
-            crudo_inferido = json_de(inferido)
-            extras_escena[uri_inferido] = crudo_inferido
-            extras_escena[meta_uri] = json_de({
-                "schema": "uos-clinical-inference/1.0",
-                "model": {"name": obs.provenance.model, "weights_sha256": None},
-                "source_assets": fuentes,
-                "source_status": "resolved" if fuentes else "unresolved",
-                "encoding": {"format": "json", "schema": "uos-clinical/2.0"},
-            })
-            assets.append(asset_de_bytes(
-                crudo_inferido.encode("utf-8"), uri_inferido,
-                id_=f"asset.clinical_inferred_{i:03d}", kind=AssetKind.DOCUMENT,
-                visit=visita.id, frame=FRAME_IOS, media_type="application/json",
-                regulatory=Regulatory(layer=3), sidecar_uri=meta_uri, derived_from=fuentes,
-            ))
+            mete_inferido(i, inferido, {"name": obs.provenance.model, "weights_sha256": None},
+                          fuentes, bool(fuentes))
+
+        # El color de cada diente, todos en uno. Se mide en las fotos, y se va con la inferencia
+        # porque de qué diente es cada píxel lo dicen los números que puso un modelo.
+        numeros = next((a.id for a in assets if a.uri == SEGMENTACION), None)
+        colores = colour_layer(snapshot, numeros)
+        if colores["teeth"]:
+            fotos = {a.uri: a.id for a in assets if a.kind is AssetKind.IMAGE2D}
+            citadas = {d["color"]["value"]["from_photo"] for d in colores["teeth"]}
+            fuentes = sorted(fotos[c] for c in citadas & fotos.keys())
+            if numeros is not None:
+                fuentes.append(numeros)
+            id_ = mete_inferido(
+                len(valores), colores,
+                {"name": SEGMENTADOR, "version": version_segmentador,
+                 "weights_sha256": pesos_segmentador},
+                fuentes, numeros is not None and citadas <= fotos.keys())
+            process_records = {**(process_records or {}), id_: Process(
+                operation="median-colour-per-tooth", agent="gaussian-engine.tono_foto",
+                reproducibility="deterministic", model=SEGMENTADOR,
+                weights_sha256=pesos_segmentador)}
+
         registros = self._registros(snapshot, registrador, metodo_registro)
-        frame_cbct = Frame(id=FRAME_CBCT, description="Volumen CBCT, centrado")
+        frame_cbct = Frame(id=FRAME_CBCT,
+                           description="CBCT volume, in the coordinates of its DICOM series")
         directorios: dict[str, Path] = {}
         extras: dict[str, str] = {}
         aviso_volumen: list[str] = []
@@ -1157,7 +1203,7 @@ class UOSExportAgent(BaseExportAgent):
                 + " con valor, y el contenedor declara `phi_state: pseudonymized`. "
                 "Anonimizar la serie en origen lo desbloquea."
             )
-            fuera.append("la serie DICOM (trae datos identificables)")
+            fuera.append("the DICOM series (it carries identifying data)")
         elif cbct is not None and cbct.is_dir() and marco_de_referencia(cbct) is None:
             # Sin el identificador que DICOM da a su sistema de coordenadas el manifiesto no
             # valida, y se perdia el caso entero por una etiqueta de la serie.
@@ -1167,7 +1213,7 @@ class UOSExportAgent(BaseExportAgent):
                 "mismo sitio. El campo de densidad si viaja. Volver a exportarla desde el equipo "
                 "puede arreglarlo."
             )
-            fuera.append("la serie DICOM (sin `FrameOfReferenceUID`)")
+            fuera.append("the DICOM series (no `FrameOfReferenceUID`)")
         elif cbct is not None and cbct.is_dir():
             # ⚠️ La serie DICOM entra ENTERA y sin tocar (§5.2). Es lo unico que hace
             # afirmable que el contenedor no degrada la fuente: si viajara recodificada,
@@ -1219,7 +1265,8 @@ class UOSExportAgent(BaseExportAgent):
         # llama como el paciente: su nombre entraba en un contenedor que dice no llevarlo.
         clinico = clinical_layer(snapshot, [
             sin_rutas(m, rutas) for m in (*(motivos or []), *aviso_volumen, *aviso_derivados)])
-        if clinico["teeth"] or clinico["measurements"]:
+        # Con colores y sin informe sale sin dientes: es lo único que lleva los motivos de revisión.
+        if clinico["teeth"] or clinico["measurements"] or colores["teeth"]:
             crudo_clinico = json_de(clinico)
             extras_escena[OBSERVATIONS] = crudo_clinico
             assets.append(asset_de_bytes(
@@ -1229,11 +1276,12 @@ class UOSExportAgent(BaseExportAgent):
             ))
 
         case_id = f"urn:uuid:{uuid.uuid5(uuid.NAMESPACE_URL, snapshot.acquisition_id)}"
-        _medidas_de_volumen = [
-            a.id for a in assets
-            if a.kind == AssetKind.MESH_GS_SCENE
-            and isinstance(extras_escena.get(a.sidecar_uri or ""), str)
-            and '"measured": true' in extras_escena[a.sidecar_uri or ""].lower()
+        # Toda capa con la densidad del CBCT, medida o ajustada: de las dos sale la cara.
+        _de_volumen = [
+            a.id for a in assets if a.kind is AssetKind.MESH_GS_SCENE
+            and (meta := json.loads(extras_escena.get(a.sidecar_uri or "", "{}")))
+            and (meta.get("measured")
+                 or any(c["name"] == "density" for c in meta.get("columns", [])))
         ]
         # ⚠️ Sin consentimiento declarado no se inventa un alcance: `purpose_of_use` se
         # queda a `None` y el validador avisa. Ponerle `treatment` por defecto seria
@@ -1254,7 +1302,7 @@ class UOSExportAgent(BaseExportAgent):
             crudo_ficha, proposito, consentimiento, _motivos_ficha, sin_comparar = self._ficha(
                 ficha, snapshot, assets, {**extras_escena, **extras}, originales=originales,
                 denticion=denticion, case_id=case_id,
-                identificado=bool(_medidas_de_volumen or identifican),
+                identificado=bool(_de_volumen or identifican),
             )
             extras_escena[RECORD] = crudo_ficha
             assets.append(asset_de_bytes(
@@ -1305,13 +1353,13 @@ class UOSExportAgent(BaseExportAgent):
             applied_to=[a.id for a in assets
                         if a.kind in (AssetKind.VOLUME, AssetKind.IMAGE2D)],
             tool=Tool(name="agentic-smart-health", version=self.version),
-            note=("el identificador de paciente se sustituye por un HMAC-SHA256 truncado, "
-                  + ("hecho con la sal de desarrollo, que es PUBLICA: quien tenga una lista de "
-                     "pacientes puede comprobar cual es" if sal_publica else
-                     "con sal por emisor (`ASH_PSEUDONYM_SALT`), estable entre adquisiciones "
-                     "y no invertible sin la sal")
-                  + ". NO se limpian descriptores ni rasgos visuales reconocibles, y las fechas "
-                  "van exactas, sin desplazar"),
+            note=("the patient identifier is replaced by a truncated HMAC-SHA256, "
+                  + ("made with the development salt, which is PUBLIC: whoever has a list of "
+                     "patients can check which one it is" if sal_publica else
+                     "with a salt of the issuer (`ASH_PSEUDONYM_SALT`), stable across "
+                     "acquisitions and not invertible without that salt")
+                  + ". Descriptors and recognisable visual features are NOT cleaned, and dates "
+                  "are exact, not shifted"),
         )
         if sal_publica:
             motivos = list(motivos or []) + [
@@ -1320,11 +1368,11 @@ class UOSExportAgent(BaseExportAgent):
                 "de compartirlo, definir `ASH_PSEUDONYM_SALT` y repetir la ejecucion"
             ]
         phi = PHIState.PSEUDONYMIZED
-        if _medidas_de_volumen:
+        if _de_volumen:
             phi = PHIState.IDENTIFIED
             motivos = list(motivos or []) + [
                 "phi_state: identified — el contenedor lleva "
-                f"{', '.join(_medidas_de_volumen)}, capa(s) de densidad MEDIDA con tejido "
+                f"{', '.join(_de_volumen)}, capa(s) con la densidad del CBCT y su tejido "
                 "blando, y de un campo asi se reconstruye la superficie facial. El "
                 "identificador del paciente si esta seudonimizado; el contenido no. Para "
                 "poder declarar `pseudonymized` hace falta limpiar rasgos reconocibles "
@@ -1358,7 +1406,7 @@ class UOSExportAgent(BaseExportAgent):
             subject=Subject(pseudonym=pseudonimo, consent=consentimiento),
             canonical_frame=Frame(
                 id=FRAME_IOS,
-                description="Escaner intraoral, hub geometrico del caso",
+                description="Intraoral scan, the geometric hub of the case",
             ),
             # Solo los que alguien nombra. El del CBCT se declaraba siempre, tambien sin nada
             # del CBCT dentro: un marco que no conecta con el canonico y que nadie usa.
@@ -1400,10 +1448,10 @@ class UOSExportAgent(BaseExportAgent):
             generator=manifiesto.generator,
             assets=len(assets),
             # Tambien aqui: la capa clinica, que lleva los motivos, solo existe si hay informe.
-            note=f"{len(vistas)} vista(s), {len(registros)} registracion(es)"
-                 + ("; el registro no se da por bueno (confianza 0)"
+            note=f"{len(vistas)} view(s), {len(registros)} registration(s)"
+                 + ("; the registration is not taken as good (confidence 0)"
                     if registros and not registros[0].fit_for else "")
-                 + (f"; se queda fuera: {', '.join(fuera)}" if fuera else ""),
+                 + (f"; left out: {', '.join(fuera)}" if fuera else ""),
         )
         # ⚠️ **Se valida antes de ocupar el sitio.** Se escribia encima y se validaba despues:
         # una exportacion fallida dejaba el contenedor invalido donde estaba el bueno, y la
@@ -1550,7 +1598,6 @@ class UOSExportAgent(BaseExportAgent):
             "rotations": ("rot_0", "rot_1", "rot_2", "rot_3"),
             "density": ("density",),
             "region_id": ("region_id",),
-            "source_modality": ("source_modality",),
         }
         _TIPOS_PLY = {
             "x": ("double", np.float64), "y": ("double", np.float64),
@@ -1561,7 +1608,6 @@ class UOSExportAgent(BaseExportAgent):
             "rot_2": ("float", np.float32), "rot_3": ("float", np.float32),
             "density": ("float", np.float32),
             "region_id": ("short", np.int16),
-            "source_modality": ("short", np.int16),
         }
 
         cols = []
@@ -1635,11 +1681,11 @@ class UOSExportAgent(BaseExportAgent):
             rms_error_mm=t.rms_mm,
             computed=ahora,
             operator=operador,
-            # ⚠️ **La capa se DECLARA, no se hereda de un defecto (B-5).** Un ICP es
-            # computo determinista sobre dos nubes de capa 1: capa 2. Antes el campo
-            # llevaba `default_factory` y toda registracion salia con `layer: 1`, de modo
-            # que una transformada calculada por una maquina era, sobre el papel, tan
-            # adquirida como el CBCT del que salio.
+            # ⚠️ **La capa se DECLARA, no se hereda de un defecto (B-5).** Es la 2 porque la
+            # transformada la calcula un programa. Eso no quiere decir que no dependa de un
+            # modelo: `crown_edge` sabe que parte del escaneo es corona por los numeros de
+            # diente, que los puso uno. Se queda al quitar la inferencia, porque sin ella el
+            # CBCT no tiene sitio, y `remove_inference` lo deja dicho en la cadena.
             regulatory=Regulatory(layer=2),
             # ⚠️ **Solo visualizacion, y es una afirmacion medida (D-9).** El residuo que
             # tenemos es el RMS sobre la poblacion solapada; no hay TRE ni error maximo
@@ -1648,24 +1694,20 @@ class UOSExportAgent(BaseExportAgent):
             # el resto — vacia significaria «no declarado» y seria peor.
             fit_for=apto,
         )]
-        if self.store is not None:
-            try:
-                origin = self.store.load(snapshot.gaussian_field_ref).get("origin")
-            except (KeyError, OSError, ValueError):
-                origin = None
-            if origin is not None:
-                shift = np.eye(4)
-                shift[:3, 3] = np.asarray(origin, dtype=np.float64)
-                result.append(Registration(
-                    id="reg.ct_centered_to_ios", source_frame=f"{FRAME_CBCT}.centered",
-                    target_frame=FRAME_IOS,
-                    transform_4x4_row_major=(np.linalg.inv(m) @ shift).ravel().tolist(),
-                    method=f"recorded_origin_then_{metodo}", computed=ahora,
-                    rms_error_mm=t.rms_mm,
-                    operator=f"auto:{self.name}@{self.version}",
-                    regulatory=Regulatory(layer=2),
-                    fit_for=apto,
-                ))
+        origin = self._campo_semilla(snapshot).get("origin")
+        if origin is not None:
+            shift = np.eye(4)
+            shift[:3, 3] = np.asarray(origin, dtype=np.float64)
+            result.append(Registration(
+                id="reg.ct_centered_to_ios", source_frame=f"{FRAME_CBCT}.centered",
+                target_frame=FRAME_IOS,
+                transform_4x4_row_major=(np.linalg.inv(m) @ shift).ravel().tolist(),
+                method=f"recorded_origin_then_{metodo}", computed=ahora,
+                rms_error_mm=t.rms_mm,
+                operator=f"auto:{self.name}@{self.version}",
+                regulatory=Regulatory(layer=2),
+                fit_for=apto,
+            ))
         return result
 
     def _vistas(
@@ -1709,7 +1751,7 @@ class UOSExportAgent(BaseExportAgent):
         fuera = {
             "case": FHIRResource(
                 resource_type="DocumentReference",
-                note=f"el .uos entero como adjunto, content_type {MEDIA_TYPE}",
+                note=f"the whole .uos as an attachment, content_type {MEDIA_TYPE}",
             )
         }
         for a in assets:
@@ -1720,8 +1762,8 @@ class UOSExportAgent(BaseExportAgent):
                 # cualquier consulta del PMS, que es el punto del §9.
                 fuera[a.id] = FHIRResource(
                     resource_type="Observation",
-                    note="una Observation por pieza y por medida, con su `subject` y su "
-                         "`bodySite` en FDI",
+                    note="one Observation per tooth and per measurement, with its `subject` and "
+                         "its FDI `bodySite`",
                 )
                 continue
             tipo, nota = _RECURSO[a.kind]
@@ -1744,20 +1786,24 @@ class UOSExportAgent(BaseExportAgent):
             return None
         return malla if "positions" in malla and "faces" in malla else None
 
-    def _lee_submuestreo(self, snapshot: TwinSnapshot) -> dict | None:
-        """Lee `paso` y `n_origen` del artefacto del campo semilla, si existen.
+    def _campo_semilla(self, snapshot: TwinSnapshot) -> dict[str, Any]:
+        """Los arrays del campo que sembró el CBCT, o nada si no se pueden leer."""
+        if snapshot.gaussian_field_ref is None or self.store is None:
+            return {}
+        try:
+            return self.store.load(snapshot.gaussian_field_ref)
+        except (KeyError, OSError, ValueError):
+            return {}
+
+    @staticmethod
+    def _submuestreo(datos: dict[str, Any]) -> dict | None:
+        """De `paso` y `n_origen` del campo semilla, cada cuántos vóxeles se quedó uno.
 
         El `cbct-agent` guarda el paso de submuestreo (el array de 3 enteros que
         indica cada cuántos vóxeles se quedó uno) y el número de vóxeles originales.
         Esto permite al consumidor del `.uos` saber cuántos vóxeles había antes: un
         PLY con 500K gaussianas y paso (3,3,1) indica ~4,5M vóxeles originales.
         """
-        if snapshot.gaussian_field_ref is None or self.store is None:
-            return None
-        try:
-            datos = self.store.load(snapshot.gaussian_field_ref)
-        except (KeyError, OSError, ValueError):
-            return None
         if "paso" not in datos or "n_origen" not in datos:
             return None
         import numpy as np
@@ -1786,9 +1832,9 @@ class UOSExportAgent(BaseExportAgent):
                 # `calibrated_hu`.
                 "unit": "grey_value",
                 "note": (
-                    "una primitiva por voxel cuyo valor supera este umbral. Subirlo borra "
-                    "dentina antes que esmalte, asi que cambia QUE TEJIDO aparece. No es "
-                    "HU salvo que el sidecar del volumen declare `calibrated_hu: true`"
+                    "one primitive per voxel above this threshold. Raising it erases dentine "
+                    "before enamel, so it changes WHICH TISSUE appears. Not HU unless the volume "
+                    "sidecar declares `calibrated_hu: true`"
                 ),
             }
         return {
@@ -1814,7 +1860,7 @@ class UOSExportAgent(BaseExportAgent):
             with ruta.open("rb") as f:
                 crudo = f.read(65536)
         except OSError:
-            return "el PLY de apariencia no se ha podido leer para describir su color"
+            return "the appearance PLY could not be read to describe its colour"
         fin = crudo.find(b"end_header")
         lineas = crudo[: fin if fin >= 0 else len(crudo)].decode("ascii", "replace")
         recogiendo, partes = False, []
@@ -1831,7 +1877,7 @@ class UOSExportAgent(BaseExportAgent):
             if recogiendo:
                 partes.append(cuerpo)
         if not partes:
-            return "el PLY de apariencia no declara de donde sale su color"
+            return "the appearance PLY does not say where its colour comes from"
         return " ".join(partes)
 
     @staticmethod
@@ -1943,10 +1989,10 @@ class UOSExportAgent(BaseExportAgent):
                 name="uos_clinical", version="2.0", uri=ids["asset.clinical"],
                 schema_id="uos-clinical/2.0",
                 description=(
-                    "atributos clinicos por pieza (pH, raices, conductos, hallazgos) y "
-                    "medidas no regionales, con la procedencia de cada valor. El borrador "
-                    "los manda a FHIR (§9) y entonces un .uos suelto no puede contestar "
-                    "que dice el informe de una pieza"
+                    "clinical attributes per tooth (pH, roots, canals, findings) and measurements "
+                    "that belong to no tooth, each with where it comes from. The base format sends "
+                    "them to FHIR, and then a .uos on its own could not answer what the report "
+                    "says about a tooth"
                 ),
             )
         if "asset.record" in ids:
@@ -1954,27 +2000,28 @@ class UOSExportAgent(BaseExportAgent):
                 name=EXT_RECORD, version="1.0", uri=ids["asset.record"],
                 schema_id=ESQUEMA_RECORD,
                 description=(
-                    "la ficha del caso, que rellena una persona: por que viene el paciente, "
-                    "su salud, el estado de la boca y lo que se pide. Cada dato dice si "
-                    "consta, si no lo tiene, si no se sabe o si no se pregunto, y viaja con "
-                    "los avisos de lo que falta para su destino"
+                    "the dental record, filled in by a person: why the patient comes, their "
+                    "health, the state of the mouth and what is asked for. Each entry says whether "
+                    "it is on record, absent, unknown or was never asked, and the record carries "
+                    "the notices of what is missing for its purpose"
                 ),
             )
         if any(a.id.startswith("asset.clinical_inferred_") for a in assets):
             fuera["uos_clinical_inference"] = Extension(
                 name="uos_clinical_inference", version="1.0",
                 schema_id="uos-clinical-inference/1.0",
-                description="observaciones inferidas en derived/, payload uos-clinical/2.0, "
-                            "con modelo y fuentes; fuente no resuelta exige revision",
+                description="clinical values in derived/ that come from a model or depend on one, "
+                            "payload uos-clinical/2.0, with model and sources. An unresolved "
+                            "source asks for review",
             )
-        if any(a.id in ("asset.field", "asset.composite") for a in assets):
+        if "asset.field" in ids:
             fuera["uos_gs_measured"] = Extension(
                 name="uos_gs_measured", version="1.0",
                 description=(
-                    "descriptor `.gs.json` por capa de gaussianas: declara si es MEDIDA o "
-                    "reconstruida y el esquema de sus columnas. El borrador trata el 3DGS "
-                    "como apariencia en marco de reconstruccion; aqui hay campos ajustados "
-                    "a la densidad del CBCT, en el marco del paciente y con error en HU"
+                    "a `.gs.json` descriptor per Gaussian layer: whether it is MEASURED or "
+                    "reconstructed, how its density is read and what each column is. 3DGS is "
+                    "usually appearance; here there are layers with the density of a CBCT, in the "
+                    "frame of the patient"
                 ),
             )
         # ⚠️ **La reversibilidad existe y el contenedor no la declaraba.** De este `.uos`
@@ -1987,7 +2034,7 @@ class UOSExportAgent(BaseExportAgent):
         # principal solo conoce el emisor no es abierto.
         #
         # No se mete la malla mejorada DENTRO a proposito: ya esta ahi, repartida entre la
-        # geometria de `asset.scene` y el color de `asset.apariencia`. Llevarla ademas
+        # geometria de `asset.scene` y el color de `asset.appearance`. Llevarla ademas
         # serian 19 MB para duplicar una geometria que el contenedor sabe reconstruir, y
         # dos verdades sobre la misma superficie que pueden divergir.
         if "asset.scene" in ids:
@@ -1995,15 +2042,12 @@ class UOSExportAgent(BaseExportAgent):
                 name="uos_reversible", version="1.0",
                 schema_id="uos-reversible/1.0",
                 description=(
-                    "de `asset.scene` se regenera una malla de arcada con color por "
-                    "vertice, codigo FDI y una columna `medido` que dice que vertices "
-                    "llevan color del paciente y cuales el degradado de respaldo. La "
-                    "geometria sale de su primitiva de malla y el FDI de "
-                    "`derived/seg_teeth`, indexado por vertice (B-1: la escena no lo "
-                    "lleva); el color, de su primitiva "
-                    "`KHR_gaussian_splatting`, tomandolo de las gaussianas que cubren cada "
-                    "vertice dentro de 3 sigmas y ponderandolo por alfa. La malla no "
-                    "viaja: se reconstruye"
+                    "the mesh of the arch is regenerated from `asset.scene`, with the geometry and "
+                    "the vertex order of the scan. What a model decided is added from `derived/` "
+                    "while it is there: the FDI code of each vertex from `derived/seg_teeth`, by "
+                    "index, and its colour from `derived/appearance.glb`: that of the Gaussians "
+                    "covering it within 3 sigmas, weighted by alpha, each with the colour of its "
+                    "degree 0 times `color_gain`. A column says which vertices got one"
                 ),
             )
         return fuera

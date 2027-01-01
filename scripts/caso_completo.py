@@ -236,7 +236,7 @@ def colores_con_numero(tonos: list, etiquetas: list[int],
     """Los colores que se pueden guardar con el número de su diente, y por qué no los demás.
 
     En el modelo cada color está en su diente aunque el número esté mal, porque la foto se casa con
-    la forma del escaneo. En `clinical/observations.json` solo queda el número: si el 15 del escaneo
+    la forma del escaneo. Entre los datos de cada pieza solo queda el número: si el 15 del escaneo
     es en realidad el 16, ahí el color acaba en otro diente.
     """
     duda = piezas_en_duda(etiquetas, denticion)
@@ -372,32 +372,6 @@ def escribe_registro(registro: dict, salida: Path) -> Path:
     ruta.parent.mkdir(parents=True, exist_ok=True)
     ruta.write_text(json.dumps(registro, indent=2, ensure_ascii=False) + "\n")
     return ruta
-
-
-def _submuestreo_desde(store: ArtifactStore, snapshot: object, n_final: int) -> dict:
-    """Construye el dict de submuestreo desde el artefacto del campo semilla.
-
-    El `cbct-agent` guarda `paso` (array de 3 enteros en orden z,y,x) y `n_origen`
-    (total de vóxeles antes de submuestrear). Esta función los lee y los formatea
-    para el sidecar del `.uos`.
-    """
-    import numpy as np
-
-    if snapshot.gaussian_field_ref is None:
-        return {"paso_voxeles": [1, 1, 1], "de": n_final, "a": n_final}
-    try:
-        datos = store.load(snapshot.gaussian_field_ref)
-    except (KeyError, OSError, ValueError):
-        return {"paso_voxeles": [1, 1, 1], "de": n_final, "a": n_final}
-    if "paso" not in datos or "n_origen" not in datos:
-        return {"paso_voxeles": [1, 1, 1], "de": n_final, "a": n_final}
-    paso_arr = np.asarray(datos["paso"], dtype=int)
-    # `paso` viene en orden (z, y, x); lo pasamos a (x, y, z)
-    return {
-        "paso_voxeles": paso_arr[::-1].tolist(),
-        "de": int(datos["n_origen"]),
-        "a": n_final,
-    }
 
 
 def _texto_extraible(pdf: Path) -> int:
@@ -673,8 +647,8 @@ def _con_color(snapshot, tonos):
     # ⚠️ `model_copy` y NO `dataclasses.replace`: `TwinSnapshot` es un modelo pydantic.
     # `replace` sobre uno lanza «replace() should be called on dataclass instances», y aquí
     # eso lo recogía el `except` de la apariencia, que lo anunciaba como un fallo de
-    # entrenamiento. El contenedor salía entero, con su PSNR y su cabecera, y sin color en
-    # `clinical/observations.json`: un fallo de contrato disfrazado de aviso.
+    # entrenamiento. El contenedor salía entero, con su PSNR y su cabecera, y sin el color de
+    # cada pieza: un fallo de contrato disfrazado de aviso.
     return snapshot.model_copy(update={"regional": salida})
 
 
@@ -1328,44 +1302,12 @@ def main() -> int:
                              for c, e in peor))
         print(f"  → perfil `{snap_ajustado.perfil_campo}`: DERIVADO, la escala ya no "
               "es el vóxel · viaja como `asset.field_fit` en el `.uos`")
-        # El descriptor del campo ajustado se construye AQUÍ para no acoplar el paquete
-        # UOS a `gaussian_engine`. El UOS agent recibe un dict plano y lo vuelca tal cual.
-        import numpy as np
-        from gaussian_engine import PERFIL, esquema
+        # El agente de UOS recibe el descriptor hecho, para no depender de `gaussian_engine`.
+        from gaussian_engine import descriptor
 
-        descriptor_ajustado = {
-            "role": "campo ajustado contra densidad medida",
-            "measured": False,
-            "note": (
-                "elipsoides optimizados contra la densidad del CBCT; la escala es un "
-                "ajuste, NO una medida del tejido"
-            ),
-            "profile": PERFIL,
-            "frame": "frame.ct_001",
-            "units": "mm",
-            "n_primitives": len(aj.centers),
-            "columns": [
-                {"name": c.nombre, "unit": c.unidad, "scale": c.escala,
-                 "measured": c.medido, "derived_from": c.derivado_de,
-                 "meaning": c.significado, "vocabulary": c.vocabulario}
-                for c in esquema(aj.rmse)
-            ],
-            "reconstruction_error_hu": aj.rmse_hu,
-            "processing": {
-                "operation": "Gaussian-density-optimization",
-                "agent": "gaussian-engine.ajuste",
-                "reproducibility": "unknown",
-                "software": {"numpy": np.__version__},
-                "seeds": {"numpy": args.semilla, "torch": args.semilla},
-                "parameters": {"iterations": aj.iteraciones,
-                               "compression": args.compresion,
-                               "tooth_compression": args.compresion_dientes},
-            },
-            "compression": aj.compresion,
-            # La submuestrea es la misma que la semilla (el ajuste parte de los
-            # mismos vóxeles), pero el número final es el del campo comprimido.
-            "submuestreo": _submuestreo_desde(pipe.store, snap_ajustado, len(aj.centers)),
-        }
+        descriptor_ajustado = descriptor(
+            aj, semilla=args.semilla, compresion=args.compresion,
+            compresion_region=args.compresion_dientes)
 
     # La lista de dientes con la que se numeró el escáner, si la hubo.
     denticion = denticion_de_etiquetas(args.fdi) if args.fdi else None
@@ -1502,8 +1444,8 @@ def main() -> int:
 
             # ⚠️ **El color medido entra en el CONTRATO, no solo en los píxeles.**
             # Una `RegionalObservation` por corona con soporte REGIONAL: eso es lo que hace
-            # que `clinical/observations.json` pueda responder «de qué color es el 26» sin
-            # abrir un PLY de 8 MB. `derivation` es `deterministic` porque es la mediana de
+            # que el `.uos` pueda responder «de qué color es el 26» sin abrir un PLY de 8 MB.
+            # Va en `derived/`. `derivation` es `deterministic` porque es la mediana de
             # unos píxeles concretos de una foto concreta: se recalcula exactamente igual.
             #
             # ⚠️ **Y va FUERA del `try`, que es media corrección del fallo.** Aquí dentro,

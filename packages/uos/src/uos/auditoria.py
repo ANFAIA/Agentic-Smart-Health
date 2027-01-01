@@ -6,12 +6,14 @@ import hashlib
 import json
 import platform
 import zipfile
+from collections.abc import Iterator
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import ValidationError
 
-from uos.contenedor import asset_de_bytes, read_manifest_from
+from uos.clinico import NOTA_TRANSCRITA, OBSERVATIONS
+from uos.contenedor import asset_de_bytes, json_de, read_manifest_from
 from uos.ficha import shape_errors
 from uos.fidelidad import (
     ASSET_ID,
@@ -33,6 +35,10 @@ from uos.manifiesto import Asset, AssetKind, Extension, Manifest, Regulatory
 
 if TYPE_CHECKING:
     from uos.validador import Report
+
+#: Registration methods that pick their points with the tooth codes a model gave the scan. The last
+#: two are only found in older containers.
+WITH_TOOTH_CODES = ("crown_edge", "icp_slices", "icp_anatomical")
 
 
 def unknown_records(manifest: Manifest) -> dict[str, AssetRecord]:
@@ -105,7 +111,8 @@ def write_successor(
 def remove_inference(source: Path, destination: Path) -> Path:
     """Create a successor without inferred payloads, preserving lineage and integrity.
 
-    Saved views are cleared because their framing may have used inferred tooth labels.
+    Saved views are cleared because their framing may have used inferred tooth labels. Registrations
+    stay, since without them the CBCT has no place, and the chain note names those that used them.
     This operates on one container; it makes no claim about deleting older copies.
     """
     from uos.vistas import VIEWS
@@ -129,15 +136,66 @@ def remove_inference(source: Path, destination: Path) -> Path:
                                 if key in manifest.extensions]
     manifest.extensions_required = [key for key in manifest.extensions_required
                                     if key in manifest.extensions]
+    note = "inference removed; label-dependent saved views cleared"
+    clinical = _drop_tooth_colours(manifest, content)
+    if clinical is not None:
+        note += f"; tooth colours removed from {OBSERVATIONS}"
     if EXTENSION in manifest.extensions:
         audit = read_fidelity(source)
         audit.assets = {key: record for key, record in audit.assets.items() if key in ids}
+        if clinical is not None:
+            record = audit.assets[clinical.id]
+            record.sources = list(clinical.derived_from)
+            if not record.sources:
+                record.source_status, record.prior_history_unknown = "unresolved", True
+            if record.process is not None:
+                record.process.operation = "report-transcription"
         rewrite_audit(audit, manifest, content)
     if VIEWS in content:
         content[VIEWS] = b'{"views": []}'
-    return write_successor(
-        source, destination, manifest, content,
-        note="inference removed; label-dependent saved views cleared")
+    if kept := [f"{r.id} ({r.method})" for r in manifest.registrations
+                if r.method.endswith(WITH_TOOTH_CODES)]:
+        note += "; kept, although computed with the tooth codes now removed: " + ", ".join(kept)
+    return write_successor(source, destination, manifest, content, note=note)
+
+
+def _drop_tooth_colours(manifest: Manifest, content: dict[str, bytes]) -> Asset | None:
+    """Take the colour of each tooth out of the clinical layer, where it was until 2027-01-01.
+
+    It was layer 2, but a model's tooth codes say which pixels belong to which tooth. Returns the
+    asset it rewrote.
+    """
+    asset = next((a for a in manifest.assets if a.uri == OBSERVATIONS and a.uri in content), None)
+    document = json.loads(content[OBSERVATIONS]) if asset else {}
+    teeth = document.get("teeth", [])
+    if asset is None or not any("color" in tooth for tooth in teeth):
+        return None
+    cited = set(_citations(document))
+    for tooth in teeth:
+        tooth.pop("color", None)
+    document["teeth"] = [tooth for tooth in teeth if tooth.keys() - {"fdi", "body_site"}]
+    header = document.get("regulatory") or {}
+    if "color" in str(header.get("note")):  # it says that the colour is in the file
+        header["note"] = NOTA_TRANSCRITA
+    gone = cited - set(_citations(document))
+    uris = {a.id: a.uri for a in manifest.assets}
+    asset.derived_from = [id_ for id_ in asset.derived_from if uris.get(id_) not in gone]
+    content[OBSERVATIONS] = raw = json_de(document).encode()
+    asset.sha256, asset.bytes = hashlib.sha256(raw).hexdigest(), len(raw)
+    return asset
+
+
+def _citations(node: Any) -> Iterator[str | None]:
+    """What each value of a clinical payload says it comes from. `None` when it does not say."""
+    if isinstance(node, dict):
+        if "source_ref" in node:
+            yield node["source_ref"] or None
+        yield from node.get("derived_from") or []
+        for child in node.values():
+            yield from _citations(child)
+    elif isinstance(node, list):
+        for child in node:
+            yield from _citations(child)
 
 
 def rewrite_audit(audit: Audit, manifest: Manifest, content: dict[str, bytes]) -> None:
@@ -196,7 +254,6 @@ def build_records(
         "asset.scene": ["asset.ios"],
         "asset.field": ["asset.ct_001"],
         "asset.field_fit": ["asset.field"],
-        "asset.composite": ["asset.ct_001", "asset.ios"],
         "asset.gs": ["asset.ios"],
     }
     for asset in assets:
@@ -207,27 +264,10 @@ def build_records(
             asset.derived_from = [s for s in sources_by_role[asset.id] if s in ids]
         clinical_unresolved = False
         if asset.id in ("asset.clinical", "asset.record"):
-            references: set[str] = set()
-
-            def collect(node, references=references) -> None:
-                nonlocal clinical_unresolved
-                if isinstance(node, dict):
-                    if "source_ref" in node:
-                        if node["source_ref"]:
-                            references.add(node["source_ref"])
-                        else:
-                            clinical_unresolved = True
-                    references.update(node.get("derived_from") or [])
-                    for child in node.values():
-                        collect(child)
-                elif isinstance(node, list):
-                    for child in node:
-                        collect(child)
-
-            collect(json.loads(extras[asset.uri]))
-            resolved = {a.uri: a.id for a in assets}
+            references = set(_citations(json.loads(extras[asset.uri])))
+            resolved: dict[str | None, str] = {a.uri: a.id for a in assets}
             asset.derived_from = sorted({resolved[ref] for ref in references if ref in resolved})
-            clinical_unresolved |= bool(references - resolved.keys())
+            clinical_unresolved = bool(references - resolved.keys())
         record = record_for(asset, agent=agent)
         records[asset.id] = record
         if clinical_unresolved:
@@ -260,13 +300,11 @@ def build_records(
             "asset.scene": "mesh-to-glTF",
             "asset.field": "DICOM-to-Gaussian-seed",
             "asset.field_fit": "Gaussian-density-optimization",
-            "asset.composite": "CBCT-IOS-composition",
             "asset.gs": "Gaussian-appearance-optimization",
-            "asset.clinical": "report-transcription-and-regional-colour",
+            "asset.clinical": "report-transcription",
             "asset.record": "case-record-transcription",
         }.get(asset.id, "model-inference" if record.origin == "inferred" else "conversion")
-        if asset.id in ("asset.scene", "asset.field", "asset.composite", "asset.clinical",
-                        "asset.record"):
+        if asset.id in ("asset.scene", "asset.field", "asset.clinical", "asset.record"):
             process.reproducibility = "deterministic"
         if asset.id in ("asset.gs", "asset.field_fit", "asset.appearance"):
             process.reproducibility = "unknown" if asset.id == "asset.field_fit" else "stochastic"
@@ -287,9 +325,7 @@ def build_records(
         if isinstance(model, dict):
             process.model = model.get("name")
             process.weights_sha256 = model.get("weights_sha256")
-        subsampling = meta.get("subsampling")
-        subsampling = subsampling or meta.get("submuestreo")
-        if subsampling:
+        if subsampling := meta.get("subsampling"):
             process.parameters = subsampling
             record.introduced_losses.append(Loss(
                 id=f"{asset.id}:subsampling", origin_asset=asset.id,
@@ -306,9 +342,9 @@ def build_records(
             record.process = Process.model_validate(meta["processing"])
             if record.origin == "inferred":
                 record.process.model = process.model
-        if asset.id == "asset.field_fit" and "reconstruction_error_hu" in meta:
+        if asset.id == "asset.field_fit" and "reconstruction_error_grey" in meta:
             record.metrics.append(Metric(
-                name="density_fit_rmse", value=meta["reconstruction_error_hu"],
+                name="density_fit_rmse", value=meta["reconstruction_error_grey"],
                 unit="source_grey_value", method="RMSE against input Gaussian density samples",
                 reference_asset="asset.field", scope="fitted input samples, not independent TRE "
                 "or calibrated HU; no diagnostic eligibility inferred",

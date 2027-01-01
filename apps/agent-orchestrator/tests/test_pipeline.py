@@ -1034,7 +1034,6 @@ def test_el_orquestador_reenvia_TODO_lo_que_el_agente_de_UOS_acepta():
     # Los calcula el propio orquestador o no tienen sentido desde fuera.
     DELIBERADOS = {
         "campo",         # ruta del PLY del campo: la produce el canal de campo
-        "compuesto",     # idem, el canal del compuesto
         "motivos",       # los acumula el pipeline de la fusión
         "previo",        # por defecto es el propio destino
         "pseudonimo",    # sale del snapshot

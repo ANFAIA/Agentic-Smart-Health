@@ -117,10 +117,10 @@ class Regulatory(BaseModel):
 
     **Las tres capas.** 1 es lo adquirido y su transcripcion; 2 es lo COMPUTADO por un
     procedimiento sin modelo clinico preentrenado a partir de fuentes declaradas —
-    registraciones automaticas, conversiones de formato, submuestreos, color medido por
-    pieza—; 3 es salida de modelo. El 2 no existia: el documento admitia `1..3` y solo
-    definia el 1 y el 3, asi que todo el computo determinista viajaba como capa 1 sin que
-    nadie lo dijera (B-5).
+    registraciones automaticas, conversiones de formato, submuestreos—; 3 es salida de
+    modelo, o lo que depende de una, como el color de cada diente. El 2 no existia: el
+    documento admitia `1..3` y solo definia el 1 y el 3, asi que todo el computo
+    determinista viajaba como capa 1 sin que nadie lo dijera (B-5).
 
     **La 2 no se desmonta y la 3 si.** La 3 vive solo bajo `derived/` porque borrar ese
     directorio tiene que quitar toda la inferencia. La 2 puede vivir fuera, pero **tiene
