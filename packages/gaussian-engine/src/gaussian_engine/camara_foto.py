@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from functools import cached_property
 
 import numpy as np
 
@@ -141,6 +142,24 @@ class Arcada:
     """`(d, n, 2)`: dónde se ve el centro de cada diente desde cada una, en mm."""
     areas: np.ndarray
     """`(d, n)`: cuánto se ve de él, en mm²."""
+
+    @cached_property
+    def _fijo(self) -> tuple[np.ndarray, np.ndarray]:
+        """De cada punto, visto desde `centro`: lo que avanza hacia su normal y su distancia²."""
+        p = self.puntos - self.centro.astype(self.puntos.dtype)
+        return np.einsum("ij,ij->i", self.normales, p), np.einsum("ij,ij->i", p, p)
+
+    def de_cara(self, camara: Camara, cuales: np.ndarray | None = None) -> np.ndarray:
+        """Los puntos, de entre `cuales`, que no dan la espalda a la cámara."""
+        ojo = (camara.donde() @ camara.giro).astype(self.puntos.dtype)
+        centro = self.centro.astype(self.puntos.dtype)
+        p, n, (hacia_fuera, lejos) = self.puntos, self.normales, self._fijo
+        if cuales is not None:
+            p, n, hacia_fuera, lejos = p[cuales], n[cuales], hacia_fuera[cuales], lejos[cuales]
+        lado = n @ ojo - hacia_fuera
+        distancia = np.sqrt(np.maximum(ojo @ ojo - 2 * (p @ ojo - centro @ ojo) + lejos, 0.0))
+        i = np.flatnonzero(lado > -0.15 * distancia)
+        return i if cuales is None else cuales[i]
 
 
 # ── El escaneo ──────────────────────────────────────────────────────────────────────────
@@ -283,23 +302,25 @@ def _el_de_delante(xy: np.ndarray, fondo: np.ndarray,
     ancho, alto = i.max(0) + 3
     if ancho * alto > 3_000_000:
         raise _Absurda
-    orden = np.argsort(-fondo, kind="stable")
-    celdas = i[orden, 1] * ancho + i[orden, 0]
-    plano = np.full(alto * ancho, -1, np.int64)
+    celdas = i[:, 1] * ancho + i[:, 0]
+    fondo = fondo.astype(np.float64)
     prof = np.full(alto * ancho, np.inf)
-    plano[celdas], prof[celdas] = orden, fondo[orden]
-    plano, prof = plano.reshape(alto, ancho), prof.reshape(alto, ancho)
+    np.minimum.at(prof, celdas, fondo)
+    plano = np.full(alto * ancho, -1, np.int64)
+    delante = np.flatnonzero(fondo == prof[celdas])
+    plano[celdas[delante]] = delante
     # Por un hueco entre puntos se ve lo de detrás: lo tapa el vecino de delante.
-    p = np.pad(prof, 1, constant_values=np.inf)
-    q = np.pad(plano, 1, constant_values=-1)
-    alrededor = [(a, b) for a in (0, 1, 2) for b in (0, 1, 2)]
-    vecino = np.stack([p[a:a + alto, b:b + ancho] for a, b in alrededor])
-    suyo = np.stack([q[a:a + alto, b:b + ancho] for a, b in alrededor])
-    vecino = np.where(vecino < np.minimum(prof, 1e9) - 1.0, vecino, np.inf)
-    tapa = np.isfinite(vecino).sum(0) >= 5
-    j = vecino.argmin(0)[None]
-    return (np.where(tapa, np.take_along_axis(suyo, j, 0)[0], plano),
-            np.where(tapa, np.take_along_axis(vecino, j, 0)[0], prof), origen)
+    lejos = np.pad(prof.reshape(alto, ancho), 1, constant_values=np.inf)
+    cerca = np.minimum(np.minimum(lejos[:-2], lejos[1:-1]), lejos[2:])
+    cerca = np.minimum(np.minimum(cerca[:, :-2], cerca[:, 1:-1]), cerca[:, 2:]).ravel()
+    dudosa = np.flatnonzero(cerca < np.minimum(prof, 1e9) - 1.0)
+    alrededor = dudosa[:, None] + [a * ancho + b for a in (-1, 0, 1) for b in (-1, 0, 1)]
+    vecino = prof[alrededor]
+    vecino[vecino >= np.minimum(prof[dudosa], 1e9)[:, None] - 1.0] = np.inf
+    tapa = np.isfinite(vecino).sum(1) >= 5
+    suyo = alrededor[tapa, vecino[tapa].argmin(1)]
+    plano[dudosa[tapa]], prof[dudosa[tapa]] = plano[suyo], prof[suyo]
+    return plano.reshape(alto, ancho), prof.reshape(alto, ancho), origen
 
 
 @dataclass(frozen=True)
@@ -317,25 +338,16 @@ class _Vista:
 
 
 def _mira(arcada: Arcada, camara: Camara, celda: float, a_bulto: bool = False) -> _Vista:
-    p, n = arcada.puntos, arcada.normales
-    if a_bulto:
-        p, n = p[arcada.basta], n[arcada.basta]
-    # Lo que mira hacia atrás no se ve: se quita antes de hacer cuentas con ello.
-    giro = camara.giro.astype(p.dtype)
-    ve = np.flatnonzero(n @ giro[2] < 0.35)
-    y = (p[ve] - camara.centro.astype(p.dtype)) @ giro.T
+    ve = arcada.de_cara(camara, arcada.basta if a_bulto else None)
+    tipo = arcada.puntos.dtype
+    y = (arcada.puntos[ve] - camara.centro.astype(tipo)) @ camara.giro.astype(tipo).T
     w = 1.0 + y[:, 2] * camara.cerca
     if not len(w) or w.min() < 0.3 or w.max() > 3.0:
         raise _Absurda
-    hacia = camara.donde().astype(p.dtype) - y
-    lado = np.einsum("ij,ij->i", n[ve] @ giro.T, hacia)
-    bien = lado > -0.15 * np.linalg.norm(hacia, axis=1)
-    ve, y, w = ve[bien], y[bien], w[bien]
     desvio = (camara.sitio - camara.eje) / camara.escala
     xy = (y[:, :2] + desvio) / w[:, None] - desvio
     plano, _, origen = _el_de_delante(xy, y[:, 2], celda)
-    elegidos = arcada.basta if a_bulto else np.arange(len(arcada.puntos))
-    punto = np.where(plano >= 0, elegidos[ve[plano]], -1)
+    punto = np.where(plano >= 0, ve[plano], -1)
     pieza = np.where(plano >= 0, arcada.pieza[punto], -1)
     lados = np.pad(pieza, 1, constant_values=-1)
     vecino = np.stack([lados[:-2, 1:-1], lados[2:, 1:-1], lados[1:-1, :-2], lados[1:-1, 2:]])
@@ -368,22 +380,38 @@ class _Poligono:
             si[cerca] = ((x < corte) & cruza).sum(1) % 2 == 1
         return si
 
-    def distancia(self, p: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """Lo que hay de cada píxel al contorno, menos si está dentro, y hacia dónde queda fuera."""
-        a = self.puntos
+    @cached_property
+    def _lados(self) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """Las esquinas desde el centro, los lados, su largo² y hacia dónde queda fuera de ellos.
+
+        Lo último, en cada lado y en cada esquina: en una esquina, entre sus dos lados.
+        """
+        a = self.puntos - self.centro
         d = np.roll(a, -1, 0) - a
         largo = np.maximum((d * d).sum(1), 1e-12)
-        t = np.clip(((p[:, None] - a) * d).sum(2) / largo, 0, 1)
-        v = p[:, None] - a - t[..., None] * d
-        lejos = (v * v).sum(2)
-        j, i = lejos.argmin(1), np.arange(len(p))
-        mm, v = np.sqrt(lejos[i, j]), v[i, j]
-        signo = np.where(self.dentro(p), -1.0, 1.0)
+        fuera = np.column_stack([d[:, 1], -d[:, 0]]) / np.sqrt(largo)[:, None]
+        return a, d, largo, fuera, fuera + np.roll(fuera, 1, 0)
+
+    def distancia(self, p: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Lo que hay de cada píxel al contorno, menos si está dentro, y hacia dónde queda fuera."""
+        a, d, largo, fuera, esquina = self._lados
+        p = p - self.centro
+        # Lo que avanza cada píxel a lo largo de cada lado, y su distancia² al punto más cercano.
+        avance = p @ d.T - (a * d).sum(1)
+        t = np.clip(avance / largo, 0.0, 1.0)
+        lejos = (p * p).sum(1)[:, None] - 2 * (p @ a.T) + (a * a).sum(1) + t * (
+            t * largo - 2 * avance)
+        j = lejos.argmin(1)
+        t = t[np.arange(len(p)), j]
+        v = p - a[j] - t[:, None] * d[j]
+        mm = np.sqrt((v * v).sum(1))
+        sale = np.where((t <= 0)[:, None], esquina[j],
+                        np.where((t >= 1)[:, None], esquina[(j + 1) % len(a)], fuera[j]))
+        signo = np.where((v * sale).sum(1) < 0, -1.0, 1.0)
         # Encima del contorno el vector se anula: vale la perpendicular del lado, hacia fuera.
-        fuera = np.column_stack([d[j, 1], -d[j, 0]]) / np.sqrt(largo[j])[:, None]
-        fuera = np.where((mm > 1e-6)[:, None], v / np.maximum(mm, 1e-9)[:, None] * signo[:, None],
-                         fuera)
-        return signo * mm, fuera
+        hacia = np.where((mm > 1e-6)[:, None], v / np.maximum(mm, 1e-9)[:, None] * signo[:, None],
+                         fuera[j])
+        return signo * mm, hacia
 
 
 def _poligono(diente: DienteFoto, tam: tuple[int, int]) -> _Poligono | None:
@@ -577,51 +605,48 @@ class _Borde:
     """Los puntos del escaneo que hacen de borde de un diente, con el contorno que les toca."""
 
     puntos: np.ndarray
-    diente: np.ndarray
-    """A qué diente de la foto pertenece cada uno."""
     cuello: np.ndarray
+    trozos: list[tuple[int, slice]]
+    """De cada diente de la foto, cuáles son los suyos."""
 
     def tira(self, camara: Camara, foto: _Foto,
              celda: float) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """Lo que se aparta cada uno, en mm, hacia dónde, y dónde está en los ejes de la cámara."""
         p, y, w = camara.lleva(self.puntos)
         r, g = np.empty(len(p)), np.empty((len(p), 2))
-        for i in np.unique(self.diente):
-            m = self.diente == i
-            r[m], g[m] = foto.dientes[int(i)].distancia(p[m])
+        for i, m in self.trozos:
+            r[m], g[m] = foto.dientes[i].distancia(p[m])
         # El borde de verdad está media celda más afuera que el último punto que se ve.
         return r / camara.escala + 0.5 * celda, g, y, w
 
 
 def _bordes(arcada: Arcada, vista: _Vista, camara: Camara, foto: _Foto, parejas: dict[int, int],
             por_diente: int) -> _Borde | None:
-    puntos, diente, cuello = [], [], []
-    for i, pieza in parejas.items():
-        filas, columnas = np.nonzero((vista.borde > 0) & (vista.pieza == pieza))
-        if not len(filas):
-            continue
-        x = arcada.puntos[vista.punto[filas, columnas]]
-        ve = np.flatnonzero(foto.se_ve(camara.lleva(x)[0], 0.3 * camara.escala))
-        ve = ve[::max(len(ve) // por_diente, 1)]
-        puntos.append(x[ve])
-        diente.append(np.full(len(ve), i))
-        cuello.append(vista.borde[filas[ve], columnas[ve]] == 1)
-    if not puntos or sum(map(len, puntos)) < 40:
+    sitio = np.flatnonzero(vista.borde)
+    x = arcada.puntos[vista.punto.ravel()[sitio]]
+    ve = foto.se_ve(camara.lleva(x)[0], 0.3 * camara.escala)
+    sitio, x, pieza = sitio[ve], x[ve], vista.pieza.ravel()[sitio[ve]]
+    elegidos: list[np.ndarray] = []
+    trozos: list[tuple[int, slice]] = []
+    hay = 0
+    for i, suya in sorted(parejas.items()):
+        suyos = np.flatnonzero(pieza == suya)
+        suyos = suyos[::max(len(suyos) // por_diente, 1)]
+        if len(suyos):
+            elegidos.append(suyos)
+            trozos.append((i, slice(hay, hay + len(suyos))))
+            hay += len(suyos)
+    if hay < 40:
         return None
-    return _Borde(np.concatenate(puntos), np.concatenate(diente), np.concatenate(cuello))
+    e = np.concatenate(elegidos)
+    return _Borde(x[e], vista.borde.ravel()[sitio[e]] == 1, trozos)
 
 
 def _sistema(borde: _Borde, camara: Camara, foto: _Foto, celda: float,
              blando: float) -> tuple[np.ndarray, np.ndarray]:
     """Las ecuaciones de un paso, una por diente: `(dientes, 7, 7)` y `(dientes, 7)`."""
     r, g, y, w = borde.tira(camara, foto, celda)
-    cuales, sitio = np.unique(borde.diente, return_inverse=True)
     peso = np.where(borde.cuello, PESO_CUELLO, 1.0) / (1 + (r / blando) ** 2)
-    peso /= np.maximum(np.bincount(sitio)[sitio], 15)
-    # Un diente que no cae en su sitio, porque su etiqueta está mal o porque lo tapa algo, no
-    # puede tirar de los demás.
-    suyo = np.array([np.median(np.abs(r[sitio == k])) for k in range(len(cuales))])
-    peso /= (1 + (suyo[sitio] / (2 * blando)) ** 2)
     q = y[:, :2] + (camara.sitio - camara.eje) / camara.escala
     hacia = np.einsum("ij,ij->i", g, q)
     jx, jy = g[:, 0] / w, g[:, 1] / w
@@ -629,12 +654,15 @@ def _sistema(borde: _Borde, camara: Camara, foto: _Foto, celda: float,
     jac = np.column_stack([
         jz * y[:, 1] - jy * y[:, 2], jx * y[:, 2] - jz * y[:, 0], jy * y[:, 0] - jx * y[:, 1],
         jx, jy, jx * y[:, 0] + jy * y[:, 1], -hacia * y[:, 2] / w**2 * ANCHO_CERCA])
-    h = np.zeros((len(cuales), 7, 7))
-    b = np.zeros((len(cuales), 7))
-    for k in range(len(cuales)):
-        m = sitio == k
-        pj = jac[m] * peso[m, None]
-        h[k], b[k] = pj.T @ jac[m], -pj.T @ r[m]
+    h = np.zeros((len(borde.trozos), 7, 7))
+    b = np.zeros((len(borde.trozos), 7))
+    for k, (_, m) in enumerate(borde.trozos):
+        # Todos los dientes pesan lo mismo. El que no cae en su sitio, porque su etiqueta está mal o
+        # porque lo tapa algo, menos: no puede tirar de los demás.
+        suyo = np.median(np.abs(r[m]))
+        suya = peso[m] / (max(m.stop - m.start, 15) * (1 + (suyo / (2 * blando)) ** 2))
+        pj = jac[m].T * suya
+        h[k], b[k] = pj @ jac[m], -pj @ r[m]
     return h, b
 
 
@@ -703,20 +731,18 @@ def _juzga(arcada: Arcada, foto: _Foto, camara: Camara, celda: float,
         return Encaje(camara, SIN_PAREJA_MM, {})
     r = np.abs(borde.tira(camara, foto, celda)[0])
     sin: dict[int, float] = {}
-    cuales = np.unique(borde.diente)
-    if sin_ayuda and len(cuales) > MINIMO_DIENTES:
+    if sin_ayuda and len(borde.trozos) > MINIMO_DIENTES:
         h, b = _sistema(borde, camara, foto, celda, 0.3)
-        for k, i in enumerate(cuales):
+        for k, (i, m) in enumerate(borde.trozos):
             otra, _ = _paso(camara, h.sum(0) - h[k], b.sum(0) - b[k], len(h) - 1)
-            m = borde.diente == i
-            suyo = _Borde(borde.puntos[m], borde.diente[m], borde.cuello[m])
-            sin[int(i)] = _media(np.abs(suyo.tira(otra, foto, celda)[0]), suyo.cuello)
+            suyo = _Borde(borde.puntos[m], borde.cuello[m], [(i, slice(None))])
+            sin[i] = _media(np.abs(suyo.tira(otra, foto, celda)[0]), suyo.cuello)
     caidas = {}
-    for i, (pieza, parecido, dentro, ajeno) in casados.items():
-        m = borde.diente == i
-        if m.sum() < 8:
+    for i, m in borde.trozos:
+        pieza, parecido, dentro, ajeno = casados[i]
+        if m.stop - m.start < 8:
             continue
-        cuello = r[m & borde.cuello]
+        cuello = r[m][borde.cuello[m]]
         caidas[i] = Caida(pieza, _media(r[m], borde.cuello[m]),
                           float(cuello.mean()) if len(cuello) else float("nan"),
                           dentro, ajeno, parecido, sin.get(i, float("nan")))
@@ -795,8 +821,7 @@ def aparta(arcada: Arcada, camara: Camara, dientes: Sequence[DienteFoto], tam: t
     if borde is None:
         return {}
     r = np.abs(borde.tira(camara, foto, CELDA_FINA_MM)[0])
-    return {int(i): _media(r[borde.diente == i], borde.cuello[borde.diente == i])
-            for i in np.unique(borde.diente)}
+    return {i: _media(r[m], borde.cuello[m]) for i, m in borde.trozos}
 
 
 # ── Las dos arcadas ─────────────────────────────────────────────────────────────────────

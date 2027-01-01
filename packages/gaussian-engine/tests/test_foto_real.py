@@ -19,6 +19,8 @@ from gaussian_engine.camara_foto import (
     Camara,
     Encaje,
     Postura,
+    _el_de_delante,
+    _poligono,
     busca,
     prepara_boca,
     separacion,
@@ -72,6 +74,40 @@ def test_los_numeros_solo_proponen(mallas, masticar) -> None:
 
 def test_sin_dientes_no_hay_camara(boca) -> None:
     assert busca(boca.arriba, [], TAM) == []
+
+
+def test_la_distancia_a_un_contorno_lleva_signo_y_dice_por_donde_se_sale() -> None:
+    """Una ele: tiene una esquina hacia dentro, que es donde se confunde dentro con fuera."""
+    ele = np.array([[0.0, 0], [300, 0], [300, 100], [100, 100], [100, 300], [0, 300]])
+    casos = [  # dónde, a cuánto y hacia dónde queda fuera
+        ((50, 200), -50, None), ((150, 50), -50, None), ((-30, 150), 30, (-1, 0)),
+        ((200, 130), 30, (0, 1)), ((130, 200), 30, (1, 0)), ((90, 90), -np.hypot(10, 10), None),
+        ((330, 140), 50, (0.6, 0.8)), ((-30, -40), 50, (-0.6, -0.8)), ((100, 200), 0, (1, 0))]
+    for contorno in (ele, ele[::-1]):
+        p = _poligono(DienteFoto(11, 1.0, contorno), TAM)
+        assert p is not None
+        mm, hacia = p.distancia(np.array([c[0] for c in casos], dtype=float))
+        assert np.allclose(mm, [c[1] for c in casos])
+        for h, (_, _, fuera) in zip(hacia, casos, strict=True):
+            assert fuera is None or np.allclose(h, fuera)
+
+
+def test_se_ve_lo_de_delante_y_por_los_huecos_no_se_ve_lo_de_detras() -> None:
+    """Delante, un plano con pocos puntos; detrás, otro. Uno de los de delante está repetido."""
+    x, y = np.meshgrid(np.arange(0, 10, 0.5), np.arange(0, 10, 0.5))
+    delante = np.column_stack([x.ravel(), y.ravel()])
+    queda = np.random.default_rng(0).random(len(delante)) > 0.15
+    delante = np.vstack([delante[queda], delante[queda][:1]])
+    x, y = np.meshgrid(np.arange(-2, 12, 0.5), np.arange(-2, 12, 0.5))
+    detras = np.column_stack([x.ravel(), y.ravel()])
+    xy = np.vstack([delante, detras]) + 0.01
+    fondo = np.repeat([1.0, 8.0], [len(delante), len(detras)])
+    plano, prof, origen = _el_de_delante(xy, fondo, 0.5)
+    i, j = ((np.array([5.0, 5.0]) - origen) / 0.5).astype(int)
+    assert (prof[j - 6:j + 6, i - 6:i + 6] == 1.0).all()
+    assert (plano[j - 6:j + 6, i - 6:i + 6] < len(delante)).all()
+    assert prof[2, 2] == 8.0 and plano[0, 0] == -1
+    assert plano[tuple(((xy[0] - origen) / 0.5).astype(int)[::-1])] == len(delante) - 1
 
 
 # ── Qué fotos valen ─────────────────────────────────────────────────────────────────────
