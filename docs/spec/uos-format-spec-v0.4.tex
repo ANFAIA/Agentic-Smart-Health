@@ -1122,7 +1122,7 @@ pseudonymises nothing.
 \paragraph{What \code{phi\_state} cannot say on its own.}
 It is a claim about DICOM tags, and \textbf{the container identifies a person without any
 tags}. \code{scene/field.ply} is the CBCT density including soft tissue, and a facial
-surface is reconstructible from it --- under HIPAA Safe Harbor an ``image comparable'' to a
+surface is reconstructible from it, as it is from the field fitted to it --- under HIPAA Safe Harbor an ``image comparable'' to a
 full-face photograph, under the GDPR a biometric datum in the special category. The
 dentition identifies on its own; forensic odontology is the field that does it. \textbf{No
 value of \code{phi\_state} makes a \code{.uos} non-personal data}, and a writer \MUSTNOT{}
@@ -1153,9 +1153,11 @@ Say what was done & \code{phi\_state} other than \code{identified} \MUST{} carry
 claim nobody can check. A validator warns for each \code{volume} or \code{image2d} asset
 absent from \code{applied\_to}: not being in the list means nothing was applied to it.\\
 The face & If \code{phi\_state} is not \code{identified} and the container carries a
-Gaussian layer with \code{measured: true} derived from a volume, \code{options} \MUST{}
+Gaussian layer with the density of a volume, \code{options} \MUST{}
 include \code{CleanRecognizableVisualFeatures}, and the layer that travels \MUST{} be the
-one generated \emph{after} it was applied. Otherwise nothing stops a writer generating the
+one generated \emph{after} it was applied. A layer that says \code{measured: true} counts, and so does
+any layer with a \code{density} column, measured or not: the field fitted to the measured one gives
+the face away just the same. Otherwise nothing stops a writer generating the
 field from the original CBCT and defacing only the referenced series, which is the copy
 nobody looks at.\\
 The date shift & \code{date\_shift\_days} \MUST{} be \code{null} unless \code{phi\_state}
@@ -2825,8 +2827,9 @@ declares layer 3, no \code{inferred} value declares layer 1, and every layer-2 v
 declares \code{derived\_from}.\\
 17e & E/W & PHI and purpose (\S\ref{sec:phi}, \S\ref{sec:consent}): a non-\code{identified}
 \code{phi\_state} carries \code{deidentification} (E); each \code{volume}/\code{image2d}
-absent from \code{applied\_to} warns (W); a measured volume-derived layer without
-\code{CleanRecognizableVisualFeatures} is an error (E); \code{date\_shift\_days} outside
+absent from \code{applied\_to} warns (W); a Gaussian layer that is \code{measured} or has a
+\code{density} column, without
+\code{CleanRecognizableVisualFeatures}, is an error (E); \code{date\_shift\_days} outside
 \code{identified} is an error (E); \code{purpose\_of\_use} outside
 \code{consent.scope} is an error (E), and its absence a warning (W).\\
 17f & E/W & \code{derived/} self-description (\S\ref{sec:derived}): every asset there has a
@@ -3161,7 +3164,7 @@ regulatorily clean and still legally undeclared.
   \item \textbf{Declare the purpose.} Set \code{purpose\_of\_use} to the act this copy is
   for, and check it against \code{subject.consent.scope} (\S\ref{sec:consent}).
   \item \textbf{Check the PHI claim against the payload} (\S\ref{sec:phi}). In particular,
-  a container that still carries a \code{measured} Gaussian layer derived from a volume
+  a container that still carries a Gaussian layer with the density of a volume, measured or fitted,
   cannot claim \code{pseudonymized} unless recognisable visual features were cleaned before
   that layer was generated.
 \end{enumerate}

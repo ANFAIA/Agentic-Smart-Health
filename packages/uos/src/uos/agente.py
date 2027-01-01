@@ -65,6 +65,7 @@ from uos.escena import (
     build_glb,
     columnas_de,
     lee_stl_binario,
+    lleva_densidad,
 )
 from uos.ficha import (
     RECORD,
@@ -1276,12 +1277,9 @@ class UOSExportAgent(BaseExportAgent):
             ))
 
         case_id = f"urn:uuid:{uuid.uuid5(uuid.NAMESPACE_URL, snapshot.acquisition_id)}"
-        # Toda capa con la densidad del CBCT, medida o ajustada: de las dos sale la cara.
         _de_volumen = [
             a.id for a in assets if a.kind is AssetKind.MESH_GS_SCENE
-            and (meta := json.loads(extras_escena.get(a.sidecar_uri or "", "{}")))
-            and (meta.get("measured")
-                 or any(c["name"] == "density" for c in meta.get("columns", [])))
+            and lleva_densidad(json.loads(extras_escena.get(a.sidecar_uri or "", "{}")))
         ]
         # ⚠️ Sin consentimiento declarado no se inventa un alcance: `purpose_of_use` se
         # queda a `None` y el validador avisa. Ponerle `treatment` por defecto seria
