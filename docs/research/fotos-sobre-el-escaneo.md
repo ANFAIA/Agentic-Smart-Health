@@ -28,13 +28,15 @@ El código está en `gaussian_engine`: `dientes_foto`, `camara_foto`, `foto_real
    eso de qué lado es lo decide después el escaneo.
 2. **Buscar la cámara.** El programa prueba a mirar el escaneo desde todas partes, hasta que el borde de cada diente cae
    sobre el contorno que dibujó la red. Los números solo dicen por dónde empezar. Cada arcada se busca por su lado y, si están
-   las dos, también juntas.
+   las dos, también juntas. El borde con la encía manda poco, y nada en los dientes en los que el escaneo no enseña el surco:
+   ahí por dónde va es una suposición.
 3. **Decidir si la foto vale.** Vale si cumple todo esto. Si no, no da color y se dice por qué.
-   - Los dientes caen en su sitio: los que mejor caen, seis de cada diez, no se apartan de media más de
-     0,19 mm <!--const:JUNTAS_MAXIMO_MM--> con las dos arcadas juntas,
-     0,18 mm <!--const:MASTICAR_MAXIMO_MM--> si es la foto de una cara de masticar y
-     0,125 mm <!--const:CADA_UNA_MAXIMO_MM--> si de frente o de lado solo encaja una.
-   - Con la foto en espejo caen al menos 1,15 veces peor. <!--const:VENTAJA_ESPEJO-->
+   - Los dientes caen en su sitio: el borde de los que mejor caen, la mitad, no se aparta de media más de
+     0,22 mm <!--const:JUNTAS_MAXIMO_MM--> con las dos arcadas juntas,
+     0,19 mm <!--const:MASTICAR_MAXIMO_MM--> si es la foto de una cara de masticar y
+     0,135 mm <!--const:CADA_UNA_MAXIMO_MM--> si de frente o de lado solo encaja una. Aquí el borde con la encía sí cuenta: es
+     lo que menos se parece a otra boca.
+   - Con la foto en espejo caen al menos 1,2 veces peor. <!--const:VENTAJA_ESPEJO-->
    - Hay al menos 5 dientes <!--const:MINIMO_FIRMES--> en su sitio y con el mismo número en la foto y en el escaneo.
    - No está girada más de 45 grados.
 4. **Decidir qué dientes se pintan.** Solo los que llevan el mismo número en la foto y en el escaneo y cuyo borde no se aparta

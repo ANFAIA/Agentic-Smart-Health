@@ -81,9 +81,10 @@ CONTORNO_MEDIANA_MM, CONTORNO_PEOR_MM = 0.20, 0.60
 #: 5. Comparaciones en que se parece más a la foto que con tres tonos, y cuánto baja el error.
 GANA_MINIMO, RAZON_MAXIMA = 0.80, 0.90
 
-#: Cuántas veces peor tiene que encajar una foto como la dejaron los autores que como la entregó la
-#: clínica, con los contornos del propio experto, para decir que la voltearon estando bien.
-MARCA_DEL_REVES = 1.5
+#: Para decir que los autores voltearon una foto que estaba bien. Con los contornos del experto:
+#: como la entregó la clínica se aparta como mucho estos milímetros en alguna arcada, y como la
+#: dejaron ellos, estas veces más en todas.
+MARCA_BUENA_MM, MARCA_DEL_REVES = 0.135, 1.5
 
 #: A cuántos píxeles por milímetro se compara lo pintado con la foto.
 PX_MM = 10.0
@@ -340,7 +341,7 @@ def _la_voltearon_mal(boca: Boca, caso: str, vista: str, v: dict[str, Any] | Non
     bien, al_reves = situa(boca, dientes, tam), situa(boca, en_espejo(dientes, tam[0]), tam)
     pares = [(a[0].error, b[0].error) for a, b in ((bien.arriba, al_reves.arriba),
                                                    (bien.abajo, al_reves.abajo)) if a and b]
-    return bool(pares) and min(a for a, _ in pares) <= fr.CADA_UNA_MAXIMO_MM and all(
+    return bool(pares) and min(a for a, _ in pares) <= MARCA_BUENA_MM and all(
         b >= MARCA_DEL_REVES * a for a, b in pares)
 
 
