@@ -1267,44 +1267,31 @@ says so.
 % =============================================================================
 \section{Scenes}\label{sec:scenes}
 
-This is the section a viewer implementer needs in full. ``Scene'' in UOS means three
-distinct, separable things, and conflating them is the most common way to misread a
-container.
+This is the section a viewer implementer needs in full.
 
-\paragraph{First, what a Gaussian layer is here.} A \code{.uos} carries Gaussian layers of
-\textbf{two kinds that must never be confused}, and the format spends an entire extension
-keeping them apart:
+\paragraph{Two kinds of Gaussian layer.} A \code{.uos} carries two kinds, and they must never be
+confused:
 
 \begin{itemize}
-  \item A \textbf{measured} layer is a physical measurement expressed as Gaussians. The
-  CBCT density field is one primitive per occupied voxel carrying the attenuation the
-  scanner actually measured --- \code{density} is normalised sigma, Beer--Lambert, in the
-  patient's frame and in linear millimetres. It is clinical data that happens to be
-  rendered by a splat rasteriser, not a rendering that happens to look like data.
+  \item A \textbf{measured} layer is a measurement expressed as Gaussians. The density field of the
+  CBCT has one primitive per occupied voxel, with the attenuation the scanner measured there:
+  \code{density} is normalised sigma (Beer--Lambert), and the scales are linear millimetres.
   \item A \textbf{reconstructed} layer is what an optimiser fitted. There are two: the
   density field fitted to the measured one, with fewer Gaussians, and the appearance, the trained
-  colour of the arch. The colour \textbf{is the patient's own}, sampled from their
-  photographs; what \code{measured: false} denies is narrower and specific --- the
-  optimiser moved, split and pruned the primitives, so no Gaussian corresponds one-to-one
-  with the pixels its colour came from. Provenance of the colour and traceability of each
-  primitive are different claims, and only the second is lost.
+  colour of the arch. That colour \textbf{is the patient's own}, sampled from their photographs, but
+  the optimiser moved, split and pruned the primitives, so no Gaussian corresponds one-to-one
+  with the pixels its colour came from.
 \end{itemize}
 
-De-facto 3DGS knows only the second kind, and its column names --- \code{density},
-\code{scale}, \code{opacity} --- carry that meaning by default. Reading a measured layer
-with those assumptions produces an image that looks right and means nothing. That is why
-every layer travels with a descriptor stating which kind it is (\S\ref{sec:gsjson}), and
-why \code{uos\_gs\_measured} exists at all: it is the part of this format the base draft
-has no vocabulary for.
+The usual 3DGS files hold only the second kind, and give their columns that meaning. A measured layer
+read with those assumptions gives an image that looks right and means nothing. That is why every layer
+travels with a descriptor that says which kind it is (\S\ref{sec:gsjson}).
 
-\paragraph{And what \code{mesh\_gs\_scene} means.} It is the asset \code{kind}
-(\S\ref{sec:manifest}) for anything that is part of the renderable scene --- the glTF
-binary and every Gaussian layer alike. One \code{kind} covers both because a viewer treats
-them as one thing to compose; what separates a mesh from a splat layer, and a measured
-layer from a reconstructed one, is said elsewhere and more precisely.
+\paragraph{\code{mesh\_gs\_scene}} is the \code{kind} of every asset that is part of the scene, the
+mesh and the Gaussian layers alike. What tells one from another is the format of the file and, in a
+layer, its descriptor.
 
-\vspace{6px}
-With that established, the three things:
+\paragraph{``Scene'' means three separate things:}
 
 \begin{longtable}{L{3.6cm} L{4.4cm} L{7.0cm}}
 \toprule
@@ -1369,9 +1356,8 @@ Normative rules for the graph:
   \emph{positive} scale (a \code{KHR\_gaussian\_splatting} requirement). Registrations from
   rigid alignment satisfy this; a mirrored or degenerate matrix does not, and its rendering
   is undefined.
-  \item The manifest remains the auditable statement of the same relation. A reader
-  \MAY{} place layers using only the GLB --- which is the point: an off-the-shelf
-  \code{GLTFLoader} composes the case correctly with no UOS knowledge --- but an auditor
+  \item A reader \MAY{} place layers using only the GLB, which any glTF loader composes correctly with
+  no UOS knowledge; but an auditor
   \MUST{} read \code{registrations[]}, which is where the error and the verification status
   live.
 \end{enumerate}
@@ -1414,7 +1400,7 @@ No FDI inside any layer & An asset whose \code{regulatory.layer} is not 3 \MUSTN
 carry the FDI code in \emph{any} of its three forms: \code{extras.uos\_fdi} on a mesh
 primitive, the \code{\_REGION\_ID} attribute on a \code{KHR\_gaussian\_splatting}
 primitive, or a \code{region\_id} property on a Gaussian \code{.ply}. All three are the
-same code and all three come from a segmentation model.\\
+same code, and a segmentation model gives it.\\
 Where the codes go instead & \code{derived/seg\_teeth.bin} carries one code per mesh
 \emph{vertex}; \code{derived/seg\_gaussians.<layer>.bin} carries one code per
 \emph{Gaussian} of the named layer, one file per layer because each has its own count and
@@ -1423,11 +1409,10 @@ declaring what they index.\\
 Vertex order is invariant & The scene \MUST{} preserve the vertex order of the mesh it was
 built from. This is what allows \code{derived/seg\_teeth.bin} to be a flat array indexed by
 vertex, joined by position and nothing else. A writer that re-orders vertices here breaks
-that join silently --- and with the scene unpartitioned, that join is now the \emph{only}
-route to per-tooth selection.\\
+that join silently, and it is the \emph{only} route to per-tooth selection.\\
 Where picking comes from & A reader that wants per-tooth selection builds it at load time
-from \code{derived/seg\_teeth.bin}, by vertex index. For Gaussians it is the same join that
-produced them in the first place: nearest crown vertex. \textbf{Picking without
+from \code{derived/seg\_teeth.bin}, by vertex index; for the Gaussians of a layer, from its
+\code{derived/seg\_gaussians.<layer>.bin}, by their order. \textbf{Picking without
 \code{derived/} is not available}, and a writer \MUSTNOT{} make it available by baking the
 codes into the scene.\\
 Code type & Where an FDI code does appear --- in \code{derived/}, or in a layer-3 asset ---
@@ -1439,35 +1424,11 @@ on record. The exceptions are a \code{seg\_*} list and the
 \bottomrule
 \end{longtable}
 
-\paragraph{What this costs, stated plainly.}
-A foreign glTF viewer opens the container, draws the arch, and \emph{cannot select a
-tooth}. That is a real loss of interoperability and it is accepted deliberately.
-
-Version 0.2 of this document specified the opposite: the mesh was split into one primitive
-per tooth, each carrying its code, so that picking worked in any glTF viewer. The partition
-comes from a segmentation model --- layer 3 --- and it was baked into the scene, so
-deleting \code{derived/} no longer erased every trace of inference; it left the mesh split
-into fourteen pieces carrying their codes. \S\ref{sec:planes} justifies the third plane
-with a concrete case: distributing the case ``in a jurisdiction where the AI module is not
-authorised'' by deleting a directory. With the partition baked in, that distribution still
-contained model output, and no documented compromise sustains the claim in front of an
-auditor. The rule is therefore not a writer's option but the only conforming form.
-
-\paragraph{If a generic glTF reader really needs the selection.}
-The conforming alternative is a \textbf{second} GLB under \code{derived/}, declared layer
-3, with its model sidecar --- never the same file. A reader that accepts \code{derived/}
-gets the partitioned scene; a distribution that strips it loses the file and not just its
-resolution.
-
-\paragraph{A \code{measured} layer must declare its occupancy threshold.}
-``One primitive per \emph{occupied} voxel'' implies a density threshold, and that threshold
-is a decision that \textbf{changes which tissue appears}: raising it erases dentine before
-enamel. A descriptor that says \code{measured: true} and stays silent about it is applying
-the silence rule backwards --- it asserts the field \emph{is} the measurement when it is
-the measurement above a cut somebody chose. The \code{uos-twin/1.0} profile therefore
-\MUST{} carry, inside \code{subsampling}, \code{occupancy: \{threshold, unit, note\}} and
-\code{method} (\code{stride}, \code{mean} or \code{max}). With both, the layer can be made again
-from the referenced DICOM. Check 17w warns when either is missing.
+\paragraph{Rationale.} A glTF viewer that knows nothing of UOS draws the arch and \emph{cannot select
+a tooth}. Splitting the mesh into one primitive per tooth would give it that, but the partition is the
+output of a model, and then removing \code{derived/} would no longer remove the inference
+(\S\ref{sec:planes}). For a viewer that needs it, write a \textbf{second} GLB under \code{derived/},
+declared layer 3 and with its sidecar, never the same file.
 
 \subsection{Appearance: the \code{KHR\_gaussian\_splatting} primitive}\label{sec:khr}
 
@@ -1611,19 +1572,6 @@ rest of the scene correctly. A reader that does \MUST{} read the descriptor
 (\S\ref{sec:gsjson}) before interpreting any column, because the column names collide with
 de-facto 3DGS and \emph{mean something else}.
 
-\paragraph{Where the composite went.} Containers written before 2027-01-01 have one more layer,
-\code{scene/composite.ply}: the teeth of the CBCT and the surface of the scan in one cloud. The format
-still admits it, and the reference writer no longer puts it in, because everything in it is in another
-layer:
-
-\begin{itemize}
-  \item The teeth of the CBCT, in \code{scene/field.ply}, with the code of each Gaussian in
-  \code{derived/seg\_gaussians.field.bin}.
-  \item The surface of the scan, in the mesh of \code{scene/scene.glb}, with the code of each vertex in
-  \code{derived/seg\_teeth.bin}. A case with no photographs has no appearance, and its crowns are drawn
-  from there.
-\end{itemize}
-
 \subsection{The \code{.gs.json} layer descriptor}\label{sec:gsjson}
 
 Declared by extension \code{uos\_gs\_measured}. One descriptor per Gaussian layer,
@@ -1636,8 +1584,8 @@ column by column. That of \code{derived/appearance.glb} has the same shape and i
 \midrule
 \endhead
 \code{role} & string & Human-readable role of the layer.\\
-\code{measured} & bool & \textbf{The load-bearing field.} \code{true} = the values are a
-physical measurement; \code{false} = they are a reconstruction.\\
+\code{measured} & bool & \textbf{The one that decides how to read the rest.} \code{true}: the values are
+a measurement; \code{false}: they are a reconstruction.\\
 \code{profile} & string & \code{uos-twin/1.0}, the density the CBCT measured;
 \code{uos-twin-fitted/1.0}, the field fitted to it; \code{uos-gs-appearance/1.0}, the appearance.\\
 \code{frame} & string & The frame the coordinates are in.\\
@@ -1659,12 +1607,19 @@ Every descriptor has the fields above, except \code{density} and \code{color\_ga
 \bottomrule
 \end{longtable}
 
-\paragraph{Why this descriptor is not optional in practice.}
-The CBCT field's \code{density} column is \textbf{normalised sigma --- Beer--Lambert
-attenuation --- and not opacity}, and its scales are in \emph{linear millimetres, not
-logarithms}. Those column names are identical to de-facto 3DGS and mean something else. A
-consumer that assumes the usual convention will exponentiate a value that is already
-linear and render a physically meaningless image that looks fine.
+\paragraph{Read it before the columns.} The \code{density} of these layers is \textbf{normalised sigma
+--- Beer--Lambert attenuation --- and not opacity}, and their scales are in \emph{linear millimetres,
+not logarithms}. The usual 3DGS files call their scales the same and store the logarithm: a reader that
+takes that for granted exponentiates a value that is already linear, and draws an image that means
+nothing and looks fine.
+
+\paragraph{A \code{measured} layer must declare its occupancy threshold.}
+It has one primitive per voxel above a density threshold, and that threshold
+\textbf{changes which tissue appears}: raising it erases dentine before
+enamel. The \code{uos-twin/1.0} profile therefore
+\MUST{} carry, inside \code{subsampling}, \code{occupancy: \{threshold, unit, note\}} and
+\code{method} (\code{stride}, \code{mean} or \code{max}). With both, the layer can be made again
+from the referenced DICOM. Check 17w warns when either is missing.
 
 \paragraph{How the density is read.} At a point that is $m$ sigmas away from its centre (Mahalanobis
 distance), a Gaussian is worth $\rho\,e^{-m^2/2}$. Its \code{density} is $\rho$, the height of the peak
@@ -1694,8 +1649,7 @@ with the same unit, and each is read in its own way. The \code{density} block sa
   is uniform.
   \item \code{sum}, the layer fitted to it. The density at a point is what all the Gaussians add up to
   there, $\sum\rho\,e^{-m^2/2}$, and none is cut off: the $3\sigma$ of \S\ref{sec:khr} is for drawing.
-  The value of one on its own says nothing. Before 2027-01-01 the reference writer fitted this layer
-  with the eight nearest Gaussians only, and in those containers the sum comes out some 4\,\% high.
+  The value of one on its own says nothing.
 \end{itemize}
 
 % generado: tabla-DensityReading — no editar a mano
@@ -1714,20 +1668,16 @@ With the density $\rho$ read that way, the grey value of the source volume is
 $\mathrm{low} + \rho\,(\mathrm{high}-\mathrm{low})$. It is not in HU (\S\ref{sec:volume}).
 
 \textbf{Without the block, the profile says it}: \code{uos-twin/1.0} is a \code{sample} and
-\code{uos-twin-fitted/1.0}, a \code{sum}. That is how containers written before 2027-01-01 are read.
-Their grey range is only in a comment of the header of the \code{.ply}, \code{comment hu\_range 300.0
-2000.0}, low and high, with more text after them. It is not in HU. With any other profile and no block,
+\code{uos-twin-fitted/1.0}, a \code{sum}. With any other profile and no block,
 how to read the density is not declared. A block \MUSTNOT{} contradict its profile. \code{grey\_range}
 at \code{null} is the same as leaving it out; \code{density} or \code{color\_gain} at \code{null} is an
 error.
 
 \paragraph{A layer that is not measured has no measured columns.} With \code{measured: false} in the
-layer, no column \MAY{} say \code{true}. In containers written before 2027-01-01 the fitted field says so
-in all its columns but the tooth code, so a validator warns and does not reject (check 17u). If they
+layer, no column \MAY{} say \code{true}. A validator warns and does not reject (check 17u). If they
 disagree, a reader \MUST{} go by the layer.
 
-\vspace{6px}
-Three real descriptors, abridged:
+\paragraph{Three real descriptors}, abridged:
 
 \begin{lstlisting}[style=js]
 // scene/field.gs.json -- the CBCT density field
@@ -1738,7 +1688,7 @@ Three real descriptors, abridged:
   "density": {"reading": "sample", "grey_range": [300.0, 2000.0]},
   "subsampling": {"step_voxels": [1,1,1], "from": 1659904, "to": 1659904,
                   "method": "stride",
-                  "occupancy": {"threshold": ..., "unit": "grey_value",
+                  "occupancy": {"threshold": 300.0, "unit": "grey_value",
                                 "note": "one primitive per voxel above this threshold.
                                          Raising it erases dentine before enamel, so it
                                          changes WHICH TISSUE appears. Not HU unless the
@@ -1791,16 +1741,6 @@ Three real descriptors, abridged:
 \end{enumerate}
 
 % =============================================================================
-\paragraph{Clinical inference export.}
-The reference writer exports each inferred regional observation separately under
-\code{derived/clinical\_NNN.json}, with layer 3, model metadata and matched report asset
-references. Deterministic transcriptions stay in
-\code{clinical/observations.json}. The colour of the teeth goes in one more of those files
-(\S\ref{sec:colour}). An unavailable report reference is explicitly unresolved:
-no filename or invented source hash is substituted. The writer adds a human-review reason
-and check 17f warns; a valid container with that warning does not have complete provenance.
-The clinical payload schema is \code{uos-clinical/2.0}.
-
 \section{Volume}\label{sec:volume}
 
 \paragraph{Exact bytes and partial DICOM identity.}\label{par:sliceid}
@@ -3107,14 +3047,14 @@ there are. Declaring nothing is not a finding.\\
 its table, does not contradict the \code{profile} and comes with a \code{density} column;
 \code{color\_gain} is a finite number above zero. Declaring nothing is not a finding.\\
 17u & W & A descriptor says \code{measured: false} and some of its columns say \code{true}
-(\S\ref{sec:gsjson}), as in containers written before 2027-01-01.\\
+(\S\ref{sec:gsjson}).\\
 17v & W & Ids and references of the manifest: two frames, two registrations or two visits with the same
 \code{id}; an asset whose \code{visit} is not in \code{visits}; a frame that is not in millimetres and
 right-handed (\S\ref{sec:frames}).\\
 17w & W & What is said of a layer and is not so, or is missing: a \code{volume} without its sidecar
 (\S\ref{sec:volume}); a descriptor with another \code{frame} or another \code{n\_primitives}, or that of
 a \code{uos-twin/1.0} whose \code{subsampling} has no \code{occupancy} or no \code{method} of the three
-(\S\ref{sec:picking}); splats without
+(\S\ref{sec:gsjson}); splats without
 \code{mode} 0, \code{kernel} or a valid \code{colorSpace} (\S\ref{sec:khr}); a \code{scene/scene.glb}
 that does not start in one node, with the mesh and no transform; a Gaussian layer, in a \code{.ply} or in
 a \code{.glb} of its own, that no
