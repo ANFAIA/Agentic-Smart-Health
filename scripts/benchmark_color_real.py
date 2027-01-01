@@ -199,10 +199,17 @@ def lectura_del_experto(caso: str) -> dict[str, Any]:
 # ── Cada paciente ───────────────────────────────────────────────────────────────────────
 
 def _sin_posibilidad(p: Postura) -> bool:
-    """Si ninguna cámara encaja lo bastante: entonces no hace falta mirarla en espejo."""
-    return all(not x or x[0].error > t for x, t in (
+    """Si ninguna cámara encaja ni de lejos: entonces no hace falta mirarla en espejo."""
+    return all(not x or x[0].error > 1.3 * t for x, t in (
         (p.juntas, fr.JUNTAS_MAXIMO_MM), (p.arriba, fr.MASTICAR_MAXIMO_MM),
         (p.abajo, fr.MASTICAR_MAXIMO_MM)))
+
+
+def _errores(derecha: Postura, espejo: Postura | None = None) -> dict[str, list[float]]:
+    """Lo que se aparta cada arcada, y las dos juntas, en las dos mejores cámaras."""
+    return {lado + n: [round(e.error, 3) for e in getattr(p, n)[:2]]
+            for p, lado in ((derecha, ""), (espejo, "mirrored_")) if p is not None
+            for n in ("arriba", "abajo", "juntas")}
 
 
 #: Con qué se sitúa la foto: las dos arcadas, o una sola, que es lo normal en un caso.
@@ -221,13 +228,18 @@ def _decide(boca: Boca, dientes: list[DienteFoto], tam: tuple[int, int], derecha
     return salida
 
 
-def _no_debe(boca: Boca, dientes: list[DienteFoto], tam: tuple[int, int]) -> dict[str, str]:
-    """Por qué se rechaza una foto que no tiene que dar color; vacío si se ha colado."""
+def _no_debe(boca: Boca, dientes: list[DienteFoto],
+             tam: tuple[int, int]) -> tuple[dict[str, str], dict[str, list[float]]]:
+    """Por qué se rechaza una foto que no tiene que dar color, y cuánto se aparta.
+
+    El porqué va vacío si se ha colado.
+    """
     derecha = situa(boca, dientes, tam)
     if _sin_posibilidad(derecha):
-        return dict.fromkeys(CON, fr.NO_ENCAJA)
+        return dict.fromkeys(CON, fr.NO_ENCAJA), _errores(derecha)
     espejo = situa(boca, en_espejo(dientes, tam[0]), tam)
-    return {k: s.motivo for k, s in _decide(boca, dientes, tam, derecha, espejo).items()}
+    return ({k: s.motivo for k, s in _decide(boca, dientes, tam, derecha, espejo).items()},
+            _errores(derecha, espejo))
 
 
 def mide_caso(trabajo: tuple[str, str, str, bool]) -> dict[str, Any]:
@@ -251,24 +263,24 @@ def mide_caso(trabajo: tuple[str, str, str, bool]) -> dict[str, Any]:
         decidido = _decide(boca, dientes, tam, derecha, espejo)
         s = decidido["las dos"]
         volteada = _decide(boca, en_espejo(dientes, tam[0]), tam, espejo, derecha)
+        del_reves, del_reves_mm = _no_debe(boca, reves, tam)
         fila["photos"][vista] = {
             "teeth_read": len(dientes), "rejected": {k: x.motivo for k, x in decidido.items()},
             "mirrored_by_clinic": None if v is None else v["espejo"],
             "quarter_turns_by_clinic": None if v is None else v["giro"],
             "mirrored_rejected": {k: x.motivo for k, x in volteada.items()},
-            "upside_down_rejected": _no_debe(boca, reves, tam),
-            "errors_mm": {k: [round(e.error, 3) for e in getattr(p, n)[:2]]
-                          for p, lado in ((derecha, ""), (espejo, "mirrored_"))
-                          for n in ("arriba", "abajo", "juntas") for k in (lado + n,)},
+            "upside_down_rejected": del_reves,
+            "errors_mm": _errores(derecha, espejo), "upside_down_errors_mm": del_reves_mm,
             "confirmed": {k: _confirmados(x, dientes, v) for k, x in decidido.items()},
             "marks_flipped": _la_voltearon_mal(boca, caso, vista, v),
             "numbers": _numeros(s, dientes, v)}
         fotos.append(fr.Foto(fr.abre_foto(iop.foto_de_la_clinica(caso, vista)), dientes))
         situadas.append(s)
         verdades.append(v)
-    fila["somebody_else"] = {
-        vista: _no_debe(boca, _de_lista(x["tal_cual"]), tuple(x["tam"]))
-        for vista, x in lecturas(otro).items()}
+    ajenas = {vista: _no_debe(boca, _de_lista(x["tal_cual"]), tuple(x["tam"]))
+              for vista, x in lecturas(otro).items()}
+    fila["somebody_else"] = {vista: por_que for vista, (por_que, _) in ajenas.items()}
+    fila["somebody_else_errors_mm"] = {vista: mm for vista, (_, mm) in ajenas.items()}
     vistas = list(fila["photos"])
     for nombre, malla in mallas.items():
         m = fr.muestrea(*malla)
