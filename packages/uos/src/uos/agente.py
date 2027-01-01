@@ -423,8 +423,8 @@ class UOSExportAgent(BaseExportAgent):
         assets = []
 
         # ⚠️ El nombre del fichero NO viaja, tampoco el de la malla. Los de un proveedor
-        # llevan identificadores —el que produjo este caso se llamaba "1574 UpperJawScan"—
-        # y `1574` es el numero de caso. Se nombra por su papel en la escena y la
+        # llevan identificadores: un escaner escribe algo como "0000 UpperJawScan", y ese
+        # numero es el del caso en la clinica. Se nombra por su papel en la escena y la
         # trazabilidad la da el sha256, que es mas fuerte que un nombre.
         uri = f"scene/scan{malla.suffix.lower()}"
         # ⚠️ `document`, no `mesh_gs_scene`. Lo dice el §5.1: la escena es el `.glb`, y el

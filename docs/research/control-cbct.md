@@ -9,9 +9,7 @@
 > parte sintética, con más fallos y con huecos: ahí cumple los seis criterios (§8). La pública no se
 > ha vuelto a medir, así que C2 sigue sin cumplirse.
 >
-> Los commits que se citan están en la
-> [PR #139](https://github.com/ANFAIA/Agentic-Smart-Health/pull/139). En `develop` entró como uno
-> solo, y ahí no salen.
+> Los commits que se citan no salen en el historial de `develop`: allí entró todo junto, como `71875fb`.
 
 ## 1. El problema
 
