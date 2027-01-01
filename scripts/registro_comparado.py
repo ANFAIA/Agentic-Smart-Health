@@ -25,7 +25,7 @@ de qué diente es cada trozo, otra vez la verdad.
 Nada de esto entra en el pipeline. Qué se mide, cómo se lee y qué se ha decidido a favor de los
 otros dos: `docs/research/registro-comparado.md`.
 
-`segmenta` escribe dos ficheros por paciente y necesita torch; `mide`, un JSON por escaneo y
+`segmenta` escribe un fichero por paciente y necesita torch; `mide`, un JSON por escaneo y
 condición. Los dos se saltan lo que ya está: si se cortan, se vuelven a lanzar igual.
 """
 
