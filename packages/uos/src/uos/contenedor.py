@@ -17,7 +17,7 @@ import json
 import zipfile
 from collections.abc import Iterable
 from pathlib import Path
-from typing import BinaryIO
+from typing import Any, BinaryIO
 
 from uos.manifiesto import UOS_VERSION, Asset, Manifest, Part, digesto_de_partes
 
@@ -129,15 +129,20 @@ def read_manifest(ruta: Path) -> Manifest:
         return read_manifest_from(z.read(MANIFIESTO), nombre=ruta.name)[0]
 
 
+def _sin_claves_repetidas(pares: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Un objeto JSON. Con una clave repetida, cada lector se queda con una distinta."""
+    if len({clave for clave, _ in pares}) != len(pares):
+        raise ValueError("un objeto repite una clave, y otro lector puede quedarse con la otra")
+    return dict(pares)
+
+
 def read_manifest_from(
     crudo: bytes, *, nombre: str = "manifest.json"
 ) -> tuple[Manifest, list[str]]:
     """`(manifiesto, campos ignorados)` aplicando la rama de version que toque (§15)."""
-    import json
-
     from uos.version import Lectura, como_leer, lee_permisivo
 
-    doc = json.loads(crudo)
+    doc = json.loads(crudo, object_pairs_hook=_sin_claves_repetidas)
     if not isinstance(doc, dict):
         raise ValueError(f"{nombre}: no es un objeto JSON")
     declarada = str(doc.get("uos_version", ""))

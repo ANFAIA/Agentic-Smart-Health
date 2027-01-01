@@ -12,15 +12,16 @@ dato, así que el error se puede convertir a HU y decir si importa clínicamente
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
+from itertools import chain
 from typing import Any
 
 import numpy as np
 from scipy.spatial import cKDTree
 
-# Gaussianas que ve cada punto. La suma es local: a más de ~3 sigma la contribución es
-# 1e-2 y a 4 sigma 3e-4, así que truncar no es una aproximación grosera sino explotar que
-# la gaussiana decae.
+# Gaussianas que ve cada punto en la primera etapa. Las demás también suman algo, y eso lo arregla
+# la segunda (`ITERACIONES_FINAS`).
 #
 # Medido sobre el caso real (1,34 M semillas → 100 k gaussianas, 800 iteraciones):
 # k=4 → 58,4 HU en 50 s · k=8 → 57,6 HU en 75 s · k=16 → 60,4 HU en 136 s.
@@ -52,6 +53,14 @@ SIGMA_MAX_MM = 3.0
 # a `N * k * 3`, que con medio millón de semillas son gigabytes.
 LOTE = 131_072
 
+# Hasta dónde llega una gaussiana, en sigmas: a 4 vale 3e-4 de su pico, y a 5, 4e-6. Se ajusta con
+# el primero y se mide con el segundo.
+ALCANCE = 4.0
+ALCANCE_AL_MEDIR = 5.0
+
+# Parejas de gaussiana y punto por lote, en la segunda etapa.
+LOTE_PAREJAS = 4_000_000
+
 # Iteraciones por defecto. **Es un optimo medido, no un compromiso de tiempo.**
 #
 # Medido sobre el caso real (1,34 M semillas, k=8, 100 k gaussianas) apartando el 20 % de
@@ -73,6 +82,19 @@ LOTE = 131_072
 # la media de sus cuatro vecinos de entrenamiento. Ningun campo suave puede bajar de ahi,
 # porque debajo solo queda variacion a escala de voxel. Los 159,6 estan a un 11 % de el.
 ITERACIONES = 2_000
+
+# Segunda etapa: pocos pasos sumando TODAS las gaussianas que llegan a cada punto, que es como se
+# lee el campo (§5.6 de la norma). Ajustando solo con las ocho mas cercanas, al sumarlas sobraba.
+# Medido en el paciente de ejemplo (1,66 M puntos, 265 k gaussianas), con la densidad de 0 a 1:
+#
+#     pasos   error cuadratico medio   de mas, en grises
+#         0          0,043                   +34
+#        25          0,014
+#       100          0,012                     0
+#
+# Apartando el 20 % de los puntos, el error en ellos tambien baja: de 0,161 a 0,140, y de +43 grises
+# de mas a +3. Son unos 70 segundos de tarjeta.
+ITERACIONES_FINAS = 100
 
 # Tasa de aprendizaje por defecto. Es la que uso la tabla de arriba: dejarla en otro valor
 # haria que los numeros documentados no describieran lo que el codigo hace por defecto, que
@@ -134,6 +156,7 @@ class Ajuste:
     rmse_hu: float
     compresion: float
     iteraciones: int
+    iteraciones_finas: int = 0
     # Presentes solo al ajustar por region. `region_id` es exacto POR CONSTRUCCION: cada
     # gaussiana se ajusto usando unicamente puntos de su region, asi que no hereda ninguna
     # etiqueta ni vota nada. Es la diferencia entre una etiqueta medida y una inferida.
@@ -218,16 +241,33 @@ def _a_local(delta: np.ndarray, quats: np.ndarray) -> np.ndarray:
     return delta - 2.0 * w * t + 2.0 * np.cross(u, t)
 
 
+def _llegan(
+    puntos: np.ndarray, medias: np.ndarray, escalas: np.ndarray, rotaciones: np.ndarray,
+    alcance: float,
+) -> Iterator[tuple[np.ndarray, np.ndarray, np.ndarray]]:
+    """`(gaussiana, punto, distancia²)` de cada pareja a menos de `alcance` sigmas, por lotes."""
+    arbol = cKDTree(puntos)
+    radio = alcance * escalas.max(axis=1)
+    paso = LOTE // 8
+    for inicio in range(0, len(medias), paso):
+        corte = slice(inicio, inicio + paso)
+        listas = arbol.query_ball_point(medias[corte], radio[corte], workers=-1)
+        cuantos = np.fromiter(map(len, listas), dtype=np.int64, count=len(listas))
+        g = np.repeat(np.arange(inicio, inicio + len(listas)), cuantos)
+        p = np.fromiter(chain.from_iterable(listas), dtype=np.int64, count=int(cuantos.sum()))
+        d2 = ((_a_local(puntos[p] - medias[g], rotaciones[g]) / escalas[g]) ** 2).sum(axis=-1)
+        cerca = d2 < alcance**2
+        yield g[cerca], p[cerca], d2[cerca]
+
+
 def evalua(
     consulta: np.ndarray,
     medias: np.ndarray,
     escalas: np.ndarray,
     rotaciones: np.ndarray,
     amplitudes: np.ndarray,
-    *,
-    k: int = K_VECINOS,
 ) -> np.ndarray:
-    """Densidad reconstruida en `consulta`. En NumPy y sin torch, a propósito.
+    """Densidad en `consulta`, sumando todas las gaussianas. En NumPy y sin torch, a propósito.
 
     Es el camino de **verificación**: comprobar el ajuste con el mismo código que lo
     produjo sólo demuestra que el código es consistente consigo mismo. Esta función es una
@@ -235,19 +275,10 @@ def evalua(
     criterio que usa el exportador de STL, que relee el fichero en vez de estimar.
     """
     consulta = np.asarray(consulta, dtype=np.float64)
-    k = min(k, len(medias))
-    _, vecino = cKDTree(medias).query(consulta, k=k)
-    if k == 1:
-        vecino = vecino[:, None]
-
-    fuera = np.zeros(len(consulta), dtype=np.float64)
-    for inicio in range(0, len(consulta), LOTE):
-        corte = slice(inicio, inicio + LOTE)
-        idx = vecino[corte]
-        delta = consulta[corte, None, :] - medias[idx]
-        local = _a_local(delta, rotaciones[idx]) / escalas[idx]
-        fuera[corte] = (amplitudes[idx] * np.exp(-0.5 * (local**2).sum(axis=-1))).sum(axis=1)
-    return fuera
+    suma = np.zeros(len(consulta), dtype=np.float64)
+    for g, p, d2 in _llegan(consulta, medias, escalas, rotaciones, ALCANCE_AL_MEDIR):
+        suma += np.bincount(p, weights=amplitudes[g] * np.exp(-0.5 * d2), minlength=len(suma))
+    return suma
 
 
 def ajusta(
@@ -257,6 +288,7 @@ def ajusta(
     n_objetivo: int = 0,
     hu_range: tuple[float, float] | np.ndarray = (0.0, 1.0),
     iteraciones: int = ITERACIONES,
+    iteraciones_finas: int = ITERACIONES_FINAS,
     k: int = K_VECINOS,
     tasa: float = TASA,
     dispositivo: str | None = None,
@@ -268,6 +300,9 @@ def ajusta(
     Optimiza las cuatro cosas a la vez —posición, escala, rotación y amplitud— porque están
     acopladas: una gaussiana no puede decidir su forma sin saber dónde estará. `torch` se
     importa aquí dentro para que este paquete se pueda usar y probar sin CUDA.
+
+    Va en dos etapas: la primera mira solo las `k` gaussianas más cercanas a cada punto, y la
+    segunda, todas las que le llegan.
     """
     try:
         import torch
@@ -353,20 +388,47 @@ def ajusta(
         if traza and paso_i % 100 == 0:
             print(f"  iter {paso_i:4d}  rmse {float((total / len(centros)).sqrt()):.5f}")
 
-    with torch.no_grad():
-        escalas = sigma_de(theta)
-        quats = torch.nn.functional.normalize(q, dim=-1)
-        amps = torch.nn.functional.softplus(a)
-        salida = (
-            mu.cpu().numpy().astype(np.float64),
-            escalas.cpu().numpy().astype(np.float64),
-            quats.cpu().numpy().astype(np.float64),
-            amps.cpu().numpy().astype(np.float64),
-        )
+    def en_numpy() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """Posición, escala, rotación y amplitud, como se guardan."""
+        with torch.no_grad():
+            return tuple(
+                t.cpu().numpy().astype(np.float64)
+                for t in (mu, sigma_de(theta), torch.nn.functional.normalize(q, dim=-1),
+                          torch.nn.functional.softplus(a))
+            )
 
+    def valor(g: Any, p: Any) -> Any:
+        """Lo que aporta cada gaussiana al punto de su pareja."""
+        return _adelante(torch, x[p], g[:, None], mu, sigma_de(theta), q, a)
+
+    # Pasos mucho más cortos que antes: aquí solo se corrige lo que sobra al sumarlas todas.
+    opt = torch.optim.Adam([
+        {"params": [a], "lr": 0.4 * tasa}, {"params": [theta], "lr": 0.1 * tasa},
+        {"params": [q, mu], "lr": 0.04 * tasa},
+    ])
+    lotes: list[tuple[Any, Any]] = []
+    for paso_i in range(iteraciones_finas):
+        if paso_i % REFRESCO_VECINOS == 0:
+            juntas = [np.concatenate(v) for v in zip(
+                *((g, p) for g, p, _ in _llegan(centros, *en_numpy()[:3], ALCANCE)), strict=True)]
+            g, p = (torch.as_tensor(v, device=dev) for v in juntas)
+            lotes = list(zip(g.split(LOTE_PAREJAS), p.split(LOTE_PAREJAS), strict=True))
+        with torch.no_grad():
+            sobra = -d
+            for g, p in lotes:
+                sobra = sobra.index_add(0, p, valor(g, p))
+        opt.zero_grad(set_to_none=True)
+        # El gradiente de la suma de cuadrados, por lotes: el residuo no depende del lote.
+        for g, p in lotes:
+            (valor(g, p) * sobra[p]).sum().mul(2.0).backward()
+        opt.step()
+        if traza and paso_i % 25 == 0:
+            print(f"  fina {paso_i:4d}  rmse {float((sobra**2).mean().sqrt()):.5f}")
+
+    salida = en_numpy()
     # El error se mide con la implementación independiente en NumPy, no reutilizando el
     # paso adelante de torch: ver `evalua`.
-    residuo = evalua(centros, *salida, k=k) - densidad
+    residuo = evalua(centros, *salida) - densidad
     rmse = float(np.sqrt((residuo**2).mean()))
     lo, hi = float(hu_range[0]), float(hu_range[1])
     return Ajuste(
@@ -378,6 +440,7 @@ def ajusta(
         rmse_hu=rmse * (hi - lo),
         compresion=len(centros) / len(salida[0]),
         iteraciones=iteraciones,
+        iteraciones_finas=iteraciones_finas,
     )
 
 

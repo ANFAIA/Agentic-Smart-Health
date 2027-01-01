@@ -144,8 +144,10 @@ def _rompe_hash_interno(doc: dict) -> None:
 
 def _registro_sin_revisar(doc: dict) -> None:
     """El CBCT alineado al escaner por un programa, sin que nadie lo haya comprobado."""
-    from uos.manifiesto import Registration, Regulatory
+    from uos.manifiesto import AnatomicalConvention, Frame, Registration, Regulatory
 
+    doc["frames"].append(
+        Frame(id="frame.ct_001", anatomical=AnatomicalConvention.LPS).model_dump(mode="json"))
     doc["registrations"] = [Registration(
         id="reg.ct_to_ios", source_frame="frame.ct_001",
         target_frame=doc["canonical_frame"]["id"], method="icp_surface",
