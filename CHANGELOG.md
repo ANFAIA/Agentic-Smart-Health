@@ -23,6 +23,10 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Added
 
+- **The program opens scans in PLY.** Many intraoral scanners save them that way, with the colour of each point, and it
+  only opened STL and OBJ. It reads them as text or binary, joins repeated vertices as it does with an STL, and splits
+  faces with more than three sides. A file that is cut short or does not add up is refused with its reason.
+  `caso_completo.py` finds them in the patient's folder, and the `.uos` says that the original is a PLY.
 - **The registration, checked in 100 people: two of the four criteria**
   ([`scripts/registro_en_personas.py`](scripts/registro_en_personas.py)). Its error, 0.14 mm, is only known on simulated
   patients. A public dataset has the CBCT and both scans of the same person, placed as they bite, but nobody says where

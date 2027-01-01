@@ -154,7 +154,7 @@ ASSETS_DEL_CBCT = frozenset({"asset.ct_001", "asset.field", "asset.field_fit"})
 _MEDIA = {
     ".stl": "model/stl",
     ".obj": "model/obj",
-    ".ply": "application/octet-stream",
+    ".ply": "model/ply",  # no está en la lista de IANA: un PLY no tiene tipo registrado
     ".glb": "model/gltf-binary",
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
@@ -317,7 +317,7 @@ class UOSExportAgent(BaseExportAgent):
     """
 
     name = "uos-export-agent"
-    version = "0.24.0"
+    version = "0.25.0"
 
     def __init__(self, store: Any, **kwargs: Any) -> None:
         super().__init__(**kwargs)
@@ -847,6 +847,8 @@ class UOSExportAgent(BaseExportAgent):
             # Respaldo: convertir el fichero del escaner. Sale una sopa de triangulos y,
             # sobre todo, SIN etiquetas — indexan el orden deduplicado del `mesh-agent`.
             try:
+                if malla.suffix.lower() != ".stl":
+                    raise ValueError("no se pudo ingerir, y por su cuenta aquí solo se lee un STL")
                 pos_stl, caras_stl = lee_stl_binario(malla.read_bytes())
                 malla_ingerida = {"positions": pos_stl, "faces": caras_stl}
                 if etiquetas_ios is not None:

@@ -484,6 +484,14 @@ MODELO = "Visualization_DigitalModelUnsectioned_18-28.stl"
     (["escaneo.stl", "otro.stl", "A LowerJawScan.stl"], "A LowerJawScan.stl",
      ["escaneo.stl", "otro.stl"]),
     ([], None, []),
+    (["A UpperJawScan.PLY"], "A UpperJawScan.PLY", []),
+    # El mismo escaneo en los dos formatos es uno, y sigue siendo el STL.
+    (["A UpperJawScan.ply", "A UpperJawScan.stl"], "A UpperJawScan.stl", []),
+    (["A UpperJawScan.ply", "B UpperJawScan.stl", MODELO], "B UpperJawScan.stl",
+     ["A UpperJawScan.ply", MODELO]),
+    # El modelo cerrado no se prefiere al escaneo, venga en lo que venga.
+    (["A UpperJawScan.ply", MODELO], "A UpperJawScan.ply", [MODELO]),
+    (["BiteScan1.ply", "notas.txt"], None, []),
 ])
 def test_si_hay_varios_escaneos_se_sabe_cuales_podrian_ser(
         tmp_path: Path, nombres: list[str], elegido: str | None, otros: list[str]) -> None:
@@ -554,6 +562,51 @@ def test_se_puede_elegir_el_escaneo_y_si_nadie_lo_elige_lo_sabe_quien_revisa(
         with pytest.raises(SystemExit) as fallo:
             cc.main()
         assert fallo.value.code == 2
+
+
+def test_un_escaneo_en_ply_hace_el_recorrido_entero(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Y en el `.uos`, el original dice que es un PLY. Los números de sus dientes valen: el PLY
+    ordena los vértices como el STL."""
+    import hashlib
+    import zipfile
+
+    import numpy as np
+    from ingestion_agents.mesh_agent import read_mesh
+    from uos import validate
+
+    caso = tmp_path / "caso"
+    synthetic.write_case(caso, spacing=1.2)
+    (caso / "cbct").rename(caso / "cbct_files")
+    malla = read_mesh(obj := next(caso.rglob("*.obj")))
+    obj.unlink()
+    V, F = malla["positions"].astype("<f4"), malla["faces"]
+    caras = np.zeros(len(F), [("n", "u1"), ("i", "<i4", 3)])
+    caras["n"], caras["i"] = 3, F
+    (ply := caso / "Pérez UpperJawScan.ply").write_bytes(
+        (f"ply\nformat binary_little_endian 1.0\nelement vertex {len(V)}\nproperty float x\n"
+         f"property float y\nproperty float z\nelement face {len(F)}\n"
+         "property list uchar int vertex_indices\nend_header\n").encode()
+        + V.tobytes() + caras.tobytes())
+    leida = read_mesh(ply)["positions"]
+    np.save(tmp_path / "etiquetas_upper.npy",
+            np.where(leida[:, 2] > np.median(leida[:, 2]), 11, 0))
+
+    monkeypatch.setattr(sys, "argv", ["caso_completo.py", "--caso", str(caso), "--salida",
+                                      str(tmp_path / "s"), "--paciente", "P-1",
+                                      "--fdi", str(tmp_path / "etiquetas_upper.npy")])
+    assert cc.main() == 0
+    assert "malla    sí" in capsys.readouterr().out
+    uos = next((tmp_path / "s/export").glob("*.uos"))
+    assert validate(uos).errors == []
+    with zipfile.ZipFile(uos) as z:
+        assets = {a["id"]: a for a in json.loads(z.read("manifest.json"))["assets"]}
+        assert "Pérez".encode() not in b"".join(z.read(n) for n in z.namelist())
+        numeros = json.loads(z.read(assets["asset.seg_teeth"]["sidecar_uri"]))
+    assert assets["asset.ios"]["media_type"] == "model/ply"
+    assert assets["asset.ios"]["sha256"] == hashlib.sha256(ply.read_bytes()).hexdigest()
+    assert numeros["encoding"]["count"] == len(leida)
 
 
 def test_el_segmentador_lee_cada_punto_en_su_corte(tmp_path, monkeypatch):
