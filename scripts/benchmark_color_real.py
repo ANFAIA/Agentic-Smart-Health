@@ -73,6 +73,10 @@ ARCADAS = {"arriba": "upper", "abajo": "lower"}
 PIEZAS_MAL_MAXIMO = 1 / 200
 #: 3. Fotos que dan color y pacientes que se quedan sin ninguna.
 FOTOS_MINIMO, SIN_NADA_MAXIMO = 0.60, 0.10
+#: 4. Lo que se aparta el borde de cada pieza del que dibujó el experto: la mitad, y 99 de cada 100.
+CONTORNO_MEDIANA_MM, CONTORNO_PEOR_MM = 0.20, 0.60
+#: 5. Comparaciones en que se parece más a la foto que con tres tonos, y cuánto baja el error.
+GANA_MINIMO, RAZON_MAXIMA = 0.80, 0.90
 
 #: A cuántos píxeles por milímetro se compara lo pintado con la foto.
 PX_MM = 10.0
@@ -531,6 +535,87 @@ def mide(args: argparse.Namespace) -> int:
     return 0
 
 
+def resume(filas: list[dict[str, Any]]) -> dict[str, Any]:
+    """Los criterios y lo que hace falta para entenderlos."""
+    fotos = [(f["case"], v, x, f["jaws"]) for f in filas for v, x in f["photos"].items()]
+    pintadas: dict[tuple[str, str], dict[str, Any]] = {}
+    for caso, v, x, bocas in fotos:
+        if not x["rejected"]:
+            suyas = {p: y for j in bocas.values() for p, y in (j["painted"].get(v) or {}).items()}
+            if suyas:
+                pintadas[caso, v] = suyas
+    piezas = [(c, v, p, y) for (c, v), suyas in pintadas.items() for p, y in suyas.items()]
+    mal = [(c, v, p, y) for c, v, p, y in piezas if y["own"] < 0.5]
+    enteras = [cv for cv, suyas in pintadas.items()
+               if np.mean([y["own"] < 0.5 for y in suyas.values()]) > 0.5]
+    # Las que no tienen que dar color: la volteada, la que está del revés y las de otra persona.
+    coladas = []
+    for caso, v, x, _ in fotos:
+        del_reves = x["quarter_turns_by_clinic"] == 2
+        for nombre, motivo, no_debe in (
+                ("mirrored", x["mirrored_rejected"], not x["mirrored_by_clinic"]),
+                ("as delivered, mirrored", x["rejected"], bool(x["mirrored_by_clinic"])),
+                ("upside down", x["upside_down_rejected"], not del_reves)):
+            if no_debe and not motivo:
+                coladas.append((caso, v, nombre))
+    prestadas = [(f["case"], v, m) for f in filas for v, m in f["somebody_else"].items()]
+    coladas += [(c, v, "somebody else") for c, v, m in prestadas if not m]
+    sin_nada = [f["case"] for f in filas if not any(c == f["case"] for c, _ in pintadas)]
+    mm = np.array([y["contour_mm"] for *_, y in piezas if y["contour_mm"] is not None])
+    comparadas = [z for f in filas for j in f["jaws"].values() for z in j["compared"].values() if z]
+    de, antes = (np.array([z[k]["delta_e"] for z in comparadas]) for k in ("photos", "three_tones"))
+    numeros = np.array([n for _, _, x, _ in fotos if not x["rejected"] for n in x["numbers"]
+                        if n[2]]).reshape(-1, 3)
+    iguales = numeros[:, 0] == numeros[:, 1]
+    bien = numeros[:, 0] == numeros[:, 2]
+    puntos = sum(y["points"] for *_, y in piezas)
+    return {
+        "patients": len(filas), "photos": len(fotos),
+        "criteria": {
+            "C1_photos_misplaced": _criterio(len(enteras), len(pintadas), len(enteras) == 0),
+            "C1_teeth_with_somebody_elses_pixels": _criterio(
+                len(mal), len(piezas), len(mal) <= PIEZAS_MAL_MAXIMO * len(piezas)),
+            "C2_photos_that_must_not_give_colour": _criterio(
+                len(coladas), 2 * len(fotos) + len(prestadas), not coladas),
+            "C3_photos_with_colour": _criterio(
+                len(pintadas), len(fotos), len(pintadas) >= FOTOS_MINIMO * len(fotos)),
+            "C3_patients_without_any": _criterio(
+                len(sin_nada), len(filas), len(sin_nada) <= SIN_NADA_MAXIMO * len(filas)),
+            "C4_contour_mm_median": _criterio(
+                round(float(np.median(mm)), 3), len(mm), np.median(mm) <= CONTORNO_MEDIANA_MM),
+            "C4_contour_mm_worst_of_100": _criterio(
+                round(float(np.percentile(mm, 99)), 3), len(mm),
+                np.percentile(mm, 99) <= CONTORNO_PEOR_MM),
+            "C5_photos_better_than_three_tones": _criterio(
+                int((de < antes).sum()), len(de), (de < antes).mean() >= GANA_MINIMO),
+            "C5_colour_error_ratio": _criterio(
+                round(float(np.median(de / antes)), 3), len(de),
+                np.median(de / antes) <= RAZON_MAXIMA)},
+        "wrong_teeth": [[c, v, int(p), y] for c, v, p, y in mal],
+        "misplaced": enteras, "let_through": coladas, "without_any": sin_nada,
+        "rejected": dict(Counter(x["rejected"] for _, _, x, _ in fotos if x["rejected"])),
+        "by_view": {v: [sum(w == v for _, w in pintadas), sum(w == v for _, w, *_ in fotos)]
+                    for v in iop.VISTAS},
+        "pixels_of_another_tooth": round(
+            sum(y["other"] * y["points"] for *_, y in piezas) / max(puntos, 1), 5),
+        "own_pixel": round(float(np.median([j["own_pixel"] for f in filas
+                                            for j in f["jaws"].values()])), 3),
+        "contour_mm": dict(zip(("p50", "p90", "p95", "p99", "max"), np.round(
+            np.percentile(mm, [50, 90, 95, 99, 100]), 3).tolist(), strict=True)),
+        "delta_e": [round(float(np.median(x)), 2) for x in (de, antes)],
+        "detail": [round(float(np.median([z[k]["detail"] for z in comparadas])), 2)
+                   for k in ("photos", "three_tones")],
+        # Si vale más que los dos números coincidan que fiarse del que trae el escaneo.
+        "numbers": {"teeth": len(numeros), "scan_right": int(bien.sum()),
+                    "both_agree": int(iguales.sum()),
+                    "both_agree_and_right": int((iguales & bien).sum())},
+        "seconds_per_patient": round(float(np.mean([f["seconds"] for f in filas])), 1)}
+
+
+def _criterio(valor: Any, de: int, cumple: Any) -> dict[str, Any]:
+    return {"value": valor, "of": de, "pass": bool(cumple)}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -545,11 +630,25 @@ def main() -> int:
                    help="Con las marcas del experto en vez de la red: el techo del método.")
     x.add_argument("--cuantos", type=int, default=0)
     x.add_argument("--casos", nargs="*")
+    x = orden.add_parser("resume", help="Los criterios, con lo que ya se ha medido.")
+    x.add_argument("parte", choices=PARTES)
+    x.add_argument("--experto", action="store_true")
     args = ap.parse_args()
     if args.orden == "lee":
         lee(args.parte, args.pesos)
         return 0
-    return mide(args)
+    if args.orden == "mide":
+        return mide(args)
+    origen = carpeta(args.parte, "medida" + ("-experto" if args.experto else ""))
+    filas = [json.loads((origen / f"{c}.json").read_text()) for c in iop.reparto()[args.parte]
+             if (origen / f"{c}.json").is_file()]
+    r = resume(filas)
+    (origen.parent / f"{args.parte}.json").write_text(
+        json.dumps(r, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    for nombre, c in r["criteria"].items():
+        print("CUMPLE   " if c["pass"] else "NO CUMPLE", nombre, c["value"], "de", c["of"])
+    print(json.dumps({k: v for k, v in r.items() if k != "criteria"}, ensure_ascii=False, indent=1))
+    return 0
 
 
 if __name__ == "__main__":
