@@ -1,0 +1,1746 @@
+[
+  {
+    "caso": "casos/c01.uos",
+    "validar": {
+      "verdict": "error",
+      "findings": [
+        {
+          "severity": "error",
+          "section": "§11 Record",
+          "message": "El archivo y la extensión uos_record deben aparecer juntos",
+          "path": "clinical/record.json"
+        },
+        {
+          "severity": "warning",
+          "section": "§12 Convención",
+          "message": "Canonical frame sin convención anatómica útil",
+          "path": "canonical_frame.anatomical"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.img_000]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.img_001]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.ios]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.record]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.scene]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.seg_teeth]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.scene]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.seg_teeth]"
+        },
+        {
+          "severity": "warning",
+          "section": "§8 Identidad",
+          "message": "3 assets externos: asset.img_000, asset.img_001, asset.ios",
+          "path": ""
+        }
+      ],
+      "distributable": false,
+      "external_count": 3
+    },
+    "leer": {
+      "centro_mm": null,
+      "gris_field": null,
+      "gris_field_fit": null,
+      "color_diente_44": null
+    }
+  },
+  {
+    "caso": "casos/c02.uos",
+    "validar": {
+      "verdict": "error",
+      "findings": [
+        {
+          "severity": "error",
+          "section": "§10 Picking",
+          "message": "GLB de capa no3 contiene FDI",
+          "path": "scene/appearance.glb"
+        },
+        {
+          "severity": "warning",
+          "section": "§12 Convención",
+          "message": "Canonical frame sin convención anatómica útil",
+          "path": "canonical_frame.anatomical"
+        },
+        {
+          "severity": "warning",
+          "section": "§12 Uso",
+          "message": "purpose_of_use no declarado",
+          "path": "purpose_of_use"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.appearance]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.clinical]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.doc_000]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.img_000]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.img_001]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.img_002]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.ios]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.scene]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.appearance]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.clinical]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.scene]"
+        },
+        {
+          "severity": "warning",
+          "section": "§8 Identidad",
+          "message": "5 assets externos: asset.doc_000, asset.img_000, asset.img_001, asset.img_002, asset.ios",
+          "path": ""
+        }
+      ],
+      "distributable": false,
+      "external_count": 5
+    },
+    "leer": {
+      "centro_mm": null,
+      "gris_field": null,
+      "gris_field_fit": null,
+      "color_diente_44": null
+    }
+  },
+  {
+    "caso": "casos/c03.uos",
+    "validar": {
+      "verdict": "error",
+      "findings": [
+        {
+          "severity": "error",
+          "section": "§8 Identidad",
+          "message": "Asset externo debe usar content address igual a sha256",
+          "path": "assets[asset.ios].uri"
+        },
+        {
+          "severity": "warning",
+          "section": "§12 Convención",
+          "message": "Canonical frame sin convención anatómica útil",
+          "path": "canonical_frame.anatomical"
+        },
+        {
+          "severity": "warning",
+          "section": "§12 Uso",
+          "message": "purpose_of_use no declarado",
+          "path": "purpose_of_use"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.img_000]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.img_001]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.ios]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.scene]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.seg_teeth]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.scene]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.seg_teeth]"
+        },
+        {
+          "severity": "warning",
+          "section": "§8 Identidad",
+          "message": "3 assets externos: asset.img_000, asset.img_001, asset.ios",
+          "path": ""
+        }
+      ],
+      "distributable": false,
+      "external_count": 3
+    },
+    "leer": {
+      "centro_mm": null,
+      "gris_field": null,
+      "gris_field_fit": null,
+      "color_diente_44": null
+    }
+  },
+  {
+    "caso": "casos/c04.uos",
+    "validar": {
+      "verdict": "error",
+      "findings": [
+        {
+          "severity": "error",
+          "section": "§11 Clínico",
+          "message": "error debe ser un objeto",
+          "path": "clinical/observations.json.measurements[1].error"
+        },
+        {
+          "severity": "warning",
+          "section": "§12 Convención",
+          "message": "Canonical frame sin convención anatómica útil",
+          "path": "canonical_frame.anatomical"
+        },
+        {
+          "severity": "warning",
+          "section": "§12 Uso",
+          "message": "purpose_of_use no declarado",
+          "path": "purpose_of_use"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.clinical]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.doc_000]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.ios]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.scene]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.seg_teeth]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.clinical]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.scene]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.seg_teeth]"
+        },
+        {
+          "severity": "warning",
+          "section": "§8 Identidad",
+          "message": "2 assets externos: asset.doc_000, asset.ios",
+          "path": ""
+        }
+      ],
+      "distributable": false,
+      "external_count": 2
+    },
+    "leer": {
+      "centro_mm": null,
+      "gris_field": null,
+      "gris_field_fit": null,
+      "color_diente_44": null
+    }
+  },
+  {
+    "caso": "casos/c05.uos",
+    "validar": {
+      "verdict": "warning",
+      "findings": [
+        {
+          "severity": "warning",
+          "section": "§11 PHI",
+          "message": "Asset no figura en deidentification.applied_to",
+          "path": "assets[asset.img_001]"
+        },
+        {
+          "severity": "warning",
+          "section": "§12 Convención",
+          "message": "Canonical frame sin convención anatómica útil",
+          "path": "canonical_frame.anatomical"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.clinical]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.doc_000]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.img_000]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.img_001]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.img_002]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.ios]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.record]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.scene]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.seg_teeth]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.clinical]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.scene]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.seg_teeth]"
+        },
+        {
+          "severity": "warning",
+          "section": "§8 Identidad",
+          "message": "5 assets externos: asset.doc_000, asset.img_000, asset.img_001, asset.img_002, asset.ios",
+          "path": ""
+        }
+      ],
+      "distributable": true,
+      "external_count": 5
+    },
+    "leer": {
+      "centro_mm": null,
+      "gris_field": null,
+      "gris_field_fit": null,
+      "color_diente_44": null
+    }
+  },
+  {
+    "caso": "casos/c06.uos",
+    "validar": {
+      "verdict": "valid",
+      "findings": [
+        {
+          "severity": "warning",
+          "section": "§8 Identidad",
+          "message": "1 assets externos: asset.scan",
+          "path": ""
+        }
+      ],
+      "distributable": true,
+      "external_count": 1
+    },
+    "leer": {
+      "centro_mm": null,
+      "gris_field": null,
+      "gris_field_fit": null,
+      "color_diente_44": null
+    }
+  },
+  {
+    "caso": "casos/c07.uos",
+    "validar": {
+      "verdict": "error",
+      "findings": [
+        {
+          "severity": "error",
+          "section": "§8 Locator",
+          "message": "Locator identificativo incompatible con phi_state",
+          "path": "assets[asset.ct_001].locators"
+        },
+        {
+          "severity": "warning",
+          "section": "§12 Uso",
+          "message": "purpose_of_use no declarado",
+          "path": "purpose_of_use"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.clinical]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.ct_001]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.doc_000]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.img_000]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.img_001]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.ios]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.scene]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.seg_teeth]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.clinical]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.scene]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.seg_teeth]"
+        },
+        {
+          "severity": "warning",
+          "section": "§8 Identidad",
+          "message": "5 assets externos: asset.ct_001, asset.doc_000, asset.img_000, asset.img_001, asset.ios",
+          "path": ""
+        },
+        {
+          "severity": "warning",
+          "section": "§8 Locator",
+          "message": "Locator apunta fuera del contenedor y no se resolvió",
+          "path": "assets[asset.ct_001].locators"
+        }
+      ],
+      "distributable": false,
+      "external_count": 5
+    },
+    "leer": {
+      "centro_mm": null,
+      "gris_field": null,
+      "gris_field_fit": null,
+      "color_diente_44": null
+    }
+  },
+  {
+    "caso": "casos/c08.uos",
+    "validar": {
+      "verdict": "error",
+      "findings": [
+        {
+          "severity": "error",
+          "section": "§12 Volumen",
+          "message": "Frame/UID del sidecar no coincide con manifest",
+          "path": "volume/ct_001.volume.json"
+        },
+        {
+          "severity": "warning",
+          "section": "§12 Uso",
+          "message": "purpose_of_use no declarado",
+          "path": "purpose_of_use"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.clinical]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.ct_001]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.doc_000]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.field]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.img_000]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.ios]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.scene]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.seg_field]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.seg_teeth]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.clinical]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.field]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.scene]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.seg_field]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.seg_teeth]"
+        },
+        {
+          "severity": "warning",
+          "section": "§8 Identidad",
+          "message": "4 assets externos: asset.ct_001, asset.doc_000, asset.img_000, asset.ios",
+          "path": ""
+        }
+      ],
+      "distributable": false,
+      "external_count": 4
+    },
+    "leer": {
+      "centro_mm": [
+        1.275380927355008,
+        -25.73737318683945,
+        77.13040465083625
+      ],
+      "gris_field": 1241.9999718666077,
+      "gris_field_fit": null,
+      "color_diente_44": null
+    }
+  },
+  {
+    "caso": "casos/c09.uos",
+    "validar": {
+      "verdict": "warning",
+      "findings": [
+        {
+          "severity": "warning",
+          "section": "§12 Regulatory",
+          "message": "Asset layer3 sin clearance",
+          "path": "assets[asset.appearance].regulatory"
+        },
+        {
+          "severity": "warning",
+          "section": "§12 Regulatory",
+          "message": "Asset layer3 sin clearance",
+          "path": "assets[asset.clinical_inferred_016].regulatory"
+        },
+        {
+          "severity": "warning",
+          "section": "§12 Regulatory",
+          "message": "Asset layer3 sin clearance",
+          "path": "assets[asset.field_fit].regulatory"
+        },
+        {
+          "severity": "warning",
+          "section": "§12 Uso",
+          "message": "purpose_of_use no declarado",
+          "path": "purpose_of_use"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.appearance]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.clinical]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.clinical_inferred_016]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.ct_001]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.doc_000]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.field]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.field_fit]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.img_000]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.img_001]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.ios]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.scene]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.seg_appearance]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.seg_field]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.seg_teeth]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.appearance]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.clinical]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.clinical_inferred_016]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.field]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.field_fit]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.scene]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.seg_appearance]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.seg_field]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.seg_teeth]"
+        },
+        {
+          "severity": "warning",
+          "section": "§8 Identidad",
+          "message": "5 assets externos: asset.ct_001, asset.doc_000, asset.img_000, asset.img_001, asset.ios",
+          "path": ""
+        }
+      ],
+      "distributable": false,
+      "external_count": 5
+    },
+    "leer": {
+      "centro_mm": [
+        0.7056809316430277,
+        -20.719886627884126,
+        30.299361580924575
+      ],
+      "gris_field": 1403.0000030994415,
+      "gris_field_fit": 1391.8042251696468,
+      "color_diente_44": [
+        0.8078431218766525,
+        0.7019607929021858,
+        0.5647058801942227
+      ]
+    }
+  },
+  {
+    "caso": "casos/c10.uos",
+    "validar": {
+      "verdict": "warning",
+      "findings": [
+        {
+          "severity": "warning",
+          "section": "§12 Uso",
+          "message": "purpose_of_use no declarado",
+          "path": "purpose_of_use"
+        },
+        {
+          "severity": "warning",
+          "section": "§8 Identidad",
+          "message": "3 assets externos: scan.lower, scan.upper, scan.upper.followup",
+          "path": ""
+        }
+      ],
+      "distributable": false,
+      "external_count": 3
+    },
+    "leer": {
+      "centro_mm": null,
+      "gris_field": null,
+      "gris_field_fit": null,
+      "color_diente_44": null
+    }
+  },
+  {
+    "caso": "casos/c11.uos",
+    "validar": {
+      "verdict": "error",
+      "findings": [
+        {
+          "severity": "error",
+          "section": "§8 Identidad",
+          "message": "SHA-256 no coincide",
+          "path": "images/view_2.jpg"
+        },
+        {
+          "severity": "error",
+          "section": "§8 Identidad",
+          "message": "Tamaño no coincide",
+          "path": "images/view_2.jpg"
+        },
+        {
+          "severity": "warning",
+          "section": "§12 Convención",
+          "message": "Canonical frame sin convención anatómica útil",
+          "path": "canonical_frame.anatomical"
+        },
+        {
+          "severity": "warning",
+          "section": "§8 Identidad",
+          "message": "0 assets externos: ninguno",
+          "path": ""
+        }
+      ],
+      "distributable": false,
+      "external_count": 0
+    },
+    "leer": {
+      "centro_mm": null,
+      "gris_field": null,
+      "gris_field_fit": null,
+      "color_diente_44": null
+    }
+  },
+  {
+    "caso": "casos/c12.uos",
+    "validar": {
+      "verdict": "error",
+      "findings": [
+        {
+          "severity": "error",
+          "section": "§11 Clínico",
+          "message": "Valor inferred layer1",
+          "path": "clinical/observations.json.teeth[1].n_canals"
+        },
+        {
+          "severity": "warning",
+          "section": "§12 Convención",
+          "message": "Canonical frame sin convención anatómica útil",
+          "path": "canonical_frame.anatomical"
+        },
+        {
+          "severity": "warning",
+          "section": "§12 Uso",
+          "message": "purpose_of_use no declarado",
+          "path": "purpose_of_use"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.clinical]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.doc_000]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.img_000]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.ios]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.scene]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.seg_teeth]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.clinical]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.scene]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.seg_teeth]"
+        },
+        {
+          "severity": "warning",
+          "section": "§8 Identidad",
+          "message": "3 assets externos: asset.doc_000, asset.img_000, asset.ios",
+          "path": ""
+        }
+      ],
+      "distributable": false,
+      "external_count": 3
+    },
+    "leer": {
+      "centro_mm": null,
+      "gris_field": null,
+      "gris_field_fit": null,
+      "color_diente_44": null
+    }
+  },
+  {
+    "caso": "casos/c13.uos",
+    "validar": {
+      "verdict": "error",
+      "findings": [
+        {
+          "severity": "error",
+          "section": "§13 Provenance",
+          "message": "version de chain no es i+1",
+          "path": "provenance/chain.json"
+        },
+        {
+          "severity": "warning",
+          "section": "§12 Convención",
+          "message": "Canonical frame sin convención anatómica útil",
+          "path": "canonical_frame.anatomical"
+        },
+        {
+          "severity": "warning",
+          "section": "§12 Uso",
+          "message": "purpose_of_use no declarado",
+          "path": "purpose_of_use"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.clinical]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.doc_000]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.img_000]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.img_001]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.ios]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.scene]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.seg_teeth]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.clinical]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.scene]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.seg_teeth]"
+        },
+        {
+          "severity": "warning",
+          "section": "§8 Identidad",
+          "message": "4 assets externos: asset.doc_000, asset.img_000, asset.img_001, asset.ios",
+          "path": ""
+        }
+      ],
+      "distributable": false,
+      "external_count": 4
+    },
+    "leer": {
+      "centro_mm": null,
+      "gris_field": null,
+      "gris_field_fit": null,
+      "color_diente_44": null
+    }
+  },
+  {
+    "caso": "casos/c14.uos",
+    "validar": {
+      "verdict": "error",
+      "findings": [
+        {
+          "severity": "error",
+          "section": "§7 Manifiesto",
+          "message": "JSON inválido o clave repetida: clave repetida \"load_priority\"",
+          "path": "manifest.json"
+        }
+      ],
+      "distributable": false,
+      "external_count": 0
+    },
+    "leer": {
+      "centro_mm": [
+        4.788650403348143,
+        36.367321919662,
+        53.007566303749265
+      ],
+      "gris_field": 1571.0000395774841,
+      "gris_field_fit": null,
+      "color_diente_44": null
+    }
+  },
+  {
+    "caso": "casos/c15.uos",
+    "validar": {
+      "verdict": "error",
+      "findings": [
+        {
+          "severity": "error",
+          "section": "§7 Manifiesto",
+          "message": "sha256 debe ser 64 caracteres hexadecimales minúsculos",
+          "path": "assets[asset.scene].sha256"
+        },
+        {
+          "severity": "error",
+          "section": "§7 Manifiesto",
+          "message": "manifest.json.assets[1].sha256: formato inválido",
+          "path": "manifest.json"
+        },
+        {
+          "severity": "error",
+          "section": "§8 Identidad",
+          "message": "SHA-256 no coincide",
+          "path": "scene/scene.glb"
+        },
+        {
+          "severity": "warning",
+          "section": "§12 Convención",
+          "message": "Canonical frame sin convención anatómica útil",
+          "path": "canonical_frame.anatomical"
+        },
+        {
+          "severity": "warning",
+          "section": "§12 Uso",
+          "message": "purpose_of_use no declarado",
+          "path": "purpose_of_use"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.clinical]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.doc_000]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.img_000]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.ios]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.scene]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.seg_teeth]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.clinical]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.scene]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.seg_teeth]"
+        },
+        {
+          "severity": "warning",
+          "section": "§8 Identidad",
+          "message": "3 assets externos: asset.doc_000, asset.img_000, asset.ios",
+          "path": ""
+        }
+      ],
+      "distributable": false,
+      "external_count": 3
+    },
+    "leer": {
+      "centro_mm": null,
+      "gris_field": null,
+      "gris_field_fit": null,
+      "color_diente_44": null
+    }
+  },
+  {
+    "caso": "casos/c16.uos",
+    "validar": {
+      "verdict": "error",
+      "findings": [
+        {
+          "severity": "error",
+          "section": "§17 Inferencia",
+          "message": "Sidecar derived carece model/source_assets/encoding",
+          "path": "derived/clinical_002.meta.json"
+        },
+        {
+          "severity": "warning",
+          "section": "§12 Convención",
+          "message": "Canonical frame sin convención anatómica útil",
+          "path": "canonical_frame.anatomical"
+        },
+        {
+          "severity": "warning",
+          "section": "§12 Regulatory",
+          "message": "Asset layer3 sin clearance",
+          "path": "assets[asset.clinical_inferred_002].regulatory"
+        },
+        {
+          "severity": "warning",
+          "section": "§12 Regulatory",
+          "message": "Asset layer3 sin clearance",
+          "path": "assets[asset.clinical_inferred_003].regulatory"
+        },
+        {
+          "severity": "warning",
+          "section": "§12 Uso",
+          "message": "purpose_of_use no declarado",
+          "path": "purpose_of_use"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.clinical]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.clinical_inferred_002]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.clinical_inferred_003]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.doc_000]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.img_000]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.ios]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.scene]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.seg_teeth]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.clinical]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.clinical_inferred_002]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.clinical_inferred_003]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.scene]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.seg_teeth]"
+        },
+        {
+          "severity": "warning",
+          "section": "§8 Identidad",
+          "message": "3 assets externos: asset.doc_000, asset.img_000, asset.ios",
+          "path": ""
+        }
+      ],
+      "distributable": false,
+      "external_count": 3
+    },
+    "leer": {
+      "centro_mm": null,
+      "gris_field": null,
+      "gris_field_fit": null,
+      "color_diente_44": null
+    }
+  },
+  {
+    "caso": "casos/c17.uos",
+    "validar": {
+      "verdict": "warning",
+      "findings": [
+        {
+          "severity": "warning",
+          "section": "§12 Uso",
+          "message": "purpose_of_use no declarado",
+          "path": "purpose_of_use"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.clinical]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.ct_001]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.doc_000]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.field]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.field_fit]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.ios]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.scene]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.volume_check]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.volume_reading]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.clinical]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.field]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.field_fit]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.scene]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.volume_check]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.volume_reading]"
+        },
+        {
+          "severity": "warning",
+          "section": "§8 Identidad",
+          "message": "3 assets externos: asset.ct_001, asset.doc_000, asset.ios",
+          "path": ""
+        }
+      ],
+      "distributable": false,
+      "external_count": 3
+    },
+    "leer": {
+      "centro_mm": [
+        -47.455609975000364,
+        3.5173928662712726,
+        85.43920834779647
+      ],
+      "gris_field": 1651.0000467300415,
+      "gris_field_fit": 1641.195590134977,
+      "color_diente_44": null
+    }
+  },
+  {
+    "caso": "casos/c18.uos",
+    "validar": {
+      "verdict": "valid",
+      "findings": [
+        {
+          "severity": "warning",
+          "section": "§12 Convención",
+          "message": "Canonical frame sin convención anatómica útil",
+          "path": "canonical_frame.anatomical"
+        },
+        {
+          "severity": "warning",
+          "section": "§8 Identidad",
+          "message": "0 assets externos: ninguno",
+          "path": ""
+        }
+      ],
+      "distributable": true,
+      "external_count": 0
+    },
+    "leer": {
+      "centro_mm": null,
+      "gris_field": null,
+      "gris_field_fit": null,
+      "color_diente_44": null
+    }
+  },
+  {
+    "caso": "casos/c19.uos",
+    "validar": {
+      "verdict": "valid",
+      "findings": [
+        {
+          "severity": "warning",
+          "section": "§12 Convención",
+          "message": "Canonical frame sin convención anatómica útil",
+          "path": "canonical_frame.anatomical"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.img_000]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.img_001]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.img_002]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.ios]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.record]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.scene]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.seg_teeth]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.scene]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.seg_teeth]"
+        },
+        {
+          "severity": "warning",
+          "section": "§8 Identidad",
+          "message": "4 assets externos: asset.img_000, asset.img_001, asset.img_002, asset.ios",
+          "path": ""
+        }
+      ],
+      "distributable": true,
+      "external_count": 4
+    },
+    "leer": {
+      "centro_mm": null,
+      "gris_field": null,
+      "gris_field_fit": null,
+      "color_diente_44": null
+    }
+  },
+  {
+    "caso": "casos/c20.uos",
+    "validar": {
+      "verdict": "valid",
+      "findings": [
+        {
+          "severity": "warning",
+          "section": "§12 Convención",
+          "message": "Canonical frame sin convención anatómica útil",
+          "path": "canonical_frame.anatomical"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.img_000]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.ios]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.record]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.scene]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.seg_teeth]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Fidelidad",
+          "message": "Historia previa desconocida",
+          "path": "metadata.assets[asset.wax_up]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.scene]"
+        },
+        {
+          "severity": "warning",
+          "section": "§5 Procedencia",
+          "message": "Reproducibilidad/repeatability desconocida",
+          "path": "metadata.assets[asset.seg_teeth]"
+        },
+        {
+          "severity": "warning",
+          "section": "§6 Marcos",
+          "message": "Frame no es right-handed",
+          "path": "frames[frame.wax_up].handedness"
+        },
+        {
+          "severity": "warning",
+          "section": "§8 Identidad",
+          "message": "3 assets externos: asset.img_000, asset.ios, asset.wax_up",
+          "path": ""
+        }
+      ],
+      "distributable": false,
+      "external_count": 3
+    },
+    "leer": {
+      "centro_mm": null,
+      "gris_field": null,
+      "gris_field_fit": null,
+      "color_diente_44": null
+    }
+  }
+]

@@ -1,8 +1,9 @@
 # ¿Basta la norma para escribir otro lector?
 
-> **Estado (2027-01-01):** ejecutado una vez, con los criterios fijados en `cac94fe`. **Cumple dos de los cuatro.** Los otros dos
-> fallan por el mismo contenedor, y el error era nuestro. La [segunda prueba](#9--la-segunda-prueba), con la norma corregida,
-> está preparada y sin ejecutar.
+> **Estado (2027-01-01):** dos pruebas, cada una ejecutada una vez y con los criterios fijados antes. **Ninguna cumple los cuatro.**
+> La primera (`cac94fe`) cumple dos: los otros fallan por el mismo contenedor, y el error era nuestro. La
+> [segunda](#9--la-segunda-prueba), con la norma corregida, otros 20 contenedores y un modelo de otra empresa, **cumple tres**: el
+> que falta es un fallo del lector, no de la norma.
 
 ## 1 · La pregunta
 
@@ -16,7 +17,7 @@ proyecto delante, en una carpeta con:
 
 - la norma, sin la sección que dice qué tiene que salir en cada contenedor de prueba;
 - los tres esquemas que publica;
-- los 22 contenedores de [`fixtures/uos-0.4/`](../../fixtures/uos-0.4/), con otro nombre y en otro orden.
+- los 22 contenedores que había entonces en [`fixtures/uos-0.4/`](../../fixtures/uos-0.4/), con otro nombre y en otro orden.
 
 No puede mirar fuera de esa carpeta ni buscar en internet. Al acabar se repasa todo lo que hizo: si lo ha hecho, la
 prueba no vale. No se le dice cuáles están rotos ni cuántos.
@@ -124,7 +125,8 @@ criterio solo pedía aceptarlos.
 
 ## 9 · La segunda prueba
 
-> **Estado (2027-01-01):** sin ejecutar. Los contenedores y los criterios quedan fijados aquí, antes de empezar.
+> **Estado (2027-01-01):** ejecutada una vez, con los criterios fijados en `c275115`. **Cumple tres de los cuatro.** Hasta «Las huellas»
+> está lo que se fijó antes de empezar, salvo dónde están ahora los ficheros. Lo que salió va después.
 
 En §7 se dijo que no se repetía. Esta sí dice algo nuevo: los contenedores son otros, que no han servido para corregir la norma, y
 el lector lo escribe un modelo que no ha ayudado a escribirla.
@@ -141,8 +143,8 @@ Son 20, todos de bocas inventadas:
 Lo que tiene que salir en cada uno se ha escrito a partir de la norma, con la sección que lo dice. Después se ha comprobado con
 nuestro validador y con otro programa que aplica la norma sin usar nuestro código: los dos dan el mismo veredicto en los 20.
 
-Los contenedores y las respuestas no están en el repositorio. Irán a [`fixtures/uos-0.4/`](../../fixtures/uos-0.4/) cuando acabe la
-prueba.
+Hasta que acabó la prueba, los contenedores y las respuestas no estuvieron en el repositorio. Ahora están en
+[`fixtures/uos-0.4/`](../../fixtures/uos-0.4/).
 
 ### Quién escribe el lector
 
@@ -187,3 +189,96 @@ Los mismos cuatro. Se ejecuta una vez y se escribe lo que salga.
 
 La de los contenedores es la huella de la lista ordenada de las suyas, así que no cambia si se les cambia el nombre:
 `sha256sum *.uos | cut -c1-64 | sort | sha256sum`. Los esquemas son los mismos que la primera vez.
+
+### Lo que ha salido
+
+| | Límite | Resultado | |
+|---|---|---|---|
+| L1 · Rotos que rechaza | 12 | **12**, y cada uno por el defecto que tiene | cumple |
+| L2 · Válidos que acepta | 8 | **8** | cumple |
+| L3 · Avisa en los dos que tocan | 2 | **1** | no cumple |
+| L4 · Lee los valores | 0,01 mm, 1 gris y 0,01 | los cuatro valores, exactos | cumple |
+
+Sin ser un criterio, también acierta en los 20 si el contenedor se puede enviar.
+
+**El fallo es del lector.** En `left-handed-frame.uos` ve que un marco es de mano izquierda y lo apunta, pero como aviso de rutina, y
+el veredicto se queda en «válido» a secas. La norma dice cuáles son de rutina (§13.2), y ese no lo es. En tres válidos le pasa al
+revés: da por aviso del caso que no se diga para qué se emiten, que sí es de rutina. No cuenta, porque L2 solo pide aceptarlos.
+
+### Cómo fue
+
+**No fue del todo como estaba previsto.** A los dos minutos Codex entregó un programa de 12 líneas, sin haber leído la norma entera y
+con las lecturas vacías. Le quedaba casi toda la cuota, y lo escrito antes solo preveía que se le acabara. Se le pidió una vez que
+siguiera hasta el final: que leyera toda la norma, que apuntara las reglas antes de programar y que no parara a medias. También se le
+subió el esfuerzo de razonamiento, de alto a máximo. No se le dijo nada de sus resultados, porque nadie los había mirado.
+
+Acabó en una hora y 37 minutos, con 4.236 líneas de Go. Se ha repasado todo lo que hizo, orden por orden: no usó internet ni lanzó
+otros agentes. Fuera de su carpeta solo escribió tres ficheros suyos en `/tmp`, al principio, y releyó el mensaje en el que se le pedía
+seguir. Compilado otra vez, da lo mismo que entregó.
+
+**No acertó a la primera.** El primer lector escribió las reglas antes de abrir ningún contenedor. Este los abrió al empezar y los fue
+pasando mientras programaba, sin saber qué tenía que salir. El primer programa que hizo con la norma leída rechazaba 9 de los 12
+rotos y aceptaba 3 de los 8 válidos. Al ver lo que salía cambió cuatro reglas, y en sus dudas no lo cuenta:
+
+| Regla | Qué hacía mal | Qué dice la norma |
+|---|---|---|
+| La cadena de versiones | comparaba dos huellas que no se corresponden, y rechazaba cuatro válidos | está claro (§11.1) |
+| `mpr` y `clip_planes` en una vista | pedía los dos, y rechazaba un válido | basta con uno (§10) |
+| La tabla de campos de la ficha | la leía mal, y rechazaba tres válidos | está, menos que «any of» es una lista (§D.8) |
+| Que no se diga para qué se emite | lo tenía de rutina, que es lo correcto, y lo cambió | es de rutina (§13.2) |
+
+### Fuera de los criterios
+
+- **El segundo lector, en los 22 contenedores de la primera prueba**, que no había visto: acepta los 8 válidos y rechaza 13 de los 14
+  rotos. Se le escapa `density-read-as-sum.uos`, porque no mira si la densidad se lee como dice su perfil. La norma lo pide (§5.6).
+- **El primer lector, en los 20 nuevos:** falla en tres, y los tres son cosas que la norma no decía cuando se escribió y ahora sí.
+- **Sus dudas** son [3](lector-independiente-2/dudas.md), y las del primero eran 40. Una es de la tarea: cómo resumir en un número el
+  color de un diente. Las otras dos son huecos de la norma: qué hacer con una gaussiana de escala cero, que está permitida y por la
+  que su fórmula divide, y qué forma tiene `alternatives`. Se corrigen aparte, con las 15 cosas de arriba.
+
+### Lo que se puede decir ahora
+
+- Que con la norma corregida, y sin ver nuestro código, se puede escribir un programa que distingue los 12 rotos de los 8 válidos y
+  lee bien los valores. Costó hora y media y varias vueltas sobre los mismos contenedores.
+- Que no cumple los cuatro criterios.
+- Que lo de §4 sigue igual: **nadie de fuera ha escrito todavía un lector.** Los dos son de modelos de lenguaje, con una tarea que
+  escribimos nosotros.
+
+### Lo que dejó
+
+En su [carpeta](lector-independiente-2/), sin tocar: [lo que se le pidió](lector-independiente-2/TAREA.md), las
+[reglas](lector-independiente-2/reglas.md) que apuntó, su programa, sus [resultados](lector-independiente-2/resultados.json) y sus
+dudas. Con ello van [las respuestas](lector-independiente-2/respuestas.json), [la lista de defectos](lector-independiente-2/defectos.py) y
+[el sorteo](lector-independiente-2/sorteo.py), para que cualquiera compruebe las huellas.
+
+El programa lee una tabla de la norma mientras se ejecuta. Para que funcione hay que dejar en `norma/norma.tex` la misma copia que
+tuvo, que sale así:
+
+```sh
+git show f27c9dc:docs/spec/uos-format-spec-v0.4.tex |
+  sed '3490,3581cRemoved from this copy: it says what every test container should give.'
+```
+
+| Contenedor | Su nombre en la prueba | Tenía que salir | Salió |
+|---|---|---|---|
+| `three-layers-oblique.uos` | c09 | válido | válido, con aviso |
+| `record-mixed-dentition.uos` | c19 | válido | válido |
+| `series-inside-with-scene.uos` | c06 | válido | válido |
+| `registration-in-two-steps.uos` | c17 | válido | válido, con aviso |
+| `another-writers-extension.uos` | c18 | válido | válido |
+| `two-visits-four-frames.uos` | c10 | válido | válido, con aviso |
+| `photo-not-deidentified.uos` | c05 | válido, con aviso | válido, con aviso |
+| `left-handed-frame.uos` | c20 | válido, con aviso | **válido** |
+| `uppercase-hash.uos` | c15 | rechazado | rechazado |
+| `repeated-key.uos` | c14 | rechazado | rechazado |
+| `record-without-extension.uos` | c01 | rechazado | rechazado |
+| `inference-without-encoding.uos` | c16 | rechazado | rechazado |
+| `chain-skips-a-version.uos` | c13 | rechazado | rechazado |
+| `tooth-codes-in-a-layer-2-splat.uos` | c02 | rechazado | rechazado |
+| `measurement-error-null.uos` | c04 | rechazado | rechazado |
+| `volume-with-another-frame-uid.uos` | c08 | rechazado | rechazado |
+| `identifying-locator.uos` | c07 | rechazado | rechazado |
+| `encrypted-entry.uos` | c11 | rechazado | rechazado |
+| `external-with-a-path.uos` | c03 | rechazado | rechazado |
+| `inferred-value-as-layer-1.uos` | c12 | rechazado | rechazado |
+

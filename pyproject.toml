@@ -90,9 +90,9 @@ target-version = "py311"
 # Las plantillas de las skills no son Python: llevan marcadores que se sustituyen al
 # generar el agente, así que ni siquiera parsean. Excluirlas es lo correcto —
 # "arreglarlas" para que pasen el linter las rompería como plantillas.
-# El lector independiente se guarda tal como lo dejó quien lo escribió: es la prueba, no código nuestro.
+# Los lectores independientes se guardan tal como los dejó quien los escribió: son la prueba, no código nuestro.
 extend-exclude = [".venv", "data", "notebooks", ".claude/skills/*/templates",
-                  "docs/research/lector-independiente"]
+                  "docs/research/lector-independiente", "docs/research/lector-independiente-2"]
 # Sin esto la exclusión no sirve en CI: el workflow le pasa a Ruff la lista de ficheros
 # del PR uno a uno, y un fichero nombrado explícitamente se analiza aunque esté excluido.
 # `force-exclude` hace que la regla mande también ahí, que es donde importa.
