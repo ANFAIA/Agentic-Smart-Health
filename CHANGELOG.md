@@ -79,8 +79,9 @@ human-readable and linked to the relevant pull request or issue where applicable
   MCP server that opens one `.uos` so an assistant can answer questions about it. The model chooses
   what to look up; the code (`uos.consulta`) copies the values and gives each one its layer,
   `derivation`, `firmeza_de_la_atribucion` (the format's `confidence`), source and an identifier
-  derived from the file's hash and the path inside it. "Absent", "not examined" and "not on record"
-  are different answers. If the case carries a dental record it reads that too: health, medication and
+  derived from the file's hash and the path inside it. Each one also says next to it who says it, in a
+  phrase to copy: "lo dice el informe del 11 de marzo de 2024". "Absent", "not examined" and "not on
+  record" are different answers. If the case carries a dental record it reads that too: health, medication and
   what always has to be asked go in the summary, and the rest comes by tooth or by section
   (`leer_ficha`). Each entry says who wrote it and when, and whether it is known, known until a date, no
   longer so, not the case, asked and not known, or never asked. A record in another version is not read,
@@ -100,8 +101,10 @@ human-readable and linked to the relevant pull request or issue where applicable
   second, and two were allowed. `granite4.2:8b` does in ten and in fourteen. So the server's README
   recommends neither and says what to do to try one. Both models also said that the bone where the 36 is
   missing was not on record, and it was: reading a tooth left out the general measurements that name it.
-  Now they come with the tooth, marked as of that area and not of the tooth. The figures of both tests
-  are from before that fix, which still has to be measured with new questions. The script takes other
+  Now they come with the tooth, marked as of that area and not of the tooth. And three of those five
+  answers had the value right and its source wrong, so every value now says next to it who says it. The
+  figures of both tests are from before these fixes, which still have to be measured with new questions:
+  with the ones already seen, `gemma4:12b` goes from five false answers to none. The script takes other
   question banks (`--banco`), scored the same way, and refuses to start its test if the bank is not ready.
 - **Check a CBCT before working with it** ([`scripts/control_cbct.py`](scripts/control_cbct.py)). One
   command says whether the series is usable, what it covers and which regions a person still has to
