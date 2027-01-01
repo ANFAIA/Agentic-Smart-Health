@@ -139,8 +139,8 @@ class EntrenamientoApariencia:
     # ⚠️ **El color medido por pieza sale de aqui para poder viajar como DATO.** El campo
     # gaussiano lo lleva como pixeles y eso basta para pintar, pero no para preguntar «de
     # que color es el 26» sin abrir un PLY de 8 MB y buscar sus gaussianas. Con soporte
-    # REGIONAL cabe en `ClinicalAttributes.color` y sale en `clinical/observations.json`,
-    # que es donde un clinico lo busca.
+    # REGIONAL cabe en `ClinicalAttributes.color` y sale en el `.uos` como un dato de cada
+    # pieza, que es donde un clinico lo busca.
     tonos: list = field(default_factory=list)
     """`TonoPieza` por corona medida. Vacio si no se supo de que diente es cada color."""
 
@@ -958,7 +958,7 @@ RELLENO_RELIEVE = 0.8 / 3.0
 # ⚠️ **La oclusion ambiental NO cabe en los armonicos, y por eso va en columna aparte.**
 # Un surco esta oscuro lo mires desde donde lo mires: es independiente de la vista, asi que
 # dentro de los SH solo cabria en el grado 0 — que ES el albedo. Meterla ahi es volver a
-# contaminar el color que `clinical/observations.json` declara al lado, que es justo el
+# contaminar el color que el `.uos` declara al lado, que es justo el
 # fallo que costo llegar a ΔE 0,35 por pieza.
 #
 # En una columna propia no hay ese problema: el emisor la calcula, la declara como

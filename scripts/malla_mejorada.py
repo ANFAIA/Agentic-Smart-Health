@@ -231,6 +231,7 @@ def main() -> int:
     args = ap.parse_args()
 
     from uos import validate
+    from uos.clinico import tooth_colours
 
     validation = validate(args.uos)
     if not validation.valid:
@@ -287,8 +288,7 @@ def main() -> int:
             schema_path = ply.removesuffix(".ply") + ".gs.json"
             esquema = json.loads(z.read(schema_path))
             ap_col = lee_apariencia(z.read(ply), esquema)
-        clinico = (json.loads(z.read("clinical/observations.json"))
-                   if "clinical/observations.json" in dentro else {"teeth": []})
+        con_color = sorted(int(pieza) for pieza in tooth_colours(z))
         seg = (z.read("derived/seg_teeth.bin"),
                json.loads(z.read("derived/seg_teeth.meta.json"))) \
             if {"derived/seg_teeth.bin", "derived/seg_teeth.meta.json"} <= dentro else None
@@ -314,7 +314,6 @@ def main() -> int:
         print("  ⚠ las etiquetas FDI del contenedor no se pueden alinear con esta malla: "
               "la columna `fdi` del PLY va a 0 en vez de llevar codigos que quiza esten "
               "desplazados")
-    piezas = [t for t in clinico.get("teeth", []) if t.get("color")]
 
     # ⚠️ **Una pieza que el contenedor NO declara con color no puede salir marcada como
     # medida.** El campo la pinta igual —con la mediana de las demas, que no es su color, o
@@ -324,8 +323,7 @@ def main() -> int:
     # 2.830 vértices, todos del FDI 17: la única pieza que ninguna foto ve con su eje
     # cuello-borde, y el gate del emisor ya lo declara. Quien manda es lo declarado.
     if fdi is not None:
-        con_color = {int(t["fdi"]) for t in piezas}
-        sin_declarar = (fdi > 0) & ~np.isin(fdi, list(con_color) or [-1])
+        sin_declarar = (fdi > 0) & ~np.isin(fdi, con_color or [-1])
         if sin_declarar.any():
             rgb[sin_declarar] = NEUTRO
             medido = medido & ~sin_declarar
@@ -335,7 +333,7 @@ def main() -> int:
     comentarios = [
         f"arcada del escaner con el color del campo de apariencia de {manifiesto['case_id']}",
         f"{len(pos)} vertices, {100 * medido.mean():.1f} % con soporte del campo de apariencia",
-        f"{len(piezas)} corona(s) con color declarado en clinical/observations.json",
+        f"{len(con_color)} corona(s) con color declarado en el contenedor",
         "`medido` indica cobertura del campo; no acredita calibracion ni medicion independiente",
         (f"la columna `fdi` lleva {int((fdi > 0).sum())} vertices etiquetados por"
          " derived/seg_teeth, con el orden comprobado contra la malla"
@@ -360,7 +358,7 @@ def main() -> int:
 
     meta = descriptor(pos, caras, rgb, medido, codigos, origen=manifiesto['case_id'],
                       sha256_malla=_sha256_declarado(manifiesto),
-                      piezas_con_color=[int(t["fdi"]) for t in piezas])
+                      piezas_con_color=con_color)
     meta["provenance"] = {
         "container_sha256": hashlib.sha256(args.uos.read_bytes()).hexdigest(),
         "operation": "appearance-coefficient-transfer-to-mesh",

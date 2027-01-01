@@ -36,7 +36,7 @@ from uos.auditoria import (
     record_image_encoding,
     record_mesh_precision,
 )
-from uos.clinico import OBSERVATIONS, clinical_layer
+from uos.clinico import OBSERVATIONS, clinical_layer, colour_layer
 from uos.contenedor import (
     asset_de,
     asset_de_bytes,
@@ -129,6 +129,9 @@ _RECURSO = {
         "salida de inferencia: no es una adquisicion, es una lectura sobre ella",
     ),
 }
+
+#: El modelo que puso los números de diente del escaneo.
+SEGMENTADOR = "ash-seg-teeth"
 
 FRAME_IOS = "frame.ios_master"
 FRAME_CBCT = "frame.ct_001"
@@ -412,6 +415,8 @@ class UOSExportAgent(BaseExportAgent):
                 format="uos",
             )
 
+        pesos_segmentador = pesos_segmentacion_sha256 or (
+            None if modelo_segmentacion is None else sha256_de_fichero(modelo_segmentacion))
         visita = Visit(id="v1", date=snapshot.timestamp.date().isoformat(),
                         label="Baseline")
         ficheros: dict[str, Path] = {}
@@ -894,7 +899,7 @@ class UOSExportAgent(BaseExportAgent):
                     crudo = codifica_etiquetas(etq)
                     meta = meta_segmentacion(
                         etq, asset_origen="asset.scene",
-                        modelo="ash-seg-teeth",
+                        modelo=SEGMENTADOR,
                         # ⚠️ La version del SEGMENTADOR, no la de este agente. Aqui se
                         # escribia `self.version` —la del exportador— en el unico campo
                         # que existe para saber que modelo produjo la inferencia. Es el
@@ -903,9 +908,7 @@ class UOSExportAgent(BaseExportAgent):
                         # inventarlo. El hash de los pesos sigue siendo lo que identifica
                         # el checkpoint de verdad.
                         version=version_segmentador,
-                        pesos_sha256=(pesos_segmentacion_sha256
-                                      or (None if modelo_segmentacion is None
-                                          else sha256_de_fichero(modelo_segmentacion))),
+                        pesos_sha256=pesos_segmentador,
                         calidad=_calidad_frontera(malla_ingerida, etq),
                         margen=margen_gingival,
                         denticion=denticion,
@@ -985,7 +988,7 @@ class UOSExportAgent(BaseExportAgent):
                 extras_escena[meta_etq] = json_de(meta_segmentacion(
                     etiquetas_apariencia, asset_origen="asset.appearance",
                     modelo=("gaussian-engine.apariencia" if pesos_ap is None
-                            else "ash-seg-teeth"),
+                            else SEGMENTADOR),
                     version=None, unidad="gaussian",
                     pesos_sha256=(None if pesos_ap is None
                                   else np.asarray(pesos_ap, dtype=np.uint8).tobytes().decode()),
@@ -1091,6 +1094,34 @@ class UOSExportAgent(BaseExportAgent):
             "regional": [stable_provenance(value) for value in snapshot.regional],
             "medidas": [stable_provenance(value) for value in snapshot.medidas],
         })
+
+        def mete_inferido(
+            i: int, contenido: dict[str, Any], modelo: dict[str, Any], fuentes: list[str],
+            completas: bool,
+        ) -> str:
+            """Un documento clínico de capa 3, con quién lo produjo y de qué sale."""
+            nonlocal motivos
+            uri, meta_uri = f"derived/clinical_{i:03d}.json", f"derived/clinical_{i:03d}.meta.json"
+            if not completas:
+                motivos = [*(motivos or []),
+                           f"{uri}: fuente de extraccion no resuelta; requiere revision"]
+            crudo = json_de(contenido)
+            extras_escena[uri] = crudo
+            extras_escena[meta_uri] = json_de({
+                "schema": "uos-clinical-inference/1.0",
+                "model": modelo,
+                "source_assets": fuentes,
+                "source_status": "resolved" if completas else "unresolved",
+                "encoding": {"format": "json", "schema": "uos-clinical/2.0"},
+            })
+            assets.append(asset_de_bytes(
+                crudo.encode("utf-8"), uri, id_=f"asset.clinical_inferred_{i:03d}",
+                kind=AssetKind.DOCUMENT, visit=visita.id, frame=FRAME_IOS,
+                media_type="application/json", regulatory=Regulatory(layer=3),
+                sidecar_uri=meta_uri, derived_from=fuentes,
+            ))
+            return assets[-1].id
+
         # Una observacion por asset evita mezclar modelos o pisar valores del mismo FDI.
         # Both regional values and global measurements can be inferred (e.g. OCR).
         valores = [
@@ -1116,26 +1147,29 @@ class UOSExportAgent(BaseExportAgent):
                         and doc.resolve() == Path(obs.provenance.source_file).resolve())
                 )
             ]
-            uri_inferido = f"derived/clinical_{i:03d}.json"
-            meta_uri = f"derived/clinical_{i:03d}.meta.json"
-            if not fuentes:
-                motivos = [*(motivos or []),
-                           f"{uri_inferido}: fuente de extraccion no resuelta; requiere revision"]
-            crudo_inferido = json_de(inferido)
-            extras_escena[uri_inferido] = crudo_inferido
-            extras_escena[meta_uri] = json_de({
-                "schema": "uos-clinical-inference/1.0",
-                "model": {"name": obs.provenance.model, "weights_sha256": None},
-                "source_assets": fuentes,
-                "source_status": "resolved" if fuentes else "unresolved",
-                "encoding": {"format": "json", "schema": "uos-clinical/2.0"},
-            })
-            assets.append(asset_de_bytes(
-                crudo_inferido.encode("utf-8"), uri_inferido,
-                id_=f"asset.clinical_inferred_{i:03d}", kind=AssetKind.DOCUMENT,
-                visit=visita.id, frame=FRAME_IOS, media_type="application/json",
-                regulatory=Regulatory(layer=3), sidecar_uri=meta_uri, derived_from=fuentes,
-            ))
+            mete_inferido(i, inferido, {"name": obs.provenance.model, "weights_sha256": None},
+                          fuentes, bool(fuentes))
+
+        # El color de cada diente, todos en uno. Se mide en las fotos, y se va con la inferencia
+        # porque de qué diente es cada píxel lo dicen los números que puso un modelo.
+        numeros = next((a.id for a in assets if a.uri == SEGMENTACION), None)
+        colores = colour_layer(snapshot, numeros)
+        if colores["teeth"]:
+            fotos = {a.uri: a.id for a in assets if a.kind is AssetKind.IMAGE2D}
+            citadas = {d["color"]["value"]["from_photo"] for d in colores["teeth"]}
+            fuentes = sorted(fotos[c] for c in citadas & fotos.keys())
+            if numeros is not None:
+                fuentes.append(numeros)
+            id_ = mete_inferido(
+                len(valores), colores,
+                {"name": SEGMENTADOR, "version": version_segmentador,
+                 "weights_sha256": pesos_segmentador},
+                fuentes, numeros is not None and citadas <= fotos.keys())
+            process_records = {**(process_records or {}), id_: Process(
+                operation="median-colour-per-tooth", agent="gaussian-engine.tono_foto",
+                reproducibility="deterministic", model=SEGMENTADOR,
+                weights_sha256=pesos_segmentador)}
+
         registros = self._registros(snapshot, registrador, metodo_registro)
         frame_cbct = Frame(id=FRAME_CBCT, description="Volumen CBCT, centrado")
         directorios: dict[str, Path] = {}
@@ -1219,7 +1253,8 @@ class UOSExportAgent(BaseExportAgent):
         # llama como el paciente: su nombre entraba en un contenedor que dice no llevarlo.
         clinico = clinical_layer(snapshot, [
             sin_rutas(m, rutas) for m in (*(motivos or []), *aviso_volumen, *aviso_derivados)])
-        if clinico["teeth"] or clinico["measurements"]:
+        # Con colores y sin informe sale sin dientes: es lo único que lleva los motivos de revisión.
+        if clinico["teeth"] or clinico["measurements"] or colores["teeth"]:
             crudo_clinico = json_de(clinico)
             extras_escena[OBSERVATIONS] = crudo_clinico
             assets.append(asset_de_bytes(

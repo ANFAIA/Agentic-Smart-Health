@@ -1,4 +1,4 @@
-"""`clinical/observations.json`: lo que el contenedor dice de cada pieza.
+"""La capa clínica: lo que el contenedor dice de cada pieza.
 
 Ver `uos.clinico`. Es EXTENSION nuestra: el spec v0.3 no da sitio a atributos clínicos
 por diente y los manda a un servidor FHIR externo, que es justo lo que impide que un
@@ -19,7 +19,7 @@ from core_schemas import (
     RegionalObservation,
     TwinSnapshot,
 )
-from uos.clinico import SNOMED, clinical_layer
+from uos.clinico import SNOMED, clinical_layer, colour_layer
 
 
 def _snapshot(*observaciones: RegionalObservation) -> TwinSnapshot:
@@ -59,7 +59,7 @@ def test_el_color_medido_sale_en_la_ficha_de_la_pieza() -> None:
     no para responder «de qué color es el 26» sin abrir un PLY de 8 MB y buscar sus
     gaussianas. Aquí es un dato con su soporte y su origen.
     """
-    ficha = clinical_layer(_snapshot(_obs("26", color=_COLOR)), [])
+    ficha = colour_layer(_snapshot(_obs("26", color=_COLOR)))
     pieza = ficha["teeth"][0]
     assert pieza["fdi"] == "26"
     color = pieza["color"]["value"]
@@ -85,7 +85,7 @@ def test_la_nota_del_color_dice_si_se_corrigio_la_iluminacion() -> None:
     lo que describe. Por eso el test mira que la nota CAMBIE con el dato, no que contenga
     una frase concreta.
     """
-    corregido = clinical_layer(_snapshot(_obs("26", color=_COLOR)), [])
+    corregido = colour_layer(_snapshot(_obs("26", color=_COLOR)))
     color_ok = corregido["teeth"][0]["color"]["value"]
     nota_ok = color_ok["note"]
     assert "0.65/0.58/0.68" in nota_ok
@@ -95,7 +95,7 @@ def test_la_nota_del_color_dice_si_se_corrigio_la_iluminacion() -> None:
     assert "comparables entre si" in nota_ok
 
     crudo = _COLOR.model_copy(update={"correccion_iluminacion": None})
-    sin = clinical_layer(_snapshot(_obs("26", color=crudo)), [])
+    sin = colour_layer(_snapshot(_obs("26", color=crudo)))
     color_no = sin["teeth"][0]["color"]["value"]
     nota_no = color_no["note"]
     assert nota_no != nota_ok
@@ -112,32 +112,31 @@ def test_cada_dato_lleva_su_fecha_o_dice_que_no_la_tiene() -> None:
     sin = _obs("26", ph=6.1, color=_COLOR).model_copy(update={"timestamp": None})
     [a, b] = clinical_layer(_snapshot(con, sin), [])["teeth"]
     assert a["ph"]["observed"] == "2024-03-11T00:00:00+00:00" and b["ph"]["observed"] is None
-    assert a["color"]["observed"] is b["color"]["observed"] is None
+    assert [d["color"]["observed"] for d in colour_layer(_snapshot(con, sin))["teeth"]] == [
+        None, None]
 
 
-def test_una_pieza_sin_color_no_declara_el_campo() -> None:
+def test_una_pieza_sin_color_no_sale_entre_los_colores() -> None:
     """Ausente no es lo mismo que nulo: si no se midió, no aparece."""
-    ficha = clinical_layer(_snapshot(_obs("24", ph=6.2)), [])
-    assert "color" not in ficha["teeth"][0]
-    assert ficha["teeth"][0]["ph"]["value"] == 6.2
+    snapshot = _snapshot(_obs("24", ph=6.2), _obs("26", color=_COLOR))
+    assert [d["fdi"] for d in colour_layer(snapshot)["teeth"]] == ["26"]
 
 
-def test_el_color_y_el_informe_conviven_en_la_misma_pieza() -> None:
-    """Son dos afirmaciones sobre el mismo diente y van juntas.
-
-    Partirlas en dos entradas obligaría a quien lee a reunirlas, y `clinical_layer` agrupa
-    por `region_id` — la segunda pisaría a la primera.
-    """
-    ficha = clinical_layer(
-        _snapshot(_obs("26", hallazgos=[Hallazgo.RESTAURACION], color=_COLOR)), []
-    )
-    pieza = ficha["teeth"][0]
+def test_el_color_no_va_con_lo_que_dice_el_informe() -> None:
+    """Son dos afirmaciones sobre el mismo diente y van en documentos distintos: lo del informe se
+    queda al quitar la inferencia, y el color se va con ella."""
+    snapshot = _snapshot(_obs("26", hallazgos=[Hallazgo.RESTAURACION], color=_COLOR),
+                         _obs("17", color=_COLOR))
+    [pieza] = clinical_layer(snapshot, [])["teeth"]
+    assert pieza["fdi"] == "26" and "color" not in pieza
     hallazgo = pieza["findings"]["value"][0]
     assert hallazgo["system"] == SNOMED
     assert hallazgo["code"] is None
     assert hallazgo["display"] == "restauracion"
     assert hallazgo["provenance"]["derivation"] == "deterministic"
-    assert pieza["color"]["value"]["n_pixels"] == 10205
+    colores = colour_layer(snapshot)
+    assert [set(d) for d in colores["teeth"]] == [{"fdi", "body_site", "color"}] * 2
+    assert colores["measurements"] == [] and colores["review"]["reasons"] == []
 
 
 def test_la_capa_declara_su_estatuto_regulatorio() -> None:
@@ -152,40 +151,29 @@ def test_la_capa_declara_su_estatuto_regulatorio() -> None:
     assert ficha["review"]["reasons"] == ["revisar"]
 
 
-def test_la_capa_va_POR_VALOR_y_el_color_no_es_capa_1() -> None:
-    """B-2: el fichero declaraba `layer: 1` para todo y el color no lo es.
+def test_la_capa_va_POR_VALOR() -> None:
+    """B-2: `derivation` dice cómo se obtuvo el dato, y la capa, qué es. Hacen falta las dos."""
+    ficha = clinical_layer(_snapshot(_obs("26", hallazgos=[Hallazgo.RESTAURACION])), [])
+    assert ficha["teeth"][0]["findings"]["regulatory"]["layer"] == 1
+    # El defecto del fichero se declara COMO defecto, no como afirmacion sobre el todo.
+    assert ficha["regulatory"]["default"] is True
 
-    ⚠️ **El formato tenia procedencia de extraccion por valor y no capa por valor.**
-    `derivation` responde *como* se obtuvo el dato; nadie respondia *quien responde* por
-    el. El bloque `color` —CIELAB por tercios, con la caida del flash descontada— no esta
-    en ningun informe firmado: lo calcula el pipeline. Declararlo capa 1 hacia que un
-    lector que borrase `derived/` conservara mediciones computadas creyendo conservar la
-    transcripcion de un informe.
 
-    Tampoco es capa 3: el color es la mediana de los pixeles de una corona, sin modelo
-    entrenado. Es capa 2, y la capa 2 tiene que decir de que es reproducible. ⚠️ De QUE diente
-    es si depende de como se numero el escaneo: `caso_completo.py` solo guarda el que confirma la
-    lista de dientes.
-    """
-    ficha = clinical_layer(
-        _snapshot(_obs("26", hallazgos=[Hallazgo.RESTAURACION], color=_COLOR)), []
-    )
-    pieza = ficha["teeth"][0]
-
-    assert pieza["color"]["regulatory"]["layer"] == 2
-    assert pieza["color"]["derived_from"], "capa 2 sin `derived_from` no se puede reproducir"
-    # Y lo que SI viene del informe sigue siendo capa 1.
-    assert pieza["findings"]["regulatory"]["layer"] == 1
-
+def test_el_color_es_capa_3_y_dice_de_que_depende() -> None:
+    """La cuenta es una mediana de píxeles y se repite igual. Pero de qué diente es cada píxel lo
+    dicen los códigos que puso un modelo, y sin ellos el color no es de ninguno."""
+    ficha = colour_layer(_snapshot(_obs("26", color=_COLOR)), "asset.seg_teeth")
+    color = ficha["teeth"][0]["color"]
+    assert ficha["regulatory"]["layer"] == color["regulatory"]["layer"] == 3
+    assert color["derivation"] == "deterministic"
+    assert color["derived_from"] == ["sha256:" + "a" * 64, "asset.seg_teeth"]
+    # Si las etiquetas no viajan, no se cita un asset que no está.
+    sin = colour_layer(_snapshot(_obs("26", color=_COLOR)))
+    assert sin["teeth"][0]["color"]["derived_from"] == ["sha256:" + "a" * 64]
     # ⚠️ El `confidence` del informe NO se copia al color. Mide el eslabon mas debil de la
     # cadena que colgo un valor de esta pieza —lo domina el segmentador— y sobre el color
     # diria algo que nadie ha medido. Al color lo califican `n_pixels` y `measured`.
-    assert "confidence" in pieza["findings"]
-    assert "confidence" not in pieza["color"]
-    assert pieza["color"]["value"]["measured"] is True
-
-    # El defecto del fichero se declara COMO defecto, no como afirmacion sobre el todo.
-    assert ficha["regulatory"]["default"] is True
+    assert "confidence" not in color and color["value"]["measured"] is True
 
 
 def test_el_hallazgo_sale_CODIFICADO_y_su_codigo_va_a_null_a_proposito() -> None:
@@ -215,7 +203,7 @@ def test_el_hallazgo_sale_CODIFICADO_y_su_codigo_va_a_null_a_proposito() -> None
     assert "terminologo" in ficha["teeth"][0]["findings"]["coding"]
 
 
-def test_inferencia_se_separa_sin_arrastrar_el_color_determinista():
+def test_lo_inferido_se_separa_de_lo_transcrito():
     obs = _obs("26", ph=6.2, color=_COLOR)
     obs.provenance = obs.provenance.model_copy(update={
         "derivation": Derivation.INFERRED, "model": "test:model",
@@ -223,8 +211,7 @@ def test_inferencia_se_separa_sin_arrastrar_el_color_determinista():
     snapshot = _snapshot(obs)
     clinico = clinical_layer(snapshot, [])
     inferido = clinical_layer(snapshot, [], inferred=True)
-    assert "ph" not in clinico["teeth"][0]
-    assert clinico["teeth"][0]["color"]["regulatory"]["layer"] == 2
+    assert clinico["teeth"] == []
     assert "color" not in inferido["teeth"][0]
     assert inferido["teeth"][0]["ph"]["regulatory"]["layer"] == 3
     assert inferido["teeth"][0]["ph"]["model"] == "test:model"

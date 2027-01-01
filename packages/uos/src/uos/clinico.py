@@ -23,12 +23,18 @@ consumidor que reciba un valor sin declarar no debe darlo por reproducible — e
 puede pasar por una afirmación, que es la misma regla que separa `MISSING` de `FAILED`.
 
 `inferred=True` selecciona solo los valores inferidos (capa 3) para el exportador,
-que los escribe individualmente en `derived/`. El color sigue su propia cadena en capa 2.
+que los escribe individualmente en `derived/`.
+
+⚠️ **El color de cada diente también es capa 3**, y lo escribe `colour_layer`. El número es una
+mediana de píxeles y no lo da ningún modelo, pero qué píxeles son de qué diente sale de los códigos
+que puso uno, así que se va con ellos.
 """
 
 from __future__ import annotations
 
+import json
 import re
+import zipfile
 from typing import Any
 
 from core_schemas import Derivation, TwinSnapshot
@@ -67,6 +73,18 @@ MAPEO_PENDIENTE = (
     "resuelva. `display` lleva el termino del vocabulario cerrado de este emisor"
 )
 
+NOTA_TRANSCRITA = (
+    "⚠️ ESTO ES EL DEFECTO DEL FICHERO, no una afirmacion sobre todo su "
+    "contenido: cada valor de `teeth[]` declara su propia capa y manda sobre "
+    "esta. El fichero es capa 1 porque es la transcripcion de un "
+    "informe que firmo una persona"
+)
+NOTA_INFERIDA = "Extraccion inferida; cada valor conserva modelo y procedencia."
+NOTA_DEL_COLOR = (
+    "A program measured these values on the photographs. They are layer 3 because the tooth codes "
+    "that say which pixels belong to which tooth come from a model: without them no value here "
+    "belongs to any tooth"
+)
 
 
 def _origen(source_file: str) -> dict[str, Any]:
@@ -111,36 +129,16 @@ def clinical_layer(
     """
     piezas: dict[str, dict[str, Any]] = {}
     for obs in snapshot.regional:
-        es_inferida = obs.provenance.derivation is Derivation.INFERRED
-        # El color tiene una cadena determinista propia, independiente del informe.
-        a = obs.attributes.model_copy(update={
-            **({"ph": None, "n_raices": None, "n_conductos": None, "hallazgos": []}
-               if es_inferida != inferred else {}),
-            **({"color": None} if inferred else {}),
-        })
-        if not any((a.ph is not None, a.n_raices is not None,
-                    a.n_conductos is not None, a.hallazgos, a.color is not None)):
+        a = obs.attributes
+        if (obs.provenance.derivation is Derivation.INFERRED) != inferred or not (
+                a.hallazgos or any(v is not None for v in (a.ph, a.n_raices, a.n_conductos))):
             continue
-        # ⚠️ **`body_site` codificado, no solo el numero (D-5).** `fdi: "27"` es un
-        # entero con contexto implicito: un lector estadounidense lo lee en el Universal
-        # Numbering System y es OTRO diente. El `Observation` de FHIR al que esto se mapea
-        # espera un `bodySite` codificado, con su sistema declarado. `fdi` se queda porque
-        # es lo que el resto del contenedor usa como clave, y `body_site` es lo que un
-        # conector puede resolver sin suponer de que pais somos.
-        d = piezas.setdefault(obs.region_id, {
-            "fdi": obs.region_id,
-            "body_site": {
-                "system": ISO_3950,
-                "code": obs.region_id,
-                "display": f"diente FDI {obs.region_id}",
-            },
-        })
+        d = piezas.setdefault(obs.region_id, _diente(obs.region_id))
         # ⚠️ **La procedencia va POR VALOR, y antes colgaba de la pieza.** `confidence`,
         # `agent` y `derivation` se escribian una vez por diente sobre un `setdefault`: con
         # dos observaciones de la misma pieza, `findings` se acumulaba y estos tres los
         # pisaba la ultima, de modo que un valor quedaba anunciado con la procedencia de
-        # otro. Y sobre todo, el mismo `confidence` flotaba sobre `color`, que viene de
-        # otra cadena entera y no tiene nada que ver con el.
+        # otro.
         marca = {
             "regulatory": {"layer": 3 if inferred else 1},
             # `deterministic` si lo saco un patron, `inferred` si lo propuso un modelo,
@@ -183,48 +181,107 @@ def clinical_layer(
                 "provenance_scope": "group metadata describes last observation; "
                                     "each item preserves its original provenance",
             }
-        # ⚠️ **El color es capa 2 y NO capa 1, que es lo que decia el fichero entero.**
-        # Nadie firmo esto: lo calcula el pipeline desde las fotos, y la medida —la mediana de
-        # los pixeles de una corona— no lleva ningun modelo entrenado.
-        #
-        # ⚠️ **De que diente es, en cambio, ya no es independiente de un modelo.** Desde el
-        # 2026-12-31 la fila de la foto se casa con las piezas del escaneo
-        # (`gaussian_engine.tira_foto`), y el numero de esas piezas lo pone un segmentador. Por
-        # eso `caso_completo.py` solo trae hasta aqui los que confirma la lista de dientes del
-        # paciente. Los demas van pintados en el modelo, y el gate lo dice.
-        if a.color is not None:
-            color = {
-                "space": "CIELAB",
-                "cervical": list(a.color.cervical),
-                "middle": list(a.color.medio),
-                "incisal": list(a.color.incisal),
-                "from_photo": f"sha256:{a.color.foto_sha256}",
-                "n_pixels": a.color.n_pixeles,
-                "measured": True,
-                "note": _nota_color(a.color),
-            }
-            # ⚠️ **Ausente NO es cero.** Una pieza sin corregir lleva dentro lo lejos que
-            # le llego el flash y no es comparable con una corregida; un `0.0` por defecto
-            # diria «se corrigio y no hizo falta», que es otra cosa.
-            if a.color.correccion_iluminacion is not None:
-                color["illumination_slope"] = list(a.color.correccion_iluminacion)
-            d["color"] = {
-                "value": color,
-                "regulatory": {"layer": 2},
-                "derivation": "deterministic",
-                # La capa 2 exige decir a partir de QUE es reproducible. Aqui es la foto,
-                # nombrada por su contenido porque el nombre del fichero lleva datos del
-                # paciente.
-                "derived_from": [f"sha256:{a.color.foto_sha256}"],
-                # Las fotos no dicen de qué día son. La de la visita puede ser la del CBCT, y la de
-                # `obs` es la del informe que habla de esta pieza.
-                "observed": None,
-                # ⚠️ **Sin `confidence`, y es deliberado.** El del informe mide otra cosa
-                # —el eslabon mas debil hasta la pieza— y ponerlo aqui diria que el color
-                # vale 0,745. Lo que califica a esta medida es su propio soporte:
-                # `n_pixels`, `illumination_slope` y `measured`.
-            }
 
+    # ⚠️ Las medidas NO regionales existen porque no caben en una pieza: indices de
+    # oclusion, cargas por lado. `RegionalObservation` exige un codigo FDI, y tres de
+    # estas no lo tienen — antes DESAPARECIAN.
+    medidas = [
+        {"name": m.nombre, "value": m.valor, "unit": m.unidad, "side": m.lado,
+         "normal_min": m.normal_min, "normal_max": m.normal_max,
+         "out_of_range": m.fuera_de_rango, "text": m.texto,
+         # Sin `error`, nadie lo declaró. Con `value` vacío, se intentó y no se conoce.
+         **({"error": m.error.model_dump(mode="json")} if m.error else {}),
+         "provenance": {
+             "agent": m.provenance.agent,
+             "derivation": (m.provenance.derivation.value
+                            if m.provenance.derivation else None),
+             "model": m.provenance.model,
+             "confidence": round(m.provenance.confidence, 3),
+             **_origen(m.provenance.source_file),
+             "regulatory": {"layer": 3 if inferred else 1},
+         }}
+        for m in snapshot.medidas
+        if (m.provenance.derivation is Derivation.INFERRED) == inferred
+    ]
+    return _documento(piezas, 3 if inferred else 1, NOTA_INFERIDA if inferred else NOTA_TRANSCRITA,
+                      medidas, motivos)
+
+
+def colour_layer(snapshot: TwinSnapshot, numeradas_por: str | None = None) -> dict[str, Any]:
+    """El color medido de cada diente, en un documento para `derived/`.
+
+    `numeradas_por` es el asset con los códigos que dijeron de qué diente es cada píxel, si viaja.
+    """
+    piezas = {}
+    for obs in snapshot.regional:
+        if (c := obs.attributes.color) is None:
+            continue
+        valor = {
+            "space": "CIELAB",
+            "cervical": list(c.cervical),
+            "middle": list(c.medio),
+            "incisal": list(c.incisal),
+            # Por su contenido, porque el nombre del fichero lleva datos del paciente.
+            "from_photo": f"sha256:{c.foto_sha256}",
+            "n_pixels": c.n_pixeles,
+            "measured": True,
+            "note": _nota_color(c),
+        }
+        # ⚠️ **Ausente NO es cero.** Una pieza sin corregir lleva dentro lo lejos que
+        # le llego el flash y no es comparable con una corregida; un `0.0` por defecto
+        # diria «se corrigio y no hizo falta», que es otra cosa.
+        if c.correccion_iluminacion is not None:
+            valor["illumination_slope"] = list(c.correccion_iluminacion)
+        piezas[obs.region_id] = {**_diente(obs.region_id), "color": {
+            "value": valor,
+            "regulatory": {"layer": 3},
+            # El cálculo lo es. Lo que no es una medida es de qué diente son los píxeles.
+            "derivation": "deterministic",
+            "derived_from": [valor["from_photo"], *([numeradas_por] if numeradas_por else [])],
+            # Las fotos no dicen de qué día son. La de la visita puede ser la del CBCT, y la de
+            # `obs` es la del informe que habla de esta pieza.
+            "observed": None,
+            # ⚠️ **Sin `confidence`, y es deliberado.** El del informe mide otra cosa
+            # —el eslabon mas debil hasta la pieza— y ponerlo aqui diria que el color
+            # vale 0,745. Lo que califica a esta medida es su propio soporte:
+            # `n_pixels`, `illumination_slope` y `measured`.
+        }}
+    return _documento(piezas, 3, NOTA_DEL_COLOR)
+
+
+def tooth_colours(z: zipfile.ZipFile) -> dict[str, dict[str, Any]]:
+    """El color medido de cada diente de un contenedor, del código de la pieza a su valor.
+
+    Mira en los dos sitios: los contenedores de antes del 2027-01-01 lo llevan en
+    `clinical/observations.json`, y los de antes del 2026-09-02, sin separar el valor.
+    """
+    colores = {}
+    for nombre in z.namelist():
+        if nombre == OBSERVATIONS or re.fullmatch(r"derived/clinical_\d+\.json", nombre):
+            for diente in json.loads(z.read(nombre)).get("teeth", []):
+                if color := diente.get("color"):
+                    colores[diente["fdi"]] = color.get("value", color)
+    return colores
+
+
+def _diente(fdi: str) -> dict[str, Any]:
+    """Cómo se nombra una pieza.
+
+    ⚠️ **`body_site` codificado, no solo el numero (D-5).** `fdi: "27"` es un entero con contexto
+    implicito: un lector estadounidense lo lee en el Universal Numbering System y es OTRO diente. El
+    `Observation` de FHIR al que esto se mapea espera un `bodySite` codificado, con su sistema
+    declarado. `fdi` se queda porque es lo que el resto del contenedor usa como clave, y `body_site`
+    es lo que un conector puede resolver sin suponer de que pais somos.
+    """
+    return {"fdi": fdi, "body_site": {
+        "system": ISO_3950, "code": fdi, "display": f"diente FDI {fdi}"}}
+
+
+def _documento(
+    piezas: dict[str, dict[str, Any]], capa: int, nota: str,
+    medidas: list[dict[str, Any]] | None = None, motivos: list[str] | None = None,
+) -> dict[str, Any]:
+    """Un documento `uos-clinical/2.0`, para `clinical/` o para `derived/`."""
     return {
         "schema": "uos-clinical/2.0",
         "extension_of": "UOS v0.4 — el borrador no define atributos clinicos por pieza",
@@ -240,16 +297,9 @@ def clinical_layer(
             ),
         },
         "regulatory": {
-            "layer": 3 if inferred else 1,
+            "layer": capa,
             "default": True,
-            "note": ("Extraccion inferida; cada valor conserva modelo y procedencia."
-                     if inferred else (
-                "⚠️ ESTO ES EL DEFECTO DEL FICHERO, no una afirmacion sobre todo su "
-                "contenido: cada valor de `teeth[]` declara su propia capa y manda sobre "
-                "esta. El fichero es capa 1 porque su grueso es la transcripcion de un "
-                "informe que firmo una persona; el `color` es capa 2, computado por el "
-                "pipeline desde las fotos, y lo dice en su sitio"
-            )),
+            "note": nota,
             "confidence": (
                 "el `confidence` de un valor NO mide cuanto se fia el extractor: es el "
                 "eslabon mas debil de la cadena que colgo ese valor de ESA pieza, y lo "
@@ -263,29 +313,9 @@ def clinical_layer(
             ),
         },
         "teeth": [piezas[k] for k in sorted(piezas)],
-        # ⚠️ Las medidas NO regionales existen porque no caben en una pieza: indices de
-        # oclusion, cargas por lado. `RegionalObservation` exige un codigo FDI, y tres de
-        # estas no lo tienen — antes DESAPARECIAN.
-        "measurements": [
-            {"name": m.nombre, "value": m.valor, "unit": m.unidad, "side": m.lado,
-             "normal_min": m.normal_min, "normal_max": m.normal_max,
-             "out_of_range": m.fuera_de_rango, "text": m.texto,
-             # Sin `error`, nadie lo declaró. Con `value` vacío, se intentó y no se conoce.
-             **({"error": m.error.model_dump(mode="json")} if m.error else {}),
-             "provenance": {
-                 "agent": m.provenance.agent,
-                 "derivation": (m.provenance.derivation.value
-                                if m.provenance.derivation else None),
-                 "model": m.provenance.model,
-                 "confidence": round(m.provenance.confidence, 3),
-                 **_origen(m.provenance.source_file),
-                 "regulatory": {"layer": 3 if inferred else 1},
-             }}
-            for m in snapshot.medidas
-            if (m.provenance.derivation is Derivation.INFERRED) == inferred
-        ],
+        "measurements": medidas or [],
         "review": {
             "note": "motivos por los que este caso pide revision humana antes de entregarse",
-            "reasons": list(motivos),
+            "reasons": list(motivos or []),
         },
     }

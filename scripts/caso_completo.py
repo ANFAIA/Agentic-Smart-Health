@@ -236,7 +236,7 @@ def colores_con_numero(tonos: list, etiquetas: list[int],
     """Los colores que se pueden guardar con el número de su diente, y por qué no los demás.
 
     En el modelo cada color está en su diente aunque el número esté mal, porque la foto se casa con
-    la forma del escaneo. En `clinical/observations.json` solo queda el número: si el 15 del escaneo
+    la forma del escaneo. Entre los datos de cada pieza solo queda el número: si el 15 del escaneo
     es en realidad el 16, ahí el color acaba en otro diente.
     """
     duda = piezas_en_duda(etiquetas, denticion)
@@ -667,8 +667,8 @@ def _con_color(snapshot, tonos):
     # ⚠️ `model_copy` y NO `dataclasses.replace`: `TwinSnapshot` es un modelo pydantic.
     # `replace` sobre uno lanza «replace() should be called on dataclass instances», y aquí
     # eso lo recogía el `except` de la apariencia, que lo anunciaba como un fallo de
-    # entrenamiento. El contenedor salía entero, con su PSNR y su cabecera, y sin color en
-    # `clinical/observations.json`: un fallo de contrato disfrazado de aviso.
+    # entrenamiento. El contenedor salía entero, con su PSNR y su cabecera, y sin el color de
+    # cada pieza: un fallo de contrato disfrazado de aviso.
     return snapshot.model_copy(update={"regional": salida})
 
 
@@ -1496,8 +1496,8 @@ def main() -> int:
 
             # ⚠️ **El color medido entra en el CONTRATO, no solo en los píxeles.**
             # Una `RegionalObservation` por corona con soporte REGIONAL: eso es lo que hace
-            # que `clinical/observations.json` pueda responder «de qué color es el 26» sin
-            # abrir un PLY de 8 MB. `derivation` es `deterministic` porque es la mediana de
+            # que el `.uos` pueda responder «de qué color es el 26» sin abrir un PLY de 8 MB.
+            # Va en `derived/`. `derivation` es `deterministic` porque es la mediana de
             # unos píxeles concretos de una foto concreta: se recalcula exactamente igual.
             #
             # ⚠️ **Y va FUERA del `try`, que es media corrección del fallo.** Aquí dentro,

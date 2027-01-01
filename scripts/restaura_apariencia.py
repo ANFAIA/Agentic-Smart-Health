@@ -90,6 +90,7 @@ def restaura(uos: Path, artefacto: Path, malla: Path, fotos: list[Path],
     """
     from malla_mejorada import lee_apariencia_glb
     from uos import validate
+    from uos.clinico import tooth_colours
     from uos.fidelidad import Process
     from uos.manifiesto import UOS_VERSION
 
@@ -115,7 +116,7 @@ def restaura(uos: Path, artefacto: Path, malla: Path, fotos: list[Path],
         por_id = {a["id"]: a for a in manifest["assets"]}
         scene = por_id.get("asset.appearance") or por_id["asset.scene"]
         carried = lee_apariencia_glb(z.read(scene["uri"]))
-        clinical = json.loads(z.read("clinical/observations.json"))
+        colours = tooth_colours(z)
     with np.load(artefacto, allow_pickle=False) as data:
         params = {k: np.array(data[k], copy=True) for k in data.files}
     positions = (params["means"].astype(np.float64) / float(params["scan_scale"])
@@ -128,17 +129,12 @@ def restaura(uos: Path, artefacto: Path, malla: Path, fotos: list[Path],
         raise ValueError("El artefacto no coincide con la apariencia del UOS anterior")
     photo_hashes = {hashlib.sha256(p.read_bytes()).hexdigest() for p in fotos}
     tones = []
-    for tooth in clinical["teeth"]:
-        color = tooth.get("color")
-        if not color:
-            continue
-        color = color.get("value", color)  # desde el 2026-09-02 cada dato lleva su valor aparte
+    for tooth, color in colours.items():
         photo = color["from_photo"].removeprefix("sha256:")
         if photo not in photo_hashes:
             raise ValueError("Falta una foto fuente del color anterior")
         tones.append(SimpleNamespace(
-            fdi=int(tooth["fdi"]), lab=tuple(tuple(color[k]) for k in
-                                           ("cervical", "middle", "incisal")),
+            fdi=int(tooth), lab=tuple(tuple(color[k]) for k in ("cervical", "middle", "incisal")),
             foto_sha256=photo, n_pixeles=color["n_pixels"],
             correccion=color.get("illumination_slope"),
         ))

@@ -60,7 +60,7 @@ ESQUEMA_INRIA: dict[str, dict] = {
     # ⚠️ **La oclusión va aquí y NO dentro de `f_dc_*`, y ésa es toda la decisión.**
     # Un surco está oscuro se mire desde donde se mire, así que dentro de los armónicos
     # sólo cabría en el grado 0, que es el color. Meterla ahí contaminaría el tono que
-    # `clinical/observations.json` declara al lado — y una lectura de color no debe
+    # el `.uos` declara al lado — y una lectura de color no debe
     # oscurecerse porque la pieza tenga una fisura pegada.
     "ao": {
         "unidad": "",
