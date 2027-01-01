@@ -23,13 +23,16 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Added
 
-- **How the registration will be measured on real people, written before opening the data**
+- **The registration, checked in 100 people: two of the four criteria**
   ([`scripts/registro_en_personas.py`](scripts/registro_en_personas.py)). Its error, 0.14 mm, is only known on simulated
-  patients. A public dataset has the CBCT and both scans of the same person, placed as they bite. Each arch is registered
-  on its own, and in the CBCT they have to bite the same way. The scan of somebody else has to be refused. Twelve people
-  were used to prepare it and a hundred, drawn beforehand, are left for the one run. Two things were found on the way: in
-  this dataset the CBCT measures 2.7 % more than the scans, so one fixed figure corrects it, and only one in four was
-  biting during the CBCT. See [the note](docs/research/registro-en-personas.md).
+  patients. A public dataset has the CBCT and both scans of the same person, placed as they bite, but nobody says where
+  each scan goes. So each arch was placed on its own: if both are right, in the CBCT they bite the same way. In the 21
+  people who were biting they disagree by a median of 0.27 mm, against 0.13 in the simulator, and in three of them some
+  point is more than 1.5 mm apart. It accepted 188 of 200 of their own scans, when 190 were needed, and refused 196 of 200
+  of somebody else's. People and criteria were fixed beforehand and it was run once. Looked at afterwards, the largest
+  disagreements seem to come from the bite. Two failures are ours: the program does not open scans in PLY, and a lead
+  collar drew the dental crop away from the teeth. In this dataset the CBCT measures 2.8 % more than the scans, so one
+  fixed figure corrects it. See [the note](docs/research/registro-en-personas.md).
 - **The specification was tested again, with another company's model and 20 containers nobody had seen.** Codex wrote a
   reader in Go from the corrected text. It meets three of the four criteria: it rejects the 12 broken containers, accepts
   the 8 valid ones and reads position, grey and colour right. In one of the two that deserve a warning it found the
