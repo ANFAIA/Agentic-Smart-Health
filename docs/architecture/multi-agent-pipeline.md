@@ -184,7 +184,7 @@ hace la ingesta trazable extremo a extremo (RGPD/HIPAA).
 | Agente de ingesta | Entrada (soporte físico) | `Modality` | Produce | Soporte geométrico |
 |---|---|---|---|---|
 | `cbct-agent` | DICOM (CBCT) | `cbct` | campo gaussiano σ → `gaussian_field_ref` | volumétrico |
-| `mesh-agent` | malla intraoral (OBJ/PLY) | `mesh` | `color_superficie` (tras fusión) | superficial |
+| `mesh-agent` | malla intraoral (OBJ, STL o PLY) | `mesh` | `color_superficie` (tras fusión) | superficial |
 | `report-agent` | PDF (informe clínico) | `report` | `RegionalObservation` (pH…) | regional |
 | `image-agent` (PoC) | foto 2D | `image` | previsualización 3D básica | volumétrico |
 

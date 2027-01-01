@@ -716,6 +716,10 @@ An asset that is declared but not carried sets \code{external} to \code{true}, a
   "bytes": 8255384, "media_type": "model/stl", "frame": "frame.ios_master" }
 \end{lstlisting}
 
+A referenced original has no file name, so its \code{media\_type} is the only thing that says what it
+is. PLY has no registered media type: the reference writer declares a scan in PLY as
+\code{model/ply}.
+
 \paragraph{Locators: where the original lives, as a hint.} A content address says
 \emph{which} file an asset is and proves it when someone holds it. It does not say
 \emph{who} holds it, so \code{sha256:<hex>} names a file nobody can go and fetch. An asset

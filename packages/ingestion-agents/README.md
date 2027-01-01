@@ -6,7 +6,7 @@ They translate **one** raw clinical file into a fragment of the
 
 | Agent | Input | Support | Produces |
 |---|---|---|---|
-| `MeshAgent` | intraoral OBJ / STL | surface | `surface_ref` — `float64` positions, faces, normals, colour (an STL always arrives bare) |
+| `MeshAgent` | intraoral OBJ / STL / PLY | surface | `surface_ref` — `float64` positions, faces, normals, colour (an STL always arrives bare) |
 | `CBCTAgent` | DICOM series directory | volumetric | `gaussian_field_ref` — seed σ field |
 | `ReportAgent` | PDF / TXT / MD | regional | `list[RegionalObservation]` — pH per FDI |
 

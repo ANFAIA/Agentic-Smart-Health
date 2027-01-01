@@ -1,4 +1,4 @@
-"""`mesh-agent` — malla intraoral (OBJ / STL) → soporte **superficial**.
+"""`mesh-agent` — malla intraoral (OBJ / STL / PLY) → soporte **superficial**.
 
 Modalidad `mesh`, soporte `SURFACE`. Es un worker **determinista**: la entrada ya
 tiene esquema (formato de fichero conocido), así que no hay nada que un LLM pueda
@@ -17,15 +17,15 @@ y la topología de caras completa—, no una versión remuestreada: el artefacto
 la malla es la copia fiel desde la que se reconstruye. El round-trip
 fichero → artefacto → fichero tiene error **cero**, no «pequeño».
 
-**Por qué un parser propio y no VTK.** El OBJ/STL de un escáner intraoral es un
+**Por qué un parser propio y no VTK.** El OBJ, STL o PLY de un escáner intraoral es un
 formato trivial y VTK son ~100 MB de dependencia binaria para una capa de ingesta
 que debe correr en CI. El notebook de investigación sí usa VTK; el agente de
 producción no lo necesita.
 
-**OBJ vs STL.** El OBJ del escáner puede traer **color por vértice** (`v x y z r g b`);
-el **STL siempre es «pelado»** (solo geometría), así que su `color_superficie` es
-`None` por construcción — es la distinción que exige la regla del `mesh-agent`
-(ADR 004). Bite2Text entrega STL binario; Teeth3DS+, OBJ.
+**OBJ y PLY frente a STL.** El OBJ del escáner puede traer **color por vértice**
+(`v x y z r g b`), y el PLY también; el **STL siempre es «pelado»** (solo geometría), así
+que su `color_superficie` es `None` por construcción — es la distinción que exige la regla
+del `mesh-agent` (ADR 004). Bite2Text entrega STL binario; Teeth3DS+, OBJ.
 """
 
 from __future__ import annotations
@@ -36,6 +36,7 @@ from pathlib import Path
 import numpy as np
 from core_schemas import Modality, Support
 
+from ingestion_agents import ply
 from ingestion_agents.base import BaseIngestionAgent, IngestionOutput
 from ingestion_agents.store import ArtifactStore
 
@@ -154,15 +155,31 @@ def parse_stl(path: Path) -> dict[str, np.ndarray]:
     return _dedup_triangle_soup(np.asarray(verts, dtype=np.float32))
 
 
+def parse_ply(path: Path) -> dict[str, np.ndarray]:
+    """Lee un PLY (de texto o binario) → posiciones, caras y, si lo trae, color por vértice.
+
+    Los vértices salen soldados y en el mismo orden que los de un STL. Así el mismo escaneo da la
+    misma malla en los dos formatos, y las etiquetas que se hicieron con uno valen para el otro.
+    """
+    sueltos, caras, color = ply.lee_malla(path.read_bytes())
+    positions, primero, cual = np.unique(sueltos, axis=0, return_index=True, return_inverse=True)
+    out = {"positions": positions, "faces": cual.reshape(-1)[caras].astype(np.int32)}
+    if color is not None:
+        out["colors"] = color[primero].astype(np.float32)
+    return out
+
+
 def read_mesh(path: Path) -> dict[str, np.ndarray]:
-    """Despacha por extensión: `.obj` → `parse_obj`, `.stl` → `parse_stl`."""
+    """Despacha por extensión: `.obj` → `parse_obj`, `.stl` → `parse_stl`, `.ply` → `parse_ply`."""
     suffix = path.suffix.lower()
     if suffix == ".obj":
         return parse_obj(path)
     if suffix == ".stl":
         return parse_stl(path)
+    if suffix == ".ply":
+        return parse_ply(path)
     raise ValueError(
-        f"`mesh-agent` ingiere malla intraoral OBJ o STL, no {suffix!r}."
+        f"`mesh-agent` ingiere malla intraoral OBJ, STL o PLY, no {suffix!r}."
     )
 
 
@@ -191,7 +208,7 @@ class MeshAgent(BaseIngestionAgent):
     """Ingiere la malla intraoral y deja la superficie lista para la fusión."""
 
     name = "mesh-agent"
-    version = "0.1.0"
+    version = "0.2.0"
     modality = Modality.MESH
     support = Support.SURFACE
 
@@ -202,7 +219,7 @@ class MeshAgent(BaseIngestionAgent):
         self.store = store
 
     def _ingest(self, source: Path) -> IngestionOutput:
-        mesh = read_mesh(source)  # valida la extensión (OBJ/STL) y lanza si no
+        mesh = read_mesh(source)  # valida la extensión (OBJ/STL/PLY) y lanza si no
         positions, faces = mesh["positions"], mesh["faces"]
         arrays: dict[str, np.ndarray] = {
             "positions": positions,
@@ -218,9 +235,10 @@ class MeshAgent(BaseIngestionAgent):
         # mete el exportador (Teeth3DS+ escribe 0.502 en los 110k vértices). Se
         # trata igual que su ausencia — `color_superficie = None` — porque
         # persistirlo haría que la fusión geométrica pintara las gaussianas con
-        # una apariencia que nadie midió.
+        # una apariencia que nadie midió. Constante es el mismo en todos los vértices, gris
+        # o no: hay programas que escriben un beis.
         colors = mesh.get("colors")
-        has_real_color = colors is not None and float(colors.std()) > 0.0
+        has_real_color = colors is not None and bool(np.ptp(colors, axis=0).any())
         if has_real_color:
             confidence = 1.0
             arrays["colors_rgb8"] = np.clip(
