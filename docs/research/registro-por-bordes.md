@@ -9,6 +9,9 @@
 > En el resto de la nota `auto` es el de antes. Su registro por cortes se quitó el 1 de enero de 2027 y está
 > en el commit `0146eba08b5c95d280fb585d42d2269d148c507c`.
 >
+> **No es más exacto que otros.** En los mismos 24 escaneos, un ICP corriente bien hecho queda igual de cerca. Este
+> no necesita que nadie le dé el arranque ni un umbral de gris ([la comparación](registro-comparado.md)).
+>
 > **Qué es esto y qué no.** Las cifras salen del simulador de
 > [`registro-simulado.md`](registro-simulado.md): error exacto, con anatomía real e imágenes
 > simuladas. No es el error en un paciente vivo ni ninguna validación clínica.
