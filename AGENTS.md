@@ -1824,9 +1824,10 @@ wrote.
   `uos.ficha.Record`; without one the container comes out as before. Every answer is a
   `core_schemas.RecordEntry` with one of four states, checked against the catalogue
   (`ficha/campos.csv`). What the case already knows fills the blanks as `author: software`: the tooth
-  list, the findings a pattern transcribed and that a CBCT is one. A JPG may be a photograph or a
-  radiograph, so somebody has to say it. Where the person disagrees, their answer travels and the gate
-  says so. What a model proposed stays in `derived/`.
+  list, the findings a pattern transcribed and that a CBCT is one. A caries is not filled in where the
+  tooth is on record as missing or as an implant: the report that saw it may be from before the tooth
+  was lost. A JPG may be a photograph or a radiograph, so somebody has to say it. Where the person
+  disagrees, their answer travels and the gate says so. What a model proposed stays in `derived/`.
 - **A gap never stops the writer.** The container is also the clinic's own record. Every gap travels
   as a `notice` that says whether it blocks or warns, and what blocks, or could not be checked, also
   goes to the review gate. While a notice blocks, or free text is unreviewed, the container is not
@@ -1878,6 +1879,7 @@ wrote.
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-01 | 0.21.0 | **No caries in the record of a tooth that is gone.** With an old report that sees a caries in the 36 and a new one that gives the 36 as missing, the program filled both blanks, and the record said there was a caries in a tooth that is not there. Now it is not filled in when the person, the tooth list or another report says the tooth is missing or an implant. What the old report says still travels in the clinical layer. No contract change. |
 | 2027-01-01 | 0.21.0 | **A tooth with no measured colour is painted with the median of the patient's measured teeth**, not with a general tone taken from the light pixels of the photographs, which looked whiter than its neighbours. It is still not that tooth's colour: the file header, the review gate and the clinical layer say so as before. No contract change. |
 | 2026-12-31 | 0.21.0 | **The visit is dated when it happened.** `visits[].date` and every `acquisition.time` carried the day of the export. They now come from `--fecha-visita` or the CBCT's `StudyDate`; the scan's time is `null`. No contract change. |
 | 2026-12-31 | 0.21.0 | **The frontal view looks from the front even when a wisdom tooth is on one side only.** The right side was measured between the centres of the two whole sides, so a 28 without an 18 turned every named view: 6.2° in a real case and 6.5° in a simulated one. The cameras now measure it between pairs of teeth, 11 and 21, 12 and 22 (`export_agents.anatomia.de_frente`). The registration keeps the frame it was measured with. No contract change. |

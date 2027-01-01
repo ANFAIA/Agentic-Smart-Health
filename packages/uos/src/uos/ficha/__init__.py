@@ -480,6 +480,19 @@ _DE_LA_LISTA: dict[str, dict[str, Any]] = {
 }
 
 
+def _sin_diente(
+    sitio: RecordTarget, suyas: Iterable[RecordEntry], propuestas: list[tuple[RecordEntry, bool]],
+) -> list[tuple[RecordEntry, bool]]:
+    """Quién dice que ahí no hay diente, y si `uos.contradicciones` lo verá. Si la persona ha dicho
+    cómo está la pieza, vale lo suyo."""
+    def estado(e: RecordEntry) -> bool:
+        return (e.field, e.target, e.status) == ("tooth_status", sitio, EntryStatus.KNOWN)
+
+    persona = [(e, True) for e in suyas if estado(e)]
+    return [(e, c) for e, c in persona or propuestas
+            if estado(e) and e.value in ("missing", "implant")]
+
+
 def prefill(
     record: Record, snapshot: TwinSnapshot, denticion: Mapping[str, Any] | None,
     cbct: Iterable[str], lista_dentro: bool = True,
@@ -493,9 +506,10 @@ def prefill(
 
     `cbct` son las `uri` de los volúmenes. De un JPG no se dice nada: puede ser una foto o una
     radiografía. De los informes salen las piezas ausentes y las caries que transcribió un
-    patrón; lo que propuso un modelo se queda en `derived/`. Todo va con `author: software` y
-    sin fecha: la del informe viaja con su dato, en `observations.json`. Lo personal se cae aquí: no
-    viaja, así que no contesta por nada.
+    patrón; lo que propuso un modelo se queda en `derived/`. Una caries no se apunta donde consta
+    que no hay diente: el informe que la vio puede ser de antes de perderlo. Todo va con `author:
+    software` y sin fecha: la del informe viaja con su dato, en `observations.json`. Lo personal
+    se cae aquí: no viaja, así que no contesta por nada.
     """
     propuestas: list[tuple[RecordEntry, bool]] = []
 
@@ -528,6 +542,11 @@ def prefill(
     avisos: list[str] = []
     comparados: list[str] = []
     for nueva, comparan in propuestas:
+        if nueva.field == "caries" and (faltan := _sin_diente(nueva.target, suyas, propuestas)):
+            (comparados if any(c for _, c in faltan) else avisos).append(
+                f"ficha, `caries`{_en(nueva.target)}: un informe la trae y no se apunta, porque la "
+                f"pieza consta como {faltan[0][0].value!r}")
+            continue
         # «Sin caries» dicho de toda la boca también habla de la 16.
         entero = sitio_entero(nueva.target).items()
         niega = next((e for e in suyas if (e.field, e.status) == (
