@@ -780,6 +780,20 @@ def reparte(casos: list[str], cual: str) -> list[str]:
     return casos[i - 1::n]
 
 
+def guarda(destino: Path, etiquetas: np.ndarray, pose: dict[str, Any], logp: np.ndarray,
+           codigos: list[int], limites: Limites | None) -> None:
+    """Los números de una arcada y, si el modelo dice cuándo no fiarse, lo que cree de ella."""
+    cree = {}
+    if limites is not None:
+        suyos = [0, *codigos_de_arcada(destino.stem.rsplit("_", 1)[1])]
+        columnas = [codigos.index(c) for c in suyos]
+        cree = {"codigos": suyos, "prob": np.exp(logp[:, columnas]).astype(np.float16)}
+    temporal = destino.with_suffix(".tmp.npz")
+    np.savez_compressed(temporal, etiquetas=etiquetas.astype(np.int16), pose=json.dumps(pose),
+                        **cree)
+    temporal.replace(destino)
+
+
 def predice(args: argparse.Namespace) -> int:
     """Numera una parte con `segmentar_fdi.numera`, igual que si fuera un caso."""
     import torch
@@ -824,16 +838,7 @@ def predice(args: argparse.Namespace) -> int:
         with contextlib.redirect_stdout(io.StringIO()):
             logp, _, etiquetas, pose = seg.numera(opciones, modelo, codigos, n_clases, meta, V,
                                                   N, tri, dev)
-        destino = carpeta / f"{caso}.npz"
-        temporal = destino.with_suffix(".tmp.npz")
-        cree = {}
-        if limites and args.parte not in CLINICA:       # en la clínica no se usa ninguna lista
-            suyos = [0, *codigos_de_arcada(arcada)]
-            columnas = [list(codigos).index(c) for c in suyos]
-            cree = {"codigos": suyos, "prob": np.exp(logp[:, columnas]).astype(np.float16)}
-        np.savez_compressed(temporal, etiquetas=etiquetas.astype(np.int16), pose=json.dumps(pose),
-                            **cree)
-        temporal.replace(destino)
+        guarda(carpeta / f"{caso}.npz", etiquetas, pose, logp, codigos, limites)
         print(f"  [{k}/{len(casos)}] {caso}", flush=True)
     return 0
 

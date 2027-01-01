@@ -286,6 +286,32 @@ def test_la_lista_usa_lo_seguro_que_esta_el_modelo_y_los_avisos_tambien() -> Non
     np.testing.assert_array_equal(sin[0]["lista"], con[0]["lista"])
 
 
+@pytest.mark.parametrize(("parte", "duda"), [("clinica", 0.2), ("clinica", 0.9), ("examen", 0.2)])
+def test_lo_que_guarda_predice_es_lo_que_lee_medida(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                    parte: str, duda: float) -> None:
+    """De una arcada recién numerada, con lo que el modelo cree de ella, a su fila del resultado."""
+    pos, tri, y = _fila_de_dientes()
+    prob = np.full((len(y), len(ba.ea.CODIGOS)), 1e-4)
+    prob[np.arange(len(y)), [ba.ea.CODIGOS.index(c) for c in y]] = 0.9
+    prob[y == 16, ba.ea.CODIGOS.index(16)] = duda
+    limites = ba.Limites(encia=0.12, numero=0.6, tamano=1.8)
+    monkeypatch.setattr(ba, "SALIDA", tmp_path)
+    monkeypatch.setattr(ba, "malla_de", lambda parte, caso: (pos, tri, y))
+    monkeypatch.setattr(ba, "_faltan", lambda paciente: None)
+    carpeta = ba.ruta_pred(ba.ABIERTO, parte)
+    carpeta.mkdir(parents=True)
+    (carpeta / "modelo.json").write_text(json.dumps({"limits": ba.asdict(limites)}))
+    ba.guarda(carpeta / "F1_upper.npz", y, {}, np.log(prob), ba.ea.CODIGOS, limites)
+    np.testing.assert_array_equal(ba.cruda_de(ba.ABIERTO, parte, "F1_upper"), y)
+    if parte == "clinica":
+        fila = ba._un_paciente((ba.ABIERTO, parte, "F1", ["upper"], ba.VARA, {}))
+        avisos = {q["quadrant"]: q["alert"] for q in fila["quadrants"]}
+    else:
+        fila = ba._una((ba.ABIERTO, parte, "F1_upper", ba.VARA))
+        avisos = {q["quadrant"]: q["alert"] for q in fila["libre"]["quadrants"]}
+    assert avisos == {1: duda < 0.6, 2: False}
+
+
 def test_el_escaneo_clinico_tiene_que_ir_con_los_pesos_fijados(tmp_path: Path) -> None:
     (tmp_path / "fdi_upper.json").write_text('{"checkpoint": {"sha256": "otros pesos"}}')
     with pytest.raises(SystemExit, match="pesos fijados"):
