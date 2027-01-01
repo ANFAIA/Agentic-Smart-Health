@@ -80,14 +80,19 @@ def test_cada_caso_del_banco_produce_lo_que_anuncia(banco) -> None:
 
 
 def _dice_lo_que_anuncia(caso: dict, inf) -> None:
-    """El hallazgo por el que existe el caso está, y el contenedor válido no lo da.
+    """El hallazgo por el que existe el caso está, y es el único: la misma vara para todos.
 
     `provisional-registration.uos` estuvo meses anunciando un registro sin revisar que no
-    llevaba: era una copia de `valid.uos` y aquí solo se miraba si validaba.
+    llevaba: era una copia de `valid.uos` y aquí solo se miraba si validaba. Y seis de los válidos
+    avisaban de algo suyo, así que quien leyera la norma al pie de la letra no daba lo mismo.
     """
     codigos = {h.code for h in (*inf.errors, *inf.warnings)}
     assert ("code" in caso) == (caso["expects"] != "valid"), caso["file"]
     assert caso.get("code") is None or caso["code"] in codigos, (caso["file"], codigos)
+    del_caso = {h.code for h in (*inf.errors, *inf.warnings) if not h.routine}
+    numero = len("UOS-E-")
+    assert {c[numero:] for c in del_caso} == (
+        {caso["code"][numero:]} if "code" in caso else set()), (caso["file"], del_caso)
     assert inf.distributable is caso.get("distributable", inf.distributable), (
         caso["file"], inf.not_distributable_because)
 
@@ -186,6 +191,17 @@ def test_la_norma_cuenta_los_mismos_casos_que_el_indice() -> None:
     filas = re.findall(r"^\\code\{([\w-]+\.uos)\} & \\code\{([\w-]+)\} &", seccion, re.M)
     indice = json.loads((PUBLICADO / "expected.json").read_text(encoding="utf-8"))["cases"]
     assert filas == [(c["file"], c["expects"]) for c in indice]
+
+
+def test_los_avisos_de_rutina_son_los_que_dice_la_norma() -> None:
+    """Van marcados en el validador, uno a uno, y la §13.2 dice cuáles son."""
+    from uos import validate
+
+    norma = (RAIZ / "docs/spec/uos-format-spec-v0.4.tex").read_text(encoding="utf-8")
+    parrafo = norma.split(r"\paragraph{Warnings that say nothing about a case.}")[1]
+    vistos = {h for f in PUBLICADO.glob("*.uos") for h in validate(f).warnings if h.routine}
+    dice = set(re.findall(r"\b\d+[a-z]?\b", parrafo.split("\n\n")[0]))
+    assert {h.check for h in vistos} == dice
 
 
 def _lee_capas(ruta: Path, tmp_path: Path) -> SimpleNamespace:
@@ -297,9 +313,32 @@ def test_las_gaussianas_giradas_del_banco_dan_lo_que_el_indice_dice(tmp_path) ->
         return bajo + densidad * (alto - bajo)
 
     assert en_gris(c.medido["density"][n], c.como_medido) == pytest.approx(gris, abs=0.1)
-    (suma,) = evalua(
-        _columnas(c.medido, "xyz")[[n]], _columnas(c.ajustado, "xyz"),
-        _columnas(c.ajustado, [f"scale_{i}" for i in range(3)]),
-        _columnas(c.ajustado, [f"rot_{i}" for i in range(4)]), c.ajustado["density"])
-    assert en_gris(suma, c.como_ajustado) == pytest.approx(gris_ajustado, abs=0.1)
+    def ajustada(giros: np.ndarray) -> float:
+        (suma,) = evalua(
+            _columnas(c.medido, "xyz")[[n]], _columnas(c.ajustado, "xyz"),
+            _columnas(c.ajustado, [f"scale_{i}" for i in range(3)]), giros, c.ajustado["density"])
+        return en_gris(suma, c.como_ajustado)
+
+    giros = _columnas(c.ajustado, [f"rot_{i}" for i in range(4)])
+    assert ajustada(giros) == pytest.approx(gris_ajustado, abs=0.1)
+    # Girando al reves sale otro numero, tambien creible.
+    assert ajustada(giros * [1, -1, -1, -1]) == pytest.approx(1603.9, abs=0.1)
     assert np.allclose(c.rgb[c.codigos == 44], color, atol=1e-3)
+
+
+def test_el_cuaternion_gira_hacia_donde_dice_la_norma() -> None:
+    """El ejemplo de la §5.6, con nuestro motor: una gaussiana larga, girada 30 grados, vista desde
+    un punto que esta sobre su eje largo."""
+    import numpy as np
+    from gaussian_engine.ajuste import evalua
+
+    def vale(giro: list[float]) -> float:
+        (suma,) = evalua(np.array([[2.598, 1.5, 0.0]]), np.zeros((1, 3)),
+                         np.array([[3.0, 1.0, 1.0]]), np.array([giro]), np.ones(1))
+        return round(float(suma), 3)
+
+    norma = (RAIZ / "docs/spec/uos-format-spec-v0.4.tex").read_text(encoding="utf-8")
+    seccion = norma.split(r"\label{sec:gsjson}")[1].split(r"\label{sec:vieweralgo}")[0]
+    bien, al_reves = vale([0.9659, 0, 0, 0.2588]), vale([0.9659, 0, 0, -0.2588])
+    assert f"{bien:.3f}" in seccion and f"{al_reves:.3f}" in seccion
+    assert (bien, al_reves) == (0.607, 0.030)

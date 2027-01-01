@@ -1,93 +1,108 @@
 {
   "format": "UOS",
   "version": "0.4",
-  "note": "Conformance bench. Run your validator over each file and compare with `expects`. `error` means the container is NOT valid; `warning` that it is valid and there is something to say; `valid-with-warning` that it is accepted while ignoring what it does not understand. `code` is the finding your validator must report among its own, and `distributable`, where given, whether the container reaches `UOS-Distributable`. `section`, where given, is the section of the specification that says so, and `readings` are values your reader must get from the files inside. Every byte is synthetic: there is no patient behind it.",
+  "note": "Conformance bench. Run your validator over each file and compare with `expects`. `error` means the container is NOT valid; `warning` that it is valid and there is something to say; `valid-with-warning` that it is accepted while ignoring what it does not understand. `code` is the finding your validator must report. Apart from the warnings that say nothing about a case (§13.2), which are not listed, a case gives findings of that check only, and a `valid` one gives none. `section` is the section of the specification that says so; `distributable`, where given, whether the container reaches `UOS-Distributable`; and `readings`, where given, are values your reader must get from the files inside. Every byte is synthetic: there is no patient behind it.",
   "cases": [
     {
       "file": "valid.uos",
       "expects": "valid",
-      "why": "the reference container. A conformant reader accepts it with no errors."
+      "section": "§C",
+      "why": "the reference container. A conformant reader accepts it with no errors"
     },
     {
       "file": "undeclared-entry.uos",
       "expects": "error",
       "code": "UOS-E-017g",
-      "why": "carries a file the manifest does not name: no hash vouching for it and no regulatory layer. This is the shape a leak would have (§14.6)"
+      "section": "§4, §13.2",
+      "why": "carries a file the manifest does not name: no hash vouching for it and no regulatory layer. This is the shape a leak would have"
     },
     {
       "file": "hash-mismatch.uos",
       "expects": "error",
       "code": "UOS-E-005",
+      "section": "§3.4.1",
       "why": "an asset declares a sha256 that is not the one of its bytes"
     },
     {
       "file": "manifest-not-first.uos",
       "expects": "error",
       "code": "UOS-E-001",
-      "why": "`manifest.json` is not the first physical entry of the ZIP, so a reader cannot read it without walking the whole container (§3)"
+      "section": "§2",
+      "why": "`manifest.json` is not the first physical entry of the ZIP, so a reader cannot read it without walking the whole container"
     },
     {
       "file": "layer-3-outside-derived.uos",
       "expects": "error",
       "code": "UOS-E-017",
-      "why": "an asset declares layer 3 and does not live under `derived/`, so deleting that directory would not remove the inference (§9)"
+      "section": "§9",
+      "why": "`clinical/observations.json` declares layer 3 and does not live under `derived/`, so deleting that directory would not remove the inference"
     },
     {
       "file": "provisional-registration.uos",
       "expects": "warning",
       "code": "UOS-W-016",
-      "why": "an automatic registration with no `verified_by`: the container is VALID and the viewer must present it as provisional (§6). A reader that does not warn hides it"
+      "section": "§4.4",
+      "why": "an automatic registration with no `verified_by`: the container is VALID and the viewer must present it as provisional. A reader that does not warn hides it"
     },
     {
       "file": "higher-minor-new-field.uos",
       "expects": "valid-with-warning",
       "code": "UOS-W-004",
-      "why": "declares a higher minor version and carries a field this reader does not know: it must be ignored and NAMED, not grounds for rejecting the container (§15.2)"
+      "section": "§15.2",
+      "why": "declares a higher minor version and carries a field this reader does not know: it must be ignored and NAMED, not grounds for rejecting the container"
     },
     {
       "file": "compressed.uos",
       "expects": "error",
       "code": "UOS-E-002",
-      "why": "the ZIP uses DEFLATE instead of STORE, so range access --- the whole point of the wrapper --- does not work (§2)"
+      "section": "§2",
+      "why": "the ZIP uses DEFLATE instead of STORE, so range access --- the whole point of the wrapper --- does not work"
     },
     {
       "file": "series-complete.uos",
       "expects": "valid",
-      "why": "it holds the whole DICOM series and every slice matches its hash (§6). Our writer does not emit this way --- it references the originals --- and a validator has to accept a writer that does. Note it reaches NO conformance level, and that is correct: UOS-Core requires a renderable scene and this container carries only the volume"
+      "section": "§3.4.2, §4.18, §6, §10",
+      "why": "it holds the whole DICOM series and every slice matches its hash. Our writer does not emit this way --- it references the originals --- and a validator has to accept a writer that does. A CBCT inside gives away the face, so `deidentification.options` says that it was cleaned. Its one view cuts the volume, with `mpr` and `clip_planes`. Note it reaches NO conformance level, and that is correct: UOS-Core requires a renderable scene and this container carries only the volume"
     },
     {
       "file": "series-slice-missing.uos",
       "expects": "error",
       "code": "UOS-E-007",
-      "why": "slice 'volume/ct_001/slice_0022.dcm' is missing. A digest over the set would only say that something changed; §6 requires saying WHICH"
+      "section": "§3.4.2, §6",
+      "why": "slice 'volume/ct_001/slice_0022.dcm' is missing. A digest over the set would only say that something changed; the format requires saying WHICH"
     },
     {
       "file": "series-slice-altered.uos",
       "expects": "error",
       "code": "UOS-E-007",
+      "section": "§3.4.2, §6",
       "why": "slice 'volume/ct_001/slice_0000.dcm' has one byte changed: same name, same size, different content"
     },
     {
       "file": "series-slice-extra.uos",
       "expects": "error",
       "code": "UOS-E-007",
+      "section": "§3.4.2, §6",
       "why": "there is one slice more than the manifest declares in `parts[]`. An extra is as serious as a missing one: nobody knows where it came from"
     },
     {
       "file": "series-slice-deidentified.uos",
       "expects": "error",
       "code": "UOS-E-007",
-      "why": "slice 'volume/ct_001/slice_0000.dcm' has had tags cleaned: it keeps its SOP Instance UID and its pixels, but its whole-file hash and size no longer match. UID and stored PixelData do not establish semantic equivalence; regenerate the manifest (§6)"
+      "section": "§3.4.2, §6",
+      "why": "slice 'volume/ct_001/slice_0000.dcm' has had its study date removed: it keeps its SOP Instance UID and its pixels, but its whole-file hash and size no longer match. UID and stored PixelData do not establish semantic equivalence; regenerate the manifest"
     },
     {
       "file": "record-complete.uos",
       "expects": "valid",
+      "section": "§8.1, §D",
       "distributable": true,
       "why": "it carries a dental record, `clinical/record.json`, with everything its rules ask of an order for one crown, so `notices` is empty"
     },
     {
       "file": "record-with-gaps.uos",
       "expects": "valid",
+      "section": "§8.1, §D",
       "distributable": false,
       "why": "the same order with the signature, the delivery date and the lower arch left blank and the allergies unknown. Gaps never make a container invalid: they travel in `notices`, and while one of them says `block` the container is not `UOS-Distributable`"
     },
@@ -95,34 +110,40 @@
       "file": "record-grade-without-scale.uos",
       "expects": "error",
       "code": "UOS-E-017p",
+      "section": "§8.1",
       "why": "a shade in the record, `A2`, does not name its guide. A grade without its scale can be read as another one, so it is an error and not a gap"
     },
     {
       "file": "error-and-correction.uos",
       "expects": "valid",
+      "section": "§8, §9.1",
       "why": "three measurements: the overjet with its error, one whose error was tried and is not known (`value: null`) and one that declares none. And labels whose border a dentist corrected on teeth 16 and 26, which `derived/seg_teeth.meta.json` says. A reader that knows neither field still opens it"
     },
     {
       "file": "measurement-error-negative.uos",
       "expects": "error",
       "code": "UOS-E-017r",
+      "section": "§8",
       "why": "the `error` of a measurement is -0.4. An error is a size, never below zero, and one that is not known is `null`"
     },
     {
       "file": "measurement-error-unknown-kind.uos",
       "expects": "error",
       "code": "UOS-E-017r",
+      "section": "§8",
       "why": "the `error` of a measurement says it is of kind `trueness`. Only `precision` and `accuracy` exist, because a reader has to be able to tell which one it is showing"
     },
     {
       "file": "correction-of-missing-tooth.uos",
       "expects": "error",
       "code": "UOS-E-017s",
+      "section": "§9.1",
       "why": "it declares that a person corrected the border of tooth 36, which is not in the labels"
     },
     {
       "file": "gaussian-layers.uos",
       "expects": "valid",
+      "section": "§5.4, §5.6, §9.2",
       "distributable": false,
       "why": "one Gaussian layer of each kind. The density measured by the CBCT, `scene/field.ply`, is read as a sample; the field fitted to it, `derived/field_fit.ply`, as a sum: both give the same density, and the other way round they do not. The appearance is a `KHR_gaussian_splatting` primitive whose colour is divided by `color_gain`. With them go the tooth codes of every layer, the registration that places the CBCT and, under `derived/`, the colour of each tooth. A CBCT density gives away the face, so the case is `identified` and not `UOS-Distributable`",
       "readings": [
@@ -152,6 +173,7 @@
       "file": "density-read-as-sum.uos",
       "expects": "error",
       "code": "UOS-E-017t",
+      "section": "§5.6",
       "why": "the descriptor of the layer the CBCT measured says that its density is a `sum`, and its profile says it is a `sample`. Added up, its Gaussians give about twice the density"
     },
     {

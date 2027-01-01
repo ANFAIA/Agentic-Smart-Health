@@ -291,6 +291,16 @@ def test_el_error_se_mide_sobre_la_UNION_no_region_a_region():
     assert set(r.rmse_hu_por_region) == {0, 11}
 
 
+@pytest.mark.filterwarnings("error")
+def test_una_gaussiana_sin_grosor_no_suma_nada():
+    """La norma del formato lo dice así (§5.6): con una sigma de 0 no tiene volumen."""
+    escalas = np.array([[3.0, 1.0, 0.0], [1.0, 1.0, 1.0]])
+    q = np.tile([1.0, 0.0, 0.0, 0.0], (2, 1))
+    x = np.array([[0.0, 0.0, 0.0], [0.0, 0.0, 2.0]])
+    suma = evalua(x, np.zeros((2, 3)), escalas, q, np.array([5.0, 1.0]))
+    assert suma == pytest.approx([1.0, np.exp(-2.0)])
+
+
 def test_evalua_suma_todas_las_gaussianas():
     """También las que quedan lejos y son grandes: así es como se lee el campo."""
     rng = np.random.default_rng(0)

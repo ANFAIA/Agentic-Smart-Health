@@ -3,7 +3,8 @@
 > **Estado (2027-01-01):** dos pruebas, cada una ejecutada una vez y con los criterios fijados antes. **Ninguna cumple los cuatro.**
 > La primera (`cac94fe`) cumple dos: los otros fallan por el mismo contenedor, y el error era nuestro. La
 > [segunda](#9--la-segunda-prueba), con la norma corregida, otros 20 contenedores y un modelo de otra empresa, **cumple tres**: el
-> que falta es un fallo del lector, no de la norma.
+> que falta es un fallo del lector, no de la norma. Lo que han encontrado está
+> [arreglado](#lo-que-se-ha-arreglado-después), y con los arreglos no se ha hecho otra prueba.
 
 ## 1 · La pregunta
 
@@ -185,7 +186,7 @@ Los mismos cuatro. Se ejecuta una vez y se escribe lo que salga.
 | La lista de la que se sortearon los defectos | `f310f8cd113599920fcb5435e33b7b322b5fdc4dbe830099eee8a9114cfe8806` |
 | El programa del sorteo, con su semilla | `818374471a7b0f3fbcd87024d2016f7a78e26a38550f5d078e8e575c2aa6c2c7` |
 | La norma que se le da: la de `f27c9dc`, sin la sección que dice qué sale en cada contenedor | `d86326ea57b6c6658c2bb2737443c3b801a248a67419f00c166d8b8d4fbc797a` |
-| El documento de la extensión de fidelidad | `de94b44b408ea4418c033f59896b8574ed4b5a82233e614bd81414801f055eac` |
+| El documento de la extensión de fidelidad, el de `f27c9dc` | `de94b44b408ea4418c033f59896b8574ed4b5a82233e614bd81414801f055eac` |
 
 La de los contenedores es la huella de la lista ordenada de las suyas, así que no cambia si se les cambia el nombre:
 `sha256sum *.uos | cut -c1-64 | sort | sha256sum`. Los esquemas son los mismos que la primera vez.
@@ -234,7 +235,8 @@ rotos y aceptaba 3 de los 8 válidos. Al ver lo que salía cambió cuatro reglas
 - **El primer lector, en los 20 nuevos:** falla en tres, y los tres son cosas que la norma no decía cuando se escribió y ahora sí.
 - **Sus dudas** son [3](lector-independiente-2/dudas.md), y las del primero eran 40. Una es de la tarea: cómo resumir en un número el
   color de un diente. Las otras dos son huecos de la norma: qué hacer con una gaussiana de escala cero, que está permitida y por la
-  que su fórmula divide, y qué forma tiene `alternatives`. Se corrigen aparte, con las 15 cosas de arriba.
+  que su fórmula divide, y qué forma tiene `alternatives`. Están [arreglados](#lo-que-se-ha-arreglado-después), con las 15 cosas
+  de arriba.
 
 ### Lo que se puede decir ahora
 
@@ -282,3 +284,27 @@ git show f27c9dc:docs/spec/uos-format-spec-v0.4.tex |
 | `external-with-a-path.uos` | c03 | rechazado | rechazado |
 | `inferred-value-as-layer-1.uos` | c12 | rechazado | rechazado |
 
+### Lo que se ha arreglado después
+
+Son las 15 cosas que salieron al hacer los contenedores y los dos huecos del lector. **Ningún otro lector ha probado los arreglos:**
+estos 20 contenedores ya no son nuevos para nadie, y para volver a medir harían falta otros.
+
+| Qué pasaba | Ahora |
+|---|---|
+| Un CBCT que viaja dentro también da la cara, y solo se miraban las gaussianas | Si no dice que se limpió, es un error (17e) y el caso no se puede enviar |
+| No se decía hacia dónde gira una gaussiana | Se dice, con un ejemplo en números (§5.6) |
+| Seis contenedores «válidos» del banco daban avisos que el índice callaba | Se han vuelto a generar. Los 42 pasan la misma prueba: cada uno da lo que anuncia, los avisos de rutina y nada más |
+| Se rechazaba una vista con `time_cursor_s`, que el formato define | Se acepta, y una clave que no se conoce se pasa por alto (§10) |
+| A unas gaussianas les podía faltar la opacidad, u otro dato obligatorio | Es un error (17i) |
+| Una cadena mal numerada daba dos errores | Da uno, el que dice la norma (17l) |
+| Había errores 20 y 21 que la norma no contaba, y uno rechazaba un caso bueno porque sus fuentes iban en otro orden | Están en la norma (§3.1), y el orden no importa |
+| No quedaba claro quién avisa de una extensión que no se conoce | El programa que abre el caso, no el validador (§12) |
+| No se decía dónde va un segundo escaneo | En su marco, y lo coloca el manifiesto (§5.2) |
+| No se decía qué forma tienen `mpr` y `clip_planes` | Se dice (§10) |
+| Los dos ficheros sobre el CBCT no tenían esquema ni tabla | Tienen tabla (§12.1). El esquema espera a la próxima versión |
+| Dos descripciones de la §4 confunden | Son las del esquema publicado, y no se pueden cambiar. Lo aclara el texto de al lado |
+| Una capa de gaussianas en su propio `.glb` podía no colgar de la escena | Avisa (17w) |
+| Se podía decir que se limpió algo que no está en el caso | Avisa (17e) |
+| La norma pedía seis cosas que nadie comprobaba, y no lo decía | Tres se comprueban: que la escena empiece en un solo nodo, que el código de un diente sea un texto y que se diga cómo se eligieron los vóxeles. Las otras tres están en la lista de lo que no se mira (§13.2) |
+| No se decía qué hacer con una gaussiana de escala cero | Vale, y no suma nada (§5.6) |
+| No se decía qué forma tiene `alternatives` | Se dice. Mientras esté, nadie ha elegido (§8) |

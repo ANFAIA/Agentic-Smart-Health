@@ -232,6 +232,8 @@ def _uos_con_la_serie_dentro(destino: Path, serie: Path) -> Path:
         # B-3: fuera de `identified`, el bloque es obligatorio.
         deidentification=Deidentification(
             profile="DICOM PS3.15 E.1 Basic Application Level Confidentiality Profile",
+            # Con la serie dentro va la cara, y la regla (17e) pide decir que se limpio.
+            options=[Deidentification.LIMPIA_RASGOS],
         ),
         canonical_frame=Frame(id="frame.ios_master"),
         # D-1/D-2 · el frame de un volumen se ancla al UID de DICOM y declara LPS. Los
