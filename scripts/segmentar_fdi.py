@@ -47,9 +47,10 @@ así que con él `--referencia` y `--referencias-entrenamiento` no hacen nada.
 
 `fdi-abierto-1.pt` cumple los once criterios que lo comparan con C3, pero se quedó a un diente
 del que hacía falta para publicarlo, y por eso no es el de por defecto. `fdi-abierto-2.pt`
-aprendió de más arcadas y además dice cuándo no está seguro. Con eso `--denticion` cambia menos
-números que estaban bien, y los dientes de los que duda salen en `doubts`. Todavía no se ha
-medido. Ver `docs/research/modelo-fdi-abierto.md`.
+aprendió de más arcadas, sin las que el experto numeró mal, y son dos entrenamientos que opinan
+juntos. Además dice cuándo no está seguro: con eso `--denticion` cambia menos números que estaban
+bien, y los dientes de los que duda salen en `doubts`. Todavía no se ha medido. Ver
+`docs/research/modelo-fdi-abierto.md`.
 
 ## La pose, que es lo que hacía falta y no estaba
 
@@ -308,7 +309,8 @@ def logprob_denso(modelo, pos, x, n_clases: int, dev: str,
     golpe sí lo tendría: el grafo kNN saldría de otra densidad. `trozo` lo dicta el
     checkpoint (`num_points`): 2048 para el de agosto.
 
-    Si el modelo son varias redes, cada pasada la hace una. Así tres tardan lo que una sola.
+    Si el modelo son varias redes se reparten las pasadas: dos hacen dos cada una, y una sola hace
+    tres.
     """
     redes = list(modelo) if isinstance(modelo, torch.nn.ModuleList) else [modelo]
     modelo.eval()

@@ -478,7 +478,7 @@ midió.
 uv run python scripts/fetch_poseidon3d.py
 uv run python scripts/fetch_poseidon3d.py --evaluacion-final
 ~/.venvs/dental-gpu/bin/python scripts/entrena_fdi_abierto.py prepara
-# una vez por semilla: ⟦0, 1 y 2⟧
+# dos veces, con las semillas 0 y 1
 ~/.venvs/dental-gpu/bin/python scripts/entrena_fdi_abierto.py entrena --receta firme --parte con-test \
     --semilla 0 --epocas 600 --minutos 28 --reanuda --salida SEMILLA-0.pt
 ~/.venvs/dental-gpu/bin/python scripts/entrena_fdi_abierto.py cierra SEMILLA-*.pt --version abierto-2 \
@@ -489,8 +489,8 @@ uv run python scripts/fetch_poseidon3d.py --evaluacion-final
 |---|---|
 | Pesos | `fdi-abierto-2.pt`, ⟦bytes⟧ bytes. No están en el repositorio |
 | sha256 | `⟦sha⟧` |
-| Código | `9bf28c3`, sin nada por confirmar |
-| Arcadas | 196; el sha256 de la lista es `4ebbbe957fcf61f81162a56c293c1c4ef7ecf21436a1e2eafa63f9c59d672328` |
+| Código | `a3fb6f6`, sin nada por confirmar |
+| Arcadas | 181; el sha256 de la lista es `a041471b863afc476e231cbad527098d3289b7099a703728064300630bb184ee` |
 | Entrenamiento | ⟦…⟧ |
 | Entorno | ⟦…⟧ |
 
