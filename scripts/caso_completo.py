@@ -29,11 +29,14 @@ import sys
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import Any
 from zipfile import BadZipFile
 
 RESUMEN_EN = "Runs the full pipeline over one real clinical case, stage by stage."
 
 RAIZ = Path(__file__).resolve().parent.parent
+#: La red que lee los dientes de una foto. Sus pesos no se publican.
+RED_FOTOS = RAIZ / "data/processed/color-real/red/dientes-foto-1.pt"
 # Todos los paquetes del workspace, descubiertos. Estaba escrito a mano y se olvido
 # `gaussian-engine` al anadirlo: el caso corrio los tres primeros minutos y murio en la
 # etapa de ajuste con un ModuleNotFoundError. Una lista de paquetes que hay que acordarse
@@ -254,6 +257,32 @@ def colores_con_numero(tonos: list, etiquetas: list[int],
         motivo += ("En ese lado la lista de dientes no dice lo mismo que el escaneo, o no los dice "
                    "todos, y no se sabe si los números son esos")
     return valen, [motivo]
+
+
+def fotos_sobre_el_escaneo(
+    red: Path, antagonista: Path | None, malla: tuple, etiquetas: Any, fotos: list[Path],
+    destino: Path,
+) -> tuple[dict | None, Any, str]:
+    """`(gaussianas, lo que se ha sacado de las fotos, por qué no)`.
+
+    Con los píxeles de las fotos puestos sobre los dientes. Sin la red que las lee, sin los números
+    del escaneo o si no vale ninguna foto, las gaussianas son `None`.
+    """
+    if etiquetas is None:
+        return None, None, "el escaneo no trae el número de cada diente (`--fdi`)"
+    if not red.is_file():
+        return None, None, f"no está la red que lee las fotos ({red.name}, `--red-fotos`)"
+    import numpy as np
+    from gaussian_engine.apariencia_foto import proyecta_apariencia
+    from gaussian_engine.dientes_foto import carga
+
+    otra = None
+    if antagonista is not None:
+        with np.load(antagonista) as z:
+            otra = z["V"], z["F"], z["limpias"]
+    params, color = proyecta_apariencia(*malla, etiquetas, fotos, carga(red), otra=otra,
+                                        destino=destino)
+    return params, color, "" if params is not None else "ninguna foto encaja en el escaneo"
 
 
 def lee_mordida(fichero: Path, malla: Path | None) -> tuple[list[Medida], list[str]]:
@@ -709,7 +738,21 @@ def main() -> int:
         help="Entrena apariencia 3DGS contra renders coloreados con información de fotos "
              "(gsplat + Blender, necesita GPU). El campo resultante viaja como "
              "`asset.appearance` en el .uos; no acredita color clínico del paciente. "
-             "⚠️ REQUIERE `--gs-apariencia` y fotos en image_refs.",
+             "⚠️ REQUIERE `--gs-apariencia` y fotos en image_refs. Con `--red-fotos` no se entrena "
+             "nada: cada punto del escaneo lleva el píxel de la foto que lo ve mejor.",
+    )
+    ap.add_argument(
+        "--red-fotos", type=Path, default=RED_FOTOS, metavar="PT",
+        help="Los pesos de la red que lee qué dientes hay en cada foto. Con ella las fotos se "
+             "ponen sobre los dientes del escaneo; sin ella, o si no vale ninguna, cada diente "
+             "lleva un tono, como hasta ahora. No se publican: ver "
+             "docs/research/dataset-iop-compass.md. Por defecto: %(default)s, si está.",
+    )
+    ap.add_argument(
+        "--antagonista", type=Path, default=None, metavar="NPZ",
+        help="La otra arcada del paciente, escaneada en mordida con esta: el "
+             "`segmentacion_<arcada>.npz` que deja `segmentar_fdi.py`. Solo sirve para situar "
+             "mejor las fotos: con las dos arcadas se aprovechan más.",
     )
     ap.add_argument(
         "--ajusta-campo", action="store_true",
@@ -1322,7 +1365,7 @@ def main() -> int:
         elif not fus.snapshot.image_refs:
             print("  ⚠ --entrena-apariencia requiere image_refs (fotos intraorales)")
         else:
-            print("\n--- 3b · ENTRENAMIENTO APARIENCIA (gsplat + Blender) ---")
+            print("\n--- 3b · APARIENCIA CON LAS FOTOS ---")
             tonos: list = []
             motivos_color: list = []
             try:
@@ -1358,22 +1401,41 @@ def main() -> int:
                     print("  ⚠ No se encontraron fotos intraorales para entrenar")
                 else:
                     destino_ap = args.salida / "apariencia"
-                    params_ap, metricas = entrena_apariencia(
-                        posiciones, caras, fotos_paths,
-                        destino=destino_ap,
-                        n_vistas=N_VISTAS,
-                        resolucion=RESOLUCION,
-                        iteraciones=ITERACIONES,
-                        # Con esto cada gaussiana sale con su FDI: el visor puede
-                        # encender una pieza sin malla delante, que es lo que
-                        # necesita un contenedor de solo gaussianas.
-                        etiquetas=etq_ios,
-                        # Qué diente se ve en cada foto lo dice una persona, y se comprueba
-                        # con el escaneo. Ver `--lado-foto` y `gaussian_engine.tira_foto`.
-                        lado_fotos=lado_fotos,
-                        dispositivo="cuda" if torch.cuda.is_available() else "cpu",
-                        traza=True,
-                    )
+                    params_ap, metricas, por_que_no = fotos_sobre_el_escaneo(
+                        args.red_fotos, args.antagonista, (posiciones, caras), etq_ios,
+                        fotos_paths, destino_ap)
+                    avisos_fotos = list(metricas.motivos) if metricas else []
+                    if params_ap is None:
+                        # Cada diente lleva entonces un tono, no su foto. Se dice en la compuerta.
+                        avisos_fotos.append(
+                            f"las fotos no se ponen sobre los dientes: {por_que_no}. Cada diente "
+                            "lleva un tono")
+                        print(f"  ⚠ {avisos_fotos[-1]}")
+                        params_ap, metricas = entrena_apariencia(
+                            posiciones, caras, fotos_paths,
+                            destino=destino_ap,
+                            n_vistas=N_VISTAS,
+                            resolucion=RESOLUCION,
+                            iteraciones=ITERACIONES,
+                            # Con esto cada gaussiana sale con su FDI: el visor puede
+                            # encender una pieza sin malla delante, que es lo que
+                            # necesita un contenedor de solo gaussianas.
+                            etiquetas=etq_ios,
+                            # Qué diente se ve en cada foto lo dice una persona, y se comprueba
+                            # con el escaneo. Ver `--lado-foto` y `gaussian_engine.tira_foto`.
+                            lado_fotos=lado_fotos,
+                            dispositivo="cuda" if torch.cuda.is_available() else "cpu",
+                            traza=True,
+                        )
+                        print(f"  → apariencia entrenada: PSNR {metricas.psnr_db:.2f} dB, "
+                              f"SSIM {metricas.ssim:.3f}")
+                        avisos_fotos += metricas.motivos
+                    else:
+                        print(f"  → {metricas.situadas} de {metricas.fotos} fotos puestas sobre "
+                              f"el escaneo: el {100 * metricas.de_foto:.0f} % de la superficie de "
+                              "los dientes lleva su propio píxel")
+                        for m in avisos_fotos:
+                            print(f"  ⚠ {m}")
                     if etq_ios is not None:
                         params_ap = con_pesos_de_etiquetas(params_ap, args.fdi)
 
@@ -1393,13 +1455,11 @@ def main() -> int:
                         fus = replace(fus, snapshot=fus.snapshot.model_copy(
                             update={"apariencia_ref": ref_ap}
                         ))
-                        print(f"  → apariencia: PSNR {metricas.psnr_db:.2f} dB, "
-                              f"SSIM {metricas.ssim:.3f}, "
-                              f"{metricas.n_gaussianas:,} gaussianas")
-                        print(f"  → perfil `{metricas.perfil}`: apariencia INFERIDA "
+                        print(f"  → perfil `{metricas.perfil}`, "
+                              f"{metricas.n_gaussianas:,} gaussianas: apariencia INFERIDA "
                               "· viaja como `asset.appearance` en el `.uos`")
                     tonos = list(metricas.tonos)
-                    motivos_color = list(metricas.motivos)
+                    motivos_color = avisos_fotos
             except Exception as e:
                 print(f"  ⚠ Error entrenando apariencia: {e}")
                 import traceback

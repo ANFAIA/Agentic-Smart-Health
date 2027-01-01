@@ -45,9 +45,12 @@ LADO_MAXIMO = 2048
 
 # ── Cuándo vale una foto ────────────────────────────────────────────────────────────────
 #: Lo que se pueden apartar los contornos, en mm, con las dos arcadas a la vez.
-JUNTAS_MAXIMO_MM = 0.22
-#: Lo mismo con una sola arcada, que se confunde más.
-SOLA_MAXIMO_MM = 0.20
+JUNTAS_MAXIMO_MM = 0.19
+#: Lo mismo en una foto de las caras de masticar, donde solo sale una arcada pero entera.
+MASTICAR_MAXIMO_MM = 0.18
+#: Y de frente o de lado con una sola, que se confunde más. También si salen las dos pero no encajan
+#: juntas porque la boca no está cerrada igual: entonces, cada una por su lado.
+CADA_UNA_MAXIMO_MM = 0.125
 #: Cuántas veces peor tiene que encajar en espejo.
 VENTAJA_ESPEJO = 1.15
 #: Dientes que tienen que caer en su sitio y llevar el mismo número.
@@ -56,6 +59,14 @@ MINIMO_FIRMES = 5
 MISMO_NUMERO = 0.5
 #: Lo más que puede estar girada la foto.
 GIRO_MAXIMO = np.radians(45.0)
+
+#: Por qué una foto no da color.
+POCOS = "se leen pocos dientes en ella"
+NO_ENCAJA = "los dientes que se ven en ella no encajan en el escaneo"
+EN_ESPEJO = "está en espejo: encaja en el escaneo al darle la vuelta"
+IGUAL_EN_ESPEJO = "encaja casi igual en espejo, y no se sabe de qué lado es cada diente"
+OTROS_NUMEROS = "los números de los dientes no son los mismos en la foto y en el escaneo"
+GIRADA = "está girada"
 
 # ── Cuándo se pinta un diente ───────────────────────────────────────────────────────────
 #: Lo que se puede apartar su contorno, también con la cámara calculada sin él.
@@ -140,43 +151,55 @@ def situa_foto(boca: Boca, dientes: Sequence[DienteFoto], tam: tuple[int, int]) 
 def decide(boca: Boca, dientes: Sequence[DienteFoto], tam: tuple[int, int], derecha: Postura,
            espejo: Postura) -> Situada:
     """Si la foto vale, comparando cómo encaja tal cual y en espejo."""
+    def prueba(cual: str, tope: float) -> Situada:
+        return _prueba(boca, dientes, tam, cual, derecha, espejo, tope)
+
+    de_arriba = sum(d.fdi < 30 for d in dientes)
     if len(dientes) < MINIMO_FIRMES:
-        return Situada("se leen pocos dientes en ella")
-    encajes = {"juntas": (derecha.juntas, espejo.juntas, JUNTAS_MAXIMO_MM),
-               "arriba": (derecha.arriba, espejo.arriba, SOLA_MAXIMO_MM),
-               "abajo": (derecha.abajo, espejo.abajo, SOLA_MAXIMO_MM)}
-    motivo = "los dientes que se ven en ella no encajan en el escaneo"
-    for cual, (bien, mal, tope) in encajes.items():
-        if not bien or bien[0].error > tope:
-            if mal and mal[0].error <= tope and (
-                    not bien or bien[0].error > VENTAJA_ESPEJO * mal[0].error):
-                motivo = "está en espejo: encaja en el escaneo al darle la vuelta"
-            continue
-        if mal and mal[0].error < VENTAJA_ESPEJO * bien[0].error:
-            motivo = "encaja casi igual en espejo, y no se sabe de qué lado es cada diente"
-            continue
-        camara = bien[0].camara
-        suya = {"arriba": None, "abajo": None}
-        for nombre in suya:
-            arcada = getattr(boca, nombre)
-            if arcada is not None and cual in ("juntas", nombre):
-                suya[nombre] = _la_de_esta_arcada(
-                    arcada, nombre, dientes, tam, getattr(derecha, nombre), camara)
-        firmes: dict[int, int] = {}
-        emparejados = iguales = 0
-        for e in suya.values():
-            if e is not None:
-                firmes |= _firmes(e, dientes)
-                emparejados += len(e.caidas)
-                iguales += sum(c.pieza == dientes[i].fdi for i, c in e.caidas.items())
-        if len(firmes) < MINIMO_FIRMES or iguales < MISMO_NUMERO * emparejados:
-            motivo = "los números de los dientes no son los mismos en la foto y en el escaneo"
-            continue
-        if _girada(camara, suya["arriba"], suya["abajo"], dientes):
-            motivo = "está girada"
-            continue
-        return Situada("", suya["arriba"], suya["abajo"], firmes)
-    return Situada(motivo)
+        return Situada(POCOS)
+    if boca.juntas is not None and min(de_arriba, len(dientes) - de_arriba) > MINIMO_FIRMES:
+        juntas = prueba("juntas", JUNTAS_MAXIMO_MM)
+        if juntas.vale:
+            return juntas
+        # Quizá la boca no está cerrada igual que al escanearla. Entonces tienen que encajar las
+        # dos arcadas, cada una por su lado, y muy bien.
+        una, otra = prueba("arriba", CADA_UNA_MAXIMO_MM), prueba("abajo", CADA_UNA_MAXIMO_MM)
+        if una.vale and otra.vale:
+            return Situada("", una.arriba, otra.abajo, una.firmes | otra.firmes)
+        return juntas
+    solas = []
+    for cual in ("arriba", "abajo"):
+        arcada, encajes = getattr(boca, cual), getattr(derecha, cual) or getattr(espejo, cual)
+        if arcada is not None and encajes:
+            entera = _es_de_masticar(encajes[0].camara, arcada)
+            solas.append(prueba(cual, MASTICAR_MAXIMO_MM if entera else CADA_UNA_MAXIMO_MM))
+    return max(solas, key=lambda s: (s.vale, len(s.firmes), s.motivo != NO_ENCAJA),
+               default=Situada(NO_ENCAJA))
+
+
+def _prueba(boca: Boca, dientes: Sequence[DienteFoto], tam: tuple[int, int], cual: str,
+            derecha: Postura, espejo: Postura, tope: float) -> Situada:
+    """Si la foto vale mirando una arcada, o las dos como un solo cuerpo."""
+    bien, mal = getattr(derecha, cual), getattr(espejo, cual)
+    error, al_reves = (e[0].error if e else np.inf for e in (bien, mal))
+    if error > tope:
+        return Situada(EN_ESPEJO if al_reves <= tope and error > VENTAJA_ESPEJO * al_reves
+                       else NO_ENCAJA)
+    if al_reves < VENTAJA_ESPEJO * error:
+        return Situada(IGUAL_EN_ESPEJO)
+    suyas: dict[str, Encaje] = {}
+    for nombre in ("arriba", "abajo") if cual == "juntas" else (cual,):
+        e = _la_de_esta_arcada(getattr(boca, nombre), nombre, dientes, tam,
+                               getattr(derecha, nombre), bien[0].camara)
+        if e is not None:
+            suyas[nombre] = e
+    firmes = {p: i for e in suyas.values() for p, i in _firmes(e, dientes).items()}
+    iguales = [c.pieza == dientes[i].fdi for e in suyas.values() for i, c in e.caidas.items()]
+    if len(firmes) < MINIMO_FIRMES or np.mean(iguales) < MISMO_NUMERO:
+        return Situada(OTROS_NUMEROS)
+    if any(_girada(e.camara, getattr(boca, n), n == "arriba") for n, e in suyas.items()):
+        return Situada(GIRADA)
+    return Situada("", suyas.get("arriba"), suyas.get("abajo"), firmes)
 
 
 def _la_de_esta_arcada(arcada: Arcada, nombre: str, dientes: Sequence[DienteFoto],
@@ -205,35 +228,36 @@ def _firmes(encaje: Encaje, dientes: Sequence[DienteFoto]) -> dict[int, int]:
             and c.dentro >= DENTRO_MINIMO and c.ajeno <= AJENO_MAXIMO}
 
 
-def _girada(camara: Camara, arriba: Encaje | None, abajo: Encaje | None,
-            dientes: Sequence[DienteFoto]) -> bool:
+def _hacia_la_encia(arcada: Arcada) -> np.ndarray:
+    """La dirección de los bordes de los dientes a sus cuellos: la perpendicular a la arcada."""
+    diente = arcada.pieza > 0
+    centros = np.stack([arcada.puntos[arcada.pieza == p].mean(0) for p in arcada.piezas])
+    eje = np.linalg.svd(centros - centros.mean(0))[2][2]
+    return eje * np.sign((arcada.puntos[~diente].mean(0) - arcada.puntos[diente].mean(0)) @ eje)
+
+
+def _es_de_masticar(camara: Camara, arcada: Arcada) -> bool:
+    """Si la foto enseña las caras con las que se mastica, y no los dientes de frente o de lado."""
+    return bool(abs((camara.giro @ _hacia_la_encia(arcada))[2]) > 0.7)
+
+
+def _girada(camara: Camara, arcada: Arcada, arriba: bool) -> bool:
     """Si la foto no está derecha.
 
-    De frente y de lado, los dientes de arriba van encima de los de abajo. En las de una sola
-    arcada, los incisivos van arriba si es la de arriba y abajo si es la de abajo.
+    De frente y de lado, la encía de los dientes de arriba va arriba y la de los de abajo, abajo.
+    En la que enseña las caras de masticar, los incisivos van arriba si es la arcada de arriba y
+    abajo si es la otra.
     """
-    def centro(lista: list[int]) -> np.ndarray:
-        return np.mean([dientes[i].contorno.mean(0) for i in lista], axis=0)
-
-    vistos = [i for e in (arriba, abajo) if e is not None for i in e.caidas]
-    de_arriba = [i for i in vistos if dientes[i].fdi < 30]
-    de_abajo = [i for i in vistos if dientes[i].fdi > 30]
-    if de_arriba and de_abajo:
-        # Se compara en la misma parte de la foto: en una de lado las dos filas bajan hacia un lado.
-        v = np.mean([dientes[j].contorno.mean(0) - dientes[i].contorno.mean(0)
-                     for i in de_arriba for j in de_abajo
-                     if dientes[i].fdi % 10 == dientes[j].fdi % 10
-                     and dientes[i].fdi // 10 + dientes[j].fdi // 10 == 5] or [np.zeros(2)], axis=0)
-        if not v.any():
-            v = centro(de_abajo) - centro(de_arriba)
-    else:
-        delante = [i for i in vistos if dientes[i].fdi % 10 <= 2]
-        detras = [i for i in vistos if dientes[i].fdi % 10 >= 4]
-        if not delante or not detras:
+    eje = _hacia_la_encia(arcada)
+    if _es_de_masticar(camara, arcada):
+        diente = arcada.puntos[arcada.pieza > 0]
+        cifra = arcada.pieza[arcada.pieza > 0] % 10
+        delante, detras = cifra <= 3, cifra >= 5
+        if not delante.any() or not detras.any():
             return False
-        v = centro(detras) - centro(delante)
-        v = v if de_arriba else -v
-    return bool(np.arctan2(abs(v[0]), v[1]) > GIRO_MAXIMO)
+        eje = diente[delante].mean(0) - diente[detras].mean(0)
+    x, y, _ = camara.giro @ eje
+    return bool(np.arctan2(abs(x), -y if arriba else y) > GIRO_MAXIMO)
 
 
 # ── Los puntos del escaneo ──────────────────────────────────────────────────────────────
@@ -490,8 +514,9 @@ class Pintura:
     foto: np.ndarray
     """Qué foto manda en cada punto; -1, ninguna."""
     miradas: dict[int, _Mirada]
-    situadas: list[Situada]
-    """Una por foto, en el orden en que entraron."""
+    """De las fotos que dan color, por su posición."""
+    encajes: dict[int, Encaje]
+    """La cámara de cada una en esta arcada."""
 
 
 def pinta(vertices: np.ndarray, caras: np.ndarray, codigos: np.ndarray, boca: Boca, nombre: str,
@@ -505,13 +530,14 @@ def pinta(vertices: np.ndarray, caras: np.ndarray, codigos: np.ndarray, boca: Bo
     arcada: Arcada = getattr(boca, nombre)
     m = muestrea(vertices, caras, codigos)
     miradas: dict[int, _Mirada] = {}
+    encajes: dict[int, Encaje] = {}
     for k, (foto, s) in enumerate(zip(fotos, situadas, strict=True)):
         encaje = getattr(s, nombre)
         suyos = {p: i for p, i in s.firmes.items() if p in arcada.piezas}
         if s.vale and encaje is not None and suyos:
             mirada = _mira_foto(foto, encaje, suyos, arcada, m)
             if (mirada.clase == 1).any():
-                miradas[k] = mirada
+                miradas[k], encajes[k] = mirada, encaje
     if not miradas:
         return None
     cuales = list(miradas)
@@ -529,7 +555,7 @@ def pinta(vertices: np.ndarray, caras: np.ndarray, codigos: np.ndarray, boca: Bo
     clase = np.stack([miradas[k].clase for k in cuales])[peso.argmax(0), np.arange(len(m))]
     color, de = _rellena(m, color, np.where(visto, clase, 0), peso.max(0))
     foto_ = np.where(visto, np.array(cuales)[peso.argmax(0)], -1)
-    return Pintura(m, _srgb(color), de, foto_, miradas, situadas)
+    return Pintura(m, _srgb(color), de, foto_, miradas, encajes)
 
 
 def _nivel(miradas: dict[int, _Mirada], luces: Sequence[np.ndarray], color: np.ndarray,

@@ -183,7 +183,13 @@ def _calidad_frontera(malla: Any, etq: Any) -> dict[int, dict] | None:
         return None
 
 
-def _splats_khr(ruta_ply: Path, columnas: Any, ganancia: float = 1.0) -> Any:
+#: El papel de la capa de apariencia: entrenada, o con los pixeles de las fotos.
+APARIENCIA_ENTRENADA = "real appearance trained with gsplat"
+APARIENCIA_DE_FOTOS = "real appearance projected from the photographs"
+
+
+def _splats_khr(ruta_ply: Path, columnas: Any, ganancia: float = 1.0,
+                nombre: str = APARIENCIA_ENTRENADA) -> Any:
     """El PLY de apariencia leido y convertido a las convenciones de `KHR_gaussian_splatting`.
 
     `ganancia` es lo que el relieve del grado 1 aclara una cara que mira a la camara. La serie
@@ -279,7 +285,7 @@ def _splats_khr(ruta_ply: Path, columnas: Any, ganancia: float = 1.0) -> Any:
         ao=(col["ao"].astype(np.float32) if "ao" in col else None),
         normales=(apila("nx", "ny", "nz").astype(np.float32)
                   if all(k in col for k in ("nx", "ny", "nz")) else None),
-        nombre="real appearance trained with gsplat",
+        nombre=nombre,
     )
 
 
@@ -583,13 +589,17 @@ class UOSExportAgent(BaseExportAgent):
                 # fallo que este bloque arreglo la primera vez.
                 # El esquema de LECTURA: describe el PLY entero, y solo sirve para que
                 # `_splats_khr` sepa en que unidad viene cada columna (logit, log(mm)).
-                esq_lectura = esquema_apariencia(_props_ap)
+                # Dos maneras de hacerla: entrenada contra renders, o con el pixel de las fotos
+                # en cada punto del escaneo (`gaussian_engine.apariencia_foto`).
+                de_fotos = "fotos_proyectadas" in datos_ap
+                papel_ap = APARIENCIA_DE_FOTOS if de_fotos else APARIENCIA_ENTRENADA
+                esq_lectura = esquema_apariencia(_props_ap, proyectada=de_fotos)
                 # El descriptor se COMPONE aqui y se escribe abajo, cuando ya se
                 # sabe que columnas lleva la primitiva que viaja.
                 def _descriptor(esq):
                     return self._descriptor_gs(
                         snapshot,
-                        papel="real appearance trained with gsplat",
+                        papel=papel_ap,
                         medido=False,
                         marco=FRAME_IOS,
                         # ⚠️ **La nota se LEE del PLY, no se escribe aqui.** Este literal
@@ -626,7 +636,7 @@ class UOSExportAgent(BaseExportAgent):
                 # Solo si lleva el relieve de este emisor: sin grado 1 no hay nada que compensar.
                 ganancia = ganancia_de_frente() if "sh1" in datos_ap else 1.0
                 try:
-                    splats_khr = _splats_khr(destino_ap, esq_lectura, ganancia)
+                    splats_khr = _splats_khr(destino_ap, esq_lectura, ganancia, papel_ap)
                 except (KeyError, ValueError) as e:
                     splats_khr = None
                     aviso_derivados.append(
@@ -640,7 +650,8 @@ class UOSExportAgent(BaseExportAgent):
                     # Como van en el glTF, que no es como van en el PLY del que salen: la
                     # escala y la opacidad en lineal, y el cuaternion en otro orden.
                     descripcion_ap = _descriptor(
-                        esquema_apariencia(columnas_de(splats_khr), en_gltf=True))
+                        esquema_apariencia(columnas_de(splats_khr), en_gltf=True,
+                                           proyectada=de_fotos))
                     if ganancia != 1.0:
                         descripcion_ap["color_gain"] = ganancia
             except (KeyError, OSError, ValueError) as e:
@@ -975,9 +986,15 @@ class UOSExportAgent(BaseExportAgent):
                           or a.id == "asset.seg_teeth"]
             fuentes_ap += [f"asset.img_{i:03d}" for i, image in enumerate(imagenes or [])
                            if image.exists()]
-            modelo_ap = "gaussian-engine.apariencia"
+            modelo_ap, red_ap = "gaussian-engine.apariencia", None
+            if "fotos_proyectadas" in datos_ap:
+                # Que pixeles son de que diente lo dice la red que lee las fotos.
+                from gaussian_engine.dientes_foto import MODELO
+
+                modelo_ap = MODELO
+                red_ap = proceso_ap.weights_sha256 if proceso_ap is not None else None
             descripcion_ap.update({
-                "model": {"name": modelo_ap, "weights_sha256": None},
+                "model": {"name": modelo_ap, "weights_sha256": red_ap},
                 "source_assets": fuentes_ap,
                 "source_status": (
                     "resolved" if "uses_inferred_labels" in datos_ap

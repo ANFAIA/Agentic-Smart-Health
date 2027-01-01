@@ -42,8 +42,9 @@ PESO_CUELLO = 0.35
 MINIMO_DIENTES = 4
 #: Lo que cuenta un diente de la foto al que no le cae ninguno encima, en mm.
 SIN_PAREJA_MM = 2.0
-#: Parte de los dientes de la foto con los que se juzga una cámara: los que mejor caen.
-PARTE_BUENA = 0.8
+#: Parte de los dientes de la foto con los que se juzga una cámara: los que mejor caen. Los demás
+#: pueden estar mal etiquetados en el escaneo, a medio salir o tapados por el labio.
+PARTE_BUENA = 0.6
 
 
 class _Absurda(Exception):
@@ -162,7 +163,8 @@ def prepara_arcada(vertices: np.ndarray, caras: np.ndarray, codigos: np.ndarray,
     giros = np.stack([_mirando_hacia(d) for d in _esfera(n_direcciones)])
     ralos = _rejilla(p, 0.55)
     centros, areas = _desde_lejos(p[ralos] - origen, n[ralos], q[ralos], piezas, giros)
-    return Arcada(p, n, q, origen, _rejilla(p, 0.33), piezas, giros, centros, areas)
+    return Arcada(p.astype(np.float32), n.astype(np.float32), q, origen, _rejilla(p, 0.33), piezas,
+                  giros, centros, areas)
 
 
 def junta(una: Arcada, otra: Arcada) -> Arcada:
@@ -315,15 +317,24 @@ class _Vista:
 
 
 def _mira(arcada: Arcada, camara: Camara, celda: float, a_bulto: bool = False) -> _Vista:
-    elegidos = arcada.basta if a_bulto else np.arange(len(arcada.puntos))
-    p, n = arcada.puntos[elegidos], arcada.normales[elegidos]
-    _, y, w = camara.lleva(p)
-    if w.min() < 0.3 or w.max() > 3.0:
+    p, n = arcada.puntos, arcada.normales
+    if a_bulto:
+        p, n = p[arcada.basta], n[arcada.basta]
+    # Lo que mira hacia atrás no se ve: se quita antes de hacer cuentas con ello.
+    giro = camara.giro.astype(p.dtype)
+    ve = np.flatnonzero(n @ giro[2] < 0.35)
+    y = (p[ve] - camara.centro.astype(p.dtype)) @ giro.T
+    w = 1.0 + y[:, 2] * camara.cerca
+    if not len(w) or w.min() < 0.3 or w.max() > 3.0:
         raise _Absurda
-    ve = np.flatnonzero(camara.de_frente(p, n) > -0.15)
+    hacia = camara.donde().astype(p.dtype) - y
+    lado = np.einsum("ij,ij->i", n[ve] @ giro.T, hacia)
+    bien = lado > -0.15 * np.linalg.norm(hacia, axis=1)
+    ve, y, w = ve[bien], y[bien], w[bien]
     desvio = (camara.sitio - camara.eje) / camara.escala
-    xy = (y[ve, :2] + desvio) / w[ve, None] - desvio
-    plano, _, origen = _el_de_delante(xy, y[ve, 2], celda)
+    xy = (y[:, :2] + desvio) / w[:, None] - desvio
+    plano, _, origen = _el_de_delante(xy, y[:, 2], celda)
+    elegidos = arcada.basta if a_bulto else np.arange(len(arcada.puntos))
     punto = np.where(plano >= 0, elegidos[ve[plano]], -1)
     pieza = np.where(plano >= 0, arcada.pieza[punto], -1)
     lados = np.pad(pieza, 1, constant_values=-1)
@@ -721,7 +732,7 @@ def _media(r: np.ndarray, cuello: np.ndarray) -> float:
 
 def busca(arcada: Arcada, dientes: Sequence[DienteFoto], tam: tuple[int, int],
           tapan: Sequence[DienteFoto] = (), *, arranques: int = 10,
-          cuantas: int = 3) -> list[Encaje]:
+          cuantas: int = 2) -> list[Encaje]:
     """Las cámaras que mejor encajan, la primera la mejor.
 
     `dientes` son los de esta arcada en la foto, `tapan` los de la otra, que pueden estar delante, y
@@ -730,17 +741,21 @@ def busca(arcada: Arcada, dientes: Sequence[DienteFoto], tam: tuple[int, int],
     foto = _foto(dientes, tapan, tam)
     if len(foto.dientes) < MINIMO_DIENTES or len(arcada.piezas) < MINIMO_DIENTES:
         return []
-    bastas = []
-    for camara, parejas in _arranques(arcada, foto, arranques):
-        try:
-            c = _ajusta(arcada, foto, camara, parejas, celda=CELDA_GRUESA_MM, a_bulto=True,
-                        blandos=(2.0, 1.5, 1.0, 0.8, 0.6), por_diente=40, pasos=2)
-            if c is not None:
-                bastas.append(_juzga(arcada, foto, c, CELDA_GRUESA_MM, a_bulto=True))
-        except _Absurda:
-            continue
-    return afina(arcada, dientes, tam, tapan,
-                 _distintas(sorted(bastas, key=lambda e: e.error), 1.5)[:cuantas])
+    vivas: list[tuple[Camara, dict[int, int] | None]] = list(_arranques(arcada, foto, arranques))
+    # Primero todas a bulto; las que van peor no llegan a la segunda vuelta.
+    for blandos, quedan in (((2.0, 1.2), 2 * cuantas), ((0.8, 0.6, 0.6), cuantas)):
+        encajes = []
+        for camara, parejas in vivas:
+            try:
+                c = _ajusta(arcada, foto, camara, parejas, celda=CELDA_GRUESA_MM, a_bulto=True,
+                            blandos=blandos, por_diente=40, pasos=2)
+                if c is not None:
+                    encajes.append(_juzga(arcada, foto, c, CELDA_GRUESA_MM, a_bulto=True))
+            except _Absurda:
+                continue
+        encajes.sort(key=lambda e: e.error)
+        vivas = [(c, None) for c in _distintas(encajes, 1.5)[:quedan]]
+    return afina(arcada, dientes, tam, tapan, [c for c, _ in vivas])
 
 
 def _distintas(encajes: Sequence[Encaje], mm: float) -> list[Camara]:

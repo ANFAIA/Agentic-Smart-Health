@@ -1022,6 +1022,20 @@ def _comentarios_color(params: dict) -> list[str]:
     def cuenta(clave: str) -> int:
         return int(np.asarray(params.get(clave, 0)).reshape(-1)[0] or 0)
 
+    if "fotos_proyectadas" in params:
+        return [
+            "comment f_dc_* = PIXELS of the photographs: each Gaussian carries the pixel seen",
+            f"comment from its point of the scan. {cuenta('fotos_proyectadas')} of "
+            f"{cuenta('fotos_leidas')} photographs are used. A network",
+            "comment drew the outline of each tooth in them; the camera is the one that puts",
+            "comment the teeth of the scan on those outlines, and it was checked tooth by tooth.",
+            f"comment {cuenta('n_diente_de_foto')} of the {cuenta('n_diente')} Gaussians on teeth "
+            "carry their own pixel. What no",
+            "comment photograph sees takes the colour seen nearest on the same tooth and, on a",
+            "comment tooth that is in none, the median of the others, which is NOT its colour.",
+            "comment The light of each photograph was evened out against the others. There is no",
+            "comment grey reference, so this is NOT a shade reading.",
+        ]
     n, pieza = cuenta("n_vertices_malla"), cuenta("n_vertices_por_pieza")
     piezas, mediana = cuenta("n_piezas_con_tono"), cuenta("n_vertices_mediana")
     if cuenta("color_reutilizado"):
@@ -1250,21 +1264,26 @@ def escribe_inria(
     # nuestro propio lector la decodifica asi (`Ply.ts`); un lector estricto ajeno puede
     # rechazar el fichero. Salieron 7 bytes no-ASCII en un contenedor real —"movio",
     # "visualizacion", "radiologica"— y un formato que solo lee su emisor no es un formato.
+    proyectada = "fotos_proyectadas" in params
     cabecera = [
         "ply",
         "format binary_little_endian 1.0",
         f"comment written by gaussian-engine@{perfil}",
         f"comment acquisition_id {acquisition_id}",
         "comment INRIA 3DGS degree-0 profile - APPEARANCE, not measured",
-        "comment the Gaussians are NOT the scanner vertices: the optimiser moved, split",
-        "comment and pruned them. No 1:1 correspondence with what was measured.",
+        *(("comment each Gaussian is a point of the scanned surface, flat on it and as wide",
+           "comment as its spacing. Nothing was optimised.") if proyectada else
+          ("comment the Gaussians are NOT the scanner vertices: the optimiser moved, split",
+           "comment and pruned them. No 1:1 correspondence with what was measured.")),
         # ⚠ NO es el color del paciente, y decirlo asi era el fallo. De las fotos salen
         # exactamente DOS numeros —la mediana de los pixeles claros-calidos y la de los
         # rosados— y la malla se pinta interpolandolos por altura z antes de renderizar.
         # El 3DGS aprende ESO. Ademas ese degradado afirma el margen gingival por percentil
         # de altura, que es justo la frontera que este proyecto tiene medido que no sabe.
         *_comentarios_color(params),
-        *(("comment nx,ny,nz = normal of the NEAREST mesh vertex (these used to be zero by",
+        *((("comment nx,ny,nz = normal of the scanned surface. The relief below is derived"
+            " from it.") if proyectada else
+           "comment nx,ny,nz = normal of the NEAREST mesh vertex (these used to be zero by\n"
            "comment INRIA convention). The relief below is derived from them.",
            "comment f_rest_* = degree-1 SH COMPUTED, not trained: it equals exactly",
            f"comment {abs(FUERZA_RELIEVE)}*albedo*(n' . v) with n' the normal rotated",
@@ -1289,7 +1308,8 @@ def escribe_inria(
         "comment opacity = display opacity (logit), NOT radiological attenuation",
         "comment scale is logarithmic (INRIA convention), NOT linear mm",
         "comment rot is a normalised quaternion (w,x,y,z)",
-        f"comment trained against {n_vistas} EEVEE renders, {iteraciones} iterations",
+        ("comment trained: no, every colour is read from a photograph" if proyectada else
+         f"comment trained against {n_vistas} EEVEE renders, {iteraciones} iterations"),
         # ⚠ Las unidades van EN EL FICHERO. Es lo que permite que el descriptor del
         # contenedor las lea en vez de afirmarlas: si algun dia alguien vuelve a escribir
         # sin des-normalizar, el `.gs.json` dira `normalizado` y no `mm`.

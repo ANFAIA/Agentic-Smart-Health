@@ -22,6 +22,9 @@ from typing import Any
 
 import numpy as np
 
+#: Cómo se llama la red en lo que se escribe con ella.
+MODELO = "ash-photo-teeth"
+
 #: Los números que conoce la red, en el orden de sus salidas. La 0 es «no es diente».
 CODIGOS = tuple(10 * cuadrante + pieza for cuadrante in (1, 2, 3, 4) for pieza in range(1, 9))
 CLASES = 1 + len(CODIGOS)
