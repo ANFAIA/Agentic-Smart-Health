@@ -3825,19 +3825,11 @@ by \code{kid}, and allow several signatures over one payload.
 \newpage
 \section{A complete manifest}\label{app:manifest}
 
-Everything above describes the manifest field by field. This is one, whole, so that a
-reader who has to write one can see the shape rather than assemble it from fragments.
-
-It is not an illustration: it is the manifest of \code{valid.uos}, the reference container
-of the conformance fixture (\S\ref{sec:fixture}), lifted verbatim by the documentation
-guardian. The bench is regenerated and validated on every run of the test suite, so this
-example is one a validator actually accepts --- and it cannot quietly fall out of date,
-because the guardian fails when it does.
-
-It carries five assets, two of them referenced rather than held, a single frame, and no
-registrations: a case with one acquisition has nothing to relate. Fields that are
-\code{null} are declared and empty, which is not the same as absent --- that distinction is
-the one the whole format is built on.
+The manifest of \code{valid.uos}, of the conformance fixture (\S\ref{sec:fixture}), as it is. It declares
+five assets, two of them referenced and not carried, one frame, and no
+registrations, because a case with one acquisition has nothing to relate. The reference writer also
+writes the optional fields that have nothing to say, with \code{null} or empty: leaving one out says the
+same.
 
 % generado: manifiesto-completo — no editar a mano
 \begin{lstlisting}[style=js]
@@ -4116,9 +4108,8 @@ the one the whole format is built on.
 \newpage
 \section{The dental record: fields and rules}\label{app:record}
 
-These tables are generated from the ones the reference implementation reads, in
-\code{packages/uos/src/uos/ficha/}. Adding a field to the format is adding a row there. Each
-row also names its source, which is not repeated here.
+These tables come from the ones the reference implementation reads, in
+\code{packages/uos/src/uos/ficha/}, which also name the source of each row.
 
 \subsection{An entry}
 
@@ -4653,9 +4644,9 @@ remind & Data protection impact assessment. & always\\
 
 \subsection*{The patient of the example}
 
-The figures of this document come from one container, \code{caso-ejemplo.uos}, and \textbf{its patient does
-not exist}. The reference implementation wrote it from a scan, a CBCT, five photographs, a report and a
-dental record, as it writes any other case.
+The figures of this document come from one container, \code{example-patient.uos}, and \textbf{its patient
+does not exist}. The reference implementation wrote it from a scan, a CBCT, five photographs, a report and
+a dental record, as it writes any other case.
 
 \begin{longtable}{L{6.2cm} L{9.2cm}}
 \toprule
@@ -4701,14 +4692,11 @@ registration carries its own residual, what it is fit for and whether anybody ha
 (\S\ref{sec:manifest}). Here the error can be measured too, because the patient is invented: the crowns
 are 0.20\,mm from their place (median) and 0.47\,mm at the worst point. With a person, only the
 residual would be known\\
-
 Mesh reversibility & 0\,mm against a 0.1\,mm budget & That reversibility means regenerating the mesh from
 what travels, not returning the ingested file (\S\ref{sec:external})\\
-
 Per-slice verification & 240 slices, all equal to those of the folder they came from. With one byte of one
 slice changed, that one is named & That \code{parts[]} lets whoever holds the CBCT prove that no slice is
 missing or changed, although the container does not carry it (\S\ref{sec:dirasset})\\
-
 Closed arch export & Watertight, 12{,}596 closing triangles, 38.9\,cm$^3$ with its base & That the twin gives
 something the scan alone does not: a solid that can be printed. Its companion file says which triangles were
 measured and which were added\\
@@ -4717,9 +4705,8 @@ measured and which were added\\
 
 \section{References}\label{app:refs}
 
-Every document this specification depends on or cites normatively. Web resources were
-consulted on \textbf{2026-08}; where a link points at a branch rather than a tag, its
-content may have moved since.
+Web resources were consulted between August 2026 and January 2027. Where a link points at a branch and
+not at a tag, its content may have changed since.
 
 \subsection*{Normative dependencies}
 A reader cannot implement UOS without these.
@@ -4727,9 +4714,8 @@ A reader cannot implement UOS without these.
 \begin{itemize}
   \item Khronos Group, \emph{glTF 2.0 Specification}.
   \url{https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html}
-  \item Khronos Group, \emph{\code{KHR\_gaussian\_splatting}} --- \textbf{ratified}: its
-  repository lists it so since 2026-09-03. UOS implements it as it stood on 2026-08-28, as a
-  release candidate; checked again on 2027-01-01, the attributes UOS writes are the same.
+  \item Khronos Group, \emph{\code{KHR\_gaussian\_splatting}}, ratified in September 2026. What UOS
+  writes was checked against it on 2027-01-01.
   \url{https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_gaussian_splatting}
   \item ISO/IEC 21320-1:2015, \emph{Document Container File --- Part 1: Core} --- the ZIP
   profile \S\ref{sec:container} requires.
@@ -4753,19 +4739,21 @@ Needed to interpret what a container carries, not to open one.
   \item RFC 3339, \emph{Date and Time on the Internet: Timestamps}, Klyne and Newman,
   July 2002 --- the format of every timestamp in the manifest.
   \item RFC 6838, \emph{Media Type Specifications and Registration Procedures}, Freed,
-  Klensin and Hansen, January 2013 --- the registration template \S\ref{sec:container}
-  follows.
+  Klensin and Hansen, January 2013, and RFC 6839, \emph{Additional Media Type Structured Syntax
+  Suffixes}, Hansen and Melnikov, January 2013 --- \S\ref{sec:mediatype}.
+  \item RFC 7515, \emph{JSON Web Signature (JWS)}, Jones, Bradley and Sakimura, May 2015, and RFC 9052,
+  \emph{CBOR Object Signing and Encryption (COSE): Structures and Process}, Schaad, August 2022 ---
+  \S\ref{sec:provenance}.
   \item ASWF Color Interoperability Forum --- the naming behind
   \code{srgb\_rec709\_display} and \code{lin\_rec709\_display} (\S\ref{sec:khr}).
 \end{itemize}
 
 \subsection*{Precedents and recommended payload formats}
-Cited as prior art or as the compression this specification points a writer towards
-(\S\ref{sec:container}); neither is required.
+None of them is required.
 
 \begin{itemize}
-  \item Apple, \emph{USDZ File Format Specification} --- the uncompressed-ZIP precedent,
-  including the alignment rule UOS does \emph{not} adopt.
+  \item \emph{USDZ File Format Specification} --- another uncompressed ZIP, with an alignment rule that
+  UOS does \emph{not} adopt (\S\ref{sec:container}).
   \url{https://openusd.org/release/spec_usdz.html}
   \item Niantic Labs, \emph{SPZ} --- a compressed interchange format for Gaussian splats.
   \url{https://github.com/nianticlabs/spz}
