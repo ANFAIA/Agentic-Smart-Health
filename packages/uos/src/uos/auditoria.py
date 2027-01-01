@@ -6,6 +6,7 @@ import hashlib
 import json
 import platform
 import zipfile
+from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
@@ -468,17 +469,21 @@ def validate_audit(z: zipfile.ZipFile, manifest: Manifest, report: Report) -> No
     if set(assets) != set(records):
         report.error("20", "fidelity/provenance inventory differs from payload assets")
         return
+    # Antes de seguir la herencia: con dos perdidas del mismo nombre no se sabe cual se hereda.
+    events = Counter(loss.id for record in records.values() for loss in record.introduced_losses)
+    if repeated := [id_ for id_, n in events.items() if n > 1]:
+        report.error("20", f"duplicate loss event ids {repeated}")
+        return
     canonical = {key: record.model_copy(deep=True) for key, record in records.items()}
     try:
         inherit(canonical)
     except ValueError as exc:
         report.error("21", str(exc))
         return
-    events: dict[str, Loss] = {}
     for id_, record in records.items():
         asset = assets[id_]
         path = f"fidelity.assets[{id_}]"
-        if record.sources != asset.derived_from:
+        if set(record.sources) != set(asset.derived_from):
             report.error("21", "process sources differ from manifest derived_from", path)
         dangling = [s for s in record.sources if s not in assets]
         if dangling and record.source_status != "unresolved":
@@ -489,7 +494,8 @@ def validate_audit(z: zipfile.ZipFile, manifest: Manifest, report: Report) -> No
             report.error("21", "not_applicable sources only apply to acquired originals", path)
         if record.source_status == "resolved" and not record.sources:
             report.error("21", "resolved provenance requires sources", path)
-        if record.inherited_losses != canonical[id_].inherited_losses:
+        # El orden de una lista no dice nada, ni aqui ni en las fuentes.
+        if sorted(record.inherited_losses, key=lambda x: x.id) != canonical[id_].inherited_losses:
             report.error("20", "inherited losses were removed, added or altered", path)
         if record.prior_history_unknown != canonical[id_].prior_history_unknown:
             report.error("20", "unknown upstream history was cleared", path)
@@ -501,9 +507,6 @@ def validate_audit(z: zipfile.ZipFile, manifest: Manifest, report: Report) -> No
         for loss in record.introduced_losses:
             if loss.origin_asset != id_:
                 report.error("20", "introduced loss names a different origin asset", path)
-            if loss.id in events:
-                report.error("20", f"duplicate loss event id {loss.id}", path)
-            events[loss.id] = loss
         if record.origin == "inferred":
             if asset.regulatory.layer != 3:
                 report.error("21", "inferred output must remain in layer 3", path)
@@ -512,7 +515,7 @@ def validate_audit(z: zipfile.ZipFile, manifest: Manifest, report: Report) -> No
             if asset.sidecar_uri is not None:
                 try:
                     meta = json.loads(z.read(asset.sidecar_uri))
-                    if meta.get("source_assets") != record.sources:
+                    if set(meta.get("source_assets") or []) != set(record.sources):
                         report.error("21", "sidecar sources contradict processing provenance", path)
                     if (record.process
                             and (meta.get("model") or {}).get("name") != record.process.model):
@@ -532,7 +535,7 @@ def validate_audit(z: zipfile.ZipFile, manifest: Manifest, report: Report) -> No
             report.warn("21", "processing provenance has unresolved sources", path)
         process = record.process
         if process and process.reproducibility == "unknown":
-            report.warn("21", "reproducibility has not been established", path)
+            report.warn("21", "reproducibility has not been established", path, routine=True)
         registration_ids = {r.id for r in manifest.registrations}
         if set(record.registrations_used) - registration_ids:
             report.error("21", "geometric provenance references missing registrations", path)
@@ -548,9 +551,9 @@ def validate_audit(z: zipfile.ZipFile, manifest: Manifest, report: Report) -> No
             if process.reproducibility == "stochastic" and not process.seeds:
                 report.warn("21", "stochastic process has no recorded seeds", path)
             if process.model and not process.weights_sha256:
-                report.warn("21", "model weights are not identified", path)
+                report.warn("21", "model weights are not identified", path, routine=True)
         if record.prior_history_unknown:
-            report.warn("20", "prior loss history is unknown", path)
+            report.warn("20", "prior loss history is unknown", path, routine=True)
         for e in evidence:
             if e.reference_asset not in assets:
                 report.error("20", f"evidence references missing asset {e.reference_asset}", path)

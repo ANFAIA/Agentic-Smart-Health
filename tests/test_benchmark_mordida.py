@@ -8,6 +8,7 @@ import json
 import shutil
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -87,10 +88,47 @@ def test_la_medida_solo_lleva_pares_que_no_se_han_mirado(
         bm.casos_de("medida")
 
 
+def test_los_nuevos_estan_sin_mirar_y_se_parecen_a_los_pares(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Un caso de cada cinco es un par. De los demás, unos los firma el `12` y otros no, y uno de
+    cada cuatro es de la otra serie."""
+    firmas = [["12", "18"], ["12"], ["18"], ["12", "12"], ["12"]]
+    casos = [f"F{2 if i % 5 and i % 4 == 0 else 4}{i:03d}" for i in range(800)]
+    _bite2text(tmp_path, {c: firmas[i % 5] for i, c in enumerate(casos)})
+    dice: dict[str, str | None] = {}
+    for i, c in enumerate(casos):
+        # En los pares, la mitad «aumentado»; en los demás, sobre todo «reducido» o nada.
+        dice[c] = [R, N, A, A][i // 5 % 4] if i % 5 == 0 else [R, R, N, A, R, None, A][i % 7]
+        for f in (tmp_path / c / "reports_ios_it").iterdir():
+            # Lo que escriba el `18`, o el `12` la segunda vez, no cuenta.
+            f.write_text({R: "Overbite ridotto.", N: "Overbite normale.", A: "Overbite aumentato.",
+                          None: "Linee mediane centrate."}[dice[c] if f.stem == "12_0" else N])
+    monkeypatch.setattr(bm, "BITE2TEXT", tmp_path)
+    p = bm.particion()
+    monkeypatch.setitem(bm.HUELLAS, "medida", bm.huella(p["medida"]))
+    suyos = [c for i, c in enumerate(casos) if dice[c] and i % 5 in (1, 3, 4) and c > "F4"
+             and c not in p["diseno"]]
+    medidos = suyos[::3]
+    monkeypatch.setattr(bm, "YA_MEDIDOS", medidos)
+
+    nuevos = bm.sorteo()
+    assert nuevos == bm.sorteo() == sorted(set(nuevos))
+    quedan = set(suyos) - set(medidos)
+    assert set(nuevos) <= quedan
+    pares, salen, hay = (Counter(dice[c] for c in x) for x in (p["medida"], nuevos, quedan))
+    for n in bm.NIVELES:
+        assert salen[n] / len(nuevos) == pytest.approx(pares[n] / len(p["medida"]), abs=0.01)
+    assert any(salen[n] == hay[n] for n in bm.NIVELES)          # no caben más
+    with pytest.raises(SystemExit, match="reparto"):
+        bm.casos_de("nuevos")
+
+
 def test_el_reparto_y_el_criterio_estan_fijados_como_se_preregistraron() -> None:
     assert (bm.MARGEN, bm.ALFA, bm.REMUESTRAS, bm.CLINICOS) == (0.10, 0.05, 10_000, ("12", "18"))
     assert bm.MEDIDAS == ("resalte", "solapamiento") and bm.N_REFERENCIAS == 18
-    assert {k: v[:8] for k, v in bm.HUELLAS.items()} == {"diseno": "f77d3149", "medida": "4b831791"}
+    assert (bm.DECIDE, bm.UNA_VEZ) == ("solapamiento", ("medida", "nuevos"))
+    assert {k: v[:8] for k, v in bm.HUELLAS.items()} == {
+        "diseno": "f77d3149", "medida": "4b831791", "nuevos": "08c3a302"}
 
 
 def _kappa(x: list[int], y: list[int]) -> float:
@@ -161,6 +199,43 @@ def test_no_medir_cuenta_como_no_coincidir() -> None:
     assert faltan["cases"] == todos["cases"]
 
 
+def test_en_el_segundo_intento_cada_grupo_se_remuestrea_por_su_lado(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(bm, "REMUESTRAS", 300)
+    nuevos = [(sistema, uno) for sistema, uno, _ in _ternas(50, 0.3, 0.1)]
+    pares = [(otro, uno) for _, uno, otro in _ternas(40, 0.3)]
+    codigo = {n: i for i, n in enumerate((*bm.NIVELES, bm.NO_MEDIDO))}
+    S, P = (np.array([[codigo[x] for x in par] for par in grupo]) for grupo in (nuevos, pares))
+
+    def delta(s: np.ndarray, p: np.ndarray) -> float:
+        return _kappa(*s.T.tolist()) - _kappa(*p.T.tolist())
+
+    azar = np.random.default_rng(0)
+    de_nuevos, de_pares = azar.integers(0, 50, (300, 50)), azar.integers(0, 40, (300, 40))
+    r = bm.criterio_nuevos(nuevos, pares)
+    assert (r["cases"], r["pairs"]) == (50, 40)
+    assert r["delta"] == pytest.approx(delta(S, P))
+    assert r["lower_limit"] == pytest.approx(np.percentile(
+        [delta(S[i], P[j]) for i, j in zip(de_nuevos, de_pares, strict=True)], 5))
+
+
+def test_el_segundo_intento_pasa_si_el_programa_coincide_como_el_otro_clinico() -> None:
+    pares = [(otro, uno) for _, uno, otro in _ternas(1500, 0.0)]
+
+    def intento(ruido: float, sin_medir: float = 0.0) -> dict:
+        return bm.criterio_nuevos([(s, u) for s, u, _ in _ternas(1500, ruido, sin_medir)], pares)
+
+    como_el = intento(0.15)
+    assert como_el["pass"] and abs(como_el["delta"]) < 0.05
+    assert como_el["lower_limit"] < como_el["delta"]
+    assert not intento(0.40)["pass"]
+    assert intento(0.05)["pass"] and not intento(0.05, 0.3)["pass"]      # no medir cuenta en contra
+    # Con pocos casos no se puede saber, y no saberlo es no pasar.
+    pocos = [(s, u) for s, u, _ in _ternas(60, 0.15)]
+    assert bm.criterio_nuevos(pocos * 25, pares)["pass"]
+    assert not bm.criterio_nuevos(pocos, pares)["pass"]
+
+
 def _fila(sistema: str, uno: str | None, otro: str | None) -> dict:
     dicho = lambda p: {"resalte": p, "solapamiento": None}  # noqa: E731
     fila = {"case": "F000", "words": {"12": dicho(uno), "18": dicho(otro)},
@@ -183,10 +258,10 @@ def test_solo_cuentan_los_casos_en_que_se_pronuncian_los_dos() -> None:
 
 # El resalte y el solapamiento de cada boca, y lo que escribe de ellos cada clínico. Los valores
 # rozan los límites por los dos lados.
-BOCAS = {"F1": ((0.8, 0.7), ("ridotto", "nella norma"), ("ridotto", "nella norma")),
-         "F2": ((4.0, 3.5), ("aumentato", "aumentato"), ("aumentato", "nella norma")),
-         "F3": ((1.2, 0.3), ("nella norma", "ridotto"), ("nella norma", "ridotto")),
-         "F4": ((3.3, 2.8), ("nella norma", "nella norma"), ("nella norma", "nella norma")),
+BOCAS = {"F1": ((0.8, 1.2), ("ridotto", "nella norma"), ("ridotto", "nella norma")),
+         "F2": ((4.0, 3.8), ("aumentato", "aumentato"), ("aumentato", "nella norma")),
+         "F3": ((1.2, 0.8), ("nella norma", "ridotto"), ("nella norma", "ridotto")),
+         "F4": ((3.3, 3.3), ("nella norma", "nella norma"), ("nella norma", "nella norma")),
          "F5": ((2.5, 2.0), ("nella norma", "nella norma"), ("nella norma", "nella norma")),
          "F6": ((2.5, 2.0), ("nella norma", "nella norma"), ("nella norma", "nella norma"))}
 
@@ -211,10 +286,11 @@ def salida(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path / "salida"
 
 
-def _numerada(caso: str, arcada: str, pesos: str = "", **malla: np.ndarray) -> None:
+def _numerada(caso: str, arcada: str, pesos: str = "", parte: str = "medida",
+              **malla: np.ndarray) -> None:
     """Lo que `numera` deja de una arcada."""
-    carpeta = bm.SALIDA / "medida" / caso
-    carpeta.mkdir(exist_ok=True)
+    carpeta = bm.SALIDA / parte / caso
+    carpeta.mkdir(parents=True, exist_ok=True)
     np.savez(carpeta / f"segmentacion_{arcada}.npz", **malla)
     (carpeta / f"fdi_{arcada}.json").write_text(
         json.dumps({"checkpoint": {"sha256": pesos or bm.PESOS}}))
@@ -254,6 +330,39 @@ def test_evalua_mide_compara_y_escribe_lo_que_hay(salida: Path) -> None:
     # Solo una vez.
     with pytest.raises(SystemExit, match="una sola vez"):
         bm.evalua(EVALUA)
+
+
+def test_evalua_los_nuevos_contra_el_12_y_solo_decide_el_solapamiento(
+        salida: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Las mismas bocas hacen aquí de casos nuevos y de pares. La F6 no se pudo numerar."""
+    monkeypatch.setattr(bm, "sorteo", lambda: list(BOCAS))
+    monkeypatch.setitem(bm.HUELLAS, "nuevos", bm.huella(list(BOCAS)))
+    for caso, (mm, *_) in BOCAS.items():
+        for arcada, a in zip(bm.ARCADAS, _boca(*mm), strict=True):
+            _numerada(caso, arcada, parte="nuevos", V=a.V, F=a.F, limpias=a.etiquetas)
+    (salida / "nuevos/F6/fdi_upper.json").unlink()
+    (salida / "nuevos/F6/error_upper.txt").write_text("ValueError: la malla está vacía\n")
+
+    nuevos = SimpleNamespace(parte="nuevos", trabajos=2)
+    assert bm.evalua(nuevos) == 0
+    r = json.loads((salida / "nuevos.json").read_text())
+    resalte, solapamiento = r["measures"]["resalte"], r["measures"]["solapamiento"]
+    assert (r["cases"], r["not_measured"], solapamiento["cases"], solapamiento["pairs"]) == (
+        6, 1, 6, 6)
+    assert (resalte["decides"], solapamiento["decides"]) == (False, True)
+    # El programa dice N A R N N y nada; el `12`, N A R N N N; el `18`, N N R N N N.
+    doce = [1, 2, 0, 1, 1, 1]
+    assert solapamiento["kappa_system_12"] == pytest.approx(_kappa([1, 2, 0, 1, 1, 3], doce))
+    assert solapamiento["kappa_18_12"] == pytest.approx(_kappa([1, 1, 0, 1, 1, 1], doce))
+    assert (solapamiento["agree"], solapamiento["agree_18_12"]) == (5, 5)
+    assert (solapamiento["not_measured"], solapamiento["opposite"]) == (1, 0)
+    filas = [x for x in (salida / "nuevos.md").read_text().splitlines() if "| 6 |" in x]
+    assert "solo se informa" in filas[0] and "cumple" not in filas[0]
+    assert "**no cumple**" in filas[1]
+    with pytest.raises(SystemExit, match="`nuevos` ya se evaluó"):
+        bm.evalua(nuevos)
+    with pytest.raises(SystemExit, match="`nuevos` ya se evaluó"):
+        bm.numera(SimpleNamespace(parte="nuevos", trozo="0/1", minutos=0))
 
 
 @pytest.mark.parametrize(("que", "motivo"), [
@@ -314,7 +423,7 @@ def test_numera_sigue_si_falla_una_arcada_y_al_relanzar_repite_solo_esa(
     base = bm._carga("")
     monkeypatch.setattr(bm, "_carga", lambda _: SimpleNamespace(**vars(base), main=main))
     monkeypatch.setattr(sys, "argv", [])
-    args = SimpleNamespace(parte="medida", trozo="1/2")
+    args = SimpleNamespace(parte="medida", trozo="1/2", minutos=0)
     assert bm.numera(args) == 0
     # La mitad que le toca, las dos arcadas de cada caso y con la configuración por defecto.
     assert [(Path(p["--salida"]).name, p["--arcada"]) for p in pedidas] == [
@@ -331,6 +440,31 @@ def test_numera_sigue_si_falla_una_arcada_y_al_relanzar_repite_solo_esa(
     assert bm.numera(args) == 0
     assert [(Path(p["--salida"]).name, p["--arcada"]) for p in pedidas] == [("F2", "upper")]
     assert sorted(p.name for p in f2.iterdir()) == ["fdi_lower.json", "fdi_upper.json"]
+
+
+def test_numera_por_tandas_suelta_la_grafica_y_sigue_donde_se_quedo(
+        salida: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Un minuto por arcada y tandas de minuto y medio: dos arcadas en cada una."""
+    ahora, hechas = [0.0], []
+
+    def main() -> None:
+        pide = dict(zip(sys.argv[1::2], sys.argv[2::2], strict=True))
+        destino, arcada = Path(pide["--salida"]), pide["--arcada"]
+        (destino / "_store").mkdir(parents=True)
+        for f in (f"logprob_{arcada}.npy", f"etiquetas_{arcada}.npy", f"fdi_{arcada}.json"):
+            (destino / f).touch()
+        hechas.append((destino.name, arcada))
+        ahora[0] += 60
+
+    base = bm._carga("")
+    monkeypatch.setattr(bm, "_carga", lambda _: SimpleNamespace(**vars(base), main=main))
+    monkeypatch.setattr(bm, "time", SimpleNamespace(monotonic=lambda: ahora[0]))
+    monkeypatch.setattr(sys, "argv", [])
+    tanda = SimpleNamespace(parte="medida", trozo="0/3", minutos=1.5)
+    todas = [(c, a) for c in ("F1", "F4") for a in bm.ARCADAS]
+    assert bm.numera(tanda) == 75 and hechas == todas[:2]
+    assert bm.numera(tanda) == 0 and hechas == todas
+    assert bm.numera(tanda) == 0 and hechas == todas
 
 
 # ── Numerar desde un commit y evaluar desde otro ────────────────────────────────
@@ -406,3 +540,62 @@ def test_el_codigo_que_numera_de_verdad_no_incluye_como_se_mide() -> None:
             "packages/analysis-agents/src/analysis_agents/pose_votada.py",
             "packages/tooth-aggregation/src/tooth_aggregation/aggregate.py"} <= set(ficheros)
     assert not [f for f in ficheros if "mordida" in f]
+
+
+# ── Los límites nuevos y cuántos casos hacen falta ──────────────────────────────
+
+def _dichas(n: int, cada: int) -> list[tuple[float, dict[str, list[str]]]]:
+    """El `12` escribe «normal» de 1,3 a 3,1 mm, y el `18`, de 0,5 a 3,7. Los dos bailan un poco, y
+    el `18` solo mira uno de cada `cada` casos."""
+    azar = np.random.default_rng(0)
+
+    def dice(mm: float, de: float, a: float) -> str:
+        x = mm + azar.normal(0, 0.3)
+        return bm.NIVELES[int(x >= de) + int(x > a)]
+
+    return [(mm, {"12": [dice(mm, 1.3, 3.1)], "18": [] if i % cada else [dice(mm, 0.5, 3.7)]})
+            for i, mm in enumerate(azar.uniform(-2, 7, n).tolist())]
+
+
+def test_los_limites_quedan_a_medio_camino_de_los_dos_clinicos_firmen_lo_que_firmen() -> None:
+    for cada in (1, 6):
+        assert bm.limites_de(_dichas(4000, cada)) == pytest.approx((0.9, 3.4), abs=0.1)
+
+
+def test_limites_sale_de_todos_los_informes_de_los_casos_gastados_que_se_midieron(
+        salida: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    dice = {R: "ridotto", N: "normale", A: "aumentato"}
+    filas = []
+    for i, (mm, dicho) in enumerate([*_dichas(300, 1), (9.0, {"12": [R], "18": [R]})]):
+        carpeta = bm.BITE2TEXT / f"G{i:03d}/reports_ios_it"
+        carpeta.mkdir(parents=True)
+        # El primer informe del `12` no lo dice: cuenta el segundo. Lo que escriba un tercero, no.
+        (carpeta / "12_0.txt").write_text("Linee mediane centrate.")
+        (carpeta / "1_0.txt").write_text("Overbite ridotto.")
+        for clinico, [palabra] in dicho.items():
+            (carpeta / f"{clinico}_1.txt").write_text(f"Overbite {dice[palabra]}.")
+        filas.append({"case": f"G{i:03d}", "mm": {"solapamiento": mm}} if i < 300 else
+                     {"case": f"G{i:03d}", "reason": "no se tocan"})
+    # Y otra vez con todas las bocas medidas 0,4 mm por debajo: bajan los dos límites.
+    for menos, redondeado in ((0.0, "de 1 a 3.5"), (0.4, "de 0.5 a 3")):
+        for f in filas[:300]:
+            f["mm"]["solapamiento"] -= menos
+        for parte, suyas in (("diseno", filas[:100]), ("medida", filas[100:])):
+            (salida / f"{parte}.json").write_text(json.dumps({"per_case": suyas}))
+        assert bm.limites(SimpleNamespace(parte=("diseno", "medida"))) == 0
+        dicho = capsys.readouterr().out
+        assert "300 casos medidos" in dicho and f"redondeado, {redondeado}.\n" in dicho
+
+
+def test_cuantos_casos_hacen_falta_depende_de_cuanto_coinciden_los_dos_clinicos(
+        monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.setattr(bm, "REMUESTRAS", 500)
+    monkeypatch.setattr(bm, "casos_de", lambda _: ["F4000"] * 280)
+    monkeypatch.setattr(bm, "los_pares", lambda _: [(n, n) for n in bm.NIVELES for _ in range(50)])
+    bm.cuantos(SimpleNamespace(veces=2))
+    dicho = capsys.readouterr().out
+    assert dicho.count("100%") == 5 and "280 casos" in dicho
+    monkeypatch.setattr(bm, "los_pares",
+                        lambda _: [(otro, uno) for _, uno, otro in _ternas(60, 0.0)])
+    bm.cuantos(SimpleNamespace(veces=20))
+    assert "100%" not in capsys.readouterr().out

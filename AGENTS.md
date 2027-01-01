@@ -1054,13 +1054,16 @@ difference. Full result in [the note](docs/research/mordida.md).
 | Overbite | 0.63 and 0.67 | 0.75 | −0.155 | **No** |
 
 Overbite misses one way: in 128 of its 150 disagreements it says more than the clinician. That points to
-word limits set on only 80 cases. Moving them now would be choosing them after seeing the result, so it
-stays off until it meets the criterion on new cases.
+word limits set on only 80 cases. The same rule on the 456 cases already used calls normal 1 to 3.5 mm,
+and not 0.5 to 3, so that is what the code says now. It proves nothing, because those limits come from the
+cases they are checked against: overbite stays off until it is judged once on 282 cases whose bite nobody
+has looked at, with [the criterion already fixed](docs/research/mordida.md#9-segundo-intento-del-solapamiento).
 
 **Change history**
 
 | Date | Change |
 |---|---|
+| 2027-01-01 | New limits for the overbite words, 1 to 3.5 mm, from the 456 cases already used, and a second test with its cases and its criterion fixed before opening any of them. Overbite is still not given, and the overjet does not change. |
 | 2027-01-01 | The error travels in a field of its own (`Medida.error`, contract 1.10.0), which says that it is precision, or that it is not known. Until now it was only in the sentence next to the value. What is measured does not change. |
 | 2026-12-31 | Initial registration: overjet and overbite from the two numbered arches, judged once with the criterion fixed in `fd1c743` and the method in `b2972a7`. Overjet passes and is given; overbite fails and is not. |
 
@@ -1592,7 +1595,7 @@ dimensions over the model and per-case framing.
 | Field | Value |
 |---|---|
 | **Location** | `packages/uos/` (`agente.py` · `manifiesto.py` · `contenedor.py` · `validador.py` · `vistas.py` · `procedencia.py` · `volumen.py` · `escena.py` · `derivados.py` · `clinico.py` · `identificadores.py` · `ficha/` · `contradicciones/`) |
-| **Version** | `0.23.0` |
+| **Version** | `0.24.0` |
 | **Status** | `active` |
 | **Pipeline phase** | 6 · Export (the contract → file boundary) |
 | **Common contract** | `ExportOutput` + `BaseExportAgent` |
@@ -1878,6 +1881,7 @@ wrote.
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-01 | 0.24.0 | **What came out of [testing the specification again](docs/research/lector-independiente.md#lo-que-se-ha-arreglado-después) is fixed.** A CBCT that travels inside shows the face too: a pseudonymised container that does not say it was cleaned is no longer valid (17e). Also errors now: splats without one of their five required attributes (17i), and a tooth code that is not text or a wrong layer inside `alternatives` (17d). A view with `time_cursor_s` and a fidelity record with its sources in another order are no longer rejected. In what this agent writes, an OBJ and a text report no longer say they are an STL and a PDF, and the overjet names the scan it was measured on. Format version and published schemas unchanged. |
 | 2027-01-01 | 0.23.0 | **The tooth codes of the CBCT name their model and their scan.** `derived/seg_gaussians.field` said `weights_sha256: null` although the runner knew which model had marked the teeth, and it did not say that each point takes the number of the crown next to it in the scan. Now it names those weights, and `asset.seg_teeth` is one of its sources. Older containers are read as before. |
 | 2027-01-01 | 0.23.0 | **The validator looks at more of what the specification asks for.** A reader [written with the specification alone](docs/research/lector-independiente.md) rejected a container of the conformance bench that we took for valid, and it was right: a registration came from a frame that nobody declares. That is now an error (15). So are a repeated key or asset id in the manifest (4), a source that is no asset of the case, also when its id does not start with `asset.` (17f), an undeclared `clinical/observations.json` (17g) and a layer of the scene with no `matrix` that needs one (17m). `17m` no longer rejects a registration declared the other way round or in two steps. Two new warnings: `17v`, ids and references of the manifest, and `17w`, a layer that is not what its descriptor says. `quarantined` is treated as `identified`. The specification answers the 40 questions that reader left. What this agent writes does not change, and neither do the format version and the published schemas. |
 | 2027-01-01 | 0.23.0 | **The face rule counts the fitted field too.** Check `17e` let a container with only that layer call itself pseudonymised, because it looked for layers that said they were measured. Now any Gaussian layer with a `density` column counts, even if its descriptor does not say so. What this agent writes does not change: it already declared those cases `identified`. |

@@ -64,14 +64,14 @@ def _medida(nombre: str, error: MeasurementError | None) -> Medida:
         source_file="x", modality=Modality.REPORT, agent="a@1", confidence=0.9, **modelo))
 
 
-def _exporta(carpeta: Path, **mas: Any) -> Path:
+def _exporta(carpeta: Path, medidas: list[Medida] | None = None, **mas: Any) -> Path:
     malla = carpeta / "scan.stl"
     malla.write_bytes(b"solid sintetico")
     salida = UOSExportAgent(_Almacen()).export(
         TwinSnapshot(
             acquisition_id="a1", timestamp=datetime(2026, 12, 1, tzinfo=UTC),
             gaussian_field_ref="sha256:0", surface_ref="sha256:1",
-            medidas=[_medida(*m) for m in ERRORES.items()],
+            medidas=medidas or [_medida(*m) for m in ERRORES.items()],
             provenance=Provenance(source_file="x", modality=Modality.MESH, agent="a@0")),
         carpeta / "caso", pseudonimo="P-1", malla=malla, etiquetas_ios=_Almacen.etiquetas, **mas)
     assert salida.ok, salida.detail
@@ -121,6 +121,34 @@ def test_el_error_viaja_en_los_tres_casos_y_el_que_nadie_declaro_no_lleva_nada(c
         "POC": "sin declarar",
         "resalte (overjet)": {"kind": "precision", "value": 0.42, "method": REPETIDA}}
     assert _errores(caso) == []
+
+
+@pytest.mark.parametrize("con_la_de_abajo", [True, False])
+def test_una_medida_hecha_en_los_escaneos_nombra_los_que_estan_en_el_caso(
+    con_la_de_abajo: bool, tmp_path: Path,
+) -> None:
+    """La mordida sale de dos arcadas y el caso puede llevar una. No se nombraba ninguna."""
+    from analysis_agents.mordida import Mordida, como_medidas
+
+    (informe := tmp_path / "informe.txt").write_text("sin hallazgos")
+    (abajo := tmp_path / "scan_lower.obj").write_bytes(b"v 0 0 0")
+    escaneos = tuple(hashlib.sha256(x).hexdigest() for x in (b"solid sintetico", b"v 0 0 0"))
+    ruta = _exporta(tmp_path, como_medidas(
+        Mordida(resalte_mm=2.5, solapamiento_mm=2.0, error_resalte_mm=0.4,
+                error_solapamiento_mm=0.3, por_incisivo={11: (2.1, 2.0), 21: (2.9, 2.0)}),
+        escaneos=escaneos, modelo="c3", confianza=0.9),
+        informes=[informe, abajo] if con_la_de_abajo else [informe])
+
+    assets = {a.id: a for a in read_manifest(ruta).assets}
+    [medida] = [a for a in assets.values() if a.uri.startswith("derived/clinical_")]
+    meta = _lee(ruta, medida.sidecar_uri)
+    suyas = ["asset.ios", "asset.doc_001"] if con_la_de_abajo else ["asset.ios"]
+    assert meta["source_assets"] == medida.derived_from == suyas
+    assert meta["source_status"] == ("resolved" if con_la_de_abajo else "unresolved")
+    # Y de cada fichero se dice lo que es: uno de texto salía como PDF.
+    assert assets["asset.doc_000"].media_type == "text/plain"
+    if con_la_de_abajo:
+        assert assets["asset.doc_001"].media_type == "model/obj"
 
 
 def test_la_correccion_viaja_con_las_etiquetas_y_sigue_siendo_capa_3(caso: Path,

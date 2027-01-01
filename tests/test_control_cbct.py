@@ -34,6 +34,7 @@ from uos.identificadores import EXT_VOLUME_CHECK, EXT_VOLUME_READING
 from uos.lectura import (
     ESTADOS,
     GUIA,
+    QUIEN,
     REGIONES,
     SIN_MIRAR,
     Marca,
@@ -640,6 +641,36 @@ def test_un_campo_es_pequeno_por_su_altura():
         assert ("campo de 8 cm de alto o menos" in texto) is pequeno
         assert texto.count(": sin mirar") == len(REGIONES)
     assert texto.index("Articulación") < texto.index("Vía aérea")
+
+
+def test_la_norma_define_los_dos_ficheros_campo_a_campo():
+    """Sus esquemas no están publicados, y otro lector solo tiene las tablas de la §12.1."""
+    norma = (RAIZ / "docs/spec/uos-format-spec-v0.4.tex").read_text("utf-8").replace("\\_", "_")
+    r = Revision((Problema("blank_ends", "Qué pasa.", "Qué hacer."),),
+                 campo=Campo("box", (0, 1), (0, 1), (0, 1)))
+
+    def nombres(tex: str) -> list[str]:
+        return re.findall(r"\\code\{(\w+)\}", tex)
+
+    for doc, listas in (
+            (control.revisado(r), {"stops": PARTES}),
+            (documento({}, None), {"region": REGIONES, "state": ESTADOS, "by": QUIEN})):
+        tabla, _, despues = norma.partition(f"\\code{{{doc['schema']}}}:\n")[2].partition(
+            r"\end{longtable}")
+        filas = re.findall(r"^((?:\\quad)?\\code\{[^&]*) & [^&]* & (.*?)\\\\$", tabla, re.M | re.S)
+        lleva: list[str] = []
+        for campo, valor in doc.items():
+            lleva.append(campo)
+            if campo in ("problems", "field", "regions"):
+                lleva += valor[0] if isinstance(valor, list) else valor
+        assert [x for fila, _ in filas for x in nombres(fila)] == lleva
+        dice = {nombres(fila)[0]: nombres(que) for fila, que in filas}
+        for campo, valores in listas.items():
+            assert dice[campo] == list(valores)
+        if "problems" in doc:
+            codigo = (RAIZ / "packages/uos/src/uos/serie.py").read_text("utf-8")
+            assert nombres(despues.split("is one of these:")[1].split("\n\n")[0]) == sorted(
+                set(re.findall(r'Problema\(\s*"(\w+)"', codigo)))
 
 
 # ── La orden y el caso ────────────────────────────────────────────────────────────────────

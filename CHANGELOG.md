@@ -23,6 +23,20 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Added
 
+- **How the registration will be measured on real people, written before opening the data**
+  ([`scripts/registro_en_personas.py`](scripts/registro_en_personas.py)). Its error, 0.14 mm, is only known on simulated
+  patients. A public dataset has the CBCT and both scans of the same person, placed as they bite. Each arch is registered
+  on its own, and in the CBCT they have to bite the same way. The scan of somebody else has to be refused. Twelve people
+  were used to prepare it and a hundred, drawn beforehand, are left for the one run. Two things were found on the way: in
+  this dataset the CBCT measures 2.7 % more than the scans, so one fixed figure corrects it, and only one in four was
+  biting during the CBCT. See [the note](docs/research/registro-en-personas.md).
+- **The specification was tested again, with another company's model and 20 containers nobody had seen.** Codex wrote a
+  reader in Go from the corrected text. It meets three of the four criteria: it rejects the 12 broken containers, accepts
+  the 8 valid ones and reads position, grey and colour right. In one of the two that deserve a warning it found the
+  problem and called it routine, which the text says it is not. Its first delivery was 12 lines long and it was asked
+  once to go on until the end, which the plan did not foresee; the note says so. The 20 containers join
+  `fixtures/uos-0.4/`, which now has 42. Nobody outside the project has written a reader yet. See
+  [the note](docs/research/lector-independiente.md#9--la-segunda-prueba).
 - **The specification was tested by writing another reader from it.** A language model with nothing but the text, the
   schemas and the 22 test containers under other names wrote one in Go. It rejects the 14 broken ones, each for its own
   defect, and reads position, grey and colour right, but accepts 7 of the 8 valid ones: two of the four criteria are not met.
@@ -251,6 +265,27 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **A pseudonymised `.uos` with the CBCT inside has to say that the face was cleaned.** Only the Gaussian layers were
+  looked at, and a face can be rebuilt from the series just the same. Without it the container is not valid, and so it
+  is not `UOS-Distributable`. Our writer never puts the series inside, so none of its containers changes.
+- **The specification answers what came out of testing it a second time.** Fifteen things found while making the
+  20 containers, and the two the reader left:
+  - *It says now*: which way the quaternion of a Gaussian turns, with an example in numbers; what to do with one of
+    zero scale; the form of `alternatives`, `mpr` and `clip_planes`; where a second scan goes; the fields of the two
+    files about the CBCT; and every error of checks 20 and 21.
+  - *New errors*: splats without one of their five required attributes, a plane or a window of a view in another form,
+    and, in a clinical layer, a tooth code that is not text or a wrong layer inside `alternatives`.
+  - *New warnings*: a Gaussian layer in its own `.glb` that hangs from no scene, a scene that does not start in the
+    mesh, and a cleaned asset that is not in the case.
+  - *No longer rejected*: a view with `time_cursor_s` or with a key nobody knows, and a fidelity record with its
+    sources in another order.
+  - *The conformance bench*: six valid containers gave warnings that the index did not announce. They were made again,
+    and the same test now holds for the 42: each gives what it announces, the routine warnings and nothing else.
+
+  The published schemas and the format version do not change. See
+  [the list](docs/research/lector-independiente.md#lo-que-se-ha-arreglado-después).
+- **A `.uos` no longer calls an OBJ an STL, nor a text report a PDF.** And the overjet names the scan of the case it was
+  measured on, instead of saying that its source is not known.
 - **The fitted field is fitted the way it is read.** A reader adds up all its Gaussians, and the program had fitted
   each voxel to its eight nearest only, so the sum came out some 4 % high. It now ends with a hundred steps that add
   them all. In the example patient the error goes from 0.043 to 0.012, on a density from 0 to 1, and nothing is left

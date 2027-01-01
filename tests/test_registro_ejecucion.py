@@ -74,7 +74,7 @@ def test_el_registro_lleva_lo_que_identifica_la_ejecucion(tmp_path: Path) -> Non
     assert registro["seed"] == 7
     assert registro["argv"][-1] == "7"
     assert registro["agents"] == {"cbct-agent": "0.2.0", "report-agent": "0.3.1",
-                                  "geometric-fusion-agent": "0.5.0", "uos-export-agent": "0.23.0"}
+                                  "geometric-fusion-agent": "0.5.0", "uos-export-agent": "0.24.0"}
     assert registro["uos_format"] == "0.4"
     assert {"python", "numpy", "scipy", "torch"} <= registro["environment"].keys()
     assert set(registro["code"]) == {"git_head", "git_dirty", "git_diff_sha256",

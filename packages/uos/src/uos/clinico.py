@@ -87,12 +87,15 @@ NOTA_DEL_COLOR = (
 )
 
 
+def huellas(source_file: str) -> list[str]:
+    """De qué ficheros salió un valor, por su hash. La mordida se mide sobre dos escaneos."""
+    return re.findall(r"sha256:[0-9a-f]{64}", source_file)
+
+
 def _origen(source_file: str) -> dict[str, Any]:
-    """De qué documento salió un valor, por su huella. Si salió de varios, todos: la mordida se mide
-    sobre dos escaneos."""
-    huellas = re.findall(r"sha256:[0-9a-f]{64}", source_file)
+    suyas = huellas(source_file)
     return {"source_ref": source_file if source_file.startswith("sha256:") else None,
-            **({"source_refs": huellas} if len(huellas) > 1 else {})}
+            **({"source_refs": suyas} if len(suyas) > 1 else {})}
 
 
 def _nota_color(color) -> str:

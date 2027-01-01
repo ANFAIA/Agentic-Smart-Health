@@ -1571,7 +1571,8 @@ def test_el_frame_de_un_volumen_se_ancla_al_UID_de_DICOM(tmp_path, malla) -> Non
 
     a = _asset(malla, frame="frame.ct_001")
     a = a.model_copy(update={"kind": AssetKind.VOLUME})
-    m = _manifiesto([a], frames=[Frame(id="frame.ct_001")], registrations=[Registration(
+    m = _manifiesto([a], phi_state=PHIState.IDENTIFIED,
+                    frames=[Frame(id="frame.ct_001")], registrations=[Registration(
         id="reg.ct_to_ios", source_frame="frame.ct_001", target_frame="frame.ios_master",
         transform_4x4_row_major=[1.0 if i % 5 == 0 else 0.0 for i in range(16)],
         method="manual", operator="user:pedro",
@@ -1584,7 +1585,7 @@ def test_el_frame_de_un_volumen_se_ancla_al_UID_de_DICOM(tmp_path, malla) -> Non
     assert any("LPS" in e for e in inf.errors), inf.errors
 
     # Con las dos cosas declaradas, el mismo caso vale.
-    bien = _manifiesto([a], registrations=m.registrations, frames=[Frame(
+    bien = _manifiesto([a], phi_state=m.phi_state, registrations=m.registrations, frames=[Frame(
         id="frame.ct_001", anatomical=AnatomicalConvention.LPS,
         dicom_frame_of_reference_uid="1.2.826.0.1.3680043.8.498.1",
     )])

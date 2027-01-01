@@ -166,6 +166,26 @@ def test_un_manifiesto_retocado_deja_de_cuadrar_con_su_cadena(tmp_path, malla):
     assert any("no termina aqui" in e for e in inf.errors)
 
 
+@pytest.mark.parametrize("cambio", [
+    {"version": 3}, {"created": "2020-01-01T00:00:00Z"}, {"created": "2999-01-01T00:00:00"}])
+def test_una_cadena_desordenada_es_un_solo_error_y_no_se_continua(cambio, tmp_path, malla):
+    """Una versión mal numerada daba además el error de los hashes, que cuadran. Y seguirla dejaba
+    un contenedor que no valida. La última fecha va sin huso: no se sabe si es anterior."""
+    v2 = _escribe(tmp_path / "v2.uos", malla, previo=_escribe(tmp_path / "v1.uos", malla))
+    with zipfile.ZipFile(v2) as z:
+        entradas = {n: z.read(n) for n in z.namelist()}
+    cadena = json.loads(entradas[CHAIN])
+    cadena["links"][1].update(cambio)
+    entradas[CHAIN] = json.dumps(cadena).encode()
+    with zipfile.ZipFile(v2, "w") as z:
+        for nombre, crudo in entradas.items():
+            z.writestr(nombre, crudo)
+
+    assert [e.code for e in validate(v2).errors] == ["UOS-E-017l"]
+    sha, previa, aviso = lee_version_previa(v2)
+    assert (sha, previa) == (None, None) and "ROTA" in aviso
+
+
 def test_un_eslabon_arrancado_del_medio_rompe_la_cadena(tmp_path, malla):
     v1 = _escribe(tmp_path / "v1.uos", malla)
     v2 = _escribe(tmp_path / "v2.uos", malla, previo=v1)
