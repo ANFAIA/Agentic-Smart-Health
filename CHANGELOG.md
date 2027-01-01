@@ -23,6 +23,13 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Added
 
+- **The specification was tested again, with another company's model and 20 containers nobody had seen.** Codex wrote a
+  reader in Go from the corrected text. It meets three of the four criteria: it rejects the 12 broken containers, accepts
+  the 8 valid ones and reads position, grey and colour right. In one of the two that deserve a warning it found the
+  problem and called it routine, which the text says it is not. Its first delivery was 12 lines long and it was asked
+  once to go on until the end, which the plan did not foresee; the note says so. The 20 containers join
+  `fixtures/uos-0.4/`, which now has 42. Nobody outside the project has written a reader yet. See
+  [the note](docs/research/lector-independiente.md#9--la-segunda-prueba).
 - **The specification was tested by writing another reader from it.** A language model with nothing but the text, the
   schemas and the 22 test containers under other names wrote one in Go. It rejects the 14 broken ones, each for its own
   defect, and reads position, grey and colour right, but accepts 7 of the 8 valid ones: two of the four criteria are not met.

@@ -21,6 +21,10 @@ contrario de lo que hace falta.
 **Cada caso roto sale del valido**, parcheandolo. Fabricarlos por separado dejaria que
 divergieran en cosas que no son el defecto que quieren probar, y entonces un lector que
 rechace uno no sabria por cual de las dos razones.
+
+**Los 20 de la segunda prueba del lector no se generan**: son ficheros fijos, y su huella se
+publico antes de que nadie los leyera (`docs/research/lector-independiente.md`, §9). Aqui solo se
+copian, con las respuestas que se sellaron entonces.
 """
 
 from __future__ import annotations
@@ -35,7 +39,13 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ / "packages" / "uos" / "src"))
 
-RESUMEN_EN = "Generates the format's conformance fixture: one valid container and several broken."
+RESUMEN_EN = (
+    "Generates 22 of the 42 containers of the format's conformance fixture; the other 20 are fixed."
+)
+
+PUBLICADO = RAIZ / "fixtures" / "uos-0.4"
+#: Las respuestas de los 20 que no se generan.
+FIJOS = RAIZ / "docs" / "research" / "lector-independiente-2" / "respuestas.json"
 
 
 def _reescribe(origen: Path, destino: Path, cambia) -> None:
@@ -691,6 +701,11 @@ def genera(destino: Path) -> list[dict]:
         _suma_lo_medido, origen=con_gaussianas,
     )
 
+    for caso in json.loads(FIJOS.read_text(encoding="utf-8"))["cases"]:
+        if destino.resolve() != PUBLICADO:
+            (destino / caso["file"]).write_bytes((PUBLICADO / caso["file"]).read_bytes())
+        indice.append(caso)
+
     (destino / "expected.json").write_text(
         json.dumps({
             "format": "UOS",
@@ -705,9 +720,10 @@ def genera(destino: Path) -> list[dict]:
                 "valid and there is something to say; `valid-with-warning` that it is "
                 "accepted while ignoring what it does not understand. `code` is the finding "
                 "your validator must report among its own, and `distributable`, where given, "
-                "whether the container reaches `UOS-Distributable`. `readings`, where given, are "
-                "values your reader must get from the files inside. Every byte is synthetic: "
-                "there is no patient behind it."
+                "whether the container reaches `UOS-Distributable`. `section`, where given, is the "
+                "section of the specification that says so, and `readings` are values your reader "
+                "must get from the files inside. Every byte is synthetic: there is no patient "
+                "behind it."
             ),
             "cases": indice,
         }, indent=2, ensure_ascii=False) + "\n",
@@ -721,7 +737,7 @@ def genera(destino: Path) -> list[dict]:
 
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--destino", type=Path, default=RAIZ / "fixtures" / "uos-0.4")
+    p.add_argument("--destino", type=Path, default=PUBLICADO)
     args = p.parse_args()
     indice = genera(args.destino)
     print(f"banco escrito en {args.destino}", file=sys.stderr)

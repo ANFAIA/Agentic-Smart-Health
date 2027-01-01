@@ -1,7 +1,7 @@
 {
   "format": "UOS",
   "version": "0.4",
-  "note": "Conformance bench. Run your validator over each file and compare with `expects`. `error` means the container is NOT valid; `warning` that it is valid and there is something to say; `valid-with-warning` that it is accepted while ignoring what it does not understand. `code` is the finding your validator must report among its own, and `distributable`, where given, whether the container reaches `UOS-Distributable`. `readings`, where given, are values your reader must get from the files inside. Every byte is synthetic: there is no patient behind it.",
+  "note": "Conformance bench. Run your validator over each file and compare with `expects`. `error` means the container is NOT valid; `warning` that it is valid and there is something to say; `valid-with-warning` that it is accepted while ignoring what it does not understand. `code` is the finding your validator must report among its own, and `distributable`, where given, whether the container reaches `UOS-Distributable`. `section`, where given, is the section of the specification that says so, and `readings` are values your reader must get from the files inside. Every byte is synthetic: there is no patient behind it.",
   "cases": [
     {
       "file": "valid.uos",
@@ -153,6 +153,186 @@
       "expects": "error",
       "code": "UOS-E-017t",
       "why": "the descriptor of the layer the CBCT measured says that its density is a `sum`, and its profile says it is a `sample`. Added up, its Gaussians give about twice the density"
+    },
+    {
+      "file": "three-layers-oblique.uos",
+      "expects": "valid",
+      "section": "§3.2, §5.4, §5.6",
+      "distributable": false,
+      "why": "the three Gaussian layers, on a lower arch whose scan is turned with respect to the CBCT. The fitted layer has stretched and turned Gaussians, so its density only comes out with the quaternion in its order (w, x, y, z) and adding all of them, without a cut-off. The registrations were computed by a program and checked by a person, so none is provisional",
+      "readings": [
+        {
+          "of": "centre of Gaussian 680 of scene/field.ply, counting from 0, in frame.ios_master, in mm",
+          "is": [
+            0.706,
+            -20.72,
+            30.299
+          ]
+        },
+        {
+          "of": "grey value of the CBCT at that point, from scene/field.ply",
+          "is": 1403.0
+        },
+        {
+          "of": "grey value of the CBCT at that point, from derived/field_fit.ply",
+          "is": 1391.8
+        },
+        {
+          "of": "colour of the Gaussians of tooth 44 in derived/appearance.glb, sRGB from 0 to 1",
+          "is": [
+            0.808,
+            0.702,
+            0.565
+          ]
+        }
+      ]
+    },
+    {
+      "file": "record-mixed-dentition.uos",
+      "expects": "valid",
+      "section": "§8.1, §9.1, §D",
+      "distributable": true,
+      "why": "a dental record for a second opinion on a child: primary teeth, the four states, two allergies told apart by `item`, units, grades with their scale, typed codes and an image that is not in the case, named by a number. Its notices only warn, so it can be sent. A dentist corrected the border of a primary tooth"
+    },
+    {
+      "file": "series-inside-with-scene.uos",
+      "expects": "valid",
+      "section": "§3.2, §3.4.2, §10",
+      "distributable": true,
+      "why": "another writer, which carries the DICOM series inside. Its `parts` have no UIDs, so the digest runs over names and hashes. The rotation is written with three decimals, which still counts as rigid. One view has `mpr` and the other an empty `clip_planes`: either will do. There is no chain and no extension"
+    },
+    {
+      "file": "registration-in-two-steps.uos",
+      "expects": "valid",
+      "section": "§3.2, §5.2, §9, §12",
+      "distributable": false,
+      "why": "the CBCT field reaches the scan in two steps, and the second registration is declared the other way round, so its matrix has to be inverted. Both density layers hang from the scene with the matrix of the whole way. Nothing in it depends on a model: there is no `derived/`. It carries the check of the series and the list of regions a dentist looked at"
+    },
+    {
+      "file": "another-writers-extension.uos",
+      "expects": "valid",
+      "section": "§3.4.3, §4.2, §12",
+      "distributable": true,
+      "why": "another writer, with two extensions of its own: one with its file, declared as an asset, and one with none. They are used and not required, so the case opens without knowing them. Its ids do not begin with `asset.`, its originals travel inside and, without the fidelity extension, its layer-2 assets say in `derived_from` where they come from"
+    },
+    {
+      "file": "two-visits-four-frames.uos",
+      "expects": "valid",
+      "section": "§3.2, §3.3, §4.22, §4.23, §11.1",
+      "distributable": false,
+      "why": "both arches, two visits and four frames, each scan in its own. The bite is the registration `reg.mandible_to_maxilla`, so `occlusion` can be missing. One frame is RAS and is reached by a registration crossed backwards, and the chain has three versions"
+    },
+    {
+      "file": "photo-not-deidentified.uos",
+      "expects": "warning",
+      "code": "UOS-W-017e",
+      "section": "§4.18, §13.1",
+      "distributable": true,
+      "why": "one of its three photographs is not in `deidentification.applied_to`: nothing was done to it. It is a warning and does not stop the container from being sent"
+    },
+    {
+      "file": "left-handed-frame.uos",
+      "expects": "warning",
+      "code": "UOS-W-017v",
+      "section": "§3.2",
+      "distributable": false,
+      "why": "the wax-up comes from a scanner with left-handed axes. Its frame says so and its registration is a mirror, which is allowed because one of its two frames declares the other handedness: the case is valid, and a reader that takes right-handed axes for granted would show it mirrored"
+    },
+    {
+      "file": "uppercase-hash.uos",
+      "expects": "error",
+      "code": "UOS-E-004",
+      "section": "§3.4.1, §4.2",
+      "distributable": false,
+      "why": "the `sha256` of the scene is the right one, in upper case. It has to be 64 lowercase hexadecimal digits: two programs that compare them as text would not agree"
+    },
+    {
+      "file": "repeated-key.uos",
+      "expects": "error",
+      "code": "UOS-E-004",
+      "section": "§4",
+      "distributable": false,
+      "why": "the asset of the CBCT field says `load_priority` twice, 25 and 40. An object of the manifest cannot repeat a key, because each reader keeps a different one"
+    },
+    {
+      "file": "record-without-extension.uos",
+      "expects": "error",
+      "code": "UOS-E-017p",
+      "section": "§8.1, §13.2",
+      "distributable": false,
+      "why": "`clinical/record.json` travels and is declared as an asset, but the manifest does not declare the extension `uos_record`: a reader would not know that there is a dental record"
+    },
+    {
+      "file": "inference-without-encoding.uos",
+      "expects": "error",
+      "code": "UOS-E-017f",
+      "section": "§9, §13.2",
+      "distributable": false,
+      "why": "`derived/clinical_002.meta.json` says which model proposed the finding and from which report, and not how its file is written: `encoding` is missing"
+    },
+    {
+      "file": "chain-skips-a-version.uos",
+      "expects": "error",
+      "code": "UOS-E-017l",
+      "section": "§11.1, §13.2",
+      "distributable": false,
+      "why": "the three links of the chain match by their hashes, and their versions are 1, 2 and 4: one is missing, or somebody numbered them wrong"
+    },
+    {
+      "file": "tooth-codes-in-a-layer-2-splat.uos",
+      "expects": "error",
+      "code": "UOS-E-017b",
+      "section": "§5.3, §9",
+      "distributable": false,
+      "why": "the appearance was trained without tooth codes, so it is layer 2 and hangs from the scene, and its primitive carries `_REGION_ID`: the codes a model gave, outside `derived/`, where taking the inference out does not reach them"
+    },
+    {
+      "file": "measurement-error-null.uos",
+      "expects": "error",
+      "code": "UOS-E-017r",
+      "section": "§8",
+      "distributable": false,
+      "why": "a measurement says `\"error\": null`. It does not say whether the error was tried and is not known, which is a `null` in its `value`, or nobody declared one, which is no `error` at all"
+    },
+    {
+      "file": "volume-with-another-frame-uid.uos",
+      "expects": "error",
+      "code": "UOS-E-017q",
+      "section": "§4.23, §6.1",
+      "distributable": false,
+      "why": "the sidecar of the CBCT gives another Frame of Reference UID than the frame of the volume: they are two coordinate systems, and nobody can tell in which one the series is"
+    },
+    {
+      "file": "identifying-locator.uos",
+      "expects": "error",
+      "code": "UOS-E-017o",
+      "section": "§3.4.3",
+      "distributable": false,
+      "why": "the case says it is pseudonymised and tells where the CBCT is kept with a locator that it marks as identifying: the way back to the patient travels with it"
+    },
+    {
+      "file": "encrypted-entry.uos",
+      "expects": "error",
+      "code": "UOS-E-005",
+      "section": "§13.2",
+      "distributable": false,
+      "why": "one of its photographs is encrypted inside the ZIP. Nobody without the password can read it or check its hash, and what cannot be read is an error, not something to skip"
+    },
+    {
+      "file": "external-with-a-path.uos",
+      "expects": "error",
+      "code": "UOS-E-004",
+      "section": "§3.4.3, §13.2",
+      "distributable": false,
+      "why": "the scan does not travel, and its `uri` is a path, `scene/scan.stl`, instead of `sha256:` and its hash: it promises a file that is not in the ZIP. The published schema does not see it"
+    },
+    {
+      "file": "inferred-value-as-layer-1.uos",
+      "expects": "error",
+      "code": "UOS-E-017d",
+      "section": "§8",
+      "distributable": false,
+      "why": "a model counted the canals of tooth 36, `derivation: \"inferred\"`, and the value says it is layer 1, as if it came from a signed report"
     }
   ]
 }
