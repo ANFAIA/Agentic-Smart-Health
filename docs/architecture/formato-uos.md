@@ -88,6 +88,10 @@ un dato asociado a una pieza, que se puede contrastar contra la geometría — y
 contrasta: la fusión semántica marca el conflicto cuando el informe declara una pieza
 ausente y el modelo la encuentra, o al revés.
 
+Una medida puede llevar también **su error**, y dice de qué clase es. Precisión es cuánto cambia el número al
+medirlo de otra forma. Exactitud es cuánto se aparta de una referencia independiente. Si se intentó calcular
+y no se conoce, lo dice. Si no lleva nada, es que nadie lo declaró, y no que sea cero.
+
 **La ficha.** `clinical/record.json` guarda lo que pone una persona: por qué viene el paciente, qué
 salud tiene, cómo está cada diente y qué se le pide al laboratorio. Cada respuesta tiene un estado,
 porque «no tiene alergias» y «nadie se lo preguntó» no son lo mismo. Antes de enviar el caso se
@@ -123,6 +127,10 @@ declara qué modelo lo produjo, con qué versión y con qué hash de pesos:
 
 Y la regla dura: **un `.uos` sin `derived/` sigue siendo válido y completo.** Borrar el
 directorio y sus entradas del manifiesto es una operación soportada.
+
+Si después una persona corrige dónde acaba un diente, el sidecar dice en qué dientes, qué papel tiene quien lo
+hizo, cuándo y de dónde salió, para no atribuírselo al modelo. Siguen siendo etiquetas de la capa 3: lo demás
+lo dijo el modelo.
 
 Esa regla es la que hace que la etapa que hoy no funciona —la segmentación FDI, ver
 `docs/research/segmentacion-fdi-escaner.md`— sea *separable* y no *contaminante*. Y es

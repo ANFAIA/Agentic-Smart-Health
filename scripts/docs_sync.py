@@ -979,6 +979,9 @@ TABLAS_SPEC: tuple[tuple[str, str], ...] = (
     ("Notice", "L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}"),
     ("Vocabulary", "L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}"),
     ("VocabularyCode", "L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}"),
+    # El error de una medida y el borde que corrigió una persona.
+    ("MeasurementError", "L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}"),
+    ("LabelCorrection", "L{3.2cm} L{3.6cm} C{1.4cm} L{6.1cm}"),
 )
 
 
@@ -1076,9 +1079,9 @@ def _tabla_tex(columnas: str, cabecera: tuple[str, ...], filas: list[str]) -> st
 def tabla_campos(nombre: str, columnas: str) -> str:
     """La tabla de campos de un modelo, generada del propio modelo."""
     import core_schemas
-    from uos import ficha, manifiesto
+    from uos import derivados, ficha, manifiesto
 
-    [modelo] = [getattr(m, nombre) for m in (manifiesto, core_schemas, ficha)
+    [modelo] = [getattr(m, nombre) for m in (manifiesto, core_schemas, ficha, derivados)
                 if hasattr(m, nombre)][:1]
     filas = []
     for campo, info in modelo.model_fields.items():

@@ -23,6 +23,22 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Added
 
+- **A measurement travels with its error.** `measurements[]` takes an optional `error`: its kind
+  (`precision` or `accuracy`), its size and how it was worked out. It tells three cases apart: the error is
+  this much, it was tried and is not known (`value: null`), or nobody declared one. The overjet already
+  worked out its own and lost it on export. The query server gives it with the value and says that
+  precision does not mean the value is right. Contract 1.10.0.
+- **The container says when a person corrected the border of a tooth**
+  ([`scripts/declara_correccion.py`](scripts/declara_correccion.py)). It used to credit the model with it.
+  Now `derived/seg_teeth.meta.json` says in which teeth, when, from what, how many vertices changed and the
+  role of whoever did it. The command compares the model's labels with the corrected ones and works out
+  the teeth by itself. And it does not depend on anyone remembering: `segmentar_fdi.py` leaves a hash of
+  the labels it writes, and if what reaches `caso_completo.py` is something else, the review gate and the
+  container say so. Labels from before this have no hash, and it says that they cannot be checked. They
+  are all still layer 3. Neither this nor the error of a measurement changes a version: the format stays
+  at 0.4, `uos-clinical` at 2.0 and the published schemas as they were, because both are optional and the
+  previous reader opens these cases and skips what it does not know. The validator rejects what does not
+  fit, and the conformance bench has four more containers.
 - **How far from its place the CBCT ↔ scanner registration leaves each crown**
   ([`docs/research/registro-simulado.md`](docs/research/registro-simulado.md)). Until now there was only
   a residual, which does not say. Three programs make patients in the computer: real crowns and gums

@@ -1974,6 +1974,47 @@ Note the shape of that \code{note}: it states what the measurement supports (rel
 comparison between teeth) and what it does not (absolute shade), instead of shipping a
 number that looks like a shade match.
 
+\paragraph{Measurements, and how far off they may be.}
+A value that is not attached to one tooth goes in \code{measurements[]}: here if a report states it,
+and under \code{derived/}, in this same payload, if a model proposed it (\S\ref{sec:derived}). Either
+\MAY{} carry \code{error}:
+
+\begin{lstlisting}[style=js]
+"measurements": [
+  { "name": "resalte (overjet)", "value": 2.5, "unit": "mm", ...,
+    "error": { "kind": "precision", "value": 0.42,
+               "method": "Furthest the value gets from what a single incisor, or the
+                          plane of a single arch, gives" } } ]
+\end{lstlisting}
+
+% generado: tabla-MeasurementError — no editar a mano
+\begin{longtable}{L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}}
+\toprule
+\textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
+\midrule
+\endhead
+\code{kind} & \code{precision} $|$ \code{accuracy} & \MUST{} & \code{precision}: how much the value changes when the same thing is measured another way. \code{accuracy}: how far it is from an independent reference.\\
+\code{value} & number & \MUST{} & Size of the error, in the unit of the measurement. \code{null} when it was tried and is not known, which is not the same as 0.\\
+\code{method} & string & \MUST{} & One sentence: how the error was worked out or, when \code{value} is \code{null}, why it is not known.\\
+\bottomrule
+\end{longtable}
+% /generado: tabla-MeasurementError
+
+There are three cases, and a reader \MUSTNOT{} show one as another:
+
+\begin{itemize}
+  \item \code{value} is a number. That is the error.
+  \item \code{value} is \code{null}. Someone tried to work it out and it is not known.
+  \item There is no \code{error}. Nobody declared one, which is not the same as zero. Writing
+  \code{"error": null} is an error, because it does not say which of these it is.
+\end{itemize}
+
+\textbf{Precision is not accuracy.} Two arches seated in the wrong place give the same overjet every
+time, and it is wrong. A reader that shows the number \MUST{} say of which kind it is, and a writer
+\MUSTNOT{} put a number to \code{accuracy} without an independent reference: it can say with
+\code{null} that it is not known. A report that prints its own margin, such as ``2.4 $\pm$ 0.2 mm'',
+seldom says of which kind it is: a writer that cannot tell \MUSTNOT{} turn it into an \code{error}.
+
 \subsection{The dental record}\label{sec:record}
 
 \code{clinical/record.json}, declared by extension \code{uos\_record} 1.0.
@@ -2118,7 +2159,7 @@ And the consequence that makes them worth enforcing: \textbf{a \code{.uos} with 
 \code{derived/} is still valid and complete}. Deleting the directory and its manifest
 entries is a supported operation, requiring no re-export.
 
-\subsection{Tooth segmentation}
+\subsection{Tooth segmentation}\label{sec:seg}
 
 \begin{longtable}{L{5cm} L{10.4cm}}
 \toprule
@@ -2150,6 +2191,60 @@ resample the data to suit the wrapper.
 \MUSTNOT{} be filled with the hash of something else. The field exists so the inference can
 be reproduced; a hash that is not the weights' turns ``I don't know'' into ``I do'' and is
 indistinguishable from outside.
+
+\paragraph{When a person corrects a border.}
+A model assigns the codes, and a person may correct afterwards where a tooth ends. With \code{model}
+alone, the sidecar would credit the model with that work. Two optional keys tell them apart:
+
+\begin{lstlisting}[style=js]
+"model_output": "changed",
+"corrections": {
+  "17": { "by": "dentist", "date": "2026-11-04",
+          "source": "Closed curves traced on the scan in 3D Slicer",
+          "vertices_changed": 932 } }
+\end{lstlisting}
+
+\begin{longtable}{L{3.2cm} L{12.2cm}}
+\toprule
+\textbf{\code{model\_output}} & \textbf{What it says of the codes the writer was given}\\
+\midrule
+\endhead
+\code{unchanged} & They are the ones the model wrote, checked with the hash it left. What the writer
+cleans up afterwards does not count as a change.\\
+\code{changed} & They are not. \code{corrections} says in which teeth and by whom. Without it, someone
+changed them and has not said so.\\
+\code{unverifiable} & The model left no hash, so it cannot be checked. It does not say that anyone
+changed them.\\
+absent & Nobody checked.\\
+\bottomrule
+\end{longtable}
+
+\code{corrections} has one entry per tooth, by its FDI code:
+
+% generado: tabla-LabelCorrection — no editar a mano
+\begin{longtable}{L{3.2cm} L{3.6cm} C{1.4cm} L{6.1cm}}
+\toprule
+\textbf{Field} & \textbf{Type} & \textbf{Req.} & \textbf{Description}\\
+\midrule
+\endhead
+\code{by} & \code{dentist} $|$ \code{hygienist} $|$ \code{technician} & \MUST{} & Who corrected it, by role. Never a name.\\
+\code{date} & date & \MUST{} & The day it was corrected.\\
+\code{source} & string & \MUST{} & Where the new border comes from, in one sentence. Free text: it \MUSTNOT{} name anyone.\\
+\code{vertices\_changed} & integer & \MUST{} & How many vertices of this tooth, gained or lost, carry the person's label and not the model's. One that goes from one tooth to another counts in both.\\
+\bottomrule
+\end{longtable}
+% /generado: tabla-LabelCorrection
+
+\begin{itemize}
+  \item Without \code{corrections}, nobody has declared any, which does not mean that nobody made one.
+  An empty object is an error.
+  \item Every tooth in it \MUST{} be one of the codes that travel, and \code{unchanged}
+  \MUSTNOT{} come with \code{corrections}.
+  \item The asset is still layer 3. A corrected border does not turn into a measurement what the model
+  said of the rest, nor the number of that same tooth.
+  \item Another asset \MAY{} copy these codes, as \code{derived/seg\_gaussians.<layer>.bin} does for
+  the appearance. The correction is declared only here, in the labels it was made on.
+\end{itemize}
 
 % =============================================================================
 \section{views.json}\label{sec:views}
@@ -2348,7 +2443,8 @@ empty, deliberately.
 \midrule
 \endhead
 \code{uos\_clinical} & 2.0 & Per-tooth clinical attributes (pH, roots, canals, findings,
-measured colour) with per-value extraction provenance. \S\ref{sec:clinical}. Carried at
+measured colour) with per-value extraction provenance, and measurements of the mouth or of an area,
+with their error when it is declared. \S\ref{sec:clinical}. Carried at
 \code{clinical/observations.json}.\\
 \code{uos\_record} & 1.0 & The dental record a person fills in: visit, health, teeth, gum,
 diagnosis, treatment, laboratory order and request, with four states per datum and the
@@ -2628,6 +2724,14 @@ a document no asset declares (W). A gap is not a finding.\\
 \code{volume} asset declares \code{LPS} and a \code{dicom\_frame\_of\_reference\_uid}, and the
 volume sidecar does not declare another; a registration declared \code{fit\_for} guided surgery carries
 \code{max\_error\_mm}.\\
+17r & E & The \code{error} of a measurement (\S\ref{sec:clinical}), in \code{observations.json} and in
+its counterpart under \code{derived/}: \code{kind} is one of its two values, \code{value} is
+\code{null} or a number not below zero, \code{method} is not empty, and there is nothing else. A
+measurement with no \code{error} is not a finding.\\
+17s & E & Corrected borders (\S\ref{sec:seg}): \code{model\_output} is one of its three values;
+\code{corrections} is not empty and does not come with \code{unchanged}; each of its teeth is among the
+codes that travel, read from the bytes, and its entry fits its table and counts no more vertices than
+there are. Declaring nothing is not a finding.\\
 18 & E & Extensions: \code{used} $\subseteq$ \code{extensions}; \code{required} $\subseteq$
 \code{used}; every non-null extension \code{uri} is a declared asset.\\
 19 & W & Extensions declared but unused; and one warning per required extension, since a
@@ -3061,6 +3165,15 @@ discovering the change when their reader breaks. The warning is also the written
   \item This document, whose version is on its title page.
 \end{itemize}
 
+\paragraph{What changes no version.} The rules above are about the manifest, whose schema is closed.
+An optional key in the clinical layer, or in a sidecar under \code{derived/}, changes no version when a
+reader that does not know it shows less and nothing wrong. A reader \MUST{} ignore the keys it does not
+know there, and whoever writes the next version of the case \MUST{} keep them as they are. The
+\code{error} of a measurement (\S\ref{sec:clinical}) and \code{corrections} (\S\ref{sec:seg}) were added
+this way: with a new version of \code{uos-clinical}, today's readers would refuse cases they read well.
+Where no unknown key is admitted, a new one does need a version: in the manifest, in the dental record,
+inside \code{error} and inside each entry of \code{corrections}.
+
 % =============================================================================
 \section{The conformance fixture}\label{sec:fixture}
 
@@ -3068,7 +3181,7 @@ A specification whose only executable definition lives inside its reference impl
 forces a second implementer to check their reader against \emph{their own output}, which is
 checking nothing. The fixture is what makes that unnecessary.
 
-It ships four \textbf{valid} containers, one that is valid but must warn, and eleven broken ones, each carrying \emph{a single}
+It ships five \textbf{valid} containers, two that are valid but must warn, and thirteen broken ones, each carrying \emph{a single}
 defect, with the class of result each should produce written beside it in
 \code{expected.json}, and the \code{code} of the finding (\S\ref{sec:report}) that must be
 among those reported. An implementer runs their validator over the directory and compares.
@@ -3118,6 +3231,14 @@ an order for one crown: \code{notices} is empty and it is \code{UOS-Distributabl
 it: they travel in \code{notices}, and since two of them say \code{block} it is not
 \code{UOS-Distributable}.\\
 \code{record-grade-without-scale.uos} & \code{error} & A shade that does not name its guide.\\
+\code{error-and-correction.uos} & \code{valid} & A measurement with its \code{error}, one whose error is
+not known and one that declares none (\S\ref{sec:clinical}), and labels with the border of two teeth
+corrected by a dentist (\S\ref{sec:seg}). A reader that knows neither opens it all the same.\\
+\code{measurement-error-negative.uos} & \code{error} & An \code{error} below zero.\\
+\code{measurement-error-unknown-kind.uos} & \code{error} & An \code{error} of a \code{kind} that is
+neither \code{precision} nor \code{accuracy}.\\
+\code{correction-of-missing-tooth.uos} & \code{error} & The corrected border of a tooth that is not in
+the labels.\\
 \bottomrule
 \end{longtable}
 
@@ -3258,8 +3379,12 @@ How do two frames relate? & \code{registrations[]}, row-major, mm. Transpose for
 Is this alignment trustworthy? & \code{rms\_error\_mm} + \code{verified\_by}. \code{null}
 means nobody checked.\\
 What did a model produce? & Everything under \code{derived/}, and only that. Layer 3.\\
+Did a person correct a tooth's border? & \code{corrections} in
+\code{derived/seg\_teeth.meta.json}, by FDI code. If it is not there, nobody has declared it.\\
 What does the report say about tooth 24? & \code{clinical/observations.json},
 \code{teeth[].fdi == "24"}.\\
+How far off can a measurement be? & Its \code{error}: \code{kind} says whether it is precision or
+accuracy, and \code{value: null}, that it is not known. With no \code{error}, nobody declared it.\\
 Why is the patient here, what are they allergic to, what is asked for? &
 \code{clinical/record.json}, \code{entries[]} by \code{field}. A field with no entry is blank,
 not ``no''; what the sender left out, and whether it should have stopped the case, is in
@@ -3272,7 +3397,8 @@ Can I remove the AI output? & Yes: delete \code{derived/} and its manifest entri
 container stays valid.\\
 What must I never do? & Invent a hash; put a local path in an external \code{uri}; put a
 patient name anywhere; re-order scene vertices; treat an empty \code{fdi\_targets} as ``no
-teeth''; treat \code{derivation: null} as deterministic.\\
+teeth''; treat \code{derivation: null} as deterministic; treat a measurement with no \code{error} as
+exact.\\
 \bottomrule
 \end{longtable}
 
@@ -3364,6 +3490,9 @@ tooth in each. \S\ref{sec:vocab}.\\
 lower arches with the teeth in contact. With an intraoral scanner it comes from an extra
 lateral scan, and it is the registration relating the maxilla's frame to the mandible's.
 \S\ref{sec:dentistry}.\\
+\textbf{Precision and accuracy} & Precision is how much a value changes when the same thing is
+measured another way. Accuracy is how far it is from the truth, which takes an independent reference
+to know. A value can be precise and wrong. \S\ref{sec:clinical}.\\
 \textbf{Target Registration Error (TRE)} & The error of a registration measured at points
 that were \emph{not} used to compute it --- unlike the fit RMS, which is measured on the
 points that were and is therefore systematically optimistic. It is the metric that decides

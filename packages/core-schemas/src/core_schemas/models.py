@@ -69,7 +69,10 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 # 1.9.0 — `RegionalObservation.timestamp` puede ser `None`: su fuente no dice de qué día es.
 #         Antes había que poner algo, y se ponía la fecha del fichero del informe, que suele
 #         ser la del día en que alguien lo copió. Un JSON 1.8.0 sigue validando.
-SCHEMA_VERSION = "1.9.0"
+# 1.10.0 — `Medida.error` (`MeasurementError`): cuánto puede fallar el valor y de qué clase es
+#         ese error. Lo pidió la mordida, que lo calculaba y lo perdía al exportar. Aditivo y
+#         opcional: un JSON 1.9.0 sigue validando.
+SCHEMA_VERSION = "1.10.0"
 
 
 # --------------------------------------------------------------------------- #
@@ -510,6 +513,33 @@ class ClinicalAttributes(BaseModel):
     )
 
 
+class MeasurementError(BaseModel):
+    """Cuánto puede fallar una medida, y qué clase de error es.
+
+    Son tres casos: se conoce y vale tanto; se intentó y no se conoce (`value` vacío); nadie lo
+    declaró, y entonces no hay error que escribir. Un cero no es ninguno de los dos últimos.
+
+    ⚠️ Precisión y exactitud no son lo mismo. Un aparato mal calibrado repite siempre el mismo
+    número: es preciso, y se equivoca.
+
+    Las descripciones van en inglés porque de ellas sale la tabla de la especificación.
+    """
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    kind: Literal["precision", "accuracy"] = Field(
+        description="`precision`: how much the value changes when the same thing is measured "
+        "another way. `accuracy`: how far it is from an independent reference.")
+    value: float | None = Field(
+        ge=0, strict=True,
+        description="Size of the error, in the unit of the measurement. `null` when it was tried "
+        "and is not known, which is not the same as 0.")
+    method: str = Field(
+        pattern=r"\S",
+        description="One sentence: how the error was worked out or, when `value` is `null`, why it "
+        "is not known.")
+
+
 class Medida(BaseModel):
     """Un valor del informe que el contrato **captura sin interpretar**.
 
@@ -551,6 +581,10 @@ class Medida(BaseModel):
         default="",
         description="La línea literal de la que salió. Es lo que hace auditable una "
         "captura que nadie ha interpretado.",
+    )
+    error: MeasurementError | None = Field(
+        default=None,
+        description="Vacío: nadie lo declaró. No es un cero, ni que se intentara sin éxito.",
     )
     provenance: Provenance
 

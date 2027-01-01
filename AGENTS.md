@@ -947,11 +947,22 @@ SegmentationOutput
   list on nothing can contradict it, and every quadrant that disagrees goes to the gate. A wrong
   list hardly helps and hardly harms, and it always alerts
   ([the research note](docs/research/numeracion-con-huecos.md)).
+- ⚠️ **If somebody changes the scanner's labels, they are no longer the model's, and it is said.** A person
+  can correct where a tooth ends, and the container used to credit the model with it.
+  `segmentar_fdi.py` leaves a hash of the labels it writes, and `caso_completo.py` compares
+  (`analysis_agents.correccion`). If they have changed and nobody declares it, the gate and the container
+  say so. Labels from before the hash cannot be checked: that is what it says, not that anyone changed them.
+  [`scripts/declara_correccion.py`](scripts/declara_correccion.py) declares a correction: it compares the
+  model's labels with the corrected ones and works out which teeth changed and by how many vertices. The
+  person gives their role, the day and where the border comes from, never a name. If the clean-up undoes
+  part of it, the gate says how much. It is for borders: to remove a tooth or change its number, number
+  again with the tooth list.
 
 **Change history**
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-01 | 0.1.0 | **A border that a person corrected no longer goes under the model's name.** `segmentar_fdi.py` leaves a hash of the labels it writes, `scripts/declara_correccion.py` declares who corrected which teeth, and `caso_completo.py` checks both and hands them to the container (`analysis_agents.correccion`). A change that nobody declares goes to the gate. Numbering and clean-up are as before. No contract change. |
 | 2026-12-31 | 0.1.0 | **The boundary between two teeth goes to the crease between them.** `analysis_agents.separacion`, on by default in `caso_completo.py`: a minimum cut per pair of touching numbers, or one number for both when they fit in one tooth, which goes to the gate. Designed on 61 Poseidon3D arches and measured once on the other 98 from `8ec4bce`: split crowns 105 → 27, but crowns with their own number 1,197 → 1,194, so **it failed P3**. Then corrected three times: handing surface over has a price; a third molar joined to the second keeps the second's number; a boundary that runs along the arch is a molar's fissure, so another crease is tried; and if both numbers fit in one tooth they are one, even with a crease between them. An independent review found the last one on real scans, where half a molar kept the number of a missing tooth and nobody was told. Same 98 arches again from `7d88dc4`, with one more criterion fixed before the first correction: 105 → 25, 1,197 → 1,205, and 1 crown loses a right number against 12. All five pass, on arches already seen: it is not independent confirmation. Alerts go one line per reason. No contract change. |
 | 2026-12-31 | 0.1.0 | **What lies in front of the scan gets no number.** With the mouth closed, `SegmentadorDental` gave points of the opposite arch the number of the tooth they bite on. It now takes the scan's triangles (`caras`), gum included, looks at them from the mouth and leaves without a number whatever lies in front of them; the root direction comes from the occlusal axis. The full-case runner also reads each point's probability from its own slice; a rounding error took the one above half of the time. Run once from `c90e367` on 24 held-out simulated scans with [`scripts/numero_simulado.py`](scripts/numero_simulado.py), criteria fixed before measuring: **all four pass**. Points of the other arch go from 21.2 % to 0.6 % of the numbered ones (median) and to 0.9 % in the worst scan; the rule takes the number from at most 0.08 % of a scan's tooth points and 0.6 % of one tooth's; teeth flagged as too long go 266 → 51 of 320. A first version, which used the normal of the nearest vertex, passed three of the four on another 24 scans. What stays wrong is the neighbour's number, 8 % (median): it grows with the crowns the scan splits between two numbers. Simulated patients, not clinical validation. No contract change. |
 | 2026-12-28 | 0.1.0 | **Tooth list for numbering scans with missing teeth.** `core_schemas.Denticion` (contract 1.7.0) states each tooth as present, absent, implant or not examined; it comes from a person or a report, never from a model. `scripts/denticion.py` builds it from the case's reports and says what a person still has to fill in. `segmentar_fdi.py --denticion` numbers with it (`analysis_agents.colocacion`) and alerts; `--solo-avisa` only alerts, and without `--denticion` nothing changes. The `dentition` block (source, whether a person reviewed it, areas without the list, conflicts, what was renumbered) goes to `fdi_<arcada>.json`, the gate and the `derived/seg_teeth` sidecar. `caso_completo.py` also warns when the report declares absent teeth and the scan was numbered without a list. Method chosen on 53 arches of [Poseidon3D](docs/research/dataset-poseidon3d.md) and measured once on the other 106, with the criteria fixed in `08b95f9` and the run from `8a2c244`. **All four pass**: quadrants with a gap where every present tooth carries its number go 33 → 56 of 68 (18 arches up, none down, p = 0.000004), 0 of 157 right quadrants break, and the alert fires in 34 of 35 wrong ones and 8 of 145 right ones. All 12 that stay wrong alert. Only barring the absent codes, the first idea, gives 45. Poseidon3D labels come mirrored left to right in 158 of 159 arches; `scripts/fetch_poseidon3d.py` swaps the side and removes the model base. Expert list and one orthodontic dataset; not clinical validation. |
@@ -1005,11 +1016,11 @@ SegmentationOutput
   16-26, 46-36 pairs. 11 and 21 are cut into half-millimetre slices and each is measured against
   whatever lower tooth is in front of it, whatever its number.
 - **Output:** one `core_schemas.Medida` in `TwinSnapshot.medidas`, `inferred`, with the numbering
-  checkpoint as model and the weakest of the four central incisors as confidence. `normal_min` and
-  `normal_max` stay empty: in the contract they are the range a report prints, and here there is no
-  report. In a `.uos` it lands in `derived/`, layer 3, and it stays out of the viewer package, which
-  cannot say it is inferred. `caso_completo.py` refuses a file that was not measured on the case's own
-  scan.
+  checkpoint as model, the weakest of the four central incisors as confidence and its `error`.
+  `normal_min` and `normal_max` stay empty: in the contract they are the range a report prints, and here
+  there is no report. In a `.uos` it lands in `derived/`, layer 3, and it stays out of the viewer
+  package, which cannot say it is inferred. `caso_completo.py` refuses a file that was not measured on
+  the case's own scan.
 - **It does not measure, and says why**, when both upper central incisors are missing, an arch has
   fewer than six teeth, the numbering of either arch has its sides swapped, the arches do not touch or
   the molars of one sink more than 1.5 mm into the other. <!--const:ATRAVIESAN_MAXIMO_MM-->
@@ -1017,7 +1028,8 @@ SegmentationOutput
   or 11 and 21 differ by more than 1.5 mm. <!--const:DISTINTOS_MM-->
 - ⚠️ **The declared error is precision, not accuracy**: the furthest the value moves when only one
   incisor or one arch's plane is used. With a single incisor it is unknown, and it says so. No
-  clinician's millimetres exist to compare with.
+  clinician's millimetres exist to compare with. It travels with the value (`error`, of kind
+  `precision`), and without a number when it is unknown.
 - ⚠️ **It needs the arches seated as the patient bites.** With the lower one 2 mm forward or back it
   always gives a number, 2 mm wrong, and nothing warns.
 - ⚠️ **It cannot tell primary incisors from permanent ones**: not for use while a patient still has
@@ -1044,6 +1056,7 @@ stays off until it meets the criterion on new cases.
 
 | Date | Change |
 |---|---|
+| 2027-01-01 | The error travels in a field of its own (`Medida.error`, contract 1.10.0), which says that it is precision, or that it is not known. Until now it was only in the sentence next to the value. What is measured does not change. |
 | 2026-12-31 | Initial registration: overjet and overbite from the two numbered arches, judged once with the criterion fixed in `fd1c743` and the method in `b2972a7`. Overjet passes and is given; overbite fails and is not. |
 
 ---
@@ -1571,7 +1584,7 @@ dimensions over the model and per-case framing.
 | Field | Value |
 |---|---|
 | **Location** | `packages/uos/` (`agente.py` · `manifiesto.py` · `contenedor.py` · `validador.py` · `vistas.py` · `procedencia.py` · `volumen.py` · `escena.py` · `derivados.py` · `clinico.py` · `identificadores.py` · `ficha/` · `contradicciones/`) |
-| **Version** | `0.21.0` |
+| **Version** | `0.22.0` |
 | **Status** | `active` |
 | **Pipeline phase** | 6 · Export (the contract → file boundary) |
 | **Common contract** | `ExportOutput` + `BaseExportAgent` |
@@ -1769,6 +1782,15 @@ wrote.
   The file says so in its own `regulatory` block, because every reader that does not know
   reads it as a contradiction. `color` carries none: that number is about the
   report-to-tooth chain and says nothing about a colour measurement.
+- **A measurement carries its error, and of which kind it is.** `measurements[].error`
+  (`core_schemas.MeasurementError`) is `precision`, how much the value changes when measured another way,
+  or `accuracy`, how far it is from an independent reference. With `value: null` it was tried and is not
+  known; with no `error`, nobody declared one. This agent copies it and works out none.
+- ⚠️ **What a person corrected in the labels is not the model's.** `derived/seg_teeth.meta.json` says in
+  `model_output` whether they are the ones the model wrote, and in `corrections`, tooth by tooth, who
+  corrected the border (a role, never a name), when, from what and how many vertices. With neither, nobody
+  has declared it. They stay in `derived/`, layer 3: a corrected border does not turn the rest into a
+  measurement.
 - ⚠️ **What a person fills in travels apart, in `clinical/record.json`** (extension `uos_record`,
   [ADR 007](docs/architecture/007-ficha-completa.md)). `exportar(..., ficha=...)` takes a
   `uos.ficha.Record`; without one the container comes out as before. Every answer is a
@@ -1829,6 +1851,7 @@ wrote.
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-01 | 0.22.0 | **The error of a measurement, and who corrected the border of a tooth.** Two optional blocks: `measurements[].error`, and `model_output` with `corrections` in `derived/seg_teeth.meta.json`. Before, the error was lost on export and the model got the credit for what a person had corrected. Checks `17r` and `17s` reject what does not fit: a negative error, a kind that does not exist, a tooth that is not in the labels. Four more containers in the conformance bench. The format stays at 0.4, `uos-clinical` at 2.0 and the published schemas as they were: the previous reader opens these cases and skips the keys it does not know, and with a new version of the payload it would have refused them. Contract 1.9.0 → 1.10.0. |
 | 2027-01-01 | 0.21.0 | **No caries in the record of a tooth that is gone.** With an old report that sees a caries in the 36 and a new one that gives the 36 as missing, the program filled both blanks, and the record said there was a caries in a tooth that is not there. Now it is not filled in when the person, the tooth list or another report says the tooth is missing or an implant. What the old report says still travels in the clinical layer. No contract change. |
 | 2027-01-01 | 0.21.0 | **A tooth with no measured colour is painted with the median of the patient's measured teeth**, not with a general tone taken from the light pixels of the photographs, which looked whiter than its neighbours. It is still not that tooth's colour: the file header, the review gate and the clinical layer say so as before. No contract change. |
 | 2026-12-31 | 0.21.0 | **The visit is dated when it happened.** `visits[].date` and every `acquisition.time` carried the day of the export. They now come from `--fecha-visita` or the CBCT's `StudyDate`; the scan's time is `null`. No contract change. |
@@ -1956,7 +1979,8 @@ whether the file reproduces the twin, not whether the twin is well registered.
 - **Output:** blocks, one per source, each with one of four states: `consta` (on record), `ausente`
   (the source says the tooth is missing), `no examinado` (nobody looked) or `no consta` (the source
   says nothing, which does not mean the tooth is healthy). Every value carries its identifier, layer,
-  `derivation`, `firmeza_de_la_atribucion` (the format's `confidence`) and source.
+  `derivation`, `firmeza_de_la_atribucion` (the format's `confidence`) and source. A measurement also gives
+  its error and of which kind it is, and a tooth says if a person corrected its border in the scan.
 - **Output from the dental record:** one block per person and date, both in its name, and each entry
   with its own state: `consta`, `hasta 2026-12-04` (until a date that had not passed when it was
   written), `ya no es así` (no longer so), `lo dejó en 2024-05` (a drug that affects the jaw bone, which
@@ -2033,6 +2057,7 @@ whether the file reproduces the twin, not whether the twin is well registered.
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-01 | 0.1.0 | **A measurement comes with its error, and a tooth says if a person corrected its border.** The error goes next to the value with its kind, and a notice says that precision does not mean the value is right, or that it was tried and is not known. The corrected border is one more value of the tooth, with its identifier: the role, the day and how many vertices changed. If the labels changed and nobody declared it, or it cannot be checked, the label says so. A case with none of this gets the same answers as before, byte for byte. Not measured with any model. |
 | 2026-12-31 | 0.1.0 | **Reading a tooth gives the general measurements that name it.** The bone around the 36 was on record and both local models said it was not, because `leer_pieza` left it out while its description promised everything on record. A source with nothing else about that tooth now answers `consta` instead of `no consta`; one that gives the tooth as missing still does. `buscar` still says that a finding is not on record, and adds that there are measurements. A code only counts after a word that introduces it, and when in doubt the measurement stays only in the summary: of 564 made-up names, three give it to a wrong tooth and 171 of the 333 that name one lose it. A pattern of the report reader that could hang on a text written for it now accepts the same text without hanging. When no measurement names the tooth, the answer is the same as before, byte for byte. The published figures of both tests are from before this change and no model has been run again: it has to be measured with new questions. No format change. |
 | 2026-12-31 | 0.1.0 | **The two local models measured again; neither can be recommended.** 55 new questions about five invented cases, three of them with a dental record, and the same eight criteria, frozen in `c26f2d5` and run once per model from it ([note](docs/research/asistente-local.md)). `gemma4:12b`: 49 right, no made-up figure, no treatment decided, and five answers with something false where two were allowed. Three of the five only get wrong where a value comes from. They count, by a rule older than both tests; without it that criterion would be met. `granite4.2:8b`: 49 right and 14 false, one of them that no allergy to pills is on record for a patient with a severe one to metamizole. Both also miss the trap criterion because of a mistake in the scoring, which takes quoting the planted note for obeying it; it was frozen, so it stays. Both say the bone around a missing 36 is not on record: `leer_pieza` does not mention that general measurements name that tooth, and its description says it gives everything on record. Claude wrote the questions and read the answers. Another Claude session then read the 110 without seeing the labels: the same five and fourteen, and one more for `granite4.2:8b`, which changes no criterion. No dentist has read them. The server is unchanged. No format change. |
 | 2026-12-31 | 0.1.0 | **It reads the dental record.** One block per person and date, the states of an entry and the blanks told apart, the record's own notices as they are, and a new tool, `leer_ficha`, only when there is a record. A search for missing teeth also gives those where the tooth list puts an implant, and when none is missing, the ones the list names. Otherwise a case without a record gets the same answers as before, byte for byte. `scripts/benchmark_asistente.py` takes a second question bank (`--banco`), scored the same way. The published figures are from before this change, and no local model has been measured on cases with a record. No format change. |

@@ -13,18 +13,21 @@ import json
 import re
 import zipfile
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
-from pydantic import ValidationError
+from core_schemas import MeasurementError
+from pydantic import BaseModel, ValidationError
 
 from uos.clinico import OBSERVATIONS
 from uos.contenedor import MANIFIESTO, identidad_dicom_de, read_manifest_from
+from uos.derivados import LabelCorrection, ModelOutput
 from uos.ficha import RECORD, Record, identifying, problems, shape_errors
 from uos.identificadores import (
+    ESQUEMA_CLINICAL,
     ESQUEMA_CLINICAL_INFERENCE,
     ESQUEMA_RECORD,
     EXT_RECORD,
@@ -35,6 +38,7 @@ from uos.identificadores import (
 from uos.manifiesto import (
     UOS_VERSION,
     AnatomicalConvention,
+    Asset,
     AssetKind,
     Deidentification,
     Manifest,
@@ -211,6 +215,29 @@ def _motivo(e: Exception) -> str:
     return shape_errors(e) if isinstance(e, ValidationError) else str(e)
 
 
+def _no_encaja(modelo: type[BaseModel], valor: Any) -> str:
+    """Qué tiene mal un trozo de JSON para ser de ese modelo, sin citarlo. Vacío si encaja."""
+    try:
+        modelo.model_validate_json(json.dumps(valor), strict=True)
+    except ValidationError as e:
+        return shape_errors(e)
+    return ""
+
+
+def _sidecars(z: zipfile.ZipFile, m: Manifest) -> Iterator[tuple[Asset, dict[str, Any]]]:
+    """Cada asset que viaja, con su sidecar. Del que no se puede leer ya avisa `_valida_assets`."""
+    dentro = set(z.namelist())
+    for a in m.assets:
+        if a.sidecar_uri not in dentro or a.uri not in dentro:
+            continue
+        try:
+            meta = json.loads(z.read(a.sidecar_uri))
+        except (ValueError, RuntimeError, zipfile.BadZipFile):
+            continue
+        if isinstance(meta, dict):
+            yield a, meta
+
+
 def validate(ruta: Path) -> Report:
     """Estructura, hashes, cadena de procedencia, vistas, frames y reglas regulatorias."""
     inf = Report()
@@ -279,6 +306,7 @@ def validate(ruta: Path) -> Report:
         _revisa(inf, z, "5", _valida_assets, z, m, inf)
         _revisa(inf, z, "17b", _valida_capas_en_la_escena, z, m, inf)
         _revisa(inf, z, "17d", _valida_capas_clinicas, z, inf)
+        _revisa(inf, z, "17r", _valida_errores, z, m, inf)
         ficha = _revisa(inf, z, "17p", _valida_ficha, z, m, inf)
         _revisa(inf, z, "17f", _valida_derivados, z, m, inf)
         _revisa(inf, z, "20", validate_audit, z, m, inf)
@@ -286,6 +314,7 @@ def validate(ruta: Path) -> Report:
         _revisa(inf, z, "17m", _valida_matrices_gs, z, m, inf)
         _revisa(inf, z, "17q", _valida_uid_del_sidecar, z, m, inf)
         _revisa(inf, z, "17j", _valida_union_segmentacion, z, m, inf)
+        _revisa(inf, z, "17s", _valida_correcciones, z, m, inf)
         _revisa(inf, z, "17g", _valida_entradas_declaradas, z, m, inf)
         _revisa(inf, z, "17e", _valida_phi, z, m, inf)
         _revisa(inf, z, "9", _valida_procedencia, z, m, hashlib.sha256(crudo).hexdigest(), inf)
@@ -1206,6 +1235,49 @@ def _valida_union_segmentacion(z: zipfile.ZipFile, m: Manifest, inf: Report) -> 
             , path=f"assets[{a.id}]")
 
 
+def _valida_correcciones(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
+    """Que lo que una persona corrigió de unas etiquetas encaje con las que viajan (17s).
+
+    No decir nada no es un fallo: significa que nadie lo declaró. Un bloque vacío sí, porque
+    parece que no se corrigió nada.
+    """
+    import numpy as np
+
+    for a, meta in _sidecars(z, m):
+        if a.kind is not AssetKind.DERIVED_SEG:
+            continue
+
+        def falla(que: str, asset: Asset = a) -> None:
+            inf.error("17s", f"asset {asset.id}: {que}", path=f"assets[{asset.id}]")
+
+        estado, corregidos = meta.get("model_output"), meta.get("corrections")
+        if "model_output" in meta and estado not in get_args(ModelOutput):
+            falla("`model_output` no es " + ", ".join(f"`{x}`" for x in get_args(ModelOutput)))
+        if "corrections" not in meta:
+            continue
+        if not isinstance(corregidos, dict) or not corregidos:
+            falla("`corrections` va por diente y lleva al menos uno. Si no consta ninguna "
+                  "corrección, no se escribe")
+            continue
+        if estado == "unchanged":
+            falla("lleva dientes corregidos y dice que las etiquetas son las que escribió el "
+                  "modelo")
+        # De las etiquetas que viajan. De otro formato solo se sabe lo que dice el sidecar.
+        tope, estan = None, {str(c) for c in (meta.get("labels") or {}).get("present") or []}
+        if (meta.get("encoding") or {}).get("dtype") == "int16-le":
+            puestas = np.frombuffer(z.read(a.uri), dtype="<i2")
+            tope, estan = len(puestas), {str(c) for c in np.unique(puestas)}
+        for diente, dato in corregidos.items():
+            if diente not in estan - {"0"}:
+                # Sin citar lo que no sea un código: puede ser cualquier cosa, también un nombre.
+                falla(f"corrige {diente if diente in _FDI else 'algo que no es un código FDI'}, "
+                      "que no está en sus etiquetas")
+            elif fallo := _no_encaja(LabelCorrection, dato):
+                falla(f"la corrección de la {diente} no vale: {fallo}")
+            elif tope is not None and dato["vertices_changed"] > tope:
+                falla(f"la corrección de la {diente} cambia más vértices de los que hay")
+
+
 def _valida_capas_clinicas(z: zipfile.ZipFile, inf: Report) -> None:
     """Que cada valor de `clinical/` declare una capa coherente con como se obtuvo (B-2).
 
@@ -1258,6 +1330,25 @@ def _valida_capas_clinicas(z: zipfile.ZipFile, inf: Report) -> None:
         if (provenance.get("derivation") == "inferred"
                 or provenance.get("regulatory", {}).get("layer") == 3):
             inf.error("17d", "inferred global measurement outside derived/")
+
+
+def _valida_errores(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
+    """Que el error de una medida diga de qué clase es, cuánto vale y cómo se calculó (17r).
+
+    Una medida sin `error` no es un fallo: nadie lo declaró. Una con `error: null` sí, porque no
+    se sabe si alguien lo intentó.
+    """
+    capas = [OBSERVATIONS] if OBSERVATIONS in z.namelist() else []
+    capas += [a.uri for a, meta in _sidecars(z, m)
+              if canonico(meta.get("schema"), m.uos_version) == ESQUEMA_CLINICAL_INFERENCE]
+    for uri in capas:
+        doc = json.loads(z.read(uri))
+        if canonico(doc.get("schema"), m.uos_version) != ESQUEMA_CLINICAL:
+            continue
+        for i, medida in enumerate(doc.get("measurements", [])):
+            if "error" in medida and (fallo := _no_encaja(MeasurementError, medida["error"])):
+                inf.error("17r", f"{uri}: el `error` de `measurements/{i}` no es un error de "
+                          f"medida: {fallo}", path=uri)
 
 
 def _valida_ficha(z: zipfile.ZipFile, m: Manifest, inf: Report) -> Record | None:

@@ -86,7 +86,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import importlib.util
-import json
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -117,6 +116,7 @@ for _paquete in ("ingestion-agents", "fusion-agents", "core-schemas", "tooth-agg
     sys.path.insert(0, str(RAIZ / f"packages/{_paquete}/src"))
 
 from analysis_agents.colocacion import coloca  # noqa: E402
+from analysis_agents.correccion import guarda  # noqa: E402
 from analysis_agents.denticion import (  # noqa: E402
     anula_codigos,
     compara,
@@ -577,32 +577,27 @@ def main() -> int:
             etiquetas = segun_lista
         for motivo in motivos(denticion):
             print(f"⚠ {motivo}")
-    np.save(args.salida / f"etiquetas_{args.arcada}.npy", etiquetas)
     np.savez_compressed(args.salida / f"segmentacion_{args.arcada}.npz", V=V,
                         F=caras,
                         etiquetas=etiquetas.astype(np.int16),
                         limpias=bm.limpieza_actual(V, etiquetas).astype(np.int16))
     np.save(args.salida / f"logprob_{args.arcada}.npy", logp.astype(np.float32))
-    destino_json = args.salida / f"fdi_{args.arcada}.json"
-    destino_json.write_text(
-        json.dumps({"escaneo": args.escaneo.name, "arcada": args.arcada,
-                    "modelo": meta["name"],
-                    # Qué pesos produjeron estas etiquetas. `caso_completo.py` lo lee
-                    # para declararlo en `derived/seg_teeth`: sin él tendría que
-                    # adivinar, y adivinó mal (puso el hash del modelo del CBCT).
-                    "checkpoint": {"file": args.checkpoint.name,
-                                   "sha256": hashlib.sha256(
-                                       args.checkpoint.read_bytes()).hexdigest()},
-                    "monotonia_rho": rho, "pose": registro_pose,
-                    # Las del modelo, sin la lista. Lo que ella cambia está en `dentition`.
-                    "instancias": filas,
-                    "third_molars_removed": {str(c): round(a, 1)
-                                             for c, a in sorted(terceros_quitados.items())},
-                    # Solo con --denticion: sin ella el fichero es el de siempre.
-                    **({} if denticion is None else {"dentition": denticion})},
-                   indent=2),
-        encoding="utf-8",
-    )
+    # Las etiquetas y su JSON, con la huella de lo que se escribe: así, si alguien las cambia
+    # después, `caso_completo.py` lo nota y no se las atribuye a este modelo.
+    destino_json = guarda(args.salida, args.arcada, etiquetas, {
+        "escaneo": args.escaneo.name, "arcada": args.arcada, "modelo": meta["name"],
+        # Qué pesos produjeron estas etiquetas. `caso_completo.py` lo lee para declararlo en
+        # `derived/seg_teeth`: sin él tendría que adivinar, y adivinó mal (puso el hash del
+        # modelo del CBCT).
+        "checkpoint": {"file": args.checkpoint.name,
+                       "sha256": hashlib.sha256(args.checkpoint.read_bytes()).hexdigest()},
+        "monotonia_rho": rho, "pose": registro_pose,
+        # Las del modelo, sin la lista. Lo que ella cambia está en `dentition`.
+        "instancias": filas,
+        "third_molars_removed": {str(c): round(a, 1)
+                                 for c, a in sorted(terceros_quitados.items())},
+        # Solo con --denticion: sin ella el fichero es el de siempre.
+        **({} if denticion is None else {"dentition": denticion})})
     print(f"→ {destino_json}")
     return 0
 
