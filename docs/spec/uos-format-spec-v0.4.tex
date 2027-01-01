@@ -535,7 +535,8 @@ reg.ct_centered_to_ios (recorded_origin_then_crown_edge)
 \code{visits[]} names the temporal axis. Every asset and every view declares the visit it
 belongs to, which has to be there: a validator reports an error for a view (check 13) and a warning
 for an asset (check 17v). A baseline and its follow-up are two visits of one case, related by a
-registration, not two cases.
+registration, not two cases. \code{date} is required: when nobody knows the day of the visit, the
+reference writer puts that of the export and says so in the reasons for review (\S\ref{sec:clinical}).
 
 \subsection{Identity: how anything in a \code{.uos} is named and verified}\label{sec:identity}
 
@@ -789,6 +790,12 @@ written against the name of an algorithm stops working with the next algorithm.
   "operator": "auto:geometric-fusion-agent@0.5.0", "verified_by": null,
   "regulatory": {"layer": 2, "clearances": []} }
 \end{lstlisting}
+
+\paragraph{A CBCT has two frames here, and one registration.} The reference writer stores the density
+field centred. \code{frame.ct\_001} is that of the DICOM series, and \code{frame.ct\_001.centered}, that
+of the field. The scan is registered once: \code{reg.ct\_centered\_to\_ios} is the same transform after
+adding the origin the field was centred on, with the same residual, and its \code{method} says so:
+\code{recorded\_origin\_then\_crown\_edge}.
 
 \subsection{Frame}
 
@@ -1200,7 +1207,8 @@ else can be fitted to a CBCT with an ordinary-looking residual.
 the registration, unlike the RMS, which is measured on the points that were and is
 therefore systematically optimistic --- with the region it was measured in, and
 \code{fit\_for}. An empty \code{fit\_for} means \textbf{not declared}, and a reader
-\MUSTNOT{} assume fitness for a use that is not listed.
+\MUSTNOT{} assume fitness for a use that is not listed. The reference writer leaves it empty when it does
+not trust the registration, and the \code{note} of the chain says so (\S\ref{sec:provenance}).
 
 \paragraph{Deciduous dentition.} ISO 3950 covers 51--85 and a validator \MUST{} accept
 them.
@@ -2215,6 +2223,9 @@ the source asset, in the order the scene declares them. \code{0} = unassigned.\\
   list the scan was numbered with and where the two disagree; \code{gingival\_margin}, what was done to
   the border with the gum; and \code{per\_tooth\_boundary}, which teeth came out too wide or too narrow.
   They are for a person to read, and this document does not define what is in them.
+  \item \code{derived/seg\_gaussians.<layer>.bin} has the same form and the same sidecar, with one code per
+  Gaussian. In the field of the CBCT a model says which Gaussians are tooth, and each of them takes the
+  code of the nearest crown of the scan, so \code{source\_assets} names both.
   \item \code{derived/seg\_*} is only for these lists. A segmentation in another format takes another
   name: it is accepted, and a warning says that what it indexes was not checked.
 \end{itemize}
@@ -2454,7 +2465,8 @@ of the bytes of the previous version's \code{manifest.json}.\\
 \end{lstlisting}
 
 Each link \MUST{} have \code{version}, \code{manifest\_sha256} and \code{created}. No other key is valid,
-neither in a link nor in the file.
+neither in a link nor in the file. \code{note} is for a person: what this version adds, what it leaves
+out and why.
 
 \paragraph{What the chain is worth.}
 \code{chain.json} lets anyone read the history without opening every version. It adds no cryptographic
