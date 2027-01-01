@@ -464,6 +464,24 @@ def test_la_luz_del_relieve_es_RASANTE_y_la_normal_declarada_es_la_de_verdad() -
     assert np.allclose(_rota(normales, eje, 0.0), normales)
 
 
+def test_la_ganancia_es_lo_que_el_relieve_aclara_una_cara_de_frente() -> None:
+    """El `.uos` divide el color por ella para que cualquier programa enseñe el diente con su tono.
+    Aquí se compara con los coeficientes que escribe de verdad `_relieve_sh1`."""
+    import numpy as np
+    from gaussian_engine.apariencia import C1, _relieve_sh1, ganancia_de_frente
+
+    giro = np.linspace(0, 2 * np.pi, 12, endpoint=False)
+    normales = np.stack([np.cos(giro), np.sin(giro), np.zeros(12)], 1)  # perpendiculares al eje
+    albedo = np.random.default_rng(2).uniform(0.3, 0.8, size=(12, 3))
+    _, sh = _relieve_sh1(normales, normales, normales, albedo, np.array([0.0, 0.0, 1.0]))
+    assert sh is not None
+    sh = sh.reshape(12, 3, 3)
+    x, y, z = (-normales).T[:, :, None]  # de la cámara a la cara
+    se_ve = albedo + C1 * (-y * sh[:, :, 0] + z * sh[:, :, 1] - x * sh[:, :, 2])
+    assert np.allclose(se_ve, ganancia_de_frente() * albedo)
+    assert 1.37 < ganancia_de_frente() < 1.38
+
+
 def _valle(nx: int = 40, paso: float = 0.4):
     """Una loseta con un valle en `y = 0`: `z = 0,8·|y|`. Lo único cóncavo está ahí."""
     import numpy as np

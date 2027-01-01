@@ -23,6 +23,21 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Added
 
+- **The specification uses an example anyone can look at.** Its figures come from the
+  [example patient](docs/research/paciente-de-ejemplo.md), who does not exist, and no longer from a real case. The
+  patient was made again with the openly licensed numbering model: the container weighs 126 MB instead of 231, and the
+  README shows it. Six of its fifteen teeth have no colour of their own, because the program refused one photograph.
+- **Our registration is as accurate as others done well, not more**
+  ([`scripts/registro_comparado.py`](scripts/registro_comparado.py)). On the 24 simulated scans it was judged with
+  (0.14 mm), a plain ICP that starts from the centre of each tooth ends as close. The published registration of Kim
+  et al. (MICCAI 2024) ends closer when it is given perfect teeth from the CBCT (0.04 mm), and as close when a network
+  marks them and its last stage is left out (0.15 mm). Ours needs neither those teeth nor a grey threshold. The
+  criteria were fixed beforehand and it was run once. See [the note](docs/research/registro-comparado.md).
+- **A test container with Gaussians** (`fixtures/uos-0.4/gaussian-layers.uos`). None of the twenty had any, so
+  a reader could pass every test without having read one. It has the measured density, the field fitted to it
+  and the appearance, with their tooth codes, the registration and the colour of each tooth. `expected.json`
+  says three values that a reader must get from it. Another one, `density-read-as-sum.uos`, is broken on
+  purpose.
 - **A measurement travels with its error.** `measurements[]` takes an optional `error`: its kind
   (`precision` or `accuracy`), its size and how it was worked out. It tells three cases apart: the error is
   this much, it was tried and is not known (`value: null`), or nobody declared one. The overjet already
@@ -74,8 +89,9 @@ human-readable and linked to the relevant pull request or issue where applicable
   MCP server that opens one `.uos` so an assistant can answer questions about it. The model chooses
   what to look up; the code (`uos.consulta`) copies the values and gives each one its layer,
   `derivation`, `firmeza_de_la_atribucion` (the format's `confidence`), source and an identifier
-  derived from the file's hash and the path inside it. "Absent", "not examined" and "not on record"
-  are different answers. If the case carries a dental record it reads that too: health, medication and
+  derived from the file's hash and the path inside it. Each one also says next to it who says it, in a
+  phrase to copy: "lo dice el informe del 11 de marzo de 2024". "Absent", "not examined" and "not on
+  record" are different answers. If the case carries a dental record it reads that too: health, medication and
   what always has to be asked go in the summary, and the rest comes by tooth or by section
   (`leer_ficha`). Each entry says who wrote it and when, and whether it is known, known until a date, no
   longer so, not the case, asked and not known, or never asked. A record in another version is not read,
@@ -95,8 +111,10 @@ human-readable and linked to the relevant pull request or issue where applicable
   second, and two were allowed. `granite4.2:8b` does in ten and in fourteen. So the server's README
   recommends neither and says what to do to try one. Both models also said that the bone where the 36 is
   missing was not on record, and it was: reading a tooth left out the general measurements that name it.
-  Now they come with the tooth, marked as of that area and not of the tooth. The figures of both tests
-  are from before that fix, which still has to be measured with new questions. The script takes other
+  Now they come with the tooth, marked as of that area and not of the tooth. And three of those five
+  answers had the value right and its source wrong, so every value now says next to it who says it. The
+  figures of both tests are from before these fixes, which still have to be measured with new questions:
+  with the ones already seen, `gemma4:12b` goes from five false answers to none. The script takes other
   question banks (`--banco`), scored the same way, and refuses to start its test if the bank is not ready.
 - **Check a CBCT before working with it** ([`scripts/control_cbct.py`](scripts/control_cbct.py)). One
   command says whether the series is usable, what it covers and which regions a person still has to
@@ -189,6 +207,14 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Removed
 
+- **`--refina-3dgs` and `--pasos-3dgs` of `caso_completo.py`.** The field they refined took the place of the
+  one the CBCT measured and went into the `.uos` as measured. No recorded run used them. `--ajusta-campo` fits
+  the field and keeps both. [`scripts/refina_3dgs.py`](scripts/refina_3dgs.py) is still there, as an
+  experiment.
+- **The composite of CBCT and scan no longer goes into the container.** It was 105 of the 231 MB of the
+  example case, and everything in it is in other layers: the teeth of the CBCT, in `scene/field.ply` with
+  `derived/seg_gaussians.field`; the surface of the scan, in the mesh with `derived/seg_teeth`. It is still
+  written next to the `.uos`, and the format still admits it.
 - **Two of the CBCT ↔ scanner registrations:** by slices (`--registro cortes`) and anatomical
   (`--registro anatomico`), with the scripts that only measured them. Registering by the edge of each
   tooth, the default, beats both in everything measured. It still gives the same pose bit for bit, and so
@@ -200,6 +226,33 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **A container with the fitted field cannot call itself pseudonymised.** A face can be rebuilt from it as
+  from the measured one, but the validator only looked at the layers that said they were measured. Now any
+  Gaussian layer with a `density` column counts, even if its descriptor does not say so.
+- **The coloured mesh says where its colour comes from.** Its descriptor named `scene/appearance.ply`, which
+  containers no longer carry. Now it names the file the colour was read from.
+- **Each layer of a `.uos` says what it is.** An outside review opened the example container and found
+  layers that said of themselves what they were not:
+  - *The colour of each tooth* stayed when the inference was removed, although which pixels are of which
+    tooth comes from the model that numbers them. It goes from `clinical/observations.json`, layer 2, to
+    `derived/`, layer 3, and `remove_inference` removes it from older containers too.
+  - *The density* of two layers has the same column and is not read the same way. In the one the CBCT
+    measured, each Gaussian carries the value of its voxel; in the fitted one, the value is the sum. Read the
+    other way round it comes out almost double, or half. An optional `density` block in the descriptor says
+    which, with the grey range, which is not in HU. Without it, the profile says it.
+  - *The fitted field* said that it was not measured and that 11 of its 12 columns were.
+  - *The registration by the edge of each tooth* uses the tooth codes. It stays without them, because the CBCT
+    would have no place, and the chain names it.
+  - The technical notes inside a container are in English, like the rest of the format.
+
+  The specification describes the container that is written today. The format version and the published
+  schemas do not change, and older containers are read as before.
+- **The teeth have their colour in any program that draws the file.** The appearance has a relief that made
+  the faces seen head-on 37 % lighter, and outside our viewer light teeth burnt to white. The writer divides
+  the colour by that factor and declares it in `color_gain`; whoever reads the colour multiplies by it. On
+  the simulated patient, what a visible face shows goes from ΔE00 14.9 to 1.8 from the colour declared for its
+  tooth (median of 12 teeth), worked out with the coefficients of the file. Chewing faces are still about 5 %
+  lighter.
 - **The README's animation showed an old format.** It said UOS v0.2, with the format at 0.4, and the file
   counts of September. It is generated again from a run of today's code and takes the version from the
   container it opens. `docs_sync.py` fails if that version falls behind; it does not look at the counts.

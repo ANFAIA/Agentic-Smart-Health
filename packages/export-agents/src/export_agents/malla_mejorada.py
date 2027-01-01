@@ -187,7 +187,7 @@ def rellena_huecos(caras: np.ndarray, rgb: np.ndarray, medido: np.ndarray,
 
 def descriptor(pos: np.ndarray, caras: np.ndarray, rgb: np.ndarray, medido: np.ndarray,
                fdi: np.ndarray, *, origen: str, sha256_malla: str | None,
-               piezas_con_color: list[int]) -> dict:
+               apariencia: str, piezas_con_color: list[int]) -> dict:
     """Qué lleva cada columna y cada fichero, **derivado de los propios datos**.
 
     ⚠️ **Sin esto, las capas sólo existen en la cabeza de quien las escribió.** Los campos
@@ -216,7 +216,7 @@ def descriptor(pos: np.ndarray, caras: np.ndarray, rgb: np.ndarray, medido: np.n
              "meaning": "la geometria del escaner, SIN tocar: los mismos triangulos que "
                         "entraron. El campo gaussiano no la corrige"},
             {"name": "red,green,blue", "unit": "", "measured": False,
-             "derived_from": "scene/appearance.ply",
+             "derived_from": apariencia,
              "meaning": "color leido del campo de apariencia mezclando como mezcla el "
                         "rasterizador. El TONO de origen es medido sobre fotos del "
                         "paciente, pero el campo lo reconstruye entrenando, asi que no hay "

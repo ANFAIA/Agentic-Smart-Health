@@ -32,15 +32,33 @@ from typing import Any
 import numpy as np
 from core_schemas import Denticion, EstadoPieza
 
+from analysis_agents.identidad import AREA_MINIMA_TERCER_MOLAR_MM2
+
 # Cuadrantes de cada arcada, permanentes y de leche, en el orden en que se recorre el arco.
 CUADRANTES = {"upper": (1, 2), "lower": (4, 3)}
-# Cuánto mide la corona de cada pieza, de la 1 a la 7, en mm²: mediana de experto en las 480
-# arcadas de ENTRENAMIENTO de Teeth3DS+ (`benchmark_identidad.py areas`), izquierda y derecha
-# juntas. De entrenamiento a propósito: así el umbral no sale de lo que luego se mide.
-AREA_NORMAL_MM2 = {
+
+
+@dataclass(frozen=True)
+class Tallas:
+    """Cuánto miden los dientes, para saber si lo que pinta un modelo es un diente entero.
+
+    Va con el modelo: las de C3 salen de los datos con los que se hizo, y las del modelo abierto,
+    de los suyos, para que no dependa de un conjunto que no se puede usar libremente.
+    """
+
+    fuente: str
+    #: La corona de cada pieza, de la 1 a la 7, en mm²: mediana de experto, los dos lados juntos.
+    corona_mm2: dict[str, tuple[float, ...]]
+    #: Un tercer molar más pequeño no es un diente: percentil 5 del que marca un experto.
+    tercer_molar_mm2: float
+
+
+# Las 480 arcadas de ENTRENAMIENTO de Teeth3DS+ (`benchmark_identidad.py areas`). De entrenamiento
+# a propósito: así el umbral no sale de lo que luego se mide.
+TALLAS_TEETH3DS = Tallas("Teeth3DS+", {
     "upper": (150.0, 95.0, 104.0, 118.0, 116.0, 197.0, 147.0),
     "lower": (78.0, 83.0, 98.0, 100.0, 106.0, 183.0, 134.0),
-}
+}, AREA_MINIMA_TERCER_MOLAR_MM2)
 # A partir de qué fracción de ese tamaño un código cuenta como un diente puesto ahí. Medio
 # diente: por debajo son trozos del vecino o de encía, que la prohibición ya quita sola. Con
 # 0,1 el aviso saltaba además en 20 de 54 cuadrantes bien numerados. Fijado sobre reservas
@@ -81,11 +99,17 @@ def codigos_de_arcada(arcada: str) -> list[int]:
         10 * izquierda + p for p in range(1, 9)]
 
 
-def area_normal(codigo: int) -> float:
+def area_normal(codigo: int, tallas: Tallas = TALLAS_TEETH3DS) -> float:
     """El tamaño normal de la corona de una pieza permanente, de la 1 a la 7."""
     cuadrante, pieza = divmod(int(codigo), 10)
     arcada = "upper" if cuadrante in CUADRANTES["upper"] else "lower"
-    return AREA_NORMAL_MM2[arcada][pieza - 1]
+    return tallas.corona_mm2[arcada][pieza - 1]
+
+
+def area_minima(codigo: int, tallas: Tallas = TALLAS_TEETH3DS) -> float:
+    """A partir de qué área un código cuenta como un diente puesto ahí."""
+    return (tallas.tercer_molar_mm2 if int(codigo) % 10 == 8
+            else MEDIO_DIENTE * area_normal(codigo, tallas))
 
 
 def de_leche_en(denticion: Denticion, codigo: int) -> int | None:
@@ -123,7 +147,8 @@ def anula_codigos(logp: np.ndarray, codigos: list[int], prohibidos: list[int]) -
     return np.asarray(m - np.logaddexp.reduce(m, axis=1, keepdims=True), dtype=logp.dtype)
 
 
-def compara(areas: dict[int, float], denticion: Denticion, arcada: str) -> list[Conflicto]:
+def compara(areas: dict[int, float], denticion: Denticion, arcada: str,
+            tallas: Tallas = TALLAS_TEETH3DS) -> list[Conflicto]:
     """Dónde la lista y el modelo no cuadran. `areas` es de la salida SIN prohibir nada.
 
     - Una pieza ausente con al menos medio diente puesto encima.
@@ -138,7 +163,7 @@ def compara(areas: dict[int, float], denticion: Denticion, arcada: str) -> list[
         if c % 10 == 8:
             continue
         area = float(areas.get(c, 0.0))
-        fraccion = area / area_normal(c)
+        fraccion = area / area_normal(c, tallas)
         estado, leche = denticion.estado(c), de_leche_en(denticion, c)
         if estado is EstadoPieza.AUSENTE and leche is None:
             if fraccion >= MEDIO_DIENTE:

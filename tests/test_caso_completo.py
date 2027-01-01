@@ -164,7 +164,11 @@ def test_los_pesos_de_las_etiquetas_salen_de_su_sidecar(tmp_path: Path) -> None:
     sha = "cd" * 32
     (tmp_path / "fdi_upper.json").write_text(
         json.dumps({"checkpoint": {"file": "c3.pt", "sha256": sha}}), encoding="utf-8")
-    assert cc.pesos_de_etiquetas(etq) == sha
+    assert cc.pesos_de_etiquetas(etq) == sha and cc.version_de_etiquetas(etq) is None
+
+    (tmp_path / "fdi_upper.json").write_text(
+        json.dumps({"checkpoint": {"sha256": sha, "version": "abierto-1"}}), encoding="utf-8")
+    assert cc.version_de_etiquetas(etq) == "abierto-1"
 
 
 def test_la_apariencia_se_queda_solo_con_la_huella_de_las_etiquetas_que_lleva(

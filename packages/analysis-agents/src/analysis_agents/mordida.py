@@ -74,9 +74,9 @@ DISTINTOS_MM = 1.5
 # solapamiento no: se calcula, porque el banco lo necesita, pero no se da.
 ACTIVAS = ("resalte",)
 # Cómo se calculó el error, o por qué no se conoce. Viaja con la medida.
-COMO_EL_ERROR = ("Lo más lejos que queda el valor de lo que da un solo incisivo o el plano de una "
-                 "sola arcada")
-SIN_ERROR = "Solo se pudo medir un incisivo, y sin el otro no hay con qué comparar"
+COMO_EL_ERROR = ("The furthest the value is from what a single incisor, or the plane of a single "
+                 "arch, gives")
+SIN_ERROR = "Only one incisor could be measured, and there is nothing to compare it with"
 
 
 class NoMedible(ValueError):

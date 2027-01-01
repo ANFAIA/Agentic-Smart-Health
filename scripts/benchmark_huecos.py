@@ -134,8 +134,12 @@ def cuadrantes_de(codigos: list[int], arcada: str) -> dict[int, set[int]]:
 
 
 def arcadas_abiertas() -> list[dict[str, Any]]:
+    return arcadas_de_indice(ABIERTAS)
+
+
+def arcadas_de_indice(carpeta: Path) -> list[dict[str, Any]]:
     """Las arcadas numeradas del índice que deja `fetch_poseidon3d.py`."""
-    indice = json.loads((ABIERTAS / "indice.json").read_text())
+    indice = json.loads((carpeta / "indice.json").read_text())
     if indice["source_sha256"] != fp.SHA256:
         raise SystemExit("⚠ el índice no sale del fichero de Poseidon3D que se fijó.")
     return [f for f in indice["arches"] if f["codes"]]

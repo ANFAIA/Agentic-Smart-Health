@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from analysis_agents.pose_votada import confianza, vota
+from analysis_agents.pose_votada import columnas_del_espejo, confianza, promedia, vota
 
 
 def test_la_confianza_solo_mira_los_dientes() -> None:
@@ -46,3 +46,19 @@ def test_sin_mayoria_decide_la_mas_confiada() -> None:
 def test_sin_segmentaciones_es_un_error() -> None:
     with pytest.raises(ValueError):
         vota({}, {})
+
+
+def test_se_promedian_las_probabilidades_y_no_sus_logaritmos() -> None:
+    """Una pose que da casi cero a un diente no lo veta si las demás lo ven claro."""
+    una, otra = np.array([[0.9, 0.1]]), np.array([[1e-9, 1 - 1e-9]])
+    media = np.exp(promedia([np.log(una), np.log(una), np.log(otra)]))
+    np.testing.assert_allclose(media, [[0.6, 0.4]], atol=1e-6)
+    assert media.sum() == pytest.approx(1.0)
+
+
+def test_lo_visto_en_el_espejo_vuelve_con_el_numero_del_otro_lado() -> None:
+    codigos = [0, 11, 18, 21, 28, 36, 46]
+    columnas = columnas_del_espejo(codigos)
+    assert [codigos[j] for j in columnas] == [0, 21, 28, 11, 18, 46, 36]
+    visto = np.eye(len(codigos))[codigos.index(21)]      # en el espejo parece la 21…
+    assert codigos[int(visto[columnas].argmax())] == 11  # …y es la 11

@@ -65,8 +65,14 @@ def lee_stl(datos: bytes) -> tuple[np.ndarray, np.ndarray]:
     return pos.astype(np.float64), np.asarray(inv).reshape(-1, 3).astype(np.int32)
 
 
-def lee_apariencia_glb(datos: bytes) -> dict[str, np.ndarray]:
-    """Read appearance coefficients from the carried glTF, in its declared linear units."""
+def lee_apariencia_glb(datos: bytes, descriptor: dict) -> dict[str, np.ndarray]:
+    """Read appearance coefficients from the carried glTF, in its declared linear units.
+
+    The writer divides the colour by `color_gain` so that any program shows it right. Here it is
+    undone: `f_dc_*` is the colour each Gaussian was given. Older containers have no such key.
+    """
+    from uos.escena import escala_color
+
     size = struct.unpack("<I", datos[12:16])[0]
     doc = json.loads(datos[20:20 + size])
     binary = datos[28 + size:]
@@ -84,7 +90,8 @@ def lee_apariencia_glb(datos: bytes) -> dict[str, np.ndarray]:
 
     centers = read("POSITION", 3)
     scales = read("KHR_gaussian_splatting:SCALE", 3)
-    sh0 = read("KHR_gaussian_splatting:SH_DEGREE_0_COEF_0", 3)
+    sh0 = escala_color(read("KHR_gaussian_splatting:SH_DEGREE_0_COEF_0", 3),
+                       descriptor.get("color_gain", 1.0))
     return {
         **{name: centers[:, i] for i, name in enumerate(("x", "y", "z"))},
         **{f"scale_{i}": scales[:, i] for i in range(3)},
@@ -231,6 +238,7 @@ def main() -> int:
     args = ap.parse_args()
 
     from uos import validate
+    from uos.clinico import tooth_colours
 
     validation = validate(args.uos)
     if not validation.valid:
@@ -275,20 +283,20 @@ def main() -> int:
             return 1
         if crudo_malla is not None:
             pos, caras, fdi_glb = (*lee_stl(crudo_malla), None)
-        if "derived/appearance.glb" in dentro:
-            ap_col = lee_apariencia_glb(z.read("derived/appearance.glb"))
+        # El primero es el de hoy; los otros, de contenedores de antes.
+        apariencia = next((n for n in ("derived/appearance.glb", "derived/appearance.ply",
+                                       "scene/appearance.ply") if n in dentro), None)
+        if apariencia is None:
+            print("✗ El contenedor no lleva apariencia ajustada que transferir.")
+            return 1
+        if apariencia.endswith(".glb"):
+            ap_col = lee_apariencia_glb(z.read(apariencia),
+                                        json.loads(z.read("derived/appearance.meta.json")))
             print("  apariencia experimental de capa 3; el color transferido conserva ese origen")
         else:
-            ply = next((name for name in ("derived/appearance.ply", "scene/appearance.ply")
-                        if name in dentro), None)
-            if ply is None:
-                print("✗ El contenedor no lleva apariencia ajustada que transferir.")
-                return 1
-            schema_path = ply.removesuffix(".ply") + ".gs.json"
-            esquema = json.loads(z.read(schema_path))
-            ap_col = lee_apariencia(z.read(ply), esquema)
-        clinico = (json.loads(z.read("clinical/observations.json"))
-                   if "clinical/observations.json" in dentro else {"teeth": []})
+            esquema = json.loads(z.read(apariencia.removesuffix(".ply") + ".gs.json"))
+            ap_col = lee_apariencia(z.read(apariencia), esquema)
+        con_color = sorted(int(pieza) for pieza in tooth_colours(z))
         seg = (z.read("derived/seg_teeth.bin"),
                json.loads(z.read("derived/seg_teeth.meta.json"))) \
             if {"derived/seg_teeth.bin", "derived/seg_teeth.meta.json"} <= dentro else None
@@ -314,7 +322,6 @@ def main() -> int:
         print("  ⚠ las etiquetas FDI del contenedor no se pueden alinear con esta malla: "
               "la columna `fdi` del PLY va a 0 en vez de llevar codigos que quiza esten "
               "desplazados")
-    piezas = [t for t in clinico.get("teeth", []) if t.get("color")]
 
     # ⚠️ **Una pieza que el contenedor NO declara con color no puede salir marcada como
     # medida.** El campo la pinta igual —con la mediana de las demas, que no es su color, o
@@ -324,8 +331,7 @@ def main() -> int:
     # 2.830 vértices, todos del FDI 17: la única pieza que ninguna foto ve con su eje
     # cuello-borde, y el gate del emisor ya lo declara. Quien manda es lo declarado.
     if fdi is not None:
-        con_color = {int(t["fdi"]) for t in piezas}
-        sin_declarar = (fdi > 0) & ~np.isin(fdi, list(con_color) or [-1])
+        sin_declarar = (fdi > 0) & ~np.isin(fdi, con_color or [-1])
         if sin_declarar.any():
             rgb[sin_declarar] = NEUTRO
             medido = medido & ~sin_declarar
@@ -335,7 +341,7 @@ def main() -> int:
     comentarios = [
         f"arcada del escaner con el color del campo de apariencia de {manifiesto['case_id']}",
         f"{len(pos)} vertices, {100 * medido.mean():.1f} % con soporte del campo de apariencia",
-        f"{len(piezas)} corona(s) con color declarado en clinical/observations.json",
+        f"{len(con_color)} corona(s) con color declarado en el contenedor",
         "`medido` indica cobertura del campo; no acredita calibracion ni medicion independiente",
         (f"la columna `fdi` lleva {int((fdi > 0).sum())} vertices etiquetados por"
          " derived/seg_teeth, con el orden comprobado contra la malla"
@@ -359,14 +365,14 @@ def main() -> int:
                        "arcada con apariencia experimental (RGB555 VisCAM, NO estandar)")
 
     meta = descriptor(pos, caras, rgb, medido, codigos, origen=manifiesto['case_id'],
-                      sha256_malla=_sha256_declarado(manifiesto),
-                      piezas_con_color=[int(t["fdi"]) for t in piezas])
+                      sha256_malla=_sha256_declarado(manifiesto), apariencia=apariencia,
+                      piezas_con_color=con_color)
     meta["provenance"] = {
         "container_sha256": hashlib.sha256(args.uos.read_bytes()).hexdigest(),
         "operation": "appearance-coefficient-transfer-to-mesh",
         "origin": "inferred", "clinical_validation": "not_established",
         "source_asset": next((a["id"] for a in manifiesto["assets"]
-                              if a["uri"] == "derived/appearance.glb"), None),
+                              if a["uri"] == apariencia), None),
         "note": "Coverage is not independent measured colour or calibrated colour accuracy",
     }
     meta["output_sha256"] = {

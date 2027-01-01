@@ -921,11 +921,9 @@ class IngestionPipeline:
             for m in revisa_requisitos(CONTRATOS[clave], snapshot, arrays)
         ]
 
-        # ⚠️ Los tres primeros van a VARIABLES y no dentro de la lista, porque el canal de
-        # UOS **referencia lo que escribieron**: el campo y el compuesto entran en el
-        # contenedor como assets. Dentro de un literal el orden de evaluación seguiría
-        # siendo el correcto, pero sus rutas no estarían disponibles para pasárselas, y la
-        # dependencia quedaría escrita sólo en un comentario.
+        # ⚠️ El campo va a una VARIABLE y no dentro de la lista, porque el canal de UOS
+        # **referencia lo que escribió**: entra en el contenedor como asset. El compuesto se
+        # queda al lado del `.uos`: lo que lleva ya va dentro, en el campo y en la malla.
         malla_stl = ExportAgent(self.store, frame=marco_malla).export(  # type: ignore[arg-type]
             snapshot, destino / f"{nombre}.stl"
         )
@@ -937,7 +935,7 @@ class IngestionPipeline:
         )
         # La arcada imprimible (sin raíces) y un STL por pieza con corona medida + raíz
         # reconstruida: los únicos ficheros de esta lista que un clínico no podía tener ya
-        # sin el twin. Va a variable como los tres anteriores porque entra en el `.uos`.
+        # sin el twin.
         malla_compuesta = CompositeMeshExportAgent(self.store).export(
             snapshot,
             destino / f"{nombre}-compuesto.stl",
@@ -1000,10 +998,8 @@ class IngestionPipeline:
                 # La serie DICOM entera, si el llamante la pide: sube el contenedor a
                 # UOS-Vol. Sin ella el `.uos` es UOS-Core y lo declara.
                 cbct=cbct,
-                # El GEMELO y la fusión, que hasta ahora se quedaban fuera del
-                # contenedor: el campo gaussiano medido y el compuesto CBCT+escáner.
+                # El gemelo: el campo gaussiano medido.
                 campo=campo.path if campo.ok else None,
-                compuesto=compuesto.path if compuesto.ok else None,
                 modelo_segmentacion=modelo_segmentacion,
                 pesos_segmentacion_sha256=pesos_segmentacion_sha256,
                 margen_gingival=margen_gingival,

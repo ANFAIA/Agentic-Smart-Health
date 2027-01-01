@@ -8,6 +8,7 @@ y el fichero sale con colores plausibles y mal.
 from __future__ import annotations
 
 import importlib.util
+import json
 import struct
 import zipfile
 from pathlib import Path
@@ -34,11 +35,16 @@ def test_lector_de_apariencia_glb_conserva_unidades_y_coeficientes():
     )
     glb = build_glb(np.ones((3, 3)), np.array([[0, 1, 2]]),
                     splats=gs, include_mesh=False)
-    result = mm.lee_apariencia_glb(glb)
+    result = mm.lee_apariencia_glb(glb, {})
     assert np.allclose(result["x"], gs.posiciones[:, 0])
     assert np.allclose(result["scale_0"], gs.escala[:, 0])
     assert np.allclose(result["opacity"], gs.opacidad)
     assert np.allclose(result["f_dc_2"], gs.sh0[:, 2])
+
+    # Con `color_gain`, lo que va en el fichero es el color dividido por él.
+    c0 = 0.28209479177387814
+    original = mm.lee_apariencia_glb(glb, {"color_gain": 1.25})["f_dc_2"]
+    assert np.allclose(0.5 + c0 * original, 1.25 * (0.5 + c0 * gs.sh0[:, 2]))
 
 
 def _stl(triangulos: np.ndarray) -> bytes:
@@ -166,12 +172,8 @@ def test_una_malla_que_no_es_la_del_caso_se_rechaza(tmp_path, capsys) -> None:
     assert "no es la malla de este caso" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("nombre", ["Ana Ejemplo", "Núñez Ejemplo, Ana"])
-def test_los_ficheros_salen_y_no_llevan_el_nombre_del_contenedor(
-    tmp_path, monkeypatch, nombre
-) -> None:
-    """⚠️ El `.uos` se llama como la carpeta del caso, que en una clínica es el paciente. Su
-    nombre entraba en la malla, y con una ñ no salía ninguna: la cabecera del PLY es ASCII."""
+def _mejora(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, nombre: str) -> tuple[Path, Path]:
+    """Un caso con apariencia y la malla que se saca de él: el `.uos` y la carpeta de salida."""
     from datetime import UTC, datetime
 
     from core_schemas import Modality, Provenance, TwinSnapshot
@@ -199,11 +201,33 @@ def test_los_ficheros_salen_y_no_llevan_el_nombre_del_contenedor(
     monkeypatch.setattr("sys.argv", ["malla_mejorada.py", "--uos", str(uos.path),
                                      "--salida", str(tmp_path / "mejorado")])
     assert mm.main() == 0
-    ficheros = {f.name: f.read_bytes() for f in (tmp_path / "mejorado").iterdir()}
+    return uos.path, tmp_path / "mejorado"
+
+
+@pytest.mark.parametrize("nombre", ["Ana Ejemplo", "Núñez Ejemplo, Ana"])
+def test_los_ficheros_salen_y_no_llevan_el_nombre_del_contenedor(
+    tmp_path, monkeypatch, nombre
+) -> None:
+    """⚠️ El `.uos` se llama como la carpeta del caso, que en una clínica es el paciente. Su
+    nombre entraba en la malla, y con una ñ no salía ninguna: la cabecera del PLY es ASCII."""
+    _, mejorado = _mejora(tmp_path, monkeypatch, nombre)
+    ficheros = {f.name: f.read_bytes() for f in mejorado.iterdir()}
     assert {"arcada-color.ply", "arcada-color.3mf", "arcada-color.stl"} <= set(ficheros)
-    with zipfile.ZipFile(tmp_path / "mejorado" / "arcada-color.3mf") as z:
+    with zipfile.ZipFile(mejorado / "arcada-color.3mf") as z:
         ficheros |= {n: z.read(n) for n in z.namelist()}
     assert not [f for f, crudo in ficheros.items() if b"Ejemplo" in crudo]
+
+
+def test_el_descriptor_dice_de_que_fichero_del_caso_sale_el_color(tmp_path, monkeypatch) -> None:
+    """Nombraba `scene/appearance.ply`, que los contenedores ya no llevan."""
+    uos, mejorado = _mejora(tmp_path, monkeypatch, "caso")
+    meta = json.loads((mejorado / "arcada-color.meta.json").read_text(encoding="utf-8"))
+    [color] = [c for c in meta["columns"] if c["name"] == "red,green,blue"]
+    with zipfile.ZipFile(uos) as z:
+        [asset] = [a for a in json.loads(z.read("manifest.json"))["assets"]
+                   if a["uri"] == color["derived_from"]]
+    assert (asset["id"], asset["uri"]) == ("asset.appearance", "derived/appearance.glb")
+    assert meta["provenance"]["source_asset"] == asset["id"]
 
 
 def _malla_de_dos_dientes(n: int = 16) -> tuple[np.ndarray, np.ndarray]:
