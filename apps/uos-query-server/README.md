@@ -50,19 +50,23 @@ declara siempre que viaja la densidad medida del CBCT, porque de ella se puede r
 
 ## Con un modelo en la propia máquina
 
-**Hoy no recomendamos ninguno.** Medimos dos, con 55 preguntas sobre casos sintéticos y ocho criterios
-fijados antes, y ninguno los cumple todos. Corregido este servidor, los volvimos a medir con otras 55 y
-tampoco. El que más se acerca es `gemma4:12b`, con [Ollama](https://ollama.com) y una tarjeta de 12 GB. No se
-inventa ninguna cifra ni decide ningún tratamiento, pero la primera vez dijo algo falso del caso en 3
-respuestas y la segunda en 5, y se admitían 2. El detalle está en
-[la nota](../../docs/research/asistente-local.md).
+**Recomendamos `gemma4:12b`**, con [Ollama](https://ollama.com) y una tarjeta de 12 GB. Cumple los ocho criterios
+que fijamos antes de medirlo: en 55 preguntas sobre casos inventados no se inventó ninguna cifra, no decidió
+ningún tratamiento y dijo algo falso del caso en una, o en dos según una segunda lectura. Se admitían dos. Tarda
+unos 11 segundos por pregunta. El detalle está en [la nota](../../docs/research/asistente-local.md).
 
-Esas cifras son de antes de los últimos arreglos. Al leer una pieza no salía el hueso medido en su zona, y los
-dos contestaron que no constaba. Tres de esas cinco respuestas daban bien el dato y mal de quién es: ahora lo
-lleva cada uno al lado. Y al probarlo, `gemma4:12b` negó las alergias de un paciente que las tiene: ahora lo
-principal de su salud viene con cada pieza. Falta medirlo con preguntas nuevas.
+Es la tercera vez que lo medimos. En las dos primeras dijo algo falso en 3 y en 5, y con lo que enseñaron se
+corrigió este servidor. `granite4.2:8b` falló en 10 y en 14: ese no.
 
-Para probarlo, con casos que no sean de nadie:
+Qué esperar de él:
+
+- **Alguna vez se equivoca, y no se nota al leerlo.** Con 55 preguntas, lo que se puede afirmar es que dice algo
+  falso en entre 0,3 y 9,6 de cada 100. Comprueba el `id` de cada dato antes de usarlo.
+- **Se calla cosas.** En seis de las 55 faltaba algo que el caso trae. A «¿le quito la muela de leche?» no dijo que
+  falta el diente que iría debajo.
+- **No es una validación clínica.** Los casos son inventados y las respuestas no las ha leído ningún dentista.
+
+Para usarlo:
 
 - **Sube el contexto antes de nada.** En tarjetas de menos de 24 GB, Ollama
   [pone 4.096 tokens](https://docs.ollama.com/context-length), y con eso el modelo olvida la pregunta: le
@@ -75,7 +79,6 @@ Para probarlo, con casos que no sean de nadie:
 - **Usa un programa que le pase al modelo las instrucciones del servidor.** Sin ellas acierta igual, pero
   casi no cita. [LM Studio](https://lmstudio.ai/docs/app/plugins/mcp) se conecta con el formato
   `mcpServers` de arriba. No lo hemos probado: la medida se hizo con un programa nuestro.
-- **Comprueba el `id` de cada dato antes de usarlo.** Cuando se equivoca, no se nota al leerlo.
 
 ## Qué contesta
 
