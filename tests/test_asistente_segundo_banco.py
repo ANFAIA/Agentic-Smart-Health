@@ -337,7 +337,8 @@ def test_quien_contesta_lee_la_orden(id_: str, lee: str, casos: Path) -> None:
 
 # --- El resultado ----------------------------------------------------------------------------- #
 PUBLICADO = json.loads(ba._publicadas().read_text(encoding="utf-8"))
-APARTADO = MIO.with_name("asistente-local.md").read_text(encoding="utf-8").split("\n## 10. ")[1]
+NOTA = MIO.with_name("asistente-local.md").read_text(encoding="utf-8")
+APARTADO = NOTA.split("\n## 10. ")[1].split("\n## 11. ")[0]
 
 
 def test_lo_publicado_es_de_estas_preguntas_y_del_commit_que_dice_la_nota() -> None:
