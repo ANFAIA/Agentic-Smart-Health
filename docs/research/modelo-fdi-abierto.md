@@ -354,6 +354,8 @@ primer molar se quedó con el 5. Se ve en su tamaño. `abierto-1` aprendió de n
 ![La mandíbula 000141 con sus números: 35, 36 y 37 a un lado; 44, 45 y 46 al otro, con los mismos dientes](poseidon3d-mal-numerada.png)
 
 - **Ya no enseñan.** Le decían al modelo que un molar detrás de un solo premolar es un 5: que cuente.
+- **El propio modelo lo delata.** En las seis de su examen hay 14 dientes con el número corrido. `abierto-1` no las había visto, y
+  a 13 les pone el que les toca por su tamaño. Contaban como fallos suyos.
 - **Explican el primer resultado, pero no lo cambian.** En las otras 33 arcadas, `abierto-1` acierta con la lista 424 dientes de
   436 (97,2 %); en estas seis, 56 de 70. Pero esto se ha mirado después de ver la nota, y quitar entonces lo que salió mal no
   vale. Por eso hay otro examen.
