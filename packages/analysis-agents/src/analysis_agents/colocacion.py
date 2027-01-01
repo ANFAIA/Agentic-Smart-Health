@@ -17,10 +17,10 @@ unos dientes conocidos a lo largo de un arco.
 - **Las etiquetas del modelo.** Sirve sobre todo dónde acaba una y empieza otra, aunque el
   número esté mal. El número pesa poco, y pesa donde el modelo empieza a contar: en la línea
   media. Un corrimiento se paga una vez, donde empieza, y casi nada si empieza en un hueco.
-- **Lo seguro que está el modelo**, si lo dice (`denticion.Seguridad`). Lo que él mismo cree que es
-  encía no cuenta como diente, por alto que esté. Y cambiarle el número a un diente cuesta más cuanto
-  más cree el modelo en otro. Así, antes de correr cinco dientes de los que está seguro, quita el
-  trozo de encía del que dudaba. C3 no lo dice, y con él esto no cuenta.
+- **Lo seguro que está el modelo**, si lo dice (`denticion.Seguridad`). Lo que él mismo cree que
+  es encía no cuenta como diente, por alto que esté. Y cambiarle el número a un diente cuesta más
+  cuanto más cree el modelo en otro. Así, antes de correr cinco dientes de los que está seguro,
+  quita el trozo de encía del que dudaba. C3 no lo dice, y con él esto no cuenta.
 
 **Qué no se toca.** Un cuadrante se deja como lo ve el modelo:
 
@@ -37,9 +37,9 @@ Un número que falta, pintado sobre el reborde, se borra; y si con eso ya cuadra
 la encía. Y si la lista confunde qué pieza falta, las cuentas salen igual y el número saldrá
 mal. Por eso el aviso de `denticion.compara` mira la salida de antes de colocar.
 
-Método y pesos se eligieron en 53 arcadas de Poseidon3D y se midieron una vez en otras 106, con C3:
-los cuadrantes con hueco bien numerados pasan de 33 a 56 de 68 y no se estropea ninguno de los que ya
-lo estaban (`docs/research/numeracion-con-huecos.md` §6 y §7). ⚠️ Cambiar lo que se hace sin
+Método y pesos se eligieron en 53 arcadas de Poseidon3D y se midieron una vez en otras 106, con
+C3: los cuadrantes con hueco bien numerados pasan de 33 a 56 de 68 y no se estropea ninguno de los
+que ya lo estaban (`docs/research/numeracion-con-huecos.md` §6 y §7). ⚠️ Cambiar lo que se hace sin
 `seguridad` deja esa cifra sin valor, y esas arcadas ya no sirven para volver a medir. Lo de la
 seguridad se eligió con arcadas ya usadas (`docs/research/modelo-fdi-abierto.md`). Todo es numpy y
 scipy, sin torch.
