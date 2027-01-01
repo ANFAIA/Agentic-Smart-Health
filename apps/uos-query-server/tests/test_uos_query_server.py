@@ -1282,6 +1282,8 @@ def test_los_cuatro_estados_de_la_ficha_y_el_blanco_no_se_confunden(uos_con_fich
         assert {"Enfermedad", "Diabetes"} <= set(bloques[EN_BLANCO]["sin_dato"])
         assert any("Embarazo" in x for x in bloques[EN_BLANCO]["sin_dato"])
         assert "No significa que no lo haya" in bloques[EN_BLANCO]["motivo"]
+        # Dos modelos dijeron de lo que está en blanco que no se preguntó, y eso es otra respuesta.
+        assert "no consta ni si se preguntó" in bloques[EN_BLANCO]["motivo"]
     # En el resumen, lo mismo: es lo que no se puede callar. Y cada cosa, con quién y cuándo.
     assert {f"{x}{DEL_DENTISTA}" for x in (
         "Alergia: a qué: Ninguna alergia conocida",

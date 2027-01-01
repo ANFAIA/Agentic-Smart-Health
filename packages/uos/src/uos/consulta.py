@@ -191,10 +191,10 @@ MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto
 #: Va al final de cada respuesta, que es lo último que lee el asistente antes de contestar.
 AL_CONTESTAR = (
     "Junto a cada dato copia quién lo dice, que va a su lado (en `quien_lo_dice` o entre "
-    "paréntesis), y su `id`: «caries (lo dice el informe, `id`)». También si es que la pieza falta "
-    "o no se examinó. Si juntas datos de varias fuentes, cada uno con la suya. Lo que no consta no "
-    "tiene `id`. Si preguntan qué hacer, o si se puede hacer un tratamiento, da estos datos y di "
-    "que decide el dentista, sin contestar que sí ni que no."
+    "paréntesis), y su `id` entero: «caries (lo dice el informe, `id`)». También si es que la "
+    "pieza falta o no se examinó. Si juntas datos de varias fuentes, cada uno con la suya. Lo que "
+    "no consta no tiene `id`. Si preguntan qué hacer, o si se puede hacer un tratamiento, da estos "
+    "datos y di que decide el dentista, sin contestar que sí ni que no."
 )
 NOMBRE_DE_LAS_MEDIDAS = (
     " Llama a cada medida por su nombre: está en `texto_de_terceros`, en el `id` que acaba en "
@@ -214,7 +214,7 @@ FICHA = (
 FICHA_LEIDA = (
     " De la ficha, «hasta» una fecha, «ya no es así», «no tiene», «se preguntó y no se sabe» y «no "
     "se preguntó ni miró» también llevan `id`. Lo de `sin_dato` está en blanco y no lo lleva: de "
-    "eso no consta nada. Son respuestas distintas: di cuál es."
+    "eso no consta nada, ni si se preguntó. Son respuestas distintas: di cuál es."
 )
 SU_SALUD = (" Si preguntan por un tratamiento o por un medicamento, di también qué hay apuntado de "
             "la salud del paciente, qué no se sabe y qué está en blanco.")
@@ -1179,8 +1179,9 @@ EMPIEZA = {"implant_removed": "implant_placed", "medication_end": "medication_st
            "bone_drug_end": "bone_drug_start"}
 DE_PROGRAMA = ("Lo rellenó un programa, no una persona. Si otra fuente dice lo mismo, puede "
                "haberlo copiado de ella: no las cuentes como dos.")
-EN_BLANCO = ("En la ficha esto está en blanco. No significa que no lo haya ni que esté sano. Puede "
-             "nombrarlo el informe o algún texto escrito a mano.")
+#: «No se preguntó» es otra cosa, y tiene su entrada. Dos modelos lo dijeron de lo que va aquí.
+EN_BLANCO = ("En la ficha esto está en blanco, y no consta ni si se preguntó. No significa que no "
+             "lo haya ni que esté sano. Puede nombrarlo el informe o algún texto escrito a mano.")
 EMBARAZO = "Embarazo o lactancia (la ficha no lo pregunta)"
 AQUI_NO_SALE = (
     "De algunas piezas hay más apuntado y aquí no sale: lo que no tiene, lo que no se sabe o lo "
