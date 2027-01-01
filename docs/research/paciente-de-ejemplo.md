@@ -1,9 +1,10 @@
 # El paciente de ejemplo
 
-> **Estado (2027-01-01):** de aquí salen las cifras del ejemplo que citan la
-> [especificación](../spec/uos-format-spec-v0.4.tex) y el [README](../../README.md). Describen **un** contenedor y no
-> prueban nada: es un paciente de diseño, de los que sirvieron para construir el registro. Lo que se ha medido con
-> un criterio puesto antes está en su propia nota.
+> **Estado (2027-01-01):** de aquí salen las cifras del ejemplo que citan el
+> [artículo](../spec/uos-white-paper.tex), la [especificación](../spec/uos-format-spec-v0.4.tex) y el
+> [README](../../README.md). Describen **un** contenedor y no prueban nada: es un paciente de diseño, de los que
+> sirvieron para construir el registro. Lo que se ha medido con un criterio puesto antes está en
+> [medidas-con-criterio](medidas-con-criterio.md).
 
 En el README está qué es real y qué inventado. Las coronas y la encía son de
 [Poseidon3D](dataset-poseidon3d.md), modificadas; lo demás lo ponen el [simulador](registro-simulado.md) y quien
@@ -35,6 +36,11 @@ citan por su huella y no viajan. 19 vistas, 2 versiones en la cadena y 8 extensi
   ([563 µm](resolucion-apariencia.md)).
 - **Pesa** 125,9 MB, y comprimido serían 34,6. Casi todo es la densidad del CBCT, 93,0 MB, que bajaría al 12 %.
   Para enseñar los dientes en color y leer sus datos bastan 10 MB; las raíces y el hueso son otros 96.
+- **Como rejilla pesaría menos.** Los mismos vóxeles, 270 × 242 × 193 a 16 bits, son 25,2 MB. Las gaussianas no están
+  para ahorrar.
+- **Sin lo que puso un modelo** (`uos.remove_inference`) queda un contenedor válido de 97,2 MB. La malla, la densidad, los
+  datos y la ficha siguen igual, byte a byte. Se van los números de diente, los dientes en color, el color de cada uno, la capa
+  ajustada y las vistas. El registro se queda, y la nota de la cadena lo dice.
 
 ## Qué hizo el programa con el escaneo
 

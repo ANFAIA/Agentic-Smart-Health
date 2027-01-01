@@ -169,10 +169,11 @@ human-readable and linked to the relevant pull request or issue where applicable
 - **[`docs/spec/uos-white-paper.tex`](docs/spec/uos-white-paper.tex) has been rewritten**, title included. It was
   from November, and some of what it reported had stopped being true. From the first page it shows the CBCT and the
   scan as layers of 3D Gaussians, with what they give and what they do not. The example is now the simulated
-  patient, which can be shown whole ([its figures](docs/research/paciente-de-ejemplo.md)). One table lists sixteen
-  evaluations with the commit each run started from: nine pass, five of them after failing first, and seven fail.
+  patient, which can be shown whole ([its figures](docs/research/paciente-de-ejemplo.md)). One table lists seventeen
+  evaluations with the commit each run started from: nine pass, five of them after failing first, seven fail, and
+  one compares our registration with two others and it beats neither.
   [The complete list](docs/research/medidas-con-criterio.md) is new, and includes the fifteen of methods that were
-  dropped. It goes from 33 pages to 20. ⚠️ It is a draft: what waits for a result or for the author is in red.
+  dropped. It goes from 33 pages to 21. ⚠️ It is a draft: what waits for a result or for the author is in red.
 
 ### Security — whose case it is, without saying who
 

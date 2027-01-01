@@ -14,7 +14,9 @@
 Las fechas están en un historial público, pero nadie de fuera las ha comprobado. Nada de esto es validación
 clínica.
 
-## 2. Lo que el programa hace hoy: 16
+## 2. Lo que el programa hace hoy: 17
+
+Dieciséis juzgan una parte del programa. La última compara nuestro registro con otros dos.
 
 | Qué | Con qué datos | Cumple | Desde el commit | Nota y apartado |
 |---|---|---|---|---|
@@ -38,6 +40,8 @@ clínica.
 | Control del CBCT | 21 series con fallos puestos a propósito | 4 de 5; 6 de 6 en la mitad sintética | `71875fb`, donde entró todo junto | [control-cbct](control-cbct.md), 7 y 8 |
 | Dos asistentes locales | 55 preguntas, dos veces | uno, 7 y 6 de 8; el otro, 6 y 5 de 8 | `8c945fb`, `c26f2d5` | [asistente-local](asistente-local.md), 4 y 10 |
 | Nitidez de la apariencia | Un escaneo clínico, cinco entrenamientos | 0 de 1 ⚠️ | `e15bd46` | [resolucion-apariencia](resolucion-apariencia.md), 1 y 2 |
+| **Comparado con otros, y no gana (1)** | | | | |
+| Registro por el borde de cada diente, contra el publicado de Kim et al. y un ICP bien hecho | Los mismos 24 escaneos | gana 0 de 3: pierde una y empata dos | `27b22a4` | [registro-comparado](registro-comparado.md), 5 y 6 |
 
 ⚠️ La nota dice que el criterio se puso antes, pero entró en el mismo commit que el resultado, y los datos habían
 servido para diseñar el método. Están aquí porque juzgan algo que el programa hace y no pasan: quitarlas nos
@@ -84,9 +88,9 @@ Donde solo hay un número, es un apartado de [segmentacion-fdi-escaner](segmenta
 | §3.4, las reglas que comparan fuentes | [`reglas.csv`](../../packages/uos/src/uos/contradicciones/reglas.csv) y [ADR 008](../architecture/008-contradicciones.md) |
 | §3.5, los contenedores de prueba y los programas ajenos | [`expected.json`](../../fixtures/uos-0.4/expected.json) y [paciente-de-ejemplo](paciente-de-ejemplo.md) |
 | §4.1, cómo se siembra la densidad | [`cbct_agent.py`](../../packages/ingestion-agents/src/ingestion_agents/cbct_agent.py) |
-| §4.3, resolución y tamaño | [resolucion-modalidades](resolucion-modalidades.md), 2, 4 y 10; [3dgs-volumetrico-cbct](3dgs-volumetrico-cbct.md), hallazgos 1 y 4 |
+| §4.3, resolución y tamaño | [resolucion-modalidades](resolucion-modalidades.md), 2, 4 y 10; [3dgs-volumetrico-cbct](3dgs-volumetrico-cbct.md), hallazgos 1 y 4; paciente-de-ejemplo, lo que pesan la densidad y su rejilla |
 | §6.1, pacientes simulados y datos | [registro-simulado](registro-simulado.md), 2 a 4, y las fichas `dataset-*.md` |
-| §6.2, figura 3 y apéndice B | [registro-por-bordes](registro-por-bordes.md), 3, 4 y 6; registro-simulado, 7; [`bordes.py`](../../packages/fusion-agents/src/fusion_agents/bordes.py) |
-| §6.3 y §6.4 | las notas del apartado 2; lo que se mueve la malla, en [`cierre-mvp.md`](../cierre-mvp.md) |
-| §7 | registro-por-bordes, 1; registro-simulado, 7; registro-navaja-arranques, registro-incertidumbre-arranque y registro-dispersion-semilla, 9; 3dgs-volumetrico-cbct; resolucion-apariencia; asistente-local; [dataset-histora](dataset-histora.md), 4 |
+| §6.2, figura 3 y apéndice B | [registro-por-bordes](registro-por-bordes.md), 3, 4 y 6; registro-simulado, 7; registro-comparado, 2 a 6; [`bordes.py`](../../packages/fusion-agents/src/fusion_agents/bordes.py) |
+| §6.3 y §6.4 | las notas del apartado 2; la red que se puede compartir, en [modelo-fdi-abierto](modelo-fdi-abierto.md), 2; lo que se mueve la malla, en [`cierre-mvp.md`](../cierre-mvp.md) |
+| §7 | registro-por-bordes, 1; registro-simulado, 7; registro-navaja-arranques, registro-incertidumbre-arranque y registro-dispersion-semilla, 9; registro-comparado, 6; 3dgs-volumetrico-cbct; resolucion-apariencia y paciente-de-ejemplo, la gaussiana mediana; asistente-local; [dataset-histora](dataset-histora.md), 4 |
 | §8 | [`uos-uso-previsto-v0.2.md`](../spec/uos-uso-previsto-v0.2.md) |

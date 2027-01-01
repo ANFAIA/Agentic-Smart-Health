@@ -4,10 +4,9 @@
 %  UOS — Unified Oral Scene. White paper (arXiv preprint draft).
 %  Single-file LaTeX source. Compiles with pdfLaTeX.
 %
-%  What is still waiting for a result is in red, as \pend{R}{...}, or marked with a letter between
-%  brackets in a comment. R: the comparison with a published registration. N: a network that numbers
-%  teeth, trained on open data. A: the third test of the local assistants. E: the example exported
-%  again, with its images. To find them: grep -n 'pend{\|% .*\[[RNAE]\]' uos-white-paper.tex
+%  What is still waiting for a result is in red, as \pend{N}{...}, or marked with a letter between
+%  brackets in a comment. N: the test of the network that numbers teeth and was trained on open data.
+%  A: the third test of the local assistants. To find them: grep -n 'pend{\|% .*\[[NA]\]' uos-white-paper.tex
 % =============================================================================
 \documentclass[11pt,a4paper]{article}
 
@@ -104,7 +103,7 @@
 \hrule height 0.6pt
 \vspace{0.25cm}
 
-% Same text as the abstract for the arXiv form: change both together.  [R] [A] [E]
+% Same text as the abstract for the arXiv form: change both together.  [N] [A]
 {\small
 \noindent A dental case arrives in pieces: an intraoral scan, a cone-beam CT (CBCT), photographs and reports,
 each in its own format, while the relations between them stay inside the software that computed them. We present
@@ -113,13 +112,15 @@ by the CBCT, and their outside, seen by the scanner, in one scene of 3D Gaussian
 a density or a colour. Each layer says whether its values were measured, each alignment carries its residual and who
 computed it, and what a trained model inferred is kept in a part that can be taken out. The Gaussians add no
 resolution and, at the voxel size of a CBCT, save no space; what they give is one kind of data to draw, to label by
-tooth and to switch on and off. We release the specification, a validator, 20 synthetic test containers, a reference
+tooth and to switch on and off. We release the specification, a validator, 22 synthetic test containers, a reference
 implementation and a viewer, and follow one simulated patient from the scan to the container. Everything rests on
 placing the scan on the CBCT. On 24 simulated scans of 12 patients set aside for the test, aligning by the edge of the
-crowns leaves them a median of 0.14\,mm from their true place and no point beyond 0.76\,mm; the error in people has
-not been measured. Sixteen evaluations, each with its criteria set before the run, cover this and the rest of the
-pipeline: four passed at the first attempt, five after a correction and seven failed. None of this is clinical
-validation, and UOS remains a proposal until somebody else writes a program that reads it.
+crowns leaves them a median of 0.14\,mm from their true place and no point beyond 0.76\,mm. That is no more accurate
+than other methods done well, but it needs neither the teeth of the CBCT separated nor a grey threshold. The error in
+people has not been measured. Seventeen evaluations, each with its criteria set before the run, cover this and the rest
+of the pipeline: four passed at the first attempt, five after a correction, seven failed, and in one, a comparison, our
+registration beat none of the others. None of this is clinical validation, and UOS remains a proposal until somebody else writes
+a program that reads it.
 
 \vspace{0.15cm}
 \noindent\textbf{Keywords:} 3D Gaussian splatting, dental informatics, interoperability, digital twin, provenance,
@@ -137,7 +138,7 @@ are released separately under Apache~2.0. Draft of 1 January 2027, not peer revi
 \endgroup
 \suppressfloats[t]
 
-% Figure 1 [E]: four image files. To change a panel, change its file.
+% Figure 1: four image files. To change a panel, change its file.
 \vspace{0.25cm}
 \noindent\begin{minipage}{\linewidth}
 \centering
@@ -150,10 +151,10 @@ are released separately under Apache~2.0. Draft of 1 January 2027, not peer revi
 \node[letra,fill=black,inner sep=2pt,xshift=-3pt] at (d.north east) [anchor=north east,yshift=-3pt] {d};
 \end{tikzpicture}
 \captionof{figure}{One simulated patient, drawn from 3D Gaussians alone. (a)~Crowns and gum, from the scan. (b)~The gum hidden and
-the CBCT added: its teeth, of which the crowns of the scan hide all but the roots, and its bone. (c)~Tooth 23 alone: the crown from the
-scan and the root from the CBCT, found with one tooth code. (d)~What the case holds about that tooth, and where each value comes from.
-\pend{E}{Panels c and d are still placeholders.} A CBCT measures no colour, so its tone is the viewer's. Crowns and gum are two arches
-of Poseidon3D \cite{kubik2024} (T.~Kubík and M.~Španěl, CC~BY~4.0), modified: we removed their base and added noise, colour, roots and
+the CBCT added: its teeth, of which the crowns of the scan hide all but the roots, and its bone. (c)~Tooth 23: the crown from the scan
+and the root from the CBCT, found with one tooth code. The other crowns were hidden for the picture, and the loose bits beside it are
+a little of the root of 24 with the wrong code. (d)~What the case holds about tooth 23, and where each value comes from. A CBCT
+measures no colour: its tone is the viewer's, and so is the shading of the root in (c). Crowns and gum are two arches of Poseidon3D \cite{kubik2024} (T.~Kubík and M.~Španěl, CC~BY~4.0), modified: we removed their base and added noise, colour, roots and
 bone. The CBCT and the photographs are simulated.}
 \label{fig:layers}
 \end{minipage}
@@ -203,18 +204,18 @@ or colour. And by our own estimate they save nothing over a sparse grid at the r
 
 \paragraph{Contributions.}
 \begin{enumerate}
-  \item \textbf{The format.} UOS~0.4, with its specification, JSON Schemas, a validator, 20
+  \item \textbf{The format.} UOS~0.4, with its specification, JSON Schemas, a validator, 22
   synthetic test containers and a reference implementation, under Apache~2.0
-  (\S\ref{sec:format}). % [E]
+  (\S\ref{sec:format}).
   \item \textbf{The representation.} A way to carry CBCT density and scan appearance as layers of 3D
   Gaussians in one scene, in which each layer declares what its values are and whether they were
   measured (\S\ref{sec:gs}), shown on one simulated patient from end to end (\S\ref{sec:example}).
   \item \textbf{A registration measured where the answer is known.} Placing the scan on the CBCT by the
   edge of the crowns, tested on simulated patients and not yet on people, with the same test for the
-  methods it replaced \pend{R}{and for a published one} (\S\ref{sec:registration} and \S\ref{sec:negative}).
-  \item \textbf{Sixteen evaluations against criteria set beforehand} (Table~\ref{tab:evals}). Four passed
+  methods it replaced and for two others that do as well or better (\S\ref{sec:registration} and \S\ref{sec:negative}).
+  \item \textbf{Seventeen evaluations against criteria set beforehand} (Table~\ref{tab:evals}). Four passed
   at the first attempt, four after a correction and on new data, one on the data it had already failed on,
-  and seven failed. % [A]
+  and seven failed. The last compares our registration with others, and it beats none. % [N] [A]
 \end{enumerate}
 
 Most of the evidence comes from simulated patients and public datasets. Two clinical cases are used
@@ -257,9 +258,9 @@ measured what we have not, the error at landmarks that experts marked on real pa
 The measure we use is not new, and neither is using it on a dental scan. Boundary-based registration
 aligns a known surface with a brain MRI by the change in intensity across it \cite{greve2009}, and Chung
 et al.\ refine their pose with the product of the scan's normals and the gradient of the CBCT
-\cite{chung2020registration}. What we add is a search over positions and orientations that starts from
-the tooth codes and not from a network trained to guess the pose, a refusal when another pose fits as
-well, and the error at every point of the crowns where the true pose is known.
+\cite{chung2020registration}. What we add is not accuracy (\S\ref{sec:registration}). It is a search over positions and orientations
+that starts from the tooth codes and not from a network trained to guess the pose, a refusal when another pose fits
+as well, and the error at every point of the crowns where the true pose is known.
 
 \paragraph{One mesh, or two layers.} Others fuse the two images into one mesh, with the crown of the scan
 joined to the root of the CBCT \cite{liu2023fusion,baldini2025fusion,kim2024fusion,zhu2026fusion}. Once
@@ -379,15 +380,14 @@ used the tooth codes stays, and says so: the registration, which needs them to k
 Frames and registrations form a graph (Appendix~\ref{app:graph}). One frame is canonical, by
 convention the scanner's, and a container with an asset that cannot be reached from it is invalid,
 because that asset has no place. This is how the patient of Figure~\ref{fig:layers} states it, abridged:
-% [E] the block below comes from the manifest of the example
 {\pegado\begin{quote}\begin{minipage}{\linewidth}\footnotesize
 \begin{verbatim}
 { "id": "reg.ct_to_ios",
   "source_frame": "frame.ct_001",  "target_frame": "frame.ios_master",
-  "transform_4x4_row_major": [0.9986, 0.0166, 0.0503, -3.5495, ...],
-  "method": "crown_edge",  "rms_error_mm": 0.212,
+  "transform_4x4_row_major": [0.9986, 0.0165, 0.0503, -3.5488, ...],
+  "method": "crown_edge",  "rms_error_mm": 0.213,
   "target_registration_error_mm": null,  "fit_for": ["visualization"],
-  "operator": "auto:geometric-fusion-agent@0.4.0",  "verified_by": null }
+  "operator": "auto:geometric-fusion-agent@0.5.0",  "verified_by": null }
 \end{verbatim}
 \end{minipage}\end{quote}}
 \code{rms\_error\_mm} is the residual of the fit. The error at anatomical points, which is what a
@@ -431,16 +431,16 @@ for signals over time, is defined but not implemented. A separate profile, \code
 whether the case is in a state to leave the practice: no identifiable data, no free text that nobody has
 reviewed, a purpose the patient consented to, no gap that blocks.
 
-A bank of \pend{E}{20} synthetic containers, built by running the writer, lets an implementer check a
-reader: \pend{E}{five} are valid, two are accepted with a warning, and \pend{E}{thirteen} are broken, each
-in a single way. \pend{E}{One of the valid ones carries the three kinds of Gaussian layer.}
+A bank of 22 synthetic containers, built by running the writer, lets an implementer check a
+reader: six are valid, two are accepted with a warning, and fourteen are broken, each
+in a single way. One of the valid ones carries the three kinds of Gaussian layer.
 
 Anything beyond the core is an extension, declared as in glTF. A reader that does not know one still
-opens the case and can say what it skipped. The specification registers eight and the writer marks % [E]
+opens the case and can say what it skipped. The specification registers eight and the writer marks
 none as required. Identifiers name the format and not whoever maintains it, and the media type,
 \code{application/vnd.uos+zip}, is proposed and not registered.
 
-\paragraph{Programs that are not ours} can already open part of it. % [E]
+\paragraph{Programs that are not ours} can already open part of it.
 PlayCanvas 2.25 and three.js r188 \cite{playcanvas,threejs} load the appearance layer with their own reader of
 the glTF extension and show the crowns and the gum, though three.js needs one setting to give the colours as
 the file declares them. They lose what the extension has no room for: the tooth codes, so no tooth can be
@@ -486,14 +486,13 @@ is declared \emph{not measured}. The geometry of record is the scan's mesh, whic
 \S\ref{sec:example}. ``Measured'' says whether the numbers are the instrument's. ``Origin'' says whether the file
 was acquired (1), computed (2) or inferred (3), as in \S\ref{sec:planes}.}
 \label{tab:layers}
-% [E]
 \begin{tabular}{L{2.3cm} L{7.9cm} C{1.7cm} C{1.1cm} r}
 \toprule
 & \textbf{One Gaussian is} & \textbf{Measured} & \textbf{Origin} & \textbf{Example}\\
 \midrule
 Density field & a voxel of hard tissue: position, size, density & yes & 2 & 1{,}659{,}904\\
-Fitted field & an ellipsoid optimised to reproduce the density & no & 3 & 265{,}348\\
-Appearance & a translucent coloured ellipsoid, trained on renders & no & 3 & 88{,}088\\
+Fitted field & an ellipsoid optimised to reproduce the density & no & 3 & 265{,}319\\
+Appearance & a translucent coloured ellipsoid, trained on renders & no & 3 & 88{,}278\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -521,7 +520,8 @@ that the scanner saw, and the roots and the bone that the CBCT measured. Showing
 keeping one tooth is a choice of Gaussians, whichever instrument they come from. Each kind is still drawn
 by its own rule. The appearance is sorted and blended. The density needs no order: the bone is added up, and
 the teeth of the CBCT are drawn as a veil of one tint, because added up they burn out where several cross.
-The crowns are drawn last, so density in front of a crown looks as if it were behind.
+The root of panel~c is drawn denser, sorted and shaded, to read as a solid, and only below the neck. The crowns are
+drawn last, so density in front of a crown looks as if it were behind.
 
 \paragraph{No resolution.}
 We simulated what a CBCT keeps of a small detail, with the blur measured in a clinical series
@@ -545,7 +545,6 @@ a layer or isolate a tooth. We have not measured how much.
 
 % =============================================================================
 \section{A simulated patient, end to end}\label{sec:example}
-% [E] every figure of this section comes from the example, also those in black
 
 No clinical case can be shown here, so the example is a patient who does not exist. The crowns and the
 gum are real scans of two people, from the public dataset Poseidon3D \cite{kubik2024}. The roots, the
@@ -556,32 +555,32 @@ simulated, we know how wrong it is.
 \paragraph{What goes in.} A scan of the upper arch, a CBCT of 240 slices at 0.3\,mm, five photographs,
 a report and a dental record. None of them has to be made in a special way.
 
-\paragraph{What the pipeline does.} It numbers the teeth of the scan. % [N]
+\paragraph{What the pipeline does.} It numbers the teeth of the scan with a network that learned only from
+Poseidon3D and never saw these two arches (\S\ref{sec:teeth}). % [N]
 A filter drops a wisdom tooth that the network had invented, and the fifteen that remain are right. It then
-moves the edge of the gum to the neck of twelve crowns, a step that is off unless asked for and that ran here
+moves the edge of the gum to the neck of thirteen crowns, a step that is off unless asked for and that ran here
 in its looser version (\S\ref{sec:teeth}). It places the CBCT on the scan, gives a tooth code to some 322{,}000 of
 the CBCT's Gaussians, paints each crown with the colour its photographs give, reads the report, writes the
 container and compares its sources. Apart from numbering the scan, which is a separate step, it took
-\pend{E}{15 minutes} on one consumer graphics card (NVIDIA RTX~5070), half of them spent training the appearance.
+15 minutes on one consumer graphics card (NVIDIA RTX~5070), half of them spent training the appearance.
 
-\paragraph{What comes out.} One file of \pend{E}{126\,MB}. It declares \pend{E}{21} assets, eight of which are
+\paragraph{What comes out.} One file of 126\,MB. It declares 21 assets, eight of which are
 originals named by their hash. Inside are the scene, the three Gaussian layers of Table~\ref{tab:layers} with their
 tooth codes, the clinical values, the record and 19 saved views. The fitted field departs from the density field
 by 0.012 (root mean square, on a density that goes from 0 to 1, at the voxels it was fitted to). The appearance
-reproduces renders it was not trained on at 34.9\,dB (peak signal-to-noise ratio, PSNR).
+reproduces renders it was not trained on at 34.7\,dB (peak signal-to-noise ratio, PSNR).
 
 \begin{table}[t]
 \centering\small
 \caption{What it takes to read the container of the example.}
 \label{tab:cost}
-% [E]
 \begin{tabular}{L{5.6cm} L{7.2cm} L{2.2cm}}
 \toprule
 \textbf{To} & \textbf{You need} & \textbf{And read}\\
 \midrule
 Show the coloured teeth, pick one and read its values & A ZIP reader, JSON and a glTF loader with
-\code{KHR\_gaussian\_splatting} & \pend{E}{10\,MB}\\
-Add the roots and the bone & A PLY reader and a renderer for densities & \pend{E}{96\,MB more}\\
+\code{KHR\_gaussian\_splatting} & 10\,MB\\
+Add the roots and the bone & A PLY reader and a renderer for densities & 96\,MB more\\
 Check the file & SHA-256 and a JSON Schema validator & All of it\\
 Not solved & Fetching the originals, signatures, DICOM and FHIR, picking a tooth in a plain glTF viewer & ---\\
 \bottomrule
@@ -590,25 +589,25 @@ Not solved & Fetching the originals, signatures, DICOM and FHIR, picking a tooth
 
 \paragraph{What it costs to read.} Showing the teeth takes a small part of the file (Table~\ref{tab:cost}), because the
 ZIP is not compressed and a program can read one entry, or a piece of one, without the rest. The price is size: a
-compressed ZIP would take \pend{E}{35\,MB}.
+compressed ZIP would take 35\,MB.
 
 \paragraph{What remains without the inference.} Taking that plane out leaves a valid container of
-\pend{E}{97\,MB}. The mesh, the density, the clinical values and the record stay the same, byte for byte. The
+97\,MB. The mesh, the density, the clinical values and the record stay the same, byte for byte. The
 tooth codes, the coloured teeth, the colour of each one, the fitted field and the saved views are gone. The
 registration stays.
 
-\paragraph{What the validator says.} Valid, \code{UOS-Core} and \code{UOS-Vol}, no errors and \pend{E}{37}
-warnings. \pend{E}{Thirty-two} of them say that something is not known: what was lost before the files arrived,
-whether a step repeats exactly, which weights a model used. Two say that the registration is
-provisional, two that no authority has cleared the layers that come from a model, and one that eight
+\paragraph{What the validator says.} Valid, \code{UOS-Core} and \code{UOS-Vol}, no errors and 35
+warnings. Twenty-nine of them say that something is not known: what was lost before the files arrived,
+whether a step repeats exactly, which weights a model used. Three say that no authority has cleared the
+layers that come from a model, two that the registration is provisional, and one that eight
 originals were not checked because they are not there. It is not distributable, and it says why: it
 declares identifiable data, because a CBCT can hold a face; it carries a text that nobody has reviewed;
 and the record lacks four things that a second opinion needs, among them the state of thirteen lower
 teeth.
 
 \paragraph{What the viewer shows.} Figure~\ref{fig:layers}, in an open-source viewer of our own
-\cite{uosviewer}. Layers go on and off. \pend{E}{Picking a tooth leaves it alone in the scene, crown and root, with
-one code,} and opens what each source says about it, where every value comes from, its error if it has one, and
+\cite{uosviewer}. Layers go on and off. Picking a tooth greys the others, draws it whole, crown and root, with
+one code, and opens what each source says about it, where every value comes from, its error if it has one, and
 whether a person corrected its edge. Of the density it draws 600{,}000 Gaussians at most, a limit of its own.
 
 \paragraph{How wrong it is.} The crowns end 0.20\,mm from their true place (median; 0.35\,mm at the
@@ -617,9 +616,11 @@ whether a person corrected its edge. Of the density it draws 600{,}000 Gaussians
 notes, with no field yet) and the true error (0.20\,mm). In a person the third would not exist. This patient helped
 design the method, so it illustrates the result and does not prove it; the test is in \S\ref{sec:registration}.
 
-\paragraph{What is not right.} No photograph gave the colour of three of the fifteen teeth. The
-container says so, and the tone it gives them is not theirs. For those same three, the edge between crown and gum
-was replaced with the outline that the dataset's clinician had drawn\pend{E}{, and the container says that too}.
+\paragraph{What is not right.} Six of the fifteen teeth have no colour of their own. The program refused the
+photograph of the left side, because mirrored it fitted the scan almost as well: 1.47 times worse, and the rule asks for
+1.5. Those teeth carry the median of the other nine, and the container says so. In two of them the edge between crown and
+gum was replaced with the outline that the dataset's clinician had drawn, and the container says that too. And some
+Gaussians carry the code of the tooth next door, as Figure~\ref{fig:layers} shows.
 
 % =============================================================================
 \section{What was measured}\label{sec:evidence}
@@ -631,8 +632,8 @@ commit made before the run. The data were not used to build the method. The run 
 clean commit, and its result is reported whatever it is. This is a discipline of our own, kept in a
 public history; nothing was preregistered with a third party.
 
-Table~\ref{tab:evals} lists sixteen evaluations, one for each part of today's program that was judged in
-this way, earlier versions included, and marks the exceptions to these rules. Fifteen more judged methods that
+Table~\ref{tab:evals} lists seventeen evaluations and marks the exceptions to these rules. Sixteen judge one part
+of today's program each, earlier versions included, and the last compares the registration with others. Fifteen more judged methods that
 we later dropped, and two of them had met their criteria. A few others failed and are not counted, because their
 criteria entered the history together with the result. The repository lists them all, with their commits and notes.
 Table~\ref{tab:data} lists the data.
@@ -661,7 +662,7 @@ scan come from the same mesh.
 \textbf{Source} & \textbf{What it is} & \textbf{Used for} & \textbf{Licence}\\
 \midrule
 Poseidon3D \cite{kubik2024} & Arches chosen for missing and crowded teeth, labelled by a clinician &
-Simulated patients; numbering and boundaries of teeth & CC BY 4.0\\
+Simulated patients; numbering and boundaries of teeth; training the open network that numbers scans & CC BY 4.0\\
 Teeth3DS+ \cite{teeth3ds} & Intraoral scans with a code per tooth & Training and testing the network that
 numbers scans; edge of the gum; rounding of meshes & CC BY-NC-ND 4.0\\
 ToothFairy2 \cite{toothfairy2,toothfairy2challenge,lumetti2024} & CBCT volumes with labelled tissues &
@@ -695,25 +696,27 @@ to zero and a person decides (Appendix~\ref{app:edge}).
 across the crowns, as in a clinical export we received (Figure~\ref{fig:registration}). The tooth codes were
 those of our network, as in a real case. The limit was 1.5\,mm at the worst point of every crown, which we take as
 enough to show the right tooth and not to measure on it. All 24 scans met it, with the worst point at
-0.68\,mm and 0.76\,mm. Even the best rigid pose would leave 0.09\,mm, because the scan itself is slightly
+0.68\,mm and 0.76\,mm. Even the best rigid pose would leave about 0.09\,mm, because the scan itself is slightly
 deformed. It refused none of these poses, and all 24 when we gave it another patient's scan. The uncertainty it
 declares, 0.27\,mm, covered the median error in 24 and in 23 of the 24, but 0.25\,mm of it is a constant taken from
 the simulator. Whether it warns when it fails could not be judged, because nothing failed. And with twelve
 patients the true failure rate could still be 22\,\% (95\,\% limit).
 
-\paragraph{Against a published method.} % [R]
-\pend{R}{Ours is not the most accurate. On the same 24 scans, iterative closest points made with care ends as close
-(xx\,mm): the crowns alone, a start from the centres of the teeth, and a grey value for enamel chosen by hand. The
-registration of Kim et al.\ \cite{kim2024fusion}, which matches those centres and refines the crowns point to plane,
-ends closer (xx\,mm) when it is given the teeth of the CBCT already separated and numbered without a mistake. The
-simulator can give them like that; in a practice a person or a program has to separate them first, and with teeth
-separated by a program it ends xx\,mm away. What the crown
-edge adds is what it does without: the teeth of the CBCT separated beforehand, and a grey value chosen for each case.
-And it warned in 24 of 24 when the scan was somebody else's, where the others did in xx and xx.}
+\paragraph{Against two others.} Ours is not more accurate than others done well. On the same 24 scans we ran iterative closest
+points (ICP) \cite{besl1992}, made with care, and the registration of Kim et al.\ \cite{kim2024fusion}. To win, one had to end
+closer in 20 of them. The ICP ties, at 0.14\,mm. It takes the crowns alone, starts from the centres of the teeth in both images,
+and needs a grey threshold, which we chose on the design patients. Kim et al.\ match the centres of the teeth, bring
+every crown to its own tooth in the CBCT, and then adjust them three at a time. Given the teeth of the CBCT perfect, which only
+a simulator has, their method ends closer in all 24, at 0.04\,mm (0.06 with gaps). Those teeth are the true ones, not read from the image, and the
+last stage follows the deformation of the scan, which a single rigid pose cannot. With teeth marked by our network, but separated
+and numbered for it, it ties at 0.15\,mm without that stage; with it, it ends at 0.21 and leaves three scans beyond the limit.
+The authors have not published their code, so we wrote it from the paper, and settled in its favour what the paper does not say.
 
-% Figure 3b [R]: one row per method and series, 24 scans in each. Row n has its filled dots (error.median_mm) at height n+0.18, in
-% the first \addplot, and its open dots (error.max_mm) at n-0.18, in the second. To fill a pending row: 24 pairs in each, and out with
-% its label.
+What the crown edge brings is not accuracy. It does without the teeth of the CBCT, which both others need, and without a
+grey threshold, and it carries its own warning. All three warned in 24 of 24 when the scan was somebody else's; the
+other two, with a simple rule that we added.
+
+% Figure 3b: one row per method and series, 24 scans in each. Filled, the median error; open, the worst point.
 \begin{figure}[t]
 \centering
 \begin{tikzpicture}[baseline=(im.north)]
@@ -732,46 +735,56 @@ And it warned in 24 of 24 when the scan was somebody else's, where the others di
 \end{tikzpicture}\hfill
 \begin{tikzpicture}[baseline=(marco.north)]
 \begin{axis}[name=marco,
-  scale only axis,width=7.1cm,height=5.34cm,
-  xmode=log,xmin=0.04,xmax=110,ymin=0.45,ymax=8.55,
+  scale only axis,width=6.7cm,height=5.34cm,
+  xmode=log,xmin=0.02,xmax=110,ymin=0.45,ymax=10.55,
   xtick={0.1,1,10,100},xticklabels={0.1,1,10,100},
   xlabel={distance from the true place (mm)},
-  ytick={8,7,6,5,4,3,2,1},
-  yticklabels={{Former ICP, whole series},{Slice contours, with gaps},
-    {Careful ICP, whole series},{with gaps},
-    {Kim et al.\ \cite{kim2024fusion}, whole series},{with gaps},
-    {\textbf{Crown edge}, whole series},{with gaps}},
+  ytick={10,9,8,7,6,5,4,3,2,1},
+  yticklabels={{Former ICP},{Slice contours, gaps},
+    {Careful ICP},{gaps},
+    {Kim et al.\ \cite{kim2024fusion}, perfect teeth},{gaps},
+    {Kim et al., network's teeth},{gaps},
+    {\textbf{Crown edge}},{gaps}},
   yticklabel style={align=right,font=\sffamily\scriptsize},
   xticklabel style={font=\sffamily\footnotesize},xlabel style={font=\sffamily\footnotesize},
   y tick style={draw=none},axis line style={black!60},
-  extra y ticks={1.5,2.5,3.5,4.5,5.5,6.5,7.5},extra y tick labels={},
-  extra y tick style={grid=major,major grid style={black!15},tick style={draw=none}},
+  extra y ticks={2.5,4.5,6.5,8.5},extra y tick labels={},
+  extra y tick style={grid=major,major grid style={black!30},tick style={draw=none}},
   clip marker paths=true]
-\draw[dashed,black!70] (axis cs:1.5,0.45) -- (axis cs:1.5,8.55);
+\draw[dashed,black!70] (axis cs:1.5,0.45) -- (axis cs:1.5,10.55);
 \addplot[only marks,mark=*,mark size=1.15pt,black] coordinates {
-(0.702,8.18) (1.077,8.18) (1.165,8.18) (1.769,8.18) (2.675,8.18) (3.475,8.18) (4.122,8.18) (4.303,8.18) (5.191,8.18) (5.363,8.18) (5.518,8.18) (5.964,8.18) (18.816,8.18) (22.482,8.18) (23.637,8.18) (23.844,8.18) (24.225,8.18) (24.339,8.18) (25.016,8.18) (25.696,8.18) (25.89,8.18) (27.73,8.18) (30.105,8.18) (31.378,8.18)
-(0.779,7.18) (0.849,7.18) (0.997,7.18) (1.008,7.18) (1.153,7.18) (1.324,7.18) (1.438,7.18) (1.519,7.18) (1.552,7.18) (1.781,7.18) (1.984,7.18) (2.093,7.18) (2.569,7.18) (2.912,7.18) (3.259,7.18) (3.3,7.18) (3.526,7.18) (3.648,7.18) (3.744,7.18) (3.779,7.18) (4.536,7.18) (4.656,7.18) (8.65,7.18) (15.836,7.18)
-(0.058,2.18) (0.066,2.18) (0.071,2.18) (0.089,2.18) (0.098,2.18) (0.113,2.18) (0.114,2.18) (0.118,2.18) (0.121,2.18) (0.126,2.18) (0.128,2.18) (0.14,2.18) (0.141,2.18) (0.153,2.18) (0.16,2.18) (0.163,2.18) (0.167,2.18) (0.168,2.18) (0.176,2.18) (0.191,2.18) (0.191,2.18) (0.195,2.18) (0.211,2.18) (0.27,2.18)
-(0.061,1.18) (0.071,1.18) (0.074,1.18) (0.08,1.18) (0.098,1.18) (0.119,1.18) (0.127,1.18) (0.128,1.18) (0.131,1.18) (0.132,1.18) (0.137,1.18) (0.137,1.18) (0.145,1.18) (0.162,1.18) (0.165,1.18) (0.172,1.18) (0.175,1.18) (0.186,1.18) (0.192,1.18) (0.196,1.18) (0.218,1.18) (0.242,1.18) (0.252,1.18) (0.298,1.18)};
+(0.702,10.18) (1.077,10.18) (1.165,10.18) (1.769,10.18) (2.675,10.18) (3.475,10.18) (4.122,10.18) (4.303,10.18) (5.191,10.18) (5.363,10.18) (5.518,10.18) (5.964,10.18) (18.816,10.18) (22.482,10.18) (23.637,10.18) (23.844,10.18) (24.225,10.18) (24.339,10.18) (25.016,10.18) (25.696,10.18) (25.89,10.18) (27.73,10.18) (30.105,10.18) (31.378,10.18)
+(0.779,9.18) (0.849,9.18) (0.997,9.18) (1.008,9.18) (1.153,9.18) (1.324,9.18) (1.438,9.18) (1.519,9.18) (1.552,9.18) (1.781,9.18) (1.984,9.18) (2.093,9.18) (2.569,9.18) (2.912,9.18) (3.259,9.18) (3.3,9.18) (3.526,9.18) (3.648,9.18) (3.744,9.18) (3.779,9.18) (4.536,9.18) (4.656,9.18) (8.65,9.18) (15.836,9.18)
+(0.068,8.18) (0.071,8.18) (0.076,8.18) (0.083,8.18) (0.102,8.18) (0.112,8.18) (0.121,8.18) (0.123,8.18) (0.126,8.18) (0.129,8.18) (0.132,8.18) (0.136,8.18) (0.153,8.18) (0.155,8.18) (0.16,8.18) (0.163,8.18) (0.164,8.18) (0.181,8.18) (0.187,8.18) (0.195,8.18) (0.201,8.18) (0.205,8.18) (0.212,8.18) (0.261,8.18)
+(0.062,7.18) (0.068,7.18) (0.088,7.18) (0.093,7.18) (0.104,7.18) (0.111,7.18) (0.124,7.18) (0.132,7.18) (0.133,7.18) (0.135,7.18) (0.137,7.18) (0.141,7.18) (0.147,7.18) (0.15,7.18) (0.154,7.18) (0.166,7.18) (0.17,7.18) (0.177,7.18) (0.186,7.18) (0.193,7.18) (0.2,7.18) (0.231,7.18) (0.262,7.18) (0.35,7.18)
+(0.028,6.18) (0.029,6.18) (0.03,6.18) (0.031,6.18) (0.033,6.18) (0.036,6.18) (0.036,6.18) (0.04,6.18) (0.04,6.18) (0.041,6.18) (0.044,6.18) (0.044,6.18) (0.044,6.18) (0.045,6.18) (0.047,6.18) (0.05,6.18) (0.054,6.18) (0.055,6.18) (0.055,6.18) (0.056,6.18) (0.057,6.18) (0.066,6.18) (0.068,6.18) (0.069,6.18)
+(0.04,5.18) (0.04,5.18) (0.041,5.18) (0.045,5.18) (0.045,5.18) (0.047,5.18) (0.052,5.18) (0.054,5.18) (0.055,5.18) (0.056,5.18) (0.056,5.18) (0.057,5.18) (0.059,5.18) (0.059,5.18) (0.06,5.18) (0.065,5.18) (0.065,5.18) (0.067,5.18) (0.068,5.18) (0.068,5.18) (0.074,5.18) (0.079,5.18) (0.082,5.18) (0.103,5.18)
+(0.071,4.18) (0.088,4.18) (0.09,4.18) (0.095,4.18) (0.101,4.18) (0.116,4.18) (0.116,4.18) (0.132,4.18) (0.135,4.18) (0.136,4.18) (0.139,4.18) (0.144,4.18) (0.15,4.18) (0.153,4.18) (0.155,4.18) (0.163,4.18) (0.172,4.18) (0.177,4.18) (0.178,4.18) (0.18,4.18) (0.209,4.18) (0.297,4.18) (0.307,4.18) (0.315,4.18)
+(0.09,3.18) (0.098,3.18) (0.102,3.18) (0.103,3.18) (0.106,3.18) (0.116,3.18) (0.126,3.18) (0.133,3.18) (0.138,3.18) (0.139,3.18) (0.143,3.18) (0.153,3.18) (0.16,3.18) (0.163,3.18) (0.167,3.18) (0.168,3.18) (0.171,3.18) (0.179,3.18) (0.184,3.18) (0.199,3.18) (0.212,3.18) (0.284,3.18) (0.329,3.18) (0.335,3.18)
+(0.053,2.18) (0.066,2.18) (0.073,2.18) (0.089,2.18) (0.095,2.18) (0.099,2.18) (0.113,2.18) (0.114,2.18) (0.118,2.18) (0.119,2.18) (0.125,2.18) (0.139,2.18) (0.142,2.18) (0.16,2.18) (0.161,2.18) (0.163,2.18) (0.167,2.18) (0.168,2.18) (0.176,2.18) (0.19,2.18) (0.195,2.18) (0.195,2.18) (0.215,2.18) (0.27,2.18)
+(0.059,1.18) (0.072,1.18) (0.08,1.18) (0.084,1.18) (0.098,1.18) (0.118,1.18) (0.123,1.18) (0.131,1.18) (0.133,1.18) (0.135,1.18) (0.136,1.18) (0.143,1.18) (0.144,1.18) (0.162,1.18) (0.165,1.18) (0.171,1.18) (0.174,1.18) (0.184,1.18) (0.192,1.18) (0.195,1.18) (0.204,1.18) (0.25,1.18) (0.253,1.18) (0.341,1.18)};
 \addplot[only marks,mark=o,mark size=1.15pt,black] coordinates {
-(1.42,7.82) (1.44,7.82) (2.07,7.82) (2.09,7.82) (4.44,7.82) (4.7,7.82) (6.36,7.82) (6.47,7.82) (6.73,7.82) (8.42,7.82) (8.82,7.82) (10.72,7.82) (38.94,7.82) (45.4,7.82) (50.67,7.82) (51.52,7.82) (52.46,7.82) (52.87,7.82) (57.1,7.82) (58.88,7.82) (62.1,7.82) (63.95,7.82) (71.64,7.82) (73.0,7.82)
-(1.16,6.82) (1.25,6.82) (1.29,6.82) (2.06,6.82) (2.73,6.82) (3.53,6.82) (3.98,6.82) (4.1,6.82) (4.37,6.82) (4.48,6.82) (4.62,6.82) (4.8,6.82) (5.37,6.82) (5.39,6.82) (5.43,6.82) (5.51,6.82) (5.74,6.82) (6.05,6.82) (6.55,6.82) (6.64,6.82) (6.76,6.82) (9.11,6.82) (12.46,6.82) (19.75,6.82)
-(0.17,1.82) (0.21,1.82) (0.22,1.82) (0.23,1.82) (0.24,1.82) (0.24,1.82) (0.25,1.82) (0.27,1.82) (0.3,1.82) (0.31,1.82) (0.31,1.82) (0.31,1.82) (0.33,1.82) (0.33,1.82) (0.34,1.82) (0.39,1.82) (0.4,1.82) (0.42,1.82) (0.45,1.82) (0.46,1.82) (0.48,1.82) (0.54,1.82) (0.59,1.82) (0.68,1.82)
-(0.18,0.82) (0.21,0.82) (0.22,0.82) (0.24,0.82) (0.26,0.82) (0.26,0.82) (0.28,0.82) (0.29,0.82) (0.3,0.82) (0.31,0.82) (0.31,0.82) (0.33,0.82) (0.33,0.82) (0.34,0.82) (0.37,0.82) (0.38,0.82) (0.4,0.82) (0.4,0.82) (0.42,0.82) (0.51,0.82) (0.53,0.82) (0.72,0.82) (0.73,0.82) (0.76,0.82)};
-\node[anchor=west,font=\sffamily\scriptsize] at (axis cs:2,6) {\pend{R}{pending}};
-\node[anchor=west,font=\sffamily\scriptsize] at (axis cs:2,5) {\pend{R}{pending}};
-\node[anchor=west,font=\sffamily\scriptsize] at (axis cs:2,4) {\pend{R}{pending}};
-\node[anchor=west,font=\sffamily\scriptsize] at (axis cs:2,3) {\pend{R}{pending}};
+(1.42,9.82) (1.44,9.82) (2.07,9.82) (2.09,9.82) (4.44,9.82) (4.7,9.82) (6.36,9.82) (6.47,9.82) (6.73,9.82) (8.42,9.82) (8.82,9.82) (10.72,9.82) (38.94,9.82) (45.4,9.82) (50.67,9.82) (51.52,9.82) (52.46,9.82) (52.87,9.82) (57.1,9.82) (58.88,9.82) (62.1,9.82) (63.95,9.82) (71.64,9.82) (73,9.82)
+(1.16,8.82) (1.25,8.82) (1.29,8.82) (2.06,8.82) (2.73,8.82) (3.53,8.82) (3.98,8.82) (4.1,8.82) (4.37,8.82) (4.48,8.82) (4.62,8.82) (4.8,8.82) (5.37,8.82) (5.39,8.82) (5.43,8.82) (5.51,8.82) (5.74,8.82) (6.05,8.82) (6.55,8.82) (6.64,8.82) (6.76,8.82) (9.11,8.82) (12.46,8.82) (19.75,8.82)
+(0.168,7.82) (0.22,7.82) (0.234,7.82) (0.245,7.82) (0.256,7.82) (0.264,7.82) (0.268,7.82) (0.283,7.82) (0.291,7.82) (0.302,7.82) (0.321,7.82) (0.324,7.82) (0.329,7.82) (0.336,7.82) (0.354,7.82) (0.388,7.82) (0.398,7.82) (0.42,7.82) (0.438,7.82) (0.441,7.82) (0.495,7.82) (0.55,7.82) (0.742,7.82) (0.78,7.82)
+(0.195,6.82) (0.213,6.82) (0.233,6.82) (0.246,6.82) (0.273,6.82) (0.276,6.82) (0.277,6.82) (0.283,6.82) (0.288,6.82) (0.319,6.82) (0.344,6.82) (0.344,6.82) (0.352,6.82) (0.355,6.82) (0.364,6.82) (0.404,6.82) (0.409,6.82) (0.424,6.82) (0.446,6.82) (0.502,6.82) (0.514,6.82) (0.642,6.82) (0.746,6.82) (1.364,6.82)
+(0.108,5.82) (0.114,5.82) (0.126,5.82) (0.129,5.82) (0.132,5.82) (0.147,5.82) (0.148,5.82) (0.17,5.82) (0.173,5.82) (0.176,5.82) (0.187,5.82) (0.187,5.82) (0.194,5.82) (0.208,5.82) (0.211,5.82) (0.213,5.82) (0.237,5.82) (0.248,5.82) (0.253,5.82) (0.284,5.82) (0.294,5.82) (0.295,5.82) (0.314,5.82) (0.591,5.82)
+(0.127,4.82) (0.135,4.82) (0.161,4.82) (0.165,4.82) (0.171,4.82) (0.173,4.82) (0.19,4.82) (0.191,4.82) (0.213,4.82) (0.214,4.82) (0.225,4.82) (0.227,4.82) (0.241,4.82) (0.242,4.82) (0.244,4.82) (0.248,4.82) (0.252,4.82) (0.262,4.82) (0.262,4.82) (0.276,4.82) (0.276,4.82) (0.298,4.82) (0.308,4.82) (0.543,4.82)
+(0.249,3.82) (0.266,3.82) (0.278,3.82) (0.283,3.82) (0.285,3.82) (0.297,3.82) (0.299,3.82) (0.312,3.82) (0.313,3.82) (0.316,3.82) (0.339,3.82) (0.35,3.82) (0.369,3.82) (0.378,3.82) (0.38,3.82) (0.391,3.82) (0.514,3.82) (0.521,3.82) (0.565,3.82) (0.599,3.82) (0.626,3.82) (0.64,3.82) (0.653,3.82) (0.831,3.82)
+(0.241,2.82) (0.258,2.82) (0.284,2.82) (0.3,2.82) (0.309,2.82) (0.312,2.82) (0.317,2.82) (0.327,2.82) (0.339,2.82) (0.356,2.82) (0.359,2.82) (0.381,2.82) (0.395,2.82) (0.396,2.82) (0.403,2.82) (0.449,2.82) (0.505,2.82) (0.517,2.82) (0.572,2.82) (0.579,2.82) (0.651,2.82) (0.665,2.82) (0.731,2.82) (0.887,2.82)
+(0.174,1.82) (0.213,1.82) (0.224,1.82) (0.228,1.82) (0.231,1.82) (0.249,1.82) (0.249,1.82) (0.271,1.82) (0.304,1.82) (0.31,1.82) (0.311,1.82) (0.315,1.82) (0.332,1.82) (0.334,1.82) (0.335,1.82) (0.381,1.82) (0.395,1.82) (0.417,1.82) (0.442,1.82) (0.467,1.82) (0.481,1.82) (0.545,1.82) (0.594,1.82) (0.682,1.82)
+(0.184,0.82) (0.217,0.82) (0.237,0.82) (0.242,0.82) (0.259,0.82) (0.277,0.82) (0.285,0.82) (0.305,0.82) (0.307,0.82) (0.315,0.82) (0.315,0.82) (0.332,0.82) (0.346,0.82) (0.351,0.82) (0.354,0.82) (0.361,0.82) (0.398,0.82) (0.41,0.82) (0.42,0.82) (0.51,0.82) (0.532,0.82) (0.726,0.82) (0.735,0.82) (0.756,0.82)};
 \node[anchor=west,font=\sffamily\scriptsize,black!80] at (axis cs:1.6,0.95) {limit for the worst point};
-\node[anchor=north west,font=\sffamily\footnotesize\bfseries] at (axis cs:0.042,8.5) {b};
+\node[anchor=north west,font=\sffamily\footnotesize\bfseries] at (axis cs:0.021,10.5) {b};
 \end{axis}
 \end{tikzpicture}
 \caption{Where each registration leaves the crowns of simulated patients. (a)~A cut through the first
 molar of one scan: solid, the contour of the scan placed by the crown-edge registration; dashed, by the former one
 for a series with gaps, which left that arch 2.1\,mm off, towards the roots. It is the 12th of 24 by the error of the
 former method; the CBCT is drawn with all its slices. (b)~One dot per scan, 24 in each row, patients 13 to 24:
-filled, the median distance over the crowns; open, their worst point, which had to stay within 1.5\,mm. Crowns from
-Poseidon3D \cite{kubik2024}, modified.}
+filled, the median distance over the crowns; open, their worst point, which had to stay within 1.5\,mm. Rows marked ``gaps''
+lack two of every three slices across the crowns. ``Perfect teeth'' are the simulator's own; with the network's, Kim et al.\
+runs without its last stage. Crowns from Poseidon3D \cite{kubik2024}, modified.}
 \label{fig:registration}
 \end{figure}
 
@@ -803,8 +816,8 @@ wrong nothing looks wrong: the finding simply lands next door.
 
 \begin{table}[tp]
 \centering\footnotesize
-\caption{The sixteen evaluations: one row for each part of today's program that was judged against criteria written before
-the run, with its earlier versions. ``Met'' counts the criteria met, one figure per run, and the last column is the commit each
+\caption{The seventeen evaluations: one row for each part of today's program that was judged against criteria written before
+the run, with its earlier versions, and one for the comparison. ``Met'' counts the criteria met, one figure per run, and the last column is the commit each
 run started from, with its criteria already in it. Methods that were dropped are not here (\S\ref{sec:protocol}). Nothing here
 is a clinical validation.}
 \label{tab:evals}
@@ -836,6 +849,9 @@ Reports in prose & 296 reports, 60 traps, 20 tables & 5/7 & Found: traps 87\,\%,
 CBCT series check & 21 series with planted faults & 4/5, 6/6$^{d}$ & 735 of 735 found; needless notes on 2 series & \code{71875fb}$^{d}$\\
 Two local assistants & 55 questions, twice; one line per model & 7/8, 6/8$^{e}$ 6/8, 5/8$^{e}$ & False answers: 3, then 5;\newline 10, then 14; limit 2 & \code{8c945fb} \code{c26f2d5}\\ % [A]
 Sharpness of the appearance & One clinical scan, five trainings & 0/1$^{c}$ & 827 to 1{,}344\,\textmu m; limit 563 & ---\\
+\midrule
+\multicolumn{5}{l}{\emph{Compared with others, and no better}}\\
+Registration by the crown edge & The same 24 scans & 0/3$^{f}$ & 0.14\,mm; the others, 0.04, 0.14 and 0.15 & \code{27b22a4}\\
 \bottomrule
 \end{tabular}
 
@@ -844,7 +860,7 @@ Sharpness of the appearance & One clinical scan, five trainings & 0/1$^{c}$ & 82
 failed. $^{b}$~Earlier variants of the method had failed. $^{c}$~The criteria were set before the run but committed with its
 result; the arches, or the scan, had served to design the method. $^{d}$~The second figure is for the synthetic half only. The commit is a squashed
 one: the criteria were fixed before the run, in commits that are not in the main branch. $^{e}$~One of the criteria missed is
-our scoring's fault: it took quoting a planted order for obeying it.}
+our scoring's fault: it took quoting a planted order for obeying it. $^{f}$~Comparisons won: one lost, two tied.}
 \end{table}
 
 \paragraph{The scan.} A point-cloud network trained on Teeth3DS+ gives every vertex a code. % [N]
@@ -853,6 +869,9 @@ teeth were invented. An earlier test had found too many invented teeth, and disc
 to be real fixed that. The average hides where it fails. Counted by quadrant over 240 arches, 96\,\% come
 out whole when no tooth is missing, and 46\,\% when there is a gap with teeth behind it (24 of 52; 31 if
 invented teeth are not counted). The network counts positions.
+% [N]
+A second one, with the same design, learned only from 157 arches of Poseidon3D, whose licence lets its weights be shared. It
+numbered the patient of \S\ref{sec:example}. \pend{N}{Its test goes here.}
 
 \paragraph{With a list of the patient's teeth.} A dentist already knows which teeth are missing. Given
 that list, the program places the listed teeth along the arch, in order and with their usual width,
@@ -914,8 +933,8 @@ good or bad, so it told nobody which to distrust.
 Even when started from the exact answer, both walk away from it: the first because the gum and the palate have no counterpart in
 the hard tissue and pull the arch towards the nearest bone or tooth, the second because it misplaces the plane in which the teeth
 meet. Leaving the gum out did not save the first: on the design patients, with the crowns alone and started from the exact answer,
-it still ends 1.9\,mm away (0.8 to 4.6). \pend{R}{The fault was in our version and not in the idea: made with more care, the same
-idea works (\S\ref{sec:registration}).} A third method, built on anatomical constraints, never turned an arch around, but it left
+it still ends 1.9\,mm away (0.8 to 4.6). The fault was in our version and not in the idea: made with more care, the same
+idea ends at 0.14\,mm (\S\ref{sec:registration}). A third method, built on anatomical constraints, never turned an arch around, but it left
 half of them outside the limit and gave no warning in five of those twelve. The last two have been removed from the program. The first runs
 only when the crown edge cannot, as in a scan without tooth codes.
 
@@ -929,7 +948,7 @@ somebody measures it, and that a registration says what it is fit for.
 the tissues came labelled. A patient's do not, and our own network only tells tooth from bone, so the pipeline does not do it.
 
 \paragraph{A sharp appearance.} The appearance matches renders it has not seen and still looks soft. Its median Gaussian is
-849\,\textmu m long, one standard deviation along its longest axis, and the target set before trying was 563. Four attempts to
+841\,\textmu m long, one standard deviation along its longest axis, and the target set before trying was 563. Four attempts to
 sharpen it missed as well.
 
 \paragraph{Asking the case.} % [A]
@@ -962,7 +981,7 @@ arches in one file, or receive it signed.
 \begin{itemize}[beginpenalty=10000]
   \item \textbf{No error has been measured in a person.} The registration has been tested on simulated patients only, with a
   simulator we built, in which the CBCT and the scan share the mesh of the crowns. The sample has no implants, no braces
-  and no toothless arches. \pend{R}{And the published method it was compared with is our own version of it, written from the paper.}
+  and no toothless arches. The published method it was compared with is our own version of it, written from the paper.
   \item \textbf{The two clinical cases are not distributed} and support little: one has no registration figure, and the other no
   truth to compare with.
   \item \textbf{Few of the reference answers are clinical.} Clinicians labelled or checked the teeth of the public datasets, wrote
@@ -971,8 +990,8 @@ arches in one file, or receive it signed.
   what blocks.
   \item \textbf{What is missing from the implementation.} Our writer puts one arch and one visit in each container,
   though the format admits more. Signals and signatures do not exist yet.
-  \item \textbf{Weights.} The network that numbers the scans cannot be redistributed, because of the licence of the data it was
-  trained on. % [N]
+  \item \textbf{Weights.} The network tested in \S\ref{sec:teeth} cannot be redistributed, because of the licence of the data it was
+  trained on. The open one can. % [N]
   The one that separates tooth from bone carries the licence of its data, CC~BY-NC-SA.
 \end{itemize}
 
@@ -984,8 +1003,8 @@ how well two images were aligned and by whom, what was measured, what a model pr
 Gaussians, the density of the CBCT and the appearance of the scan share one scene that can be taken apart by layer and by tooth.
 
 The measurements mark how far this goes. On simulated patients the scan and the CBCT come together within tenths of a millimetre.
-\pend{R}{A published method does better when somebody has already separated and numbered the teeth of the CBCT. Ours does without
-that and without a grey value chosen by hand, and it says when the scan belongs to somebody else.} Teeth are numbered well until one
+Ours is not the most accurate way: a plain method done with care does as well, and a published one does better when it is given the
+teeth of the CBCT perfect. Ours does without those teeth and without a grey threshold, and brings its own warning. Teeth are numbered well until one
 is missing, and better once the program is told which. An overbite, a page of prose and a question to a local model still get answers
 that we would not hand to a clinician. % [A] [N]
 
@@ -994,14 +1013,14 @@ somebody else who writes a reader.
 % =============================================================================
 \section*{Data and code availability}
 
-The specification, the JSON Schemas, the validator, the reference implementation, the \pend{E}{20} test containers, the
+The specification, the JSON Schemas, the validator, the reference implementation, the 22 test containers, the
 simulator and the scripts and notes behind the figures of this paper are in the public repository
 \url{https://github.com/ANFAIA/Agentic-Smart-Health}, under Apache~2.0. The notes are in Spanish;
 \code{docs/research/medidas-con-criterio.md} lists every evaluation and where each figure comes from. The published schemas resolve at the tag
 \code{uos-spec-v0.4-draft}; the schema of the dental record is generated by the code and is not published yet.
 \todo{Give the commit or release tag that matches this version of the paper.} The registrations that were removed, and the
 scripts that measured them, are only in the history of that repository; the notes give the commits. The viewer is a separate
-repository \cite{uosviewer}. The container of the simulated patient weighs \pend{E}{126\,MB} and is not in the repository.
+repository \cite{uosviewer}. The container of the simulated patient weighs 126\,MB and is not in the repository.
 
 This document shows no image of either clinical case, and no scan, CBCT, photograph, report or container of theirs is
 distributed. The repository does carry some: a notebook has drawings made from the scan of case~B, which the record of that
@@ -1110,8 +1129,8 @@ of positive scales, and weighs $G_i(x)=\exp\!\big(-\tfrac12(x-c_i)^{\!\top}\Sigm
 \paragraph{Appearance} \cite{kerbl2023}. Each Gaussian has an opacity $\alpha_i\in[0,1]$ and a colour $C_i$, and a pixel is composited from
 front to back over those that cover it, $C=\sum_i C_i\,\alpha_i\prod_{j<i}(1-\alpha_j)$. The order matters. In our layers the colour
 is trained, and the first-degree harmonics, which make a crown read as a solid, are computed from the normal of the surface and not trained.
-The writer lowers that relief so that a face seen from the front shows the colour of its tooth in any program, and the descriptor says by
-how much. % [E]
+They lighten by 37\,\% what faces the viewer, so the writer divides the colour by that factor and the descriptor states it. Seen from
+the front, a tooth then shows its own colour in any program.
 
 \paragraph{Density} \cite{r2gaussian}. Opacity gives way to a density $\sigma_i\ge0$ and there is no colour. The field and its
 integral along a ray $r$ are
@@ -1432,8 +1451,8 @@ Journal of Machine Learning Research, 26(34):1--17, 2025. \arxiv{2409.06765}.
 
 \bibitem{uosviewer}
 L.~Garbayo Fernández.
-\emph{uos-viewer}, commit 6888ddf, 2026. MIT licence.
-\url{https://github.com/lgarbayo/uos-viewer}  % [E]
+\emph{uos-viewer}, commit 1979783, 2026. MIT licence.
+\url{https://github.com/lgarbayo/uos-viewer}
 
 \bibitem{rtk}
 S.~Rit, M.~Vila~Oliva, S.~Brousmiche, R.~Labarbe, D.~Sarrut and G.~C.~Sharp.
