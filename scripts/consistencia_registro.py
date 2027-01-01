@@ -16,10 +16,10 @@
 Protocolo, condiciones de validez y lectura: `docs/research/consistencia-registro-caso-b.md`.
 Este script solo ejecuta lo que allí está fijado.
 
-Cada escaneo se registra contra el CBCT **por separado**, con el procedimiento del pipeline
-que usa `caso_completo.py` (ingesta + `fuse`, sin segmentación ni ajuste de campo, que van
-después y no tocan el registro). Para cada par `A,B` se registra además A sobre B
-directamente, y cada vértice de corona de A llega al CBCT por dos caminos: `A→CBCT` y
+Cada escaneo se registra contra el CBCT **por separado**, con el registro clásico del pipeline,
+que es el que usaba `caso_completo.py` cuando se midió (ingesta + `fuse`, sin segmentación ni
+ajuste de campo, que van después y no tocan el registro). Para cada par `A,B` se registra además
+A sobre B directamente, y cada vértice de corona de A llega al CBCT por dos caminos: `A→CBCT` y
 `B→CBCT ∘ A→B`. La distancia entre las dos llegadas es lo que se mide.
 
 **Mide precisión, no exactitud.** Lo que compartan los dos caminos —el mismo CBCT, el mismo
@@ -255,7 +255,7 @@ def directo(fuente: np.ndarray, malla: Superficie) -> tuple[np.ndarray, np.ndarr
 
 def registra_contra_cbct(nombre: str, escaneo: Path, cbct: Path, salida: Path,
                          etiquetas: np.ndarray | None) -> dict:
-    """El procedimiento de `caso_completo.py`: ingesta y `fuse`, nada más."""
+    """Ingesta y `fuse` con el registro clásico, nada más."""
     from agent_orchestrator import CaseInput, IngestionPipeline
     from fusion_agents.registration import quaternion_to_matrix
     from ingestion_agents import ArtifactStore
@@ -278,8 +278,8 @@ def registra_contra_cbct(nombre: str, escaneo: Path, cbct: Path, salida: Path,
     r = pipe.run(caso)
     if r.snapshot is None:
         raise SystemExit(f"{nombre}: la ingesta no produjo snapshot.")
-    # `cortes`: lo que era `auto` cuando se midió.
-    fus = pipe.fuse(r, malla=malla, dos_arcadas=True, etiquetas_origen=etiquetas, registro="cortes")
+    fus = pipe.fuse(r, malla=malla, dos_arcadas=True, etiquetas_origen=etiquetas,
+                    registro="clasico")
     t = fus.snapshot.provenance.transform if fus.snapshot else None
     if t is None:
         raise SystemExit(f"{nombre}: la fusión no dejó transformación.")

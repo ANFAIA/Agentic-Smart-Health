@@ -1,5 +1,9 @@
 # Registrar el escáner contra un CBCT de cortes sueltos
 
+> **El código se quitó el 1 de enero de 2027** y está en el commit
+> `0146eba08b5c95d280fb585d42d2269d148c507c`. Desde el 2026-12-31 se registra
+> [por el borde de cada diente](registro-por-bordes.md).
+>
 > ⚠️ **2026-12-31: el caso con el que se midió no vale para esto.** El escaneo
 > [no encaja en ese CBCT](dataset-noviembre.md#6--el-escaneo-de-arriba-no-era-el-de-ese-cbct).
 > Lo que esta nota dice de ese caso no mide el registro. Lo del caso con serie completa sigue en pie.
@@ -8,9 +12,6 @@
 > la serie es **dispersa** y el escáner trae etiquetas FDI. Medido sobre un caso clínico y
 > comprobado contra un caso con serie completa. **No es un TRE**: no hay puntos anatómicos
 > marcados en este caso, y la comprobación independiente usa el mismo DICOM.
->
-> **Desde el 2026-12-31 solo se usa si se pide** (`--registro cortes`): `auto` registra
-> [por el borde de cada diente](registro-por-bordes.md).
 
 ## 1 · El problema
 

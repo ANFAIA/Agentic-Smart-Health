@@ -61,12 +61,10 @@ from fusion_agents import (
     EPSILON_IOS_CBCT_MM,
     FusionOutput,
     GeometricFusionAgent,
-    Registrar,
     SemanticFusionAgent,
     arcada_del_nombre,
     insert_snapshot,
 )
-from fusion_agents.por_cortes import motivos as motivos_por_cortes
 from fusion_agents.semilla import motivos as motivos_semilla
 from fusion_agents.semilla import prepara_clasico
 from ingestion_agents import (
@@ -93,12 +91,26 @@ DEFAULT_HITL_THRESHOLD = 0.7
 # Presupuesto de latencia de ingesta acordado con el partner (brief, Semana 3-4).
 LATENCY_BUDGET_S = 60.0
 
-# Cómo se llama en el contenedor cada registro escáner↔CBCT. El de siempre es `icp_surface`.
-METODOS_DE_REGISTRO = {
-    "fusion_agents.bordes": "crown_edge",
-    "fusion_agents.por_cortes": "icp_slices",
-    "fusion_agents.anatomico": "icp_anatomical",
-}
+# Los registros escáner↔CBCT que se pueden pedir, los que ya no y dónde está el código de estos.
+REGISTROS = ("auto", "clasico")
+REGISTROS_QUITADOS = ("cortes", "anatomico")
+COMMIT_CON_LOS_QUITADOS = "0146eba08b5c95d280fb585d42d2269d148c507c"
+
+# Cómo se llama en el contenedor cada registro. El de siempre es `icp_surface`. Los contenedores
+# de antes pueden decir también `icp_slices` o `icp_anatomical`.
+METODOS_DE_REGISTRO = {"fusion_agents.bordes": "crown_edge"}
+
+
+def comprueba_registro(registro: str) -> None:
+    """Lanza `ValueError`, diciendo por qué, si ese registro no se puede pedir."""
+    if registro in REGISTROS_QUITADOS:
+        raise ValueError(
+            f"el registro {registro!r} se quitó el 1 de enero de 2027: usa `auto`, que va por el "
+            f"borde de cada diente. Su código está en el commit {COMMIT_CON_LOS_QUITADOS}"
+        )
+    if registro not in REGISTROS:
+        raise ValueError(f"registro desconocido: {registro!r} (se espera auto o clasico)")
+
 
 # El contrato de cada etapa: qué necesita encontrar y qué no puede perder.
 #
@@ -263,8 +275,8 @@ class PipelineResult:
     # saber cuáles son.
     entradas: tuple[Path, ...] = ()
     # Lo que la preparación del registro escáner↔CBCT midió y tuvo que dar por bueno, tal
-    # cual (sin el registrador). Sirve para guardarlo junto a la ejecución: el registro
-    # anatómico deja aquí sus cuencas, márgenes de vuelta e incertidumbre por diente.
+    # cual (sin el registrador). Sirve para guardarlo junto a la ejecución: el registro por
+    # bordes deja aquí lo que se iría cada diente y lo que estima que se equivoca.
     registration_report: dict | None = None
 
     def __post_init__(self) -> None:
@@ -536,18 +548,16 @@ class IngestionPipeline:
         que está medido que no discrimina (0,490 vs 0,509 mm entre lóbulo correcto e
         incorrecto).
 
-        `registro` elige el registrador. Todos menos el de siempre necesitan `etiquetas_origen`,
-        el código FDI de cada vértice del escáner. Si no están o el registro no sale, se usa el
-        de siempre y se dice por qué. El registrador va en `informe["registrador"]`, para que lo
-        use `fuse`. El `registrar` que se le dé a `fusion_ios_cbct` solo lo usa el de siempre.
+        `registro` elige el registrador:
 
         - `"auto"` (por defecto): `fusion_agents.bordes`, que prueba todas las poses y ajusta la
           corona al borde de cada diente, con la serie completa o con huecos. Es el que ganó en
-          los pacientes simulados: `docs/research/registro-por-bordes.md`.
-        - `"cortes"`: lo que hacía `auto` hasta el 2026-12-31. `fusion_agents.por_cortes` si la
-          serie es dispersa y el de siempre si es densa.
-        - `"anatomico"`: `fusion_agents.anatomico`, con su incertidumbre por diente.
-        - `"clasico"`: el de siempre, sin mirar las etiquetas.
+          los pacientes simulados: `docs/research/registro-por-bordes.md`. Necesita
+          `etiquetas_origen`, el código FDI de cada vértice del escáner. Si no están o el registro
+          no sale, se usa el de siempre y se dice por qué. El registrador va en
+          `informe["registrador"]`, para que lo use `fuse`.
+        - `"clasico"`: el de siempre, sin mirar las etiquetas. Es el único que usa el `registrar`
+          que se le dé a `fusion_ios_cbct`.
 
         **En el camino de siempre se declara cuánto depende la pose de la semilla**
         (`fusion_agents.semilla`): con `mide_semilla` (por defecto) se registra 8 veces más
@@ -555,16 +565,11 @@ class IngestionPipeline:
         (las de `etiquetas_origen`, o todo el escaneo si no las hay). Las nubes y la pose
         que se devuelven son las mismas con la medida y sin ella.
         """
-        if registro not in ("auto", "cortes", "anatomico", "clasico"):
-            raise ValueError(
-                f"registro desconocido: {registro!r} (se espera auto, cortes, anatomico o clasico)"
-            )
+        comprueba_registro(registro)
         import numpy as np
         from export_agents import densidad_a_hu
         from export_agents.anatomia import anatomical_frame
-        from fusion_agents.anatomico import prepara_anatomico
         from fusion_agents.bordes import prepara_bordes
-        from fusion_agents.por_cortes import SerieDensa, prepara_por_cortes
 
         snapshot = result.snapshot
         if snapshot is None or snapshot.surface_ref is None:
@@ -598,29 +603,16 @@ class IngestionPipeline:
             else:
                 base, no_se_pudo = anatomical_frame(np.asarray(vertices), etq)
             if base is not None and hu is not None:
-                V, F = np.asarray(vertices), np.asarray(superficie["faces"])
-                preparado: tuple[Any, Any, Registrar, dict[str, Any]]
-                no_se_pudo = None
                 try:
-                    if registro == "anatomico":
-                        preparado = prepara_anatomico(
-                            campo, hu, V, F, etq, base, normales=superficie.get("normals"),
-                            arcada_nombre=arcada,
-                        )
-                    else:
-                        ejes = np.stack([base.derecha, base.anterior, base.superior])
-                        preparado = (
-                            prepara_bordes(campo, hu, V, F, etq, ejes) if registro == "auto"
-                            else prepara_por_cortes(campo, hu, V[etq > 0], ejes, base.arcada)
-                        )
-                except SerieDensa:
-                    pass  # `cortes` con la serie completa: el de siempre, y no hay qué declarar
+                    origen, destino, registrador, informe = prepara_bordes(
+                        campo, hu, np.asarray(vertices), np.asarray(superficie["faces"]), etq,
+                        np.stack([base.derecha, base.anterior, base.superior]),
+                    )
                 except ValueError as exc:
                     no_se_pudo = str(exc)
                 except Exception as exc:  # como en los agentes: un fallo no tira el caso entero
                     no_se_pudo = f"{type(exc).__name__}: {exc}"
                 else:
-                    origen, destino, registrador, informe = preparado
                     informe["registrador"] = registrador
                     informe["arcada"] = arcada or (
                         "maxilar" if base.arcada == "upper" else "mandibular"
@@ -672,15 +664,9 @@ class IngestionPipeline:
                 "registra contra las dos, y el residuo del ICP no distingue una de otra"
             )
         if "registrador" in informe:
-            if informe.get("method") == "fusion_agents.anatomico":
-                from fusion_agents.anatomico import motivos as motivos_anatomico
+            from fusion_agents.bordes import motivos as motivos_bordes
 
-                return motivos + motivos_anatomico(informe)
-            if informe.get("method") == "fusion_agents.bordes":
-                from fusion_agents.bordes import motivos as motivos_bordes
-
-                return motivos + motivos_bordes(informe)
-            return motivos_por_cortes(informe)
+            return motivos + motivos_bordes(informe)
         for clave in (
             "no_se_parte", "sin_corona", "sin_arbitro", "sin_registro", "sin_dispersion_semilla",
         ):

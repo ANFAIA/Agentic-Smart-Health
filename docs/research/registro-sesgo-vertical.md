@@ -1,5 +1,8 @@
 # Registro por cortes: predecir desde el fantasma la componente vertical del TRE de R1
 
+> **El código se quitó el 1 de enero de 2027** y está en el commit
+> `0146eba08b5c95d280fb585d42d2269d148c507c`.
+>
 > ⚠️ **2026-12-31: el caso A no vale para esto.** El escaneo con el que se hizo
 > [no encaja en ese CBCT](dataset-noviembre.md#6--el-escaneo-de-arriba-no-era-el-de-ese-cbct).
 > Lo que esta nota dice del caso A no mide el registro, ni a favor ni en contra.
@@ -82,7 +85,7 @@ la batería lo hacía sobre la de 0,45: la misma σ, discretizada de otra manera
 
 ### 2.3 · La familia de variantes, fija
 
-Las configuraciones de `BATERIA` en `scripts/incertidumbre_arranque.py`, copiadas tal cual (el
+Las configuraciones de `BATERIA` en [`incertidumbre_arranque.py`](https://github.com/ANFAIA/Agentic-Smart-Health/blob/0146eba08b5c95d280fb585d42d2269d148c507c/scripts/incertidumbre_arranque.py), copiadas tal cual (el
 script las toma de allí por su identificador y entran en su huella), **cambiando solo el
 muestreo**: a cada una se le quitan `paso`, `paso_z` y `quita`, y se le dan el paso en planta de
 R1, la rejilla de 0,15 mm y los cortes de R1 (`cortes_z`, el parámetro nuevo de
@@ -276,7 +279,7 @@ con R1 solo como dice el §11 del pre-registro del TRE:
 
 ## 8 · Huellas y salidas
 
-- [`scripts/sesgo_vertical.py`](../../scripts/sesgo_vertical.py), subcomando único `prediccion
+- [`sesgo_vertical.py`](https://github.com/ANFAIA/Agentic-Smart-Health/blob/0146eba08b5c95d280fb585d42d2269d148c507c/scripts/sesgo_vertical.py), subcomando único `prediccion
   --referencia <ejecución R1>`. El analizador no acepta abreviaturas.
 - El `run-record.json` se escribe al empezar (`status: "running"`) y se reescribe al terminar,
   también si algo falla (`ok`, `aborted` o `error`, con el tipo en `error_type`). Guarda:

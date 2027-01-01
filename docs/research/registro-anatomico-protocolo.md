@@ -1,5 +1,8 @@
 # Protocolo: precisión del registro anatómico escáner↔CBCT en el caso B
 
+> **El código se quitó el 1 de enero de 2027** y está en el commit
+> `0146eba08b5c95d280fb585d42d2269d148c507c`.
+>
 > ⚠️ **2026-12-31: el caso A no vale para esto.** El escaneo con el que se hizo
 > [no encaja en ese CBCT](dataset-noviembre.md#6--el-escaneo-de-arriba-no-era-el-de-ese-cbct).
 > Lo que esta nota dice del caso A no mide el registro, ni a favor ni en contra.
@@ -88,7 +91,7 @@ fantasma sintético y el caso A.
 
 ## 4 · Procedimiento
 
-`scripts/precision_registro.py`, en este orden. Cada etapa escribe `<salida>/<etapa>.json`
+[`precision_registro.py`](https://github.com/ANFAIA/Agentic-Smart-Health/blob/0146eba08b5c95d280fb585d42d2269d148c507c/scripts/precision_registro.py), en este orden. Cada etapa escribe `<salida>/<etapa>.json`
 **antes** de imprimir nada y se niega a sobrescribir.
 
 El script **se niega a correr** si:
@@ -171,7 +174,7 @@ compara sus valores con los que se le pasan.
 
 - `huella_constantes()` (`fusion_agents.anatomico`):
   `b770021b4a5c54b8b507c65c34b10d1969794bafe0e82ea09166554002ce049c`
-- `huella_protocolo()` (`scripts/precision_registro.py`):
+- `huella_protocolo()` (`precision_registro.py`):
   `b4a345e95b24b8c20ee36aec167aed1510f37dffef0c7b144e65b581e4bacfef`
 
 Los valores que cubren están en el apéndice. Si una huella no coincide, el script no corre:
@@ -258,7 +261,7 @@ _Se escriben aquí después de la ejecución, tal como salgan._
 | `UMBRAL_CONTORNO` | `1400.0` |
 | `VALLE_RELATIVO` | `0.75` |
 
-### `scripts/precision_registro.py`
+### `precision_registro.py`
 
 | Constante | Valor |
 |---|---|

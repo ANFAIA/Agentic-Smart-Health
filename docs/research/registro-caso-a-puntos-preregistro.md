@@ -1,5 +1,8 @@
 # Pre-registro: TRE del caso A con puntos anatómicos
 
+> **El código se quitó el 1 de enero de 2027** y está en el commit
+> `0146eba08b5c95d280fb585d42d2269d148c507c`.
+>
 > ⚠️ **2026-12-31: sin efecto.** No llegó ningún punto, y el escaneo del caso A
 > [no encaja en ese CBCT](dataset-noviembre.md#6--el-escaneo-de-arriba-no-era-el-de-ese-cbct):
 > medir su error no diría nada del registro. El error se mide ahora en
@@ -218,7 +221,7 @@ Hecha con la carpeta de anotaciones sin ningún fichero, en el mismo commit que 
 cambia ningún criterio: dice con qué se calcula lo que §6 y §7 ya piden, y fija lo que dejaban
 abierto.
 
-**`scripts/puntua_tre_caso_a.py`**, commiteado antes de abrir ninguna entrega, como pide esta
+**[`puntua_tre_caso_a.py`](https://github.com/ANFAIA/Agentic-Smart-Health/blob/0146eba08b5c95d280fb585d42d2269d148c507c/scripts/puntua_tre_caso_a.py)**, commiteado antes de abrir ninguna entrega, como pide esta
 sección. No toca `tre_puntos.py` ni `fusion_agents.tre`: lee sus salidas y **recalcula** cada punto
 desde las mismas entregas con las mismas funciones, porque la herramienta solo guarda normas. Si un
 valor recalculado (TRE por punto, desacuerdo entre observadoras, suelos de altura, puntos fuera de
@@ -247,7 +250,7 @@ corte, etiquetas emparejadas) no coincide con el `tre.json`, se niega a puntuar.
    y por registro (§7) y el A1 llano de §6 al lado; los excluidos con su motivo; la tabla por región
    de `tre_puntos.py` tal cual; y las lecturas de §7 (veto y sesgo vertical), §10 (con la
    `declaracion.json` fijada, comprobada por su SHA-256) y §11 (con la función `lectura` de
-   `scripts/sesgo_vertical.py`). Se niega con el árbol sucio, con este documento sin commitear, si
+   [`sesgo_vertical.py`](https://github.com/ANFAIA/Agentic-Smart-Health/blob/0146eba08b5c95d280fb585d42d2269d148c507c/scripts/sesgo_vertical.py)). Se niega con el árbol sucio, con este documento sin commitear, si
    el SHA-256 de alguna entrega no está anotado aquí (§3), si `--dudosos` no es la lista anotada
    aquí, si la puntuación no está bajo `data/processed/puntos-anatomicos/` o cae dentro de la
    carpeta de entregas, si falta alguno de los tres registros o sus ejecuciones por observadora, y
@@ -441,7 +444,7 @@ entrega: el bloque `prediction` de `data/processed/sesgo-vertical/<commit[:12]>/
 **La predicción se anota aquí antes de abrir ninguna entrega**, como la U de §10: en cuanto
 `prediccion` termine, se escriben en este documento, con fecha, el SHA-256 de `prediccion.json`, el
 punto, el intervalo y la hora de fin de su `run-record.json`, en un commit anterior al que anote la
-primera entrega (§3). `scripts/puntua_tre_caso_a.py` no hace esta lectura si el SHA-256 no está
+primera entrega (§3). `puntua_tre_caso_a.py` no hace esta lectura si el SHA-256 no está
 anotado aquí, si el commit que lo anotó no es antecesor estricto del que anotó cada entrega, o si
 el `run-record.json` de la predicción no dice `status: ok`, árbol limpio y la carpeta de entregas
 vacía al empezar y justo antes de escribir la predicción (el script la comprueba las dos veces); y
@@ -469,7 +472,7 @@ dice por qué.
   - Con una sola entrega no hay desacuerdo con que juzgar si se puede leer: se da la frase de
     dentro o fuera con «(no conforme al protocolo: una sola observadora)».
 
-La función `lectura` de `scripts/sesgo_vertical.py` escribe exactamente estas frases.
+La función `lectura` de `sesgo_vertical.py` escribe exactamente estas frases.
 
 **Lo que esta lectura vale, dicho antes.**
 

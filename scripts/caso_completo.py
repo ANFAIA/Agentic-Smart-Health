@@ -47,6 +47,7 @@ from agent_orchestrator import (  # noqa: E402
     IngestionPipeline,
     PipelineResult,
     codigo_de_carpeta,
+    comprueba_registro,
 )
 from core_schemas import ContratoEtapa, Medida, revisa_conservacion  # noqa: E402
 from export_agents import ExportOutput  # noqa: E402
@@ -808,12 +809,10 @@ def main() -> int:
              "maxilar: en la mandíbula dañó coronas y se usan los umbrales de siempre.",
     )
     ap.add_argument(
-        "--registro", choices=("auto", "cortes", "anatomico", "clasico"), default="auto",
+        "--registro", metavar="{auto,clasico}", default="auto",
         help="Registrador escáner↔CBCT. `auto` (por defecto): `fusion_agents.bordes`, que busca "
              "el borde de cada diente. Necesita `--fdi`; sin él usa el ICP de siempre y lo dice. "
-             "`cortes`: lo que hacía `auto` antes, por cortes si la serie es dispersa y el ICP "
-             "de siempre si es densa. `anatomico`: `fusion_agents.anatomico`, también con "
-             "`--fdi`. `clasico`: el ICP de siempre.",
+             "`clasico`: el ICP de siempre.",
     )
     ap.add_argument("--mordida", type=Path, metavar="JSON",
                     help="El `mordida.json` de `scripts/mordida.py`: añade al caso el resalte. "
@@ -829,6 +828,10 @@ def main() -> int:
     ap.add_argument("--reusa-apariencia-artefacto", type=Path,
                     help="NPZ archivado que debe coincidir con la apariencia de ese UOS.")
     args = ap.parse_args()
+    try:
+        comprueba_registro(args.registro)
+    except ValueError as exc:
+        ap.error(f"--registro: {exc}")
     if args.fecha_visita and args.fecha_visita > date.today():
         ap.error(f"--fecha-visita {args.fecha_visita}: ese día aún no ha llegado")
     # «.» y «..» no tienen nombre propio, y con él se busca lo que ya había de este caso.
