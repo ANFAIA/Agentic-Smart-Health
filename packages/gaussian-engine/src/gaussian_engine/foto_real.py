@@ -105,7 +105,7 @@ LUMINANCIA = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
 #: Lo que se espera que cambie, en logaritmo, el tono de un trozo de diente a otro y la luz dentro
 #: de una foto: en claridad y en color.
 TONO_CLARO, LUZ_CLARA = 0.12, 0.30
-TONO_COLOR, LUZ_COLOR = 0.12, 0.30
+TONO_COLOR, LUZ_COLOR = 0.12, 0.04
 RUIDO = 0.06
 #: La claridad y los dos ejes de color, sobre el logaritmo de rojo, verde y azul.
 EJES_DE_COLOR = np.array([[1, 1, 1], [1, 0, -1], [1, -2, 1]]) / np.sqrt([[3], [2], [6]])

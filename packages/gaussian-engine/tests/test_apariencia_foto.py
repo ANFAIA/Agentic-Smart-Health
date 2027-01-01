@@ -158,3 +158,17 @@ def test_la_ruta_de_la_foto_se_abre_derecha(tmp_path: Path) -> None:
     rgb = fr.abre_foto(tmp_path / "del-reves.png")
     assert rgb.shape == (40, 60, 3) and rgb[0, 0, 0] > rgb[0, -1, 0]
     assert max(fr.abre_foto(tmp_path / "del-reves.png", lado=30).shape) == 30
+
+
+def test_una_radiografia_y_un_fichero_roto_se_dicen_y_no_paran_lo_demas(
+        mallas, boca, tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(af, "prepara_boca", lambda *_: boca)
+    monkeypatch.setattr(af, "_para_el_contorno", lambda v, f, q: np.asarray(q))
+    gris = tmp_path / "gris.png"
+    Image.fromarray(np.random.default_rng(0).integers(0, 255, (60, 80), np.uint8)).save(gris)
+    rota = tmp_path / "rota.jpg"
+    rota.write_bytes(b"no es una foto")
+    # La red no llega a leer ninguna de las dos.
+    params, color = af.proyecta_apariencia(*mallas[0], [gris, rota], LectorDePrueba([]))
+    assert params is None and color.fotos == 2
+    assert fr.POCOS in color.motivos[0] and "no se puede abrir" in color.motivos[1]

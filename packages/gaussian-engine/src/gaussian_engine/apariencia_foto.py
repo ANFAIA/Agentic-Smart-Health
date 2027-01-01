@@ -96,23 +96,29 @@ def proyecta_apariencia(
         np.asarray(otra[0], dtype=np.float64), np.asarray(otra[1], dtype=np.int64),
         _para_el_contorno(*otra))
     boca = prepara_boca(*((suya, enfrente) if nombre == "arriba" else (enfrente, suya)))
-    fotos, situadas, motivos = [], [], []
+    fotos, situadas, huellas, motivos = [], [], [], []
     for ruta in rutas:
-        rgb = abre_foto(ruta)
-        foto = Foto(rgb, lector.lee(rgb))
+        # El nombre del fichero no viaja: puede llevar datos del paciente.
+        huella = _sha256(ruta)
+        try:
+            rgb = abre_foto(ruta)
+        except OSError:
+            motivos.append(f"foto sha256:{huella[:16]}: no da color: no se puede abrir")
+            continue
+        foto = Foto(rgb, [] if _en_gris(rgb) else lector.lee(rgb))
         situada = situa_foto(boca, foto.dientes, foto.tam)
         fotos.append(foto)
         situadas.append(situada)
+        huellas.append(huella)
         if not situada.vale:
-            # El nombre del fichero no viaja: puede llevar datos del paciente.
-            motivos.append(f"foto sha256:{_sha256(ruta)[:16]}: no da color: {situada.motivo}")
+            motivos.append(f"foto sha256:{huella[:16]}: no da color: {situada.motivo}")
     pintura = pinta(*suya, boca, nombre, fotos, situadas)
     if pintura is None:
         return None, ColorDeFotos(len(rutas), 0, motivos=[
             *motivos, f"ninguna de las {len(rutas)} foto(s) encaja en el escaneo"])
     params = gaussianas(pintura) | _relieve(pintura, pos, tri, etq)
     params |= _de_donde_sale(pintura, len(rutas), lector)
-    tonos, de_los_tonos = tonos_por_pieza(pintura, [_sha256(r) for r in rutas], pos, etq)
+    tonos, de_los_tonos = tonos_por_pieza(pintura, huellas, pos, etq)
     en_diente = pintura.muestras.pieza > 0
     color = ColorDeFotos(
         fotos=len(rutas), situadas=len(pintura.miradas), n_gaussianas=len(pintura.rgb),
@@ -121,6 +127,11 @@ def proyecta_apariencia(
     if destino is not None:
         escribe_inria(destino / "apariencia.ply", params)
     return params, color
+
+
+def _en_gris(rgb: np.ndarray) -> bool:
+    """Si es una radiografía o una foto en blanco y negro: ahí no hay color que coger."""
+    return bool(np.percentile(np.ptp(rgb.astype(np.int16), axis=-1), 99.9) < 12)
 
 
 def _para_el_contorno(pos: np.ndarray, caras: np.ndarray, etq: np.ndarray) -> np.ndarray:
@@ -194,7 +205,7 @@ def _de_donde_sale(pintura: Pintura, fotos: int, lector: Lector) -> dict[str, np
     de = pintura.de
     diente = pintura.muestras.pieza > 0
     proceso = {
-        "operation": "Photo-projection", "agent": "gaussian-engine.apariencia_foto",
+        "operation": "photo-projection", "agent": "gaussian-engine.apariencia_foto",
         "reproducibility": "deterministic", "weights_sha256": lector.sha256,
         "software": {"python": platform.python_version(), "numpy": np.__version__},
         "parameters": {"photographs": fotos, "photographs_used": len(pintura.miradas),

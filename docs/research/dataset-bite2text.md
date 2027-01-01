@@ -48,6 +48,10 @@ Un directorio por caso, así que todo lo que hay dentro es del mismo paciente:
   clínicos.
 - **Los informes no traen milímetros.** El resalte y el solapamiento van con palabras: reducido,
   normal o aumentado.
+- ⚠️ **La versión 4 (2026-12-25) corrige tres pacientes; aquí está la 3.** En F4748 y F5303,
+  `ios_upper` y `ios_lower` están cambiados, y las fotos de F4969 son de otra persona.
+- Las mismas fotos, con cada diente dibujado y numerado, están en
+  [IOP-Compass](dataset-iop-compass.md).
 
 ## 3. Licencia — CC BY-NC-SA 4.0 (la más restrictiva de las dos que declara)
 
