@@ -312,9 +312,10 @@ reads that too, and says who wrote each entry and when: "has no allergies", "nob
 
 It runs over `stdio` only, opens no connection and writes nothing. ⚠️ But **the assistant reads
 whatever it returns**, and the assistant may be a cloud service. With real patients it would have to
-be a model that runs on your own machine, and neither of the two we measured met the bar for
-recommending it ([the note](docs/research/asistente-local.md)). It answers what the case says; it is
-not a diagnosis and has not been clinically validated.
+be a model that runs on your own machine. We recommend one, `gemma4:12b` on a 12 GB card: in its third
+test it met the bar we had set, with one answer in 55 that said something false, or two for a second
+reading ([the note](docs/research/asistente-local.md)). Check what it cites before using it. It answers
+what the case says; it is not a diagnosis and has not been clinically validated.
 
 How to connect it: [`apps/uos-query-server/README.md`](apps/uos-query-server/README.md). Why it
 works this way, and what the format is missing:

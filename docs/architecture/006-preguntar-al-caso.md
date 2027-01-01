@@ -199,13 +199,12 @@ Para después de la 0.4. Aquí no se ha tocado nada.
 ## 5. Lo que esto no resuelve
 
 - **El asistente puede redactar mal lo que recibe bien.** Las pruebas automáticas llegan hasta el
-  protocolo y no usan ningún modelo. Aparte se midieron dos modelos locales, dos veces
-  ([la nota](../research/asistente-local.md)), y ninguno cumple lo que se pidió para recomendarlo: el
-  mejor, `gemma4:12b`, dijo algo falso en 3 de 55 respuestas y, con el servidor corregido y otras preguntas,
-  en 5 de 55. Las dos son de antes de que cada dato llevara al lado quién lo dice, y de que con una pieza
-  salieran sus medidas generales, la salud del paciente, el error de una medida y los bordes corregidos. Falta
-  medirlo con preguntas nuevas. Y con poco contexto contesta sobre otra pieza, cosa que el servidor no puede ver
-  ni impedir.
+  protocolo y no usan ningún modelo. Aparte se midieron modelos locales
+  ([la nota](../research/asistente-local.md)). En las dos primeras pruebas ninguno cumplió lo que se pidió para
+  recomendarlo: el mejor, `gemma4:12b`, dijo algo falso en 3 y en 5 de 55 respuestas. En la tercera, con otras
+  preguntas y con cada dato al lado de quién lo dice, lo cumple: una de 55, o dos según una segunda lectura, y se
+  admitían dos. En otras seis se calla algo que el caso trae, y eso el servidor no lo ve. Tampoco ve ni impide que
+  con poco contexto conteste sobre otra pieza.
 - **Una medida general que dice la zona de otra forma no sale con la pieza.** «Grosor de la mucosa del seno
   derecho» solo está en el resumen, y «altura 36» o «distancia del 48 al nervio», también. La descripción de
   `leer_pieza` manda mirarlo ahí, y un modelo puede no hacerlo. Con 564 nombres inventados, con los que también
