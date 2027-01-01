@@ -572,10 +572,11 @@ ZIP preparation preserves same-named instances in separate series directories. T
   anything, and the system proxy is not used. `scripts/denticion.py` does not write the tooth list
   until a person decides about what a model read, a tooth that may be missing, one that a report calls
   absent while another says something of it that did not enter, or a report that could not be read.
-  [Measured once](docs/research/informes-en-prosa-local.md) on translated real
-  reports: 95–100 % of what they say, right 98 % of the time. It **fails two of its seven criteria**
-  (trick sentences, and long tables with a word it does not know), so `rules` stays the default and
-  `--informes-en-prosa` an option.
+  [Measured once](docs/research/informes-en-prosa-local.md) on translated real reports, 0.3.0 read
+  95–100 % of what they say, right 98 % of the time, and **failed two of its seven criteria** (trick
+  sentences, and long tables with a word it did not know). 0.4.0 was changed to fix that, and its own
+  test, with new texts and the same criteria, is written and not run yet. So `rules` stays the default
+  and `--informes-en-prosa` an option.
 
 **Change history**
 

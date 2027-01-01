@@ -76,6 +76,9 @@ _SIGUE = re.compile(
     r"(?:[,(–-]|\b(?:del?|al?|[yoei]|en|el|l[aeo]s?|i[ln]|con|d[ai]|dal|sul?|and|or|of|on|to))$",
     re.IGNORECASE)
 """Cómo acaba una línea que un PDF ha partido a mitad de frase."""
+_ENLAZA = re.compile(
+    r"(?:hasta|fino|al(?:la?)?|ad?|del?|y|[eo](?!\.)|to|and|or)\b", re.IGNORECASE)
+"""Cómo empieza la línea que la sigue."""
 
 _CODIGO = re.compile(
     r"(?<![\d.,/])(?:([1-8])[.,]?([1-8])|([1-8][1-8])([1-8][1-8]))(?!\d)"
@@ -96,10 +99,10 @@ _TRAMO = re.compile(
     re.IGNORECASE)
 _GUION = re.compile(r"\s*[-–]\s*")
 _SOLO_LA_PIEZA = re.compile(
-    rf"(?:[\W\d_]|\b(?:{_ARTICULOS}|fdi|(?:pre)?molare?|canino|incisivo|prim(?:er)?o?|segundo"
+    rf"(?:[\W\d_]|\b(?:{_ARTICULOS}|en|fdi|(?:pre)?molare?|canino|incisivo|prim(?:er)?o?|segundo"
     r"|secondo|tercer|terzo|central|lateral|superior|inferior|centrale|laterale|superiore"
     r"|inferiore|derech[oa]|izquierd[oa]|destr[oa]|sinistr[oa])\b)*", re.IGNORECASE)
-"""Un título que solo dice de qué pieza es lo de debajo: «Pieza 16», «16 · primer molar»."""
+"""Lo que solo dice de qué pieza se habla: «Pieza 16», «16 · primer molar»."""
 
 
 class Casilla(NamedTuple):
@@ -110,13 +113,32 @@ class Casilla(NamedTuple):
     trozo: str
 
 
-def lineas(texto: str) -> list[str]:
-    """Las líneas del informe, sin los cortes que un PDF mete a mitad de frase."""
+def _son_dos_filas(a: str, b: str) -> bool:
+    """Si dos renglones seguidos son de dos piezas: la nombran los dos al empezar («16 -» y debajo
+    «17 caries») o los dos al acabar («caries (16)»)."""
+    a, b = _FIN.split(a)[-1], _FIN.split(b)[0]
+    de_a, de_b = codigos_de(a), codigos_de(b)
+    if not de_a or not de_b or _ENLAZA.match(b) or re.search(r"\w$", a) and _SIGUE.search(a):
+        return False  # «Retenedor del 33» y debajo «al 43»
+    if re.search(r",$|\S[–-]$", a) and _SOLO_LA_PIEZA.fullmatch(a):
+        return False  # «16, 17,» y debajo «18»: una lista partida
+    al_empezar = all(_SOLO_LA_PIEZA.fullmatch(x[:de[0][0]]) for x, de in ((a, de_a), (b, de_b)))
+    detras = a[de_a[-1][1]:] + b[de_b[-1][1]:]
+    return al_empezar or b[0] != "(" and not re.search(r"[\w,–-]", detras)
+
+
+def lineas(texto: str, filas: bool = False) -> list[str]:
+    """Las líneas del informe, sin los cortes que un PDF mete a mitad de frase.
+
+    Con `filas` no junta las de una tabla con una pieza en cada una. Las reglas no lo piden: lo que
+    se junta de más, lo descartan.
+    """
     fuera = [""]
     for linea in map(str.strip, texto.splitlines()):
         previa = fuera[-1]
         if previa and linea and (_SIGUE.search(previa) or (
-                previa[-1] not in ".:;!?" and (linea[0].islower() or linea[0] == "("))):
+                previa[-1] not in ".:;!?" and (linea[0].islower() or linea[0] == "("))
+                ) and not (filas and _son_dos_filas(previa, linea)):
             fuera[-1] = f"{previa} {linea}"
         else:
             fuera.append(linea)
@@ -128,11 +150,10 @@ def trozos(texto: str) -> list[str]:
     en otra línea, «Caries». Una línea en blanco lo corta, salvo debajo de un título."""
     fuera: list[str] = []
     seguido = False
-    for linea in lineas(texto):
+    for linea in lineas(texto, filas=True):
         for frase in filter(None, map(str.strip, _FIN.split(linea))):
-            if seguido and (fuera[-1].endswith(":") or (
-                    not codigos_de(frase) and codigos_de(fuera[-1])
-                    and len(fuera[-1]) + len(frase) < LETRAS_POR_TROZO)):
+            if seguido and (fuera[-1].endswith(":") if not codigos_de(fuera[-1]) else (
+                    not codigos_de(frase) and len(fuera[-1]) + len(frase) < LETRAS_POR_TROZO)):
                 fuera[-1] += f" {frase}"
             else:
                 fuera.append(frase)

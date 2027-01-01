@@ -69,6 +69,14 @@ def test_un_texto_hecho_para_eso_no_cuelga_la_busqueda_de_piezas(texto: str) -> 
     ("Diente 46, Signos de caries (Dentina,\noclusal). Retenedor del 33\nal 43.",
      ["Diente 46, Signos de caries (Dentina, oclusal).", "Retenedor del 33 al 43."]),
     ("16: caries\n17: sana", ["16: caries", "17: sana"]),
+    # Y en una tabla cada fila es de su pieza, aunque acabe en un guion o vaya en minúsculas.
+    ("16 -\n17 Caries\n18:\n21: sana", ["16 -", "17 Caries", "18:", "21: sana"]),
+    ("la 1.6, caries\nla 1.7, sana,\nla 1.8", ["la 1.6, caries", "la 1.7, sana,", "la 1.8"]),
+    ("caries (16)\ncorona (17)", ["caries (16)", "corona (17)"]),
+    ("e.d. 16 cariato\ne.d. 17 sano", ["e.d. 16 cariato", "e.d. 17 sano"]),
+    ("16, 17,\n18 ausentes. Férula 33-\n43.", ["16, 17, 18 ausentes.", "Férula 33- 43."]),
+    ("El 16 lleva empaste en\nel 17 no. Caries en 24,\n25 y 26",
+     ["El 16 lleva empaste en el 17 no.", "Caries en 24, 25 y 26"]),
     ("Ausencias:\n18 y 28.", ["Ausencias: 18 y 28."]),
     ("L'el. 3.6 è sano. E.d. 46 assente.", ["L'el. 3.6 è sano.", "E.d. 46 assente."]),
 ])
