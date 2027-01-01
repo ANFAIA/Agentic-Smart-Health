@@ -301,7 +301,8 @@ class Dato(BaseModel):
     valor: Any = Field(description="Tal cual está en el caso. null si es texto: ver `textos`.")
     quien_lo_dice: str = Field(description="Para copiarlo junto al valor.")
     capa: Literal[1, 2, 3] | None = Field(
-        description="1 adquirido o transcrito, 2 calculado, 3 propuesto por un modelo."
+        description="1 adquirido o transcrito, 2 calculado, 3 propuesto por un modelo o que "
+                    "depende de uno."
     )
     derivation: Literal["deterministic", "inferred"] | None
     # La `confidence` del formato. Con ese nombre, dos modelos contaron que otro proponía una caries
