@@ -233,6 +233,12 @@ human-readable and linked to the relevant pull request or issue where applicable
   anyway. Now its `deidentification.note` says the salt is public and the review gate asks to set
   one before sharing.
 
+### Changed
+
+- **The specification is maintained by its editor.** The draft of 0.4 named Histora, which stays in the credits of the
+  clinical case. No identifier changes, because none carried the name of whoever maintains the format, and anyone may
+  still implement it without asking.
+
 ### Removed
 
 - **`--refina-3dgs` and `--pasos-3dgs` of `caso_completo.py`.** The field they refined took the place of the

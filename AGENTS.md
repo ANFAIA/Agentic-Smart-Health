@@ -1601,14 +1601,13 @@ dimensions over the model and per-case framing.
 | **Common contract** | `ExportOutput` + `BaseExportAgent` |
 | **Orchestrator** | `IngestionPipeline.exportar(...)`; with no pseudonym it declares `FAILED`, with no mesh `MISSING` |
 
-**Format 0.4 and maintainer (2026-12-11).** The writer emits UOS 0.4: extensions `uos_*`,
+**Format 0.4 and maintainer.** Since 2026-12-11 the writer emits UOS 0.4: extensions `uos_*`,
 payload schemas and `.gs.json` profiles `uos-*/x.y`, proposed media type
-`application/vnd.uos+zip`, and `ash-seg-teeth` as the model name in `derived/`. The
-specification is maintained by Histora (Gemedata Inc.); copyright stays with the editor
-and Apache 2.0 covers document and implementation. Identifiers name the format, not its
-maintainer. A 0.3 container's `histora_*` names are read as their 0.4 equivalents only when it
-declares `uos_version: "0.3"`, with a warning; the writer never emits them
-(`uos.identificadores`).
+`application/vnd.uos+zip`, and `ash-seg-teeth` as the model name in `derived/`. Since 2027-01-01
+the specification is maintained by its editor, who also holds the copyright; Apache 2.0 covers
+document and implementation. Identifiers name the format, not its maintainer. A 0.3 container's
+`histora_*` names are read as their 0.4 equivalents only when it declares `uos_version: "0.3"`, with
+a warning; the writer never emits them (`uos.identificadores`).
 
 **2026-09-30 correction.** Inferred regional findings are exported individually in `derived/` with layer 3 and model/source metadata. An unresolved source is explicit, warned by validation and added to human review. HU calibration defaults to unverified. Embedded DICOM hash mismatches fail even when UID and stored pixels match; originals remain external in this writer. Format validation also supports embedded payloads.
 

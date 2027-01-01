@@ -136,8 +136,7 @@ and the \emph{relations between them}, in one file.}\\[2.2cm]
 \vspace{1.0cm}
 
 \begin{tabular}{@{}rl@{}}
-\textbf{Editor} & Luis Garbayo Fern\'andez\\
-\textbf{Maintainer} & Histora (Gemedata Inc.); see \S\ref{sec:process}\\
+\textbf{Editor and maintainer} & Luis Garbayo Fern\'andez; see \S\ref{sec:process}\\
 \textbf{Copyright} & Luis Garbayo Fern\'andez\\
 \textbf{Licence} & Apache License 2.0 (\code{LICENSE}, repository root), covering\\
  & \textbf{this document and the reference implementation}\\
@@ -360,11 +359,11 @@ we would have had to invent.
 \begin{itemize}
   \item \textbf{Media type:} \code{application/vnd.uos+zip} --- \textbf{proposed, not registered}. Until it is registered a reader \MUSTNOT{} rely on it and \MUST{} identify by rule 2 above. Each part of the name is a decision:
   \begin{itemize}
-    \item \textbf{The \code{vnd.} tree}, because the standards tree is for types registered from an IETF specification or by a recognised standards-related organisation (RFC 6838 \S3.1), and UOS is neither. The personal tree (\code{prs.}, \S3.3) would put a person's name into a format meant to outlive whoever wrote it, and the \code{x.} tree cannot be registered at all (\S3.4).
-    \item \textbf{The product-name form, \code{vnd.uos}}, which \S3.2 allows next to the producer-name form (its example is \code{vnd.mudpie}). The type names the format, not who issues or maintains it, so it stays valid if the maintainer changes; it names no organisation and no domain, so it does not depend on anybody holding one. \code{vnd.uos} is not in the IANA registry today.
-    \item \textbf{The \code{+zip} suffix}, because a \code{.uos} is a ZIP and RFC 6838 \S4.2.8 asks a type to declare the structured syntax it uses (RFC 6839 \S3.6 registers \code{+zip}). A tool that does not know UOS can still open the archive. The closest precedent is \code{model/vnd.usdz+zip}: an uncompressed ZIP that holds a scene, registered in the vendor tree without a company's name in the type.
+    \item \textbf{The \code{vnd.} tree.} It is for types associated with publicly available products, and anyone who needs to exchange the files of one may register a type there (RFC 6838 \S3.2). The standards tree is only for IETF specifications and recognised standards-related organisations (\S3.1), and a type of the \code{x.} tree cannot be registered (\S3.4).
+    \item \textbf{\code{uos} alone, with nobody's name in front}, which \S3.2 allows (its example is \code{vnd.mudpie}). The type names the format, so it stays valid whoever maintains it. \code{vnd.uos} is not in the IANA registry today.
+    \item \textbf{The \code{+zip} suffix}, because a \code{.uos} is a ZIP, and a type that uses a registered structured syntax should say which (RFC 6838 \S4.2.8; RFC 6839 \S3.6 registers \code{+zip}). A tool that does not know UOS can still open the archive. \code{model/vnd.usdz+zip}, also an uncompressed ZIP that holds a scene, is registered this way.
   \end{itemize}
-  A vendor-tree registration belongs to the organisation that produces the product (RFC 6838 \S3.2), and nothing in the tree requires that organisation's name to appear in the type. The intended registrant is the maintainer named on the cover, Gemedata Inc. Version 0.3 proposed \code{application/vnd.histora.uos}. No reader identifies a container by it: the reference writer mentions it only in the free-text \code{note} of \code{fhir\_map.case}, which nothing parses, so the change leaves no name to translate (\S\ref{sec:legacy03}).
+  A registration in this tree belongs to whoever produces the software that uses the type (RFC 6838 \S3.2). The intended registrant is the maintainer. Version 0.3 proposed \code{application/vnd.histora.uos}. No reader identifies a container by it: the reference writer mentions it only in the free-text \code{note} of \code{fhir\_map.case}, which nothing parses, so the change leaves no name to translate (\S\ref{sec:legacy03}).
   
   \item \textbf{Schema \code{\$id}:} it resolves, and it deliberately does not name a domain nobody holds. An earlier draft pointed at a \code{.dev} domain nobody had registered: a \code{\$id} need only be a URI, but writing \code{https://} tells a reader to fetch it, and fetching failed. It now points into the public repository at a \textbf{tag}, not a branch --- an identifier that returns different content depending on the day does not identify. If the format later acquires a domain of its own, moving the \code{\$id} is a major-version change and nothing else.
   
@@ -3850,13 +3849,9 @@ revision did.
 \textbf{Question} & \textbf{Answer}\\
 \midrule
 \endhead
-Who maintains it & Histora (Gemedata Inc.), with the editor named on the cover.
-Maintaining the format is not holding its rights: the copyright stays with the editor, and
-the Apache 2.0 licence on the cover covers this document and the reference implementation
-alike, so anyone may implement, extend or re-emit it without asking the maintainer. The
-format's identifiers do not carry the maintainer's name (\S\ref{sec:extensions}). Versions
-0.2 and 0.3 were written during the ANFAIA summer grant on a clinical case contributed by
-Histora.\\
+Who maintains it & Its editor, Luis Garbayo Fern\'andez. Anyone may implement the format, extend it or
+re-emit a container without asking: the Apache 2.0 licence on the cover covers this document and the
+reference implementation alike. The format's identifiers name nobody (\S\ref{sec:extensions}).\\
 Where changes are opened & As issues and pull requests against the public repository that
 hosts the reference implementation and this source. A change to the format and the change
 to the implementation that realises it belong in the same request: the schema is derived
@@ -3865,8 +3860,7 @@ would be validated is not yet a proposal.\\
 What a change must carry & The rule, in \MUST/\SHOULD/\MAY{} terms; where a validator would
 check it and at which severity; and what it does to a container written under the previous
 version (\S\ref{sec:versioning}).\\
-Who decides & The editor, in agreement with the maintainer, in the open, on the record of
-the request. This is a proposal
+Who decides & The editor, in the open, on the record of the request. This is a proposal
 with one implementation, not a standard with a committee, and \S\ref{sec:limits} says so
 plainly rather than implying otherwise.\\
 When it is published & A version is published by tagging the repository, which is what
@@ -3923,7 +3917,7 @@ today.\\
   (Appendix~\ref{app:figures}). They show what the format holds and what it costs; they say nothing of
   how well a method works on a person.
   \item \textbf{The media type is unregistered.} \code{application/vnd.uos+zip} is a
-  proposal; registering it in the \code{vnd.} tree is for the maintainer, Gemedata Inc.
+  proposal; registering it in the \code{vnd.} tree is for the maintainer
   (\S\ref{sec:container}). Nothing depends on it meanwhile: a reader identifies a container
   by its first entry, and the schema's \code{\$id} resolves through the reference
   repository, pinned to a tag, not through any domain.
