@@ -229,6 +229,20 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **The UOS specification answers the questions of somebody who only has the specification.** A reader
+  [written with it alone](docs/research/lector-independiente.md) left 40: which entries need no asset, which
+  warnings come out of almost every container, what the tolerances are, how Gaussians add up. Now it says what
+  the writer and the validator do, and what no check looks at. The reader was also right about a container of
+  the conformance bench, so the validator has changed too:
+  - *New errors*: a frame that an asset or a registration names and nobody declares, a repeated key or asset id
+    in the manifest, a source that is no asset of the case, an undeclared `clinical/observations.json`, and a
+    layer of the scene out of its place.
+  - *One error less*: a layer whose registration is declared the other way round, or in two steps.
+  - *Two new warnings*: `17v`, about ids and references of the manifest, and `17w`, about a layer that is not
+    what its descriptor says.
+  - `quarantined` is treated as `identified`, and such a container is not `UOS-Distributable`.
+
+  The published schemas and the format version do not change, and none of our containers stops being valid.
 - **A container with the fitted field cannot call itself pseudonymised.** A face can be rebuilt from it as
   from the measured one, but the validator only looked at the layers that said they were measured. Now any
   Gaussian layer with a `density` column counts, even if its descriptor does not say so.
