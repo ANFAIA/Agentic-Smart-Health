@@ -750,7 +750,7 @@ Where a referenced original may be found. It is a hint (\S\ref{sec:external}).
 \end{longtable}
 % /generado: tabla-Locator
 
-\subsection{Registration}
+\subsection{Registration}\label{sec:registration}
 
 % generado: tabla-Registration — no editar a mano
 \begin{longtable}{L{3.9cm} L{2.2cm} C{1.3cm} L{7.8cm}}
@@ -2184,8 +2184,8 @@ gaps, not mistakes: what is written can still be wrong.
 \begin{enumerate}
   \item Everything a model produced, and every value that depends on what one produced, lives
   \textbf{only} under \code{derived/}. There are two exceptions. A registration computed with tooth
-  codes stays when the inference goes (\S\ref{sec:frames}). A view framed with them goes with it
-  (\S\ref{sec:views}).
+  codes stays when the inference goes (\S\ref{sec:frames}). A view framed with them is in
+  \code{views.json}, and goes with it (\S\ref{rec:distribute}).
   \item Every such asset declares \code{regulatory.layer: 3}, and \emph{nothing outside}
   \code{derived/} may declare layer 3. A validator \MUST{} report an error in both
   directions.
@@ -2896,7 +2896,7 @@ $2\cdot10^{-3}$ off, which a rotation written with three decimals meets.\\
 from a frame an asset uses, and they disagree by more than $10^{-3}$. The reader still gets
 a defined answer; this is an algebraic check, not a physical error bound. The paths can be millions:
 a validator \MAY{} stop after 20\,000 steps from one frame, and then it says so.\\
-16 & W & Each provisional registration (\S\ref{sec:manifest}).\\
+16 & W & Each provisional registration (\S\ref{sec:registration}).\\
 17 & E & Regulatory: every asset under \code{derived/} has layer 3, and every layer-3 asset
 is under \code{derived/}. This verifies where layer 3 is \emph{declared}.\\
 17b & E & Layer content inside the payloads (\S\ref{sec:picking}): for every asset whose
@@ -3530,7 +3530,7 @@ physical entry (\S\ref{sec:container}).\\
 (\S\ref{sec:derived}).\\
 \code{provisional-registration.uos} & \code{warning} & An automatic registration with no
 \code{verified\_by}: the container is valid and a viewer must present it as provisional
-(\S\ref{sec:manifest}).\\
+(\S\ref{sec:registration}).\\
 \code{higher-minor-new-field.uos} & \code{valid-with-warning} & A higher minor with an unknown
 field: it is ignored and \emph{named}, not rejected (\S\ref{sec:versioning}).\\
 \code{compressed.uos} & \code{error} & DEFLATE instead of STORE, so range access does not work
@@ -4694,7 +4694,7 @@ Appearance & 88{,}400 Gaussians, SH degree 1\\
 \endhead
 CBCT$\to$scanner registration & \code{crown\_edge}, RMS 0.213\,mm, \code{verified\_by} null & That a
 registration carries its own residual, what it is fit for and whether anybody has checked it
-(\S\ref{sec:manifest}). Here the error can be measured too, because the patient is invented: the crowns
+(\S\ref{sec:registration}). Here the error can be measured too, because the patient is invented: the crowns
 are 0.20\,mm from their place (median) and 0.47\,mm at the worst point. With a person, only the
 residual would be known\\
 Mesh reversibility & 0\,mm against a 0.1\,mm budget & That reversibility means regenerating the mesh from
