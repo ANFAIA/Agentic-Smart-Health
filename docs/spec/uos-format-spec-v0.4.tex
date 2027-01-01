@@ -2734,6 +2734,11 @@ measurement with no \code{error} is not a finding.\\
 \code{corrections} is not empty and does not come with \code{unchanged}; each of its teeth is among the
 codes that travel, read from the bytes, and its entry fits its table and counts no more vertices than
 there are. Declaring nothing is not a finding.\\
+17t & E & How the values of a Gaussian layer are read (\S\ref{sec:gsjson}): a \code{density} block fits
+its table, does not contradict the \code{profile} and comes with a \code{density} column;
+\code{color\_gain} is a finite number above zero. Declaring nothing is not a finding.\\
+17u & W & A descriptor says \code{measured: false} and some of its columns say \code{true}
+(\S\ref{sec:gsjson}). Containers written before 2027-01-01 do.\\
 18 & E & Extensions: \code{used} $\subseteq$ \code{extensions}; \code{required} $\subseteq$
 \code{used}; every non-null extension \code{uri} is a declared asset.\\
 19 & W & Extensions declared but unused; and one warning per required extension, since a

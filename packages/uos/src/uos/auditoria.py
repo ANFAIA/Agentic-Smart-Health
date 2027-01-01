@@ -325,9 +325,7 @@ def build_records(
         if isinstance(model, dict):
             process.model = model.get("name")
             process.weights_sha256 = model.get("weights_sha256")
-        subsampling = meta.get("subsampling")
-        subsampling = subsampling or meta.get("submuestreo")
-        if subsampling:
+        if subsampling := meta.get("subsampling"):
             process.parameters = subsampling
             record.introduced_losses.append(Loss(
                 id=f"{asset.id}:subsampling", origin_asset=asset.id,
@@ -344,9 +342,9 @@ def build_records(
             record.process = Process.model_validate(meta["processing"])
             if record.origin == "inferred":
                 record.process.model = process.model
-        if asset.id == "asset.field_fit" and "reconstruction_error_hu" in meta:
+        if asset.id == "asset.field_fit" and "reconstruction_error_grey" in meta:
             record.metrics.append(Metric(
-                name="density_fit_rmse", value=meta["reconstruction_error_hu"],
+                name="density_fit_rmse", value=meta["reconstruction_error_grey"],
                 unit="source_grey_value", method="RMSE against input Gaussian density samples",
                 reference_asset="asset.field", scope="fitted input samples, not independent TRE "
                 "or calibrated HU; no diagnostic eligibility inferred",

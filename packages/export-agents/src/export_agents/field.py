@@ -121,7 +121,7 @@ ESQUEMA_COLUMNAS: dict[str, dict] = {
     "rot_3": {"significado": "normalised quaternion (w, x, y, z) — z component"},
     "density": {
         "unidad": "normalised_sigma",
-        "significado": "Beer-Lambert attenuation in [0,1] over `hu_range`. NOT opacity",
+        "significado": "normalised attenuation in [0,1] over the grey range. NOT opacity",
     },
     "region_id": {
         "significado": "tooth the Gaussian belongs to; 0 = unassigned",
@@ -218,7 +218,7 @@ def metadatos_ply(ruta: Path) -> dict[str, str]:
     """Las lineas `comment` de la cabecera, indexadas por su primera palabra.
 
     `comment frame twin` sale como `{"frame": "twin"}`. La cabecera ya declaraba estas
-    cosas —el marco, el `origin_mm`, el `hu_range`— y hasta hoy no las leia nadie: eran
+    cosas —el marco, el `origin_mm`, el `grey_range`— y hasta hoy no las leia nadie: eran
     prosa para una persona. Que sean legibles es lo que permite a un consumidor **leer**
     en que marco viene el fichero en vez de deducirlo de los datos.
 
@@ -469,9 +469,10 @@ class FieldExportAgent(BaseExportAgent):
             comentarios.append("coordinates centred on the origin; add `origin` for the CBCT")
 
         if "hu_range" in arrays:
+            # Se llama `grey` y no HU: un CBCT no esta calibrado en Hounsfield (D-7).
             bajo, alto = np.asarray(arrays["hu_range"], dtype=np.float64)
             comentarios.append(
-                f"hu_range {float(bajo)!r} {float(alto)!r}  (hu = density*(high-low)+low)"
+                f"grey_range {float(bajo)!r} {float(alto)!r}  (grey = density*(high-low)+low)"
             )
 
         escalas = np.asarray(arrays["scales"], dtype=np.float32)

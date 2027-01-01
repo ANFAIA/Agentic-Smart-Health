@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import zipfile
 from collections import Counter
@@ -25,12 +26,14 @@ from pydantic import BaseModel, ValidationError
 from uos.clinico import OBSERVATIONS
 from uos.contenedor import MANIFIESTO, identidad_dicom_de, read_manifest_from
 from uos.derivados import LabelCorrection, ModelOutput
+from uos.escena import DensityReading
 from uos.ficha import RECORD, Record, identifying, problems, shape_errors
 from uos.identificadores import (
     ESQUEMA_CLINICAL,
     ESQUEMA_CLINICAL_INFERENCE,
     ESQUEMA_RECORD,
     EXT_RECORD,
+    LECTURA_DE_DENSIDAD,
     LEGADO_0_3,
     canonico,
     nombres_legados,
@@ -311,6 +314,7 @@ def validate(ruta: Path) -> Report:
         _revisa(inf, z, "17f", _valida_derivados, z, m, inf)
         _revisa(inf, z, "20", validate_audit, z, m, inf)
         _revisa(inf, z, "17i", _valida_gs, z, m, inf)
+        _revisa(inf, z, "17t", _valida_lectura, z, m, inf)
         _revisa(inf, z, "17m", _valida_matrices_gs, z, m, inf)
         _revisa(inf, z, "17q", _valida_uid_del_sidecar, z, m, inf)
         _revisa(inf, z, "17j", _valida_union_segmentacion, z, m, inf)
@@ -1044,6 +1048,37 @@ def _valida_gs(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
                                 path=f"assets[{a.id}]",
                             )
                             break
+
+
+def _valida_lectura(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
+    """Que una capa de gaussianas diga bien cómo se leen sus valores (17t), y que no dé por medidas
+    las columnas de una capa que no es una medida (17u).
+
+    Callarlo no es un fallo: entonces la densidad se lee como diga el perfil, y el color, tal cual.
+    """
+    for a, meta in _sidecars(z, m):
+        if a.kind is not AssetKind.MESH_GS_SCENE:
+            continue
+        fallos = []
+        columnas = [c for c in meta.get("columns") or [] if isinstance(c, dict)]
+        if "density" in meta:
+            suya = LECTURA_DE_DENSIDAD.get(canonico(meta.get("profile"), m.uos_version) or "")
+            if fallo := _no_encaja(DensityReading, meta["density"]):
+                fallos.append(f"su bloque `density` no vale: {fallo}")
+            elif suya and suya != (dice := meta["density"]["reading"]):
+                fallos.append(f"su `density` se lee como `{dice}` y la de su perfil, como "
+                              f"`{suya}`: leida al reves sale casi el doble, o la mitad")
+            if not any(c.get("name") == "density" for c in columnas):
+                fallos.append("su bloque `density` habla de una columna que no declara")
+        ganancia = meta.get("color_gain", 1.0)
+        if type(ganancia) not in (int, float) or not 0 < ganancia < math.inf:
+            fallos.append("su `color_gain` no es un número mayor que cero")
+        for fallo in fallos:
+            inf.error("17t", f"asset {a.id}: {fallo}", path=f"assets[{a.id}]")
+        if meta.get("measured") is False and (
+                medidas := sum(c.get("measured") is True for c in columnas)):
+            inf.warn("17u", f"asset {a.id}: su descriptor dice que no es una medida, y que "
+                     f"{medidas} de sus columnas si lo son", path=f"assets[{a.id}]")
 
 
 def _cuenta_vertices(z: zipfile.ZipFile, a) -> int:

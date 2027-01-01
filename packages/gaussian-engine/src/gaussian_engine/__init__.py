@@ -27,7 +27,7 @@ para que nadie los confunda — el mismo criterio que separa el PLY del twin del
 visor.
 """
 
-from gaussian_engine.agente import PERFIL, ajusta_campo, esquema
+from gaussian_engine.agente import PERFIL, ajusta_campo, descriptor, esquema
 from gaussian_engine.agente_apariencia import (
     PERFIL_APARIENCIA,
     esquema_apariencia,
@@ -55,6 +55,7 @@ __all__ = [
     "ITERACIONES", "PERFIL", "PERFIL_APARIENCIA",
     "TASA",
     "ajusta", "ajusta_campo", "ajusta_por_region",
+    "descriptor",
     "entrena_apariencia",
     "esquema", "esquema_apariencia",
     "evalua", "siembra_por_rejilla",

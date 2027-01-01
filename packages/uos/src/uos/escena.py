@@ -58,12 +58,34 @@ from __future__ import annotations
 
 import json
 import struct
-from typing import Any, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 import numpy as np
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 MEDIA_GLB = "model/gltf-binary"
 
+
+class DensityReading(BaseModel):
+    """How to read the `density` column of a Gaussian layer: that block of its `.gs.json`."""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    reading: Literal["sample", "sum"] = Field(
+        description="`sample`: the density where a Gaussian is centred is its own value, and its "
+        "neighbours are not added to it. `sum`: the density at a point is what all the Gaussians "
+        "add up to there")
+    grey_range: tuple[float, float] | None = Field(
+        default=None,
+        description="`[low, high]`, the grey values of the source volume that a density of 0 and 1 "
+        "stand for. Tissue at or below `low` left no Gaussian, and grey above `high` was cut to 1. "
+        "Not HU. Absent when nobody declared it")
+
+    @model_validator(mode="after")
+    def _ordenado(self) -> DensityReading:
+        if self.grey_range is not None and self.grey_range[0] >= self.grey_range[1]:
+            raise ValueError("`grey_range` must go from low to high")
+        return self
 
 
 _MAGIA = 0x46546C67          # 'glTF'

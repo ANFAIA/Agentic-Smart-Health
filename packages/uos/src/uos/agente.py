@@ -58,7 +58,14 @@ from uos.derivados import (
     separa_region_id,
     sha256_de_fichero,
 )
-from uos.escena import MEDIA_GLB, GSNode, build_glb, columnas_de, lee_stl_binario
+from uos.escena import (
+    MEDIA_GLB,
+    DensityReading,
+    GSNode,
+    build_glb,
+    columnas_de,
+    lee_stl_binario,
+)
 from uos.ficha import (
     RECORD,
     Record,
@@ -71,7 +78,13 @@ from uos.ficha import (
 )
 from uos.ficha.falta import facts, missing, notices
 from uos.fidelidad import Process
-from uos.identificadores import ESQUEMA_RECORD, EXT_RECORD, normaliza_perfil
+from uos.identificadores import (
+    ESQUEMA_RECORD,
+    EXT_RECORD,
+    LECTURA_DE_DENSIDAD,
+    PERFIL_TWIN_FITTED,
+    normaliza_perfil,
+)
 from uos.manifiesto import (
     MEDIA_TYPE,
     UOS_VERSION,
@@ -271,6 +284,17 @@ def _en_otras_unidades(unidades: str | None) -> str:
     """Por que no entra una capa que no esta en milimetros. Convertirla exigiria una escala
     que el fichero no trae; meterla tal cual la pinta como una mota en el origen."""
     return f"su fichero dice estar en {unidades!r} y el contenedor va en mm (§5.3)"
+
+
+def _lectura(perfil: str, campo: dict[str, Any]) -> dict[str, Any]:
+    """El bloque `density` del descriptor de una capa: cómo se lee y qué gris es cada valor."""
+    if perfil not in LECTURA_DE_DENSIDAD:
+        return {}
+    rango = campo.get("hu_range")
+    return {"density": DensityReading(
+        reading=LECTURA_DE_DENSIDAD[perfil],
+        grey_range=None if rango is None else (float(rango[0]), float(rango[1])),
+    ).model_dump(mode="json", exclude_none=True)}
 
 
 def _columna(c: ColumnaCampo) -> dict[str, Any]:
@@ -683,9 +707,7 @@ class UOSExportAgent(BaseExportAgent):
                 ))
             # Con que paso y que umbral se eligieron las gaussianas del CBCT, si el artefacto
             # lo trae. Lo exige el perfil de una capa medida (§5.3).
-            submuestreo = None
-            if medido and self.store is not None:
-                submuestreo = self._lee_submuestreo(snapshot)
+            semilla = self._campo_semilla(snapshot) if medido else {}
             # El esquema tambien sale del fichero, y describe lo que VIAJA: `region_id` no viaja.
             _props = [c for c in _props if c != "region_id"]
             _esq, _perfil = (esquema_de_propiedades(_props) if _props else None), None
@@ -697,23 +719,24 @@ class UOSExportAgent(BaseExportAgent):
                 _esq, _perfil = esquema_apariencia(_props), "uos-gs-appearance/1.0"
                 # Y de donde sale el color, tambien: hay PLY con falso color por diente.
                 nota = f"{nota}. {self._nota_color_ply(ruta)}"
-            extras_escena[descriptor] = json_de(self._descriptor_gs(
+            meta_gs = self._descriptor_gs(
                 snapshot, papel=papel, medido=medido, marco=marco, nota=nota,
-                submuestreo=submuestreo,
+                submuestreo=self._submuestreo(semilla),
                 esquema_override=_esq,
                 perfil_override=_perfil,
                 n_primitives_override=_n,
                 unidades_override=_u,
-            ))
+            )
+            if "density" in _props:
+                meta_gs.update(_lectura(meta_gs["profile"], semilla))
             if id_ == "asset.gs":
-                meta_gs = json.loads(extras_escena[descriptor])
                 meta_gs.update({
                     "model": {"name": "per-case-3DGS-appearance", "weights_sha256": None},
                     "source_assets": ["asset.ios"],
                     "source_status": "unresolved",
                     "encoding": {"format": "PLY"},
                 })
-                extras_escena[descriptor] = json_de(meta_gs)
+            extras_escena[descriptor] = json_de(meta_gs)
             # ⚠️ El asset se declara sobre los bytes QUE VIAJAN. Al extraer `region_id`
             # el payload cambia, y hashear el fichero de disco dejaria el manifiesto
             # declarando un sha256 que el contenedor no contiene.
@@ -753,8 +776,8 @@ class UOSExportAgent(BaseExportAgent):
         # (inferencia clínica con modelo entrenado).
         #
         # `campo_ajustado` es un ref (hash/URI del almacén); `campo_ajustado_descriptor`
-        # es un dict plano construido en `caso_completo.py` con `gaussian_engine.esquema`
-        # y `gaussian_engine.PERFIL` — este paquete no importa `gaussian_engine`.
+        # es un dict plano que construye `gaussian_engine.descriptor` — este paquete no importa
+        # `gaussian_engine`.
         if (campo_ajustado is not None and campo_ajustado_descriptor is not None
                 and self.store is not None):
             try:
@@ -766,8 +789,9 @@ class UOSExportAgent(BaseExportAgent):
                     destination / uri_fit, datos_aj,
                 )
                 descriptor_fit = f"{prefijo_fit}/field_fit.gs.json"
-                descriptor_fit_data = dict(campo_ajustado_descriptor)
-                descriptor_fit_data["frame"] = marco_campo
+                descriptor_fit_data = {
+                    "profile": PERFIL_TWIN_FITTED, **campo_ajustado_descriptor,
+                    "frame": marco_campo, **_lectura(PERFIL_TWIN_FITTED, datos_aj)}
                 # ⚠️ **Las columnas salen del FICHERO, como en las demas capas.** Quien llama
                 # describe las que conoce —y sus textos se respetan: avisan de que la escala
                 # es un ajuste—, pero un campo segmentado trae ademas `region_id`, que viajaba
@@ -787,8 +811,7 @@ class UOSExportAgent(BaseExportAgent):
                         "model": {"name": "segmentation-conditioned-density-optimization",
                                   "weights_sha256": None},
                         "source_assets": fuentes_fit,
-                        "encoding": {"format": "PLY",
-                                     "profile": normaliza_perfil(snapshot.perfil_campo)},
+                        "encoding": {"format": "PLY", "profile": descriptor_fit_data["profile"]},
                     })
                 extras_escena[descriptor_fit] = json_de(descriptor_fit_data)
                 assets.append(asset_de(
@@ -1264,11 +1287,12 @@ class UOSExportAgent(BaseExportAgent):
             ))
 
         case_id = f"urn:uuid:{uuid.uuid5(uuid.NAMESPACE_URL, snapshot.acquisition_id)}"
-        _medidas_de_volumen = [
-            a.id for a in assets
-            if a.kind == AssetKind.MESH_GS_SCENE
-            and isinstance(extras_escena.get(a.sidecar_uri or ""), str)
-            and '"measured": true' in extras_escena[a.sidecar_uri or ""].lower()
+        # Toda capa con la densidad del CBCT, medida o ajustada: de las dos sale la cara.
+        _de_volumen = [
+            a.id for a in assets if a.kind is AssetKind.MESH_GS_SCENE
+            and (meta := json.loads(extras_escena.get(a.sidecar_uri or "", "{}")))
+            and (meta.get("measured")
+                 or any(c["name"] == "density" for c in meta.get("columns", [])))
         ]
         # ⚠️ Sin consentimiento declarado no se inventa un alcance: `purpose_of_use` se
         # queda a `None` y el validador avisa. Ponerle `treatment` por defecto seria
@@ -1289,7 +1313,7 @@ class UOSExportAgent(BaseExportAgent):
             crudo_ficha, proposito, consentimiento, _motivos_ficha, sin_comparar = self._ficha(
                 ficha, snapshot, assets, {**extras_escena, **extras}, originales=originales,
                 denticion=denticion, case_id=case_id,
-                identificado=bool(_medidas_de_volumen or identifican),
+                identificado=bool(_de_volumen or identifican),
             )
             extras_escena[RECORD] = crudo_ficha
             assets.append(asset_de_bytes(
@@ -1355,11 +1379,11 @@ class UOSExportAgent(BaseExportAgent):
                 "de compartirlo, definir `ASH_PSEUDONYM_SALT` y repetir la ejecucion"
             ]
         phi = PHIState.PSEUDONYMIZED
-        if _medidas_de_volumen:
+        if _de_volumen:
             phi = PHIState.IDENTIFIED
             motivos = list(motivos or []) + [
                 "phi_state: identified — el contenedor lleva "
-                f"{', '.join(_medidas_de_volumen)}, capa(s) de densidad MEDIDA con tejido "
+                f"{', '.join(_de_volumen)}, capa(s) con la densidad del CBCT y su tejido "
                 "blando, y de un campo asi se reconstruye la superficie facial. El "
                 "identificador del paciente si esta seudonimizado; el contenido no. Para "
                 "poder declarar `pseudonymized` hace falta limpiar rasgos reconocibles "
@@ -1681,24 +1705,20 @@ class UOSExportAgent(BaseExportAgent):
             # el resto — vacia significaria «no declarado» y seria peor.
             fit_for=apto,
         )]
-        if self.store is not None:
-            try:
-                origin = self.store.load(snapshot.gaussian_field_ref).get("origin")
-            except (KeyError, OSError, ValueError):
-                origin = None
-            if origin is not None:
-                shift = np.eye(4)
-                shift[:3, 3] = np.asarray(origin, dtype=np.float64)
-                result.append(Registration(
-                    id="reg.ct_centered_to_ios", source_frame=f"{FRAME_CBCT}.centered",
-                    target_frame=FRAME_IOS,
-                    transform_4x4_row_major=(np.linalg.inv(m) @ shift).ravel().tolist(),
-                    method=f"recorded_origin_then_{metodo}", computed=ahora,
-                    rms_error_mm=t.rms_mm,
-                    operator=f"auto:{self.name}@{self.version}",
-                    regulatory=Regulatory(layer=2),
-                    fit_for=apto,
-                ))
+        origin = self._campo_semilla(snapshot).get("origin")
+        if origin is not None:
+            shift = np.eye(4)
+            shift[:3, 3] = np.asarray(origin, dtype=np.float64)
+            result.append(Registration(
+                id="reg.ct_centered_to_ios", source_frame=f"{FRAME_CBCT}.centered",
+                target_frame=FRAME_IOS,
+                transform_4x4_row_major=(np.linalg.inv(m) @ shift).ravel().tolist(),
+                method=f"recorded_origin_then_{metodo}", computed=ahora,
+                rms_error_mm=t.rms_mm,
+                operator=f"auto:{self.name}@{self.version}",
+                regulatory=Regulatory(layer=2),
+                fit_for=apto,
+            ))
         return result
 
     def _vistas(
@@ -1777,20 +1797,24 @@ class UOSExportAgent(BaseExportAgent):
             return None
         return malla if "positions" in malla and "faces" in malla else None
 
-    def _lee_submuestreo(self, snapshot: TwinSnapshot) -> dict | None:
-        """Lee `paso` y `n_origen` del artefacto del campo semilla, si existen.
+    def _campo_semilla(self, snapshot: TwinSnapshot) -> dict[str, Any]:
+        """Los arrays del campo que sembró el CBCT, o nada si no se pueden leer."""
+        if snapshot.gaussian_field_ref is None or self.store is None:
+            return {}
+        try:
+            return self.store.load(snapshot.gaussian_field_ref)
+        except (KeyError, OSError, ValueError):
+            return {}
+
+    @staticmethod
+    def _submuestreo(datos: dict[str, Any]) -> dict | None:
+        """De `paso` y `n_origen` del campo semilla, cada cuántos vóxeles se quedó uno.
 
         El `cbct-agent` guarda el paso de submuestreo (el array de 3 enteros que
         indica cada cuántos vóxeles se quedó uno) y el número de vóxeles originales.
         Esto permite al consumidor del `.uos` saber cuántos vóxeles había antes: un
         PLY con 500K gaussianas y paso (3,3,1) indica ~4,5M vóxeles originales.
         """
-        if snapshot.gaussian_field_ref is None or self.store is None:
-            return None
-        try:
-            datos = self.store.load(snapshot.gaussian_field_ref)
-        except (KeyError, OSError, ValueError):
-            return None
         if "paso" not in datos or "n_origen" not in datos:
             return None
         import numpy as np
