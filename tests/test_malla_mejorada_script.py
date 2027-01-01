@@ -34,11 +34,16 @@ def test_lector_de_apariencia_glb_conserva_unidades_y_coeficientes():
     )
     glb = build_glb(np.ones((3, 3)), np.array([[0, 1, 2]]),
                     splats=gs, include_mesh=False)
-    result = mm.lee_apariencia_glb(glb)
+    result = mm.lee_apariencia_glb(glb, {})
     assert np.allclose(result["x"], gs.posiciones[:, 0])
     assert np.allclose(result["scale_0"], gs.escala[:, 0])
     assert np.allclose(result["opacity"], gs.opacidad)
     assert np.allclose(result["f_dc_2"], gs.sh0[:, 2])
+
+    # Con `color_gain`, lo que va en el fichero es el color dividido por él.
+    c0 = 0.28209479177387814
+    original = mm.lee_apariencia_glb(glb, {"color_gain": 1.25})["f_dc_2"]
+    assert np.allclose(0.5 + c0 * original, 1.25 * (0.5 + c0 * gs.sh0[:, 2]))
 
 
 def _stl(triangulos: np.ndarray) -> bytes:

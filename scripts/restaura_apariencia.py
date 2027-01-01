@@ -115,7 +115,10 @@ def restaura(uos: Path, artefacto: Path, malla: Path, fotos: list[Path],
         # Desde el 2026-10-02 la apariencia va en su propio asset. Antes iba dentro de la escena.
         por_id = {a["id"]: a for a in manifest["assets"]}
         scene = por_id.get("asset.appearance") or por_id["asset.scene"]
-        carried = lee_apariencia_glb(z.read(scene["uri"]))
+        # Su descriptor dice por cuánto va dividido el color. Cuando iba en la escena, por nada.
+        sidecar = scene.get("sidecar_uri")
+        carried = lee_apariencia_glb(z.read(scene["uri"]),
+                                     json.loads(z.read(sidecar)) if sidecar else {})
         colours = tooth_colours(z)
     with np.load(artefacto, allow_pickle=False) as data:
         params = {k: np.array(data[k], copy=True) for k in data.files}

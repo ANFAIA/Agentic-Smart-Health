@@ -327,7 +327,7 @@ def _relieve_sh1(
     else:
         n_luz = (
             _rota(n, eje_rasante, RASANTE_GRADOS)
-            + RELLENO_RELIEVE * _rota(n, eje_rasante, -0.6 * RASANTE_GRADOS)
+            + RELLENO_RELIEVE * _rota(n, eje_rasante, RELLENO_GRADOS)
         )
     k = FUERZA_RELIEVE * albedo
     sh = np.empty((len(centros), 3, 3), dtype=np.float64)
@@ -922,7 +922,8 @@ C1 = 0.4886025119029199
 # El grado 1 de los armonicos es exactamente una funcion lineal de la direccion de vista,
 # asi que un termino `n·v` cabe ahi EXACTO y se puede escribir en vez de aprenderlo. El
 # grado 0 sigue siendo el albedo intacto: quien lea `f_dc` se lleva el color del paciente
-# sin nada horneado, y quien mire la escena ve el relieve.
+# sin nada horneado, y quien mire la escena ve el relieve. Dentro del `.uos` los dos grados van
+# divididos por `ganancia_de_frente`, y su descriptor lo dice.
 #
 # El signo es negativo porque el rasterizador usa `dir = normalize(splat - camara)`: una
 # cara que mira a la camara tiene `n·v < 0` y es la que hay que iluminar.
@@ -954,6 +955,20 @@ RASANTE_GRADOS = 35.0
 # lineales en la direccion de vista **sigue siendo lineal**, asi que las dos luces caben en
 # los mismos nueve coeficientes del grado 1. Basta sumar las normales giradas.
 RELLENO_RELIEVE = 0.8 / 3.0
+RELLENO_GRADOS = -0.6 * RASANTE_GRADOS
+
+
+def ganancia_de_frente() -> float:
+    """Por cuanto multiplica el relieve el color de una cara de diente que mira a la camara.
+
+    El grado 1 solo suma luz a lo que mira a la camara, asi que un programa que dibuje la serie
+    tal cual enseña los dientes mas claros que su color. Vale para una normal perpendicular al eje
+    de la arcada, que es la de la cara visible de un diente: cada luz gira alrededor de ese eje y
+    cae sobre ella con el coseno de su giro.
+    """
+    luz, relleno = np.cos(np.radians([RASANTE_GRADOS, RELLENO_GRADOS]))
+    return float(1.0 + abs(FUERZA_RELIEVE) * (luz + RELLENO_RELIEVE * relleno))
+
 
 # ⚠️ **La oclusion ambiental NO cabe en los armonicos, y por eso va en columna aparte.**
 # Un surco esta oscuro lo mires desde donde lo mires: es independiente de la vista, asi que

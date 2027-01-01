@@ -167,12 +167,16 @@ def _calidad_frontera(malla: Any, etq: Any) -> dict[int, dict] | None:
         return None
 
 
-def _splats_khr(ruta_ply: Path, columnas: Any) -> Any:
+def _splats_khr(ruta_ply: Path, columnas: Any, ganancia: float = 1.0) -> Any:
     """El PLY de apariencia leido y convertido a las convenciones de `KHR_gaussian_splatting`.
 
-    ⚠️ **Se lee el FICHERO recien escrito, no los arrays del almacen.** Es la misma fuente
-    que el `.ply` que viaja, asi que la primitiva del glTF y el PLY llevan exactamente los
-    mismos numeros. Reconstruirlo de `params` volveria a pasar por las correcciones de
+    `ganancia` es lo que el relieve del grado 1 aclara una cara que mira a la camara. La serie
+    entera sale dividida por ella: asi esa cara enseña su color en cualquier programa, sepa o no
+    lo que es un `.uos`. Para leer el color hay que deshacerlo (`color_gain` del descriptor).
+
+    ⚠️ **Se lee el FICHERO recien escrito, no los arrays del almacen**, asi que la primitiva del
+    glTF y el PLY que queda al lado del `.uos` salen de los mismos numeros.
+    Reconstruirlo de `params` volveria a pasar por las correcciones de
     normalizacion de Blender, y basta que una se aplique dos veces —o ninguna— para que la
     nube salga 32 veces mas pequeña con el descriptor afirmando milimetros. Ya pasó.
 
@@ -192,7 +196,7 @@ def _splats_khr(ruta_ply: Path, columnas: Any) -> Any:
     """
     import numpy as np
 
-    from uos.escena import SplatsKHR
+    from uos.escena import SplatsKHR, escala_color
 
     crudo = ruta_ply.read_bytes()
     fin = crudo.index(b"end_header\n") + len(b"end_header\n")
@@ -242,13 +246,16 @@ def _splats_khr(ruta_ply: Path, columnas: Any) -> Any:
         # coeficiente, asi que hay que trasponer y no solo recortar.
         crudo_sh1 = np.stack([col[f"f_rest_{k}"] for k in range(9)], 1).reshape(-1, 3, 3)
         sh1 = np.transpose(crudo_sh1, (0, 2, 1))
+    sh0 = apila("f_dc_0", "f_dc_1", "f_dc_2")
+    if sh1 is not None and ganancia != 1.0:
+        sh0, sh1 = escala_color(sh0, 1 / ganancia), sh1 / ganancia
 
     return SplatsKHR(
         posiciones=apila("x", "y", "z").astype(np.float32),
         rotacion=rot.astype(np.float32),
         escala=apila("scale_0", "scale_1", "scale_2").astype(np.float32),
         opacidad=col["opacity"].astype(np.float32),
-        sh0=apila("f_dc_0", "f_dc_1", "f_dc_2").astype(np.float32),
+        sh0=sh0.astype(np.float32),
         sh1=None if sh1 is None else sh1.astype(np.float32),
         # La oclusion y las normales viajan si el PLY las trae. Sin `ao` el visor dibuja la
         # arcada sin sombreado; sin normales no pasa nada al dibujar —el relieve ya esta en
@@ -505,6 +512,7 @@ class UOSExportAgent(BaseExportAgent):
                 from gaussian_engine.apariencia import (
                     escribe_inria as _escribe_inria,
                 )
+                from gaussian_engine.apariencia import ganancia_de_frente
                 datos_ap = self.store.load(snapshot.apariencia_ref)
                 if "processing_json" in datos_ap:
                     proceso_ap = Process.model_validate_json(
@@ -584,8 +592,10 @@ class UOSExportAgent(BaseExportAgent):
                 # otro fichero. Coincidian mientras la primitiva era copia fiel del PLY;
                 # dejaron de coincidir con B-1 y se tapo con un filtro. Ahora se le
                 # pregunta a lo que se envia, que es lo unico que un lector va a abrir.
+                # Solo si lleva el relieve de este emisor: sin grado 1 no hay nada que compensar.
+                ganancia = ganancia_de_frente() if "sh1" in datos_ap else 1.0
                 try:
-                    splats_khr = _splats_khr(destino_ap, esq_lectura)
+                    splats_khr = _splats_khr(destino_ap, esq_lectura, ganancia)
                 except (KeyError, ValueError) as e:
                     splats_khr = None
                     aviso_derivados.append(
@@ -600,6 +610,8 @@ class UOSExportAgent(BaseExportAgent):
                     # escala y la opacidad en lineal, y el cuaternion en otro orden.
                     descripcion_ap = _descriptor(
                         esquema_apariencia(columnas_de(splats_khr), en_gltf=True))
+                    if ganancia != 1.0:
+                        descripcion_ap["color_gain"] = ganancia
             except (KeyError, OSError, ValueError) as e:
                 aviso_derivados.append(f"la apariencia entrenada NO viaja: {e}")
             if splats_khr is None:
@@ -961,9 +973,12 @@ class UOSExportAgent(BaseExportAgent):
                          or "asset.seg_teeth" in fuentes_ap) else "unresolved"
                 ),
                 "encoding": {"format": "glTF", "extension": "KHR_gaussian_splatting"},
-                # De donde sale el color lo dice la nota, que se leyo del fichero.
-                "note": f"{descripcion_ap['note']}. Per-case appearance model; "
-                        "label-conditioned colour may contain inference",
+                # De donde sale el color lo dice la nota, que se leyo del PLY. Alli va entero.
+                "note": descripcion_ap["note"]
+                        + (". In this file that colour is divided by `color_gain`"
+                           if ganancia != 1.0 else "")
+                        + ". Per-case appearance model; label-conditioned colour may contain "
+                          "inference",
             })
             extras_escena[meta_ap] = json_de(descripcion_ap)
             glb_ap = build_glb(

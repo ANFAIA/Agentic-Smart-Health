@@ -65,8 +65,14 @@ def lee_stl(datos: bytes) -> tuple[np.ndarray, np.ndarray]:
     return pos.astype(np.float64), np.asarray(inv).reshape(-1, 3).astype(np.int32)
 
 
-def lee_apariencia_glb(datos: bytes) -> dict[str, np.ndarray]:
-    """Read appearance coefficients from the carried glTF, in its declared linear units."""
+def lee_apariencia_glb(datos: bytes, descriptor: dict) -> dict[str, np.ndarray]:
+    """Read appearance coefficients from the carried glTF, in its declared linear units.
+
+    The writer divides the colour by `color_gain` so that any program shows it right. Here it is
+    undone: `f_dc_*` is the colour each Gaussian was given. Older containers have no such key.
+    """
+    from uos.escena import escala_color
+
     size = struct.unpack("<I", datos[12:16])[0]
     doc = json.loads(datos[20:20 + size])
     binary = datos[28 + size:]
@@ -84,7 +90,8 @@ def lee_apariencia_glb(datos: bytes) -> dict[str, np.ndarray]:
 
     centers = read("POSITION", 3)
     scales = read("KHR_gaussian_splatting:SCALE", 3)
-    sh0 = read("KHR_gaussian_splatting:SH_DEGREE_0_COEF_0", 3)
+    sh0 = escala_color(read("KHR_gaussian_splatting:SH_DEGREE_0_COEF_0", 3),
+                       descriptor.get("color_gain", 1.0))
     return {
         **{name: centers[:, i] for i, name in enumerate(("x", "y", "z"))},
         **{f"scale_{i}": scales[:, i] for i in range(3)},
@@ -277,7 +284,8 @@ def main() -> int:
         if crudo_malla is not None:
             pos, caras, fdi_glb = (*lee_stl(crudo_malla), None)
         if "derived/appearance.glb" in dentro:
-            ap_col = lee_apariencia_glb(z.read("derived/appearance.glb"))
+            ap_col = lee_apariencia_glb(z.read("derived/appearance.glb"),
+                                        json.loads(z.read("derived/appearance.meta.json")))
             print("  apariencia experimental de capa 3; el color transferido conserva ese origen")
         else:
             ply = next((name for name in ("derived/appearance.ply", "scene/appearance.ply")

@@ -95,6 +95,16 @@ class GSNode(NamedTuple):
     extras: dict | None = None
 
 
+#: Grado 0 de los armonicos esfericos: `color = 0.5 + C0 * coeficiente`.
+C0 = 0.28209479177387814
+
+
+def escala_color(sh0: np.ndarray, factor: float) -> np.ndarray:
+    """El grado 0 de un color multiplicado por `factor`. No es el coeficiente por `factor`, porque
+    el color lleva 0,5 sumado."""
+    return ((0.5 + C0 * np.asarray(sh0, dtype=np.float64)) * factor - 0.5) / C0
+
+
 class SplatsKHR(NamedTuple):
     """Una capa 3DGS lista para `KHR_gaussian_splatting`, con sus unidades YA convertidas.
 
