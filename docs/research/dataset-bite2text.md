@@ -2,8 +2,8 @@
 
 > **Estado (2027-01-01):** **descargado y en uso**, 997 casos en local, fuera del repositorio.
 > Lo usa la [medida de la mordida](mordida.md), solo para evaluar. Ahí se gastaron 456 casos, entre
-> ellos todos los que tienen un informe de cada uno de los dos clínicos. Con esos mismos casos y 52
-> arcadas más, en las que el informe dice que falta un diente, se mide el [modelo
+> ellos todos los que tienen un informe de cada uno de los dos clínicos. Con 376 de ellos y 52
+> arcadas más, en las que el informe dice que falta un diente, se midió el [modelo
 > abierto](modelo-fdi-abierto.md): tampoco se entrena ni se elige nada con ellos. §2 cuenta lo comprobado sobre
 > los ficheros; el resto se escribió el 2026-07-23 a partir de la página oficial.
 >
