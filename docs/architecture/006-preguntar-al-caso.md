@@ -71,8 +71,9 @@ un informe no nombre una caries no quiere decir que no la haya.
 - **De una pieza se dice si una persona corrigió su borde en el escaneo.** Es un dato más, `borde
   corregido`, con su `id`: el papel de quien lo hizo, el día y cuántos vértices cambió. El resumen dice en qué
   piezas y quién corrigió cada una: con la lista sola, `gemma4` contestó que los corrigió un modelo. De la que
-  no tiene corrección, sale en `sin_dato`. Si alguien cambió las etiquetas y nadie lo ha declarado, o no se
-  puede comprobar, lo avisa cada etiqueta, y el resumen una vez.
+  no tiene corrección se dice «lo vio un modelo en el escaneo, y no consta que nadie lo revisara»: preguntado
+  si alguien había revisado el borde de una, contestó que un modelo. Si alguien cambió las etiquetas y nadie
+  lo ha declarado, o no se puede comprobar, lo avisa cada etiqueta, y el resumen una vez.
 - **El texto que escribió otro va aparte.** Junto a un valor solo salen cifras, fechas, huellas y
   palabras de una lista cerrada. Lo demás va a `texto_de_terceros`, marcado como dato no fiable.
 - **Si no se entiende, no se abre.** Se rechaza el contenedor inválido, el que exige una extensión

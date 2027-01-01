@@ -297,8 +297,10 @@ def test_sin_correccion_declarada_se_dice_lo_que_se_sabe_de_las_etiquetas(
                   if d.campo == "etiqueta"]
     if dice is None:
         assert resumen.motivo == "" and etiqueta.avisos == []
+        assert etiqueta.quien_lo_dice.endswith("no consta que nadie lo revisara")
     else:
         assert resumen.motivo.startswith(dice) and etiqueta.avisos == [resumen.motivo]
+        assert etiqueta.quien_lo_dice == "lo vio un modelo en el escaneo"
     assert resumen.piezas == {}
 
 

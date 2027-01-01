@@ -753,21 +753,29 @@ class Caso:
         estado = f.lee("/model_output")
         # Cambiadas y con la corrección declarada, lo que no está en ella es del modelo.
         duda = None if estado == "changed" and corregidas else ETIQUETAS.get(estado)
+
+        def quien(codigo: str) -> str:
+            # A «¿lo ha revisado alguien?», un modelo contestó que lo había revisado otro modelo.
+            return QUIEN_LO_DICE["segmentacion"] + (
+                "" if duda or codigo in corregidas else ", y no consta que nadie lo revisara")
+
         for i, codigo in enumerate(f.lee("/labels/present")):
             if not codigo:  # el cero es «sin asignar»
                 continue
             de_leche = [p for p, c in (lista.get("primary_teeth") or {}).items() if c == codigo]
             self._anota(f, f"/labels/present/{i}", _cifra, "segmentacion", "etiqueta",
                         pieza=str(codigo), textos=_en("", "source_assets"),
+                        quien=quien(str(codigo)),
                         avisos=[*([DE_LECHE] if de_leche else []),
                                 *([duda] if duda and str(codigo) not in corregidas else [])])
             for pieza in de_leche:
                 self._anota(f, f"/dentition/primary_teeth/{pieza}", _cifra, "segmentacion",
-                            "etiqueta_del_sucesor", pieza=pieza, avisos=[DE_LECHE])
+                            "etiqueta_del_sucesor", pieza=pieza, avisos=[DE_LECHE],
+                            quien=quien(str(codigo)))
         recorte = _cifras("mesiodistal_mm", "table_mm", "excess_mm", "within_expert_range")
         for pieza in f.lee("/per_tooth_boundary/teeth") or {}:
             self._anota(f, f"/per_tooth_boundary/teeth/{pieza}", recorte, "segmentacion",
-                        "recorte", pieza=pieza, avisos=[RECORTE])
+                        "recorte", pieza=pieza, avisos=[RECORTE], quien=quien(pieza))
 
         for pieza, dato in corregidas.items():
             ruta, persona = f"/corrections/{pieza}", AuthorRole(dato["by"])
@@ -782,7 +790,7 @@ class Caso:
         # Si solo nombra piezas de una arcada, se dice: dos modelos le atribuyeron que faltan piezas
         # de la otra, y quien lo decía era el informe.
         arcadas = {_arcada(p) for k in ("states", "primary_teeth") for p in lista.get(k) or {}}
-        quien = QUIEN_LO_DICE["lista_de_piezas"] + (
+        de_la_lista = QUIEN_LO_DICE["lista_de_piezas"] + (
             f" de la arcada {arcadas.pop()}" if len(arcadas) == 1 else ""
         ) + DE_LA_LISTA.get(str(lista.get("source")), "")
         # Los de leche que están en la boca van aparte, con el código de la que les sucede.
@@ -791,7 +799,7 @@ class Caso:
             for pieza in lista.get(clave) or {}:
                 self._anota(f, f"/dentition/{clave}/{pieza}", filtro, "lista_de_piezas", campo,
                             marca="/dentition", pieza=pieza, textos=_en("/dentition", "source"),
-                            quien=quien,
+                            quien=de_la_lista,
                             avisos=[*avisos, *([DISCUTIDA] if pieza in discutidas else [])])
 
     def _lee_vistas(self, f: _Fichero) -> None:

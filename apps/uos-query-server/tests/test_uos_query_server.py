@@ -309,7 +309,9 @@ class Contenedor:
             suya = self.resuelve(id_)
             return LO_APUNTO[suya["by"]].replace("apuntó", "corrigió") + f" el {_dia(suya['date'])}"
         if bloque == "segmentacion":
-            return "lo vio un modelo en el escaneo"
+            corregida = self.pieza(id_) in self.resuelve(f"{origen}#/corrections")
+            return "lo vio un modelo en el escaneo" + (
+                "" if corregida else ", y no consta que nadie lo revisara")
         if que == "dentition":
             lista = self.resuelve(f"{origen}#/dentition")
             arriba = {p[0] in "1256" for p in (*lista["states"], *lista["primary_teeth"])}
@@ -785,7 +787,9 @@ def test_cada_dato_dice_a_su_lado_quien_lo_dice(uos_con_ficha: Path) -> None:
         "informe_inferido": {DE_UN_MODELO[2:-1]},
         "lista_de_piezas": {DE_LA_LISTA[2:-1]},
         "color": {"lo midió un programa en las fotos"},
-        "segmentacion": {"lo vio un modelo en el escaneo",
+        "segmentacion": {"lo vio un modelo en el escaneo, y no consta que nadie lo revisara",
+                         # Las dos cosas que se dicen de la 14.
+                         "lo vio un modelo en el escaneo",
                          "lo corrigió el dentista el 4 de noviembre de 2026"},
         "vistas": {"es una vista guardada del caso"},
         DENTISTA: {DEL_DENTISTA[2:-1]}, LO_DEJADO: {DEL_DENTISTA[2:-1]},
@@ -1869,7 +1873,7 @@ def test_una_ficha_llena_cabe(tmp_path: Path) -> None:
     encia = caso.apartado("encía y hueso")
     assert len(encia.bloques[HIGIENISTA].por_puntos) == 32
     assert len(encia.model_dump_json()) < 12_000
-    assert max(len(caso.pieza(p).model_dump_json()) for p in PIEZAS) < 12_000
+    assert max(len(caso.pieza(p).model_dump_json()) for p in PIEZAS) < 13_000
 
 
 # --- Texto de terceros ------------------------------------------------------------------------ #
