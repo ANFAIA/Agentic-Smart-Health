@@ -1763,8 +1763,8 @@ wrote.
   `registrations` and is not duplicated. Orientation is read from
   `ImageOrientationPatient`; if it is absent, the identity is declared **as a warning**,
   because a volume whose orientation is assumed renders just as well and mirrored.
-  `value_range` is left null when the DICOM does not declare it, rather than sweeping
-  259 MB or putting in a CBCT's typical range — which a viewer would use for its window.
+  `value_range` is measured over every slice: the DICOM tags with the smallest and the largest value
+  describe one image. It is null only when the pixels cannot be read.
 - ⚠️ **A series with identifiable data in its headers is not even declared.** The manifest asserts
   `phi_state: pseudonymized`, and that speaks for the originals too. A case that says it is
   pseudonymised and points at a series with
@@ -1881,6 +1881,7 @@ wrote.
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-01 | 0.24.0 | **The grey range of a CBCT is the one of the whole series.** When the slices declared their smallest and largest value, the volume sidecar took those of the first slice, which may be nothing but air. Now it is always measured over every slice. No contract change. |
 | 2027-01-01 | 0.24.0 | **What came out of [testing the specification again](docs/research/lector-independiente.md#lo-que-se-ha-arreglado-después) is fixed.** A CBCT that travels inside shows the face too: a pseudonymised container that does not say it was cleaned is no longer valid (17e). Also errors now: splats without one of their five required attributes (17i), and a tooth code that is not text or a wrong layer inside `alternatives` (17d). A view with `time_cursor_s` and a fidelity record with its sources in another order are no longer rejected. In what this agent writes, an OBJ and a text report no longer say they are an STL and a PDF, and the overjet names the scan it was measured on. Format version and published schemas unchanged. |
 | 2027-01-01 | 0.23.0 | **The tooth codes of the CBCT name their model and their scan.** `derived/seg_gaussians.field` said `weights_sha256: null` although the runner knew which model had marked the teeth, and it did not say that each point takes the number of the crown next to it in the scan. Now it names those weights, and `asset.seg_teeth` is one of its sources. Older containers are read as before. |
 | 2027-01-01 | 0.23.0 | **The validator looks at more of what the specification asks for.** A reader [written with the specification alone](docs/research/lector-independiente.md) rejected a container of the conformance bench that we took for valid, and it was right: a registration came from a frame that nobody declares. That is now an error (15). So are a repeated key or asset id in the manifest (4), a source that is no asset of the case, also when its id does not start with `asset.` (17f), an undeclared `clinical/observations.json` (17g) and a layer of the scene with no `matrix` that needs one (17m). `17m` no longer rejects a registration declared the other way round or in two steps. Two new warnings: `17v`, ids and references of the manifest, and `17w`, a layer that is not what its descriptor says. `quarantined` is treated as `identified`. The specification answers the 40 questions that reader left. What this agent writes does not change, and neither do the format version and the published schemas. |

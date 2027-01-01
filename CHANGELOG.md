@@ -254,6 +254,9 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **The grey range of a CBCT is the one of the whole series.** When the slices declared their smallest and largest value,
+  the volume sidecar took those of the first slice, which may be nothing but air, and a viewer sets its window with them.
+  The specification gave both rules. Now it has one: the range is measured over every slice.
 - **A pseudonymised `.uos` with the CBCT inside has to say that the face was cleaned.** Only the Gaussian layers were
   looked at, and a face can be rebuilt from the series just the same. Without it the container is not valid, and so it
   is not `UOS-Distributable`. Our writer never puts the series inside, so none of its containers changes.

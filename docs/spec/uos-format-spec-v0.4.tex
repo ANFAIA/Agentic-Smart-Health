@@ -2017,19 +2017,6 @@ or size mismatch: check 7 reports an error. This includes de-identification; its
 must regenerate the manifest after rewriting files. External payloads remain unverified.
 Per-frame multiframe identity and semantic equivalence are not implemented.
 
-\paragraph{\code{value\_range} is measured, not skipped.}
-It \MUST{} be computed \textbf{during the \code{parts[]} hash}, whenever the series is
-available at ingestion --- which is always for the writer, by \S\ref{sec:external}: the
-writer holds it, the recipient is the one who does not. The earlier justification for
-leaving it null was that sweeping every pixel on every export is too expensive, and it does
-not hold: the writer already reads every byte of every slice, for the file hash and for the
-\code{pixel\_data\_sha256} above, so the minimum and maximum come out of a read that was
-already paid for. Computing them anywhere else adds a whole extra pass over the volume for
-a value that is free.
-
-\code{null} is reserved for the one honest case: a container from an issuer that never had
-the pixels.
-
 \paragraph{A CBCT does not measure Hounsfield units.}
 Grey values from a CBCT depend on the device, the field of view and the position inside the
 volume; they are not comparable between scanners and not convertible to HU without a
@@ -2088,12 +2075,11 @@ renders just as well, mirrored.\\
 \code{null} if the series does not give it, and then the writer says so in \code{review.reasons} of
 \code{clinical/observations.json}.\\
 \code{rescale} & object & \code{\{slope, intercept\}}.\\
-\code{value\_range} & number[2]\,|\,null & Rescaled $[\min,\max]$. Taken from
-\code{Smallest/LargestImagePixelValue} when the series declares them, and otherwise
-\MUST{} be measured during the \code{parts[]} hash, which reads every byte anyway.
-\code{null} only when the writer never had the pixels or could not read them, and said in the same
-place: a fabricated
-CBCT range would feed straight into a viewer's windowing.\\
+\code{value\_range} & number[2]\,|\,null & Rescaled $[\min,\max]$ of the whole series. It \MUST{} be
+measured over every slice; the pass that hashes \code{parts[]} reads those bytes anyway.
+\code{Smallest/LargestImagePixelValue} are not a substitute: each describes one image.
+\code{null} only when the writer could not read the pixels, and said in the same place: an invented
+range would feed straight into a viewer's windowing.\\
 \code{pixel\_encoding} & string & e.g. \code{int16-le}. Byte order comes from the transfer
 syntax, not from a convention --- ``almost all modern DICOM is little-endian'' is not
 ``all'', and a viewer that assumes reads good-looking garbage.\\

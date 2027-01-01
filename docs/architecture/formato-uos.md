@@ -223,8 +223,6 @@ supuso, en una entrega.
   propósito.
 - **No arregla que la segmentación FDI esté mal.** La aísla y la etiqueta; ver §7 de
   `docs/research/segmentacion-fdi-escaner.md`.
-- **No define todavía el rango de ventana del volumen** (`value_range` va a `null`, con su
-  aviso). Rellenarlo con un valor inventado sería peor que dejarlo vacío.
 - **No es un estándar**: es una propuesta de contenedor con su esquema publicado y su
   validador, y hasta que otro implementador lo lea y lo abra no es más que eso.
 
