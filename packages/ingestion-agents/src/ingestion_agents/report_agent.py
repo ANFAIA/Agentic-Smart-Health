@@ -968,8 +968,8 @@ def lee_tabla(text: str) -> Tabla:
     for r in filter(None, lector_local.lineas(text)):  # «Faltan:» puede llevar la lista debajo
         lista = previo.endswith(":") or _TITULO_FALTA.fullmatch(previo)
         for frase in lector_local.trozos(f"{previo} {r}" if lista else r):
-            for x in lector_local.casillas(0, frase) if _FALTA.search(frase) else ():
-                for c in (*x.piezas, *x.quiza):  # «Faltan del 14 al 16»
+            for _, _, piezas, _ in lector_local.piezas_de(frase) if _FALTA.search(frase) else ():
+                for c in piezas:  # «Faltan del 14 al 16»
                     if c not in ausentes:
                         faltan.setdefault(c, Discard(f"{c}: ausente", _NO_SUELTO, frase))
         previo = r
@@ -1345,7 +1345,7 @@ class ReportAgent(BaseIngestionAgent):
     """Ingiere el informe clínico y produce la capa dispersa de atributos por FDI."""
 
     name = "report-agent"
-    version = "0.3.1"
+    version = "0.4.0"
     modality = Modality.REPORT
     support = Support.REGIONAL
 

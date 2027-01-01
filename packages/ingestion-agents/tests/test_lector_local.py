@@ -15,12 +15,22 @@ from urllib.error import HTTPError, URLError
 import pytest
 from core_schemas import Derivation, Hallazgo, ModalityStatus
 from ingestion_agents import ReportAgent, lector_local
-from ingestion_agents.lector_local import Lectura, bloques, casillas, lee, servidor, trozos, valida
+from ingestion_agents.lector_local import (
+    Lectura,
+    Rechazo,
+    bloques,
+    en_limpio,
+    junta,
+    lee,
+    servidor,
+    trozos,
+    valida,
+)
 
 
 def _piezas(frase: str) -> list[str]:
-    """Lo que se le pregunta al modelo de una frase, sin el número del trozo."""
-    return [c.clave.removeprefix("T1: ") for c in casillas(1, frase)]
+    """Las piezas de una frase por las que se le pregunta al modelo."""
+    return [c.pieza for b in bloques(frase) for c in b.casillas]
 
 
 def _lee(texto: str, *respuestas: list[str]) -> Lectura:
@@ -61,37 +71,51 @@ def test_cada_pieza_va_con_lo_que_se_dice_de_ella(texto: str, esperado: list[str
 
 
 # --- qué piezas nombra una frase ------------------------------------------- #
-@pytest.mark.parametrize(("frase", "claves"), [
-    ("restauraciones en 16-15-24", ["16, 15, 24"]),
-    ("ricostruzioni in 16/15.25,26", ["16, 15, 25, 26"]),
-    ("El diente 1.6 y el 2.4", ["16, 24"]),
-    ("en 1.6,1.7", ["16, 17"]),
-    ("recessioni 14-1322-23", ["14, 13, 22, 23"]),
+@pytest.mark.parametrize(("frase", "piezas"), [
+    ("restauraciones en 16-15-24", ["16", "15", "24"]),
+    ("ricostruzioni in 16/15.25,26", ["16", "15", "25", "26"]),
+    ("El diente 1.6 y el 2.4", ["16", "24"]),
+    ("en 1.6,1.7", ["16", "17"]),
+    ("recessioni 14-1322-23", ["14", "13", "22", "23"]),
     ("molar deciduo 85", ["85"]),
     ("caries en el 16 y corona en el 26", ["16", "26"]),
+    ("el 16 tiene caries y el 16 una corona", ["16"]),
     ("cura in sede 16 mesi-occlusale, da rivedere fra 12 mesi", ["16"]),
 ])
-def test_las_piezas_de_una_lista_van_juntas(frase: str, claves: list[str]) -> None:
-    assert _piezas(frase) == claves
+def test_se_pregunta_por_cada_pieza_que_nombra_la_frase(frase: str, piezas: list[str]) -> None:
+    assert _piezas(frase) == piezas
 
 
 @pytest.mark.parametrize("frase", [
     "férula del 33 al 43", "splintaggio dall'elemento 33 all'elemento 43", "da 3.3 a 4.3",
-    "retenedor del diente 33 hasta el 43",
+    "retenedor del diente 33 hasta el 43", "retenedor 33-43", "caries en 16, férula 33-43",
 ])
-def test_un_tramo_dicho_con_palabras_se_rellena(frase: str) -> None:
-    (casilla,) = casillas(1, frase)
-    assert casilla.clave == "T1: 33 al 43"
-    assert set(casilla.piezas) == {"33", "32", "31", "41", "42", "43"}
+def test_un_tramo_son_todas_sus_piezas(frase: str) -> None:
+    assert [p for p in _piezas(frase) if p != "16"] == ["33", "32", "31", "41", "42", "43"]
 
 
-def test_un_guion_no_abre_un_tramo() -> None:
-    """«14-24» en mitad de una lista: entre las dos hay seis piezas que nadie ha nombrado."""
-    assert _piezas("empastes en 15-14-24-25") == ["15, 14, 24, 25"]
+def test_un_tramo_se_lee_en_el_orden_en_que_se_dice() -> None:
+    """«Las dos últimas» del 43 al 33 no son las del 33 al 43."""
+    assert _piezas("del 43 al 41") == ["43", "42", "41"]
 
 
-def test_un_tramo_entre_arcadas_no_existe() -> None:
-    assert _piezas("del 16 al 46") == ["16, 46"]
+@pytest.mark.parametrize(("frase", "piezas"), [
+    ("empastes en 15-14-24-25", ["15", "14", "24", "25"]),  # entre 14 y 24 hay seis más
+    ("empastes en 14-24", ["14", "24"]),
+    ("del 16 al 46", ["16", "46"]),
+])
+def test_un_guion_en_una_lista_no_es_un_tramo(frase: str, piezas: list[str]) -> None:
+    assert _piezas(frase) == piezas
+
+
+@pytest.mark.parametrize(("trozo", "limpio"), [
+    ("Férula de 3.3 a 4.1.", "Férula de 33 a 41 (33, 32, 31, 41)."),
+    ("Caries en 1.6 y 2.6", "Caries en 16 y 26"),
+    ("recessioni 14-1322-23", "recessioni 14-13 22-23"),
+    ("Bolsa de 4.5 mm, pH 5.2", "Bolsa de 4.5 mm, pH 5.2"),
+])
+def test_el_modelo_ve_las_piezas_escritas_como_en_sus_casillas(trozo: str, limpio: str) -> None:
+    assert en_limpio(trozo) == limpio
 
 
 @pytest.mark.parametrize("frase", [
@@ -104,18 +128,39 @@ def test_un_numero_que_no_es_una_pieza_no_se_pregunta(frase: str) -> None:
 
 def test_un_informe_largo_se_pregunta_en_varias_veces() -> None:
     """Con las 32 piezas de una vez, el modelo le pone a una lo de la de al lado."""
-    preguntas = list(bloques("\n".join(
-        f"Caries en {q}{p}." for q in (1, 2, 3, 4) for p in range(1, 9))))
+    texto = "\n".join(f"Caries en {q}{p}." for q in (1, 2, 3, 4) for p in range(1, 9))
+    preguntas = bloques(texto)
     assert [len(b.casillas) for b in preguntas] == [10, 10, 10, 2]
     for bloque in preguntas:
+        assert bloque.informe == texto  # una frase puede aclarar otra que no está en su pregunta
         for casilla in bloque.casillas:  # «T3: 26» es la 26 del tercer trozo de esa pregunta
             assert bloque.trozos[int(casilla.clave[1:].split(":")[0]) - 1] == casilla.trozo
+
+
+def test_una_frase_con_muchas_piezas_se_reparte() -> None:
+    preguntas = bloques("Brackets del 17 al 27.")
+    assert [len(b.casillas) for b in preguntas] == [10, 4]
+    assert [c.pieza for b in preguntas for c in b.casillas] == [
+        *(f"1{p}" for p in range(7, 0, -1)), *(f"2{p}" for p in range(1, 8))]
+
+
+def test_un_informe_que_no_cabe_entero_se_pregunta_por_partes() -> None:
+    """El servidor recorta sin avisar lo que no cabe, así que no se le manda."""
+    texto = "\n\n".join(f"Caries en {q}{p}. {'Higiene correcta. ' * 15}"
+                        for q in (1, 2, 3, 4) for p in range(1, 9))
+    for bloque in bloques(texto):
+        assert bloque.informe == ""
+        assert sum(map(len, bloque.trozos)) <= lector_local.LETRAS_POR_VEZ
+
+
+def test_un_informe_sin_piezas_no_se_pregunta() -> None:
+    assert bloques("Higiene correcta. Volver en un año.") == []
 
 
 # --- qué entra -------------------------------------------------------------- #
 def test_lo_que_el_informe_afirma_entra_con_su_frase() -> None:
     texto = "Restauraciones en 16-15. Se nota la ausencia del 26."
-    hallazgos, rechazos = _lee(texto, ["restaurada"], ["falta"])
+    hallazgos, rechazos = _lee(texto, ["restaurada"], ["restaurada"], ["falta"])
     assert hallazgos == {
         ("16", Hallazgo.RESTAURACION): "Restauraciones en 16-15.",
         ("15", Hallazgo.RESTAURACION): "Restauraciones en 16-15.",
@@ -150,11 +195,25 @@ def test_una_pieza_que_falta_no_tiene_nada_mas() -> None:
     assert rechazo[:2] == ("74: caries", "el mismo informe da la pieza por ausente")
 
 
-def test_lo_que_hay_entre_dos_piezas_con_guion_lo_decide_alguien() -> None:
-    """«16-18» unas veces es un tramo y otras dos piezas."""
-    hallazgos, (rechazo,) = _lee("Ausencia de 16-18.", ["falta"])
-    assert {p for p, _ in hallazgos} == {"16", "18"}
-    assert rechazo[:2] == ("17: ausente", "«16-18» puede ser un tramo o dos piezas")
+CARIES_16 = {("16", Hallazgo.CARIES): "Caries en el 16."}
+
+
+def test_entra_lo_que_dicen_dos_de_las_tres_lecturas() -> None:
+    de_acuerdo, callada = Lectura(CARIES_16, []), Lectura({}, [])
+    assert junta([de_acuerdo, callada, de_acuerdo]) == Lectura(CARIES_16, [])
+
+
+def test_lo_que_solo_ve_una_lectura_lo_decide_alguien() -> None:
+    hallazgos, (rechazo,) = junta([Lectura({}, []), Lectura(CARIES_16, []), Lectura({}, [])])
+    assert hallazgos == {}
+    assert rechazo == ("16: caries", "de tres veces, el modelo lo lee una", "Caries en el 16.")
+
+
+def test_una_duda_no_se_repite_ni_tapa_lo_que_dicen_dos() -> None:
+    duda = Lectura({}, [Rechazo("16: caries", "el informe no lo afirma", "Caries en el 16.")])
+    una = Lectura(CARIES_16, [])
+    assert junta([duda, una, una]) == Lectura(CARIES_16, [])
+    assert junta([duda, una, duda]) == Lectura({}, duda.rechazos)
 
 
 @pytest.mark.parametrize("respuesta", [None, [], ["fractura"], "caries"])
@@ -162,6 +221,21 @@ def test_una_ficha_a_medio_rellenar_es_un_error(respuesta: Any) -> None:
     """Si faltara una casilla, parecería que el informe no dice nada de esa pieza."""
     with pytest.raises(RuntimeError, match="no ha rellenado la ficha"):
         _lee("Caries en el 16.", respuesta)
+
+
+@pytest.mark.parametrize(("forma", "contestado"), [
+    ("lista", ["falta", "posible caries"]),
+    ("resumen", {"dice": "no está, quizá por caries", "es": ["falta", "posible caries"]}),
+    ("rejilla", {**dict.fromkeys(lector_local.PALABRAS, "no"), "falta": "sí",
+                 "caries": "posible"}),
+])
+def test_las_tres_formas_dicen_lo_mismo(
+    forma: str, contestado: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (bloque,) = bloques("Falta el 16.")
+    monkeypatch.setattr(lector_local, "_pide", lambda *_: {
+        "message": {"content": json.dumps({"T1: 16": contestado})}})
+    assert lector_local.pregunta(bloque, "m", forma) == {"T1: 16": ["falta", "posible caries"]}
 
 
 def test_un_ph_pegado_a_su_numero_no_se_lee_como_una_pieza() -> None:
@@ -188,7 +262,7 @@ def test_los_ejemplos_del_modelo_son_validos() -> None:
     for texto, respuestas in lector_local.EJEMPLOS:
         (bloque,) = bloques(texto)
         assert [c.clave for c in bloque.casillas] == list(respuestas)
-        valida([(bloque, respuestas)])
+        valida([(bloque, {clave: es for clave, (_, es) in respuestas.items()})])
 
 
 # --- el servidor --------------------------------------------------------------- #
@@ -307,6 +381,21 @@ def test_una_frase_que_no_cabe_no_se_lee_recortada(monkeypatch: pytest.MonkeyPat
         lee("Caries en el 16 " + "y más cosas del caso sin ningún punto " * 200, "m")
 
 
+def test_al_servidor_se_le_pide_que_falle_si_algo_no_cabe(
+    monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Por su cuenta quitaba una parte de la pregunta y contestaba como si nada."""
+    pedido: dict[str, Any] = {}
+
+    def pide(_: str, cuerpo: dict[str, Any]) -> Any:
+        pedido.update(cuerpo)
+        return {"message": {"content": '{"T1: 26": ["falta"]}'}}
+
+    monkeypatch.setattr(lector_local, "_pide", pide)
+    lector_local.pregunta(bloques("Falta el 26.")[0], "m", "lista")
+    assert pedido["truncate"] is False and pedido["shift"] is False
+
+
 def test_un_error_del_servidor_no_repite_el_informe(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("OLLAMA_HOST", raising=False)
 
@@ -346,8 +435,8 @@ def test_una_lectura_a_medias_es_un_error(monkeypatch: pytest.MonkeyPatch) -> No
 def _ingiere(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, texto: str,
              **respuestas: list[str]) -> Any:
     """Ingiere un informe con un modelo de mentira: `_26=["falta"]`, y nada en lo demás."""
-    monkeypatch.setattr(lector_local, "pregunta", lambda bloque, _: {
-        c.clave: respuestas.get("_" + "_".join(c.piezas), ["nada"]) for c in bloque.casillas})
+    monkeypatch.setattr(lector_local, "pregunta", lambda bloque, *_: {
+        c.clave: respuestas.get(f"_{c.pieza}", ["nada"]) for c in bloque.casillas})
     monkeypatch.setattr(lector_local, "version", lambda m: f"{m}@0123")
     ruta = tmp_path / "informe.txt"
     ruta.write_text(texto, encoding="utf-8")

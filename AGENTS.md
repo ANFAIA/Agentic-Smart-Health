@@ -436,7 +436,7 @@ this sentence, CI says so with the file and the line. There are 13 marked number
 | Field | Value |
 |---|---|
 | **Location** | `packages/ingestion-agents/` (`mesh_agent.py` · `cbct_agent.py` · `report_agent.py`) |
-| **Version** | `mesh-agent` **0.1.0** · `cbct-agent` **0.2.0** · `report-agent` **0.3.1** |
+| **Version** | `mesh-agent` **0.1.0** · `cbct-agent` **0.2.0** · `report-agent` **0.4.0** |
 | **Status** | `active` |
 | **Pipeline phase** | 1 · Ingestion (the raw → contract boundary) |
 | **Common contract** | `IngestionOutput` + `BaseIngestionAgent` in `ingestion_agents/base.py` |
@@ -561,9 +561,10 @@ ZIP preparation preserves same-named instances in separate series directories. T
   of its own whose first lines say "Fecha" about something else.
 - ⚠️ `report-agent` — **with `backend="local"` a report in prose is read by a model on this
   machine, and the code keeps the parts a model gets wrong.** The code finds which teeth each
-  sentence names, and the model fills one box per group of teeth from a closed list: it cannot
-  mention a tooth the report does not name, nor skip one it does, and the sentence behind each value
-  comes from the code. What the model understands from a sentence is inferred, at 0.6, and goes to the
+  sentence names, and the model fills one box per tooth from a closed list: it cannot mention a tooth
+  the report does not name, nor skip one it does, and the sentence behind each value comes from the
+  code. It is asked the same thing in three ways: a value enters if two agree, and what only one sees
+  goes to a person. What the model understands from a sentence is inferred, at 0.6, and goes to the
   gate. It is a transcription only if the patterns read it too, with their two readings
   ("Diente 16 Signos de caries"). What only the patterns read, what the report merely suspects and answers
   that contradict themselves are declared and do not enter. The sentence is shown and never stored.
