@@ -783,6 +783,22 @@ def afina(arcada: Arcada, dientes: Sequence[DienteFoto], tam: tuple[int, int],
     return sorted(finas, key=lambda e: e.error)
 
 
+def aparta(arcada: Arcada, camara: Camara, dientes: Sequence[DienteFoto], tam: tuple[int, int],
+           tapan: Sequence[DienteFoto], parejas: dict[int, int]) -> dict[int, float]:
+    """Lo que se aparta el borde de cada diente, en mm, del contorno que se le dice.
+
+    `parejas` va de la posición en `dientes` al número en el escaneo. Sin contar el cuello.
+    """
+    foto = _foto(dientes, tapan, tam)
+    borde = _bordes(arcada, _mira(arcada, camara, CELDA_FINA_MM), camara, foto,
+                    {i: p for i, p in parejas.items() if i in foto.dientes}, 200)
+    if borde is None:
+        return {}
+    r = np.abs(borde.tira(camara, foto, CELDA_FINA_MM)[0])
+    return {int(i): _media(r[borde.diente == i], borde.cuello[borde.diente == i])
+            for i in np.unique(borde.diente)}
+
+
 # ── Las dos arcadas ─────────────────────────────────────────────────────────────────────
 
 @dataclass(frozen=True)

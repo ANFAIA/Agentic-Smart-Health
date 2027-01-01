@@ -1,0 +1,285 @@
+"""Poner una foto sobre el escaneo: la cámara, qué fotos valen y qué color lleva cada punto.
+
+La boca es inventada y la cámara de cada foto se sabe (`boca_de_prueba`), así que se puede comprobar
+que cada punto coge el color de su diente y no el del de al lado.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+
+import boca_de_prueba as bp
+import numpy as np
+import pytest
+from gaussian_engine import foto_real as fr
+from gaussian_engine.camara_foto import (
+    Arcada,
+    Boca,
+    Caida,
+    Camara,
+    Encaje,
+    Postura,
+    busca,
+    prepara_boca,
+    separacion,
+    situa,
+)
+from gaussian_engine.dientes_foto import DienteFoto, en_espejo
+
+TAM = (1500, 1000)
+
+
+@pytest.fixture(scope="session")
+def mallas() -> tuple[bp.Malla, bp.Malla]:
+    return bp.arcada(True), bp.arcada(False)
+
+
+@pytest.fixture(scope="session")
+def boca(mallas) -> Boca:
+    return prepara_boca(*(tuple(m) for m in mallas))
+
+
+@pytest.fixture(scope="session")
+def frente(mallas) -> tuple[list[DienteFoto], np.ndarray, Camara]:
+    camara = bp.camara(bp.DE_FRENTE)
+    return *bp.foto(list(mallas), camara), camara
+
+
+@pytest.fixture(scope="session")
+def posturas(boca, frente) -> tuple[Postura, Postura]:
+    """Lo que encaja la foto de frente, tal cual y en espejo."""
+    return situa(boca, frente[0], TAM), situa(boca, en_espejo(frente[0], TAM[0]), TAM)
+
+
+@pytest.fixture(scope="session")
+def masticar(mallas) -> tuple[list[DienteFoto], Camara]:
+    camara = bp.camara(bp.POR_ABAJO)
+    return bp.foto([mallas[0]], camara)[0], camara
+
+
+def _aparta(una: Camara, otra: Camara, puntos: np.ndarray) -> float:
+    """Lo que se mueven en la foto, en mm, los dientes que se ven."""
+    return float(np.linalg.norm(una.lleva(puntos)[0] - otra.lleva(puntos)[0], axis=1).mean()
+                 / otra.escala)
+
+
+# ── La cámara ───────────────────────────────────────────────────────────────────────────
+
+def test_encuentra_la_camara_de_una_foto_de_frente(mallas, frente, posturas) -> None:
+    _, _, camara = frente
+    for malla, encajes in zip(mallas, (posturas[0].arriba, posturas[0].abajo), strict=True):
+        delante = malla.v[(malla.q > 0) & (malla.q % 10 <= 4)]
+        assert _aparta(encajes[0].camara, camara, delante) < 0.15
+        assert encajes[0].error < 0.15
+
+
+def test_los_numeros_solo_proponen(mallas, masticar) -> None:
+    """Con un lado del escaneo numerado de otra manera, la cámara es la misma y se ve cuál falla."""
+    dientes, camara = masticar
+    v, f, q = mallas[0]
+    corrido = np.where((q > 20) & (q < 27), q + 1, np.where(q == 27, 28, q))
+    una = prepara_boca((v, f, corrido), None).arriba
+    assert una is not None
+    e = busca(una, dientes, TAM)[0]
+    assert _aparta(e.camara, camara, v[q > 0]) < 0.25
+    pares = {dientes[i].fdi: c.pieza for i, c in e.caidas.items()}
+    assert all(b == (a + 1 if a > 20 else a) for a, b in pares.items()) and len(pares) >= 12
+
+
+def test_sin_dientes_no_hay_camara(boca) -> None:
+    assert busca(boca.arriba, [], TAM) == []
+
+
+# ── Qué fotos valen ─────────────────────────────────────────────────────────────────────
+
+def test_una_foto_buena_vale_y_dice_que_dientes_se_pintan(boca, frente, posturas) -> None:
+    s = fr.decide(boca, frente[0], TAM, *posturas)
+    assert s.vale and s.arriba is not None and s.abajo is not None
+    assert len(s.firmes) >= 20
+    assert all(frente[0][i].fdi == pieza for pieza, i in s.firmes.items())
+
+
+def test_en_espejo_no_vale_y_lo_dice(boca, frente, posturas) -> None:
+    derecha, espejo = posturas
+    s = fr.decide(boca, en_espejo(frente[0], TAM[0]), TAM, espejo, derecha)
+    assert s.motivo == fr.EN_ESPEJO and not s.firmes
+
+
+def test_girada_no_vale(boca, frente, posturas) -> None:
+    def vuelta(p: Postura) -> Postura:
+        def una(e: Encaje) -> Encaje:
+            c = e.camara
+            return replace(e, camara=replace(c, giro=np.diag([-1.0, -1, 1]) @ c.giro,
+                                             sitio=2 * c.eje - c.sitio))
+        return Postura(*([una(e) for e in x] for x in (p.arriba, p.abajo, p.juntas)))
+
+    del_reves = [replace(d, contorno=np.array(TAM) - d.contorno) for d in frente[0]]
+    s = fr.decide(boca, del_reves, TAM, *(vuelta(p) for p in posturas))
+    assert s.motivo == fr.GIRADA
+
+
+def test_la_boca_de_otra_persona_no_vale(masticar, mallas) -> None:
+    # Otros tamaños, otra forma y una muela menos.
+    v, f, q = bp.arcada(True, faltan=(16,), semilla=9)
+    v = v * [1.08, 0.9, 1.0]
+    otra = prepara_boca((v, f, q), None)
+    s = fr.situa_foto(otra, masticar[0], TAM)
+    assert not s.vale
+    assert s.motivo in (fr.NO_ENCAJA, fr.IGUAL_EN_ESPEJO, fr.OTROS_NUMEROS)
+
+
+def test_con_pocos_dientes_no_se_decide_nada(boca, frente) -> None:
+    assert fr.situa_foto(boca, frente[0][:4], TAM).motivo == fr.POCOS
+
+
+def test_un_diente_con_otro_numero_o_fuera_de_su_sitio_no_se_pinta() -> None:
+    dientes = [DienteFoto(f, 1.0, np.zeros((3, 2))) for f in (11, 12, 13, 14, 15)]
+    bien = Caida(0, 0.1, 0.1, 1.0, 0.0, 0.9, 0.1)
+    caidas = {0: replace(bien, pieza=11), 1: replace(bien, pieza=13),
+              2: replace(bien, pieza=13, mm=0.8), 3: replace(bien, pieza=14, solo_mm=0.9),
+              4: replace(bien, pieza=15, ajeno=0.3)}
+    camara = bp.camara(bp.DE_FRENTE)
+    assert fr._firmes(Encaje(camara, 0.1, caidas), dientes) == {11: 0}
+
+
+# ── El color ────────────────────────────────────────────────────────────────────────────
+
+ENCIA = np.array([150.0, 70, 75])
+
+
+def _colores(codigos) -> dict[int, np.ndarray]:
+    """Dos dientes seguidos nunca llevan el mismo: uno tira a amarillo y el otro a azul."""
+    return {int(c): np.array([190.0, 170, 130]) if c % 2 else np.array([150.0, 165, 185])
+            for c in codigos}
+
+
+def _foto_de(mapa: np.ndarray, dientes, luz: float = 1.0) -> fr.Foto:
+    rgb = np.zeros((*mapa.shape, 3))
+    rgb[mapa == 1] = ENCIA
+    for codigo, color in _colores(np.unique(mapa[mapa > 10])).items():
+        rgb[mapa == codigo] = color
+    lineal = fr._lineal(rgb) * luz
+    return fr.Foto((fr._srgb(lineal) * 255).round().astype(np.uint8), dientes)
+
+
+def _situada(mallas, boca: Boca, dientes, camara: Camara, sin: tuple[int, ...] = ()) -> fr.Situada:
+    """La foto en su sitio exacto, sin buscarlo."""
+    firmes = {d.fdi: i for i, d in enumerate(dientes) if d.fdi not in sin}
+    e = Encaje(camara, 0.05, {i: Caida(d.fdi, 0.05, 0.1, 1, 0, 1, 0.05)
+                              for i, d in enumerate(dientes)})
+    return fr.Situada("", e, e, firmes)
+
+
+@pytest.fixture(scope="session")
+def pintada(mallas, boca, frente) -> fr.Pintura:
+    dientes, mapa, camara = frente
+    p = fr.pinta(*mallas[0], boca, "arriba", [_foto_de(mapa, dientes)],
+                 [_situada(mallas, boca, dientes, camara, sin=(12,))])
+    assert p is not None
+    return p
+
+
+def _parecido_a(rgb: np.ndarray, color: np.ndarray) -> np.ndarray:
+    """Lo que se aparta el tono, sin contar si es más claro o más oscuro."""
+    a, b = (x / np.linalg.norm(x, axis=-1, keepdims=True) for x in (rgb, color))
+    return np.linalg.norm(a - b, axis=-1)
+
+
+def test_cada_punto_lleva_el_color_de_su_diente(pintada) -> None:
+    m, de_foto = pintada.muestras, pintada.de == fr.DE_FOTO
+    vistos = 0
+    for codigo, color in _colores(np.unique(m.pieza[m.pieza > 0])).items():
+        suyos = de_foto & (m.pieza == codigo)
+        if codigo == 12 or not suyos.any():
+            continue
+        vistos += 1
+        assert np.percentile(_parecido_a(pintada.rgb[suyos], color), 99) < 0.06, codigo
+    assert vistos >= 8
+
+
+def test_el_diente_que_no_casa_no_coge_ningun_pixel_y_lleva_el_tono_de_los_demas(pintada) -> None:
+    suyos = pintada.muestras.pieza == 12
+    assert (pintada.de[suyos] == fr.PRESTADO).all() and (pintada.foto[suyos] == -1).all()
+    medio = np.median(pintada.rgb[suyos], axis=0)
+    otros = np.median(pintada.rgb[(pintada.muestras.pieza > 0) & ~suyos], axis=0)
+    assert np.abs(medio - otros).max() < 0.15
+
+
+def test_lo_que_no_se_ve_del_diente_lleva_lo_que_se_ve_de_el(pintada) -> None:
+    m = pintada.muestras
+    color = _colores([11])[11]
+    suyos = (m.pieza == 11) & (pintada.de == fr.DE_AL_LADO)
+    assert suyos.sum() > 300
+    assert np.percentile(_parecido_a(pintada.rgb[suyos], color), 95) < 0.06
+
+
+def test_la_encia_es_encia(pintada) -> None:
+    suya = (pintada.muestras.pieza == 0) & (pintada.de == fr.DE_FOTO)
+    assert suya.sum() > 200
+    assert np.percentile(_parecido_a(pintada.rgb[suya], ENCIA), 95) < 0.08
+
+
+def test_dos_fotos_con_distinta_luz_no_dejan_un_escalon(mallas, boca, frente) -> None:
+    dientes, mapa, camara = frente
+    lado = bp.camara(bp.DERECHA)
+    de_lado, mapa_lado = bp.foto(list(mallas), lado)
+    fotos = [_foto_de(mapa, dientes), _foto_de(mapa_lado, de_lado, luz=0.5)]
+    p = fr.pinta(*mallas[0], boca, "arriba", fotos, [
+        _situada(mallas, boca, dientes, camara), _situada(mallas, boca, de_lado, lado)])
+    assert p is not None and set(p.miradas) == {0, 1}
+    # El 13 es del mismo color en las dos: se ve en parte en una y en parte en la otra.
+    suyos = (p.muestras.pieza == 13) & (p.de == fr.DE_FOTO)
+    una, otra = (p.rgb[suyos & (p.foto == k)] for k in (0, 1))
+    assert min(len(una), len(otra)) > 50
+    assert np.abs(np.median(una, axis=0) - np.median(otra, axis=0)).max() < 0.04
+
+
+def test_un_reflejo_y_el_labio_no_se_cogen(mallas, boca, frente) -> None:
+    dientes, mapa, camara = frente
+    foto = _foto_de(mapa, dientes)
+    rgb = foto.rgb.copy()
+    centro = camara.lleva(mallas[0].v[mallas[0].q == 11])[0].mean(0).astype(int)
+    yy, xx = np.mgrid[:TAM[1], :TAM[0]]
+    rgb[np.hypot(xx - centro[0], yy - centro[1]) < 12] = 255
+    # Un labio muy iluminado por encima de los dientes de la derecha.
+    encima = (mapa == 1) & (xx < 600)
+    rgb[encima] = [255, 190, 190]
+    p = fr.pinta(*mallas[0], boca, "arriba", [fr.Foto(rgb, dientes)],
+                 [_situada(mallas, boca, dientes, camara)])
+    assert p is not None
+    px = camara.lleva(p.muestras.puntos)[0]
+    de_foto = p.de == fr.DE_FOTO
+    assert not (de_foto & (np.hypot(*(px - centro).T) < 10) & (p.muestras.pieza == 11)).any()
+    encia = de_foto & (p.muestras.pieza == 0)
+    assert encia.any() and not (encia & (px[:, 0] < 560)).any()
+
+
+def test_si_ninguna_foto_vale_no_se_pinta_nada(mallas, boca, frente) -> None:
+    foto = _foto_de(frente[1], frente[0])
+    assert fr.pinta(*mallas[0], boca, "arriba", [foto], [fr.Situada(fr.NO_ENCAJA)]) is None
+
+
+def test_los_puntos_cubren_la_superficie_sin_huecos(mallas) -> None:
+    from scipy.spatial import cKDTree
+
+    v, f, q = mallas[0]
+    m = fr.muestrea(v, f, q)
+    assert set(np.unique(m.pieza)) == set(np.unique(q))
+    centros = v[f].mean(1)
+    diente = (q[f] > 0).all(1)
+    lejos, _ = cKDTree(m.puntos).query(centros[diente])
+    assert lejos.max() < 1.5 * fr.PASO_DIENTE_MM
+    assert np.allclose(np.linalg.norm(m.normales, axis=1), 1, atol=1e-5)
+
+
+def test_separacion_de_una_camara_consigo_misma() -> None:
+    c = bp.camara(bp.DE_FRENTE)
+    assert separacion(c, c) == 0
+    assert separacion(c, replace(c, sitio=c.sitio + [20, 0])) == pytest.approx(1.0, rel=0.05)
+
+
+def test_la_arcada_ordena_sus_dientes(boca: Boca) -> None:
+    arcada: Arcada | None = boca.arriba
+    assert arcada is not None
+    fila = [17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27]
+    assert arcada.piezas.tolist() in (fila, fila[::-1])

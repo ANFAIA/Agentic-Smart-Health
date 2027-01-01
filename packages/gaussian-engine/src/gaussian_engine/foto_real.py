@@ -18,7 +18,7 @@ referencia: una serie clínica no la lleva.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -187,9 +187,10 @@ def _prueba(boca: Boca, dientes: Sequence[DienteFoto], tam: tuple[int, int], cua
     """Si la foto vale mirando una arcada, o las dos como un solo cuerpo."""
     bien, mal = getattr(derecha, cual), getattr(espejo, cual)
     error, al_reves = (e[0].error if e else np.inf for e in (bien, mal))
+    if al_reves <= tope and error > VENTAJA_ESPEJO * al_reves:
+        return Situada(EN_ESPEJO)
     if error > tope:
-        return Situada(EN_ESPEJO if al_reves <= tope and error > VENTAJA_ESPEJO * al_reves
-                       else NO_ENCAJA)
+        return Situada(NO_ENCAJA)
     if al_reves < VENTAJA_ESPEJO * error:
         return Situada(IGUAL_EN_ESPEJO)
     suyas: dict[str, Encaje] = {}
@@ -312,7 +313,7 @@ def muestrea(vertices: np.ndarray, caras: np.ndarray, codigos: np.ndarray) -> Mu
 
 # ── El color de cada punto en una foto ──────────────────────────────────────────────────
 
-@dataclass
+@dataclass(frozen=True)
 class _Mirada:
     """Lo que se ve de cada punto en una foto."""
 
@@ -533,8 +534,13 @@ def pinta(vertices: np.ndarray, caras: np.ndarray, codigos: np.ndarray, boca: Bo
     """
     situadas = list(situadas) if situadas is not None else [
         situa_foto(boca, f.dientes, f.tam) for f in fotos]
-    arcada: Arcada = getattr(boca, nombre)
     m = muestrea(vertices, caras, codigos)
+    return colorea(m, *mira_fotos(m, getattr(boca, nombre), nombre, fotos, situadas))
+
+
+def mira_fotos(m: Muestras, arcada: Arcada, nombre: str, fotos: Sequence[Foto],
+               situadas: Sequence[Situada]) -> tuple[dict[int, _Mirada], dict[int, Encaje]]:
+    """Lo que se ve de cada punto en cada foto que vale, y su cámara. Por posición en `fotos`."""
     miradas: dict[int, _Mirada] = {}
     encajes: dict[int, Encaje] = {}
     for k, (foto, s) in enumerate(zip(fotos, situadas, strict=True)):
@@ -544,13 +550,19 @@ def pinta(vertices: np.ndarray, caras: np.ndarray, codigos: np.ndarray, boca: Bo
             mirada = _mira_foto(foto, encaje, suyos, arcada, m)
             if (mirada.clase == 1).any():
                 miradas[k], encajes[k] = mirada, encaje
+    return miradas, encajes
+
+
+def colorea(m: Muestras, miradas: dict[int, _Mirada],
+            encajes: dict[int, Encaje]) -> Pintura | None:
+    """Junta lo que se ve en las fotos en un solo color por punto. `None` si no hay ninguna."""
     if not miradas:
         return None
     cuales = list(miradas)
     luces = _iguala_luz(list(miradas.values()), m)
     plano = np.stack([np.nan_to_num(miradas[k].color) / np.exp(luz)
                       for k, luz in zip(cuales, luces, strict=True)])
-    _quita_el_labio(list(miradas.values()), plano)
+    miradas = dict(zip(cuales, _sin_labios(list(miradas.values()), plano), strict=True))
     # Manda la foto que lo ve mejor; las demás solo ayudan donde casi empatan.
     peso = np.stack([miradas[k].peso for k in cuales])
     fuerte = peso ** 4
@@ -561,18 +573,21 @@ def pinta(vertices: np.ndarray, caras: np.ndarray, codigos: np.ndarray, boca: Bo
     color *= _nivel(miradas, luces, color, visto & (m.pieza > 0))
     clase = np.stack([miradas[k].clase for k in cuales])[peso.argmax(0), np.arange(len(m))]
     color, de = _rellena(m, color, np.where(visto, clase, 0), peso.max(0))
-    foto_ = np.where(visto, np.array(cuales)[peso.argmax(0)], -1)
-    return Pintura(m, _srgb(color), de, foto_, miradas, encajes)
+    foto = np.where(visto, np.array(cuales)[peso.argmax(0)], -1)
+    return Pintura(m, _srgb(color), de, foto, miradas, encajes)
 
 
-def _quita_el_labio(miradas: Sequence[_Mirada], plano: np.ndarray) -> None:
-    """Olvida lo que parecía encía y es demasiado claro para serlo."""
+def _sin_labios(miradas: Sequence[_Mirada], plano: np.ndarray) -> list[_Mirada]:
+    """Quita lo que parecía encía y es demasiado claro para serlo."""
     luz = plano @ LUMINANCIA
     diente = np.median(np.concatenate([y[x.clase == 1]
                                        for y, x in zip(luz, miradas, strict=True)]))
+    salida = []
     for y, mirada in zip(luz, miradas, strict=True):
-        fuera = (mirada.clase == 2) & (y > ENCIA_CLARA * diente)
-        mirada.clase[fuera], mirada.peso[fuera] = 0, 0.0
+        queda = (mirada.clase != 2) | (y <= ENCIA_CLARA * diente)
+        salida.append(replace(mirada, clase=np.where(queda, mirada.clase, 0),
+                              peso=np.where(queda, mirada.peso, 0.0)))
+    return salida
 
 
 def _nivel(miradas: dict[int, _Mirada], luces: Sequence[np.ndarray], color: np.ndarray,

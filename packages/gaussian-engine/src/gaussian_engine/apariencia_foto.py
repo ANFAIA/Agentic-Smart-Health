@@ -112,8 +112,8 @@ def proyecta_apariencia(
     if pintura is None:
         return None, ColorDeFotos(len(rutas), 0, motivos=[
             *motivos, f"ninguna de las {len(rutas)} foto(s) encaja en el escaneo"])
-    params = gaussianas(pintura, pos, tri, etq)
-    params.update(_de_donde_sale(pintura, len(rutas), lector))
+    params = gaussianas(pintura) | _relieve(pintura, pos, tri, etq)
+    params |= _de_donde_sale(pintura, len(rutas), lector)
     tonos, de_los_tonos = tonos_por_pieza(pintura, [_sha256(r) for r in rutas], pos, etq)
     en_diente = pintura.muestras.pieza > 0
     color = ColorDeFotos(
@@ -149,8 +149,7 @@ def _para_el_contorno(pos: np.ndarray, caras: np.ndarray, etq: np.ndarray) -> np
     return limpias
 
 
-def gaussianas(pintura: Pintura, pos: np.ndarray, caras: np.ndarray,
-               etq: np.ndarray) -> dict[str, np.ndarray]:
+def gaussianas(pintura: Pintura) -> dict[str, np.ndarray]:
     """Una gaussiana plana por punto, tumbada en la superficie y del ancho de su separación."""
     from scipy.spatial import cKDTree
 
@@ -162,25 +161,34 @@ def gaussianas(pintura: Pintura, pos: np.ndarray, caras: np.ndarray,
     giro = np.column_stack([1.0 + n[:, 2], -n[:, 1], n[:, 0], np.zeros(len(m))])
     giro[giro[:, 0] < 1e-6] = [0.0, 1.0, 0.0, 0.0]
     giro /= np.linalg.norm(giro, axis=1, keepdims=True)
-    color = np.clip(pintura.rgb, 0.0, 1.0)
-    normales, sh1 = _relieve_sh1(m.puntos, m.puntos, n, color, eje_rasante=_eje_oclusal(pos, etq))
+    return {
+        "means": m.puntos.astype(np.float32), "quats": giro.astype(np.float32),
+        "scales": np.log(np.column_stack([ancho, ancho, GRUESO * ancho])).astype(np.float32),
+        "opacities": np.full(len(m), np.log(OPACIDAD / (1 - OPACIDAD)), dtype=np.float32),
+        "colors": np.clip(pintura.rgb, 0.0, 1.0).astype(np.float32),
+        # Ya está en milímetros y en las coordenadas del escaneo.
+        "scan_scale": np.asarray(1.0), "scan_offset": np.zeros(3),
+    }
+
+
+def _relieve(pintura: Pintura, pos: np.ndarray, caras: np.ndarray,
+             etq: np.ndarray) -> dict[str, np.ndarray]:
+    """El relieve, la sombra de los huecos y el número de diente de cada gaussiana."""
+    from scipy.spatial import cKDTree
+
+    m = pintura.muestras
     # En un píxel de la foto el fondo de un surco ya sale oscuro: no se oscurece otra vez.
     sombra = _oclusion_ambiental(pos, _normales_de_malla(pos, caras))[
         cKDTree(pos).query(m.puntos)[1]]
     lejos, _ = cKDTree(m.puntos[pintura.de == DE_FOTO]).query(m.puntos)
-    sombra = 1.0 - (1.0 - sombra) * np.clip(lejos / SOMBRA_MM, 0.0, 1.0)
     region, *_ = _fdi_por_gaussiana(m.puntos, pos, etq, limite=LIMITE_VECINO)
-    params = {
-        "means": m.puntos.astype(np.float32), "quats": giro.astype(np.float32),
-        "scales": np.log(np.column_stack([ancho, ancho, GRUESO * ancho])).astype(np.float32),
-        "opacities": np.full(len(m), np.log(OPACIDAD / (1 - OPACIDAD)), dtype=np.float32),
-        "colors": color.astype(np.float32), "ao": sombra, "region_id": region,
-        # Ya está en milímetros y en las coordenadas del escaneo.
-        "scan_scale": np.asarray(1.0), "scan_offset": np.zeros(3),
-    }
+    salida = {"ao": 1.0 - (1.0 - sombra) * np.clip(lejos / SOMBRA_MM, 0.0, 1.0),
+              "region_id": region}
+    normales, sh1 = _relieve_sh1(m.puntos, m.puntos, m.normales, np.clip(pintura.rgb, 0.0, 1.0),
+                                 eje_rasante=_eje_oclusal(pos, etq))
     if normales is not None and sh1 is not None:
-        params |= {"normales": normales, "sh1": sh1}
-    return params
+        salida |= {"normales": normales, "sh1": sh1}
+    return salida
 
 
 def _de_donde_sale(pintura: Pintura, fotos: int, lector: Lector) -> dict[str, np.ndarray]:

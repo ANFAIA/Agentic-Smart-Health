@@ -1,0 +1,555 @@
+#!/usr/bin/env python
+"""benchmark_color_real.py — ¿Cae cada foto en su diente, y se parece lo pintado a la foto?
+
+    ~/.venvs/dental-gpu/bin/python scripts/benchmark_color_real.py lee diseno
+    uv run python scripts/benchmark_color_real.py mide diseno --procesos 4
+    uv run python scripts/benchmark_color_real.py resume diseno
+
+Con pacientes de Bite2Text: su escaneo, numerado por el modelo; sus fotos, como las entregó la
+clínica; y lo que marcó en ellas un ortodoncista (IOP-Compass), que aquí solo sirve para corregir.
+Qué se mide y qué tiene que cumplirse está en `docs/research/fotos-sobre-el-escaneo.md`, escrito
+antes de medir. El examen se mide una sola vez y desde un commit limpio.
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import os
+import sys
+import time
+from collections import Counter
+from collections.abc import Sequence
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+RESUMEN_EN = "Checks that photo pixels land on the right scanned tooth, against expert outlines."
+RAIZ = Path(__file__).resolve().parents[1]
+for _src in sorted(RAIZ.glob("packages/*/src")):
+    sys.path.insert(0, str(_src))
+
+from gaussian_engine import foto_real as fr  # noqa: E402
+from gaussian_engine.apariencia_foto import (  # noqa: E402
+    _para_el_contorno,
+    gaussianas,
+)
+from gaussian_engine.camara_foto import (  # noqa: E402
+    Boca,
+    Camara,
+    Malla,
+    Postura,
+    aparta,
+    prepara_boca,
+    situa,
+)
+from gaussian_engine.dientes_foto import DienteFoto, en_espejo  # noqa: E402
+
+
+def _carga(nombre: str):  # type: ignore[no-untyped-def]
+    if nombre in sys.modules:
+        return sys.modules[nombre]
+    spec = importlib.util.spec_from_file_location(nombre, RAIZ / f"scripts/{nombre}.py")
+    assert spec and spec.loader
+    modulo = importlib.util.module_from_spec(spec)
+    sys.modules[nombre] = modulo
+    spec.loader.exec_module(modulo)
+    return modulo
+
+
+iop = _carga("fotos_iop")
+PESOS = iop.SALIDA / "red/dientes-foto-1.pt"
+ESCANEOS = RAIZ / "data/processed/benchmark-mordida"
+PARTES = ("diseno", "examen")
+UNA_VEZ = ("examen",)
+ARCADAS = {"arriba": "upper", "abajo": "lower"}
+
+# ── Lo que tiene que cumplirse ──────────────────────────────────────────────────────────
+#: 1. Ninguna foto entera mal puesta, y como mucho esta parte de las piezas pintadas.
+PIEZAS_MAL_MAXIMO = 1 / 200
+#: 3. Fotos que dan color y pacientes que se quedan sin ninguna.
+FOTOS_MINIMO, SIN_NADA_MAXIMO = 0.60, 0.10
+
+#: A cuántos píxeles por milímetro se compara lo pintado con la foto.
+PX_MM = 10.0
+#: Cuánto se mete uno en el contorno del experto para comparar colores.
+DENTRO_MM = 0.25
+#: Píxeles comparables que tiene que haber en una foto.
+MINIMO_COMPARABLE = 2_000
+
+
+# ── Los datos ───────────────────────────────────────────────────────────────────────────
+
+def escaneo(caso: str, arcada: str) -> Malla:
+    """Una arcada con los números del modelo, lista para leer el borde de cada diente."""
+    for parte in ("diseno", "medida"):
+        ruta = ESCANEOS / parte / caso / f"segmentacion_{ARCADAS[arcada]}.npz"
+        if ruta.is_file():
+            with np.load(ruta) as z:
+                v, f, q = z["V"].astype(np.float64), z["F"].astype(np.int64), z["limpias"]
+            return v, f, _para_el_contorno(v, f, q)
+    raise FileNotFoundError(f"{caso}: sin escaneo numerado")
+
+
+def boca_de(caso: str) -> tuple[Boca, dict[str, Malla]]:
+    mallas = {nombre: escaneo(caso, nombre) for nombre in ARCADAS}
+    return prepara_boca(mallas["arriba"], mallas["abajo"]), mallas
+
+
+def _area(c: np.ndarray) -> float:
+    x, y = c.T
+    return float((x * np.roll(y, -1) - np.roll(x, -1) * y).sum()) / 2
+
+
+def verdad(caso: str, vista: str, tam: tuple[int, int]) -> dict[str, Any] | None:
+    """Lo que marcó el experto, en una foto de ese tamaño, y si la clínica la entregó del revés."""
+    from PIL import Image, ImageOps
+
+    suyas, aqui = iop.marcas(caso, vista), iop.marcas_en_la_foto(caso, vista)
+    if not suyas or not aqui:
+        return None
+    with Image.open(iop.foto_de_la_clinica(caso, vista)) as im:
+        ancho = ImageOps.exif_transpose(im).size[0]
+    k = tam[0] / ancho
+    # Entre la foto corregida y la entregada solo cambia la postura: se mira con el diente mayor.
+    f = max(suyas, key=lambda x: max(abs(_area(c)) for c in suyas[x]))
+    i = int(np.argmax([abs(_area(c)) for c in suyas[f]]))
+    a, b = suyas[f][i], aqui[f][i]
+    espejo = _area(a) * _area(b) < 0
+    va, vb = (x[len(x) // 2] - x[0] for x in (a * [-1, 1] if espejo else a, b))
+    giro = np.degrees(np.arctan2(va[0] * vb[1] - va[1] * vb[0], va @ vb))
+    return {"contornos": {n: [c * k for c in cs] for n, cs in aqui.items()}, "espejo": espejo,
+            "giro": int(round(giro / 90.0)) % 4}
+
+
+def _a_lista(dientes: Sequence[DienteFoto]) -> list[dict[str, Any]]:
+    return [{"fdi": d.fdi, "confianza": round(d.confianza, 4),
+             "contorno": np.round(d.contorno, 1).tolist()} for d in dientes]
+
+
+def _de_lista(lista: list[dict[str, Any]]) -> list[DienteFoto]:
+    return [DienteFoto(d["fdi"], d["confianza"], np.array(d["contorno"])) for d in lista]
+
+
+def carpeta(parte: str, que: str) -> Path:
+    return iop.SALIDA / que / parte
+
+
+def lee(parte: str, pesos: Path) -> None:
+    """Lee las fotos con la red, tal cual y del revés, y guarda lo que ha leído."""
+    from gaussian_engine.dientes_foto import carga
+
+    lector = carga(pesos)
+    destino = carpeta(parte, "lecturas")
+    destino.mkdir(parents=True, exist_ok=True)
+    t = time.perf_counter()
+    casos = iop.reparto()[parte]
+    for n, caso in enumerate(casos):
+        ruta = destino / f"{caso}.json"
+        if ruta.is_file() and json.loads(ruta.read_text())["weights_sha256"] == lector.sha256:
+            continue
+        fotos = {}
+        for vista in iop.VISTAS:
+            foto = iop.foto_de_la_clinica(caso, vista)
+            if foto is not None:
+                rgb = fr.abre_foto(foto)
+                fotos[vista] = {"tam": [rgb.shape[1], rgb.shape[0]],
+                                "tal_cual": _a_lista(lector.lee(rgb)),
+                                "del_reves": _a_lista(lector.lee(np.rot90(rgb, 2).copy()))}
+        ruta.write_text(json.dumps({"weights_sha256": lector.sha256, "fotos": fotos}))
+        if n % 20 == 19:
+            print(f"{n + 1} de {len(casos)}  {time.perf_counter() - t:.0f} s", flush=True)
+
+
+def lectura_del_experto(caso: str) -> dict[str, Any]:
+    """Lo que leería una red perfecta: las marcas, con los números que se ven en la foto."""
+    fotos = {}
+    for vista in iop.VISTAS:
+        foto = iop.foto_de_la_clinica(caso, vista)
+        if foto is None:
+            continue
+        alto, ancho = fr.abre_foto(foto).shape[:2]
+        v = verdad(caso, vista, (ancho, alto))
+        if v is None:
+            continue
+        dientes = [DienteFoto(n, 1.0, max(cs, key=lambda c: abs(_area(c))))
+                   for n, cs in sorted(v["contornos"].items())]
+        if v["espejo"]:
+            dientes = [replace(d, fdi=e.fdi) for d, e in zip(dientes, en_espejo(dientes, 0),
+                                                             strict=True)]
+        vuelta = [replace(d, contorno=np.array([ancho, alto]) - d.contorno) for d in dientes]
+        fotos[vista] = {"tam": [ancho, alto], "tal_cual": _a_lista(dientes),
+                        "del_reves": _a_lista(vuelta)}
+    return {"weights_sha256": None, "fotos": fotos}
+
+
+# ── Cada paciente ───────────────────────────────────────────────────────────────────────
+
+def _sin_posibilidad(p: Postura) -> bool:
+    """Si ninguna cámara encaja lo bastante: entonces no hace falta mirarla en espejo."""
+    return all(not x or x[0].error > t for x, t in (
+        (p.juntas, fr.JUNTAS_MAXIMO_MM), (p.arriba, fr.MASTICAR_MAXIMO_MM),
+        (p.abajo, fr.MASTICAR_MAXIMO_MM)))
+
+
+def _no_debe(boca: Boca, dientes: list[DienteFoto], tam: tuple[int, int]) -> str:
+    """Por qué se rechaza una foto que no tiene que dar color; vacío si se ha colado."""
+    derecha = situa(boca, dientes, tam)
+    if _sin_posibilidad(derecha):
+        return fr.NO_ENCAJA
+    return fr.decide(boca, dientes, tam, derecha, situa(boca, en_espejo(dientes, tam[0]), tam)
+                     ).motivo
+
+
+def mide_caso(trabajo: tuple[str, str, str, bool]) -> dict[str, Any]:
+    """Todo lo que hace falta de un paciente. `otro` es de quien se le prestan las fotos."""
+    parte, caso, otro, experto = trabajo
+    t0 = time.perf_counter()
+
+    def lecturas(de: str) -> dict[str, Any]:
+        if experto:
+            return lectura_del_experto(de)["fotos"]
+        return json.loads((carpeta(parte, "lecturas") / f"{de}.json").read_text())["fotos"]
+
+    boca, mallas = boca_de(caso)
+    fila: dict[str, Any] = {"case": caso, "photos": {}, "jaws": {}}
+    fotos, situadas, verdades = [], [], []
+    for vista, leida in lecturas(caso).items():
+        tam = tuple(leida["tam"])
+        dientes, reves = (_de_lista(leida[k]) for k in ("tal_cual", "del_reves"))
+        v = verdad(caso, vista, tam)
+        derecha, espejo = situa(boca, dientes, tam), situa(boca, en_espejo(dientes, tam[0]), tam)
+        s = fr.decide(boca, dientes, tam, derecha, espejo)
+        volteada = fr.decide(boca, en_espejo(dientes, tam[0]), tam, espejo, derecha)
+        fila["photos"][vista] = {
+            "teeth_read": len(dientes), "rejected": s.motivo,
+            "mirrored_by_clinic": None if v is None else v["espejo"],
+            "quarter_turns_by_clinic": None if v is None else v["giro"],
+            "mirrored_rejected": volteada.motivo,
+            "upside_down_rejected": _no_debe(boca, reves, tam),
+            "errors_mm": {k: [round(e.error, 3) for e in getattr(p, n)[:2]]
+                          for p, lado in ((derecha, ""), (espejo, "mirrored_"))
+                          for n in ("arriba", "abajo", "juntas") for k in (lado + n,)},
+            "confirmed": len(s.firmes), "numbers": _numeros(s, dientes, v)}
+        fotos.append(fr.Foto(fr.abre_foto(iop.foto_de_la_clinica(caso, vista)), dientes))
+        situadas.append(s)
+        verdades.append(v)
+    fila["somebody_else"] = {
+        vista: _no_debe(boca, _de_lista(x["tal_cual"]), tuple(x["tam"]))
+        for vista, x in lecturas(otro).items()}
+    vistas = list(fila["photos"])
+    for nombre, malla in mallas.items():
+        m = fr.muestrea(*malla)
+        miradas, encajes = fr.mira_fotos(m, getattr(boca, nombre), nombre, fotos, situadas)
+        pintura = fr.colorea(m, miradas, encajes)
+        diente = m.pieza > 0
+        fila["jaws"][nombre] = {
+            "teeth": [int(x) for x in np.unique(m.pieza[diente])],
+            "own_pixel": 0.0 if pintura is None else round(
+                float((pintura.de[diente] == fr.DE_FOTO).mean()), 3),
+            "painted": {vistas[k]: _donde_cae(boca, nombre, m, x, encajes[k].camara, fotos[k],
+                                              verdades[k], situadas[k])
+                        for k, x in miradas.items()},
+            "compared": {vistas[k]: _comparada(m, miradas, encajes, k, fotos[k], verdades[k])
+                         for k in miradas if len(miradas) > 1}}
+    fila["seconds"] = round(time.perf_counter() - t0, 1)
+    return fila
+
+
+def _numeros(s: fr.Situada, dientes: list[DienteFoto], v: dict[str, Any] | None) -> list[Any]:
+    """De cada diente situado: su número en el escaneo, el que lee la red y el del experto."""
+    if v is None:
+        return []
+    salida = []
+    for encaje in (s.arriba, s.abajo):
+        for i, c in (encaje.caidas if encaje else {}).items():
+            suyo = _mapa(v, [dientes[i].contorno.mean(0)])
+            salida.append([c.pieza, dientes[i].fdi, int(suyo[0])])
+    return salida
+
+
+def _mapa(v: dict[str, Any], donde: Any) -> np.ndarray:
+    """El número que dio el experto a cada píxel; 0, ninguno."""
+    from PIL import Image, ImageDraw
+
+    p = np.asarray(donde, dtype=np.float64)
+    if "mapa" not in v:
+        todos = np.concatenate([c for cs in v["contornos"].values() for c in cs])
+        im = Image.new("L", tuple(int(x) for x in np.ceil(todos.max(0)) + 2))
+        for n, cs in v["contornos"].items():
+            for c in cs:
+                ImageDraw.Draw(im).polygon([tuple(x) for x in c.tolist()], fill=n)
+        v["mapa"] = np.asarray(im)
+    mapa = v["mapa"]
+    i = np.floor(p).astype(int)
+    dentro = ((i >= 0) & (i < [mapa.shape[1], mapa.shape[0]])).all(1)
+    salida = np.zeros(len(p), dtype=int)
+    salida[dentro] = mapa[i[dentro, 1], i[dentro, 0]]
+    return salida
+
+
+def _donde_cae(boca: Boca, nombre: str, m: fr.Muestras, mirada: Any, camara: Camara,
+               foto: fr.Foto, v: dict[str, Any] | None, s: fr.Situada) -> dict[str, Any] | None:
+    """Por cada pieza pintada con esta foto: de quién eran sus píxeles según el experto.
+
+    Y cuánto se aparta su borde del que dibujó el experto.
+    """
+    if v is None:
+        return None
+    suyos = np.flatnonzero(mirada.clase == 1)
+    de_quien = _mapa(v, camara.lleva(m.puntos[suyos])[0])
+    del_experto = [DienteFoto(n, 1.0, max(cs, key=lambda c: abs(_area(c))))
+                   for n, cs in v["contornos"].items()]
+    suyos_, otros_ = ([d for d in del_experto if (d.fdi < 30) == de_arriba]
+                      for de_arriba in (nombre == "arriba", nombre != "arriba"))
+    parejas = {i: d.fdi for i, d in enumerate(suyos_) if d.fdi in s.firmes}
+    lejos = aparta(getattr(boca, nombre), camara, suyos_, foto.tam, otros_, parejas)
+    mm = {parejas[i]: x for i, x in lejos.items()}
+    salida = {}
+    for pieza in np.unique(m.pieza[suyos]):
+        suyo = de_quien[m.pieza[suyos] == pieza]
+        otros = Counter(suyo[(suyo != pieza) & (suyo > 0)].tolist()).most_common(1)
+        salida[int(pieza)] = {
+            "points": len(suyo), "own": round(float((suyo == pieza).mean()), 3),
+            "other": round(float(((suyo != pieza) & (suyo > 0)).mean()), 3),
+            "whose": otros[0][0] if otros else None,
+            "contour_mm": round(mm[int(pieza)], 3) if int(pieza) in mm else None}
+    return salida
+
+
+# ── Lo pintado frente a una foto que no se ha usado ─────────────────────────────────────
+
+def _comparada(m: fr.Muestras, miradas: dict[int, Any], encajes: dict[int, Any], k: int,
+               foto: fr.Foto, v: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Pinta con las demás fotos y mira el resultado desde la cámara de esta.
+
+    Con los mismos píxeles y la misma cámara se compara lo de ahora, tres tonos por diente, sacados
+    de las mismas fotos que lo otro.
+    """
+    pintura = fr.colorea(m, {i: x for i, x in miradas.items() if i != k},
+                         {i: x for i, x in encajes.items() if i != k})
+    if v is None or pintura is None:
+        return None
+    params = gaussianas(pintura)
+    camara = encajes[k].camara
+    escala = PX_MM / camara.escala
+    tonos = tres_tonos(pintura)
+    salida = mira_gaussianas(params, camara, escala, foto.tam, [pintura.rgb, tonos])
+    if salida is None:
+        return None
+    (pintado, de_ahora), alfa, cual, origen = salida
+    alto, ancho = alfa.shape
+    yy, xx = np.mgrid[:alto, :ancho]
+    donde = (np.stack([xx, yy], -1).reshape(-1, 2) + origen + 0.5) / escala
+    de_quien = _mapa(v, donde).reshape(alto, ancho)
+    lineal, brilla = _la_foto(foto, escala, camara.escala, origen, (alto, ancho))
+    pieza = np.where(cual >= 0, m.pieza[cual], 0)
+    vale = (alfa > 0.6) & (pieza > 0) & (pieza == de_quien) & ~brilla & (
+        pintura.de[cual] == fr.DE_FOTO) & _por_dentro(de_quien, DENTRO_MM * PX_MM)
+    if vale.sum() < MINIMO_COMPARABLE:
+        return None
+    sitio = np.stack([xx[vale], yy[vale]], 1) / max(alto, ancho) * 2 - 1
+    suya, piezas = lineal[vale], pieza[vale]
+    return {"pixels": int(vale.sum()), "teeth": len(np.unique(piezas)),
+            "photos": _se_parece(pintado[vale], suya, sitio, piezas),
+            "three_tones": _se_parece(de_ahora[vale], suya, sitio, piezas)}
+
+
+def tres_tonos(pintura: fr.Pintura) -> np.ndarray:
+    """Lo mismo con tres tonos por diente, como hasta hoy: junto al cuello, en medio y al borde."""
+    m, rgb = pintura.muestras, pintura.rgb.copy()
+    for pieza in np.unique(m.pieza[m.pieza > 0]):
+        suyos = np.flatnonzero(m.pieza == pieza)
+        altura = m.al_cuello[suyos] / max(np.percentile(m.al_cuello[suyos], 98), 1e-6)
+        con = pintura.de[suyos] == fr.DE_FOTO
+        if con.sum() >= 60:
+            rgb[suyos] = fr._a_la_altura(fr._por_tercios(altura[con], rgb[suyos][con]), altura)
+    return rgb
+
+
+def _por_dentro(mapa: np.ndarray, px: float) -> np.ndarray:
+    """Los píxeles que están a más de `px` de otro diente o del borde del suyo."""
+    from scipy import ndimage
+
+    borde = np.zeros(mapa.shape, dtype=bool)
+    for eje in (0, 1):
+        salta = np.diff(mapa, axis=eje) != 0
+        corte = [slice(None), slice(None)]
+        for s in (slice(None, -1), slice(1, None)):
+            corte[eje] = s
+            borde[tuple(corte)] |= salta
+    return ndimage.distance_transform_edt(~borde) > px
+
+
+def _la_foto(foto: fr.Foto, escala: float, px_mm: float, origen: np.ndarray,
+             forma: tuple[int, int]) -> tuple[np.ndarray, np.ndarray]:
+    """El mismo trozo de la foto a la misma escala, en luz lineal, y dónde la quema el flash."""
+    from PIL import Image
+
+    alto, ancho = forma
+    caja = tuple(float(x) for x in (*(origen / escala), *((origen + [ancho, alto]) / escala)))
+    # Fuera de la foto no hay nada: se amplía con negro.
+    borde = max(int(np.ceil(max(-min(caja), caja[2] - foto.tam[0], caja[3] - foto.tam[1], 0))), 0)
+    brilla = fr._brillos(foto.rgb, fr._lineal(foto.rgb) @ fr.LUMINANCIA, px_mm)
+    salida = []
+    for x in (foto.rgb, (brilla * 255).astype(np.uint8)):
+        x = np.pad(x, ((borde, borde), (borde, borde)) + ((0, 0),) * (x.ndim - 2))
+        salida.append(np.asarray(Image.fromarray(x).resize(
+            (ancho, alto), Image.Resampling.BOX, box=tuple(c + borde for c in caja))))
+    return fr._lineal(salida[0]), salida[1] > 20
+
+
+def _se_parece(pintado: np.ndarray, foto: np.ndarray, sitio: np.ndarray,
+               pieza: np.ndarray) -> dict[str, float]:
+    """Cuánto se aparta del color de la foto, después de darle la misma luz a las dos.
+
+    La luz es suave en toda la foto: no puede arreglar el color de un diente ni una mancha.
+    """
+    a, b = np.log(np.maximum(fr._lineal(pintado * 255), 1e-3)), np.log(np.maximum(foto, 1e-3))
+    x = np.column_stack([np.ones(len(a)), fr._suave(sitio)])
+    peso = np.ones(len(a))
+    for _ in range(8):
+        sol = np.linalg.lstsq(x * peso[:, None] ** 0.5, (b - a) * peso[:, None] ** 0.5,
+                              rcond=None)[0]
+        peso = 1 / (1 + (np.linalg.norm(b - a - x @ sol, axis=1) / 0.25) ** 2)
+    lab, suya = fr._lab(np.exp(a + x @ sol)), fr._lab(foto)
+    delta = np.linalg.norm(lab - suya, axis=1)
+    # Del dibujo de cada diente, sin contar su tono: qué parte sale.
+    _, cual = np.unique(pieza, return_inverse=True)
+    cuantos = np.bincount(cual)
+    resto, todo = (x - (np.bincount(cual, x) / cuantos)[cual]
+                   for x in (suya[:, 0] - lab[:, 0], suya[:, 0]))
+    return {"delta_e": round(float(np.median(delta)), 2),
+            "delta_e_p90": round(float(np.percentile(delta, 90)), 2),
+            "detail": round(1 - float((resto**2).sum() / max((todo**2).sum(), 1e-9)), 3)}
+
+
+def mira_gaussianas(
+    params: dict[str, np.ndarray], camara: Camara, escala: float, tam: tuple[int, int],
+    colores: Sequence[np.ndarray],
+) -> tuple[list[np.ndarray], np.ndarray, np.ndarray, np.ndarray] | None:
+    """Las gaussianas desde una cámara, mezcladas de delante a atrás como las mezcla un visor.
+
+    `escala` es lo que se encoge la foto. Devuelve la imagen con cada juego de colores, la opacidad,
+    qué gaussiana manda en cada píxel y el píxel de la esquina del trozo que se ha dibujado.
+    """
+    centro = params["means"].astype(np.float64)
+    px, y, w = camara.lleva(centro)
+    px = px * escala
+    q = params["quats"].astype(np.float64)
+    q /= np.linalg.norm(q, axis=1, keepdims=True)
+    a, b, c, d = q.T
+    giro = np.stack([1 - 2 * (c * c + d * d), 2 * (b * c - a * d), 2 * (b * d + a * c),
+                     2 * (b * c + a * d), 1 - 2 * (b * b + d * d), 2 * (c * d - a * b),
+                     2 * (b * d - a * c), 2 * (c * d + a * b), 1 - 2 * (b * b + c * c)],
+                    1).reshape(-1, 3, 3)
+    eje = np.einsum("ij,njk->nik", camara.giro, giro) * np.exp(params["scales"])[:, None, :]
+    # La derivada de la cámara: cuánto mueve en la foto un paso en cada eje.
+    lleva = np.zeros((len(px), 2, 3))
+    lleva[:, 0, 0] = lleva[:, 1, 1] = camara.escala * escala / w
+    lleva[:, :, 2] = -(px - camara.eje * escala) * (camara.cerca / w)[:, None]
+    m = lleva @ eje
+    cov = m @ m.transpose(0, 2, 1)
+    lado = np.ceil(3 * np.sqrt(np.maximum(cov[:, 0, 0], cov[:, 1, 1]))).astype(int) + 1
+    dentro = ((px > -lado[:, None]) & (px < np.array(tam) * escala + lado[:, None])).all(1)
+    dentro &= lado < 60
+    if not dentro.any():
+        return None
+    origen = np.floor(px[dentro].min(0) - 3)
+    ancho, alto = (np.ceil(px[dentro].max(0) + 3) - origen).astype(int)
+    alfa0 = 1 / (1 + np.exp(-params["opacities"].astype(np.float64)))
+    det = np.linalg.det(cov)
+    fragmentos = []
+    for r in np.unique(lado[dentro]):
+        i = np.flatnonzero(dentro & (lado == r))
+        base = np.floor(px[i] - origen).astype(int)
+        paso = np.stack(np.meshgrid(np.arange(-r, r + 1), np.arange(-r, r + 1)), -1).reshape(-1, 2)
+        celda = base[:, None] + paso
+        v = celda + 0.5 - (px[i] - origen)[:, None]
+        s = cov[i]
+        lejos = (s[:, None, 1, 1] * v[..., 0] ** 2 - 2 * s[:, None, 0, 1] * v[..., 0] * v[..., 1]
+                 + s[:, None, 0, 0] * v[..., 1] ** 2) / np.maximum(det[i], 1e-12)[:, None]
+        alfa = alfa0[i, None] * np.exp(-0.5 * lejos)
+        bien = (alfa > 0.004) & ((celda >= 0) & (celda < [ancho, alto])).all(2)
+        cual, _ = np.nonzero(bien)
+        fragmentos.append((celda[bien] @ [1, ancho], i[cual], alfa[bien]))
+    sitio, cual, alfa = (np.concatenate(x) for x in zip(*fragmentos, strict=True))
+    orden = np.lexsort((y[cual, 2], sitio))
+    sitio, cual, alfa = sitio[orden], cual[orden], alfa[orden]
+    pasa = np.concatenate([[0.0], np.cumsum(np.log1p(-np.minimum(alfa, 0.9999)))])
+    empieza = np.concatenate([[True], np.diff(sitio) != 0])
+    primero = np.flatnonzero(empieza)[np.cumsum(empieza) - 1]
+    peso = alfa * np.exp(pasa[:-1] - pasa[primero])
+    n = ancho * alto
+    total = np.bincount(sitio, peso, n)
+    manda = np.full(n, -1)
+    orden = np.argsort(peso, kind="stable")
+    manda[sitio[orden]] = cual[orden]
+    imagenes = [np.stack([np.bincount(sitio, peso * x[cual, k], n) for k in range(3)], -1)
+                / np.maximum(total, 1e-9)[:, None] for x in colores]
+    return ([x.reshape(alto, ancho, 3) for x in imagenes], total.reshape(alto, ancho),
+            manda.reshape(alto, ancho), origen)
+
+
+# ── El conjunto ─────────────────────────────────────────────────────────────────────────
+
+def mide(args: argparse.Namespace) -> int:
+    from caso_completo import entorno_de_software, revision_de_codigo
+
+    codigo = revision_de_codigo()
+    salida = carpeta(args.parte, "medida" + ("-experto" if args.experto else ""))
+    if args.parte in UNA_VEZ:
+        if codigo["git_dirty"]:
+            raise SystemExit("⚠ hay código sin confirmar: el examen se mide desde un commit limpio")
+        if args.experto or args.casos:
+            raise SystemExit("⚠ el examen se mide entero y con lo que lee la red")
+        hecho = salida / "codigo.json"
+        if hecho.is_file() and json.loads(hecho.read_text()) != codigo:
+            raise SystemExit("⚠ el examen ya se empezó a medir con otro código")
+    salida.mkdir(parents=True, exist_ok=True)
+    (salida / "codigo.json").write_text(json.dumps(codigo))
+    (salida / "entorno.json").write_text(json.dumps(entorno_de_software()))
+    casos = iop.reparto()[args.parte]
+    de_otro = dict(zip(casos, casos[1:] + casos[:1], strict=True))
+    elegidos = args.casos or casos[:args.cuantos or None]
+    faltan = [c for c in elegidos if not (salida / f"{c}.json").is_file()]
+    print(f"{len(faltan)} de {len(elegidos)} pacientes por medir", flush=True)
+    os.environ.setdefault("OMP_NUM_THREADS", "1")
+    t = time.perf_counter()
+    with ProcessPoolExecutor(args.procesos) as varios:
+        trabajos = [(args.parte, c, de_otro[c], args.experto) for c in faltan]
+        for n, fila in enumerate(varios.map(mide_caso, trabajos)):
+            (salida / f"{fila['case']}.json").write_text(json.dumps(fila))
+            valen = sum(not x["rejected"] for x in fila["photos"].values())
+            print(f"{n + 1:4d}  {fila['case']}  {valen} de {len(fila['photos'])} fotos  "
+                  f"{fila['seconds']:.0f} s  {(time.perf_counter() - t) / 60:.1f} min", flush=True)
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    orden = ap.add_subparsers(dest="orden", required=True)
+    x = orden.add_parser("lee", help="Lee las fotos con la red.")
+    x.add_argument("parte", choices=PARTES)
+    x.add_argument("--pesos", type=Path, default=PESOS)
+    x = orden.add_parser("mide", help="Sitúa, pinta y compara. Sigue donde iba.")
+    x.add_argument("parte", choices=PARTES)
+    x.add_argument("--procesos", type=int, default=4)
+    x.add_argument("--experto", action="store_true",
+                   help="Con las marcas del experto en vez de la red: el techo del método.")
+    x.add_argument("--cuantos", type=int, default=0)
+    x.add_argument("--casos", nargs="*")
+    args = ap.parse_args()
+    if args.orden == "lee":
+        lee(args.parte, args.pesos)
+        return 0
+    return mide(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
