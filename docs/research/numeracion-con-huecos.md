@@ -294,7 +294,7 @@ informe en PDF, la lista de las 32 piezas sale completa sin añadir nada a mano.
 - Si la lista confunde qué pieza falta y las cuentas salen, el número saldrá mal. Lo único que
   queda es el aviso.
 - No arregla los dientes de leche ni los fallos que no vienen de un hueco.
-- En tres de las 106 arcadas el experto llama premolar a un molar ([ficha](dataset-poseidon3d.md), §4). Se vio
-  después, el 2027-01-01. Sus cinco cuadrantes cuentan en la §7 como completos o cortos, y tienen un hueco cerrado.
-  La medida no se rehace.
+- En cuatro de las 106 arcadas el experto corrió los números ([ficha](dataset-poseidon3d.md), §4). Se vio después, el
+  2027-01-01, así que la medida no se rehace. Sin ellas sería lo mismo: 33 → 56 de 66, y ninguno de los 155 que
+  estaban bien se estropea.
 - No es validación clínica.

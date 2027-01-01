@@ -189,14 +189,13 @@ def test_un_molar_con_numero_de_premolar_no_pasa(arcada: str, falta: int) -> Non
     q = falta // 10
     pos, tri, cara = _arcada(arcada, faltan=(falta,))
     nombre = NOMBRE[arcada].replace("00_", "01_")
-    f = fi.revisa(nombre, pos, tri, cara, _puntos(pos, tri, cara))
-    assert f["excluded"] == [] and f["molars_as_premolars"] == []
+    assert fi.revisa(nombre, pos, tri, cara, _puntos(pos, tri, cara))["excluded"] == []
     contando = cara.copy()
     for antes, despues in ((5, 4), (6, 5), (7, 6)):
         contando[cara == 10 * q + antes] = 10 * q + despues
     f = fi.revisa(nombre, pos, tri, contando, _puntos(pos, tri, contando))
-    assert f["excluded"] == ["un molar lleva el número de un premolar"]
-    assert f["molars_as_premolars"] == [10 * q + 5]
+    assert f["excluded"] == ["un diente no tiene el tamaño de su número"]
+    assert f["seen_from_bite_mm2"][10 * q + 5] > 1.3 * f["seen_from_bite_mm2"][10 * q + 4]
 
 
 def test_si_al_quitar_la_base_se_va_un_diente_no_pasa(monkeypatch) -> None:  # type: ignore[no-untyped-def]

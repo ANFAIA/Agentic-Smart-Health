@@ -152,3 +152,17 @@ def test_cambiar_de_lado_no_toca_la_encia_ni_la_posicion() -> None:
     codigos = np.array([0, 11, 28, 36, 45], dtype=np.int16)
     assert fp.cambia_de_lado(codigos).tolist() == [0, 21, 18, 46, 35]
     assert fp.cambia_de_lado(codigos).dtype == np.int16
+
+
+@pytest.mark.parametrize(("ocupa", "imposibles"), [
+    ({35: 55, 36: 100, 37: 95, 44: 50, 46: 100, 47: 95}, []),    # falta el 45 y el hueco se cerró
+    ({35: 55, 36: 100, 37: 95, 44: 50, 45: 100, 46: 95}, [45]),  # … y quien numera sigue contando
+    ({35: 55, 36: 100, 44: 100, 45: 95}, [44, 45]),              # lo mismo sin los dos premolares
+    ({44: 50, 45: 80, 46: 100, 47: 95}, []),                     # una muela de leche en su sitio
+    ({44: 50, 46: 70, 47: 100, 48: 95}, [46]),                   # … y con el número del molar
+    ({35: 52, 36: 50, 37: 100, 45: 50, 46: 100}, [35]),          # a un premolar le han puesto el 6
+    ({36: 60, 37: 100}, [36]), ({35: 50, 36: 60, 37: 100}, []),  # un 6 a medio ver no es un error
+    ({44: 50, 45: 52}, []),                                      # sin ningún 6 no se sabe
+])
+def test_el_tamano_dice_si_un_numero_es_imposible(ocupa: dict, imposibles: list) -> None:
+    assert fp.numeros_imposibles(ocupa) == imposibles

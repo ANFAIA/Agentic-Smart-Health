@@ -233,11 +233,12 @@ def numeros_imposibles(ocupa: dict[int, float]) -> list[int]:
     y el primer molar, el 7.
     """
     seis = [mm2 for c, mm2 in ocupa.items() if c % 10 == 6]
-    molares = [c for c, mm2 in ocupa.items()
-               if c % 10 in (4, 5) and seis and mm2 >= COMO_UN_MOLAR * float(np.median(seis))]
-    de_leche = [c for c, mm2 in ocupa.items() if c % 10 == 6 and c - 1 not in ocupa
-                and mm2 < MENOS_QUE_UN_MOLAR * ocupa.get(c + 1, 0.0)]
-    return sorted(molares + de_leche)
+    el_de_la_boca = float(np.median(seis)) if seis else np.inf
+    return sorted(c for c, mm2 in ocupa.items() if (
+        c % 10 in (4, 5) and mm2 >= COMO_UN_MOLAR * el_de_la_boca
+        or c % 10 == 5 and mm2 >= COMO_UN_MOLAR * ocupa.get(c + 1, np.inf)     # el 6 de su lado
+        or c % 10 == 6 and c - 1 not in ocupa
+        and mm2 < MENOS_QUE_UN_MOLAR * ocupa.get(c + 1, 0.0)))
 
 
 def _componentes(n_vertices: int, tri: np.ndarray, caras: np.ndarray) -> np.ndarray:

@@ -93,7 +93,7 @@ DIENTE_EN_LA_BASE = 0.01           # parte de la corona que se puede ir con la b
 PARTES = ("lectura", "examen", "reserva-1", "reserva-2", "resto")
 CASOS_DE_LECTURA = 6               # de cada grupo: con dientes que faltan y enteros
 ARCADAS_POR_PARTE = 200
-EXAMEN_SHA256 = "8d2780b6223a7a056973c41520b70dfe901d574cd5327647f714cfde4b777996"
+EXAMEN_SHA256 = "ecedb652228eabfdc50417eefbc0ea19b418a43b8ba445461da178164a18ee43"
 
 
 class NoEsDeFiar(ValueError):

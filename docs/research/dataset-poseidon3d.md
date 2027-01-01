@@ -54,16 +54,18 @@ rechaza cualquier clase.
   número. Para usarlas da igual, porque el espejo de una boca es otra boca posible, y el script
   cambia de lado el número. **Entrenar con las etiquetas originales enseñaría a un modelo a
   confundir los lados.**
-- ⚠️ **En 12 arcadas hay un molar con número de premolar.** Casi siempre falta un premolar, los demás dientes han
-  cerrado el hueco y quien numeró siguió contando: llama 5 al primer molar y 6 al segundo. En la mandíbula `000141`
-  se ve en la misma boca: un lado lleva 35, 36 y 37, y el otro, con los mismos tres dientes, 44, 45 y 46. Las señala
-  su tamaño
-  (`molares_con_numero_de_premolar`): visto desde la mordida, un premolar ocupa algo más de la mitad que el 6 de su
-  boca, una muela de leche hasta 0,87, y estos 0,9 o más. Son `000021`, `000124`, `000136`, `000144`, `000155` y
-  `999988` de arriba, y `000125`, `000127`, `000141`, `000142`, `000160` y `000168` de abajo. No las ha visto ningún
-  dentista. **Entrenar con ellas enseña a un modelo a contar dientes**, así que no se usan para eso. Tres estaban
-  entre las 106 con las que se midió la [numeración con huecos](numeracion-con-huecos.md), y cinco entre las 39 del
-  primer examen del [modelo abierto](modelo-fdi-abierto.md).
+- ⚠️ **En 15 arcadas el experto corrió los números.** Casi siempre falta un premolar, los demás dientes han cerrado el
+  hueco y quien numeró siguió contando: llama 5 al primer molar y 6 al segundo. En la mandíbula `000141` se ve en la
+  misma boca: un lado lleva 35, 36 y 37, y el otro, con los mismos tres dientes, 44, 45 y 46. En tres pasa al revés:
+  una muela de leche en el sitio del 5 lleva el 6, y el primer molar, el 7.
+  - **Las señala su tamaño** (`numeros_imposibles`). Visto desde la mordida, un premolar ocupa algo más de la mitad que
+    el 6 de su boca; una muela de leche, hasta 0,87, y estos molares, 0,9 o más. Y un 6 ocupa lo mismo que su 7, no
+    menos de 0,75.
+  - **Son** `000011`, `000021`, `000124`, `000136`, `000144`, `000155` y `999988` de arriba, y `000009`, `000049`,
+    `000125`, `000127`, `000141`, `000142`, `000160` y `000168` de abajo. Se ven claras al dibujarlas, pero no las ha
+    visto ningún dentista.
+  - **Entrenar con ellas enseña a contar dientes**, así que el modelo abierto ya no aprende de ellas. Seis estaban entre
+    las 39 de su [primer examen](modelo-fdi-abierto.md).
 - **Dos arcadas no traen número de pieza** (000017 y 000023): sus dientes están separados pero
   no numerados. Quedan fuera de cualquier medida de numeración.
 - **Todas las mallas vienen cerradas con un zócalo**: el escaneo prolongado en una falda
@@ -84,7 +86,7 @@ rechaza cualquier clase.
 
 - Las 40 arcadas de `test-simple` y `test-complex` se abrieron el 2027-01-01 para medir **una sola
   vez** el [modelo abierto](modelo-fdi-abierto.md). Ya no prueban nada nuevo sobre numerar o separar
-  dientes, y su segunda versión se entrena también con las 34 que están bien numeradas. El script sigue sin
+  dientes, y su segunda versión se entrena también con las 33 que están bien numeradas. El script sigue sin
   convertirlas si no se le pide con `--evaluacion-final`.
 - Las 159 restantes ya se usaron para la numeración con huecos: 53 para diseñar el método y 106 para
   medirlo una vez ([`numeracion-con-huecos.md`](numeracion-con-huecos.md) §7). También están gastadas para la

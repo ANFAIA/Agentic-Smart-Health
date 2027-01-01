@@ -62,18 +62,26 @@ cumple una de estas reglas:
 | La derecha y la izquierda están cambiadas, como en Poseidon3D | 0 |
 | No se encuentra el arco, o no mide lo que una boca en milímetros | 0 |
 | Al quitar la base se pierde más del 1 % de la corona | 2 |
-| **En total** | **6 de 1.214** |
+| El tamaño no es el del número: un 5 tan grande como su 6, por ejemplo | 21, una de ellas de las de antes |
+| **En total** | **26 de 1.214** |
 
-Los números están más limpios que los de Poseidon3D: ningún diente tiene un segundo trozo de más de 0,6 mm², y cada uno
-queda por delante del siguiente en todas las arcadas. Los 10 %, 5 mm² y 5 mm salieron de allí, donde un canino fuera de la
-fila queda 4,5 mm por detrás.
+Salvo por el tamaño, los números están más limpios que los de Poseidon3D: ningún diente tiene un segundo trozo de más de
+0,6 mm², y cada uno queda por delante del siguiente en todas las arcadas. Los 10 %, 5 mm² y 5 mm salieron de allí, donde un
+canino fuera de la fila queda 4,5 mm por detrás.
 
-Las reglas se escribieron antes de mirar las arcadas, y una se cambió después. El ancho máximo de una boca estaba en 90 mm y
-dejaba fuera 27 mandíbulas y maxilares grandes, casi todos con terceros molares. Solo tenía que detectar un fichero en otra
-unidad, así que se subió a 150: quitar las bocas grandes haría el examen más fácil.
+**La regla del tamaño** se añadió el mismo día, al ver que en Poseidon3D hay arcadas con el número corrido
+([su ficha](dataset-poseidon3d.md), §4). Visto desde la mordida, un premolar ocupa algo más de la mitad que el 6 de su boca.
+Se descarta la arcada si un 4 o un 5 ocupa 0,9 veces lo que el 6 o más, y si un 6, donde falta el 5, ocupa menos de 0,75 de lo que
+ocupa su 7. Los límites salen de Poseidon3D. Al dibujar las 21 se ve lo que pasa: en unas el primer molar lleva el 5, en
+otras hay tres premolares seguidos y el tercero lleva el 6, y en otras el 6 es una muela de leche.
 
-⚠️ **Esto no dice que los números sean los buenos.** Dice que están en orden, en su lado y cada uno en un sitio. Si
-alguien llamó 37 a un 36, aquí no se ve.
+Las reglas se escribieron antes de mirar las arcadas, y dos se cambiaron después, sin pasar ningún modelo. La del tamaño
+comparaba solo con el 6 de la boca entera; al ver las diez primeras se añadió el de su mismo lado. Y el ancho máximo de una boca
+estaba en 90 mm y dejaba fuera 27 mandíbulas y maxilares grandes, casi todos con terceros molares. Solo tenía que detectar un
+fichero en otra unidad, así que se subió a 150: quitar las bocas grandes haría el examen más fácil.
+
+⚠️ **Esto no dice que los números sean los buenos.** Dice que están en orden, en su lado, cada uno en un sitio, y que no hay
+un molar entre los premolares. Si alguien confundió el 4 con el 5, aquí no se ve.
 
 **Las mallas vienen cerradas con una base**, como las de Poseidon3D. Es la mitad de la superficie, y se quita igual que
 allí: solo por geometría, sin mirar los números. Se encuentra en todas. Lo que queda es el escaneo, con una banda estrecha de
@@ -87,14 +95,14 @@ examen y las dos reservas, y cada parte se completa con pacientes sin nada ausen
 
 | Parte | Arcadas | Con dientes que faltan | Dientes | Para qué | sha256 de la lista |
 |---|---:|---:|---:|---|---|
-| `lectura` | 16 | 6 | 221 | Comprobar que se leen bien. Son las únicas que se han mirado | `f0406a4a…` |
-| `examen` | 201 | 111 | 2.698 | Medir una vez la segunda versión del modelo abierto | `8d2780b6…` |
-| `reserva-1` | 201 | 103 | 2.715 | Cerrada | `bcf1768c…` |
-| `reserva-2` | 201 | 111 | 2.730 | Cerrada | `e11fbc81…` |
-| `resto` | 589 | 0 | 8.475 | Cerrada. Solo bocas a las que no les falta nada | `df187817…` |
+| `lectura` | 16 | 6 | 221 | Comprobar que se leen bien | `f0406a4a…` |
+| `examen` | 201 | 107 | 2.698 | Medir una vez la segunda versión del modelo abierto | `ecedb652…` |
+| `reserva-1` | 201 | 99 | 2.725 | Cerrada | `927011f4…` |
+| `reserva-2` | 201 | 104 | 2.730 | Cerrada | `7e746274…` |
+| `resto` | 569 | 0 | 8.189 | Cerrada. Solo bocas a las que no les falta nada | `16652687…` |
 
-En el examen hay 129 pacientes. De sus 402 cuadrantes, 223 están completos, 141 tienen un hueco con dientes detrás y a 38 les
-faltan los del fondo.
+En el examen hay 128 pacientes. De sus 402 cuadrantes, 227 están completos, 138 tienen un hueco con dientes detrás y a 37 les
+faltan los del fondo. Solo se han mirado las 16 de `lectura` y las 21 que descarta el tamaño.
 
 **Por qué 200.** Los fallos van por bocas: una arcada que sale mal se lleva varios dientes. Con lo que varían las 39 del primer
 examen, 200 arcadas dan el acierto con la lista con un error típico de 0,8 puntos, y de 1,6 en las que tienen dientes que
