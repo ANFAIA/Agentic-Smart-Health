@@ -1008,7 +1008,7 @@ def _comentarios_color(params: dict) -> list[str]:
         return int(np.asarray(params.get(clave, 0)).reshape(-1)[0] or 0)
 
     n, pieza = cuenta("n_vertices_malla"), cuenta("n_vertices_por_pieza")
-    piezas = cuenta("n_piezas_con_tono")
+    piezas, mediana = cuenta("n_piezas_con_tono"), cuenta("n_vertices_mediana")
     if cuenta("color_reutilizado"):
         return [
             "comment f_dc_* = colour REUSED from another run of the same case (its",
@@ -1026,8 +1026,12 @@ def _comentarios_color(params: dict) -> list[str]:
             "comment photograph that sees it best, plus the gingiva measured apart. Which",
             "comment tooth each crown is was stated by a person and checked against the scan.",
             f"comment {pieza} of {n} vertices take the tone of THEIR own tooth or that of the",
-            f"comment gingiva. The other {n - pieza} use the flat fallback tone, which is NOT",
-            "comment the patient's colour.",
+            "comment gingiva.",
+            *([f"comment {mediana} are on crowns without a colour of their own: they carry the",
+               "comment median of the measured crowns, which is NOT the colour of that tooth."]
+              if mediana else []),
+            *([f"comment The other {n - pieza - mediana} use the flat fallback tone, which is NOT",
+               "comment the patient's colour."] if n - pieza - mediana else []),
             *movidas,
         ]
     # ⚠️ **Lo de abajo es para apariencias de antes del 2026-12-31**, que se pueden seguir
@@ -1361,8 +1365,9 @@ def _color_de_las_fotos(
     fotos: list[Path],
     etiquetas: np.ndarray | None,
     lado_fotos: dict[Path, int],
-) -> tuple[np.ndarray, list, list[str], int]:
-    """`(color por vertice, tonos por pieza, motivos de revision, vertices con color medido)`.
+) -> tuple[np.ndarray, list, list[str], int, int]:
+    """`(color por vertice, tonos por pieza, motivos de revision, vertices con color medido,
+    vertices con la mediana de los demas dientes)`.
 
     ⚠️ **Cada vertice lleva el color de SU diente, el de la encia, o el de respaldo.** Nada
     mas. Hasta el 2026-12-31 lo que no tenia tono propio se pintaba con el pixel que le
@@ -1370,7 +1375,8 @@ def _color_de_las_fotos(
     postura daba por buenas fotos en espejo y del reves: ver
     `docs/research/color-de-las-fotos.md`.
 
-    El respaldo son dos tonos generales, esmalte y encia. No es el color de nadie, y se dice.
+    El respaldo de un diente sin color medido es la mediana de los que si lo tienen. Si no lo
+    tiene ninguno, dos tonos generales, esmalte y encia. No es el color de ese diente, y se dice.
     """
     enamel_rgb, gingiva_rgb = _muestra_color_fotos(fotos)
     print(f"  dos tonos de respaldo: esmalte {enamel_rgb.round().astype(int)} · "
@@ -1379,21 +1385,31 @@ def _color_de_las_fotos(
         posiciones, np.zeros_like(posiciones), enamel_rgb, gingiva_rgb, etiquetas
     )
     tonos: list = []
-    n_medidos = 0
+    n_medidos = n_prestados = 0
     vcol = respaldo
     try:
         from gaussian_engine.tira_foto import mira_el_escaneo
-        from gaussian_engine.tono_foto import color_de_encia, pinta_malla, tonos_de_fotos
+        from gaussian_engine.tono_foto import (
+            color_de_encia,
+            pinta_malla,
+            tonos_de_fotos,
+            tonos_prestados,
+        )
 
         eje = None if etiquetas is None else _eje_oclusal(posiciones, etiquetas)
         vistas = (None if etiquetas is None or eje is None
                   else mira_el_escaneo(posiciones, caras, etiquetas, eje))
         tonos, motivos = tonos_de_fotos(fotos, vistas, lado_conocido=lado_fotos)
         if tonos and etiquetas is not None and eje is not None:
-            pintado, medidos = pinta_malla(posiciones, etiquetas, tonos, color_de_encia(fotos),
-                                           eje)
-            vcol = np.where(medidos[:, None], pintado, respaldo)
-            n_medidos = int(medidos.sum())
+            prestados = tonos_prestados(etiquetas, tonos)
+            tinte, pintados = pinta_malla(posiciones, etiquetas, [*tonos, *prestados],
+                                          color_de_encia(fotos), eje)
+            vcol = np.where(pintados[:, None], tinte, respaldo)
+            # Solo las coronas: la encia que hay debajo de ellas si esta medida.
+            _, sin_foto = pinta_malla(posiciones, etiquetas, prestados, None, eje)
+            pintados &= ~sin_foto
+            n_prestados = int(sin_foto.sum())
+            n_medidos = int(pintados.sum())
     except ImportError as e:
         motivos = [f"color de las fotos: no se ha podido medir porque falta `{e.name}`. Se "
                    "instala con el extra `appearance`"]
@@ -1408,7 +1424,7 @@ def _color_de_las_fotos(
     else:
         print("  ⚠ sin color por pieza: la malla se pinta con DOS TONOS, que no son el color "
               "de ningun diente")
-    return vcol, tonos, motivos, n_medidos
+    return vcol, tonos, motivos, n_medidos, n_prestados
 
 
 def entrena_apariencia(
@@ -1507,12 +1523,12 @@ def entrena_apariencia(
             )
         por_pieza: list = []
         motivos_tono: list[str] = []
-        n_por_pieza = 0
+        n_por_pieza = n_mediana = 0
         print(f"Paso 1-2/4: color y render REUTILIZADOS de {reusa}")
     else:
         # Paso 1: Color desde fotos
         print("Paso 1/4: color desde las fotos...")
-        vcol, por_pieza, motivos_tono, n_por_pieza = _color_de_las_fotos(
+        vcol, por_pieza, motivos_tono, n_por_pieza, n_mediana = _color_de_las_fotos(
             posiciones, caras, list(rutas_fotos), etiquetas, lado_fotos or {}
         )
 
@@ -1634,6 +1650,7 @@ def entrena_apariencia(
     # respaldo, y suponer es lo que ya hizo que el contenedor declarase «color real del
     # paciente» sobre un degradado inventado. Con esto lo lee.
     params["n_vertices_por_pieza"] = np.asarray(n_por_pieza, dtype=np.int64)
+    params["n_vertices_mediana"] = np.asarray(n_mediana, dtype=np.int64)
     params["n_piezas_con_tono"] = np.asarray(len(por_pieza), dtype=np.int64)
     # Que diente es cada corona se comprobo contra el escaneo. Las apariencias de antes del
     # 2026-12-31 no lo llevan, y quien las reutilice tiene que poder distinguirlas.

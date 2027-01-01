@@ -71,6 +71,12 @@ están en `ffeb1fd` y `fb8fac4`.
   sin que nada lo note: en una de las 24 bocas del diseño, el color del 16 iba a parar al 15. Tampoco se
   guarda en un lado donde la compuerta pide comprobar los números: un escaneo numerado con la lista acaba
   diciendo lo mismo que ella, también si la lista está mal.
+- **Un diente sin color medido se pinta con la mediana de los que sí lo tienen** (desde el 1 de enero de
+  2027). No es su color, y el fichero y la compuerta lo dicen: no va a `clinical/observations.json`. Antes
+  llevaba el tono general de las fotos, que salía más blanco que los de al lado. Tapando de uno en uno los
+  dientes medidos, lo que se aparta de su color baja de 6,5 a 3,4 (ΔE, mediana de 12 dientes del paciente
+  simulado). En un caso real, con 13 dientes, son 3,2. Coger el del diente medido más cercano queda peor:
+  3,9 y 4,2.
 - **Al reutilizar una apariencia ya exportada**, el color de un diente solo se mantiene si en su día se
   comprobó contra el escaneo y si no ha cambiado de número.
 

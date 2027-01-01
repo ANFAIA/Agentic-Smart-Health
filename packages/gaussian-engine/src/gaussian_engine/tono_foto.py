@@ -556,8 +556,8 @@ def tonos_de_fotos(
             )
     # ⚠️ **Una pieza sin color medido tiene que DECIRSE.** Quien abre el contenedor ve
     # trece coronas con su color y una sin campo `color`, y no puede distinguir «no se
-    # midio» de «se midio y salio gris»: lo unico que hay en el PLY para esa pieza es el
-    # tono de respaldo, que no es color de nadie. El motivo la nombra.
+    # midio» de «se midio y salio gris»: lo unico que hay en el PLY para esa pieza es la
+    # mediana de las demas. El motivo la nombra.
     sin_color = [f for f in piezas if f not in mejor]
     if fotos and not mejor:
         # ⚠️ **Ninguna foto aporta color, y eso hay que decirlo una vez y entero.** El aviso
@@ -574,8 +574,8 @@ def tonos_de_fotos(
             "sin color medido: FDI "
             + ", ".join(str(f) for f in sin_color)
             + ". Ninguna foto las ve de frente en una fila que cuadre con el escaneo, asi que "
-            "el contenedor no declara su color y el campo gaussiano las pinta con el tono de "
-            "respaldo, que NO es color del paciente"
+            "el contenedor no declara su color y el campo gaussiano las pinta con la mediana de "
+            "las coronas medidas, que NO es el color de esas piezas"
         )
     return [mejor[f] for f in sorted(mejor)], motivos
 
@@ -719,6 +719,21 @@ def color_de_encia(fotos: list[Path]) -> np.ndarray | None:
         if len(lab) >= MINIMO_PIXELES:
             muestras.append(np.median(lab, axis=0))
     return np.median(np.stack(muestras), axis=0) if muestras else None
+
+
+def tonos_prestados(etiquetas: np.ndarray, tonos: list[TonoPieza]) -> list[TonoPieza]:
+    """El tono con el que se pinta cada diente del escaneo que no tiene color medido.
+
+    Es la mediana de las coronas medidas, tercio a tercio. No es el color de ese diente, pero
+    si se le parece mas que el tono general de las fotos, que salia mas blanco: tapando una a
+    una las coronas medidas, la diferencia baja a la mitad.
+    """
+    if not tonos:
+        return []
+    mediana = np.median(np.stack([t.lab for t in tonos]), axis=0)
+    medidas = {0, *(t.fdi for t in tonos)}
+    return [TonoPieza(int(f), mediana, n_pixeles=0, foto_sha256="")
+            for f in np.unique(etiquetas) if int(f) not in medidas]
 
 
 def pinta_malla(posiciones: np.ndarray, etiquetas: np.ndarray,

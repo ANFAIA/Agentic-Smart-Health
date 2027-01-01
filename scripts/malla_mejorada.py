@@ -317,7 +317,7 @@ def main() -> int:
     piezas = [t for t in clinico.get("teeth", []) if t.get("color")]
 
     # ⚠️ **Una pieza que el contenedor NO declara con color no puede salir marcada como
-    # medida.** El campo la pinta igual —con el tono de respaldo, que no es color de nadie, o
+    # medida.** El campo la pinta igual —con la mediana de las demas, que no es su color, o
     # con uno que no se guardó porque su número no estaba comprobado— y esas gaussianas cubren
     # la superficie perfectamente, así que la prueba de cobertura dice «sí» y el fichero
     # afirmaría un color que el contenedor no da por bueno. Sobre este caso eran
