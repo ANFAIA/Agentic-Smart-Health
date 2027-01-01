@@ -31,20 +31,20 @@ la lleva alli. Asi un `GLTFLoader` cualquiera coloca las gaussianas en su sitio 
 manifiesto — y el manifiesto sigue siendo la version auditable de esa misma relacion.
 
 ⚠️ **`extras.uos_gs_uri` es para lo que no cabe en `KHR_gaussian_splatting`**, que Khronos
-ratifico en septiembre de 2026. La apariencia va dentro del glTF con esa extension. El campo
-medido guarda densidad, y la extension solo sabe de opacidad: va como fichero aparte DENTRO del
-contenedor y el nodo apunta a el.
+ratifico en septiembre de 2026. La apariencia va con esa extension en un glTF propio,
+`derived/appearance.glb`. El campo medido guarda densidad, y la extension solo sabe de opacidad:
+va como fichero aparte DENTRO del contenedor y el nodo apunta a el.
 
 ⚠️ **`extras.uos_fdi` NO se emite, y `_REGION_ID` tampoco.** Las dos cosas son el codigo
-FDI, y el codigo FDI sale de un segmentador: es Layer 3. Metido aqui quedaria horneado en
-una escena de Layer 1, y entonces quitar `derived/` dejaria de quitar la inferencia — que
+FDI, y el codigo FDI sale de un segmentador: es Layer 3. Metido aqui quedaria fuera de
+`derived/`, y entonces quitar ese directorio dejaria de quitar la inferencia — que
 es justo lo que el §3.1 promete que se puede hacer para distribuir el caso donde el modulo
 de IA no esta autorizado. Un contenedor asi sigue llevando salida de modelo, y ningun
 «compromiso documentado» sostiene esa afirmacion delante de un auditor.
 
 Esto fue un compromiso durante la 0.4.0 —la escena viajaba partida en un *primitive* por
 diente— y la revision externa de la spec (B-1) lo declaro bloqueante. Se revierte: la
-escena es Layer 1 pura, un solo *primitive* y un solo indice.
+escena es solo la malla convertida (Layer 2), un *primitive* y un indice.
 
 **Lo que se pierde, dicho claro.** Un visor glTF ajeno abre el contenedor, dibuja la arcada
 y NO puede seleccionar un diente. El picking del §11.3 exige `derived/`: las etiquetas
@@ -74,12 +74,12 @@ class DensityReading(BaseModel):
     reading: Literal["sample", "sum"] = Field(
         description="`sample`: the density where a Gaussian is centred is its own value, and its "
         "neighbours are not added to it. `sum`: the density at a point is what all the Gaussians "
-        "add up to there")
+        "add up to there.")
     grey_range: tuple[float, float] | None = Field(
         default=None,
         description="`[low, high]`, the grey values of the source volume that a density of 0 and 1 "
         "stand for. Tissue at or below `low` left no Gaussian, and grey above `high` was cut to 1. "
-        "Not HU. Absent when nobody declared it")
+        "Not HU. Absent when nobody declared it.")
 
     @model_validator(mode="after")
     def _ordenado(self) -> DensityReading:
@@ -138,9 +138,8 @@ class SplatsKHR(NamedTuple):
     descriptor que las declara, y este modulo solo escribe bytes.
 
     ⚠️ **No lleva `_REGION_ID`.** El codigo FDI por gaussiana sale del segmentador (por
-    vecino mas cercano, ver `apariencia.py`), asi que es Layer 3 y no puede viajar en un
-    asset de Layer 1 — misma regla que `extras.uos_fdi`, ver el docstring del modulo. Un
-    visor conforme dibuja la arcada y no puede seleccionar un diente sin `derived/`.
+    vecino mas cercano, ver `apariencia.py`) y va aparte, en
+    `derived/seg_gaussians.appearance`, con su modelo y su huella.
     """
 
     posiciones: np.ndarray          # (n,3) float32, mm, en el marco canonico
@@ -284,9 +283,9 @@ def build_glb(
     case sin nada mas. Reordenar aqui romperia esa union en silencio.
 
     ⚠️ **Un solo *primitive*, y NO acepta etiquetas.** La malla no se parte por diente:
-    partirla exige el codigo FDI, que sale del segmentador, y hornear Layer 3 en una
-    escena de Layer 1 rompe la removibilidad de `derived/` (B-1, ver el docstring del
-    modulo). Quien quiera geometria por pieza cruza `derived/seg_teeth` por indice.
+    partirla exige el codigo FDI, que sale del segmentador, y hornear Layer 3 en la
+    escena rompe la removibilidad de `derived/` (B-1, ver el docstring del modulo).
+    Quien quiera geometria por pieza cruza `derived/seg_teeth` por indice.
     """
     pos = np.ascontiguousarray(posiciones, dtype=np.float32)
     idx = np.ascontiguousarray(caras, dtype=np.uint32).reshape(-1)
@@ -337,7 +336,7 @@ def build_glb(
             })
             atributos["NORMAL"] = len(accesos) - 1
 
-        # Un unico primitive y un unico index buffer: Layer 1 pura (B-1).
+        # Un unico primitive y un unico index buffer: sin nada de un modelo (B-1).
         accesos.append({
             "bufferView": _anade(idx, _ELEMENT_ARRAY_BUFFER), "componentType": _UINT32,
             "count": int(idx.size), "type": "SCALAR",

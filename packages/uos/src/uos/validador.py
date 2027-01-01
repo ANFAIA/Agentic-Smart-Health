@@ -876,7 +876,7 @@ def _valida_regulatorio(m: Manifest, inf: Report) -> None:
 
 
 def _valida_capas_en_la_escena(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
-    """Que ningun glTF de Layer 1 o 2 lleve dentro el codigo FDI (B-1).
+    """Que ningun fichero que no sea de Layer 3 lleve dentro el codigo FDI (B-1).
 
     ⚠️ **Este es el check que hace verificable la removibilidad de `derived/`.** El de
     `_valida_regulatorio` comprueba donde se DECLARA la capa 3; este comprueba donde esta
@@ -1316,12 +1316,10 @@ def _valida_correcciones(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
 def _valida_capas_clinicas(z: zipfile.ZipFile, inf: Report) -> None:
     """Que cada valor de `clinical/` declare una capa coherente con como se obtuvo (B-2).
 
-    ⚠️ **El fichero declaraba `layer: 1` para todo su contenido y no era cierto.** El
-    grueso es la transcripcion de un informe firmado —capa 1— pero el bloque `color` lo
-    calcula el pipeline desde las fotos: nadie lo firmo. El formato tenia procedencia de
-    extraccion por valor (`derivation`) y NO tenia capa regulatoria por valor, asi que
-    nadie respondia *quien responde* por cada dato. Un lector que borrase `derived/` se
-    quedaba con mediciones computadas creyendo conservar un informe.
+    ⚠️ **La capa del fichero es un defecto, no una afirmacion sobre cada dato.** El grueso
+    es la transcripcion de un informe firmado —capa 1—, pero puede llevar valores que
+    calculo un programa: en los contenedores anteriores a la 0.23.0 del escritor, el `color`
+    de cada diente. Sin la capa de cada valor nadie sabria *quien responde* por el.
 
     Dos reglas, las dos del §9 llevadas al interior del fichero:
 

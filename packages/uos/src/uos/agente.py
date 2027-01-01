@@ -313,7 +313,7 @@ class UOSExportAgent(BaseExportAgent):
     """
 
     name = "uos-export-agent"
-    version = "0.22.0"
+    version = "0.23.0"
 
     def __init__(self, store: Any, **kwargs: Any) -> None:
         super().__init__(**kwargs)
@@ -516,7 +516,8 @@ class UOSExportAgent(BaseExportAgent):
 
         # ── Apariencia entrenada (gsplat contra fotos) ─────────────────────
         # El PLY INRIA con color real del paciente, entrenado contra renders de
-        # Blender. Viaja como `asset.apariencia` con `layer=1, status="derived"`.
+        # Blender. Viaja como `asset.appearance`, en `derived/`: qué color lleva cada punto
+        # depende de los números de diente que puso un modelo.
         # El esquema de columnas es INRIA (f_dc_*, opacity, scale en log), NO
         # el del campo de densidad — por eso pasamos `esquema_override`.
         #
@@ -568,10 +569,10 @@ class UOSExportAgent(BaseExportAgent):
                 # codigo FDI viajaba en los bytes y no en el sidecar.
                 #
                 # ⚠️ **`region_id` se cae aqui, y el descriptor tiene que caerse con el.**
-                # La primitiva `KHR_gaussian_splatting` que se escribe en la escena ya no
-                # lleva `_REGION_ID` (B-1: es Layer 3 y la escena es Layer 1). Declararlo
-                # igualmente describiria una columna que el contenedor no lleva, que es
-                # exactamente el fallo que este bloque arreglo la primera vez.
+                # La primitiva `KHR_gaussian_splatting` no lleva `_REGION_ID`: los codigos
+                # van en `derived/seg_gaussians.appearance`. Declararlo igualmente
+                # describiria una columna que el contenedor no lleva, que es exactamente el
+                # fallo que este bloque arreglo la primera vez.
                 # El esquema de LECTURA: describe el PLY entero, y solo sirve para que
                 # `_splats_khr` sepa en que unidad viene cada columna (logit, log(mm)).
                 esq_lectura = esquema_apariencia(_props_ap)
@@ -672,8 +673,8 @@ class UOSExportAgent(BaseExportAgent):
             descriptor = f"{prefijo}/{corto}.gs.json"
             ficheros[uri] = ruta
             # ⚠️ **`region_id` no entra en el contenedor dentro de la capa (B-1).** Es el
-            # codigo FDI por gaussiana y sale del segmentador, o sea Layer 3; estos PLY son
-            # Layer 1. Viajaba dentro, asi que quitar `derived/` dejaba la inferencia
+            # codigo FDI por gaussiana y sale del segmentador, o sea Layer 3. Viajaba dentro
+            # de un PLY de `scene/`, asi que quitar `derived/` dejaba la inferencia
             # puesta — el mismo fallo que la escena partida por diente, en otro fichero y
             # sin que ningun check lo mirase. Se extrae y se reescribe al lado, indexado
             # por gaussiana, que es el hermano de `derived/seg_teeth` para estas capas.
@@ -749,12 +750,8 @@ class UOSExportAgent(BaseExportAgent):
                 frame=marco, media_type="application/octet-stream",
                 # El orden de carga del §4.1: malla 10 -> fotos 20 -> GS 25 -> volumen 30.
                 load_priority=25, sidecar_uri=descriptor,
-                # ⚠️ **LayerState 2, y antes decia `layer=1, status="derived"` (B-5).** Es
-                # 3DGS ajustado contra renders de la malla: computo reproducible a partir
-                # de un asset de capa 1, sin modelo entrenado. No es adquisicion —nadie
-                # midio esto— y tampoco es inferencia clinica, asi que no va a `derived/`.
-                # El `status="derived"` era esa idea dicha en un campo de texto libre que
-                # ningun lector podia interpretar; ahora es la capa, que si se comprueba.
+                # La apariencia es capa 3: su color puede venir de los numeros de diente que
+                # puso un modelo, y el PLY no siempre lo dice.
                 **({"regulatory": Regulatory(layer=3), "derived_from": ["asset.ios"]}
                    if id_ == "asset.gs" else {}),
             ))
@@ -769,11 +766,9 @@ class UOSExportAgent(BaseExportAgent):
 
         # ── Campo ajustado (gaussian-engine) ──────────────────────────────────
         # El ajuste optimiza el campo semilla contra la densidad medida. El resultado
-        # viaja APARTE en el `.uos` como `asset.field_fit`, sin sustituir la semilla.
-        # Razón: el twin reversible lleva la semilla (que es dato medido); el ajustado
-        # es DERIVADO (optimización numérica, no una medición nueva) y va en `scene/`
-        # con `regulatory.layer=1, status="derived"` — no en `derived/`, que es Layer 3
-        # (inferencia clínica con modelo entrenado).
+        # viaja APARTE en el `.uos` como `asset.field_fit`, sin sustituir la semilla, que es
+        # la que lleva el dato medido. Ajustado diente a diente depende de los números que
+        # puso un modelo: capa 3, en `derived/`. Si no, es cómputo: capa 2, en `scene/`.
         #
         # `campo_ajustado` es un ref (hash/URI del almacén); `campo_ajustado_descriptor`
         # es un dict plano que construye `gaussian_engine.descriptor` — este paquete no importa
@@ -868,7 +863,7 @@ class UOSExportAgent(BaseExportAgent):
                 splats=None,
                 # ⚠️ La escena NO se parte por diente y NO lleva el FDI. Se partia (0.4.0)
                 # para que el picking del §11.3 funcionase en un visor ajeno, y el precio
-                # era hornear Layer 3 en un asset de Layer 1: quitar `derived/` dejaba de
+                # era hornear Layer 3 fuera de `derived/`: quitar ese directorio dejaba de
                 # quitar la inferencia. Las etiquetas siguen viajando en
                 # `derived/seg_teeth`, indexadas por vertice, y quien las quiera las cruza
                 # por indice — que es exacto porque la escena conserva el orden.
@@ -896,12 +891,6 @@ class UOSExportAgent(BaseExportAgent):
                     glb, "scene/scene.glb", id_="asset.scene", kind=AssetKind.MESH_GS_SCENE,
                     visit=visita.id, frame=FRAME_IOS, media_type=MEDIA_GLB,
                     load_priority=10,
-                    # El descriptor de las columnas de la capa 3DGS que va DENTRO de este
-                    # glTF. `KHR_gaussian_splatting` transporta gaussianas; no tiene donde
-                    # decir que `region_id` es inferencia con vocabulario ISO-3950 ni que
-                    # `f_dc` es color medido corona a corona. Eso lo dice el sidecar, y sin
-                    # el unas etiquetas de modelo se leerian como medidas.
-                    sidecar_uri=None,
                     # De donde sale esta malla, DICHO EN EL MANIFIESTO. Es el escaner
                     # reindexado a glTF —misma geometria, mismos 220.085 triangulos—, y sin
                     # esta linea la unica forma de saberlo era parsear el GLB entero.

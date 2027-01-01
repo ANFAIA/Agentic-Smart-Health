@@ -144,7 +144,7 @@ nt = mat.node_tree
 #
 # Con emision, el pixel renderizado ES el color del vertice: el 3DGS no tiene nada
 # dependiente de la vista que aprender y su termino DC queda siendo el albedo, que es lo
-# que `clinical/observations.json` declara al lado. Se pierde el relieve rasante — pero el
+# que el `.uos` declara al lado. Se pierde el relieve rasante — pero el
 # relieve es GEOMETRIA y vive en la malla y en el campo, no en el color.
 #
 # ⚠️ Y con emision **el montaje de luces deja de importar**, incluido el argumento de que

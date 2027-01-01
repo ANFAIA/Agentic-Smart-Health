@@ -81,10 +81,10 @@ def separa_region_id(crudo: bytes) -> tuple[bytes, np.ndarray] | None:
     """Saca la columna `region_id` de un PLY binario. `None` si no la lleva.
 
     ⚠️ **Por que existe.** `region_id` es el codigo FDI por gaussiana y sale del
-    segmentador: es Layer 3. Los PLY de `scene/` son Layer 1, asi que la columna no puede
-    viajar dentro — quitar `derived/` dejaria la inferencia puesta, que es el mismo fallo
-    que la escena partida por diente (B-1). Se extrae aqui, al meter el fichero en el
-    contenedor, y se reescribe como `derived/seg_gaussians.<capa>.bin`.
+    segmentador: es Layer 3. En un PLY de `scene/` no puede viajar — quitar `derived/`
+    dejaria la inferencia puesta, que es el mismo fallo que la escena partida por diente
+    (B-1). Se extrae aqui, al meter el fichero en el contenedor, y se reescribe como
+    `derived/seg_gaussians.<capa>.bin`.
 
     **No se toca el fichero de trabajo.** Lo que se devuelve son bytes nuevos; el PLY que
     el `field-export-agent` dejo en disco se queda como esta. Lo que esta regulado es el
