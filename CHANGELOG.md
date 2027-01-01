@@ -247,6 +247,27 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **A pseudonymised `.uos` with the CBCT inside has to say that the face was cleaned.** Only the Gaussian layers were
+  looked at, and a face can be rebuilt from the series just the same. Without it the container is not valid, and so it
+  is not `UOS-Distributable`. Our writer never puts the series inside, so none of its containers changes.
+- **The specification answers what came out of testing it a second time.** Fifteen things found while making the
+  20 containers, and the two the reader left:
+  - *It says now*: which way the quaternion of a Gaussian turns, with an example in numbers; what to do with one of
+    zero scale; the form of `alternatives`, `mpr` and `clip_planes`; where a second scan goes; the fields of the two
+    files about the CBCT; and every error of checks 20 and 21.
+  - *New errors*: splats without one of their five required attributes, a plane or a window of a view in another form,
+    and, in a clinical layer, a tooth code that is not text or a wrong layer inside `alternatives`.
+  - *New warnings*: a Gaussian layer in its own `.glb` that hangs from no scene, a scene that does not start in the
+    mesh, and a cleaned asset that is not in the case.
+  - *No longer rejected*: a view with `time_cursor_s` or with a key nobody knows, and a fidelity record with its
+    sources in another order.
+  - *The conformance bench*: six valid containers gave warnings that the index did not announce. They were made again,
+    and the same test now holds for the 42: each gives what it announces, the routine warnings and nothing else.
+
+  The published schemas and the format version do not change. See
+  [the list](docs/research/lector-independiente.md#lo-que-se-ha-arreglado-después).
+- **A `.uos` no longer calls an OBJ an STL, nor a text report a PDF.** And the overjet names the scan of the case it was
+  measured on, instead of saying that its source is not known.
 - **The fitted field is fitted the way it is read.** A reader adds up all its Gaussians, and the program had fitted
   each voxel to its eight nearest only, so the sum came out some 4 % high. It now ends with a hundred steps that add
   them all. In the example patient the error goes from 0.043 to 0.012, on a density from 0 to 1, and nothing is left
