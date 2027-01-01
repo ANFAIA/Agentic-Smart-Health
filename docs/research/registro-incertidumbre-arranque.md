@@ -1,5 +1,8 @@
 # Registro por cortes: declarar cuánto depende la pose del arranque, y si lo declarado cubre el error del fantasma
 
+> **El código se quitó el 1 de enero de 2027** y está en el commit
+> `0146eba08b5c95d280fb585d42d2269d148c507c`.
+>
 > ⚠️ **2026-12-31: el caso A no vale para esto.** El escaneo con el que se hizo
 > [no encaja en ese CBCT](dataset-noviembre.md#6--el-escaneo-de-arriba-no-era-el-de-ese-cbct).
 > Lo que esta nota dice del caso A no mide el registro, ni a favor ni en contra.
@@ -26,7 +29,7 @@
 > probablemente no se habría quedado (`mide_arranque` a `False`); con el P3 nuevo se predice
 > que se queda (§5). En la misma enmienda P2 se acota a las
 > configuraciones en las que el umbral puede mover el contorno (§2.1, §4). El tamaño del giro,
-> 5° <!--const:GIRO_ARRANQUE_GRADOS-->, y las 8 direcciones vienen del pre-registro de la
+> 5°, y las 8 direcciones vienen del pre-registro de la
 > medida 3, fijado antes de ejecutar nada sobre el caso A; aquí se eligieron **después** de ver
 > su resultado, pero no se ajustaron a él. Todo lo que se declara es **precisión**, no exactitud.
 > No sustituye al TRE con puntos anatómicos
@@ -38,7 +41,7 @@ La medida 3 mostró que el registro por cortes (`fusion_agents.por_cortes`) del 
 la misma pose cuando su rotación de partida `rot0` se gira 2–5°: se queda a 0,11–0,41 mm, con el
 mismo rms. El residuo no distingue esas poses. La corrección honesta en el producto **no es
 cambiar la pose** sino **declararlo**, junto a lo que ya se declara: cuánto se mueve la pose con
-el umbral del contorno (1100 y 1900 frente a 1400 HU <!--const:UMBRAL_CONTORNO-->, en
+el umbral del contorno (1100 y 1900 frente a 1400 HU, en
 `threshold_spread_mm`, que va al gate).
 
 Con eso el registro declara dos dispersiones. Las dos son precisión: ninguna ve un sesgo que
@@ -161,7 +164,7 @@ cuyo V0 reprodujo R1 a 2·10⁻¹⁴ mm.
 ### 3.1 · Lo que cambia en `por_cortes`
 
 `prepara_por_cortes`, después de los umbrales, registra otra vez desde 8 arranques girados:
-`rot0 ← Rδ·rot0`, con Rδ un giro de 5° <!--const:GIRO_ARRANQUE_GRADOS--> alrededor de cada
+`rot0 ← Rδ·rot0`, con Rδ un giro de 5° alrededor de cada
 diagonal del cubo (±1, ±1, ±1)/√3 en los ejes anatómicos del CBCT (derecha, anterior, superior)
 llevados al DICOM con `EJES_LPS`. Es la construcción de la medida 3, en el mismo orden; un test
 comprueba que las matrices son las mismas bit a bit. Cada arranque es un registrador **nuevo**
@@ -179,7 +182,7 @@ del valor absoluto de la media de Δz) redondeados a 0,01 mm como los del umbral
 dispersión y se cuentan.
 
 En el gate, una línea más: cuánto se mueven las coronas con la orientación de partida (8
-arranques girados 5° <!--const:GIRO_ARRANQUE_GRADOS-->), mediana, máximo y altura, y que **es
+arranques girados 5°), mediana, máximo y altura, y que **es
 precisión y no acota el error**. La línea del umbral no cambia en esta versión (§5).
 
 Lo que **no** cambia: el registrador, el origen y el destino que se devuelven son los de antes, y
@@ -213,7 +216,7 @@ quiera pagar los ocho registros; por defecto está encendido.
    - con los máximos, U_máx = √(máx_umbral² + máx_arranque²), y en altura con `vertical`: se
      informan, sin criterio.
    - Si el informe no trae una de las dos (los dos umbrales alternativos con menos de
-     500 puntos de contorno <!--const:MINIMO_CONTORNO-->), esa componente cuenta 0 y se dice.
+     500 puntos de contorno), esa componente cuenta 0 y se dice.
 5. **Cubierta** si E ≤ U. En las configuraciones sin gradiente (§2.1) se informa además si
    E ≤ U_arranque, que allí es lo mismo.
 
@@ -357,7 +360,7 @@ del TRE, y nada más.
 
 ## 8 · Huellas y salidas
 
-- [`scripts/incertidumbre_arranque.py`](../../scripts/incertidumbre_arranque.py), subcomandos
+- [`incertidumbre_arranque.py`](https://github.com/ANFAIA/Agentic-Smart-Health/blob/0146eba08b5c95d280fb585d42d2269d148c507c/scripts/incertidumbre_arranque.py), subcomandos
   `fantasma` y `r1`. Se niega con el árbol de código sucio, con este documento sin versionar o
   con cambios, con cualquier salida ya existente de ese subcomando y, `r1`, con cualquier
   fichero en la carpeta de

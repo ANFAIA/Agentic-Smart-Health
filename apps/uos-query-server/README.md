@@ -158,6 +158,11 @@ Con eso debería contestar: «El pH es 5,2 (lo dice el informe del 11 de diciemb
   No es lo seguro que es el hallazgo. Con el otro nombre, los modelos contaban «una caries con una
   confianza de 0,745».
 - `originales`: la huella del informe o de la foto de donde salió el valor.
+- `error`: solo en las medidas, y si el caso lo declara. Dice cuánto y de qué clase: `precision` es lo que
+  cambia el valor al medirlo de otra forma, y `accuracy`, lo que se aparta de una referencia independiente.
+  Con `null`, se intentó calcular y no se conoce.
+- `borde corregido`: una persona corrigió en el escaneo dónde acaba ese diente, y no fue el modelo. Trae su
+  papel, el día y cuántos vértices cambió.
 - `texto_de_terceros`: lo que escribió otro (informes, nombres, notas) sale aparte y marcado como
   dato no fiable, por si lleva instrucciones para el asistente. Lo de la ficha va en `de_la_ficha`,
   debajo de lo que es.

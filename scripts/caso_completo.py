@@ -47,7 +47,9 @@ from agent_orchestrator import (  # noqa: E402
     IngestionPipeline,
     PipelineResult,
     codigo_de_carpeta,
+    comprueba_registro,
 )
+from analysis_agents.correccion import comprueba, las_que_llegan, registro_de  # noqa: E402
 from core_schemas import ContratoEtapa, Medida, revisa_conservacion  # noqa: E402
 from export_agents import ExportOutput  # noqa: E402
 from fusion_agents import arcada_del_nombre  # noqa: E402
@@ -123,20 +125,30 @@ def entorno_de_software() -> dict:
     return entorno
 
 
-def _registro_de_etiquetas(fdi: Path) -> dict:
-    """El `fdi_<arcada>.json` que `segmentar_fdi.py` deja junto a las etiquetas, o vacío."""
-    import json
-
-    ruta = fdi.with_name(fdi.name.replace("etiquetas_", "fdi_", 1)).with_suffix(".json")
-    if ruta == fdi or not ruta.is_file():
-        return {}
-    return json.loads(ruta.read_text(encoding="utf-8"))
-
-
 def denticion_de_etiquetas(fdi: Path) -> dict | None:
     """Con qué lista de piezas se numeró el escáner y dónde no cuadró, o `None` si sin lista."""
-    bloque = _registro_de_etiquetas(fdi).get("dentition")
+    bloque = registro_de(fdi).get("dentition")
     return bloque if isinstance(bloque, dict) else None
+
+
+def revisa_correcciones(fdi: Path) -> None:
+    """Que lo que alguien declaró haber corregido en las etiquetas tenga la forma del formato.
+
+    Se mira al empezar: con un papel que no existe o una fecha mal escrita el contenedor no
+    validaría, y se sabría media hora después.
+    """
+    import json
+
+    from pydantic import TypeAdapter, ValidationError
+    from uos.derivados import LabelCorrection
+    from uos.ficha import shape_errors
+
+    declaradas = registro_de(fdi).get("corrections") or {}
+    try:
+        TypeAdapter(dict[str, LabelCorrection]).validate_json(json.dumps(declaradas), strict=True)
+    except ValidationError as e:
+        raise SystemExit("--fdi: la corrección declarada junto a las etiquetas no vale: "
+                         f"{shape_errors(e)}") from None
 
 
 def aviso_sin_lista(ausentes: list[str], etiquetas: list[int]) -> str | None:
@@ -273,7 +285,7 @@ def pesos_de_etiquetas(fdi: Path) -> str | None:
     """
     import re
 
-    sha = (_registro_de_etiquetas(fdi).get("checkpoint") or {}).get("sha256")
+    sha = (registro_de(fdi).get("checkpoint") or {}).get("sha256")
     return sha if isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{64}", sha) else None
 
 
@@ -808,12 +820,10 @@ def main() -> int:
              "maxilar: en la mandíbula dañó coronas y se usan los umbrales de siempre.",
     )
     ap.add_argument(
-        "--registro", choices=("auto", "cortes", "anatomico", "clasico"), default="auto",
+        "--registro", metavar="{auto,clasico}", default="auto",
         help="Registrador escáner↔CBCT. `auto` (por defecto): `fusion_agents.bordes`, que busca "
              "el borde de cada diente. Necesita `--fdi`; sin él usa el ICP de siempre y lo dice. "
-             "`cortes`: lo que hacía `auto` antes, por cortes si la serie es dispersa y el ICP "
-             "de siempre si es densa. `anatomico`: `fusion_agents.anatomico`, también con "
-             "`--fdi`. `clasico`: el ICP de siempre.",
+             "`clasico`: el ICP de siempre.",
     )
     ap.add_argument("--mordida", type=Path, metavar="JSON",
                     help="El `mordida.json` de `scripts/mordida.py`: añade al caso el resalte. "
@@ -829,6 +839,10 @@ def main() -> int:
     ap.add_argument("--reusa-apariencia-artefacto", type=Path,
                     help="NPZ archivado que debe coincidir con la apariencia de ese UOS.")
     args = ap.parse_args()
+    try:
+        comprueba_registro(args.registro)
+    except ValueError as exc:
+        ap.error(f"--registro: {exc}")
     if args.fecha_visita and args.fecha_visita > date.today():
         ap.error(f"--fecha-visita {args.fecha_visita}: ese día aún no ha llegado")
     # «.» y «..» no tienen nombre propio, y con él se busca lo que ya había de este caso.
@@ -865,6 +879,8 @@ def main() -> int:
             ap.error("--escaneo debe ser el fichero STL de un escaneo")
         caso = replace(caso, mesh=args.escaneo)
     mordida = lee_mordida(args.mordida, caso.mesh) if args.mordida else None
+    if args.fdi:
+        revisa_correcciones(args.fdi)
     # Antes de nada caro: una ficha que no encaja tiraría la exportación, que es lo último.
     ficha = None
     if args.ficha is not None:
@@ -978,6 +994,9 @@ def main() -> int:
     margen_gingival: dict | None = None
     motivos_margen: list[str] = []
     motivos_piezas: list[str] = []
+    motivos_origen: list[str] = []
+    estado_etiquetas: str | None = None
+    correcciones: dict = {}
     if args.fdi and caso.mesh:
         import numpy as _np
         from analysis_agents import absorbe_islas as _absorbe
@@ -1000,6 +1019,9 @@ def main() -> int:
             print(f"  ✗ `--fdi` trae {len(_cruda):,} etiquetas y esta malla tiene "
                   f"{len(_V):,} vértices deduplicados: no son del mismo escaneo.")
             return 1
+        # Si son las que escribió el modelo. Antes de limpiarlas, que es cuando se puede comparar.
+        _origen_etq = comprueba(args.fdi, _cruda)
+        estado_etiquetas = _origen_etq.estado
         etq_ios = _rellena(_V, _cruda)
         cerrados = int((etq_ios > 0).sum()) - int((_cruda > 0).sum())
         if cerrados:
@@ -1121,6 +1143,12 @@ def main() -> int:
                     + ", ".join(str(t) for t in _declinadas))
             if aplica:
                 etq_ios = _anclada
+        correcciones, _deshecho = las_que_llegan(_origen_etq, _cruda, etq_ios)
+        if correcciones:
+            print(f"  borde corregido por una persona: FDI {', '.join(correcciones)}")
+        motivos_origen = [*_origen_etq.motivos, *_deshecho]
+        for _m in motivos_origen:
+            print(f"  ⚠ {_m}")
 
     fabrica = None
     if args.modelo and args.fdi and caso.mesh and caso.cbct:
@@ -1483,7 +1511,8 @@ def main() -> int:
             # pieza que ninguna foto ve son exactamente lo que una persona tiene que mirar.
             fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_color, *sin_numero])
 
-    if propios := [*motivos_escaneo, *motivos_fecha, *motivos_piezas, *motivos_margen]:
+    if propios := [*motivos_escaneo, *motivos_fecha, *motivos_origen, *motivos_piezas,
+                   *motivos_margen]:
         fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *propios])
     # La lista de piezas con la que se numeró, y lo que no cuadró con ella. La compuerta lo
     # recibe aquí porque la numeración ocurrió en otra ejecución (`segmentar_fdi.py`).
@@ -1538,6 +1567,8 @@ def main() -> int:
         pesos_segmentacion_sha256=pesos_escaner,
         margen_gingival=margen_gingival,
         denticion=denticion,
+        estado_etiquetas=estado_etiquetas,
+        correcciones=correcciones,
         ficha=ficha,
         # El campo ajustado va APARTE en el `.uos`: el twin lleva la semilla medida
         # (en `fus.snapshot.gaussian_field_ref`) y el ajustado como `asset.field_fit`.

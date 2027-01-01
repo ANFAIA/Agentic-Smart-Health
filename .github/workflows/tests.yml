@@ -24,19 +24,19 @@ concurrency:
 
 jobs:
   # ⚠️ La suite se reparte en 6 jobs, cada uno en su propio runner, y un séptimo junta la
-  # cobertura. En serie tardaba ~22 min, y casi todo era
-  # `packages/fusion-agents/tests/test_anatomico.py`.
+  # cobertura. En serie tardaba ~22 min, y casi todo eran las pruebas del registro
+  # anatómico, que se quitaron el 1 de enero de 2027.
   #
   # Primero se probó pytest-xdist dentro de un solo runner (PR #122), y NO bajó: 22 min
   # 40 s. Los registros pesados ya usaban los 4 núcleos del runner con los hilos de BLAS
   # y de `cKDTree`, así que repartirlos en 4 procesos no añade CPU; solo repite en cada
-  # proceso la referencia de `test_anatomico.py`. Lo que sí añade CPU son más runners, y
+  # proceso la referencia de aquellas pruebas. Lo que sí añade CPU son más runners, y
   # en un repositorio público son gratis.
   #
   # El reparto lo hace `--trozo I/N`, definido en el `conftest.py` de la raíz, con las
   # duraciones de `.test_durations`. Primero se usó pytest-split, y se quedó en 11 min:
   # reparte TESTS, y aquí lo caro es a veces un fixture de módulo que varios comparten.
-  # La referencia de `test_anatomico.py` (~170 s en un runner) se calculaba en cada trozo
+  # Aquella referencia (~170 s en un runner) se calculaba en cada trozo
   # con un consumidor, y el reparto juntó dos registros completos en un trozo de 10 min
   # 20 s mientras otros acababan en 4 min 50 s. Ahora un módulo declara esos fixtures en
   # `CI_MISMO_TROZO` y sus consumidores viajan juntos.
@@ -47,11 +47,9 @@ jobs:
   # sustituye a `.test_durations`. Un test que no esté ahí cuenta con la mediana: un
   # fichero viejo no rompe nada, solo equilibra peor.
   #
-  # Por qué seis: el suelo de un trozo son ~300 s en un runner. Lo ponen el grupo de la
-  # referencia y cada test de mover/reordenar, que hace su propio registro completo
-  # además del de `pose_referencia`. Medido en el CI (2026-11-30) con cinco trozos y
-  # duraciones viejas: entre 4 min 45 s y 7 min 51 s. Con las duraciones de ese run, seis
-  # trozos salen a ~300 s estimados cada uno, y siete ya no bajan del suelo.
+  # Por qué seis: con aquellas pruebas un trozo no bajaba de ~300 s, y siete no lo mejoraban.
+  # Sin ellas la suite son unos 1300 s en los runners y ningún test pasa de 45 s, así que
+  # también valdrían menos trozos.
   pytest:
     name: pytest (${{ matrix.group }}/6)
     runs-on: ubuntu-latest

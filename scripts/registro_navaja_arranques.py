@@ -1,17 +1,16 @@
 #!/usr/bin/env python
-"""registro_navaja_arranques.py — Navaja por diente y arranques desplazados del registro
-escáner↔CBCT, sin anotador (medidas 2 y 3 de los casos A y B).
+"""registro_navaja_arranques.py — Navaja por diente y arranques desplazados del registro clásico
+escáner↔CBCT, sin anotador (medidas 2 y 3 del caso B).
 
-    uv run python scripts/registro_navaja_arranques.py --caso A --referencia <ejecución R1>
-    uv run python scripts/registro_navaja_arranques.py --caso B \\
+    uv run python scripts/registro_navaja_arranques.py \\
         --referencia <ejecución de referencia del caso B>
 
 Protocolo, criterios y lectura: `docs/research/registro-navaja-arranques.md`. Este script solo
-ejecuta lo que allí está fijado, **una vez por caso**, desde un commit con el árbol limpio. No
-tiene etapas sueltas ni modo de desarrollo: se niega a pisar una salida que ya existe.
+ejecuta lo que allí está fijado para el caso B, **una vez**, desde un commit con el árbol limpio.
+No tiene etapas sueltas ni modo de desarrollo: se niega a pisar una salida que ya existe. El caso A
+medía el registro por cortes, que ya no está: la nota dice en qué commit sigue.
 
-**Mide precisión, no exactitud.** Lo que compartan todas las ejecuciones —la isolínea de 1400,
-el borde a medio vóxel, la altura como dirección peor medida— se cancela y no aparece.
+**Mide precisión, no exactitud.** Lo que compartan todas las ejecuciones se cancela y no aparece.
 
 **Los datos no se reingieren.** Se cargan del almacén de artefactos de la ejecución de
 referencia (el campo semilla del CBCT con `origin` y `hu_range`, y la superficie del escáner en
@@ -37,11 +36,12 @@ import argparse
 import hashlib
 import importlib
 import json
+import math
 import subprocess
 import sys
 import zipfile
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
@@ -56,54 +56,36 @@ for _src in sorted(RAIZ.glob("packages/*/src")):
 sys.path.insert(0, str(RAIZ / "apps/agent-orchestrator/src"))
 sys.path.insert(0, str(RAIZ / "scripts"))
 
-import precision_registro  # noqa: E402
 from consistencia_registro import _de_icp, _sha, aplica  # noqa: E402
 from export_agents import densidad_a_hu  # noqa: E402
-from export_agents.anatomia import anatomical_frame  # noqa: E402
 from fusion_agents.geometric import GeometricFusionAgent  # noqa: E402
-from fusion_agents.por_cortes import EJES_LPS, SerieDensa, prepara_por_cortes  # noqa: E402
+from fusion_agents.marco import EJES_LPS  # noqa: E402
 from fusion_agents.preparacion import (  # noqa: E402
     HU_ARBITRO,
     HU_ESMALTE,
     nubes_para_registro,
     plano_oclusal_del_esmalte,
 )
-from fusion_agents.registration import EPSILON_IOS_CBCT_MM, icp  # noqa: E402
-from precision_registro import (  # noqa: E402
-    P1_DIRECCIONES,
-    VUELTA_MM,
-    _4x4,
-    _a_json,
-    _angulo_4x4,
-    _gira,
-    _git_rastrea,
-    movimientos,
-)
+from fusion_agents.registration import icp, rotacion_de_vector  # noqa: E402
+from registro_entre_cbct import _a_json  # noqa: E402
 
 RESUMEN_EN = ("Runs the pre-registered leave-one-tooth-out and displaced-start precision "
-              "measures of the scan-to-CBCT registration on cases A and B.")
+              "measures of the classic scan-to-CBCT registration on case B.")
 
 PROTOCOLO = "docs/research/registro-navaja-arranques.md"
 
 # =========================================================================== #
 # Constantes del protocolo (§2–§4). El documento las fija; aquí solo se copian.
 # =========================================================================== #
-DIENTES_ESPERADOS = {
-    "A": (11, 12, 13, 14, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27),
-    "B": (11, 12, 13, 14, 15, 16, 21, 22, 23, 24, 25, 26, 27),
-}
+CASO = "B"
+DIENTES_ESPERADOS = (11, 12, 13, 14, 15, 16, 21, 22, 23, 24, 25, 26, 27)
 """§2: los dientes que se esperan. Si las etiquetas de referencia traen otros, se miden los
 que haya y se declara: no se elige ninguno."""
-CONTENEDOR_SHA256 = {
-    "A": "239e258e077d7b53a561740d67d8188705992dd00a3e992f38b5d05819f8034a",
-    "B": "c1baaf680771b675fe83e74be473fb0c377920a5dd0b333197ad0cabd06d82f7",
-}
-"""§2: la sha256 del contenedor `.uos` de la ejecución de referencia de cada caso."""
-COMMIT_REFERENCIA = {"A": "57eb021", "B": "eef9d27"}
+CONTENEDOR_SHA256 = "c1baaf680771b675fe83e74be473fb0c377920a5dd0b333197ad0cabd06d82f7"
+"""§2: la sha256 del contenedor `.uos` de la ejecución de referencia."""
+COMMIT_REFERENCIA = "eef9d27"
 """§2: el commit (prefijo) que tiene que dar el `run-record.json` de la referencia, con
 `git_dirty: false`."""
-ANOTACIONES = "data/processed/puntos-anatomicos/anotaciones"
-"""§6: la carpeta de entregas, relativa a la copia principal. No es un argumento."""
 SALIDAS = "data/processed/registro-navaja-arranques"
 """§8: la carpeta de salidas, relativa a la copia principal; cada una lleva el commit."""
 ARCADA_B = "maxilar"
@@ -120,10 +102,8 @@ HU_RESIDUO_B = HU_ARBITRO
 
 ANGULOS_GRADOS = (2.0, 5.0, 10.0)
 ANGULOS_K1_GRADOS = (2.0, 5.0)
-DIRECCIONES = P1_DIRECCIONES
+DIRECCIONES = tuple((a, b, c) for a in (-1, 1) for b in (-1, 1) for c in (-1, 1))
 """Las 8 direcciones de los vértices de un cubo, en (derecha, anterior, superior) del CBCT."""
-ALTURAS_MM = (-5.0, -3.0, -1.0, 1.0, 3.0, 5.0)
-ALTURAS_K1_MM = (-3.0, -1.0, 1.0, 3.0)
 TRASLACIONES_MM = (1.0, 3.0, 5.0)
 TRASLACIONES_K1_MM = (1.0, 3.0)
 EJES_TRASLACION = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
@@ -137,11 +117,9 @@ TRASLACION_B_MAX_MM = 100.0
 """§3.4: el k-ésimo gira 36°·k + 10° alrededor de z y traslada en x/y lo que dé
 `default_rng(1001 + k).uniform(-100, 100, 2)`, sin traslación en z."""
 
-N1_FACTOR = 2.0
-N2_MAX_MM = EPSILON_IOS_CBCT_MM
 K1_MAX_MM = 0.1
 E1_MAX_MM = 0.01
-UMBRAL_VUELTA_MM = VUELTA_MM
+UMBRAL_VUELTA_MM = 5.0
 """§3.5: una ejecución es vuelta si la MEDIANA del desplazamiento de TODAS las coronas del
 escaneo (X incluido en las ejecuciones sin X) respecto a T₀ es estrictamente mayor que esto."""
 MIN_PARES_VALIDOS_B = 10
@@ -152,13 +130,9 @@ FRACCION_VUELTAS_ILEGIBLE = 0.5
 """§3.5: si MÁS de esta fracción de las ejecuciones completas desde cero son vuelta, nada
 del caso B se lee, K1 incluido."""
 
-MODULOS_HUELLA = ("fusion_agents.por_cortes", "fusion_agents.preparacion",
-                  "fusion_agents.registration", "fusion_agents.geometric",
-                  "export_agents.anatomia")
+MODULOS_HUELLA = ("fusion_agents.preparacion", "fusion_agents.registration",
+                  "fusion_agents.geometric")
 """§8: se importan y se toman los VALORES resueltos de sus nombres en mayúsculas."""
-CONSTANTES_PRECISION = ("SEMILLAS_SO3", "TRASLACION_MAX_MM", "GIROS_FIJOS",
-                        "TRASLACIONES_FIJAS_MM", "VUELTA_MM", "P1_DIRECCIONES")
-"""§8: las de `precision_registro` que usan `movimientos()`, `VUELTA_MM` y las direcciones."""
 FUERA_DE_HUELLA = ("RAIZ",)
 """Constantes propias que dependen de dónde está la copia, no de la medida."""
 
@@ -166,6 +140,17 @@ FUERA_DE_HUELLA = ("RAIZ",)
 # =========================================================================== #
 # Transformaciones
 # =========================================================================== #
+def _4x4(R: np.ndarray, t: np.ndarray) -> np.ndarray:
+    m = np.eye(4)
+    m[:3, :3], m[:3, 3] = R, t
+    return m
+
+
+def _gira(eje: np.ndarray, grados: float) -> np.ndarray:
+    eje = np.asarray(eje, dtype=np.float64)
+    return rotacion_de_vector(eje / np.linalg.norm(eje) * math.radians(grados))
+
+
 def inversa(m: np.ndarray) -> np.ndarray:
     """Inversa de una 4×4 rígida, sin invertir la matriz entera."""
     R = np.asarray(m, dtype=np.float64)[:3, :3]
@@ -184,7 +169,7 @@ def giro_en_torno(R: np.ndarray, centro: np.ndarray) -> np.ndarray:
 
 
 def eje_anatomico(direccion: Sequence[float]) -> np.ndarray:
-    """(derecha, anterior, superior) del CBCT → vector en el DICOM (LPS), como en P1."""
+    """(derecha, anterior, superior) del CBCT → vector en el DICOM (LPS)."""
     return EJES_LPS.T @ np.asarray(direccion, dtype=np.float64)
 
 
@@ -243,25 +228,8 @@ def movimiento(m_con: np.ndarray, m_sin: np.ndarray, X: np.ndarray) -> dict:
             "mean_vertical_mm": float(dif[:, 2].mean())}
 
 
-def etiqueta_del_contorno(pose: np.ndarray, corona: np.ndarray, etq_corona: np.ndarray,
-                          destino: np.ndarray) -> np.ndarray:
-    """La etiqueta del vértice de corona más cercano a cada punto de contorno, con `pose`.
-
-    Con la pose completa, es la máscara de la variante (b): circular, y se declara."""
-    _, j = cKDTree(aplica(pose, corona)).query(destino)
-    return np.asarray(etq_corona)[j]
-
-
-def residuo_contorno(pose: np.ndarray, contorno: np.ndarray,
-                     corona: np.ndarray) -> float | None:
-    """§3.2, caso A: mediana sin truncar de contorno de X → corona de X movida con `pose`."""
-    if len(contorno) == 0 or len(corona) == 0:
-        return None
-    return float(np.median(cKDTree(aplica(pose, corona)).query(contorno)[0]))
-
-
 def residuo_esmalte(pose: np.ndarray, corona: np.ndarray, arbol: cKDTree) -> float | None:
-    """§3.2, caso B: mediana sin truncar de la corona de X movida → gaussiana HU ≥ 1800."""
+    """§3.2: mediana sin truncar de la corona de X movida → gaussiana HU ≥ 1800."""
     if len(corona) == 0:
         return None
     return float(np.median(arbol.query(aplica(pose, corona))[0]))
@@ -285,8 +253,7 @@ def agrega_pares(pares: Sequence[dict], dientes: Sequence[int]) -> dict[int, dic
     """Por diente, las medianas entre semillas de los pares SIN vuelta (§3.5).
 
     Cada par es `{"tooth", "valid", "residual_full_mm", "residual_without_mm", "movement"}`;
-    `valid` es falso si cualquiera de los dos registros es una vuelta. En el caso A hay un
-    par por diente y siempre es válido.
+    `valid` es falso si cualquiera de los dos registros es una vuelta.
     """
     salida: dict[int, dict] = {}
     for x in dientes:
@@ -303,33 +270,6 @@ def agrega_pares(pares: Sequence[dict], dientes: Sequence[int]) -> dict[int, dic
                                                   for p in buenos),
         }
     return salida
-
-
-def evalua_n1(por_diente: dict[int, dict]) -> dict:
-    """N1: mediana entre dientes del residuo sin X ≤ 2 × la del residuo con la pose completa."""
-    validos = {x: v for x, v in por_diente.items()
-               if v["residual_full_mm"] is not None and v["residual_without_mm"] is not None}
-    fuera = sorted(int(x) for x in por_diente if x not in validos)
-    if not validos:
-        return {"pass": None, "teeth_used": [], "teeth_without_data": fuera}
-    sin = float(np.median([v["residual_without_mm"] for v in validos.values()]))
-    con = float(np.median([v["residual_full_mm"] for v in validos.values()]))
-    return {"pass": bool(sin <= N1_FACTOR * con), "median_without_mm": sin,
-            "median_full_mm": con, "limit_mm": N1_FACTOR * con,
-            "ratio": (sin / con) if con > 0 else None,
-            "teeth_used": sorted(int(x) for x in validos), "teeth_without_data": fuera}
-
-
-def evalua_n2(por_diente: dict[int, dict]) -> dict:
-    """N2: ningún diente se mueve más de ε (la mediana de sus vértices de corona)."""
-    validos = {x: v for x, v in por_diente.items() if v["movement_median_mm"] is not None}
-    fuera = sorted(int(x) for x in por_diente if x not in validos)
-    if not validos:
-        return {"pass": None, "teeth_over": [], "teeth_without_data": fuera}
-    encima = sorted(int(x) for x, v in validos.items() if v["movement_median_mm"] > N2_MAX_MM)
-    return {"pass": not encima, "limit_mm": N2_MAX_MM, "teeth_over": encima,
-            "max_movement_median_mm": max(v["movement_median_mm"] for v in validos.values()),
-            "teeth_without_data": fuera}
 
 
 def _falla_k1(f: dict) -> bool:
@@ -409,121 +349,14 @@ def evalua_e1(filas: Sequence[dict]) -> dict:
 
 
 # =========================================================================== #
-# Caso A: `fusion_agents.por_cortes`
+# El ICP clásico con árbitro
 # =========================================================================== #
-def prepara_a(campo: dict, hu: np.ndarray, V: np.ndarray, etq: np.ndarray,
-              plano: float | None = None) -> tuple[np.ndarray, np.ndarray, Any, dict]:
-    """Lo que hace `IngestionPipeline.prepara_registro` con `registro="auto"` y etiquetas.
-
-    `plano` solo existe para los tests sintéticos; en la medida es `None`, el valor por
-    defecto de `prepara_por_cortes`, y no se pasa."""
-    base, motivo = anatomical_frame(np.asarray(V), np.asarray(etq, dtype=np.int64))
-    if base is None:
-        raise ValueError(f"sin base anatómica del escáner: {motivo}")
-    extra = {} if plano is None else {"plano": plano}
-    return prepara_por_cortes(
-        campo, hu, np.asarray(V)[np.asarray(etq) > 0],
-        np.stack([base.derecha, base.anterior, base.superior]), base.arcada, **extra)
-
-
 def _fila_registro(r: Any) -> dict:
     return {"iterations": int(r.iterations), "converged": bool(r.converged),
             "rms_mm": float(r.rms_mm), "rms_overlap_mm": r.rms_overlap_mm,
             "overlap_fraction": r.overlap_fraction}
 
 
-def navaja_a(reg: Any, corona: np.ndarray, etq_corona: np.ndarray, destino: np.ndarray,
-             T0: np.ndarray, dientes: Sequence[int]) -> dict:
-    """§3.2, caso A: `rot0` y `plano` fijos; para cada X, el registrador sobre la corona sin X.
-
-    (b) principal: sale también el contorno de X (el que, con la pose completa, cae más
-    cerca de la corona de X). (a) descriptiva: el contorno de X se queda."""
-    etq_corona = np.asarray(etq_corona)
-    arranque = replace(reg, max_iter=0)
-    S0 = pose_de(arranque(corona, destino))
-    del_contorno = etiqueta_del_contorno(T0, corona, etq_corona, destino)
-    filas, pares = [], {"b": [], "a": []}
-    for x in dientes:
-        es_x = etq_corona == x
-        Xv, sin = corona[es_x], corona[~es_x]
-        mascara = del_contorno == x
-        contorno_x = destino[mascara]
-        r_con = residuo_contorno(T0, contorno_x, Xv)
-        fila: dict[str, Any] = {"tooth": int(x), "n_crown_vertices": int(es_x.sum()),
-                                "n_contour_points": int(mascara.sum()),
-                                "residual_full_mm": r_con}
-        for variante, objetivo in (("b", destino[~mascara]), ("a", destino)):
-            r = reg(sin, objetivo)
-            P = pose_de(r)
-            S = pose_de(arranque(sin, objetivo))
-            fila[variante] = {
-                "pose": P, "start_pose": S, **_fila_registro(r),
-                "residual_without_mm": residuo_contorno(P, contorno_x, Xv),
-                "movement": movimiento(T0, P, Xv),
-                "start_movement": movimiento(S0, S, Xv),
-                "crown_displacement_vs_full": estadisticos(desplazamiento(P, T0, corona)),
-            }
-            pares[variante].append({"tooth": int(x), "valid": True, "residual_full_mm": r_con,
-                                    "residual_without_mm": fila[variante]["residual_without_mm"],
-                                    "movement": fila[variante]["movement"]})
-        filas.append(fila)
-    sin_contorno = [f["tooth"] for f in filas if f["n_contour_points"] == 0]
-    return {"full_start_pose": S0, "teeth": filas,
-            "teeth_without_contour": sin_contorno,
-            "teeth_without_contour_note": "fuera de N1 (no hay residuo), dentro de N2 (§3.2)",
-            "per_tooth": {v: agrega_pares(pares[v], dientes) for v in pares}}
-
-
-def arranques_a(reg: Any, corona: np.ndarray, destino: np.ndarray, T0: np.ndarray, *,
-                angulos: Sequence[float] = ANGULOS_GRADOS,
-                direcciones: Sequence[Sequence[int]] = DIRECCIONES,
-                alturas: Sequence[float] = ALTURAS_MM) -> list[dict]:
-    """§3.3, caso A: `rot0 ← Rδ·rot0` (24) y `plano ← plano + dz` (6)."""
-    filas = []
-    casos: list[tuple[dict, Any]] = []
-    for grados in angulos:
-        for d in direcciones:
-            R = _gira(eje_anatomico(d), grados)
-            casos.append(({"kind": "rotation", "angle_deg": float(grados),
-                           "direction_anatomical": list(d),
-                           "with_criterion": float(grados) in ANGULOS_K1_GRADOS},
-                          replace(reg, rot0=R @ np.asarray(reg.rot0, dtype=np.float64))))
-    for dz in alturas:
-        casos.append(({"kind": "height", "dz_mm": float(dz),
-                       "with_criterion": float(dz) in ALTURAS_K1_MM},
-                      replace(reg, plano=float(reg.plano) + float(dz))))
-    for meta, r_p in casos:
-        r = r_p(corona, destino)
-        P = pose_de(r)
-        d = desplazamiento(P, T0, corona)
-        filas.append({**meta, "pose": P,
-                      "start_pose": pose_de(replace(r_p, max_iter=0)(corona, destino)),
-                      **_fila_registro(r), "crown_displacement": estadisticos(d),
-                      "displacement_median_mm": float(np.median(d)), "flip": False,
-                      "angle_to_reference_deg": _angulo_4x4(P @ inversa(T0))})
-    return filas
-
-
-def equivariancia_a(campo: dict, hu: np.ndarray, V: np.ndarray, etq: np.ndarray,
-                    T: np.ndarray, movs: Sequence[tuple[str, np.ndarray, np.ndarray]],
-                    plano: float | None = None) -> list[dict]:
-    """§3.4, caso A: el escaneo movido por G; se espera `T' = T∘G⁻¹`."""
-    filas = []
-    for nombre, R, t in movs:
-        G = _4x4(R, t)
-        V2 = aplica(G, np.asarray(V, dtype=np.float64))
-        corona2, destino2, reg2, _ = prepara_a(campo, hu, V2, etq, plano)
-        r = reg2(corona2, destino2)
-        P = pose_de(r)
-        d = desplazamiento(P, T @ inversa(G), corona2)
-        filas.append({"motion": nombre, "G": G, "pose": P, **_fila_registro(r),
-                      "max_mm": float(d.max()), "median_mm": float(np.median(d))})
-    return filas
-
-
-# =========================================================================== #
-# Caso B: el ICP clásico con árbitro
-# =========================================================================== #
 def registra_b(campo: dict, hu: np.ndarray, V: np.ndarray, semilla: int,
                previa: np.ndarray | None = None) -> dict:
     """El camino clásico del pipeline con la semilla `semilla` en sus dos puntos de azar.
@@ -793,7 +626,7 @@ def elige_superficie(npzs: Sequence[Path], n_etiquetas: int,
     return iguales[0], "vertex_count"
 
 
-def comprueba_referencia(directorio: Path, caso: str) -> tuple[Path, dict]:
+def comprueba_referencia(directorio: Path) -> tuple[Path, dict]:
     """§2: la ejecución de referencia es la fijada, o no se ejecuta.
 
     Su `run-record.json` tiene que dar el commit de §2 con `git_dirty: false`, y su contenedor
@@ -809,9 +642,9 @@ def comprueba_referencia(directorio: Path, caso: str) -> tuple[Path, dict]:
         raise SystemExit("--referencia: run-record.json ilegible "
                          f"({type(exc).__name__}).") from None
     head = codigo.get("git_head") or ""
-    if not (isinstance(head, str) and head.startswith(COMMIT_REFERENCIA[caso])):
+    if not (isinstance(head, str) and head.startswith(COMMIT_REFERENCIA)):
         raise SystemExit(f"--referencia: su run-record da el commit {head[:12] or 'ninguno'}, "
-                         f"no {COMMIT_REFERENCIA[caso]} (§2).")
+                         f"no {COMMIT_REFERENCIA} (§2).")
     if codigo.get("git_dirty") is not False:
         raise SystemExit("--referencia: su run-record no declara `git_dirty: false` (§2).")
     contenedores = sorted((directorio / "export").glob("*.uos"))
@@ -819,9 +652,9 @@ def comprueba_referencia(directorio: Path, caso: str) -> tuple[Path, dict]:
         raise SystemExit(f"--referencia: export/ tiene {len(contenedores)} contenedores .uos "
                          "(se espera uno).")
     sha = _sha(contenedores[0])
-    if sha != CONTENEDOR_SHA256[caso]:
+    if sha != CONTENEDOR_SHA256:
         raise SystemExit(f"--referencia: el contenedor tiene SHA-256 {sha[:12]}…, no la de "
-                         f"§2 ({CONTENEDOR_SHA256[caso][:12]}…).")
+                         f"§2 ({CONTENEDOR_SHA256[:12]}…).")
     return contenedores[0], {"reference_uos_sha256": sha,
                              "reference_run_record_sha256": _sha(rr),
                              "reference_git_head": head, "reference_git_dirty": False}
@@ -859,10 +692,10 @@ def dientes_de(etq: np.ndarray) -> tuple[int, ...]:
     return tuple(sorted(int(c) for c in np.unique(np.asarray(etq)) if c > 0))
 
 
-def declara_dientes(caso: str, etq: np.ndarray) -> dict:
+def declara_dientes(etq: np.ndarray) -> dict:
     encontrados = dientes_de(etq)
-    return {"expected": list(DIENTES_ESPERADOS[caso]), "found": list(encontrados),
-            "match_expected": encontrados == DIENTES_ESPERADOS[caso]}
+    return {"expected": list(DIENTES_ESPERADOS), "found": list(encontrados),
+            "match_expected": encontrados == DIENTES_ESPERADOS}
 
 
 # =========================================================================== #
@@ -893,14 +726,11 @@ def _valor_json(x: Any) -> Any:
     raise TypeError(f"constante no serializable: {type(x).__name__}")
 
 
-def valores_resueltos(espacio: dict[str, Any], nombres: Iterable[str] | None = None,
-                      excluye: Iterable[str] = ()) -> dict[str, Any]:
+def valores_resueltos(espacio: dict[str, Any], excluye: Iterable[str] = ()) -> dict[str, Any]:
     """Los nombres en mayúsculas de un espacio de nombres que son datos, con su valor."""
-    quiero = None if nombres is None else set(nombres)
     fuera = set(excluye)
     return {k: _valor_json(v) for k, v in sorted(espacio.items())
-            if k.isupper() and k not in fuera and (quiero is None or k in quiero)
-            and isinstance(v, _tipos_de_dato)}
+            if k.isupper() and k not in fuera and isinstance(v, _tipos_de_dato)}
 
 
 def _huella(valores: dict) -> str:
@@ -909,14 +739,9 @@ def _huella(valores: dict) -> str:
 
 def huella_constantes() -> dict:
     """§8: sha256 de los VALORES resueltos de las constantes en mayúsculas de los módulos de
-    `MODULOS_HUELLA`, de las de `precision_registro` que usa esta medida y de las propias."""
+    `MODULOS_HUELLA` y de las propias."""
     por_modulo = {m: valores_resueltos(vars(importlib.import_module(m)))
                   for m in MODULOS_HUELLA}
-    por_modulo["precision_registro"] = valores_resueltos(vars(precision_registro),
-                                                         CONSTANTES_PRECISION)
-    faltan = set(CONSTANTES_PRECISION) - set(por_modulo["precision_registro"])
-    if faltan:
-        raise SystemExit(f"precision_registro no define {sorted(faltan)}.")
     propias = valores_resueltos(globals(), excluye=FUERA_DE_HUELLA)
     return {"sha256": _huella(por_modulo),
             "per_module_sha256": {m: _huella(v) for m, v in por_modulo.items()},
@@ -936,27 +761,6 @@ def checkout_principal() -> Path:
         return RAIZ
 
 
-def comprueba_anotaciones(carpeta: Path) -> None:
-    """§6: no se ejecuta si hay cualquier cosa que no sea una carpeta bajo las entregas."""
-    carpeta = Path(carpeta)
-    if not carpeta.is_dir():
-        raise SystemExit(f"{ANOTACIONES} no es una carpeta en la copia principal: no se puede "
-                         "comprobar que las entregas del caso A siguen sin abrir.")
-    for p in carpeta.rglob("*"):
-        if not p.is_dir() or p.is_symlink():
-            raise SystemExit("La carpeta de entregas del caso A ya tiene algún fichero: estas "
-                             "medidas se ejecutan antes de abrir ninguna entrega (§6).")
-
-
-def guarda_anotaciones(caso: str) -> dict | None:
-    """§6: la carpeta fija de entregas, comprobada por el script. Solo el caso A. Se guarda la
-    ruta relativa y que estaba vacía, nunca los nombres de sus subcarpetas."""
-    if caso != "A":
-        return None
-    comprueba_anotaciones(checkout_principal() / ANOTACIONES)
-    return {"path": ANOTACIONES, "empty": True}
-
-
 def _revision() -> dict:
     from caso_completo import revision_de_codigo
 
@@ -967,6 +771,15 @@ def _entorno() -> dict:
     from caso_completo import entorno_de_software
 
     return entorno_de_software()
+
+
+def _git_rastrea(ruta: str) -> bool:
+    try:
+        subprocess.run(["git", "ls-files", "--error-unmatch", ruta], cwd=RAIZ, check=True,
+                       capture_output=True)
+    except (subprocess.CalledProcessError, OSError):
+        return False
+    return True
 
 
 def _protocolo_sin_cambios() -> bool:
@@ -993,9 +806,8 @@ def comprueba_protocolo() -> dict:
     return {"path": PROTOCOLO, "git_blob": _blob_del_protocolo()}
 
 
-def salida_por_defecto(caso: str, git_head: str) -> Path:
-    """`<copia principal>/data/processed/registro-navaja-arranques/<caso>-<commit[:12]>`."""
-    return checkout_principal() / SALIDAS / f"{caso}-{git_head[:12]}"
+def nombre_de_salida(git_head: str) -> str:
+    return f"{CASO}-{git_head[:12]}"
 
 
 def prepara_salida(ruta: Path) -> Path:
@@ -1028,8 +840,7 @@ def escribe_registro(salida: Path, registro: dict) -> None:
 def argv_registrado(args: argparse.Namespace) -> list[str]:
     """§8: los argumentos YA interpretados, con cada ruta sustituida por su papel. No se
     copia nada del `argv` crudo, así que ninguna forma de escribir una ruta se escapa."""
-    salida = ["scripts/registro_navaja_arranques.py", "--caso", str(args.caso),
-              "--referencia", "<referencia>"]
+    salida = ["scripts/registro_navaja_arranques.py", "--referencia", "<referencia>"]
     if args.salida is not None:
         salida += ["--salida", "<salida>"]
     return salida
@@ -1039,12 +850,11 @@ def analizador() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0],
                                  formatter_class=argparse.RawDescriptionHelpFormatter,
                                  allow_abbrev=False)
-    ap.add_argument("--caso", choices=("A", "B"), required=True)
     ap.add_argument("--referencia", type=Path, required=True,
                     help="Ejecución de referencia de §2: con run-record.json, artifacts/ y "
                          "export/*.uos.")
     ap.add_argument("--salida", type=Path,
-                    help=f"Por defecto <copia principal>/{SALIDAS}/<caso>-<commit[:12]>.")
+                    help=f"Por defecto <copia principal>/{SALIDAS}/{CASO}-<commit[:12]>.")
     return ap
 
 
@@ -1057,72 +867,8 @@ def _progreso(texto: str) -> None:
 
 
 # =========================================================================== #
-# Ejecución por caso
+# Ejecución
 # =========================================================================== #
-def ejecuta_a(datos: Datos, salida: Path, meta: dict) -> dict:
-    dientes = dientes_de(datos.etq)
-    corona, destino, reg, informe = prepara_a(datos.campo, datos.hu, datos.V, datos.etq)
-    # Comprobaciones que pueden detener la ejecución: antes de escribir V0 (§3.1).
-    if reg.arcada != "upper":
-        raise SystemExit("El caso A es un maxilar y la base anatómica dice otra cosa.")
-    r = reg(corona, destino)
-    T0 = pose_de(r)
-    v0 = float(desplazamiento(T0, datos.T_ref, corona).max())
-    v0_datos = {"pass": v0 <= V0_MAX_MM, "max_mm": v0, "limit_mm": V0_MAX_MM,
-                "pose": T0, "reference_pose": datos.T_ref, **_fila_registro(r),
-                "preparation_report": informe, "arch": reg.arcada,
-                "rot0": reg.rot0, "occlusal_plane_mm": reg.plano}
-    escribe_etapa(salida, "V0", v0_datos, meta)
-    print(f"· V0: máx {v0:.2e} mm (límite {V0_MAX_MM})")
-    if v0 > V0_MAX_MM:
-        return {"aborted": "V0", "stages": ["V0"]}
-
-    _progreso("equivarianza")
-    equiv = equivariancia_a(datos.campo, datos.hu, datos.V, datos.etq, T0, movimientos())
-    e1 = evalua_e1(equiv)
-    escribe_etapa(salida, "equivarianza", {"E1": e1, "expected": "T' = T∘G⁻¹",
-                                           "motions": equiv}, meta)
-    print(f"· equivarianza: E1 {_si(e1['pass'])} (máx {e1['max_mm']:.2e} mm)")
-    if not e1["pass"]:
-        return {"aborted": "E1", "stages": ["V0", "equivarianza"]}
-
-    _progreso("navaja")
-    etq_c = datos.etq[datos.etq > 0]
-    nav = navaja_a(reg, corona, etq_c, destino, T0, dientes)
-    n1, n2 = evalua_n1(nav["per_tooth"]["b"]), evalua_n2(nav["per_tooth"]["b"])
-    escribe_etapa(salida, "navaja", {
-        "full_pose": T0, "mask_note": "la máscara de (b) sale de la pose completa: circular",
-        "N1": n1, "N2": n2, **nav}, meta)
-    print(f"· navaja (b): N1 {_si(n1['pass'])} · N2 {_si(n2['pass'])}"
-          f" · dientes que superan {N2_MAX_MM} mm: {n2['teeth_over']}"
-          f" · sin contorno: {nav['teeth_without_contour']}")
-
-    _progreso("arranques")
-    arr = arranques_a(reg, corona, destino, T0)
-    k1 = evalua_k1(arr)
-    escribe_etapa(salida, "arranques", {"unperturbed_pose": T0, "K1": k1, "runs": arr}, meta)
-    print(f"· arranques: K1 {_si(k1['pass'])} ({k1['failures']} fallos de {k1['n']}, "
-          f"{k1['failures_not_converged']} sin converger)")
-
-    criterios = {
-        "N1": n1, "N2": n2, "K1": k1, "E1": e1,
-        "teeth_without_contour": nav["teeth_without_contour"],
-        "descriptive": {
-            "variant_a_N1": evalua_n1(nav["per_tooth"]["a"]),
-            "variant_a_N2": evalua_n2(nav["per_tooth"]["a"]),
-            "rotations_10deg": resume_sin_criterio([f for f in arr
-                                                    if f.get("angle_deg") == 10.0]),
-            "heights_5mm": resume_sin_criterio([f for f in arr
-                                                if abs(f.get("dz_mm", 0.0)) == 5.0]),
-            "start_movement_b": {t["tooth"]: t["b"]["start_movement"] for t in nav["teeth"]},
-        },
-    }
-    escribe_etapa(salida, "criterios", criterios, meta)
-    print("· criterios: " + " · ".join(f"{k} {_si(criterios[k]['pass'])}"
-                                       for k in ("N1", "N2", "K1", "E1")))
-    return {"stages": ["V0", "equivarianza", "navaja", "arranques", "criterios"]}
-
-
 SIN_CRITERIO_B = {"pass": None, "verdict": "sin criterio",
                   "reason": "§3.2: en el caso B la navaja es descriptiva; se lee solo contra el "
                             "suelo de semilla (§3.6)."}
@@ -1131,14 +877,6 @@ SIN_CRITERIO_B = {"pass": None, "verdict": "sin criterio",
 def ejecuta_b(datos: Datos, salida: Path, meta: dict) -> dict:
     dientes = dientes_de(datos.etq)
     coronas = datos.V[datos.etq > 0]
-    # Lo que hizo `--registro auto`: por cortes se niega con `SerieDensa` y cae al clásico.
-    try:
-        prepara_a(datos.campo, datos.hu, datos.V, datos.etq)
-        por_cortes = "no se negó: el pipeline habría registrado por cortes"
-    except SerieDensa as exc:
-        por_cortes = f"SerieDensa: {exc}"
-    except ValueError as exc:
-        por_cortes = f"ValueError: {exc}"
     base0 = registra_b(datos.campo, datos.hu, datos.V, SEMILLA_PIPELINE)
     # Comprobaciones que pueden detener la ejecución: antes de escribir V0 (§3.1). El residuo
     # usa el plano de separación del pipeline; tiene que ser el que dio la reconstrucción.
@@ -1150,9 +888,9 @@ def ejecuta_b(datos: Datos, salida: Path, meta: dict) -> dict:
     T = base0["pose"]
     v0 = float(desplazamiento(T, datos.T_ref, coronas).max())
     v0_datos = {"pass": v0 <= V0_MAX_MM, "max_mm": v0, "limit_mm": V0_MAX_MM,
-                "reference_pose": datos.T_ref, "run": base0, "por_cortes": por_cortes}
+                "reference_pose": datos.T_ref, "run": base0}
     escribe_etapa(salida, "V0", v0_datos, meta)
-    print(f"· V0: máx {v0:.2e} mm (límite {V0_MAX_MM}) · {por_cortes.split(':')[0]}")
+    print(f"· V0: máx {v0:.2e} mm (límite {V0_MAX_MM})")
     if v0 > V0_MAX_MM:
         return {"aborted": "V0", "stages": ["V0"]}
     # T₀ es la pose de referencia, la del contenedor; V0 garantiza que la reconstruida (T)
@@ -1244,29 +982,27 @@ def main(argv: Sequence[str] | None = None) -> int:
         raise SystemExit("El árbol de código está sucio (o no hay git): la medida se ejecuta "
                          "desde un commit limpio (§6).")
     protocolo = comprueba_protocolo()
-    anotaciones = guarda_anotaciones(args.caso)
     por_defecto = args.salida is None
-    salida = (salida_por_defecto(args.caso, codigo["git_head"]) if por_defecto
+    esperado = nombre_de_salida(codigo["git_head"])
+    salida = (checkout_principal() / SALIDAS / esperado if por_defecto
               else args.salida.expanduser())
-    esperado = f"{args.caso}-{codigo['git_head'][:12]}"
     if salida.name != esperado:
         raise SystemExit(f"La salida tiene que llamarse {esperado}: el caso y el commit van "
                          "en el nombre, para que nada se repita en silencio (§6).")
     if salida.exists():
         raise SystemExit(f"{salida.name} ya existe: una ejecución no se pisa (§6).")
     referencia = args.referencia.expanduser()
-    contenedor, de_referencia = comprueba_referencia(referencia, args.caso)
+    contenedor, de_referencia = comprueba_referencia(referencia)
 
     registro: dict[str, Any] = {
         "schema": "ash-run-record/1.0", "script": "scripts/registro_navaja_arranques.py",
-        "case": args.caso, "status": "running", "argv": argv_registrado(args),
+        "case": CASO, "status": "running", "argv": argv_registrado(args),
         "output": f"{SALIDAS}/{salida.name}" if por_defecto else "<salida>",
         "protocol": protocolo, "code": codigo, "environment": _entorno(),
         "agents": {GeometricFusionAgent.name: GeometricFusionAgent.version},
-        "seeds": list(SEMILLAS_B) if args.caso == "B" else [],
+        "seeds": list(SEMILLAS_B),
         "pipeline_seed": SEMILLA_PIPELINE,
         "constants": None, "inputs": None, "teeth": None,
-        "annotations_guard": anotaciones,
         "started_at": datetime.now(UTC).isoformat(), "finished_at": None,
         "scope": "Precision of the scan-to-CBCT registration (leave-one-tooth-out and "
                  "displaced starts). Not accuracy, not a TRE.",
@@ -1279,18 +1015,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     resultado: dict = {}
     try:
         datos = carga_referencia(referencia, contenedor, de_referencia)
-        dientes = declara_dientes(args.caso, datos.etq)
+        dientes = declara_dientes(datos.etq)
         huellas = huella_constantes()
         registro.update({"constants": huellas, "inputs": datos.entradas, "teeth": dientes})
         escribe_registro(salida, registro)
         if not dientes["match_expected"]:
             print(f"· dientes: se esperaban {dientes['expected']} y hay {dientes['found']}; se "
                   "miden los que hay (§2).")
-        meta = {"case": args.caso, "protocol": protocolo, "code": codigo, "teeth": dientes,
+        meta = {"case": CASO, "protocol": protocolo, "code": codigo, "teeth": dientes,
                 "constants_sha256": huellas["sha256"],
                 "script_constants_sha256": huellas["script_sha256"],
                 "inputs": {k: v for k, v in datos.entradas.items() if k.endswith("sha256")}}
-        resultado = (ejecuta_a if args.caso == "A" else ejecuta_b)(datos, salida, meta)
+        resultado = ejecuta_b(datos, salida, meta)
         estado, tipo_error = ("aborted" if "aborted" in resultado else "ok"), None
     except BaseException as exc:
         tipo_error = type(exc).__name__
@@ -1308,8 +1044,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             print("V0 no se cumple: el procedimiento no reproduce el registro de referencia. "
                   "Se detiene sin medir; la causa va en una enmienda.")
         else:
-            print("E1 no se cumple: es una prueba del programa. Se detiene sin calcular N1, "
-                  "N2 ni K1; la causa va en una enmienda.")
+            print("E1 no se cumple: es una prueba del programa. Se detiene sin calcular la "
+                  "navaja ni K1; la causa va en una enmienda.")
         return 2
     return 0
 

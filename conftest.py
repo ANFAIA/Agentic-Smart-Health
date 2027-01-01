@@ -4,9 +4,9 @@ Sin `--trozo` no hace nada: la suite es la de siempre.
 
 Existe porque pytest-split, que es lo que se usó primero, reparte TESTS, y aquí lo caro no
 siempre es un test: es un fixture de módulo que varios comparten. La referencia de
-`test_anatomico.py` cuesta ~170 s en un runner y se calcula una vez por proceso; repartir
-sus consumidores en cinco trozos la pagaba cinco veces, y el CI medido (PR #122) se quedó en
-11 min con dos trozos en 4 min 50 s y uno en 10 min 20 s.
+las pruebas del registro anatómico, que ya no están, costaba ~170 s en un runner y se calculaba
+una vez por proceso; repartir sus consumidores en cinco trozos la pagaba cinco veces, y el CI
+medido (PR #122) se quedó en 11 min con dos trozos en 4 min 50 s y uno en 10 min 20 s.
 
 Un módulo declara qué fixtures son así con `CI_MISMO_TROZO = ("referencia",)`, y todos sus
 tests que piden alguno —directa o indirectamente— viajan juntos al mismo trozo. El resto se

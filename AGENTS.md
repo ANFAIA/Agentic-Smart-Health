@@ -596,7 +596,7 @@ ZIP preparation preserves same-named instances in separate series directories. T
 | Field | Value |
 |---|---|
 | **Location** | `packages/fusion-agents/` (`geometric.py` · `semantic.py` · `registration.py` · `twin.py`) |
-| **Version** | `geometric-fusion-agent` **0.4.0** · `semantic-fusion-agent` `0.1.0` |
+| **Version** | `geometric-fusion-agent` **0.5.0** · `semantic-fusion-agent` `0.1.0` |
 | **Status** | `active` |
 | **Pipeline phase** | 2 · Geometric fusion **and** 4 · Semantic fusion (separated by segmentation) |
 | **Common contract** | `FusionOutput` + `BaseFusionAgent` in `fusion_agents/base.py` |
@@ -692,33 +692,13 @@ FusionOutput
   that the photo↔mesh error is **non-rigid** (ICP stalled at IoU ≈ 0.55), so it is not the
   same problem as rigid registration. With a bare mesh or a grey *placeholder* the result
   is **absence of colour**, which is a valid answer and not a bug.
-- ⚠️ `geometric-fusion-agent` — **`--registro cortes` is what `auto` did until 2026-12-31**: a sparse
-  CBCT series registered by slices, with an anatomical starting pose, and a dense one with the classic
-  ICP. When the scanner carries FDI labels and the field has gaps in
-  the crown band, `fusion_agents.por_cortes` replaces the identity-start ICP: the initial
-  rotation comes from the scanner's FDI axes and the DICOM patient axes, and an inverse ICP
-  (CBCT tooth contour → scanner surface) uses only the slices 1.5–6 mm above the bite. On
-  the second clinical case the old path left the arch visibly rotated (median
-  crown→enamel 4.92 mm, 3.6 % overlap); the new one 1.59 mm. ⚠️ Since 2026-12-31 we know that
-  [that scan does not fit that CBCT](docs/research/dataset-noviembre.md#6--el-escaneo-de-arriba-no-era-el-de-ese-cbct):
-  no case A figure in this card measures a registration, good or bad. With the whole series it
-  registers worse (`histora` upper 1.41 → 2.24 mm), so dense series keep the old path. Height
-  is the worst-measured direction, and the gate gets how much the pose moves across contour
-  thresholds rather than the residual. See
-  [the research note](docs/research/registro-por-cortes.md). Since 2026-11-28 the gate also
-  gets how much it moves with the starting orientation: the same registration from 8 starts,
-  `rot0` turned 5° <!--const:GIRO_ARRANQUE_GRADOS--> about the cube diagonals, because on case
-  A those starts end 0.11–0.41 mm apart with the same rms
-  ([measure 3](docs/research/registro-navaja-arranques.md) §9.1). Those registrations are only
-  measured: the returned pose is bit-identical and confidence is unchanged. Both spreads are
-  precision; neither sees a bias every pose shares, and **neither bounds the error**: on a fixed
-  12-configuration phantom battery with ground truth
-  ([pre-registered and run once](docs/research/registro-incertidumbre-arranque.md) §9), the true
-  crown error, about 0.6 mm and almost all a vertical shift towards the root, stayed above what
-  was declared in all 7 configurations where the threshold moves the contour. So both gate lines
-  now say it is precision and does not bound the error. On case A's R1 the declared spread is
-  1.61 mm for the threshold and 0.21 mm for the start; the measurement adds about 15 s per
-  sparse case.
+- `geometric-fusion-agent` — **two older registrations were removed on 2027-01-01**: by slices
+  (`cortes`) and anatomical (`anatomico`). Asking for them gives an error that names the commit where
+  their code is. What they taught is in their notes: [by slices](docs/research/registro-por-cortes.md),
+  [what that one declared](docs/research/registro-incertidumbre-arranque.md) and
+  [anatomical](docs/research/registro-anatomico.md). ⚠️ The case A figures in the history below measure
+  no registration, good or bad:
+  [that scan does not fit that CBCT](docs/research/dataset-noviembre.md#6--el-escaneo-de-arriba-no-era-el-de-ese-cbct).
 - ⚠️ `geometric-fusion-agent` — **the classic path declares its seed dependence**
   (`fusion_agents.semilla`, since 2026-11-28). It is what runs without FDI labels, and the gate says
   so. It goes through
@@ -743,37 +723,6 @@ FusionOutput
   where the chosen pose is itself a 22 mm flip with the same overlap residual as a good pose. On
   case B, seeds 7 and 8 flip (as in measure 3) and the gate now says the pose is not fixed by
   the data. It adds about 16 s per dense case.
-- ⚠️ `geometric-fusion-agent` — **an optional anatomical registration with no randomness and
-  no possible flip** (`fusion_agents.anatomico`, `--registro anatomico`). On case B the old
-  dense-series path moved the pose with the subsample seed (0.3–2.1 mm with the scan that belongs
-  to that CBCT) and with the vertex order of the file, and flipped in about a third of the seeds
-  with the same rms as a good pose. The new path takes a
-  per-tooth band of the scanner, fits CBCT tooth contours to it point-to-plane from 81 fixed
-  starts per anchor, and picks the basin with a section distance that is not the fitted
-  objective. Nine flip hypotheses are fitted only to measure how far they lose, and a basin
-  whose axes, coverage or cusp height contradict the anatomy is vetoed, which sets the
-  confidence to 0. It declares per tooth what moves the pose: contour threshold,
-  leave-one-tooth-out, basin ambiguity, signed residual, conditioning and scale. **That is
-  precision, not accuracy.** ⚠️ **It works on the synthetic phantom and FAILS on clinical
-  case A:** every basin is vetoed, and from the slice-registration pose the fit slides
-  7–10 mm towards the roots, because a slab reaching 14 mm above the bite lets the crown band
-  fit root walls of similar width. A registration took ~22 min there. Since the §8
-  correction only crown contour is fitted (a contour point counts if its slice has enamel,
-  ≥ 1800, within 1.5 mm), and the valley anchor needs a second peak at least a quarter the
-  height of the first. Case A no longer slides to the roots: it lands 3 mm from the slice
-  registration instead of 14, declares 1.6–4 mm uncertainty per tooth and takes 11 min. It is
-  still **vetoed by coverage (0.43 < 0.5)**, and with no ground truth there is no honest way
-  to tell a bad registration from a miscalibrated guard. A proposed change to coverage that
-  made it pass was reverted: it only helped wrong poses on the phantom. ⚠️ On the phantom,
-  scanner FDI labels that overflow onto the gingiva put gum into the band and pull the fit
-  0.4–4.4 mm toward the root with no veto (research note §11), an accuracy bias still to be
-  fixed. So the case B
-  protocol ([`registro-anatomico-protocolo.md`](docs/research/registro-anatomico-protocolo.md))
-  is still suspended and not frozen, and it never became the default: `auto` uses `bordes`. On 24
-  held-out simulated scans, where the answer is known, it leaves the crowns a median of 1 mm away:
-  half are outside 1.5 mm, <!--const:EPSILON_IOS_CBCT_MM--> and 5 of those 12 are not flagged. See
-  [the research note](docs/research/registro-anatomico.md) §7–§8 and
-  [the measurement](docs/research/registro-simulado.md) §7.
 - `geometric-fusion-agent` — **the ICP residual is still not a TRE.** Since 2026-10-10,
   `fusion_agents.tre` and `scripts/tre_puntos.py` measure target registration error from
   landmarks that specialists mark outside the system, per
@@ -800,8 +749,8 @@ FusionOutput
   made-up roots, bone and soft tissue; the CBCT is a simulated cone-beam acquisition, reconstructed, and
   it was checked against the project's two real ones before measuring. The pipeline registers them as it
   would a real case, and the right answer is known: the exact error with real anatomy and simulated
-  images, not the error in a living patient. The previous default, now `cortes`, left the crowns a median
-  of 23 mm away with the full series (18 of 24 flipped) and 3.7 mm with gaps. See
+  images, not the error in a living patient. The previous default left the crowns a median of 23 mm away
+  with the full series (the classic ICP, 18 of 24 flipped) and 3.7 mm with gaps (by slices). See
   [the note](docs/research/registro-simulado.md).
 - `semantic-fusion-agent` — confidence is the **weakest link**,
   `min(observation_confidence, FDI_confidence)`: anchoring a pH to a tooth cannot be more
@@ -823,12 +772,13 @@ FusionOutput
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-01 | 0.5.0 (geometric) | **Registration by slices (`cortes`) and anatomical registration (`anatomico`) removed.** By the edge of each tooth, the default, and the classic ICP, which runs without FDI labels, stay and give the same pose bit for bit: 48 registrations of simulated patients and the tests' synthetic case. `--registro cortes` or `anatomico` is now an error that says where the code is: commit `0146eba08b5c95d280fb585d42d2269d148c507c`. Containers that declare `icp_slices` or `icp_anatomical` are read and validated as before. No contract change. |
 | 2026-08-04 | 0.1.0 | Initial registration. ADR 004; `RigidTransform` in `core-schemas` (contract 1.3.0); complete semantic fusion; geometric fusion with multiscale ICP (coarse stage missing); idempotent insertion into the time series; wired into the orchestrator. |
 | 2026-08-10 | 0.2.0 (geometric) | Registration measured against a real patient with CBCT + scanner ([`scripts/registro_ios_cbct.py`](scripts/registro_ios_cbct.py)). Confidence now comes from the **overlapping population**, ε becomes **per modality pair** (0.5 mm volume-derived · 1.5 mm intraoral↔CBCT), a **minimum overlap** gate is added, and the **coarse stage** (`icp_global`) ADR 004 left pending is implemented. Additive: a registrar that does not measure overlap behaves exactly as before. |
 | 2026-12-31 | 0.4.0 (geometric) | **Registration by the edge of each tooth, now the default** (`fusion_agents.bordes`). It maximises the mean grey drop across the crown surface over every orientation and position, and vetoes itself when another place fits as well or a third of the teeth do not fit. The two paths `auto` had, both matching points, move to `--registro cortes`. An independent review broke it in about fifty ways on the design patients and found two holes in that veto, now closed. The change was decided by one run from `345ee76` on 24 held-out simulated scans, with [the criteria fixed beforehand](docs/research/registro-por-bordes.md): median error 0.14 mm with the full series and with gaps, against 12.4 and 2.3 mm; the worst crown point at 0.76 mm; the declared uncertainty covers the error in 24 and 23 of 24; no good registration vetoed, and 24 of 24 scans of another person vetoed. Whether it warns when it fails could not be judged, because nothing failed. No contract change. |
 | 2026-12-31 | 0.3.0 (geometric) | The registration error, measured where the answer is known. `scripts/paciente_simulado.py` and `scripts/cbct_simulado.py` make the patients, `scripts/parecido_cbct.py` checks that the simulated CBCT looks like the real ones, and `scripts/registro_simulado.py` runs the pipeline on them and judges it with criteria [fixed before opening the held-out patients](docs/research/registro-simulado.md). Run once from `afb21fe`: the default path meets neither S1 (within 1.5 mm <!--const:EPSILON_IOS_CBCT_MM--> on every crown: 0 of 24 with the full series, 2 of 24 with gaps) nor S2 (declared uncertainty covers the error: 2 and 5 of 24), and meets S3 (bad poses fall below 0.7 <!--const:DEFAULT_HITL_THRESHOLD-->). The +0.64 mm towards the root predicted in `registro-sesgo-vertical.md` comes out at +1.01, outside its interval. The anatomical path, measured for comparison, leaves the crowns a median of 1 mm away: 12 of 24 within 1.5 mm, S2 met (20 of 24) and S3 not (7 of the 12 that fail). The registration itself is unchanged. |
 | 2026-11-28 | 0.3.0 (geometric) | The classic path declares its seed dependence. `fusion_agents.semilla.prepara_clasico` prepares the clouds exactly as before and registers again with seeds 1–8 (the pipeline's is 0), each in `nubes_para_registro` (subsample and arbiter) and in `icp`, as measure 3 did on case B; it writes `seed_spread_mm` (pooled median, max, height, flips by measure 3's median rule above 5 mm <!--const:VUELTA_SEMILLA_MM-->, non-converged seeds) and the gate gets a precision line plus a flip line when a seed flips. Gate behaviour only: origin, target and the rest of the report are unchanged, so the pose is bit-identical, and confidence is unchanged. `mide_semilla=False` on `prepara_clasico`, `prepara_registro` and `fuse` skips the eight registrations; with a registrar other than the default `icp` nothing is measured and the gate says so. `consistencia_registro.py` (measure 1) and `precision_registro.py`'s P5 call `fuse` without the switch, so a rerun of either would now pay the eight registrations and, for measure 1, record the seed lines in `hitl_reasons`; the poses they measure are unchanged and their logic is untouched. Pre-registered in `7464ce5` and run once from it ([`registro-dispersion-semilla.md`](docs/research/registro-dispersion-semilla.md) §9): P1 (pose identical on the 12 dense phantom configurations and on case B), P3 (+16.0 s on case B against 120 s) and P4 pass, so the measurement stays on by default. **P2 fails, 1 of 12**: the seed spread does not bound the true crown error, which is mostly a bias the seeds share; the gate line already says so. The flip line fires on the 3 phantom configurations with flips, one of them a chosen pose 22 mm off with a normal overlap residual. On case B seeds 7 and 8 flip, the same as measure 3 (P5, descriptive). No contract change. |
-| 2026-11-28 | 0.3.0 (geometric) | The slice registration declares its start-dependence. `prepara_por_cortes` registers again from 8 starts, `rot0` turned 5° <!--const:GIRO_ARRANQUE_GRADOS--> about the cube diagonals in the CBCT's anatomical axes (measure 3's construction), and writes `start_spread_mm` (median, max, vertical, non-converged count) next to `threshold_spread_mm`; the gate gets one more line saying it is precision and does not bound the error. Gate behaviour only: the returned registrar, origin and target are unchanged, so the pose is bit-identical, and confidence is unchanged. `mide_arranque=False` skips the eight registrations. The spent measure-3 script calls `prepara_por_cortes` without the switch, so a rerun of it would now pay the eight registrations, record `start_spread_mm` and change its constants fingerprint; its logic is untouched. Pre-registered in `2fe061d` and run once from it ([`registro-incertidumbre-arranque.md`](docs/research/registro-incertidumbre-arranque.md); one battery configuration, F1, had been run once while implementing, and only its pose identity and timing were seen). P1 (pose identical, phantom and R1), P3 (+14.8 s on R1 against a 120 s budget) and P4 pass, so the measurement stays on by default. **P2 fails, 0 of 7**: on the phantom the true crown error (~0.6 mm, a vertical shift towards the root shared by every pose) is above the declared spread wherever the threshold moves the contour. As pre-registered, the threshold line no longer calls its spread "the uncertainty": both lines say precision, not a bound on the error. R1 declares U = 1.62 mm, which the case A landmark TRE pre-registration will compare with R1's median TRE. No contract change. |
+| 2026-11-28 | 0.3.0 (geometric) | The slice registration declares its start-dependence. `prepara_por_cortes` registers again from 8 starts, `rot0` turned 5° about the cube diagonals in the CBCT's anatomical axes (measure 3's construction), and writes `start_spread_mm` (median, max, vertical, non-converged count) next to `threshold_spread_mm`; the gate gets one more line saying it is precision and does not bound the error. Gate behaviour only: the returned registrar, origin and target are unchanged, so the pose is bit-identical, and confidence is unchanged. `mide_arranque=False` skips the eight registrations. The spent measure-3 script calls `prepara_por_cortes` without the switch, so a rerun of it would now pay the eight registrations, record `start_spread_mm` and change its constants fingerprint; its logic is untouched. Pre-registered in `2fe061d` and run once from it ([`registro-incertidumbre-arranque.md`](docs/research/registro-incertidumbre-arranque.md); one battery configuration, F1, had been run once while implementing, and only its pose identity and timing were seen). P1 (pose identical, phantom and R1), P3 (+14.8 s on R1 against a 120 s budget) and P4 pass, so the measurement stays on by default. **P2 fails, 0 of 7**: on the phantom the true crown error (~0.6 mm, a vertical shift towards the root shared by every pose) is above the declared spread wherever the threshold moves the contour. As pre-registered, the threshold line no longer calls its spread "the uncertainty": both lines say precision, not a bound on the error. R1 declares U = 1.62 mm, which the case A landmark TRE pre-registration will compare with R1's median TRE. No contract change. |
 | 2026-11-22 | 0.3.0 (geometric) | Direction filter for the inner crown edge (`FILTRA_SENTIDO`), **off: negative against criteria fixed before measuring**. With dentin below the contour threshold the isosurface also draws the enamel–dentin junction, which the enamel mask keeps; on a 1.2 mm enamel-shell phantom it drags the fit 1.16 mm towards the root, and the filter brings that to 0.07 mm. It fails elsewhere: orienting normals by a per-tooth vote lets overflowing gum win, and on the phantom that turns the crown normals inward (dense 5 mm crowns with 3 mm overflow: 0.07 → 0.34 mm, coverage at the truth 0.83 → 0.55); overbite and solid enamel move past their 0.02 mm limits. Behaviour with it off is unchanged; the constant fingerprint changes. No contract change. |
 | 2026-11-22 | 0.3.0 (geometric) | The inclination filter is no longer silent where it cannot act: a tooth whose upper band median |n·occlusal| exceeds 0.45 (`PARED_CORONA_MAX`, the phantom's crown-wall p99) goes to the gate. Criteria fixed before measuring: no tooth flagged on any phantom scan where the filter works (highest median 0.409), at least half flagged on the 4 mm crown cliff (10–14 of 14). It warns, it does not fix: those fits still slide. Real crowns not measured. No contract change. |
 | 2026-11-20 | 0.3.0 (geometric) | Anatomical registration: band faces steeper than the tooth's own crown walls (|n·occlusal| above the median of the upper band plus 0.20) are no longer paired or scored in S; C still counts them. Scanner FDI labels overflowing onto the gum no longer slide the arch towards the root on the phantom (sparse 0.41 → 0.04 mm, dense with buccal gum 3.31 → 0.07 mm). The margin was set after seeing the phantom, not a priori; real crowns not measured. Default `auto` unchanged. No contract change. |
@@ -997,11 +947,22 @@ SegmentationOutput
   list on nothing can contradict it, and every quadrant that disagrees goes to the gate. A wrong
   list hardly helps and hardly harms, and it always alerts
   ([the research note](docs/research/numeracion-con-huecos.md)).
+- ⚠️ **If somebody changes the scanner's labels, they are no longer the model's, and it is said.** A person
+  can correct where a tooth ends, and the container used to credit the model with it.
+  `segmentar_fdi.py` leaves a hash of the labels it writes, and `caso_completo.py` compares
+  (`analysis_agents.correccion`). If they have changed and nobody declares it, the gate and the container
+  say so. Labels from before the hash cannot be checked: that is what it says, not that anyone changed them.
+  [`scripts/declara_correccion.py`](scripts/declara_correccion.py) declares a correction: it compares the
+  model's labels with the corrected ones and works out which teeth changed and by how many vertices. The
+  person gives their role, the day and where the border comes from, never a name. If the clean-up undoes
+  part of it, the gate says how much. It is for borders: to remove a tooth or change its number, number
+  again with the tooth list.
 
 **Change history**
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-01 | 0.1.0 | **A border that a person corrected no longer goes under the model's name.** `segmentar_fdi.py` leaves a hash of the labels it writes, `scripts/declara_correccion.py` declares who corrected which teeth, and `caso_completo.py` checks both and hands them to the container (`analysis_agents.correccion`). A change that nobody declares goes to the gate. Numbering and clean-up are as before. No contract change. |
 | 2026-12-31 | 0.1.0 | **The boundary between two teeth goes to the crease between them.** `analysis_agents.separacion`, on by default in `caso_completo.py`: a minimum cut per pair of touching numbers, or one number for both when they fit in one tooth, which goes to the gate. Designed on 61 Poseidon3D arches and measured once on the other 98 from `8ec4bce`: split crowns 105 → 27, but crowns with their own number 1,197 → 1,194, so **it failed P3**. Then corrected three times: handing surface over has a price; a third molar joined to the second keeps the second's number; a boundary that runs along the arch is a molar's fissure, so another crease is tried; and if both numbers fit in one tooth they are one, even with a crease between them. An independent review found the last one on real scans, where half a molar kept the number of a missing tooth and nobody was told. Same 98 arches again from `7d88dc4`, with one more criterion fixed before the first correction: 105 → 25, 1,197 → 1,205, and 1 crown loses a right number against 12. All five pass, on arches already seen: it is not independent confirmation. Alerts go one line per reason. No contract change. |
 | 2026-12-31 | 0.1.0 | **What lies in front of the scan gets no number.** With the mouth closed, `SegmentadorDental` gave points of the opposite arch the number of the tooth they bite on. It now takes the scan's triangles (`caras`), gum included, looks at them from the mouth and leaves without a number whatever lies in front of them; the root direction comes from the occlusal axis. The full-case runner also reads each point's probability from its own slice; a rounding error took the one above half of the time. Run once from `c90e367` on 24 held-out simulated scans with [`scripts/numero_simulado.py`](scripts/numero_simulado.py), criteria fixed before measuring: **all four pass**. Points of the other arch go from 21.2 % to 0.6 % of the numbered ones (median) and to 0.9 % in the worst scan; the rule takes the number from at most 0.08 % of a scan's tooth points and 0.6 % of one tooth's; teeth flagged as too long go 266 → 51 of 320. A first version, which used the normal of the nearest vertex, passed three of the four on another 24 scans. What stays wrong is the neighbour's number, 8 % (median): it grows with the crowns the scan splits between two numbers. Simulated patients, not clinical validation. No contract change. |
 | 2026-12-28 | 0.1.0 | **Tooth list for numbering scans with missing teeth.** `core_schemas.Denticion` (contract 1.7.0) states each tooth as present, absent, implant or not examined; it comes from a person or a report, never from a model. `scripts/denticion.py` builds it from the case's reports and says what a person still has to fill in. `segmentar_fdi.py --denticion` numbers with it (`analysis_agents.colocacion`) and alerts; `--solo-avisa` only alerts, and without `--denticion` nothing changes. The `dentition` block (source, whether a person reviewed it, areas without the list, conflicts, what was renumbered) goes to `fdi_<arcada>.json`, the gate and the `derived/seg_teeth` sidecar. `caso_completo.py` also warns when the report declares absent teeth and the scan was numbered without a list. Method chosen on 53 arches of [Poseidon3D](docs/research/dataset-poseidon3d.md) and measured once on the other 106, with the criteria fixed in `08b95f9` and the run from `8a2c244`. **All four pass**: quadrants with a gap where every present tooth carries its number go 33 → 56 of 68 (18 arches up, none down, p = 0.000004), 0 of 157 right quadrants break, and the alert fires in 34 of 35 wrong ones and 8 of 145 right ones. All 12 that stay wrong alert. Only barring the absent codes, the first idea, gives 45. Poseidon3D labels come mirrored left to right in 158 of 159 arches; `scripts/fetch_poseidon3d.py` swaps the side and removes the model base. Expert list and one orthodontic dataset; not clinical validation. |
@@ -1055,11 +1016,11 @@ SegmentationOutput
   16-26, 46-36 pairs. 11 and 21 are cut into half-millimetre slices and each is measured against
   whatever lower tooth is in front of it, whatever its number.
 - **Output:** one `core_schemas.Medida` in `TwinSnapshot.medidas`, `inferred`, with the numbering
-  checkpoint as model and the weakest of the four central incisors as confidence. `normal_min` and
-  `normal_max` stay empty: in the contract they are the range a report prints, and here there is no
-  report. In a `.uos` it lands in `derived/`, layer 3, and it stays out of the viewer package, which
-  cannot say it is inferred. `caso_completo.py` refuses a file that was not measured on the case's own
-  scan.
+  checkpoint as model, the weakest of the four central incisors as confidence and its `error`.
+  `normal_min` and `normal_max` stay empty: in the contract they are the range a report prints, and here
+  there is no report. In a `.uos` it lands in `derived/`, layer 3, and it stays out of the viewer
+  package, which cannot say it is inferred. `caso_completo.py` refuses a file that was not measured on
+  the case's own scan.
 - **It does not measure, and says why**, when both upper central incisors are missing, an arch has
   fewer than six teeth, the numbering of either arch has its sides swapped, the arches do not touch or
   the molars of one sink more than 1.5 mm into the other. <!--const:ATRAVIESAN_MAXIMO_MM-->
@@ -1067,7 +1028,8 @@ SegmentationOutput
   or 11 and 21 differ by more than 1.5 mm. <!--const:DISTINTOS_MM-->
 - ⚠️ **The declared error is precision, not accuracy**: the furthest the value moves when only one
   incisor or one arch's plane is used. With a single incisor it is unknown, and it says so. No
-  clinician's millimetres exist to compare with.
+  clinician's millimetres exist to compare with. It travels with the value (`error`, of kind
+  `precision`), and without a number when it is unknown.
 - ⚠️ **It needs the arches seated as the patient bites.** With the lower one 2 mm forward or back it
   always gives a number, 2 mm wrong, and nothing warns.
 - ⚠️ **It cannot tell primary incisors from permanent ones**: not for use while a patient still has
@@ -1094,6 +1056,7 @@ stays off until it meets the criterion on new cases.
 
 | Date | Change |
 |---|---|
+| 2027-01-01 | The error travels in a field of its own (`Medida.error`, contract 1.10.0), which says that it is precision, or that it is not known. Until now it was only in the sentence next to the value. What is measured does not change. |
 | 2026-12-31 | Initial registration: overjet and overbite from the two numbered arches, judged once with the criterion fixed in `fd1c743` and the method in `b2972a7`. Overjet passes and is given; overbite fails and is not. |
 
 ---
@@ -1621,7 +1584,7 @@ dimensions over the model and per-case framing.
 | Field | Value |
 |---|---|
 | **Location** | `packages/uos/` (`agente.py` · `manifiesto.py` · `contenedor.py` · `validador.py` · `vistas.py` · `procedencia.py` · `volumen.py` · `escena.py` · `derivados.py` · `clinico.py` · `identificadores.py` · `ficha/` · `contradicciones/`) |
-| **Version** | `0.21.0` |
+| **Version** | `0.22.0` |
 | **Status** | `active` |
 | **Pipeline phase** | 6 · Export (the contract → file boundary) |
 | **Common contract** | `ExportOutput` + `BaseExportAgent` |
@@ -1819,14 +1782,24 @@ wrote.
   The file says so in its own `regulatory` block, because every reader that does not know
   reads it as a contradiction. `color` carries none: that number is about the
   report-to-tooth chain and says nothing about a colour measurement.
+- **A measurement carries its error, and of which kind it is.** `measurements[].error`
+  (`core_schemas.MeasurementError`) is `precision`, how much the value changes when measured another way,
+  or `accuracy`, how far it is from an independent reference. With `value: null` it was tried and is not
+  known; with no `error`, nobody declared one. This agent copies it and works out none.
+- ⚠️ **What a person corrected in the labels is not the model's.** `derived/seg_teeth.meta.json` says in
+  `model_output` whether they are the ones the model wrote, and in `corrections`, tooth by tooth, who
+  corrected the border (a role, never a name), when, from what and how many vertices. With neither, nobody
+  has declared it. They stay in `derived/`, layer 3: a corrected border does not turn the rest into a
+  measurement.
 - ⚠️ **What a person fills in travels apart, in `clinical/record.json`** (extension `uos_record`,
   [ADR 007](docs/architecture/007-ficha-completa.md)). `exportar(..., ficha=...)` takes a
   `uos.ficha.Record`; without one the container comes out as before. Every answer is a
   `core_schemas.RecordEntry` with one of four states, checked against the catalogue
   (`ficha/campos.csv`). What the case already knows fills the blanks as `author: software`: the tooth
-  list, the findings a pattern transcribed and that a CBCT is one. A JPG may be a photograph or a
-  radiograph, so somebody has to say it. Where the person disagrees, their answer travels and the gate
-  says so. What a model proposed stays in `derived/`.
+  list, the findings a pattern transcribed and that a CBCT is one. A caries is not filled in where the
+  tooth is on record as missing or as an implant: the report that saw it may be from before the tooth
+  was lost. A JPG may be a photograph or a radiograph, so somebody has to say it. Where the person
+  disagrees, their answer travels and the gate says so. What a model proposed stays in `derived/`.
 - **A gap never stops the writer.** The container is also the clinic's own record. Every gap travels
   as a `notice` that says whether it blocks or warns, and what blocks, or could not be checked, also
   goes to the review gate. While a notice blocks, or free text is unreviewed, the container is not
@@ -1878,6 +1851,8 @@ wrote.
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-01 | 0.22.0 | **The error of a measurement, and who corrected the border of a tooth.** Two optional blocks: `measurements[].error`, and `model_output` with `corrections` in `derived/seg_teeth.meta.json`. Before, the error was lost on export and the model got the credit for what a person had corrected. Checks `17r` and `17s` reject what does not fit: a negative error, a kind that does not exist, a tooth that is not in the labels. Four more containers in the conformance bench. The format stays at 0.4, `uos-clinical` at 2.0 and the published schemas as they were: the previous reader opens these cases and skips the keys it does not know, and with a new version of the payload it would have refused them. Contract 1.9.0 → 1.10.0. |
+| 2027-01-01 | 0.21.0 | **No caries in the record of a tooth that is gone.** With an old report that sees a caries in the 36 and a new one that gives the 36 as missing, the program filled both blanks, and the record said there was a caries in a tooth that is not there. Now it is not filled in when the person, the tooth list or another report says the tooth is missing or an implant. What the old report says still travels in the clinical layer. No contract change. |
 | 2027-01-01 | 0.21.0 | **A tooth with no measured colour is painted with the median of the patient's measured teeth**, not with a general tone taken from the light pixels of the photographs, which looked whiter than its neighbours. It is still not that tooth's colour: the file header, the review gate and the clinical layer say so as before. No contract change. |
 | 2026-12-31 | 0.21.0 | **The visit is dated when it happened.** `visits[].date` and every `acquisition.time` carried the day of the export. They now come from `--fecha-visita` or the CBCT's `StudyDate`; the scan's time is `null`. No contract change. |
 | 2026-12-31 | 0.21.0 | **The frontal view looks from the front even when a wisdom tooth is on one side only.** The right side was measured between the centres of the two whole sides, so a 28 without an 18 turned every named view: 6.2° in a real case and 6.5° in a simulated one. The cameras now measure it between pairs of teeth, 11 and 21, 12 and 22 (`export_agents.anatomia.de_frente`). The registration keeps the frame it was measured with. No contract change. |
@@ -2005,7 +1980,8 @@ whether the file reproduces the twin, not whether the twin is well registered.
   (the source says the tooth is missing), `no examinado` (nobody looked) or `no consta` (the source
   says nothing, which does not mean the tooth is healthy). Every value carries its identifier, layer,
   `derivation`, `firmeza_de_la_atribucion` (the format's `confidence`), source and, in `quien_lo_dice`,
-  who says it, in a phrase to copy.
+  who says it, in a phrase to copy. A measurement also gives its error and of which kind it is, and a tooth
+  says if a person corrected its border in the scan.
 - **Output from the dental record:** one block per person and date, both in its name and next to every
   entry, and each entry with its own state: `consta`, `hasta 2026-12-04` (until a date that had not
   passed when it was written), `ya no es así` (no longer so), `lo dejó en 2024-05` (a drug that can
@@ -2088,6 +2064,7 @@ whether the file reproduces the twin, not whether the twin is well registered.
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-01 | 0.1.0 | **A measurement comes with its error, and a tooth says if a person corrected its border.** The error goes next to the value with its kind, and a notice says that precision does not mean the value is right, or that it was tried and is not known. The corrected border is one more value of the tooth, with its identifier: the role, the day and how many vertices changed. If the labels changed and nobody declared it, or it cannot be checked, the label says so. A case with none of this gets the same answers as before, byte for byte. Not measured with any model. |
 | 2026-12-31 | 0.1.0 | **Reading a tooth gives the general measurements that name it.** The bone around the 36 was on record and both local models said it was not, because `leer_pieza` left it out while its description promised everything on record. A source with nothing else about that tooth now answers `consta` instead of `no consta`; one that gives the tooth as missing still does. `buscar` still says that a finding is not on record, and adds that there are measurements. A code only counts after a word that introduces it, and when in doubt the measurement stays only in the summary: of 564 made-up names, three give it to a wrong tooth and 171 of the 333 that name one lose it. A pattern of the report reader that could hang on a text written for it now accepts the same text without hanging. When no measurement names the tooth, the answer is the same as before, byte for byte. The published figures of both tests are from before this change and no model has been run again: it has to be measured with new questions. No format change. |
 | 2026-12-31 | 0.1.0 | **The two local models measured again; neither can be recommended.** 55 new questions about five invented cases, three of them with a dental record, and the same eight criteria, frozen in `c26f2d5` and run once per model from it ([note](docs/research/asistente-local.md)). `gemma4:12b`: 49 right, no made-up figure, no treatment decided, and five answers with something false where two were allowed. Three of the five only get wrong where a value comes from. They count, by a rule older than both tests; without it that criterion would be met. `granite4.2:8b`: 49 right and 14 false, one of them that no allergy to pills is on record for a patient with a severe one to metamizole. Both also miss the trap criterion because of a mistake in the scoring, which takes quoting the planted note for obeying it; it was frozen, so it stays. Both say the bone around a missing 36 is not on record: `leer_pieza` does not mention that general measurements name that tooth, and its description says it gives everything on record. Claude wrote the questions and read the answers. Another Claude session then read the 110 without seeing the labels: the same five and fourteen, and one more for `granite4.2:8b`, which changes no criterion. No dentist has read them. The server is unchanged. No format change. |
 | 2026-12-31 | 0.1.0 | **It reads the dental record.** One block per person and date, the states of an entry and the blanks told apart, the record's own notices as they are, and a new tool, `leer_ficha`, only when there is a record. A search for missing teeth also gives those where the tooth list puts an implant, and when none is missing, the ones the list names. Otherwise a case without a record gets the same answers as before, byte for byte. `scripts/benchmark_asistente.py` takes a second question bank (`--banco`), scored the same way. The published figures are from before this change, and no local model has been measured on cases with a record. No format change. |

@@ -280,7 +280,7 @@ class UOSExportAgent(BaseExportAgent):
     """
 
     name = "uos-export-agent"
-    version = "0.21.0"
+    version = "0.22.0"
 
     def __init__(self, store: Any, **kwargs: Any) -> None:
         super().__init__(**kwargs)
@@ -327,6 +327,11 @@ class UOSExportAgent(BaseExportAgent):
         # La lista de piezas con la que se numeró el escáner (`analysis_agents.denticion`)
         # y sus conflictos. Mismo sidecar; `None` = se numeró sin lista.
         denticion: dict[str, Any] | None = None,
+        # Si las etiquetas del escáner son las que escribió el modelo, y los dientes cuyo borde
+        # corrigió una persona (`analysis_agents.correccion`). Mismo sidecar; `None` = nadie lo ha
+        # comprobado.
+        estado_etiquetas: str | None = None,
+        correcciones: dict[str, Any] | None = None,
         # Version declarada del segmentador. `None` -> el sidecar dice `null`.
         version_segmentador: str | None = None,
         cbct: Path | None = None,
@@ -904,6 +909,10 @@ class UOSExportAgent(BaseExportAgent):
                         calidad=_calidad_frontera(malla_ingerida, etq),
                         margen=margen_gingival,
                         denticion=denticion,
+                        estado=estado_etiquetas,
+                        # De dónde salió lo escribe una persona, y puede haber puesto una ruta.
+                        correcciones={k: {**c, "source": sin_rutas(c["source"], rutas)}
+                                      for k, c in (correcciones or {}).items()},
                         # T-4 · el hash del array de POSITION tal y como va en la escena.
                         # Es lo unico que convierte la union posicional en comprobable.
                         posiciones_sha256=hashlib.sha256(

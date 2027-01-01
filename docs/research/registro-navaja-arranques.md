@@ -1,5 +1,8 @@
 # Registro escáner↔CBCT sin anotador: navaja por diente y arranques desplazados (casos A y B)
 
+> **El código del caso A, el registro por cortes, se quitó el 1 de enero de 2027** y está en el commit
+> `0146eba08b5c95d280fb585d42d2269d148c507c`. El del caso B sigue.
+>
 > ⚠️ **2026-12-31: el caso A no vale para esto.** El escaneo con el que se hizo
 > [no encaja en ese CBCT](dataset-noviembre.md#6--el-escaneo-de-arriba-no-era-el-de-ese-cbct).
 > Lo que esta nota dice del caso A no mide el registro, ni a favor ni en contra.
@@ -10,7 +13,7 @@
 > 1 es [`consistencia-registro-caso-b.md`](consistencia-registro-caso-b.md). Las dos miden la
 > **precisión** del registro: cuánto depende la pose de cada diente que entra en el ajuste y del
 > punto de partida. **No miden su exactitud.** Un sesgo que compartan todas las ejecuciones (la
-> isolínea de 1400 HU <!--const:UMBRAL_CONTORNO-->, el borde a medio vóxel, la altura como dirección peor medida) se cancela y
+> isolínea de 1400 HU, el borde a medio vóxel, la altura como dirección peor medida) se cancela y
 > no aparece. No sustituyen al TRE con puntos anatómicos marcados por una persona
 > ([`registro-caso-a-puntos-preregistro.md`](registro-caso-a-puntos-preregistro.md)).
 

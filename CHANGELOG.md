@@ -23,6 +23,22 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Added
 
+- **A measurement travels with its error.** `measurements[]` takes an optional `error`: its kind
+  (`precision` or `accuracy`), its size and how it was worked out. It tells three cases apart: the error is
+  this much, it was tried and is not known (`value: null`), or nobody declared one. The overjet already
+  worked out its own and lost it on export. The query server gives it with the value and says that
+  precision does not mean the value is right. Contract 1.10.0.
+- **The container says when a person corrected the border of a tooth**
+  ([`scripts/declara_correccion.py`](scripts/declara_correccion.py)). It used to credit the model with it.
+  Now `derived/seg_teeth.meta.json` says in which teeth, when, from what, how many vertices changed and the
+  role of whoever did it. The command compares the model's labels with the corrected ones and works out
+  the teeth by itself. And it does not depend on anyone remembering: `segmentar_fdi.py` leaves a hash of
+  the labels it writes, and if what reaches `caso_completo.py` is something else, the review gate and the
+  container say so. Labels from before this have no hash, and it says that they cannot be checked. They
+  are all still layer 3. Neither this nor the error of a measurement changes a version: the format stays
+  at 0.4, `uos-clinical` at 2.0 and the published schemas as they were, because both are optional and the
+  previous reader opens these cases and skips what it does not know. The validator rejects what does not
+  fit, and the conformance bench has four more containers.
 - **How far from its place the CBCT ↔ scanner registration leaves each crown**
   ([`docs/research/registro-simulado.md`](docs/research/registro-simulado.md)). Until now there was only
   a residual, which does not say. Three programs make patients in the computer: real crowns and gums
@@ -31,9 +47,9 @@ human-readable and linked to the relevant pull request or issue where applicable
   registration failed, and has been replaced** (see Fixed). On 24 held-out scans, with the criteria
   fixed before opening them, its median error was 23 mm with the full series and 3.7 mm with missing
   slices, and the uncertainty it declared did not cover it. The confidence did fall below the review
-  gate every time. The anatomical registration (`--registro anatomico`), measured for comparison, has
-  a median error of 1 mm, but half the scans miss the limit and it does not always say so. It is a
-  simulator: it says nothing certain about a living patient.
+  gate every time. The anatomical registration, measured for comparison, has a median error of 1 mm,
+  but half the scans miss the limit and it does not always say so. It is a simulator: it says nothing
+  certain about a living patient.
 - **Reports in prose, read without leaving the machine** (`--informes-en-prosa` in
   `caso_completo.py` and `denticion.py`; `--modelo-informes` picks another model). The code finds
   which teeth each sentence names and a local model answers about each one from a closed list, so it
@@ -161,6 +177,17 @@ human-readable and linked to the relevant pull request or issue where applicable
   anyway. Now its `deidentification.note` says the salt is public and the review gate asks to set
   one before sharing.
 
+### Removed
+
+- **Two of the CBCT ↔ scanner registrations:** by slices (`--registro cortes`) and anatomical
+  (`--registro anatomico`), with the scripts that only measured them. Registering by the edge of each
+  tooth, the default, beats both in everything measured. It still gives the same pose bit for bit, and so
+  does the classic ICP, which runs when the scan has no FDI labels. Asking for either is now an error that
+  says where its code is: commit `0146eba08b5c95d280fb585d42d2269d148c507c`. A container that declares
+  `icp_slices` or `icp_anatomical` is read and validated as before. What they taught stays in their notes:
+  [by slices](docs/research/registro-por-cortes.md) and
+  [anatomical](docs/research/registro-anatomico.md).
+
 ### Fixed
 
 - **The README's animation showed an old format.** It said UOS v0.2, with the format at 0.4, and the file
@@ -229,9 +256,8 @@ human-readable and linked to the relevant pull request or issue where applicable
   error goes from 12.4 mm (full series) and 2.3 mm (missing slices) to 0.14 mm in both, and the worst
   crown point is 0.76 mm off. It sets the confidence to 0 when the scan does not seem to belong to that
   CBCT; it does the same when the teeth have moved between the two, even if the pose is right. It needs
-  the scan's FDI labels: without them the old ICP runs, and the gate says so. `--registro cortes` is what
-  `auto` did before. Not measured on a living patient. See
-  [the note](docs/research/registro-por-bordes.md).
+  the scan's FDI labels: without them the old ICP runs, and the gate says so. Not measured on a living
+  patient. See [the note](docs/research/registro-por-bordes.md).
 - **The frontal view was turned when a wisdom tooth was on one side only,** 6.2° in a real case. The
   cameras now take the patient's right from pairs of teeth (11 and 21, 12 and 22), and a tooth without
   its pair does not count.
@@ -258,7 +284,7 @@ human-readable and linked to the relevant pull request or issue where applicable
 - **A registration nobody should trust no longer looks like a good one in the container.** With zero
   confidence `fit_for` is empty and the chain note says so, also when there is no report.
 - **The container said `icp_surface` whatever had registered the scan.** `registrations[].method` now
-  says which registration it was: `icp_surface`, `icp_slices`, `icp_anatomical` or `crown_edge`.
+  says which registration it was: `crown_edge` or `icp_surface`.
 - **The validator reports a broken container instead of failing on it.** A cut download, one changed
   byte, an encrypted entry or a JSON of another shape ended in an exception, and a clinical layer, a
   volume sidecar or a GLB that is not JSON was skipped without a word. Each is now an error of the
@@ -404,7 +430,9 @@ research scripts, none of which travel in a `.uos`, use `ash-`:
 `histora-sesgo-vertical/1.0` is the schema of the frozen `prediccion.json` of
 the case A landmark pre-registration, whose SHA-256 is recorded, and the
 pending scorer rejects a prediction with any other schema.
-`scripts/sesgo_vertical.py` and `scripts/puntua_tre_caso_a.py` are untouched.
+[`sesgo_vertical.py`](https://github.com/ANFAIA/Agentic-Smart-Health/blob/0146eba08b5c95d280fb585d42d2269d148c507c/scripts/sesgo_vertical.py) and
+[`puntua_tre_caso_a.py`](https://github.com/ANFAIA/Agentic-Smart-Health/blob/0146eba08b5c95d280fb585d42d2269d148c507c/scripts/puntua_tre_caso_a.py)
+are untouched.
 
 ### UOS format 0.3
 

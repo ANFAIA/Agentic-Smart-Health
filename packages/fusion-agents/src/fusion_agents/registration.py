@@ -73,9 +73,9 @@ class RegistrationResult:
     alguna pose que los acerca."""
     veto: str | None = None
     """Por qué esta pose **no** se puede dar por buena aunque el ajuste haya convergido.
-    Lo pone un registrador que sabe algo que el residuo no ve —p. ej. que ninguna pose
-    candidata es anatómicamente coherente—. Con veto, el agente da confianza 0 y lo manda
-    al gate. `None` en los registradores que no vetan, que son todos los anteriores."""
+    Lo pone un registrador que sabe algo que el residuo no ve —p. ej. que otra pose lejana
+    encaja casi igual—. Con veto, el agente da confianza 0 y lo manda al gate. `None` en los
+    que no vetan, como `icp`."""
 
     @property
     def rms_efectivo_mm(self) -> float:
@@ -267,27 +267,6 @@ def informacion_6dof(
     valores, vectores = np.linalg.eigh((jac.T * w) @ jac)
     sigma = 1.4826 * float(np.median(np.abs(b - np.median(b)))) if len(b) else float("nan")
     return valores, vectores, sigma
-
-
-def paso_similitud_punto_plano(
-    src: np.ndarray, dst: np.ndarray, normales_dst: np.ndarray, pesos: np.ndarray | None = None
-) -> tuple[np.ndarray, np.ndarray, float]:
-    """Como `paso_punto_plano` con un 7.º grado de libertad: escala alrededor del centroide.
-
-    Solo para diagnosticar. Devuelve `(R, t, s)` con `s·R·src + t` acercándose al
-    destino. Si la escala que pide el ajuste se aleja de 1, ningún modelo rígido puede
-    encajar todas las piezas a la vez, y eso se declara: nunca se guarda en la
-    transformación.
-    """
-    jac, b, w, centro = _sistema_punto_plano(src, dst, normales_dst, pesos)
-    p = np.asarray(src, dtype=np.float64) - centro
-    n = np.asarray(normales_dst, dtype=np.float64)
-    jac7 = np.c_[jac, np.einsum("ij,ij->i", p, n)]
-    jtw = jac7.T * w
-    x = np.linalg.lstsq(jtw @ jac7, jtw @ b, rcond=None)[0]
-    rot = rotacion_de_vector(x[:3])
-    s = 1.0 + float(x[6])
-    return rot, centro - s * (rot @ centro) + x[3:6], s
 
 
 # --------------------------------------------------------------------------- #

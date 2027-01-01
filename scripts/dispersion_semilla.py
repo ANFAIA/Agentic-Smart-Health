@@ -37,13 +37,14 @@ sustituida por su papel, y el analizador no acepta abreviaturas.
 from __future__ import annotations
 
 import argparse
-import importlib
+import importlib.util
 import math
 import subprocess
 import sys
 import time
 import traceback
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from types import ModuleType
@@ -57,11 +58,9 @@ for _src in sorted(RAIZ.glob("packages/*/src")):
 sys.path.insert(0, str(RAIZ / "apps/agent-orchestrator/src"))
 sys.path.insert(0, str(RAIZ / "scripts"))
 
-import incertidumbre_arranque as ia  # noqa: E402
 import registro_navaja_arranques as rn  # noqa: E402
 from consistencia_registro import _sha  # noqa: E402
 from fusion_agents.geometric import GeometricFusionAgent  # noqa: E402
-from fusion_agents.por_cortes import SerieDensa, prepara_por_cortes  # noqa: E402
 from fusion_agents.preparacion import BARRIDO_OBJETIVO, HU_CORONA  # noqa: E402
 from fusion_agents.registration import icp  # noqa: E402
 from fusion_agents.semilla import (  # noqa: E402
@@ -71,7 +70,7 @@ from fusion_agents.semilla import (  # noqa: E402
     prepara_clasico,
     semillas_de_dispersion,
 )
-from precision_registro import _git_rastrea  # noqa: E402
+from registro_navaja_arranques import _git_rastrea  # noqa: E402
 
 RESUMEN_EN = ("Runs the pre-registered check of whether the seed spread the classic "
               "scan-to-CBCT registration now declares covers the true crown error on a dense "
@@ -84,8 +83,8 @@ PROTOCOLO = "docs/research/registro-dispersion-semilla.md"
 # =========================================================================== #
 SALIDAS = "data/processed/dispersion-semilla"
 """§8: la carpeta de salidas, relativa a la copia principal; cada una lleva el commit."""
-FANTASMA = ia.FANTASMA
-"""El fantasma con verdad, el mismo fichero que la medida del arranque."""
+FANTASMA = "packages/fusion-agents/tests/fantasma_arcada.py"
+"""El fantasma con verdad. Vive con los tests de `fusion-agents` y se carga por su ruta."""
 
 CONTENEDOR_B_SHA256 = "c1baaf680771b675fe83e74be473fb0c377920a5dd0b333197ad0cabd06d82f7"
 COMMIT_B = "eef9d27"
@@ -119,13 +118,15 @@ MEDIDA3_B_VUELTAS = (7, 8)
 MEDIDA3_B_TASA = (7, 20)
 """§5, P5: vueltas y registros completos desde cero de la medida 3 en el caso B."""
 
-MOVIMIENTO_ESCANER = ia.MOVIMIENTO_ESCANER
-"""§2.1: el escáner en su propio marco, `fichero = R·mundo + t`, el de la batería anterior."""
+MOVIMIENTO_ESCANER = {"eje": (0.3, 1.0, 0.2), "grados": 97.0,
+                      "traslacion_mm": (40.0, -12.0, 80.0)}
+"""§2.1: el escáner está en su propio marco, `fichero = R·mundo + t`."""
 
 LOSA_DENSA = {"paso": 0.4, "z_desde": -3.0, "z_hasta": 9.0, "paso_z": 0.45,
               "losa_x": (-30.0, 30.0), "losa_y": (30.0, 46.0), "losa_z": 0.15, "hu": 2200.0,
               "origen": (3.0, -2.0, 1.5)}
-"""§2.1, D1: la losa de F1 sin el hueco (`quita`): todos los cortes de −3 a 9 mm."""
+"""§2.1, D1: las coronas en cortes de −3 a 9 mm, y una losa de esmalte lejos de la arcada para
+que el plano salga del modo, como en el pipeline."""
 
 _DENSA_08 = {"paso": 0.4, "paso_z": 0.8}
 _DENSA_045 = {"paso": 0.4, "paso_z": 0.45, "raices": "realistas"}
@@ -159,9 +160,9 @@ BATERIA: tuple[dict[str, Any], ...] = (
     {"id": "D12", "campo": {**_DENSA_045, "esmalte": "cascara", "dentina": 1200.0},
      "escaneo": {}, "plano": 0.0, "objetivos": 2},
 )
-"""§2.1: la batería fija. Es la de `incertidumbre_arranque.BATERIA` (F1…F12) sin el hueco: la
-misma anatomía, los mismos escaneos y el mismo plano, con todos los cortes de la rejilla.
-`campo` son los argumentos de `fantasma_arcada.campo_cbct` (o `"losa_densa"`, ver
+"""§2.1: la batería fija. Es la de `docs/research/registro-incertidumbre-arranque.md` (F1…F12)
+sin el hueco: la misma anatomía, los mismos escaneos y el mismo plano, con todos los cortes de la
+rejilla. `campo` son los argumentos de `fantasma_arcada.campo_cbct` (o `"losa_densa"`, ver
 `LOSA_DENSA`); `escaneo`, los de `escaneo_superior`; `plano`, el que se pasa a
 `nubes_para_registro` (`None`: el modo del esmalte, como en el pipeline).
 
@@ -199,11 +200,32 @@ Solo para contar `objetivos` (descriptivo)."""
 # El fantasma
 # =========================================================================== #
 def fantasma_arcada() -> ModuleType:
-    return ia.fantasma_arcada()
+    """`fantasma_arcada`, cargado por su ruta (no es un paquete) y una sola vez."""
+    if "fantasma_arcada" in sys.modules:
+        return sys.modules["fantasma_arcada"]
+    spec = importlib.util.spec_from_file_location("fantasma_arcada", RAIZ / FANTASMA)
+    if spec is None or spec.loader is None:
+        raise SystemExit(f"No se puede cargar {FANTASMA}.")
+    modulo = importlib.util.module_from_spec(spec)
+    sys.modules["fantasma_arcada"] = modulo
+    spec.loader.exec_module(modulo)
+    return modulo
+
+
+@dataclass
+class Fantasma:
+    """Una configuración construida. `verdad` es dónde está cada vértice de `V` en el CBCT."""
+
+    campo: dict[str, np.ndarray]
+    hu: np.ndarray
+    V: np.ndarray
+    etq: np.ndarray
+    corona: np.ndarray
+    verdad: np.ndarray
+    plano: float | None
 
 
 def _campo_losa_densa(fa: ModuleType) -> tuple[dict[str, np.ndarray], np.ndarray]:
-    """La losa de F1 (`ia._campo_losa`) con todos los cortes."""
     p = LOSA_DENSA
     gx, gy = np.meshgrid(np.arange(-32, 32, p["paso"]), np.arange(-16, 20, p["paso"]),
                          indexing="ij")
@@ -224,18 +246,30 @@ def _campo_losa_densa(fa: ModuleType) -> tuple[dict[str, np.ndarray], np.ndarray
 
 
 def campo_de(config: dict[str, Any]) -> tuple[dict[str, np.ndarray], np.ndarray, np.ndarray]:
-    """Solo el campo de `config`: `(campo, hu, inclinacion)`, sin escanear."""
+    """Solo el campo de `config`: `(campo, hu, inclinacion)`, sin escanear.
+
+    `inclinacion` es la matriz con la que se giró la boca (la identidad si no se giró); la
+    batería la guarda como eje y grados para que entre en la huella."""
+    fa = fantasma_arcada()
     if config["campo"] == "losa_densa":
-        campo, hu = _campo_losa_densa(fantasma_arcada())
+        campo, hu = _campo_losa_densa(fa)
         return campo, hu, np.eye(3)
-    return ia.campo_de(config)
+    argumentos = dict(config["campo"])
+    inclinacion = np.eye(3)
+    if "inclinacion" in argumentos:
+        giro = argumentos.pop("inclinacion")
+        inclinacion = fa.rotacion(np.asarray(giro["eje"]), giro["grados"])
+        argumentos["inclinacion"] = inclinacion
+    campo, hu = fa.campo_cbct(**argumentos)
+    return campo, hu, inclinacion
 
 
-def construye(config: dict[str, Any]) -> ia.Fantasma:
-    """`config` de `BATERIA`, con el escáner en su propio marco. Como `ia.construye`."""
+def construye(config: dict[str, Any]) -> Fantasma:
+    """`config` de `BATERIA`, con el escáner en su propio marco."""
     fa = fantasma_arcada()
     campo, hu, inclinacion = campo_de(config)
     Vw, _, etq = fa.escaneo_superior(**config["escaneo"])
+    # La corona verdadera: el mismo escaneo sin desborde (el desborde solo cambia etiquetas).
     sin_desborde = {**config["escaneo"], **({"desborde_mm": 0.0}
                                              if "desborde_mm" in config["escaneo"] else {})}
     Vw0, _, etq0 = fa.escaneo_superior(**sin_desborde)
@@ -243,10 +277,10 @@ def construye(config: dict[str, Any]) -> ia.Fantasma:
         raise ValueError("el desborde cambió los vértices del escaneo, no solo las etiquetas")
     m = MOVIMIENTO_ESCANER
     rot = fa.rotacion(np.asarray(m["eje"]), m["grados"])
-    return ia.Fantasma(campo=campo, hu=hu,
-                       V=fa.mueve(Vw, rot, np.asarray(m["traslacion_mm"])),
-                       etq=np.asarray(etq, dtype=np.int64), corona=np.asarray(etq0) > 0,
-                       verdad=fa.mueve(Vw, inclinacion, np.zeros(3)), plano=config["plano"])
+    return Fantasma(campo=campo, hu=hu,
+                    V=fa.mueve(Vw, rot, np.asarray(m["traslacion_mm"])),
+                    etq=np.asarray(etq, dtype=np.int64), corona=np.asarray(etq0) > 0,
+                    verdad=fa.mueve(Vw, inclinacion, np.zeros(3)), plano=config["plano"])
 
 
 # =========================================================================== #
@@ -260,18 +294,19 @@ def prepara(campo: dict, hu: np.ndarray, V: np.ndarray, etq: np.ndarray, *, arca
                            dos_arcadas=DOS_ARCADAS, etiquetas=etq, mide_semilla=mide_semilla)
 
 
-def ruta_del_pipeline(campo: dict, hu: np.ndarray, V: np.ndarray, etq: np.ndarray) -> dict:
-    """§2.1: qué haría `prepara_registro(registro="auto")` con estas etiquetas. `SerieDensa`
-    o `ValueError` de `por_cortes` llevan al camino clásico; que registre por cortes, no."""
-    try:
-        corona, ejes, arcada = ia.entrada(V, etq)
-        prepara_por_cortes(campo, hu, corona, ejes, arcada, mide_arranque=False)
-    except SerieDensa as exc:
-        return {"classic": True, "outcome": "SerieDensa", "message": str(exc)}
-    except ValueError as exc:
-        return {"classic": True, "outcome": "ValueError", "message": str(exc)}
-    return {"classic": False, "outcome": "por_cortes",
-            "message": "por cortes no se negó: el pipeline no habría ido por el camino clásico"}
+def _identico(a: Any, b: Any) -> bool:
+    """Igualdad byte a byte: arrays por tipo, forma y bytes; dicts y secuencias por elemento;
+    lo demás por tipo y valor."""
+    if isinstance(a, np.ndarray) or isinstance(b, np.ndarray):
+        a, b = np.asarray(a), np.asarray(b)
+        return a.dtype == b.dtype and a.shape == b.shape and a.tobytes() == b.tobytes()
+    if type(a) is not type(b):
+        return False
+    if isinstance(a, dict):
+        return a.keys() == b.keys() and all(_identico(a[k], b[k]) for k in a)
+    if isinstance(a, list | tuple):
+        return len(a) == len(b) and all(_identico(x, y) for x, y in zip(a, b, strict=True))
+    return bool(a == b)
 
 
 def misma_pose(con: tuple, sin: tuple, X: np.ndarray) -> dict:
@@ -287,9 +322,9 @@ def misma_pose(con: tuple, sin: tuple, X: np.ndarray) -> dict:
         return {k: v for k, v in i.items() if k not in CLAVES_DE_LA_MEDIDA}
 
     identicos = {
-        "origin": ia._identico(np.asarray(origen), np.asarray(origen2)),
-        "target": ia._identico(np.asarray(destino), np.asarray(destino2)),
-        "report_without_seed_spread": ia._identico(resto(informe), dict(informe2)),
+        "origin": _identico(np.asarray(origen), np.asarray(origen2)),
+        "target": _identico(np.asarray(destino), np.asarray(destino2)),
+        "report_without_seed_spread": _identico(resto(informe), dict(informe2)),
         "measurement_only_with": (any(k in informe for k in CLAVES_DE_LA_MEDIDA)
                                   and not any(k in informe2 for k in CLAVES_DE_LA_MEDIDA)),
     }
@@ -334,8 +369,7 @@ def sana(d: dict | None) -> bool:
             and all(math.isfinite(float(x)) for x in d["per_seed_median"]))
 
 
-PASOS = ("construye", "ruta_del_pipeline", "calentamiento", "sin_medida", "con_medida",
-         "evaluacion")
+PASOS = ("construye", "calentamiento", "sin_medida", "con_medida", "evaluacion")
 """§2.1: los pasos de `evalua_config`, en orden. Una configuración que lanza dice en cuál
 (`failed_step`); en cualquiera de ellos es fallo de P1 y de P4 (§4)."""
 
@@ -343,15 +377,12 @@ PASOS = ("construye", "ruta_del_pipeline", "calentamiento", "sin_medida", "con_m
 def evalua_config(config: dict[str, Any], paso: dict[str, str] | None = None) -> dict:
     """§3.2: una configuración de la batería. Sin y con la medida, cronometradas.
 
-    Qué haría el pipeline se mira primero (`ruta_del_pipeline`); después una llamada sin la
-    medida, sin cronometrar, calienta, y se cronometra `prepara_clasico` sin la medida y luego
-    con ella, una vez cada una. `paso["step"]` lleva el paso en curso (`PASOS`), para que quien
-    capture una excepción sepa dónde saltó."""
+    Una llamada sin la medida, sin cronometrar, calienta, y se cronometra `prepara_clasico` sin
+    la medida y luego con ella, una vez cada una. `paso["step"]` lleva el paso en curso (`PASOS`),
+    para que quien capture una excepción sepa dónde saltó."""
     paso = {} if paso is None else paso
     paso["step"] = "construye"
     f = construye(config)
-    paso["step"] = "ruta_del_pipeline"
-    ruta = ruta_del_pipeline(f.campo, f.hu, f.V, f.etq)
     argumentos = {"arcada": ARCADA_FANTASMA, "plano": f.plano}
     paso["step"] = "calentamiento"
     prepara(f.campo, f.hu, f.V, f.etq, mide_semilla=False, **argumentos)
@@ -378,7 +409,7 @@ def evalua_config(config: dict[str, Any], paso: dict[str, str] | None = None) ->
              "vertical_mean_mm": float(dif[:, 2].mean())}
     objetivos = objetivos_distintos(f.campo, f.hu, informe)
     fila: dict[str, Any] = {
-        "config": config, "registered": True, "pipeline_path": ruta, "pose": P,
+        "config": config, "registered": True, "pose": P,
         **rn._fila_registro(r), "n_vertices": int(len(f.V)),
         "n_labelled_crown_vertices": int((f.etq > 0).sum()),
         "arbiter_target_sets": objetivos,
@@ -476,10 +507,6 @@ def criterios(filas: Sequence[dict]) -> dict:
                  "holds": all(f["target_sets_declaration_holds"] for f in hechas),
                  "mismatched": [f["config"]["id"] for f in hechas
                                 if not f["target_sets_declaration_holds"]]}
-    rutas = {"criterion": None,
-             "not_classic_in_auto": [f["config"]["id"] for f in hechas
-                                     if not f["pipeline_path"]["classic"]],
-             "outcomes": {f["config"]["id"]: f["pipeline_path"]["outcome"] for f in hechas}}
 
     t_sin = sum(f["seconds_without_seeds"] for f in hechas)
     t_con = sum(f["seconds_with_seeds"] for f in hechas)
@@ -506,7 +533,7 @@ def criterios(filas: Sequence[dict]) -> dict:
                         "chosen_pose_is_flip": [f["config"]["id"] for f in hechas
                                                 if f["chosen_pose_is_flip"]]}
     return {"P1": p1, "P2": p2, "P4": p4, "target_sets_descriptive": objetivos,
-            "pipeline_path_descriptive": rutas, "chosen_flips_descriptive": vueltas_elegidas,
+            "chosen_flips_descriptive": vueltas_elegidas,
             "phantom_time_ratio_descriptive": razon, "not_registered": lanzadas,
             "phantom_part": {
                 "decides_shipping": {"P1_phantom": p1["pass"], "P4_phantom": p4["pass"]},
@@ -603,13 +630,6 @@ def p5_de(d: dict) -> dict:
 
 def ejecuta_b(datos: rn.Datos, salida: Path, meta: dict) -> dict:
     coronas = datos.V[datos.etq > 0]
-    try:
-        rn.prepara_a(datos.campo, datos.hu, datos.V, datos.etq)
-        por_cortes = "no se negó: el pipeline habría registrado por cortes"
-    except SerieDensa as exc:
-        por_cortes = f"SerieDensa: {exc}"
-    except ValueError as exc:
-        por_cortes = f"ValueError: {exc}"
     # V0 con la llamada del pipeline tal cual (la medida de la semilla encendida por defecto).
     con = prepara_b(datos, mide_semilla=True)
     origen, destino, informe = con
@@ -620,9 +640,8 @@ def ejecuta_b(datos: rn.Datos, salida: Path, meta: dict) -> dict:
                                     "limit_mm": V0_MAX_MM, "pose": T,
                                     "reference_pose": datos.T_ref, **rn._fila_registro(r),
                                     "hu_target": informe.get("hu_objetivo"),
-                                    "occlusal_plane_mm": informe.get("plano_oclusal_mm"),
-                                    "por_cortes": por_cortes}, meta)
-    print(f"· V0: máx {v0:.2e} mm (límite {V0_MAX_MM}) · {por_cortes.split(':')[0]}")
+                                    "occlusal_plane_mm": informe.get("plano_oclusal_mm")}, meta)
+    print(f"· V0: máx {v0:.2e} mm (límite {V0_MAX_MM})")
     if v0 > V0_MAX_MM:
         return {"aborted": "V0", "stages": ["V0"]}
     p3, sin = cronometra(datos)
@@ -713,10 +732,10 @@ def comprueba_protocolo() -> dict:
 def comprueba_b(referencia: Path) -> tuple[Path, dict]:
     """§2.2: la referencia de B es la fijada, o no se ejecuta (commit, árbol limpio y sha256
     del contenedor)."""
-    if rn.CONTENEDOR_SHA256["B"] != CONTENEDOR_B_SHA256 or rn.COMMIT_REFERENCIA["B"] != COMMIT_B:
+    if (rn.CONTENEDOR_SHA256, rn.COMMIT_REFERENCIA) != (CONTENEDOR_B_SHA256, COMMIT_B):
         raise SystemExit("La referencia del caso B de la medida 3 ya no es la fijada: no se "
                          "sigue.")
-    return rn.comprueba_referencia(referencia, "B")
+    return rn.comprueba_referencia(referencia)
 
 
 def salida_de(sub: str, git_head: str) -> Path:
@@ -807,7 +826,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             assert referencia is not None and contenedor is not None
             datos = rn.carga_referencia(referencia, contenedor, de_referencia or {})
             registro.update({"inputs": datos.entradas,
-                             "teeth": rn.declara_dientes("B", datos.etq)})
+                             "teeth": rn.declara_dientes(datos.etq)})
             meta["inputs"] = {k: v for k, v in datos.entradas.items() if k.endswith("sha256")}
             rn.escribe_registro(salida, registro)
             resultado = ejecuta_b(datos, salida, meta)

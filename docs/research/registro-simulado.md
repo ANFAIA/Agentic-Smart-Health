@@ -1,5 +1,8 @@
 # ¿A qué distancia de su sitio deja nuestro registro las coronas? Medido en un simulador
 
+> **El registro por cortes y el anatómico se quitaron el 1 de enero de 2027.** Su código está en el commit
+> `0146eba08b5c95d280fb585d42d2269d148c507c`.
+>
 > **En una frase:** en pacientes simulados, el encaje automático que se hacía hasta el 31-12-2026 entre
 > el CBCT y el escaneo **no vale para medir**. Deja los dientes a varios milímetros de su sitio, y a más
 > de dos centímetros cuando los pone del revés. En casi todos los casos avisa de que hay que mirarlo.

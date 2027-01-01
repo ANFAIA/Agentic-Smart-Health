@@ -290,7 +290,7 @@ def test_la_etapa_gruesa_encuentra_la_pose_que_el_icp_fino_solo_aproxima(giro):
     assert grueso.rms_efectivo_mm < 0.01  # la transformación exacta
 
 
-# --- punto a plano y veto (registro anatómico, 0.3.0) ----------------------- #
+# --- punto a plano y veto --------------------------------------------------- #
 def _esfera(n: int = 2000, radio: float = 10.0) -> tuple[np.ndarray, np.ndarray]:
     """`(puntos, normales)` sobre una esfera centrada en el origen."""
     u = np.random.default_rng(0).normal(size=(n, 3))

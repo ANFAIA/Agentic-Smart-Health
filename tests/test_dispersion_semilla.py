@@ -41,7 +41,6 @@ def _carga(nombre: str, ruta: Path):
 
 ds = _carga("dispersion_semilla", RAIZ / "scripts" / "dispersion_semilla.py")
 rn = ds.rn
-ia = ds.ia
 fa = ds.fantasma_arcada()
 
 HEAD = "c" * 40
@@ -56,20 +55,14 @@ CONFIG_TEST = {"id": "T1", "campo": "losa_densa", "escaneo": {"nu": 24, "nv": 16
 # --------------------------------------------------------------------------- #
 # La batería, sin construirla
 # --------------------------------------------------------------------------- #
-def test_la_bateria_es_la_anterior_sin_el_hueco() -> None:
-    """D2…D12 son F2…F12 con los mismos argumentos menos `quita`; D1 es la losa sin hueco."""
+def test_el_fantasma_acepta_los_argumentos_de_la_bateria() -> None:
     assert [c["id"] for c in ds.BATERIA] == [f"D{i}" for i in range(1, 13)]
     campo = inspect.signature(fa.campo_cbct)
     escaneo = inspect.signature(fa.escaneo_superior)
-    for d, f in zip(ds.BATERIA, ia.BATERIA, strict=True):
+    for d in ds.BATERIA:
         escaneo.bind(**d["escaneo"])
-        assert d["escaneo"] == f["escaneo"] and d["plano"] == f["plano"]
         if d["campo"] == "losa_densa":
-            assert f["campo"] == "losa"
-            assert ds.LOSA_DENSA == {k: v for k, v in ia.LOSA.items() if k != "quita"}
             continue
-        assert "quita" not in d["campo"]
-        assert d["campo"] == {k: v for k, v in f["campo"].items() if k != "quita"}
         argumentos = dict(d["campo"])
         argumentos.pop("inclinacion", None)
         campo.bind(**argumentos)
@@ -97,8 +90,8 @@ def test_los_grupos_salen_de_la_bateria() -> None:
 
 
 def test_las_constantes_de_b_son_las_de_la_medida_3() -> None:
-    assert rn.CONTENEDOR_SHA256["B"] == ds.CONTENEDOR_B_SHA256
-    assert rn.COMMIT_REFERENCIA["B"] == ds.COMMIT_B
+    assert rn.CONTENEDOR_SHA256 == ds.CONTENEDOR_B_SHA256
+    assert rn.COMMIT_REFERENCIA == ds.COMMIT_B
     assert ds.DOS_ARCADAS is True and rn.ARCADA_B == "maxilar"
     assert rn.SEMILLA_PIPELINE == 0 and rn.UMBRAL_VUELTA_MM == ds.VUELTA_SEMILLA_MM
     # Las vueltas de la medida 3 entre las semillas 1…8 son las de mediana > 5 mm.
@@ -111,7 +104,7 @@ def test_las_constantes_de_b_son_las_de_la_medida_3() -> None:
 # Criterios y regla de envío, con filas a mano
 # --------------------------------------------------------------------------- #
 def _fila(i: str, cubre: bool, objetivos: int = 2, p1: bool = True, sana: bool = True,
-          t: tuple = (1.0, 9.0), clasico: bool = True) -> dict:
+          t: tuple = (1.0, 9.0)) -> dict:
     d = {"seeds": list(range(1, 9)), "median": 0.4, "max": 2.0, "vertical": 0.1,
          "flips": 1, "not_converged": 0, "per_seed_median": [0.4] * 8}
     if not sana:
@@ -119,7 +112,6 @@ def _fila(i: str, cubre: bool, objetivos: int = 2, p1: bool = True, sana: bool =
     return {"config": {"id": i, "objetivos": objetivos}, "registered": True, "covered": cubre,
             "covered_max": True, "covered_vertical": False, "converged": True,
             "target_sets_declaration_holds": True, "chosen_pose_is_flip": False,
-            "pipeline_path": {"classic": clasico, "outcome": "SerieDensa"},
             "P1": {"pass": p1, "max_mm": 0.0 if p1 else 0.2}, "seed_spread_mm": d,
             "seconds_without_seeds": t[0], "seconds_with_seeds": t[1],
             "error": {"median_mm": 0.3}}
@@ -150,13 +142,12 @@ def test_p2_se_lee_en_toda_la_bateria(monkeypatch) -> None:
 
 def test_criterios_p1_p4_y_lo_descriptivo() -> None:
     filas = [_fila("A", True, objetivos=1), _fila("B", False, objetivos=5, t=(2.0, 4.0)),
-             _fila("C", True, objetivos=5, clasico=False)]
+             _fila("C", True, objetivos=5)]
     c = ds.criterios(filas)
     assert c["P1"]["pass"] and c["P4"]["pass"] and "P3" not in c
     assert c["P4"]["flips"] == {"A": 1, "B": 1, "C": 1}
     assert c["target_sets_descriptive"]["by_declared_target_sets"] == {
         "1": {"ids": ["A"], "covered": 1}, "5": {"ids": ["B", "C"], "covered": 1}}
-    assert c["pipeline_path_descriptive"]["not_classic_in_auto"] == ["C"]
     r = c["phantom_time_ratio_descriptive"]
     assert r["criterion"] is None and r["factor"] == pytest.approx(22.0 / 4.0)
     assert c["phantom_part"]["decides_shipping"] == {"P1_phantom": True, "P4_phantom": True}
@@ -185,11 +176,9 @@ def test_una_configuracion_que_lanza_falla_p1_y_p4(paso) -> None:
 def test_una_excepcion_dentro_de_la_medida_es_fallo_de_p4(tmp_path, monkeypatch) -> None:
     """Lo que la medida le haría a `fuse`: lanza con `mide_semilla=True` y no sin ella. Se
     escribe el paso, y P4 (y P1) del fantasma fallan. Sin construir ningún fantasma."""
-    f = ia.Fantasma(campo={}, hu=np.zeros(1), V=np.zeros((3, 3)), etq=np.ones(3, dtype=int),
+    f = ds.Fantasma(campo={}, hu=np.zeros(1), V=np.zeros((3, 3)), etq=np.ones(3, dtype=int),
                     corona=np.ones(3, dtype=bool), verdad=np.zeros((3, 3)), plano=None)
     monkeypatch.setattr(ds, "construye", lambda config: f)
-    monkeypatch.setattr(ds, "ruta_del_pipeline", lambda *a: {"classic": True,
-                                                             "outcome": "SerieDensa"})
 
     def prepara(*_a, mide_semilla, **_k):
         if mide_semilla:
@@ -334,12 +323,6 @@ def pose_b(sin_semilla) -> np.ndarray:
     return T
 
 
-def test_el_fantasma_pequeno_va_por_el_camino_clasico(pequeno) -> None:
-    f = pequeno
-    ruta = ds.ruta_del_pipeline(f.campo, f.hu, f.V, f.etq)
-    assert ruta["classic"] and ruta["outcome"] == "SerieDensa"
-
-
 def test_la_pose_es_la_misma_con_y_sin_la_semilla(pequeno, sin_semilla) -> None:
     f = pequeno
     con = ds.prepara(f.campo, f.hu, f.V, f.etq, arcada="maxilar", mide_semilla=True)
@@ -425,7 +408,7 @@ def test_main_b_se_niega_con_otro_commit_o_arbol_sucio(disciplina, tmp_path) -> 
 
 def test_main_b_se_niega_si_la_medida_3_cambio_de_referencia(disciplina, tmp_path,
                                                             monkeypatch) -> None:
-    monkeypatch.setitem(rn.CONTENEDOR_SHA256, "B", "0" * 64)
+    monkeypatch.setattr(rn, "CONTENEDOR_SHA256", "0" * 64)
     with pytest.raises(SystemExit, match="ya no es la fijada"):
         ds.main(["x", "b", "--referencia", str(_referencia(tmp_path))])
     assert _nada_escrito(disciplina)
@@ -497,7 +480,6 @@ def test_fantasma_de_punta_a_punta_con_una_bateria_reducida(disciplina, monkeypa
         assert hashlib.sha256((salida / nombre).read_bytes()).hexdigest() == sha
     t1 = json.loads((salida / "T1.json").read_text())
     assert t1["registered"] and t1["P1"]["pass"] and t1["P1"]["max_mm"] == 0.0
-    assert t1["pipeline_path"]["outcome"] == "SerieDensa"
     d = t1["seed_spread_mm"]
     assert d["seeds"] == list(range(1, 9)) and d["population"] == "crown"
     assert t1["U_seed_mm"] == d["median"] and isinstance(t1["covered"], bool)
@@ -550,8 +532,7 @@ def test_b_de_punta_a_punta_sobre_el_fantasma(disciplina, tmp_path, monkeypatch,
     rr = _registro(disciplina, "b")
     salida = disciplina / ds.SALIDAS / f"b-{HEAD[:12]}"
     assert rr["argv"] == ["scripts/dispersion_semilla.py", "b", "--referencia", "<referencia>"]
-    v0 = json.loads((salida / "V0.json").read_text())
-    assert v0["por_cortes"].startswith("SerieDensa")
+    assert json.loads((salida / "V0.json").read_text())["pass"] is reproduce
     if not reproduce:
         assert codigo == 2 and rr["status"] == "aborted" and rr["aborted"] == "V0"
         assert set(rr["outputs"]) == {"V0.json"}
