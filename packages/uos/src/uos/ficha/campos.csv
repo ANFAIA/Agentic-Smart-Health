@@ -34,7 +34,7 @@ bleeding_drug_lifelong,Health,case,flag,,,,,Toma de por vida lo que frena la coa
 previous_bleeding,Health,case,flag,,,,,Sangrados previos,Earlier bleeding problems,,,Sin sangrados previos,,sco-coag
 bleeding_condition,Health,case,codes,,,,,Enfermedad que favorece el sangrado,Disease that raises the bleeding risk,liver: hígado | kidney: riñón | bone_marrow: médula,,Ninguna,,sco-coag
 inr,Health,case,number,,0.5,20,,INR,INR; the date of the entry is when it was measured,,,,,sco-coag
-bone_drug,Health,case,text,,,,yes,Fármaco que afecta al hueso de la mandíbula,"Drug that affects the jaw bone, taken now or before",,,Ni lo toma ni lo tomó,,sco-hueso § 3.2
+bone_drug,Health,case,text,,,,yes,Fármaco que puede dañar el hueso de la mandíbula,"Drug that affects the jaw bone, taken now or before",,,Ni lo toma ni lo tomó,,sco-hueso § 3.2
 bone_drug_class,Health,case,code,,,,yes,Clase de fármaco del hueso,Class of the bone drug,bisphosphonate: bifosfonato | denosumab: denosumab | other: otro,,,,sco-hueso § 3.2
 bone_drug_route,Health,case,code,,,,yes,Vía del fármaco del hueso,Route of the bone drug,oral: por la boca | intravenous: en vena | subcutaneous: bajo la piel,,,,sco-hueso § 3.2
 bone_drug_start,Health,case,date,,,,yes,Desde cuándo toma el fármaco del hueso,Bone drug taken since,,,,,sco-hueso § 3.2
