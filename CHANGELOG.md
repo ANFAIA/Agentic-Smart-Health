@@ -263,6 +263,11 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **The crop that looks for the teeth in a CBCT no longer goes to a lead collar.** It kept the largest dense mass, and a
+  collar can be larger than the teeth: in one of 112 people it was, so the teeth were cut out and both of their scans were
+  refused. Metal that comes in through the bottom or the top of the volume no longer counts. A mouth full of metal crowns is
+  still found. And if it is not clear which mass is the dentition, the CBCT goes in whole, and when that leaves the teeth
+  with less detail the review gate says so, and why. Before, nobody was told.
 - **A pseudonymised `.uos` with the CBCT inside has to say that the face was cleaned.** Only the Gaussian layers were
   looked at, and a face can be rebuilt from the series just the same. Without it the container is not valid, and so it
   is not `UOS-Distributable`. Our writer never puts the series inside, so none of its containers changes.

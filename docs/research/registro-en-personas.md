@@ -250,8 +250,8 @@ alguien. Ninguno de los 198 que abrió pasa sin aviso.
 **Diente a diente, encajan algo peor que en el simulador.** Si se suelta cada uno, se va 0,22 mm de mediana. En el simulador, 0,1.
 Esto no depende de la mordida.
 
-**Para otro intento** quedan las 139 de reserva. Antes habría que abrir los PLY, no perderse con el plomo y arreglar la regla de
-quién mordía.
+**Para otro intento** quedan las 139 de reserva. El 2 de enero se arreglaron los dos fallos nuestros: el programa abre los PLY y
+el recorte ya no se va al plomo. Falta arreglar la regla de quién mordía.
 
 ## 9 · Lo que no se puede afirmar
 

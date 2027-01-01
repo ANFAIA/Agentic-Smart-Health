@@ -44,7 +44,9 @@ DEFAULT_HU_THRESHOLD = 300.0
 # compuesto acababa con **el 7 % del volumen de cada diente** — filamentos, no dientes.
 #
 # El recorte no adivina donde esta la dentadura: la LOCALIZA por el esmalte, que es lo mas
-# denso de la cabeza, y se queda con la masa contigua mayor.
+# denso de la cabeza, y se queda con la masa contigua mayor. Menos si es un metal de fuera de
+# la boca: el protector de plomo del cuello puede ocupar mas que los dientes, y el recorte se
+# iba a el.
 #
 # ⚠️ El umbral se eligio midiendo, y los dos extremos fallan de formas distintas:
 #
@@ -67,6 +69,20 @@ MARGEN_RAIZ_MM = 20.0
 MARGEN_LATERAL_MM = 8.0
 MARGEN_ATRAS_MM = 12.0
 MARGEN_CAJA_MM = (MARGEN_LATERAL_MM, MARGEN_ATRAS_MM, MARGEN_RAIZ_MM)
+
+# Un metal de fuera de la boca se reconoce por dos cosas a la vez. El brillo: al menos
+# `PARTE_DE_METAL` de lo que pasa de esmalte pasa también de `GRIS_METAL`, al que no llega ningún
+# esmalte. Y el sitio: entra por el borde de abajo o de arriba del volumen, como un collar de plomo.
+# El brillo solo no vale: en una boca con muchas coronas de metal es casi la mitad. Medido en 112
+# personas: en los once protectores que hay, del 15 al 38 %, y en las cabezas, el 2,6 % como mucho.
+GRIS_METAL = 4000.0
+PARTE_DE_METAL = 0.10
+# Entre las demás, una de este tamaño comparada con la mayor también podría ser la dentadura. Y una
+# que no llega a `DENTADURA_MINIMA_MM` ni de ancho ni de fondo puede ser un audífono.
+PARTE_COMPARABLE = 1 / 3
+DENTADURA_MINIMA_MM = 30.0
+VOXELES_MINIMOS = 1000
+
 # HU a partir del cual σ satura a 1.0 (esmalte/metal). Normaliza el rango útil.
 HU_SATURATION = 2000.0
 
@@ -232,22 +248,22 @@ def recorta_serie(serie: Serie, inicio: int, fin: int) -> Serie:
 
 def _caja_dental(
     volumen: np.ndarray, spacing, z: np.ndarray
-) -> tuple[np.ndarray, np.ndarray] | None:
-    """`(min, max)` en mm de la caja que contiene la dentadura, o `None` si no la localiza.
+) -> tuple[np.ndarray, np.ndarray]:
+    """`(min, max)` en mm de la caja que contiene la dentadura.
 
     Se localiza por el **esmalte**, que es lo mas denso de una cabeza, y quedandose con la
     masa contigua mayor. Es lo que distingue la dentadura de un empaste suelto: los dos
-    superan el umbral, pero solo una forma un bloque de 60 mm.
+    superan el umbral, pero solo una forma un bloque de 60 mm. Un metal de fuera de la boca,
+    como un protector de plomo, no cuenta.
 
-    Devuelve `None` en vez de una caja mala si no encuentra nada agrupable — un CBCT sin
-    dientes, o con un umbral que no le vale. Quien llama sigue con el volumen entero, que
-    es el comportamiento de siempre.
+    Si no está claro cuál es la dentadura lanza `ValueError` con el motivo, en vez de elegir una
+    caja: quien llama sigue con el volumen entero, y lo dice.
     """
     from scipy import ndimage
 
     o = np.argwhere(volumen >= HU_ESMALTE)
-    if len(o) < 1000:
-        return None
+    if len(o) < VOXELES_MINIMOS:
+        raise ValueError("no se ve nada tan denso como el esmalte")
     p = np.column_stack([o[:, 2] * spacing[0], o[:, 1] * spacing[1], z[o[:, 0]]])
 
     g = np.floor((p - p.min(axis=0)) / PASO_AGRUPACION_MM).astype(int)
@@ -255,15 +271,30 @@ def _caja_dental(
     np.add.at(masa, (g[:, 0], g[:, 1], g[:, 2]), 1)
     # `>= 3` para que una celda con dos voxeles sueltos no encadene dos masas distintas.
     etiquetas, n = ndimage.label(masa >= 3)
-    if n == 0:
-        return None
-
-    tam = ndimage.sum(masa, etiquetas, range(1, n + 1))
-    mayor = int(np.argmax(tam)) + 1
-    dentro = etiquetas[g[:, 0], g[:, 1], g[:, 2]] == mayor
-    q = p[dentro]
+    de_cual = etiquetas[g[:, 0], g[:, 1], g[:, 2]]
+    tam = np.bincount(de_cual, minlength=n + 1)
+    grandes = [np.flatnonzero(de_cual == k) for k in range(1, n + 1) if tam[k] >= VOXELES_MINIMOS]
+    if not grandes:
+        raise ValueError("no se ve nada tan denso como el esmalte")
+    podrian = [p[i] for i in grandes if not _metal_del_borde(p[i], volumen[tuple(o[i].T)], z)]
+    if not podrian:
+        raise ValueError("lo único tan denso es un metal que entra por el borde del volumen, como "
+                         "un protector de plomo")
+    mayor = max(map(len, podrian))
+    podrian = [q for q in podrian if len(q) >= PARTE_COMPARABLE * mayor]
+    if len(podrian) > 1:
+        raise ValueError(f"hay {len(podrian)} zonas densas de un tamaño parecido")
+    [q] = podrian
+    if np.ptp(q, axis=0)[:2].max() < DENTADURA_MINIMA_MM:
+        raise ValueError("lo más denso es más pequeño que una dentadura")
     # La ingesta solo admite series axiales: `x` va de lado a lado e `y`, de delante a atrás.
     return q.min(axis=0) - MARGEN_CAJA_MM, q.max(axis=0) + MARGEN_CAJA_MM
+
+
+def _metal_del_borde(p: np.ndarray, gris: np.ndarray, z: np.ndarray) -> bool:
+    """Si los puntos `p`, que pasan de esmalte, son un metal que entra por arriba o por abajo."""
+    al_borde = min(p[:, 2].min() - z.min(), z.max() - p[:, 2].max()) < PASO_AGRUPACION_MM
+    return bool(al_borde and (gris >= GRIS_METAL).mean() >= PARTE_DE_METAL)
 
 
 def _read_series(directory: Path) -> Serie:
@@ -398,7 +429,7 @@ class CBCTAgent(BaseIngestionAgent):
     """Ingiere una serie DICOM y siembra el campo gaussiano de densidad."""
 
     name = "cbct-agent"
-    version = "0.2.0"
+    version = "0.3.0"
     modality = Modality.CBCT
     support = Support.VOLUMETRIC
 
@@ -436,20 +467,21 @@ class CBCTAgent(BaseIngestionAgent):
                 "serie vacía, mal reescalada o umbral inadecuado."
             )
 
-        recorte = None
+        recorte, sin_recorte = None, None
         if self.recorte_dental:
-            caja = _caja_dental(volume, spacing, serie.z)
-            if caja is not None:
-                lo, hi = caja
+            try:
+                lo, hi = _caja_dental(volume, spacing, serie.z)
+            except ValueError as exc:
+                sin_recorte = f"no está claro cuál es la dentadura: {exc}"
+            else:
                 mundo_todo = np.column_stack([
                     occupied[:, 2] * spacing[0],
                     occupied[:, 1] * spacing[1],
                     serie.z[occupied[:, 0]],
                 ])
                 dentro = np.all((mundo_todo >= lo) & (mundo_todo <= hi), axis=1)
-                if dentro.sum() >= 1000:
-                    recorte = (int(occupied.shape[0]), int(dentro.sum()), hi - lo)
-                    occupied = occupied[dentro]
+                recorte = (int(occupied.shape[0]), int(dentro.sum()), hi - lo)
+                occupied = occupied[dentro]
 
         # Submuestreo determinista si el volumen da más primitivas de las pedidas.
         #
@@ -556,12 +588,17 @@ class CBCTAgent(BaseIngestionAgent):
                 n_origen=np.asarray(int(n_origen), dtype=np.int64),
             ),
             n_primitives=int(centers.shape[0]),
+            # Si cabe entero, no recortarlo no quita nada.
+            hitl_reasons=[] if sin_recorte is None or (paso == 1).all() else [
+                f"el CBCT no se ha recortado a los dientes, porque {sin_recorte}. Va entero, y "
+                "los dientes quedan con menos detalle"
+            ],
             patient_pseudonym=(
                 None if serie.patient_id.strip().lower() in _SIN_PACIENTE
                 else pseudonymize(serie.patient_id)
             ),
             detail=(
-                None if recorte is None else
+                (sin_recorte and f"sin recorte dental: {sin_recorte}") if recorte is None else
                 f"recorte dental: {recorte[1]:,} de {recorte[0]:,} vóxeles de tejido duro "
                 f"({recorte[1] / recorte[0]:.1%}) en una caja de "
                 f"{recorte[2][0]:.0f}×{recorte[2][1]:.0f}×{recorte[2][2]:.0f} mm. El resto "

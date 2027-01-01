@@ -436,7 +436,7 @@ this sentence, CI says so with the file and the line. There are 13 marked number
 | Field | Value |
 |---|---|
 | **Location** | `packages/ingestion-agents/` (`mesh_agent.py` · `cbct_agent.py` · `report_agent.py`) |
-| **Version** | `mesh-agent` **0.2.0** · `cbct-agent` **0.2.0** · `report-agent` **0.4.0** · `image-agent` **0.1.0** |
+| **Version** | `mesh-agent` **0.2.0** · `cbct-agent` **0.3.0** · `report-agent` **0.4.0** · `image-agent` **0.1.0** |
 | **Status** | `active` |
 | **Pipeline phase** | 1 · Ingestion (the raw → contract boundary) |
 | **Common contract** | `IngestionOutput` + `BaseIngestionAgent` in `ingestion_agents/base.py` |
@@ -528,6 +528,12 @@ ZIP preparation preserves same-named instances in separate series directories. T
   above and below the enamel, 12 mm <!--const:MARGEN_ATRAS_MM--> in front and behind and
   8 mm <!--const:MARGEN_LATERAL_MM--> to the sides: with 12 above and below it cut the tip of the canine
   roots.
+- ⚠️ `cbct-agent` — **the crop does not follow metal from outside the mouth.** It goes to the largest dense mass, and a
+  lead collar can be larger than the teeth. A mass does not count if at least a tenth of it is brighter than any enamel
+  and it comes in through the bottom or the top of the volume. Brightness alone is not enough: in one real case, with
+  many metal crowns, almost half of the mouth is that bright. When nothing is left, when two masses are of a similar
+  size or when the largest is smaller than a dentition, it does not choose: the whole volume goes in, and if that leaves
+  the teeth with less detail the gate says so, and why.
 - `report-agent` — it validates every value against the **minimal clinical ontology**
   (`ingestion_agents/ontology.py`) before writing it into the contract.
 - ⚠️ `report-agent` — **a value enters only if two readings agree.** The simple one is one pattern
@@ -588,6 +594,7 @@ ZIP preparation preserves same-named instances in separate series directories. T
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-02 | cbct-agent 0.3.0 | **The dental crop no longer goes to a lead collar.** Of 112 people in a public dataset at least eleven wear one, and in one of them it was larger than the teeth, so the crop kept the neck and both scans were refused. Metal that comes in through the bottom or the top of the volume no longer counts. If it is not clear which mass is the dentition it does not crop, and the gate says so when the teeth lose detail; before, it kept quiet. `IngestionOutput` gains `hitl_reasons`, as in the other families. No contract change. |
 | 2027-01-02 | mesh-agent 0.2.0 | **It opens scans in PLY**, text or binary in both byte orders, with their colour. A patient in the public dataset brings them that way and the program did not open them. Converted to STL by hand they gave the same mesh, vertex by vertex. `caso_completo.py` also finds them, `segmentar_fdi.py` says why when it cannot read one, and the `.uos` declares the original as `model/ply`. When a folder has the same scan in both formats, the STL is used, as before. A single colour on the whole mesh is no longer taken for colour, whatever it is. No contract change. |
 | 2027-01-01 | report-agent 0.4.0 | **What failed in reading prose is fixed, and its second test is ready to run.** With `local`, the model gets one box per tooth instead of one per list, the whole report when it does not fit in one question, and definitions that say what each finding is. It is asked in three ways and a value enters if two agree; what only one sees goes to a person with its sentence. The code also joined two rows of a table when the empty ones had a dash, took row number 11 for tooth 11, and lost what came under a heading such as "Pieza 16". On the texts already used, trick sentences go from 88 to 97 % right and from 87 to 100 % read, and CBCT reports from 95 to 98 % read. That proves nothing, because it was designed with them. The new texts were written, translated and annotated by others who knew nothing of this, whoever changed the reader has not read them, and the seven criteria are the same ([note](docs/research/informes-en-prosa-local.md#10-la-segunda-prueba)). It takes about three times longer. The rules read the same values; three of 904 texts get a few more warnings, of the teeth between two joined by a hyphen ("45-48"). No contract change. |
 | 2027-01-01 | report-agent 0.3.1 | An ordinary line between the title and "Fecha:" no longer hides the date: how the image was taken ("Técnica: CBCT con vóxel de 0,2 mm"), what the paper is ("Hoja 1 de 2"), who it is for ("Para la Dra. …") or what it shows ("Arcada superior"). Of 150 lines written to try it, 120 lost the date and now 39 do. Lines that may be a treatment or another day's ("Técnica: colgajo", "Modelo: BLX") still lose it, and the gate says so. No contract change. |
@@ -771,8 +778,8 @@ FusionOutput
   each arch was registered on its own. In the 21 who were biting during the CBCT the two arches disagree by a median
   of 0.27 mm, against 0.13 on simulated patients. Run once, it meets two of the four criteria fixed beforehand: in 3 of the
   21 some point is more than 1.5 mm apart, and it accepts 188 of 200 of their own scans, when 190 were needed. It
-  refuses 196 of 200 of somebody else's, and none goes through without a warning. It does not open a scan in PLY, and a
-  lead collar can draw the `cbct-agent`'s dental crop away from the teeth. See
+  refuses 196 of 200 of somebody else's, and none goes through without a warning. Four of the twelve it refused were our
+  fault, scans in PLY and a lead collar, and both are fixed since. See
   [the note](docs/research/registro-en-personas.md).
 - `semantic-fusion-agent` — confidence is the **weakest link**,
   `min(observation_confidence, FDI_confidence)`: anchoring a pH to a tooth cannot be more

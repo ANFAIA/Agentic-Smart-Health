@@ -199,6 +199,20 @@ def test_un_hallazgo_descartado_del_informe_dispara_el_gate(
     assert any("confianza" in r for r in result.hitl_reasons)
 
 
+def test_si_no_esta_claro_cual_es_la_dentadura_lo_dice_la_compuerta(
+    tmp_path: Path, case_dir: Path
+) -> None:
+    """Un CBCT en el que lo único denso es un protector de plomo."""
+    volumen = np.zeros((40, 60, 60), dtype=np.float32)
+    volumen[:10] = 5000.0
+    case = CaseInput.from_case_dir(case_dir)
+    case.cbct = synthetic.write_dicom_series(tmp_path / "cbct", volumen, (1.0, 1.0, 1.0))
+    pipe = IngestionPipeline(
+        ArtifactStore(tmp_path / "art"), cbct_recorte_dental=True, cbct_max_primitivas=10_000
+    )
+    assert any("protector de plomo" in m for m in pipe.run(case).hitl_reasons)
+
+
 @pytest.mark.parametrize("escrita", ["Fecha: 11/03/2024", "Fecha de nacimiento: 12/05/1980"])
 def test_si_no_se_sabe_de_que_dia_es_el_informe_lo_dice_la_compuerta(
     pipeline: IngestionPipeline, case_dir: Path, tmp_path: Path, escrita: str
