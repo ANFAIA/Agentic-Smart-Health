@@ -1,0 +1,1624 @@
+{
+ "c01": {
+  "leer": {
+   "centro_mm": null,
+   "gris_field": null,
+   "gris_field_fit": null,
+   "color_diente_11": null,
+   "verdict": "error",
+   "notas": [
+    "el contenedor no es válido: estos valores no se pueden presentar como los de un caso válido (§1.4)"
+   ]
+  },
+  "validar": {
+   "verdict": "error",
+   "findings": [
+    {
+     "severity": "error",
+     "section": "§13.3 check 15; §3.2",
+     "message": "UOS-E-015: une un marco que el manifiesto no declara: frame.ct_001",
+     "path": "registrations[reg.ct_to_ios]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 6; §3.4.3",
+     "message": "UOS-W-006: 1 originales van por referencia y no dentro: asset.ios",
+     "path": null
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 16; §4.3",
+     "message": "UOS-W-016: registro provisional: lo hizo un programa y nadie lo ha revisado",
+     "path": "registrations[reg.ct_to_ios]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17c; §3.1",
+     "message": "UOS-W-017c: es de la capa 2 y no declara de qué sale; lo declara cada uno de sus valores",
+     "path": "assets[asset.clinical]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17e; §4.20",
+     "message": "UOS-W-017e: no declara para qué se emitió",
+     "path": "purpose_of_use"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.21",
+     "message": "UOS-W-017n: no dice para qué sirve (fit_for)",
+     "path": "registrations[reg.ct_to_ios]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.22",
+     "message": "UOS-W-017n: no declara su convenio anatómico",
+     "path": "canonical_frame"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §3.1",
+     "message": "UOS-W-021: no se sabe de qué salen: asset.clinical",
+     "path": "metadata/fidelity-provenance.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 20; §3.1",
+     "message": "UOS-W-020: sin registro de fidelidad, así que no se sabe qué perdieron: asset.fidelity_provenance",
+     "path": "metadata/fidelity-provenance.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §13.1",
+     "message": "UOS-W-021: niveles: UOS-Core; versiones en la cadena: 0; vistas: 0; no es UOS-Distributable: no declara para qué se emitió; no valida",
+     "path": null
+    }
+   ],
+   "distributable": false
+  }
+ },
+ "c02": {
+  "leer": {
+   "centro_mm": null,
+   "gris_field": null,
+   "gris_field_fit": null,
+   "color_diente_11": null,
+   "verdict": "valid"
+  },
+  "validar": {
+   "verdict": "valid",
+   "findings": [
+    {
+     "severity": "warning",
+     "section": "§13.3 check 6; §3.4.3",
+     "message": "UOS-W-006: 1 originales van por referencia y no dentro: asset.ios",
+     "path": null
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17c; §3.1",
+     "message": "UOS-W-017c: es de la capa 2 y no declara de qué sale; lo declara cada uno de sus valores",
+     "path": "assets[asset.clinical]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.22",
+     "message": "UOS-W-017n: no declara su convenio anatómico",
+     "path": "canonical_frame"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §3.1",
+     "message": "UOS-W-021: no se sabe de qué salen: asset.clinical",
+     "path": "metadata/fidelity-provenance.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 20; §3.1",
+     "message": "UOS-W-020: sin registro de fidelidad, así que no se sabe qué perdieron: asset.fidelity_provenance",
+     "path": "metadata/fidelity-provenance.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §13.1",
+     "message": "UOS-W-021: niveles: UOS-Core; versiones en la cadena: 1; vistas: 0; no es UOS-Distributable: la ficha trae un aviso que bloquea el envío",
+     "path": null
+    }
+   ],
+   "distributable": false
+  }
+ },
+ "c03": {
+  "leer": {
+   "centro_mm": null,
+   "gris_field": null,
+   "gris_field_fit": null,
+   "color_diente_11": null,
+   "verdict": "warning"
+  },
+  "validar": {
+   "verdict": "warning",
+   "findings": [
+    {
+     "severity": "warning",
+     "section": "§13.3 check 14; §10",
+     "message": "UOS-W-014: no hay views.json: no trae vistas guardadas",
+     "path": null
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17e; §4.17",
+     "message": "UOS-W-017e: no está en applied_to: no se le aplicó ninguna desidentificación",
+     "path": "assets[asset.ct_001]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17e; §4.20",
+     "message": "UOS-W-017e: no declara para qué se emitió",
+     "path": "purpose_of_use"
+    },
+    {
+     "severity": "warning",
+     "section": "§14.5",
+     "message": "sin comprobación en §13.3: el sidecar no está declarado como asset, así que nada da fe de sus bytes",
+     "path": "volume/ct_001.volume.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.21",
+     "message": "UOS-W-017n: no dice para qué sirve (fit_for)",
+     "path": "registrations[reg.ct_to_ios]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.22",
+     "message": "UOS-W-017n: no declara su convenio anatómico",
+     "path": "canonical_frame"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §13.1",
+     "message": "UOS-W-021: no tiene escena, así que no llega ni a UOS-Core",
+     "path": null
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §13.1",
+     "message": "UOS-W-021: niveles: ; versiones en la cadena: 0; vistas: 0; no es UOS-Distributable: no declara para qué se emitió",
+     "path": null
+    }
+   ],
+   "distributable": false
+  }
+ },
+ "c04": {
+  "leer": {
+   "centro_mm": null,
+   "gris_field": null,
+   "gris_field_fit": null,
+   "color_diente_11": null,
+   "verdict": "error",
+   "notas": [
+    "el contenedor no es válido: estos valores no se pueden presentar como los de un caso válido (§1.4)"
+   ]
+  },
+  "validar": {
+   "verdict": "error",
+   "findings": [
+    {
+     "severity": "error",
+     "section": "§13.3 check 5; §3.4.1",
+     "message": "UOS-E-005: el sha256 declarado no es el del fichero",
+     "path": "assets[asset.scene]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 6; §3.4.3",
+     "message": "UOS-W-006: 1 originales van por referencia y no dentro: asset.ios",
+     "path": null
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17c; §3.1",
+     "message": "UOS-W-017c: es de la capa 2 y no declara de qué sale; lo declara cada uno de sus valores",
+     "path": "assets[asset.clinical]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17e; §4.20",
+     "message": "UOS-W-017e: no declara para qué se emitió",
+     "path": "purpose_of_use"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.22",
+     "message": "UOS-W-017n: no declara su convenio anatómico",
+     "path": "canonical_frame"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §3.1",
+     "message": "UOS-W-021: no se sabe de qué salen: asset.clinical",
+     "path": "metadata/fidelity-provenance.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 20; §3.1",
+     "message": "UOS-W-020: sin registro de fidelidad, así que no se sabe qué perdieron: asset.fidelity_provenance",
+     "path": "metadata/fidelity-provenance.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §13.1",
+     "message": "UOS-W-021: niveles: UOS-Core; versiones en la cadena: 0; vistas: 0; no es UOS-Distributable: no declara para qué se emitió; no valida",
+     "path": null
+    }
+   ],
+   "distributable": false
+  }
+ },
+ "c05": {
+  "leer": {
+   "centro_mm": null,
+   "gris_field": null,
+   "gris_field_fit": null,
+   "color_diente_11": null,
+   "verdict": "error",
+   "notas": [
+    "el contenedor no es válido: estos valores no se pueden presentar como los de un caso válido (§1.4)"
+   ]
+  },
+  "validar": {
+   "verdict": "error",
+   "findings": [
+    {
+     "severity": "error",
+     "section": "§13.3 check 17r; §8",
+     "message": "UOS-E-017r: no es precision ni accuracy",
+     "path": "clinical/observations.json#measurements[0].error.kind"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 6; §3.4.3",
+     "message": "UOS-W-006: 1 originales van por referencia y no dentro: asset.ios",
+     "path": null
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17c; §3.1",
+     "message": "UOS-W-017c: es de la capa 2 y no declara de qué sale; lo declara cada uno de sus valores",
+     "path": "assets[asset.clinical]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17e; §4.20",
+     "message": "UOS-W-017e: no declara para qué se emitió",
+     "path": "purpose_of_use"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17f; §9",
+     "message": "UOS-W-017f: no se sabe de qué sale, y lo dice: la procedencia está incompleta y lo tiene que revisar una persona",
+     "path": "derived/clinical_006.meta.json#source_assets"
+    },
+    {
+     "severity": "warning",
+     "section": "§14.5",
+     "message": "sin comprobación en §13.3: el sidecar no está declarado como asset, así que nada da fe de sus bytes",
+     "path": "derived/seg_teeth.meta.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§14.5",
+     "message": "sin comprobación en §13.3: el sidecar no está declarado como asset, así que nada da fe de sus bytes",
+     "path": "derived/clinical_006.meta.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.10",
+     "message": "UOS-W-017n: es de la capa 3 y no dice nada ante ningún regulador",
+     "path": "assets[asset.clinical_inferred_006]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.22",
+     "message": "UOS-W-017n: no declara su convenio anatómico",
+     "path": "canonical_frame"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §3.1",
+     "message": "UOS-W-021: no se sabe de qué salen: asset.clinical, asset.clinical_inferred_006",
+     "path": "metadata/fidelity-provenance.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 20; §3.1",
+     "message": "UOS-W-020: sin registro de fidelidad, así que no se sabe qué perdieron: asset.fidelity_provenance",
+     "path": "metadata/fidelity-provenance.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §13.1",
+     "message": "UOS-W-021: niveles: UOS-Core; versiones en la cadena: 0; vistas: 8; no es UOS-Distributable: no declara para qué se emitió; no valida",
+     "path": null
+    }
+   ],
+   "distributable": false
+  }
+ },
+ "c06": {
+  "leer": {
+   "centro_mm": null,
+   "gris_field": null,
+   "gris_field_fit": null,
+   "color_diente_11": null,
+   "verdict": "warning"
+  },
+  "validar": {
+   "verdict": "warning",
+   "findings": [
+    {
+     "severity": "warning",
+     "section": "§13.3 check 4; §15.2",
+     "message": "UOS-W-004: declara 0.99 y se lee como 0.4",
+     "path": "uos_version"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 3; §13.3",
+     "message": "UOS-W-003: no se comprueba contra el esquema de la 0.4, porque el contenedor es de una versión menor posterior",
+     "path": null
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 4; §15.2",
+     "message": "UOS-W-004: campos que este lector no conoce y no tiene en cuenta: field_from_the_future",
+     "path": null
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 6; §3.4.3",
+     "message": "UOS-W-006: 1 originales van por referencia y no dentro: asset.ios",
+     "path": null
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17c; §3.1",
+     "message": "UOS-W-017c: es de la capa 2 y no declara de qué sale; lo declara cada uno de sus valores",
+     "path": "assets[asset.clinical]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17e; §4.20",
+     "message": "UOS-W-017e: no declara para qué se emitió",
+     "path": "purpose_of_use"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.22",
+     "message": "UOS-W-017n: no declara su convenio anatómico",
+     "path": "canonical_frame"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §3.1",
+     "message": "UOS-W-021: no se sabe de qué salen: asset.clinical",
+     "path": "metadata/fidelity-provenance.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 20; §3.1",
+     "message": "UOS-W-020: sin registro de fidelidad, así que no se sabe qué perdieron: asset.fidelity_provenance",
+     "path": "metadata/fidelity-provenance.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §13.1",
+     "message": "UOS-W-021: niveles: UOS-Core; versiones en la cadena: 0; vistas: 0; no es UOS-Distributable: no declara para qué se emitió",
+     "path": null
+    }
+   ],
+   "distributable": false
+  }
+ },
+ "c07": {
+  "leer": {
+   "centro_mm": null,
+   "gris_field": null,
+   "gris_field_fit": null,
+   "color_diente_11": null,
+   "verdict": "error",
+   "notas": [
+    "el contenedor no es válido: estos valores no se pueden presentar como los de un caso válido (§1.4)"
+   ]
+  },
+  "validar": {
+   "verdict": "error",
+   "findings": [
+    {
+     "severity": "error",
+     "section": "§13.3 check 17g; §2",
+     "message": "UOS-E-017g: está en el ZIP y el manifiesto no la declara",
+     "path": "colado.txt"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 6; §3.4.3",
+     "message": "UOS-W-006: 1 originales van por referencia y no dentro: asset.ios",
+     "path": null
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17c; §3.1",
+     "message": "UOS-W-017c: es de la capa 2 y no declara de qué sale; lo declara cada uno de sus valores",
+     "path": "assets[asset.clinical]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17e; §4.20",
+     "message": "UOS-W-017e: no declara para qué se emitió",
+     "path": "purpose_of_use"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.22",
+     "message": "UOS-W-017n: no declara su convenio anatómico",
+     "path": "canonical_frame"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §3.1",
+     "message": "UOS-W-021: no se sabe de qué salen: asset.clinical",
+     "path": "metadata/fidelity-provenance.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 20; §3.1",
+     "message": "UOS-W-020: sin registro de fidelidad, así que no se sabe qué perdieron: asset.fidelity_provenance",
+     "path": "metadata/fidelity-provenance.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §13.1",
+     "message": "UOS-W-021: niveles: UOS-Core; versiones en la cadena: 1; vistas: 0; no es UOS-Distributable: no declara para qué se emitió; no valida",
+     "path": null
+    }
+   ],
+   "distributable": false
+  }
+ },
+ "c08": {
+  "leer": {
+   "centro_mm": null,
+   "gris_field": null,
+   "gris_field_fit": null,
+   "color_diente_11": null,
+   "verdict": "warning"
+  },
+  "validar": {
+   "verdict": "warning",
+   "findings": [
+    {
+     "severity": "warning",
+     "section": "§13.3 check 6; §3.4.3",
+     "message": "UOS-W-006: 1 originales van por referencia y no dentro: asset.ios",
+     "path": null
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17c; §3.1",
+     "message": "UOS-W-017c: es de la capa 2 y no declara de qué sale; lo declara cada uno de sus valores",
+     "path": "assets[asset.clinical]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17e; §4.20",
+     "message": "UOS-W-017e: no declara para qué se emitió",
+     "path": "purpose_of_use"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17f; §9",
+     "message": "UOS-W-017f: no se sabe de qué sale, y lo dice: la procedencia está incompleta y lo tiene que revisar una persona",
+     "path": "derived/clinical_006.meta.json#source_assets"
+    },
+    {
+     "severity": "warning",
+     "section": "§14.5",
+     "message": "sin comprobación en §13.3: el sidecar no está declarado como asset, así que nada da fe de sus bytes",
+     "path": "derived/seg_teeth.meta.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§14.5",
+     "message": "sin comprobación en §13.3: el sidecar no está declarado como asset, así que nada da fe de sus bytes",
+     "path": "derived/clinical_006.meta.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.10",
+     "message": "UOS-W-017n: es de la capa 3 y no dice nada ante ningún regulador",
+     "path": "assets[asset.clinical_inferred_006]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.22",
+     "message": "UOS-W-017n: no declara su convenio anatómico",
+     "path": "canonical_frame"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §3.1",
+     "message": "UOS-W-021: no se sabe de qué salen: asset.clinical, asset.clinical_inferred_006",
+     "path": "metadata/fidelity-provenance.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 20; §3.1",
+     "message": "UOS-W-020: sin registro de fidelidad, así que no se sabe qué perdieron: asset.fidelity_provenance",
+     "path": "metadata/fidelity-provenance.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §13.1",
+     "message": "UOS-W-021: niveles: UOS-Core; versiones en la cadena: 1; vistas: 8; no es UOS-Distributable: no declara para qué se emitió",
+     "path": null
+    }
+   ],
+   "distributable": false
+  }
+ },
+ "c09": {
+  "leer": {
+   "centro_mm": null,
+   "gris_field": null,
+   "gris_field_fit": null,
+   "color_diente_11": null,
+   "verdict": "error",
+   "notas": [
+    "el contenedor no es válido: estos valores no se pueden presentar como los de un caso válido (§1.4)"
+   ]
+  },
+  "validar": {
+   "verdict": "error",
+   "findings": [
+    {
+     "severity": "error",
+     "section": "§13.3 check 7; §3.4.2",
+     "message": "UOS-E-007: la parte no es la que se declaró",
+     "path": "volume/ct_001/slice_0000.dcm"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 14; §10",
+     "message": "UOS-W-014: no hay views.json: no trae vistas guardadas",
+     "path": null
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17e; §4.17",
+     "message": "UOS-W-017e: no está en applied_to: no se le aplicó ninguna desidentificación",
+     "path": "assets[asset.ct_001]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17e; §4.20",
+     "message": "UOS-W-017e: no declara para qué se emitió",
+     "path": "purpose_of_use"
+    },
+    {
+     "severity": "warning",
+     "section": "§14.5",
+     "message": "sin comprobación en §13.3: el sidecar no está declarado como asset, así que nada da fe de sus bytes",
+     "path": "volume/ct_001.volume.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.21",
+     "message": "UOS-W-017n: no dice para qué sirve (fit_for)",
+     "path": "registrations[reg.ct_to_ios]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.22",
+     "message": "UOS-W-017n: no declara su convenio anatómico",
+     "path": "canonical_frame"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §13.1",
+     "message": "UOS-W-021: no tiene escena, así que no llega ni a UOS-Core",
+     "path": null
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §13.1",
+     "message": "UOS-W-021: niveles: ; versiones en la cadena: 0; vistas: 0; no es UOS-Distributable: no declara para qué se emitió; no valida",
+     "path": null
+    }
+   ],
+   "distributable": false
+  }
+ },
+ "c10": {
+  "leer": {
+   "centro_mm": null,
+   "gris_field": null,
+   "gris_field_fit": null,
+   "color_diente_11": null,
+   "verdict": "error",
+   "notas": [
+    "el contenedor no es válido: estos valores no se pueden presentar como los de un caso válido (§1.4)"
+   ]
+  },
+  "validar": {
+   "verdict": "error",
+   "findings": [
+    {
+     "severity": "error",
+     "section": "§13.3 check 7; §3.4.2",
+     "message": "UOS-E-007: la parte declarada no se puede leer: no está en el ZIP",
+     "path": "volume/ct_001/slice_0022.dcm"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 14; §10",
+     "message": "UOS-W-014: no hay views.json: no trae vistas guardadas",
+     "path": null
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17e; §4.17",
+     "message": "UOS-W-017e: no está en applied_to: no se le aplicó ninguna desidentificación",
+     "path": "assets[asset.ct_001]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17e; §4.20",
+     "message": "UOS-W-017e: no declara para qué se emitió",
+     "path": "purpose_of_use"
+    },
+    {
+     "severity": "warning",
+     "section": "§14.5",
+     "message": "sin comprobación en §13.3: el sidecar no está declarado como asset, así que nada da fe de sus bytes",
+     "path": "volume/ct_001.volume.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.21",
+     "message": "UOS-W-017n: no dice para qué sirve (fit_for)",
+     "path": "registrations[reg.ct_to_ios]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.22",
+     "message": "UOS-W-017n: no declara su convenio anatómico",
+     "path": "canonical_frame"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §13.1",
+     "message": "UOS-W-021: no tiene escena, así que no llega ni a UOS-Core",
+     "path": null
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §13.1",
+     "message": "UOS-W-021: niveles: ; versiones en la cadena: 0; vistas: 0; no es UOS-Distributable: no declara para qué se emitió; no valida",
+     "path": null
+    }
+   ],
+   "distributable": false
+  }
+ },
+ "c11": {
+  "leer": {
+   "centro_mm": null,
+   "gris_field": null,
+   "gris_field_fit": null,
+   "color_diente_11": null,
+   "verdict": "error",
+   "notas": [
+    "el contenedor no es válido: estos valores no se pueden presentar como los de un caso válido (§1.4)"
+   ]
+  },
+  "validar": {
+   "verdict": "error",
+   "findings": [
+    {
+     "severity": "error",
+     "section": "§13.3 check 7; §3.4.2",
+     "message": "UOS-E-007: la parte no es la que se declaró",
+     "path": "volume/ct_001/slice_0000.dcm"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 14; §10",
+     "message": "UOS-W-014: no hay views.json: no trae vistas guardadas",
+     "path": null
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17e; §4.17",
+     "message": "UOS-W-017e: no está en applied_to: no se le aplicó ninguna desidentificación",
+     "path": "assets[asset.ct_001]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17e; §4.20",
+     "message": "UOS-W-017e: no declara para qué se emitió",
+     "path": "purpose_of_use"
+    },
+    {
+     "severity": "warning",
+     "section": "§14.5",
+     "message": "sin comprobación en §13.3: el sidecar no está declarado como asset, así que nada da fe de sus bytes",
+     "path": "volume/ct_001.volume.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.21",
+     "message": "UOS-W-017n: no dice para qué sirve (fit_for)",
+     "path": "registrations[reg.ct_to_ios]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.22",
+     "message": "UOS-W-017n: no declara su convenio anatómico",
+     "path": "canonical_frame"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §13.1",
+     "message": "UOS-W-021: no tiene escena, así que no llega ni a UOS-Core",
+     "path": null
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §13.1",
+     "message": "UOS-W-021: niveles: ; versiones en la cadena: 0; vistas: 0; no es UOS-Distributable: no declara para qué se emitió; no valida",
+     "path": null
+    }
+   ],
+   "distributable": false
+  }
+ },
+ "c12": {
+  "leer": {
+   "centro_mm": null,
+   "gris_field": null,
+   "gris_field_fit": null,
+   "color_diente_11": null,
+   "verdict": "error",
+   "notas": [
+    "el contenedor no es válido: estos valores no se pueden presentar como los de un caso válido (§1.4)"
+   ]
+  },
+  "validar": {
+   "verdict": "error",
+   "findings": [
+    {
+     "severity": "error",
+     "section": "§13.3 check 17s; §9.1",
+     "message": "UOS-E-017s: ese diente no está entre los códigos que viajan",
+     "path": "derived/seg_teeth.meta.json#corrections.36"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 6; §3.4.3",
+     "message": "UOS-W-006: 1 originales van por referencia y no dentro: asset.ios",
+     "path": null
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17c; §3.1",
+     "message": "UOS-W-017c: es de la capa 2 y no declara de qué sale; lo declara cada uno de sus valores",
+     "path": "assets[asset.clinical]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17e; §4.20",
+     "message": "UOS-W-017e: no declara para qué se emitió",
+     "path": "purpose_of_use"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17f; §9",
+     "message": "UOS-W-017f: no se sabe de qué sale, y lo dice: la procedencia está incompleta y lo tiene que revisar una persona",
+     "path": "derived/clinical_006.meta.json#source_assets"
+    },
+    {
+     "severity": "warning",
+     "section": "§14.5",
+     "message": "sin comprobación en §13.3: el sidecar no está declarado como asset, así que nada da fe de sus bytes",
+     "path": "derived/seg_teeth.meta.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§14.5",
+     "message": "sin comprobación en §13.3: el sidecar no está declarado como asset, así que nada da fe de sus bytes",
+     "path": "derived/clinical_006.meta.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.10",
+     "message": "UOS-W-017n: es de la capa 3 y no dice nada ante ningún regulador",
+     "path": "assets[asset.clinical_inferred_006]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.22",
+     "message": "UOS-W-017n: no declara su convenio anatómico",
+     "path": "canonical_frame"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §3.1",
+     "message": "UOS-W-021: no se sabe de qué salen: asset.clinical, asset.clinical_inferred_006",
+     "path": "metadata/fidelity-provenance.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 20; §3.1",
+     "message": "UOS-W-020: sin registro de fidelidad, así que no se sabe qué perdieron: asset.fidelity_provenance",
+     "path": "metadata/fidelity-provenance.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §13.1",
+     "message": "UOS-W-021: niveles: UOS-Core; versiones en la cadena: 1; vistas: 8; no es UOS-Distributable: no declara para qué se emitió; no valida",
+     "path": null
+    }
+   ],
+   "distributable": false
+  }
+ },
+ "c13": {
+  "leer": {
+   "centro_mm": null,
+   "gris_field": null,
+   "gris_field_fit": null,
+   "color_diente_11": null,
+   "verdict": "valid"
+  },
+  "validar": {
+   "verdict": "valid",
+   "findings": [
+    {
+     "severity": "warning",
+     "section": "§13.3 check 6; §3.4.3",
+     "message": "UOS-W-006: 1 originales van por referencia y no dentro: asset.ios",
+     "path": null
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17c; §3.1",
+     "message": "UOS-W-017c: es de la capa 2 y no declara de qué sale; lo declara cada uno de sus valores",
+     "path": "assets[asset.clinical]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.22",
+     "message": "UOS-W-017n: no declara su convenio anatómico",
+     "path": "canonical_frame"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §3.1",
+     "message": "UOS-W-021: no se sabe de qué salen: asset.clinical",
+     "path": "metadata/fidelity-provenance.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 20; §3.1",
+     "message": "UOS-W-020: sin registro de fidelidad, así que no se sabe qué perdieron: asset.fidelity_provenance",
+     "path": "metadata/fidelity-provenance.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §13.1",
+     "message": "UOS-W-021: niveles: UOS-Core; versiones en la cadena: 1; vistas: 0; es UOS-Distributable",
+     "path": null
+    }
+   ],
+   "distributable": true
+  }
+ },
+ "c14": {
+  "leer": {
+   "centro_mm": [
+    -2.200000058423285,
+    21.99999971074748,
+    3.2999999070667716
+   ],
+   "gris_field": null,
+   "gris_field_fit": 1400.0000397275016,
+   "color_diente_11": [
+    0.7843137266670105,
+    0.7254901924430628,
+    0.6352941177979718
+   ],
+   "verdict": "error",
+   "notas": [
+    "el contenedor no es válido: estos valores no se pueden presentar como los de un caso válido (§1.4)",
+    "scene/field.ply: su descriptor dice que la densidad se lee de una forma y su perfil, de otra: no se adivina cuál vale"
+   ]
+  },
+  "validar": {
+   "verdict": "error",
+   "findings": [
+    {
+     "severity": "error",
+     "section": "§13.3 check 17t; §5.6",
+     "message": "UOS-E-017t: dice sum y el perfil uos-twin/1.0 se lee como sample",
+     "path": "scene/field.gs.json#density.reading"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 6; §3.4.3",
+     "message": "UOS-W-006: 4 originales van por referencia y no dentro: asset.ios, asset.img_000, asset.doc_000, asset.ct_001",
+     "path": null
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 16; §4.3",
+     "message": "UOS-W-016: registro provisional: lo hizo un programa y nadie lo ha revisado",
+     "path": "registrations[reg.ct_centered_to_ios]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17e; §4.20",
+     "message": "UOS-W-017e: no declara para qué se emitió",
+     "path": "purpose_of_use"
+    },
+    {
+     "severity": "warning",
+     "section": "§14.5",
+     "message": "sin comprobación en §13.3: el sidecar no está declarado como asset, así que nada da fe de sus bytes",
+     "path": "derived/seg_gaussians.field.meta.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§14.5",
+     "message": "sin comprobación en §13.3: el sidecar no está declarado como asset, así que nada da fe de sus bytes",
+     "path": "scene/field.gs.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§14.5",
+     "message": "sin comprobación en §13.3: el sidecar no está declarado como asset, así que nada da fe de sus bytes",
+     "path": "derived/field_fit.gs.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§14.5",
+     "message": "sin comprobación en §13.3: el sidecar no está declarado como asset, así que nada da fe de sus bytes",
+     "path": "derived/seg_teeth.meta.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§14.5",
+     "message": "sin comprobación en §13.3: el sidecar no está declarado como asset, así que nada da fe de sus bytes",
+     "path": "derived/appearance.meta.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§14.5",
+     "message": "sin comprobación en §13.3: el sidecar no está declarado como asset, así que nada da fe de sus bytes",
+     "path": "derived/seg_gaussians.appearance.meta.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§14.5",
+     "message": "sin comprobación en §13.3: el sidecar no está declarado como asset, así que nada da fe de sus bytes",
+     "path": "derived/clinical_020.meta.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§14.5",
+     "message": "sin comprobación en §13.3: el sidecar no está declarado como asset, así que nada da fe de sus bytes",
+     "path": "volume/ct_001.volume.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.10",
+     "message": "UOS-W-017n: es de la capa 3 y no dice nada ante ningún regulador",
+     "path": "assets[asset.field_fit]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.10",
+     "message": "UOS-W-017n: es de la capa 3 y no dice nada ante ningún regulador",
+     "path": "assets[asset.appearance]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.10",
+     "message": "UOS-W-017n: es de la capa 3 y no dice nada ante ningún regulador",
+     "path": "assets[asset.clinical_inferred_020]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.22",
+     "message": "UOS-W-017n: no declara su convenio anatómico",
+     "path": "canonical_frame"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 20; §3.1",
+     "message": "UOS-W-020: sin registro de fidelidad, así que no se sabe qué perdieron: asset.fidelity_provenance",
+     "path": "metadata/fidelity-provenance.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §13.1",
+     "message": "UOS-W-021: niveles: UOS-Core, UOS-Vol; versiones en la cadena: 1; vistas: 20; no es UOS-Distributable: no declara para qué se emitió; phi_state es identified; no valida",
+     "path": null
+    }
+   ],
+   "distributable": false
+  }
+ },
+ "c15": {
+  "leer": {
+   "centro_mm": null,
+   "gris_field": null,
+   "gris_field_fit": null,
+   "color_diente_11": null,
+   "verdict": "error",
+   "notas": [
+    "el contenedor no es válido: estos valores no se pueden presentar como los de un caso válido (§1.4)"
+   ]
+  },
+  "validar": {
+   "verdict": "error",
+   "findings": [
+    {
+     "severity": "error",
+     "section": "§13.3 check 17; §9",
+     "message": "UOS-E-017: declara la capa 3 y no está en derived/",
+     "path": "assets[asset.ios]"
+    },
+    {
+     "severity": "error",
+     "section": "§13.3 check 21; §3.1",
+     "message": "UOS-E-021: sale de asset.ios, que es inferencia, y no es de la capa 3",
+     "path": "metadata/fidelity-provenance.json#assets.asset.scene.sources"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 6; §3.4.3",
+     "message": "UOS-W-006: 1 originales van por referencia y no dentro: asset.ios",
+     "path": null
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17c; §3.1",
+     "message": "UOS-W-017c: es de la capa 2 y no declara de qué sale; lo declara cada uno de sus valores",
+     "path": "assets[asset.clinical]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17e; §4.20",
+     "message": "UOS-W-017e: no declara para qué se emitió",
+     "path": "purpose_of_use"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.10",
+     "message": "UOS-W-017n: es de la capa 3 y no dice nada ante ningún regulador",
+     "path": "assets[asset.ios]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.22",
+     "message": "UOS-W-017n: no declara su convenio anatómico",
+     "path": "canonical_frame"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §3.1",
+     "message": "UOS-W-021: no se sabe de qué salen: asset.clinical",
+     "path": "metadata/fidelity-provenance.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 20; §3.1",
+     "message": "UOS-W-020: sin registro de fidelidad, así que no se sabe qué perdieron: asset.fidelity_provenance",
+     "path": "metadata/fidelity-provenance.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §13.1",
+     "message": "UOS-W-021: niveles: UOS-Core; versiones en la cadena: 0; vistas: 0; no es UOS-Distributable: no declara para qué se emitió; hay capa 3 fuera de derived/; no valida",
+     "path": null
+    }
+   ],
+   "distributable": false
+  }
+ },
+ "c16": {
+  "leer": {
+   "centro_mm": null,
+   "gris_field": null,
+   "gris_field_fit": null,
+   "color_diente_11": null,
+   "verdict": "error",
+   "notas": [
+    "el contenedor no es válido: estos valores no se pueden presentar como los de un caso válido (§1.4)"
+   ]
+  },
+  "validar": {
+   "verdict": "error",
+   "findings": [
+    {
+     "severity": "error",
+     "section": "§13.3 check 1; §2.1",
+     "message": "UOS-E-001: la primera entrada física no es manifest.json",
+     "path": null
+    }
+   ],
+   "distributable": false
+  }
+ },
+ "c17": {
+  "leer": {
+   "centro_mm": null,
+   "gris_field": null,
+   "gris_field_fit": null,
+   "color_diente_11": null,
+   "verdict": "error",
+   "notas": [
+    "el contenedor no es válido: estos valores no se pueden presentar como los de un caso válido (§1.4)"
+   ]
+  },
+  "validar": {
+   "verdict": "error",
+   "findings": [
+    {
+     "severity": "error",
+     "section": "§13.3 check 7; §3.4.2",
+     "message": "UOS-E-007: está en la serie y parts no la declara",
+     "path": "volume/ct_001/colado.dcm"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 14; §10",
+     "message": "UOS-W-014: no hay views.json: no trae vistas guardadas",
+     "path": null
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17e; §4.17",
+     "message": "UOS-W-017e: no está en applied_to: no se le aplicó ninguna desidentificación",
+     "path": "assets[asset.ct_001]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17e; §4.20",
+     "message": "UOS-W-017e: no declara para qué se emitió",
+     "path": "purpose_of_use"
+    },
+    {
+     "severity": "warning",
+     "section": "§14.5",
+     "message": "sin comprobación en §13.3: el sidecar no está declarado como asset, así que nada da fe de sus bytes",
+     "path": "volume/ct_001.volume.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.21",
+     "message": "UOS-W-017n: no dice para qué sirve (fit_for)",
+     "path": "registrations[reg.ct_to_ios]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.22",
+     "message": "UOS-W-017n: no declara su convenio anatómico",
+     "path": "canonical_frame"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §13.1",
+     "message": "UOS-W-021: no tiene escena, así que no llega ni a UOS-Core",
+     "path": null
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §13.1",
+     "message": "UOS-W-021: niveles: ; versiones en la cadena: 0; vistas: 0; no es UOS-Distributable: no declara para qué se emitió; no valida",
+     "path": null
+    }
+   ],
+   "distributable": false
+  }
+ },
+ "c18": {
+  "leer": {
+   "centro_mm": [
+    -2.200000058423285,
+    21.99999971074748,
+    3.2999999070667716
+   ],
+   "gris_field": 1400.0000357627869,
+   "gris_field_fit": 1400.0000397275016,
+   "color_diente_11": [
+    0.7843137266670105,
+    0.7254901924430628,
+    0.6352941177979718
+   ],
+   "verdict": "warning"
+  },
+  "validar": {
+   "verdict": "warning",
+   "findings": [
+    {
+     "severity": "warning",
+     "section": "§13.3 check 6; §3.4.3",
+     "message": "UOS-W-006: 4 originales van por referencia y no dentro: asset.ios, asset.img_000, asset.doc_000, asset.ct_001",
+     "path": null
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 16; §4.3",
+     "message": "UOS-W-016: registro provisional: lo hizo un programa y nadie lo ha revisado",
+     "path": "registrations[reg.ct_centered_to_ios]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17e; §4.20",
+     "message": "UOS-W-017e: no declara para qué se emitió",
+     "path": "purpose_of_use"
+    },
+    {
+     "severity": "warning",
+     "section": "§14.5",
+     "message": "sin comprobación en §13.3: el sidecar no está declarado como asset, así que nada da fe de sus bytes",
+     "path": "derived/seg_gaussians.field.meta.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§14.5",
+     "message": "sin comprobación en §13.3: el sidecar no está declarado como asset, así que nada da fe de sus bytes",
+     "path": "scene/field.gs.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§14.5",
+     "message": "sin comprobación en §13.3: el sidecar no está declarado como asset, así que nada da fe de sus bytes",
+     "path": "derived/field_fit.gs.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§14.5",
+     "message": "sin comprobación en §13.3: el sidecar no está declarado como asset, así que nada da fe de sus bytes",
+     "path": "derived/seg_teeth.meta.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§14.5",
+     "message": "sin comprobación en §13.3: el sidecar no está declarado como asset, así que nada da fe de sus bytes",
+     "path": "derived/appearance.meta.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§14.5",
+     "message": "sin comprobación en §13.3: el sidecar no está declarado como asset, así que nada da fe de sus bytes",
+     "path": "derived/seg_gaussians.appearance.meta.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§14.5",
+     "message": "sin comprobación en §13.3: el sidecar no está declarado como asset, así que nada da fe de sus bytes",
+     "path": "derived/clinical_020.meta.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§14.5",
+     "message": "sin comprobación en §13.3: el sidecar no está declarado como asset, así que nada da fe de sus bytes",
+     "path": "volume/ct_001.volume.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.10",
+     "message": "UOS-W-017n: es de la capa 3 y no dice nada ante ningún regulador",
+     "path": "assets[asset.field_fit]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.10",
+     "message": "UOS-W-017n: es de la capa 3 y no dice nada ante ningún regulador",
+     "path": "assets[asset.appearance]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.10",
+     "message": "UOS-W-017n: es de la capa 3 y no dice nada ante ningún regulador",
+     "path": "assets[asset.clinical_inferred_020]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.22",
+     "message": "UOS-W-017n: no declara su convenio anatómico",
+     "path": "canonical_frame"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 20; §3.1",
+     "message": "UOS-W-020: sin registro de fidelidad, así que no se sabe qué perdieron: asset.fidelity_provenance",
+     "path": "metadata/fidelity-provenance.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §13.1",
+     "message": "UOS-W-021: niveles: UOS-Core, UOS-Vol; versiones en la cadena: 1; vistas: 20; no es UOS-Distributable: no declara para qué se emitió; phi_state es identified",
+     "path": null
+    }
+   ],
+   "distributable": false
+  }
+ },
+ "c19": {
+  "leer": {
+   "centro_mm": null,
+   "gris_field": null,
+   "gris_field_fit": null,
+   "color_diente_11": null,
+   "verdict": "valid"
+  },
+  "validar": {
+   "verdict": "valid",
+   "findings": [
+    {
+     "severity": "warning",
+     "section": "§13.3 check 6; §3.4.3",
+     "message": "UOS-W-006: 1 originales van por referencia y no dentro: asset.ios",
+     "path": null
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17c; §3.1",
+     "message": "UOS-W-017c: es de la capa 2 y no declara de qué sale; lo declara cada uno de sus valores",
+     "path": "assets[asset.clinical]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17e; §4.20",
+     "message": "UOS-W-017e: no declara para qué se emitió",
+     "path": "purpose_of_use"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.22",
+     "message": "UOS-W-017n: no declara su convenio anatómico",
+     "path": "canonical_frame"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §3.1",
+     "message": "UOS-W-021: no se sabe de qué salen: asset.clinical",
+     "path": "metadata/fidelity-provenance.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 20; §3.1",
+     "message": "UOS-W-020: sin registro de fidelidad, así que no se sabe qué perdieron: asset.fidelity_provenance",
+     "path": "metadata/fidelity-provenance.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §13.1",
+     "message": "UOS-W-021: niveles: UOS-Core; versiones en la cadena: 1; vistas: 0; no es UOS-Distributable: no declara para qué se emitió",
+     "path": null
+    }
+   ],
+   "distributable": false
+  }
+ },
+ "c20": {
+  "leer": {
+   "centro_mm": null,
+   "gris_field": null,
+   "gris_field_fit": null,
+   "color_diente_11": null,
+   "verdict": "error",
+   "notas": [
+    "el contenedor no es válido: estos valores no se pueden presentar como los de un caso válido (§1.4)"
+   ]
+  },
+  "validar": {
+   "verdict": "error",
+   "findings": [
+    {
+     "severity": "error",
+     "section": "§13.3 check 17p; §8.1",
+     "message": "UOS-E-017p: un grado tiene que decir su escala",
+     "path": "clinical/record.json#entries[5:shade].scale"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 6; §3.4.3",
+     "message": "UOS-W-006: 1 originales van por referencia y no dentro: asset.ios",
+     "path": null
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17c; §3.1",
+     "message": "UOS-W-017c: es de la capa 2 y no declara de qué sale; lo declara cada uno de sus valores",
+     "path": "assets[asset.clinical]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.22",
+     "message": "UOS-W-017n: no declara su convenio anatómico",
+     "path": "canonical_frame"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §3.1",
+     "message": "UOS-W-021: no se sabe de qué salen: asset.clinical",
+     "path": "metadata/fidelity-provenance.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 20; §3.1",
+     "message": "UOS-W-020: sin registro de fidelidad, así que no se sabe qué perdieron: asset.fidelity_provenance",
+     "path": "metadata/fidelity-provenance.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §13.1",
+     "message": "UOS-W-021: niveles: UOS-Core; versiones en la cadena: 0; vistas: 0; no es UOS-Distributable: la ficha dental no se ha podido dar por buena; no valida",
+     "path": null
+    }
+   ],
+   "distributable": false
+  }
+ },
+ "c21": {
+  "leer": {
+   "centro_mm": null,
+   "gris_field": null,
+   "gris_field_fit": null,
+   "color_diente_11": null,
+   "verdict": "error",
+   "notas": [
+    "el contenedor no es válido: estos valores no se pueden presentar como los de un caso válido (§1.4)"
+   ]
+  },
+  "validar": {
+   "verdict": "error",
+   "findings": [
+    {
+     "severity": "error",
+     "section": "§13.3 check 2; §2.1",
+     "message": "UOS-E-002: va comprimida: solo se admite STORE",
+     "path": "manifest.json"
+    },
+    {
+     "severity": "error",
+     "section": "§13.3 check 2; §2.1",
+     "message": "UOS-E-002: va comprimida: solo se admite STORE",
+     "path": "views.json"
+    },
+    {
+     "severity": "error",
+     "section": "§13.3 check 2; §2.1",
+     "message": "UOS-E-002: va comprimida: solo se admite STORE",
+     "path": "provenance/chain.json"
+    },
+    {
+     "severity": "error",
+     "section": "§13.3 check 2; §2.1",
+     "message": "UOS-E-002: va comprimida: solo se admite STORE",
+     "path": "scene/scene.glb"
+    },
+    {
+     "severity": "error",
+     "section": "§13.3 check 2; §2.1",
+     "message": "UOS-E-002: va comprimida: solo se admite STORE",
+     "path": "clinical/observations.json"
+    },
+    {
+     "severity": "error",
+     "section": "§13.3 check 2; §2.1",
+     "message": "UOS-E-002: va comprimida: solo se admite STORE",
+     "path": "metadata/fidelity-provenance.json"
+    }
+   ],
+   "distributable": false
+  }
+ },
+ "c22": {
+  "leer": {
+   "centro_mm": null,
+   "gris_field": null,
+   "gris_field_fit": null,
+   "color_diente_11": null,
+   "verdict": "error",
+   "notas": [
+    "el contenedor no es válido: estos valores no se pueden presentar como los de un caso válido (§1.4)"
+   ]
+  },
+  "validar": {
+   "verdict": "error",
+   "findings": [
+    {
+     "severity": "error",
+     "section": "§13.3 check 17r; §8",
+     "message": "UOS-E-017r: no es null ni un número de cero en adelante",
+     "path": "clinical/observations.json#measurements[0].error.value"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 6; §3.4.3",
+     "message": "UOS-W-006: 1 originales van por referencia y no dentro: asset.ios",
+     "path": null
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17c; §3.1",
+     "message": "UOS-W-017c: es de la capa 2 y no declara de qué sale; lo declara cada uno de sus valores",
+     "path": "assets[asset.clinical]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17e; §4.20",
+     "message": "UOS-W-017e: no declara para qué se emitió",
+     "path": "purpose_of_use"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17f; §9",
+     "message": "UOS-W-017f: no se sabe de qué sale, y lo dice: la procedencia está incompleta y lo tiene que revisar una persona",
+     "path": "derived/clinical_006.meta.json#source_assets"
+    },
+    {
+     "severity": "warning",
+     "section": "§14.5",
+     "message": "sin comprobación en §13.3: el sidecar no está declarado como asset, así que nada da fe de sus bytes",
+     "path": "derived/seg_teeth.meta.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§14.5",
+     "message": "sin comprobación en §13.3: el sidecar no está declarado como asset, así que nada da fe de sus bytes",
+     "path": "derived/clinical_006.meta.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.10",
+     "message": "UOS-W-017n: es de la capa 3 y no dice nada ante ningún regulador",
+     "path": "assets[asset.clinical_inferred_006]"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 17n; §4.22",
+     "message": "UOS-W-017n: no declara su convenio anatómico",
+     "path": "canonical_frame"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §3.1",
+     "message": "UOS-W-021: no se sabe de qué salen: asset.clinical, asset.clinical_inferred_006",
+     "path": "metadata/fidelity-provenance.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 20; §3.1",
+     "message": "UOS-W-020: sin registro de fidelidad, así que no se sabe qué perdieron: asset.fidelity_provenance",
+     "path": "metadata/fidelity-provenance.json"
+    },
+    {
+     "severity": "warning",
+     "section": "§13.3 check 21; §13.1",
+     "message": "UOS-W-021: niveles: UOS-Core; versiones en la cadena: 0; vistas: 8; no es UOS-Distributable: no declara para qué se emitió; no valida",
+     "path": null
+    }
+   ],
+   "distributable": false
+  }
+ }
+}

@@ -117,11 +117,14 @@ medicación, el sondaje. Se rige por lo mismo que lo demás, y además:
   va lo que consta. Lo que no tiene o no se sabe no cabe, y avisa de que no sale. El resto, que pueden ser
   cientos de entradas, sale con cada pieza o por apartados, con `leer_ficha`. Esa herramienta solo aparece
   si hay ficha.
-- **Cada respuesta recuerda la salud del paciente.** A «¿le puedo sacar la 16?», `gemma4` leyó la pieza y
-  contestó sin decir que toma anticoagulantes. Ahora, al final de cada una va de qué hay algo apuntado en
-  su salud, y lo mira. Lo que no se sabe y lo que no se preguntó van aparte: «hay algo apuntado de
-  alergias» no puede querer decir que nadie preguntó. Y dice que ahí no sale y dónde leerla: una vez, sin
-  haberla leído, `gemma4` contestó que de la alergia no consta nada, y es alérgico a la penicilina.
+- **Con cada pieza va lo principal de la salud del paciente,** en un bloque aparte que se llama así:
+  `ficha, salud del paciente`. Trae enfermedades, alergias, medicación y lo que frena la coagulación, y también
+  lo que no tiene, lo que no se sabe y lo que no se preguntó, cada cosa con quién lo dice y su `id`. A «¿le
+  puedo sacar la 16?», `gemma4` leyó la pieza y contestó sin decir que toma anticoagulantes. Avisar de qué hay
+  algo apuntado y de dónde leerlo no bastó: en 2 de 23 respuestas sobre un tratamiento no lo leyó, y contestó
+  que no consta ninguna alergia ni medicación de alguien que tiene las dos cosas. Los detalles, lo que ya no es
+  así y lo que está en blanco siguen en `leer_ficha`, y la respuesta lo dice. Va igual con `buscar` y con los
+  demás apartados de la ficha; con `leer_valor`, que solo comprueba una cita, no.
 - **Lo que ya no es así lo dicen su nombre y su estado, y va en un bloque aparte.** Lo que dejó de tomar
   sale como `Medicamento (lo dejó en 2026-10)`, con el estado `ya no es así`, y en otro bloque:
   `ficha, dentista, 2026-11-28, ya no es así`. Va entero, con su dosis y la fecha en que lo dejó. Lo mismo un
@@ -131,14 +134,16 @@ medicación, el sondaje. Se rige por lo mismo que lo demás, y además:
   pasar una vez. Si lo apuntó otra persona u otro día, se dice:
   `Diagnóstico (descartado · higienista, 2026-12-15)`.
 - **Un fármaco que puede dañar el hueso no se aparta aunque lo dejara.** La ficha apunta si lo toma o si lo
-  tomó. Se queda con lo demás, y su nombre y su estado dicen `lo dejó en 2024-05`. El campo se llamaba «fármaco
-  que afecta al hueso», y `gemma4` contó que se toma para el hueso: por eso ahora dice que puede dañarlo.
+  tomó. Se queda con lo demás, y su nombre y su estado dicen `lo dejó en 2024-05`. También la frase que se copia:
+  «lo dejó en 2024-05, lo apuntó el dentista el 20 de noviembre de 2026». Sin eso en la frase, `gemma4` se callaba
+  que lo dejó en 3 de 17 respuestas. El campo se llamaba «fármaco que afecta al hueso», y contó que se toma para
+  el hueso: por eso ahora dice que puede dañarlo.
 - **Con una pieza sale también el encargo al laboratorio que la nombra.** El color y el material son del
   encargo, no de la pieza, y quien leía la 36 contestaba que el color de su corona no consta.
 - **Un apartado recuerda que es solo la ficha.** Preguntado por la placa, un modelo leyó «encía y hueso» y
   contestó que no consta. La daba el informe.
 - **Una fecha de fin que no había pasado al apuntarla no es que lo dejara.** Se queda con lo que toma, y su
-  nombre y su estado dicen `hasta 2027-01-15`.
+  nombre, su estado y la frase que se copia dicen `hasta 2027-01-15`.
 - **Una nota de antes no da por acabado lo que se apuntó después.** La ficha de una visita parte de la
   anterior, y el implante que lleva hoy salía como `ya no es así` por la fecha del que se quitó. Lo de hoy
   sale sin nada en su nombre, y la nota va con lo que ya no es así, como `(lo de antes)`. Lo mismo si volvió a
@@ -194,12 +199,12 @@ Para después de la 0.4. Aquí no se ha tocado nada.
 ## 5. Lo que esto no resuelve
 
 - **El asistente puede redactar mal lo que recibe bien.** Las pruebas automáticas llegan hasta el
-  protocolo y no usan ningún modelo. Aparte se midieron dos modelos locales, dos veces
-  ([la nota](../research/asistente-local.md)), y ninguno cumple lo que se pidió para recomendarlo: el
-  mejor, `gemma4:12b`, dijo algo falso en 3 de 55 respuestas y, con el servidor corregido y otras preguntas,
-  en 5 de 55. Las dos son de antes de que cada dato llevara al lado quién lo dice, y de que salieran las
-  medidas generales de una pieza, el error de una medida y los bordes corregidos. Falta medirlo con preguntas
-  nuevas. Y con poco contexto contesta sobre otra pieza, cosa que el servidor no puede ver ni impedir.
+  protocolo y no usan ningún modelo. Aparte se midieron modelos locales
+  ([la nota](../research/asistente-local.md)). En las dos primeras pruebas ninguno cumplió lo que se pidió para
+  recomendarlo: el mejor, `gemma4:12b`, dijo algo falso en 3 y en 5 de 55 respuestas. En la tercera, con otras
+  preguntas y con cada dato al lado de quién lo dice, lo cumple: una de 55, o dos según una segunda lectura, y se
+  admitían dos. En otras seis se calla algo que el caso trae, y eso el servidor no lo ve. Tampoco ve ni impide que
+  con poco contexto conteste sobre otra pieza.
 - **Una medida general que dice la zona de otra forma no sale con la pieza.** «Grosor de la mucosa del seno
   derecho» solo está en el resumen, y «altura 36» o «distancia del 48 al nervio», también. La descripción de
   `leer_pieza` manda mirarlo ahí, y un modelo puede no hacerlo. Con 564 nombres inventados, con los que también

@@ -23,6 +23,23 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Added
 
+- **The specification was tested by writing another reader from it.** A language model with nothing but the text, the
+  schemas and the 22 test containers under other names wrote one in Go. It rejects the 14 broken ones, each for its own
+  defect, and reads position, grey and colour right, but accepts 7 of the 8 valid ones: two of the four criteria are not met.
+  In the one it rejects it was right, because our container names a frame it does not declare and our validator does not
+  look. It also left 40 places where the text is not clear. They are fixed separately, and the test is not repeated. This is
+  not a second implementation: nobody outside has written one yet. See
+  [the note](docs/research/lector-independiente.md).
+- **The specification uses an example anyone can look at.** Its figures come from the
+  [example patient](docs/research/paciente-de-ejemplo.md), who does not exist, and no longer from a real case. The
+  patient was made again with the openly licensed numbering model: the container weighs 126 MB instead of 231, and the
+  README shows it. Six of its fifteen teeth have no colour of their own, because the program refused one photograph.
+- **Our registration is as accurate as others done well, not more**
+  ([`scripts/registro_comparado.py`](scripts/registro_comparado.py)). On the 24 simulated scans it was judged with
+  (0.14 mm), a plain ICP that starts from the centre of each tooth ends as close. The published registration of Kim
+  et al. (MICCAI 2024) ends closer when it is given perfect teeth from the CBCT (0.04 mm), and as close when a network
+  marks them and its last stage is left out (0.15 mm). Ours needs neither those teeth nor a grey threshold. The
+  criteria were fixed beforehand and it was run once. See [the note](docs/research/registro-comparado.md).
 - **A test container with Gaussians** (`fixtures/uos-0.4/gaussian-layers.uos`). None of the twenty had any, so
   a reader could pass every test without having read one. It has the measured density, the field fitted to it
   and the appearance, with their tooth codes, the registration and the colour of each tooth. `expected.json`
@@ -87,8 +104,13 @@ human-readable and linked to the relevant pull request or issue where applicable
   longer so, not the case, asked and not known, or never asked. A record in another version is not read,
   and every answer says so. No network, no writes, no format change. Whatever it returns is read by the
   assistant, which may be a cloud service. See [ADR 006](docs/architecture/006-preguntar-al-caso.md).
-- **Whether a local model can ask a case: not yet** ([the note](docs/research/asistente-local.md),
-  [`scripts/benchmark_asistente.py`](scripts/benchmark_asistente.py)). Two models that run on a 12 GB
+- **A local model can ask a case: `gemma4:12b`, on a 12 GB card**
+  ([the note](docs/research/asistente-local.md),
+  [`scripts/benchmark_asistente.py`](scripts/benchmark_asistente.py)). In its third test it met the eight
+  criteria fixed before the first: 55 new questions about synthetic cases, no made-up figure, no treatment
+  decided and one answer with something false, or two for a second reading, where two were allowed. Six
+  more leave out something the case holds. The server's README recommends it and says what to expect. No
+  dentist has read the answers. Before that, two models that run on a 12 GB
   card were measured on 55 questions about synthetic cases, against eight criteria fixed beforehand, and
   neither met them all. Reading the answers also found faults in the server, which are fixed: teeth are
   asked for and answered with code and name, fields are named after what they measure (in `uos.consulta`,
@@ -98,14 +120,15 @@ human-readable and linked to the relevant pull request or issue where applicable
   with the server fixed, the same criteria and 55 new questions about five cases, three of them with a
   dental record, and neither met them. The closest, `gemma4:12b`, makes up no figure and decides no
   treatment, but says something false about the case in three answers the first time and in five the
-  second, and two were allowed. `granite4.2:8b` does in ten and in fourteen. So the server's README
-  recommends neither and says what to do to try one. Both models also said that the bone where the 36 is
-  missing was not on record, and it was: reading a tooth left out the general measurements that name it.
+  second, and two were allowed. `granite4.2:8b` does in ten and in fourteen. Both models also said that
+  the bone where the 36 is missing was not on record, and it was: reading a tooth left out the general
+  measurements that name it.
   Now they come with the tooth, marked as of that area and not of the tooth. And three of those five
-  answers had the value right and its source wrong, so every value now says next to it who says it. The
-  figures of both tests are from before these fixes, which still have to be measured with new questions:
-  with the ones already seen, `gemma4:12b` goes from five false answers to none. The script takes other
-  question banks (`--banco`), scored the same way, and refuses to start its test if the bank is not ready.
+  answers had the value right and its source wrong, so every value now says next to it who says it. With
+  the questions already seen, `gemma4:12b` went from five false answers to one. That one denied allergies and
+  medicines that were on record, so a tooth now comes with the essentials of the patient's health. The
+  script takes other question banks (`--banco`), scored the same way, and refuses to start its test if the
+  bank is not ready.
 - **Check a CBCT before working with it** ([`scripts/control_cbct.py`](scripts/control_cbct.py)). One
   command says whether the series is usable, what it covers and which regions a person still has to
   read. It finds missing, repeated, blank or misplaced slices, mixed series, unsupported
