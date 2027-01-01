@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from analysis_agents import orientacion
 from analysis_agents.frontera import devuelve_anillos
-from analysis_agents.orientacion import marco_orientado, vertices_de_borde
+from analysis_agents.orientacion import marco_de_frente, marco_orientado, vertices_de_borde
 from fusion_agents.marco import marco_canonico
 
 
@@ -64,6 +64,21 @@ def test_girada_media_vuelta_el_oclusal_sigue_hacia_las_coronas() -> None:
     girada = pos * [1.0, -1.0, -1.0]                          # 180° alrededor de x, sin espejo
     _, R, _, _ = marco_orientado(girada, tri)
     assert R[2] @ [0, 0, -1.0] > 0.9
+
+
+@pytest.mark.parametrize("semilla", range(6))
+def test_de_frente_los_incisivos_quedan_delante_y_la_linea_media_en_el_eje(semilla: int) -> None:
+    """Da igual cómo venga girado el fichero: el marco es siempre el mismo."""
+    pos, tri = _arcada()
+    giro = np.linalg.qr(np.random.default_rng(semilla).normal(size=(3, 3)))[0]
+    giro *= np.linalg.det(giro)
+    _, R, _, _ = marco_de_frente(pos @ giro.T + 30.0, tri)
+    assert np.linalg.det(R) == pytest.approx(1.0)
+    en_su_sitio = R @ giro                                    # los ejes, en la arcada sin girar
+    np.testing.assert_allclose(en_su_sitio, np.eye(3), atol=0.06)
+    _, R, _, volteado = marco_de_frente(pos @ giro.T + 30.0, tri, del_reves=True)
+    assert np.linalg.det(R) == pytest.approx(1.0) and volteado
+    np.testing.assert_allclose(R @ giro, np.diag([-1.0, 1.0, -1.0]), atol=0.15)
 
 
 def _tira(n: int = 12) -> tuple[np.ndarray, np.ndarray]:
