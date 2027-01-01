@@ -756,6 +756,14 @@ FusionOutput
   images, not the error in a living patient. The previous default left the crowns a median of 23 mm away
   with the full series (the classic ICP, 18 of 24 flipped) and 3.7 mm with gaps (by slices). See
   [the note](docs/research/registro-simulado.md).
+- ⚠️ `geometric-fusion-agent` — **in people its error is still not known: what was checked is whether it
+  contradicts itself** (`scripts/registro_en_personas.py`, since 2027-01-01). In 100 people of a public dataset
+  each arch was registered on its own. In the 21 who were biting during the CBCT the two arches disagree by a median
+  of 0.27 mm, against 0.13 on simulated patients. Run once, it meets two of the four criteria fixed beforehand: in 3 of the
+  21 some point is more than 1.5 mm apart, and it accepts 188 of 200 of their own scans, when 190 were needed. It
+  refuses 196 of 200 of somebody else's, and none goes through without a warning. It does not open a scan in PLY, and a
+  lead collar can draw the `cbct-agent`'s dental crop away from the teeth. See
+  [the note](docs/research/registro-en-personas.md).
 - `semantic-fusion-agent` — confidence is the **weakest link**,
   `min(observation_confidence, FDI_confidence)`: anchoring a pH to a tooth cannot be more
   reliable than knowing which tooth it is.
@@ -776,6 +784,7 @@ FusionOutput
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-01 | 0.5.0 (geometric) | **Checked in 100 people of a public dataset: two of the four criteria.** Each arch registered on its own, and compared with how the scanner says they bite. Run once from `de6297f`, with [the criteria fixed beforehand](docs/research/registro-en-personas.md). It is not the error, which nobody knows there. The registration is unchanged. No contract change. |
 | 2027-01-01 | 0.5.0 (geometric) | **Registration by slices (`cortes`) and anatomical registration (`anatomico`) removed.** By the edge of each tooth, the default, and the classic ICP, which runs without FDI labels, stay and give the same pose bit for bit: 48 registrations of simulated patients and the tests' synthetic case. `--registro cortes` or `anatomico` is now an error that says where the code is: commit `0146eba08b5c95d280fb585d42d2269d148c507c`. Containers that declare `icp_slices` or `icp_anatomical` are read and validated as before. No contract change. |
 | 2026-08-04 | 0.1.0 | Initial registration. ADR 004; `RigidTransform` in `core-schemas` (contract 1.3.0); complete semantic fusion; geometric fusion with multiscale ICP (coarse stage missing); idempotent insertion into the time series; wired into the orchestrator. |
 | 2026-08-10 | 0.2.0 (geometric) | Registration measured against a real patient with CBCT + scanner ([`scripts/registro_ios_cbct.py`](scripts/registro_ios_cbct.py)). Confidence now comes from the **overlapping population**, ε becomes **per modality pair** (0.5 mm volume-derived · 1.5 mm intraoral↔CBCT), a **minimum overlap** gate is added, and the **coarse stage** (`icp_global`) ADR 004 left pending is implemented. Additive: a registrar that does not measure overlap behaves exactly as before. |
