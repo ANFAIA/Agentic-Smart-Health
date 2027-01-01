@@ -101,8 +101,9 @@ def descriptor(
             "reproducibility": "unknown",
             "software": {"numpy": np.__version__},
             "seeds": {"numpy": semilla, "torch": semilla},
-            "parameters": {"iterations": aj.iteraciones, "compression": compresion,
-                           "tooth_compression": compresion_region},
+            "parameters": {"iterations": aj.iteraciones,
+                           "refinement_iterations": aj.iteraciones_finas,
+                           "compression": compresion, "tooth_compression": compresion_region},
         },
     }
 
