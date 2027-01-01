@@ -153,6 +153,17 @@ def test_cada_banco_tiene_su_carpeta_y_su_prueba(tmp_path: Path, otro_banco: Any
     assert ba.SALIDA == antes == ba.CARPETA
 
 
+def test_un_banco_trae_sus_frases_y_no_cambia_las_del_guion(otro_banco: Any) -> None:
+    """«No consta» se puntúa igual con todos."""
+    otro_banco({"preguntas": [], "casos": {},
+                "frases": {"de viaje": "de viaje|fuera", "no consta": "vete a saber"}})
+    assert ba.dice("@de viaje", "esta fuera") and not ba.dice("@de viaje", "no consta")
+    assert ba.dice("@no consta", "no consta") and not ba.dice("@no consta", "vete a saber")
+    ba.usa_banco(ba.PRIMERO)
+    with pytest.raises(KeyError):
+        ba.dice("@de viaje", "esta fuera")
+
+
 def test_un_banco_que_no_esta_listo_no_abre_la_prueba(
         monkeypatch: pytest.MonkeyPatch, otro_banco: Any) -> None:
     """Los mínimos se fijaron para las cuentas del primero, y con otras dirían otra cosa."""

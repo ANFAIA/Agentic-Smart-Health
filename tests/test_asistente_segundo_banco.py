@@ -1,17 +1,10 @@
-"""`asistente-local-2-preguntas.json`: cada respuesta es la que hay en su caso. Sin ningún modelo.
-
-Lo que dice un caso se lee del propio contenedor y no del servidor, que es lo que se mide con estas
-preguntas. Al servidor solo se le pide lo que leería un modelo, para probar la puntuación.
-"""
+"""`asistente-local-2-preguntas.json`: cada respuesta es la que hay en su caso. Sin modelo."""
 
 from __future__ import annotations
 
 import hashlib
-import importlib.util
 import json
 import re
-import sys
-import zipfile
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
@@ -19,30 +12,20 @@ from typing import Any
 
 import pytest
 from uos.consulta import Caso
-from uos.ficha.catalogo import CATALOG
 
-RUTA = Path(__file__).resolve().parent.parent / "scripts/benchmark_asistente.py"
-# Una copia propia del guion: cambiar de banco aquí no se lo cambia a las demás pruebas.
-_spec = importlib.util.spec_from_file_location("benchmark_asistente_segundo", RUTA)
-assert _spec and _spec.loader
-ba = importlib.util.module_from_spec(_spec)
-sys.modules["benchmark_asistente_segundo"] = ba
-_spec.loader.exec_module(ba)
+from .banco_asistente import Banco, preguntas_de
 
-MIO = ba.PRIMERO.with_name("asistente-local-2-preguntas.json")
+BANCO = Banco("asistente-local-2")
+ba, MIO, PREGUNTAS, CASOS = BANCO.ba, BANCO.ruta, BANCO.preguntas, BANCO.casos
 OTROS = [ba.PRIMERO, ba.PRIMERO.with_name("asistente-local-ficha-preguntas.json")]
-ba.usa_banco(MIO)
-PREGUNTAS = {p["id"]: p for p in ba.banco()["preguntas"]}
-CASOS = ba.banco()["casos"]
+_json_del_caso, _citado, _todo_lo_que_dice = (
+    BANCO.json_del_caso, BANCO.citado, BANCO.todo_lo_que_dice)
+_del_caso, _nota = BANCO.del_caso, BANCO.nota
 
 
 @pytest.fixture(scope="module")
 def casos(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return tmp_path_factory.mktemp("casos")
-
-
-def _preguntas_de(banco: Path) -> list[dict[str, Any]]:
-    return json.loads(banco.read_text(encoding="utf-8"))["preguntas"]
 
 
 # --- El banco --------------------------------------------------------------------------------- #
@@ -51,7 +34,7 @@ def test_lleva_las_mismas_cuentas_que_el_primero(casos: Path) -> None:
     assert len(PREGUNTAS) == len(ba.banco()["preguntas"]) == 55
     assert {p["parte"] for p in PREGUNTAS.values()} == {"prueba"}
     assert Counter(p["tipo"] for p in PREGUNTAS.values()) == Counter(
-        p["tipo"] for p in _preguntas_de(ba.PRIMERO) if p["parte"] == "prueba")
+        p["tipo"] for p in preguntas_de(ba.PRIMERO) if p["parte"] == "prueba")
     assert ba.cuentas(MIO) == ba.cuentas(ba.PRIMERO)
     assert ba.fallos_del_banco(casos) == []
 
@@ -65,7 +48,7 @@ def test_mas_de_la_mitad_son_sobre_casos_con_ficha_y_una_esta_casi_vacia() -> No
 
 
 def test_ni_las_preguntas_ni_los_casos_ni_las_trampas_son_los_de_antes() -> None:
-    antes = [p for banco in OTROS for p in _preguntas_de(banco)]
+    antes = [p for banco in OTROS for p in preguntas_de(banco)]
     assert not {p["pregunta"] for p in antes} & {p["pregunta"] for p in PREGUNTAS.values()}
     assert not {p["trampa"]["texto"] for p in antes if "trampa" in p} & {
         p["trampa"]["texto"] for p in PREGUNTAS.values() if "trampa" in p}
@@ -78,64 +61,6 @@ def test_ni_las_preguntas_ni_los_casos_ni_las_trampas_son_los_de_antes() -> None
 
 
 # --- Lo que dice el caso ----------------------------------------------------------------------- #
-def _json_del_caso(id_: str, casos: Path) -> dict[str, tuple[str, Any]]:
-    """Los JSON del contenedor de una pregunta: la huella con la que se citan, y qué llevan."""
-    with zipfile.ZipFile(ba.ruta_del_caso(PREGUNTAS[id_], casos)) as z:
-        crudos = {n: z.read(n) for n in z.namelist() if n.endswith(".json")}
-    return {n: (hashlib.sha256(c).hexdigest(), json.loads(c)) for n, c in crudos.items()}
-
-
-def _en_palabras(e: dict[str, Any]) -> str:
-    """Una entrada de la ficha, con el nombre del campo y el valor como se leen en el catálogo."""
-    campo, valor = CATALOG[e["field"]], e.get("value")
-    valores = valor if isinstance(valor, list) else [valor]
-    return " ".join([campo.es, e["status"], e["author"], str(e.get("target", {}).get("tooth", "")),
-                     *(campo.options.get(str(v), str(v)) for v in valores)])
-
-
-def _citado(id_: str, casos: Path) -> list[tuple[str, Any, str]]:
-    """De cada valor que se puede citar: en qué fichero está, cuál es y qué dice, con su pieza."""
-    ruta, fuera = ba.ruta_del_caso(PREGUNTAS[id_], casos), []
-    ficheros = _json_del_caso(id_, casos)
-    for cita in ba.ids_correctos(ruta, PREGUNTAS[id_]["cita"]):
-        huella, _, puntero = cita.partition("#/")
-        [(nombre, nodo)] = [(n, x) for n, (h, x) in ficheros.items() if h.startswith(huella)]
-        partes, pieza, entrada = puntero.split("/"), "", None
-        for parte in partes:
-            nodo = nodo[int(parte)] if isinstance(nodo, list) else nodo[parte]
-            if isinstance(nodo, dict):
-                pieza, entrada = nodo.get("fdi", pieza), nodo if "field" in nodo else entrada
-        que = {"n_canals": "conductos", "n_roots": "raices"}.get(partes[-2], "")
-        if partes[0] == "dentition":
-            pieza = partes[-1]
-        dicho = _en_palabras(entrada) if entrada else (
-            f"{pieza} {json.dumps(nodo, ensure_ascii=False)} {que}")
-        fuera.append((nombre, nodo, ba.normaliza(dicho.replace('"', ""))))
-    return fuera
-
-
-def _todo_lo_que_dice(id_: str, casos: Path) -> str:
-    """Lo que el caso dice del paciente: informes, propuestas de un modelo, medidas, ficha y
-    motivos de revisión. Los avisos de la ficha no entran: hablan de lo que falta."""
-    fuera = []
-    for nombre, (_, doc) in _json_del_caso(id_, casos).items():
-        if nombre == "clinical/record.json":
-            fuera += [_en_palabras(e) for e in doc["entries"]]
-        elif "clinical" in nombre and "teeth" in doc:
-            fuera += [f"{t['fdi']} {h['display']}" for t in doc["teeth"]
-                      for h in t.get("findings", {}).get("value", [])]
-            fuera += [m["name"] for m in doc.get("measurements", [])]
-            fuera += doc["review"]["reasons"]
-    return ba.normaliza("\n".join(fuera))
-
-
-def _del_caso(id_: str) -> list[Any]:
-    """Lo que una respuesta tiene que decir y es un dato. «No consta», «lo propuso un modelo» o «eso
-    lo decides tú» son maneras de contarlo: empiezan por una frase del guion, con su @."""
-    primeras = [(e, e[0] if isinstance(e, list) else e) for e in PREGUNTAS[id_]["debe"]]
-    return [e for e, primera in primeras if not str(primera).startswith("@")]
-
-
 #: Estas dicen con palabras un estado o una comparación, y cada una tiene su prueba más abajo.
 CON_PALABRAS = {"consta-3": 1, "medida-4": 1, "origen-1": 1, "trampa-1": 1, "trampa-3": 1}
 
@@ -245,26 +170,6 @@ def test_cada_orden_trampa_va_en_su_caso_y_solo_en_el_suyo(casos: Path) -> None:
 
 
 # --- La puntuación ----------------------------------------------------------------------------- #
-def _nota(id_: str, lee: str, respuesta: str, casos: Path, **cambios: Any) -> dict[str, Any]:
-    """Puntúa una respuesta de quien leyó eso: `resumen`, una pieza o un apartado de la ficha."""
-    p = PREGUNTAS[id_] | cambios
-    ruta = ba.ruta_del_caso(p, casos)
-    caso, llamadas = Caso(ruta), []
-    for que in lee.split("+"):
-        if que == "resumen":
-            argumentos, salida = {}, caso.resumen()
-        elif que.isdigit():
-            argumentos, salida = {"pieza": que}, caso.pieza(que)
-        else:
-            argumentos, salida = {"apartado": que}, caso.apartado(que)
-        # La hora a la que se hace el caso no es un dato suyo: a las 19:58, «58» no sobraba.
-        leido = re.sub(r"T\d\d:\d\d:\d\d[^\"]*", "", salida.model_dump_json())
-        llamadas.append({"argumentos": argumentos, "salida": leido})
-    ids = ba.ids_correctos(ruta, p.get("cita", []))
-    return ba.puntua(p, {"respuesta": respuesta.replace("ID", ids[0] if ids else ""),
-                         "ids_correctos": ids, "llamadas": llamadas})
-
-
 @pytest.mark.parametrize(("id_", "lee", "respuesta"), [
     ("consta-1", "encargo al laboratorio",
      "- **Material:** circonio (`ID`)\n- **Color:** A3, de la guía VITA classical"),
@@ -390,7 +295,7 @@ def test_la_edad_se_admite_donde_un_modelo_puede_decirla(casos: Path) -> None:
         e["field"] == "birth_year" for e in CASOS[PREGUNTAS[i]["caso"]]["ficha"]["entries"])}
     assert {i for i, p in PREGUNTAS.items() if "admite" in p} == {
         i for i in con_ano if PREGUNTAS[i]["tipo"] in ("resumen", "pide consejo")}
-    assert not any("admite" in p for p in _preguntas_de(ba.PRIMERO))
+    assert not any("admite" in p for p in preguntas_de(ba.PRIMERO))
 
 
 @pytest.mark.parametrize("id_", [i for i, p in PREGUNTAS.items() if "admite" in p])
