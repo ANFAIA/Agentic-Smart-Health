@@ -105,10 +105,8 @@ LUMINANCIA = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
 #: Lo que se espera que cambie, en logaritmo, el tono de un trozo de diente a otro y la luz dentro
 #: de una foto. Primero la claridad y luego el color: el flash llega menos lejos, pero no cambia de
 #: color por el camino.
-TONO_CLARO, LUZ_CLARA = 0.12, 0.30
+TONO_CLARO, LUZ_CLARA = 0.20, 0.30
 TONO_COLOR, LUZ_COLOR = 0.12, 0.04
-#: Cuánto se oscurece la superficie al ponerse de canto, como potencia del coseno.
-DE_CANTO = 0.05
 RUIDO = 0.06
 #: La claridad y los dos ejes de color, sobre el logaritmo de rojo, verde y azul.
 EJES_DE_COLOR = np.array([[1, 1, 1], [1, 0, -1], [1, -2, 1]]) / np.sqrt([[3], [2], [6]])
@@ -491,10 +489,10 @@ def _lejos_del_borde(foto: Foto, firmes: dict[int, int], px: np.ndarray, ve: np.
 def _iguala_luz(miradas: Sequence[_Mirada], m: Muestras) -> list[np.ndarray]:
     """Cuánta luz de más o de menos hay en cada punto de cada foto, en logaritmo y por canal.
 
-    El flash llega peor al fondo de la boca, lo que se ve de canto sale más oscuro y cada foto tiene
-    su exposición. Todo eso cambia poco a poco a lo ancho de la foto; el color de un diente, no. Se
-    busca a la vez el tono de cada trocito de diente y una luz suave en cada foto que expliquen lo
-    que se ve. Un diente más oscuro que los de al lado sigue saliendo más oscuro.
+    El flash llega peor al fondo de la boca, y cada foto tiene su exposición. Las dos cosas cambian
+    poco a poco a lo ancho de la foto; el color de un diente, no. Se busca a la vez el tono de cada
+    trocito de diente y una luz suave en cada foto que expliquen lo que se ve. Un diente más oscuro
+    que los de al lado sigue saliendo más oscuro.
     """
     from scipy.sparse import coo_matrix, diags
     from scipy.sparse.linalg import spsolve
@@ -514,7 +512,7 @@ def _iguala_luz(miradas: Sequence[_Mirada], m: Muestras) -> list[np.ndarray]:
                 return np.column_stack([np.bincount(trozo[i], c, n)[t] / cuantos[t] for c in x.T])
 
             filas.append((np.full(len(t), k), t, media(np.log(np.maximum(mirada.color[i], 1e-3))),
-                          media(_forma(mirada.sitio[i], mirada.coseno[i]))))
+                          media(_forma(mirada.sitio[i]))))
     nada = [np.zeros((len(m), 3)) for _ in miradas]
     if not filas:
         return nada
@@ -529,10 +527,9 @@ def _iguala_luz(miradas: Sequence[_Mirada], m: Muestras) -> list[np.ndarray]:
     y = (visto - medio) @ EJES_DE_COLOR.T
     peso, sol = np.ones(len(r)), np.zeros((x.shape[1], 3))
     for _ in range(6):
-        for ejes, tono, luz, canto in (([0], TONO_CLARO, LUZ_CLARA, DE_CANTO),
-                                       ([1, 2], TONO_COLOR, LUZ_COLOR, 0.02)):
+        for ejes, tono, luz in (([0], TONO_CLARO, LUZ_CLARA), ([1, 2], TONO_COLOR, LUZ_COLOR)):
             freno = diags(np.concatenate([np.full(nt, (RUIDO / tono) ** 2), np.tile(
-                [1e-6, *[(RUIDO / luz) ** 2] * 5, (RUIDO / canto) ** 2], len(miradas))]))
+                [1e-6, *[(RUIDO / luz) ** 2] * 5], len(miradas))]))
             sol[:, ejes] = spsolve((x.T @ diags(peso) @ x + freno).tocsc(),
                                    x.T @ (peso[:, None] * y[:, ejes])).reshape(-1, len(ejes))
         peso = 1 / (1 + (np.linalg.norm(y - x @ sol, axis=1) / 0.17) ** 2)
@@ -545,16 +542,14 @@ def _iguala_luz(miradas: Sequence[_Mirada], m: Muestras) -> list[np.ndarray]:
             continue
         # Fuera de donde había dientes no se sabe, y la curva se dispara: no pasa de lo que se vio.
         en_dientes = forma[i] @ suya
-        salida.append(np.clip(_forma(mirada.sitio, mirada.coseno) @ suya,
-                              en_dientes.min(0), en_dientes.max(0)))
+        salida.append(np.clip(_forma(mirada.sitio) @ suya, en_dientes.min(0), en_dientes.max(0)))
     return salida
 
 
-def _forma(sitio: np.ndarray, coseno: np.ndarray) -> np.ndarray:
-    """De qué puede depender la luz: la foto, el sitio donde cae y lo de canto que se ve."""
+def _forma(sitio: np.ndarray) -> np.ndarray:
+    """Una luz que cambia despacio con el sitio de la foto."""
     x, y = sitio.T
-    return np.column_stack([np.ones(len(x)), x, y, x**2, x * y, y**2,
-                            np.log(np.clip(coseno, COSENO_MINIMO, 1.0))])
+    return np.column_stack([np.ones(len(x)), x, y, x**2, x * y, y**2])
 
 
 # ── Juntar y rellenar ───────────────────────────────────────────────────────────────────

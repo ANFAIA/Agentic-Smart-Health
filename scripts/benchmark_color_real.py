@@ -443,7 +443,7 @@ def _se_parece(pintado: np.ndarray, foto: np.ndarray, sitio: np.ndarray, coseno:
     puede arreglar el color de un diente ni una mancha.
     """
     a, b = np.log(np.maximum(fr._lineal(pintado * 255), 1e-3)), np.log(np.maximum(foto, 1e-3))
-    x = fr._forma(sitio, coseno)
+    x = np.column_stack([fr._forma(sitio), np.log(np.clip(coseno, 0.2, 1.0))])
     peso = np.ones(len(a))
     for _ in range(8):
         sol = np.linalg.lstsq(x * peso[:, None] ** 0.5, (b - a) * peso[:, None] ** 0.5,
