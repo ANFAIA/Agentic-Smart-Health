@@ -125,6 +125,20 @@ def test_un_guion_en_una_lista_no_es_un_tramo(frase: str, piezas: list[str]) -> 
     assert _piezas(frase) == piezas
 
 
+@pytest.mark.parametrize("fila", ["{n}) {p}: sana", "{n:02}   {p}   -", "{n}. Pieza {p}, sana"])
+def test_el_numero_de_la_fila_no_es_una_pieza(fila: str) -> None:
+    """«11   26   caries» es la fila 11, y el modelo le ponía la caries también a la 11."""
+    piezas = [f"{q}{p}" for q in (4, 3, 2, 1) for p in range(1, 9)]
+    texto = "\n".join(fila.format(n=n, p=p) for n, p in enumerate(piezas, 1))
+    assert _piezas(texto) == piezas
+
+
+def test_una_lista_corta_o_de_piezas_no_son_filas_numeradas() -> None:
+    assert _piezas("1. Caries en 16\n2. Falta la 26") == ["16", "26"]
+    de_once = "\n".join(f"{p} sana" for p in range(11, 19))
+    assert _piezas(de_once) == [str(p) for p in range(11, 19)]
+
+
 @pytest.mark.parametrize(("trozo", "limpio"), [
     ("Férula de 3.3 a 4.1.", "Férula de 33 a 41 (33, 32, 31, 41)."),
     ("Caries en 1.6 y 2.6", "Caries en 16 y 26"),

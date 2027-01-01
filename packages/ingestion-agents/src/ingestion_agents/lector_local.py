@@ -105,6 +105,9 @@ _SOLO_LA_PIEZA = re.compile(
 """Lo que solo dice de qué pieza se habla: «Pieza 16», «16 · primer molar»."""
 
 
+_NUMERO_DE_FILA = re.compile(r"\W*(\d{1,2})(?![.,]?\d)[^\w\n]*")
+
+
 class Casilla(NamedTuple):
     """Una pieza en un trozo del informe: lo que se le pregunta al modelo."""
 
@@ -160,6 +163,20 @@ def trozos(texto: str) -> list[str]:
             seguido = True
         seguido = seguido and bool(linea or _SOLO_LA_PIEZA.fullmatch(fuera[-1]))
     return fuera
+
+
+def sin_numerar(texto: str) -> str:
+    """El informe sin los números de sus filas: «11) 26: caries» es la fila 11, no la pieza 11.
+
+    Solo si van seguidos desde el 1 y pasan del 10. Antes no se confunden con ninguna pieza.
+    """
+    renglones = texto.split("\n")
+    filas: dict[int, str] = {}
+    for i, renglon in enumerate(renglones):
+        m = _NUMERO_DE_FILA.match(renglon)
+        if m and int(m[1]) == len(filas) + 1:
+            filas[i] = renglon[m.end():]
+    return "\n".join(filas.get(i, r) for i, r in enumerate(renglones)) if len(filas) > 10 else texto
 
 
 def _tramo(a: str, b: str) -> tuple[str, ...]:
@@ -382,7 +399,7 @@ class Bloque(NamedTuple):
 def bloques(texto: str) -> list[Bloque]:
     """Las preguntas de un informe. Sin piezas no hay ninguna."""
     partes, limpios = [Bloque([], [])], []
-    for trozo in trozos(texto):
+    for trozo in trozos(sin_numerar(texto)):
         limpio = en_limpio(trozo)
         limpios.append(limpio)
         piezas = list(dict.fromkeys(p for _, _, suyas, _ in piezas_de(trozo) for p in suyas))
