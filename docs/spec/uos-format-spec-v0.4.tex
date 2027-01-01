@@ -3491,17 +3491,19 @@ A specification whose only executable definition lives inside its reference impl
 forces a second implementer to check their reader against \emph{their own output}, which is
 checking nothing. The fixture is what makes that unnecessary.
 
-It ships six \textbf{valid} containers, two that are valid but must warn, and fourteen broken ones, each carrying \emph{a single}
+It ships twelve \textbf{valid} containers, four that are valid but must warn, and twenty-six broken ones, each carrying \emph{a single}
 defect, with the class of result each should produce written beside it in
 \code{expected.json}, and the \code{code} of the finding (\S\ref{sec:report}) that must be
 among those reported. An implementer runs their validator over the directory and compares.
 Accepting one of the broken ones, or rejecting a valid one, tells them precisely what
 they are missing.
 
-A validator can pass all of that without reading a single Gaussian. \code{gaussian-layers.uos} also has
-\code{readings} in \code{expected.json}: the position of a Gaussian in the canonical frame, the grey
-value there and the colour of a tooth. A reader that gets those three has the registration, the two
-densities and the \code{color\_gain} right.
+A validator can pass all of that without reading a single Gaussian. Two containers also have
+\code{readings} in \code{expected.json}. In \code{gaussian-layers.uos} they are the position of a Gaussian
+in the canonical frame, the grey value there and the colour of a tooth: a reader that gets those three has
+the registration, the two densities and the \code{color\_gain} right. \code{three-layers-oblique.uos} asks
+for the same with a turned scan and a fitted field whose Gaussians are stretched and turned, so the grey
+only comes out if the quaternion is read right.
 
 \begin{longtable}{L{6.3cm} L{2.2cm} L{6.5cm}}
 \toprule
@@ -3560,11 +3562,58 @@ each, the registration that places the CBCT and the colour of each tooth. It is 
 because a face can be reconstructed from that density, and so it is not \code{UOS-Distributable}.\\
 \code{density-read-as-sum.uos} & \code{error} & The descriptor of the measured layer says that its
 density is a \code{sum} (\S\ref{sec:gsjson}).\\
+\midrule
+\code{three-layers-oblique.uos} & \code{valid} & The three Gaussian layers, on a scan turned with respect
+to the CBCT (\S\ref{sec:gsjson}).\\
+\code{record-mixed-dentition.uos} & \code{valid} & The record of a child, for a second opinion: primary
+teeth, the four states and notices that only warn (\S\ref{sec:record}).\\
+\code{series-inside-with-scene.uos} & \code{valid} & A scene and the DICOM series inside. Its
+\code{parts[]} carry no UIDs, so the digest runs over names and hashes (\S\ref{sec:dirasset}).\\
+\code{registration-in-two-steps.uos} & \code{valid} & The CBCT reaches the scan through two
+registrations, one of them declared the other way round (\S\ref{sec:frames}).\\
+\code{another-writers-extension.uos} & \code{valid} & Two extensions of another writer, one with its file
+and one with none (\S\ref{sec:extensions}). The originals travel inside.\\
+\code{two-visits-four-frames.uos} & \code{valid} & Both arches and two visits, each scan in its own frame,
+with the bite as a registration and a chain of three versions.\\
+\code{photo-not-deidentified.uos} & \code{warning} & A photograph that is not in \code{applied\_to}
+(\S\ref{sec:phi}).\\
+\code{left-handed-frame.uos} & \code{warning} & A wax-up whose frame is left-handed, so its registration
+is a mirror, which is allowed (\S\ref{sec:frames}).\\
+\code{uppercase-hash.uos} & \code{error} & The right \code{sha256}, in upper case
+(\S\ref{sec:identity}).\\
+\code{repeated-key.uos} & \code{error} & An object of the manifest gives one key twice, with two values
+(\S\ref{sec:manifest}).\\
+\code{record-without-extension.uos} & \code{error} & A dental record with no \code{uos\_record} declared
+(\S\ref{sec:record}).\\
+\code{inference-without-encoding.uos} & \code{error} & The sidecar of an inference does not say how its
+file is written (\S\ref{sec:derived}).\\
+\code{chain-skips-a-version.uos} & \code{error} & The hashes of the chain match, and its versions are 1, 2
+and 4 (\S\ref{sec:provenance}).\\
+\code{tooth-codes-in-a-layer-2-splat.uos} & \code{error} & The codes a model gave, \code{\_REGION\_ID},
+in a layer-2 appearance (\S\ref{sec:picking}).\\
+\code{measurement-error-null.uos} & \code{error} & An \code{error} that is \code{null}: neither ``not
+known'' nor ``not declared'' (\S\ref{sec:clinical}).\\
+\code{volume-with-another-frame-uid.uos} & \code{error} & The volume and its sidecar give two different
+DICOM frames (\S\ref{sec:frameid}).\\
+\code{identifying-locator.uos} & \code{error} & A pseudonymised case with a locator that leads back to the
+patient (\S\ref{sec:external}).\\
+\code{encrypted-entry.uos} & \code{error} & A photograph encrypted inside the ZIP: nobody can check it
+(\S\ref{sec:algo}).\\
+\code{external-with-a-path.uos} & \code{error} & A scan that does not travel and whose \code{uri} is a path
+(\S\ref{sec:external}).\\
+\code{inferred-value-as-layer-1.uos} & \code{error} & A value proposed by a model that says it is layer 1
+(\S\ref{sec:clinical}).\\
 \bottomrule
 \end{longtable}
 
-\paragraph{Two properties it has on purpose.}
-It is built \textbf{by running the real writer}, not by assembling manifests by hand: a
+\paragraph{The last twenty are fixed files.}
+They were made to find out whether another reader can be written from this text alone. Their defects were
+drawn by lot from the ways of breaking a container that \S\ref{sec:algo} lists and the others did not
+cover, and the hash of the files was published before any reader opened them. So they are never generated
+again. Four of them imitate other writers, with ids, paths and extensions of their own.
+
+\paragraph{Two properties the others have on purpose.}
+They are built \textbf{by running the real writer}, not by assembling manifests by hand: a
 hand-built fixture tests what its author believes the writer emits, and this one tests what
 the writer emits. And every case that patches the manifest also drops the provenance chain,
 because \S\ref{sec:provenance} hashes the manifest's bytes --- a case that means to
@@ -3575,10 +3624,10 @@ one their reader rejected.
 all (\S\ref{sec:phi}). A fixture built on a real case would be useful once and
 distributable never.
 
-The fixture is regenerated and checked against this table on every run of the reference
-implementation's test suite. A fixture nobody verifies is worse than none: if a case
-stopped producing the result it advertises, an implementer would conclude their reader is
-wrong when the fixture is.
+All of it is validated on every run of the reference implementation's test suite, which also
+regenerates the first twenty-two and compares the index with this table. A fixture nobody verifies
+is worse than none: if a case stopped producing the result it advertises, an implementer would
+conclude their reader is wrong when the fixture is.
 
 \section{How this document changes}\label{sec:process}
 
