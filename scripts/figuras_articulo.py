@@ -2,7 +2,7 @@
 """figuras_articulo.py — Las imágenes de `docs/spec/uos-white-paper.tex` y las cifras de su ejemplo.
 
     uv run python scripts/figuras_articulo.py corte --datos data/processed/registro-simulado
-    uv run python scripts/figuras_articulo.py capas --capturas CARPETA
+    uv run python scripts/figuras_articulo.py portada --capturas CARPETA
     uv run python scripts/figuras_articulo.py cifras --uos CASO.uos --paciente CARPETA
 
 `corte` dibuja, sobre el CBCT de un paciente simulado, dónde deja las coronas el registro de antes y
@@ -10,10 +10,14 @@ dónde el de ahora. No registra nada: lee las poses de la medida de `registro-po
 escaneo no se elige a ojo: es el 12.º de 24 por el error del registro de antes en las series con
 huecos. El CBCT se dibuja entero, aunque los dos registros solo vieron los cortes que quedaban.
 
-`capas` junta cuatro capturas de `uos-viewer` (commit 4c05f76) con el caso de ejemplo: tema oscuro,
-1500×930, y la cámara de frente girada 30° y subida 6°. Son `encia` (coronas y encía), `pieza` (sin
-encía y con el 11 elegido), `raices` (más los dientes del CBCT) y `hueso` (más el resto de su tejido
-duro). Solo recorta: la escala y el sitio son los mismos en las cuatro.
+`portada` recorta los cuatro paneles de la primera figura de capturas de `uos-viewer` con el caso de
+ejemplo, tema oscuro e interfaz en inglés. Solo recorta, y se niega si a alguno no le llegan los
+puntos para imprimirse a 300 ppp. Las capturas, todas con `deviceScaleFactor` 2 o más:
+
+- `encia.png` y `hueso.png`: ventana de 1500×930, la cámara de frente girada 30° y subida 6°, sin
+  paneles. Coronas y encía en una; en la otra, sin encía y con las raíces y el hueso del CBCT.
+- `diente.png`: solo la 23, corona y raíz, sin nada más en la escena. Se recorta alrededor de ella.
+- `ficha.png`: el panel de la 23 con «show provenance» abierto en un valor, y nada más en la imagen.
 
 `cifras` lee el `.uos` del paciente de ejemplo y lo compara con la verdad del simulador. Lo que sale
 está en `docs/research/paciente-de-ejemplo.md`.
@@ -43,7 +47,7 @@ from ingestion_agents import cbct_agent  # noqa: E402
 from ingestion_agents.mesh_agent import read_mesh  # noqa: E402
 from uos import validate  # noqa: E402
 
-RESUMEN_EN = "Draws the article's two images and computes the figures of its example patient."
+RESUMEN_EN = "Draws the article's images and computes the figures of its example patient."
 
 DESTINO = RAIZ / "docs" / "assets" / "articulo"
 
@@ -54,9 +58,15 @@ GRISES = (-800.0, 2600.0)
 RAYA_MM, HUECO_MM = 1.0, 0.6
 ANTES, AHORA = (255, 158, 46), (90, 225, 255)
 
-ANCHO_CAPAS = 1400
-COLUMNA, FILAS = (205, 1395), ((215, 705), (45, 785))
-CAPTURAS = (("encia", "pieza"), ("raices", "hueso"))
+# Cada panel: de qué captura sale, qué se recorta (fracción de la captura: izquierda, arriba,
+# derecha, abajo) y a qué tamaño se imprime, en cm. Sin recorte, lo que no es fondo, con aire.
+PANELES = {
+    "a-encia": ("encia", (205 / 1500, 215 / 930, 1395 / 1500, 705 / 930), (7.4, 3.05)),
+    "b-raices-hueso": ("hueso", (205 / 1500, 45 / 930, 1395 / 1500, 785 / 930), (7.4, 4.6)),
+    "c-diente-23": ("diente", None, (3.0, 7.75)),
+    "d-ficha-23": ("ficha", (0.0, 0.0, 1.0, None), (5.4, 7.75)),
+}
+PPP, PPP_MAXIMO = 300, 420
 
 
 def escaneo_del_medio(medida: Path) -> tuple[str, str]:
@@ -151,21 +161,44 @@ def corte(datos: Path, destino: Path) -> Path:
     return salida
 
 
-def capas(capturas: Path, destino: Path, separa: int = 14) -> Path:
-    ancho = COLUMNA[1] - COLUMNA[0]
-    altos = [b - a for a, b in FILAS]
-    lienzo = Image.new("RGB", (2 * ancho + separa, sum(altos) + separa), (255, 255, 255))
-    for f, (nombres, (y0, y1)) in enumerate(zip(CAPTURAS, FILAS, strict=True)):
-        for c, nombre in enumerate(nombres):
-            captura = Image.open(capturas / f"{nombre}-oscuro.png").convert("RGB")
-            recorte = captura.crop((COLUMNA[0], y0, COLUMNA[1], y1))
-            lienzo.paste(recorte, (c * (ancho + separa), f * (altos[0] + separa)))
+def encuadre(im: Image.Image, caja: tuple | None,
+             tamano: tuple[float, float]) -> tuple[int, int, int, int]:
+    """Qué trozo de la captura entra en el panel, en puntos."""
+    ancho, alto = im.size
+    if caja is not None:
+        x0, y0, x1, y1 = caja
+        izquierda, arriba, derecha = round(x0 * ancho), round(y0 * alto), round(x1 * ancho)
+        segun_panel = arriba + (derecha - izquierda) * tamano[1] / tamano[0]
+        return izquierda, arriba, derecha, round(y1 * alto if y1 else segun_panel)
+    gris = np.asarray(im.convert("L"), dtype=float)
+    filas, columnas = np.nonzero(gris > np.median(gris) + 25)
+    y0, y1 = np.percentile(filas, [0.1, 99.9])
+    x0, x1 = np.percentile(columnas, [0.1, 99.9])
+    alto_panel = 1.12 * max(y1 - y0, (x1 - x0) * tamano[1] / tamano[0])
+    ancho_panel = alto_panel * tamano[0] / tamano[1]
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    return (round(cx - ancho_panel / 2), round(cy - alto_panel / 2),
+            round(cx + ancho_panel / 2), round(cy + alto_panel / 2))
+
+
+def portada(capturas: Path, destino: Path) -> None:
     destino.mkdir(parents=True, exist_ok=True)
-    salida = destino / "capas-paciente-simulado.png"
-    lienzo.resize((ANCHO_CAPAS, round(lienzo.height * ANCHO_CAPAS / lienzo.width)),
-                  Image.Resampling.LANCZOS).save(salida, optimize=True)
-    print(f"{salida}: {lienzo.size} -> {ANCHO_CAPAS} px")
-    return salida
+    for nombre, (captura, caja, tamano) in PANELES.items():
+        im = Image.open(capturas / f"{captura}.png").convert("RGB")
+        x0, y0, x1, y1 = encuadre(im, caja, tamano)
+        if min(x0, y0) < 0 or x1 > im.width or y1 > im.height:
+            raise SystemExit(f"{captura}.png se queda corta para {nombre}: hace falta de "
+                             f"({x0}, {y0}) a ({x1}, {y1}) y mide {im.size}")
+        recorte = im.crop((x0, y0, x1, y1))
+        ppp = recorte.width / (tamano[0] / 2.54)
+        if ppp < PPP:
+            raise SystemExit(f"{captura}.png da {ppp:.0f} ppp en {nombre} y hacen falta {PPP}")
+        if ppp > PPP_MAXIMO:
+            recorte = recorte.resize([round(c * PPP_MAXIMO / ppp) for c in recorte.size],
+                                     Image.Resampling.LANCZOS)
+        salida = destino / f"portada-{nombre}.png"
+        recorte.save(salida, optimize=True)
+        print(f"{salida}: {recorte.size}, {min(ppp, PPP_MAXIMO):.0f} ppp")
 
 
 def eje_mayor_mediano_um(glb: bytes) -> float:
@@ -238,15 +271,15 @@ def main() -> None:
     p.add_argument("--destino", type=Path, default=DESTINO)
     sub = p.add_subparsers(dest="figura", required=True)
     sub.add_parser("corte").add_argument("--datos", type=Path, required=True)
-    sub.add_parser("capas").add_argument("--capturas", type=Path, required=True)
+    sub.add_parser("portada").add_argument("--capturas", type=Path, required=True)
     ejemplo = sub.add_parser("cifras")
     ejemplo.add_argument("--uos", type=Path, required=True)
     ejemplo.add_argument("--paciente", type=Path, required=True)
     args = p.parse_args()
     if args.figura == "corte":
         corte(args.datos, args.destino)
-    elif args.figura == "capas":
-        capas(args.capturas, args.destino)
+    elif args.figura == "portada":
+        portada(args.capturas, args.destino)
     else:
         print(json.dumps(cifras(args.uos, args.paciente), indent=1, ensure_ascii=False))
 
