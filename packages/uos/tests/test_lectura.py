@@ -38,7 +38,7 @@ class _Almacen:
         return self.arrays[ref]
 
 
-def _exporta(carpeta: Path, con_dientes: bool = True) -> Path:
+def _exporta(carpeta: Path, con_dientes: bool = True, **mas: Any) -> Path:
     almacen = _Almacen(con_dientes)
     (malla := carpeta / "scan.stl").write_bytes(b"solid sintetico")
     snapshot = TwinSnapshot(
@@ -49,11 +49,11 @@ def _exporta(carpeta: Path, con_dientes: bool = True) -> Path:
     campo = FieldExportAgent(almacen).export(snapshot, carpeta / "campo.ply")
     assert campo.ok, campo.detail
     ajuste = SimpleNamespace(centers=range(N), rmse=0.05, rmse_hu=85.0, compresion=10.0,
-                             iteraciones=400)
+                             iteraciones=400, iteraciones_finas=100)
     salida = UOSExportAgent(almacen).export(
         snapshot, carpeta / "caso", pseudonimo="P-1", malla=malla, campo=campo.path,
         campo_ajustado="ajustado", campo_ajustado_descriptor=descriptor(
-            ajuste, semilla=0, compresion=10.0, compresion_region=3.0))
+            ajuste, semilla=0, compresion=10.0, compresion_region=3.0), **mas)
     assert salida.ok, salida.detail
     return salida.path
 
@@ -104,6 +104,24 @@ def test_cada_capa_dice_como_se_lee_su_densidad_y_cuales_son_medidas(
     manifiesto, informe = read_manifest(caso), validate(caso)
     assert manifiesto.phi_state.value == "identified"
     assert informe.errors == [] and not [w for w in informe.warnings if w.code.endswith("17u")]
+
+
+@pytest.mark.parametrize("con_escaneo", [True, False])
+def test_los_numeros_del_cbct_dicen_de_que_modelo_y_de_que_escaneo_salen(
+    tmp_path: Path, con_escaneo: bool
+) -> None:
+    """Un modelo dice qué puntos son diente, y cada uno lleva el número de la corona de al lado."""
+    etiquetas = {"etiquetas_ios": np.full(3, 16)} if con_escaneo else {}
+    caso = _exporta(tmp_path, pesos_campo_sha256="c" * 64, campo_con_numeros_del_escaner=True,
+                    **etiquetas)
+    fuentes = ["asset.field", *(["asset.seg_teeth"] if con_escaneo else [])]
+    [asset] = [a for a in read_manifest(caso).assets if a.id == "asset.seg_field"]
+    meta = _descriptor(caso, asset.id)
+    assert meta["model"]["weights_sha256"] == "c" * 64
+    assert meta["source_assets"] == asset.derived_from == fuentes
+    registro = read_fidelity(caso).assets[asset.id]
+    assert registro.sources == fuentes and registro.process.weights_sha256 == "c" * 64
+    assert validate(caso).errors == []
 
 
 @pytest.mark.parametrize("bloque", [

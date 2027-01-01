@@ -156,7 +156,7 @@ class Ajuste:
     rmse_hu: float
     compresion: float
     iteraciones: int
-    iteraciones_finas: int
+    iteraciones_finas: int = 0
     # Presentes solo al ajustar por region. `region_id` es exacto POR CONSTRUCCION: cada
     # gaussiana se ajusto usando unicamente puntos de su region, asi que no hereda ninguna
     # etiqueta ni vota nada. Es la diferencia entre una etiqueta medida y una inferida.

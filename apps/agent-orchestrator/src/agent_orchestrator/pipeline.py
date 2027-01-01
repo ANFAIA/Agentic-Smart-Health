@@ -836,6 +836,10 @@ class IngestionPipeline:
         # O directamente su sha256, cuando el llamante tiene el hash y no el fichero
         # (las etiquetas del escáner llegan ya hechas). Gana sobre `modelo_segmentacion`.
         pesos_segmentacion_sha256: str | None = None,
+        # El de los pesos que dijeron qué puntos del CBCT son diente, y si su número sale de las
+        # etiquetas del escáner. Para el sidecar de `derived/seg_gaussians.field`.
+        pesos_campo_sha256: str | None = None,
+        campo_con_numeros_del_escaner: bool = False,
         # Registro por pieza del anclaje del margen gingival, para el sidecar de
         # `derived/seg_teeth`. `None` = no se ejecutó.
         margen_gingival: dict[str, Any] | None = None,
@@ -1002,6 +1006,8 @@ class IngestionPipeline:
                 campo=campo.path if campo.ok else None,
                 modelo_segmentacion=modelo_segmentacion,
                 pesos_segmentacion_sha256=pesos_segmentacion_sha256,
+                pesos_campo_sha256=pesos_campo_sha256,
+                campo_con_numeros_del_escaner=campo_con_numeros_del_escaner,
                 margen_gingival=margen_gingival,
                 denticion=denticion,
                 estado_etiquetas=estado_etiquetas,
