@@ -97,7 +97,8 @@ VARIANTES = ("libre", "lista")
 PARTIDA = 0.10            # una corona está partida si más de esta parte lleva otro número
 # Los dos modelos que se comparan en lo que se abre una vez, por la huella de sus pesos.
 ABIERTO, C3 = "fdi-abierto-1", "c3"
-PESOS = {ABIERTO: "", C3: bmo.PESOS}
+PESOS = {ABIERTO: "ccc68919dd70fb38f7e77102a7487ee7dfbd88a478494012a81771108aad920c",
+         C3: bmo.PESOS}
 # Con qué tamaño se cuenta un diente al medir: el mismo para todos los modelos, y el de los bancos
 # anteriores. Lo que cada uno usa por dentro es suyo (`tallas_de`).
 VARA = TALLAS_TEETH3DS
