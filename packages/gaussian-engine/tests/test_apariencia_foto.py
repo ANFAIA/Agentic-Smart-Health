@@ -151,6 +151,15 @@ def test_para_el_contorno_se_quitan_las_motas(mallas) -> None:
     assert (limpia[q == 16] == 16).mean() > 0.9
 
 
+def test_para_el_contorno_una_muela_lleva_un_solo_numero() -> None:
+    # Donde falta el 15, el modelo le pone su número a media muela de al lado.
+    v, f, q = bp.arcada(True, faltan=(15,))
+    muela = q == 16
+    media = muela & (v[:, 1] > np.median(v[muela, 1]))
+    limpia = af._para_el_contorno(v, f, np.where(media, 15, q))[muela]
+    assert len(set(limpia[limpia > 0].tolist())) == 1 and (limpia > 0).mean() > 0.8
+
+
 def test_la_ruta_de_la_foto_se_abre_derecha(tmp_path: Path) -> None:
     im = Image.fromarray(np.dstack([np.tile(np.arange(60, dtype=np.uint8) * 4, (40, 1))] * 3))
     exif = Image.Exif()
