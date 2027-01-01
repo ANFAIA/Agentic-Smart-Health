@@ -67,19 +67,19 @@ ISO_3950 = "urn:iso:std:iso:3950"
 
 #: Estado del mapeo, declarado en el fichero para que nadie lo confunda con un hueco.
 MAPEO_PENDIENTE = (
-    "el `code` SNOMED CT esta sin asignar: mapear un vocabulario clinico exige un "
-    "navegador con licencia y un terminologo que responda por la equivalencia, y un "
-    "codigo inventado seria indistinguible de uno correcto para el conector que lo "
-    "resuelva. `display` lleva el termino del vocabulario cerrado de este emisor"
+    "the SNOMED CT `code` is not assigned: mapping a clinical vocabulary takes a licensed browser "
+    "and a terminologist who answers for the equivalence, and an invented code would look just "
+    "like a right one to the connector that resolves it. `display` carries the term of this "
+    "writer's closed vocabulary"
 )
 
 NOTA_TRANSCRITA = (
-    "⚠️ ESTO ES EL DEFECTO DEL FICHERO, no una afirmacion sobre todo su "
-    "contenido: cada valor de `teeth[]` declara su propia capa y manda sobre "
-    "esta. El fichero es capa 1 porque es la transcripcion de un "
-    "informe que firmo una persona"
+    "This is the default of the file, not a claim about everything in it: each value in `teeth[]` "
+    "declares its own layer, and that is the one that counts. The file is layer 1 because it "
+    "transcribes a report that a person signed"
 )
-NOTA_INFERIDA = "Extraccion inferida; cada valor conserva modelo y procedencia."
+NOTA_INFERIDA = (
+    "A model proposed these values. Each one keeps its model and where it comes from")
 NOTA_DEL_COLOR = (
     "A program measured these values on the photographs. They are layer 3 because the tooth codes "
     "that say which pixels belong to which tooth come from a model: without them no value here "
@@ -105,16 +105,16 @@ def _nota_color(color) -> str:
     artefacto una diferencia entre piezas que ya era real. La nota se compone de
     `correccion_iluminacion`, que es lo unico que sabe si se corrigio o no.
     """
-    base = "color medido por pieza; NO es un tono de guia certificado"
+    base = ("colour measured on the photograph; which tooth it belongs to comes from a model. NOT "
+            "a certified shade-guide reading")
     if color.correccion_iluminacion is None:
-        return (base + "; SIN corregir la caida del flash: este valor lleva dentro lo "
-                "lejos que le llego la luz a esta pieza y no es comparable con el de "
-                "las demas")
+        return (base + "; the falloff of the flash is NOT corrected: this value carries how far "
+                "the light reached this tooth and cannot be compared with the others")
     b = color.correccion_iluminacion
-    return (base + "; caida del flash descontada con la encia del propio paciente como "
-            f"referencia (pendiente {b[0]:.2f}/{b[1]:.2f}/{b[2]:.2f} por canal), asi que "
-            "las piezas SI son comparables entre si; el nivel absoluto no, porque la "
-            "foto no lleva referencia gris")
+    return (base + "; the falloff of the flash is removed with the patient's own gingiva as "
+            f"reference (slope {b[0]:.2f}/{b[1]:.2f}/{b[2]:.2f} per channel), so the teeth CAN be "
+            "compared with one another. The absolute level cannot, because the photograph carries "
+            "no grey reference")
 
 
 def clinical_layer(
@@ -274,7 +274,7 @@ def _diente(fdi: str) -> dict[str, Any]:
     es lo que un conector puede resolver sin suponer de que pais somos.
     """
     return {"fdi": fdi, "body_site": {
-        "system": ISO_3950, "code": fdi, "display": f"diente FDI {fdi}"}}
+        "system": ISO_3950, "code": fdi, "display": f"FDI tooth {fdi}"}}
 
 
 def _documento(
@@ -284,16 +284,16 @@ def _documento(
     """Un documento `uos-clinical/2.0`, para `clinical/` o para `derived/`."""
     return {
         "schema": "uos-clinical/2.0",
-        "extension_of": "UOS v0.4 — el borrador no define atributos clinicos por pieza",
+        "extension_of": "UOS v0.4: the base format defines no clinical attributes per tooth",
         "vocabulary": {
             "body_site": (
-                "ISO-3950 (FDI) para `fdi`. ⚠️ Un lector estadounidense lee «27» en el "
-                "Universal Numbering System y es OTRO diente: el mapeo FDI<->Universal "
-                "hay que hacerlo, no suponerlo"
+                "ISO 3950 (FDI) for `fdi`. A reader in the United States reads \"27\" in the "
+                "Universal Numbering System, where it is ANOTHER tooth: FDI has to be converted, "
+                "not assumed"
             ),
             "findings": (
-                "`display` sale del vocabulario cerrado de `core_schemas.Hallazgo`, que es "
-                "control interno y NO interopera. `code` es SNOMED CT y va sin asignar"
+                "`display` is a term of this writer's closed vocabulary, an internal control that "
+                "does NOT interoperate. `code` is SNOMED CT and is not assigned"
             ),
         },
         "regulatory": {
@@ -301,21 +301,22 @@ def _documento(
             "default": True,
             "note": nota,
             "confidence": (
-                "el `confidence` de un valor NO mide cuanto se fia el extractor: es el "
-                "eslabon mas debil de la cadena que colgo ese valor de ESA pieza, y lo "
-                "domina la confianza del segmentador en el codigo FDI. Por eso un valor "
-                "`deterministic` puede llegar con 0,745 sin contradecirse"
+                "the `confidence` of a value is NOT how sure the extractor was: it is the weakest "
+                "link of the chain that put the value on THIS tooth, and the segmenter's "
+                "confidence in the FDI code dominates it. That is why a `deterministic` value can "
+                "come with 0.745 without contradicting itself"
             ),
             "layers": (
-                "1 = adquirido o transcrito de un informe firmado; 2 = computado por un "
-                "procedimiento determinista y reproducible a partir de capa 1, sin modelo "
-                "entrenado; 3 = salida de modelo, que solo se escribe bajo `derived/`"
+                "1 = acquired, or transcribed from a signed report; 2 = computed from declared "
+                "sources without a trained model; 3 = the output of a model, or something that "
+                "depends on one, written only under `derived/`"
             ),
         },
         "teeth": [piezas[k] for k in sorted(piezas)],
         "measurements": medidas or [],
         "review": {
-            "note": "motivos por los que este caso pide revision humana antes de entregarse",
+            "note": "why a person has to review this case before it is handed over, in the "
+                    "language of the clinic",
             "reasons": list(motivos or []),
         },
     }

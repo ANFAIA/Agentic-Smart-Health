@@ -418,7 +418,7 @@ def test_un_caso_SIN_REGISTRAR_escribe_su_uos_sin_nada_del_CBCT(
     with zipfile.ZipFile(uos.path) as z:
         assert lo_dice(json.loads(z.read("clinical/observations.json"))["review"]["reasons"])
         cadena = json.loads(z.read("provenance/chain.json"))["links"]
-    assert "sin registrar" in cadena[-1]["note"], cadena
+    assert "the density field (not registered)" in cadena[-1]["note"], cadena
 
 
 def test_solo_gaussianas_y_SIN_REGISTRAR_no_escribe_un_uos_vacio(

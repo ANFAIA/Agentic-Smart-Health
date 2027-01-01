@@ -69,7 +69,7 @@ def test_el_color_medido_sale_en_la_ficha_de_la_pieza() -> None:
     # ⚠️ El nombre del fichero NO viaja: los de una clínica llevan datos del paciente.
     assert color["from_photo"] == "sha256:" + "a" * 64
     # ⚠️ Y se dice lo que NO es: es color medido, no un tono de guía certificado.
-    assert "NO es un tono" in color["note"]
+    assert "NOT a certified" in color["note"]
 
 
 def test_la_nota_del_color_dice_si_se_corrigio_la_iluminacion() -> None:
@@ -92,7 +92,7 @@ def test_la_nota_del_color_dice_si_se_corrigio_la_iluminacion() -> None:
     # Y el número también viaja: leer una frase no debería ser la única forma de saber si
     # dos tonos se pueden poner uno al lado del otro.
     assert color_ok["illumination_slope"] == [0.65, 0.58, 0.68]
-    assert "comparables entre si" in nota_ok
+    assert "CAN be compared" in nota_ok
 
     crudo = _COLOR.model_copy(update={"correccion_iluminacion": None})
     sin = colour_layer(_snapshot(_obs("26", color=crudo)))
@@ -102,7 +102,7 @@ def test_la_nota_del_color_dice_si_se_corrigio_la_iluminacion() -> None:
     assert "illumination_slope" not in color_no
     # ⚠️ Ausente no es cero: una pieza sin corregir NO es comparable con una corregida, y
     # la nota tiene que decirlo, no callarse.
-    assert "no es comparable" in nota_no
+    assert "cannot be compared" in nota_no
 
 
 def test_cada_dato_lleva_su_fecha_o_dice_que_no_la_tiene() -> None:
@@ -200,7 +200,7 @@ def test_el_hallazgo_sale_CODIFICADO_y_su_codigo_va_a_null_a_proposito() -> None
     assert hallazgo["display"] == "caries"
     assert hallazgo["code"] is None
     # Y el fichero DECLARA por que va nulo, para que nadie lo lea como un hueco.
-    assert "terminologo" in ficha["teeth"][0]["findings"]["coding"]
+    assert "terminologist" in ficha["teeth"][0]["findings"]["coding"]
 
 
 def test_lo_inferido_se_separa_de_lo_transcrito():
