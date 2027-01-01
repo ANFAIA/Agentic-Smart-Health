@@ -64,6 +64,8 @@ def _carga(nombre: str):  # type: ignore[no-untyped-def]
 
 iop = _carga("fotos_iop")
 PESOS = iop.SALIDA / "red/dientes-foto-1.pt"
+#: Con qué pesos se mide el examen. Vacío, aún no se ha dicho.
+PESOS_SHA256 = ""
 ESCANEOS = RAIZ / "data/processed/benchmark-mordida"
 PARTES = ("diseno", "examen")
 UNA_VEZ = ("examen",)
@@ -148,13 +150,31 @@ def carpeta(parte: str, que: str) -> Path:
     return iop.SALIDA / que / parte
 
 
+def _carpeta_nueva(parte: str, que: str) -> Path:
+    """Dónde se escribe, y con qué código. El examen, una sola vez y sin nada a medias."""
+    from caso_completo import entorno_de_software, revision_de_codigo
+
+    codigo, salida = revision_de_codigo(), carpeta(parte, que)
+    hecho = salida / "codigo.json"
+    if parte in UNA_VEZ:
+        if codigo["git_dirty"]:
+            raise SystemExit("⚠ hay código sin confirmar: el examen se mide desde un commit limpio")
+        if hecho.is_file() and json.loads(hecho.read_text()) != codigo:
+            raise SystemExit("⚠ el examen ya se empezó a medir con otro código")
+    salida.mkdir(parents=True, exist_ok=True)
+    hecho.write_text(json.dumps(codigo))
+    (salida / "entorno.json").write_text(json.dumps(entorno_de_software()))
+    return salida
+
+
 def lee(parte: str, pesos: Path) -> None:
     """Lee las fotos con la red, tal cual y del revés, y guarda lo que ha leído."""
     from gaussian_engine.dientes_foto import carga
 
     lector = carga(pesos)
-    destino = carpeta(parte, "lecturas")
-    destino.mkdir(parents=True, exist_ok=True)
+    if parte in UNA_VEZ and lector.sha256 != PESOS_SHA256:
+        raise SystemExit("⚠ el examen se mide con los pesos que dice `PESOS_SHA256`")
+    destino = _carpeta_nueva(parte, "lecturas")
     t = time.perf_counter()
     casos = iop.reparto()[parte]
     for n, caso in enumerate(casos):
@@ -582,21 +602,9 @@ def mira_gaussianas(
 # ── El conjunto ─────────────────────────────────────────────────────────────────────────
 
 def mide(args: argparse.Namespace) -> int:
-    from caso_completo import entorno_de_software, revision_de_codigo
-
-    codigo = revision_de_codigo()
-    salida = carpeta(args.parte, "medida" + ("-experto" if args.experto else ""))
-    if args.parte in UNA_VEZ:
-        if codigo["git_dirty"]:
-            raise SystemExit("⚠ hay código sin confirmar: el examen se mide desde un commit limpio")
-        if args.experto or args.casos:
-            raise SystemExit("⚠ el examen se mide entero y con lo que lee la red")
-        hecho = salida / "codigo.json"
-        if hecho.is_file() and json.loads(hecho.read_text()) != codigo:
-            raise SystemExit("⚠ el examen ya se empezó a medir con otro código")
-    salida.mkdir(parents=True, exist_ok=True)
-    (salida / "codigo.json").write_text(json.dumps(codigo))
-    (salida / "entorno.json").write_text(json.dumps(entorno_de_software()))
+    if args.parte in UNA_VEZ and (args.experto or args.casos or args.cuantos):
+        raise SystemExit("⚠ el examen se mide entero y con lo que lee la red")
+    salida = _carpeta_nueva(args.parte, "medida" + ("-experto" if args.experto else ""))
     casos = iop.reparto()[args.parte]
     de_otro = dict(zip(casos, casos[1:] + casos[:1], strict=True))
     elegidos = args.casos or casos[:args.cuantos or None]
@@ -781,6 +789,8 @@ def main() -> int:
     origen = carpeta(args.parte, "medida" + ("-experto" if args.experto else ""))
     filas = [json.loads((origen / f"{c}.json").read_text()) for c in iop.reparto()[args.parte]
              if (origen / f"{c}.json").is_file()]
+    if not filas:
+        raise SystemExit(f"⚠ no hay nada medido en {origen}")
     r = resume(filas) | {"criteria_trusting_every_mark": resume(filas, fiarse=True)["criteria"]}
     (origen.parent / f"{args.parte}.json").write_text(
         json.dumps(r, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")

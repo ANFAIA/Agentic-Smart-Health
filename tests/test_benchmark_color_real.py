@@ -195,3 +195,37 @@ def test_de_una_foto_sin_marcas_solo_se_sabe_si_da_color() -> None:
     r = b.resume([una, _fila("B")])
     assert r["criteria"]["C3_photos_with_colour"] == {"value": 2, "of": 2, "pass": True}
     assert r["criteria"]["C1_photos_misplaced"]["of"] == 1
+
+
+@pytest.mark.parametrize("codigo, antes, para", [
+    ({"git_dirty": True, "git_head": "a"}, None, "commit limpio"),
+    ({"git_dirty": False, "git_head": "b"}, {"git_dirty": False, "git_head": "a"}, "otro código"),
+    ({"git_dirty": False, "git_head": "a"}, {"git_dirty": False, "git_head": "a"}, None),
+])
+def test_el_examen_se_mide_con_un_solo_codigo_y_sin_nada_a_medias(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path, codigo: dict, antes: dict | None,
+        para: str | None) -> None:
+    import json
+
+    import caso_completo
+
+    monkeypatch.setattr(caso_completo, "revision_de_codigo", lambda: codigo)
+    monkeypatch.setattr(b, "carpeta", lambda parte, que: tmp_path / parte / que)
+    (tmp_path / "examen/medida").mkdir(parents=True)
+    if antes:
+        (tmp_path / "examen/medida/codigo.json").write_text(json.dumps(antes))
+    b._carpeta_nueva("diseno", "medida")  # con el diseño no se mira
+    if para is None:
+        assert b._carpeta_nueva("examen", "medida") == tmp_path / "examen/medida"
+    else:
+        with pytest.raises(SystemExit, match=para):
+            b._carpeta_nueva("examen", "medida")
+
+
+def test_el_examen_no_se_lee_con_otros_pesos(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr("gaussian_engine.dientes_foto.carga",
+                        lambda _: type("L", (), {"sha256": "otros"}))
+    monkeypatch.setattr(b, "PESOS_SHA256", "los buenos")
+    with pytest.raises(SystemExit, match="PESOS_SHA256"):
+        b.lee("examen", tmp_path / "red.pt")
