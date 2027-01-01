@@ -39,6 +39,15 @@ y es la base contra la que se midieron todos los métodos hasta §6.10. No se us
 checkpoint de A3: está medido que `normales-ce-boundary-centroid` está **degenerado en
 mandibular** (0,193 de acierto; mapea sistemáticamente códigos inferiores a superiores).
 
+## El modelo abierto
+
+`fdi-abierto-1.pt` aprendió solo de Poseidon3D, que es CC BY 4.0, y se usa con `--checkpoint`.
+No necesita arcadas de referencia: las posturas desde las que mira y el tamaño de los dientes
+viajan con los pesos, así que con él `--referencia` y `--referencias-entrenamiento` no hacen
+nada. Cumple los once criterios que lo comparan con C3, pero se quedó a un diente del que hacía
+falta para publicarlo, y por eso no es el de por defecto. Ver
+`docs/research/modelo-fdi-abierto.md`, §9.
+
 ## La pose, que es lo que hacía falta y no estaba
 
 El modelo se entrenó sobre Teeth3DS+ con `NormalizeScale`, que centra y escala pero

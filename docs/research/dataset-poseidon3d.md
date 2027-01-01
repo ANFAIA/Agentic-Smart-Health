@@ -1,9 +1,9 @@
 # Dataset — Poseidon3D (arcadas con dientes que faltan, numeradas)
 
-> **Estado (2026-12-27):** descargado de Zenodo y convertido, con el lado de las etiquetas
-> corregido (§4). Las 159 arcadas abiertas ya se han usado para la numeración con huecos y no
-> sirven para volver a probarla. Las 40 de los dos `test` de los autores están cerradas. Nada de él
-> está versionado.
+> **Estado (2027-01-01):** descargado de Zenodo y convertido, con el lado de las etiquetas
+> corregido (§4). **Ya no queda ninguna arcada sin usar**: las 159 abiertas sirvieron para la
+> numeración con huecos y para entrenar el [modelo abierto](modelo-fdi-abierto.md), y las 40 de los
+> dos `test` de los autores, para medirlo una vez. Nada de él está versionado.
 
 ## 1. Identidad
 
@@ -66,16 +66,18 @@ rechaza cualquier clase.
 |---|---:|---:|---:|---:|
 | `train` | 149 | 161 | 94 | 43 |
 | `validation` | 10 | 9 | 6 | 5 |
-| `test-simple` y `test-complex` (cerradas) | 39 | 51 | 14 | 13 |
+| `test-simple` y `test-complex` (abiertas el 2027-01-01) | 39 | 51 | 14 | 13 |
 | **Total** | **198** | **221** | **114** | **61** |
 
 ## 5. Reglas de uso
 
-- Las 40 arcadas de `test-simple` y `test-complex` se guardan para medir **una sola vez** un
-  modelo entrenado con este conjunto. El script no las convierte sin `--evaluacion-final`.
+- Las 40 arcadas de `test-simple` y `test-complex` se abrieron el 2027-01-01 para medir **una sola
+  vez** el [modelo abierto](modelo-fdi-abierto.md). Ya no prueban nada nuevo sobre numerar o separar
+  dientes. El script sigue sin convertirlas si no se le pide con `--evaluacion-final`.
 - Las 159 restantes ya se usaron para la numeración con huecos: 53 para diseñar el método y 106 para
   medirlo una vez ([`numeracion-con-huecos.md`](numeracion-con-huecos.md) §7). También están gastadas para la
-  frontera entre dientes ([`dientes-partidos.md`](dientes-partidos.md)). Pueden servir para entrenar, con el
-  lado corregido.
+  frontera entre dientes ([`dientes-partidos.md`](dientes-partidos.md)). Con 157 de ellas, y el
+  lado corregido, se ha entrenado el modelo abierto; las otras dos, `000101` y `000128`, son las del caso de
+  ejemplo.
 - No hay datos que identifiquen a nadie: solo mallas y números de caso.
 - Las imágenes `ejemplo-*` del README ([`docs/assets/visor/`](../assets/visor/)) y las de `uos-viewer` son de un paciente simulado hecho con las arcadas `000128` y `000101` ([`registro-simulado.md`](registro-simulado.md) §2). Llevan la cita de §2 y dicen que están modificadas. También sale de aquí, de la `000013`, la de [`dientes-partidos.md`](dientes-partidos.md).
