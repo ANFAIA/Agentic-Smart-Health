@@ -67,6 +67,14 @@ def test_lo_que_un_anotador_ve_discutible_no_puntua(
         "no_puntua": [["26", "ausente"]]}
 
 
+def test_cada_expresion_de_diseno_llega_a_la_casilla_de_su_pieza() -> None:
+    filas, verdad = b.textos_y_verdad("tablas-diseno2", "")
+    for fila in filas:
+        casillas = [c for q in b._preguntas(fila["texto"]) for c in q.casillas]
+        assert [f"{c.pieza}:" for c in casillas] == [c.trozo[:3] for c in casillas]
+        assert {p for p, _ in verdad[fila["id"]]["afirmado"]} <= {c.pieza for c in casillas}
+
+
 @pytest.mark.parametrize("parte", ["diseno", "prueba"])
 def test_en_las_tablas_todas_las_piezas_llegan_a_una_casilla(parte: str) -> None:
     filas, verdad = b.de_tablas(parte)
@@ -75,7 +83,7 @@ def test_en_las_tablas_todas_las_piezas_llegan_a_una_casilla(parte: str) -> None
         assert len({c.pieza for q in b._preguntas(fila["texto"]) for c in q.casillas}) == 32
 
 
-@pytest.mark.parametrize("parte", ["diseno", "prueba"])
+@pytest.mark.parametrize("parte", ["diseno", "prueba", "diseno2"])
 def test_las_frases_traen_una_respuesta_posible(parte: str) -> None:
     """Cada pieza de la respuesta está escrita en el texto, y ningún valor en dos listas."""
     filas = json.loads((RAIZ / f"fixtures/informes/frases-{parte}.json").read_text("utf-8"))

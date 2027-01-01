@@ -23,7 +23,8 @@ compone a propósito: informes que nombran una pieza junto a un hallazgo, inform
 por otra cosa (donde lo correcto es callar) e informes que no nombran ninguna.
 
 `prueba2` es la segunda prueba, con textos que no están en las otras dos partes. Sus frases y sus
-tablas las hizo quien no conocía el lector, y están en `fixtures/informes/`.
+tablas las hizo quien no conocía el lector, y están en `fixtures/informes/`. `diseno2` son 60 frases
+y 351 expresiones más, también de quien no lo conocía, para diseñarlo.
 
 **La verdad** está en `verdad-<conjunto>.json`, fuera del repositorio, como los textos: por
 informe, `afirmado`, `dudoso` y `no_puntua`, listas de `[pieza, hallazgo]`. Lo que el informe duda y
@@ -66,7 +67,7 @@ PARTES = {"diseno": (40, 14, 6), "prueba": (110, 35, 15), "prueba2": (110, 35, 1
 CBCT_PRUEBA2 = 136
 """Tantos informes de `cbct` como en `prueba`."""
 CONJUNTOS = [f"{fuente}-{parte}" for fuente in ("escaneos", "cbct", "frases", "tablas")
-             for parte in PARTES]
+             for parte in PARTES] + ["frases-diseno2", "tablas-diseno2"]
 ETIQUETAS = ("afirmado", "dudoso", "no_puntua")
 SEMILLA = 20261228
 

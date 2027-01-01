@@ -175,3 +175,55 @@ Si no da por hecho ninguno, `ninguno`. Si da por hecho más de uno, o dos person
 
 {TEXTOS}
 ~~~
+
+## Solo para diseñar
+
+Con estos dos se hicieron las frases y las expresiones de `diseno2`, que no son de la prueba. Quien
+cambia el lector las ha leído.
+
+### Una lista larga de expresiones
+
+Claude Opus 5.5 y Claude Sonnet 5.5, por separado. Después, los dos dijeron qué es cada expresión con el
+encargo de arriba, y quedaron las 351 de 362 en que las tres respuestas eran la misma.
+
+~~~text
+Llevas años leyendo informes dentales en español: de clínicas de España y de América, de radiólogos, de ortodoncistas, de programas de gestión y de programas que analizan radiografías. Haz una lista larga de cómo se dice en ellos, de un diente concreto, cada una de estas cosas:
+
+| Nombre | Qué es | Qué no es |
+|---|---|---|
+| `ausente` | El diente falta: extraído, perdido, agenesia | Sin erupcionar o incluido |
+| `restauracion` | El diente lleva un empaste, una reconstrucción, un perno, una incrustación, una corona o un puente apoyado en él | Sellado de fisuras, blanqueamiento, endodoncia sola |
+| `caries` | Lesión de caries actual | Pigmentación, desmineralización, caries ya tratada |
+| `perdida_osea_periodontal` | Pérdida del hueso que sujeta esa pieza | Recesión, sarro, inflamación, lesión del ápice, quiste |
+| `calculo_pulpar` | Calcificación dentro de la pulpa | Sarro |
+| `aparato_ortodoncico` | Algo de un aparato de ortodoncia, o que lo une a otros dientes, pegado a esa pieza | Alineador o placa que se quita |
+
+De cada una, 30 maneras distintas, de las más corrientes a las menos, tal como se escribirían en una línea del informe después del número del diente: en minúsculas y de una a siete palabras. Varía de verdad, no cambies solo un adjetivo: el término técnico, el de la calle, los de distintos países, la abreviatura que se entiende, lo que escribe un programa, lo que dicta un radiólogo. Cada una tiene que dejar claro ella sola, sin más contexto que el número del diente, que es esa cosa y no otra. Sin dudas («posible»), sin planes y sin juntar dos cosas.
+
+Y una séptima lista, `ninguno`, con 50 cosas corrientes que un informe dice de un diente y que no son ninguna de las seis.
+
+Devuelve solo un objeto JSON, sin nada antes ni después: {"ausente": ["…", …], "restauracion": […], "caries": […], "perdida_osea_periodontal": […], "calculo_pulpar": […], "aparato_ortodoncico": […], "ninguno": […]}
+~~~
+
+### Otras 60 frases
+
+Las escribió Claude Sonnet 5.5 y las contestó Claude Opus 5.5 con el encargo de anotar. Donde no
+coincidieron, no puntúa.
+
+~~~text
+Necesito 60 textos cortos, de una a cinco frases, como los que salen de verdad en informes dentales en español: de la exploración en la clínica, de una radiografía panorámica, de un CBCT, de ortodoncia, de periodoncia, de una urgencia o de un programa. Son para comprobar si un programa entiende lo que lee, así que interesan los que un lector con prisa entendería mal. Nada de ejercicios de laboratorio: cada uno tiene que poder ser el de un paciente.
+
+De cada texto apunta qué se afirma de cada diente nombrado con su número FDI, según estas reglas, que no se cambian:
+
+{REGLAS}
+
+Reparte así: unos 42 textos con algo que apuntar y unos 18 sin nada. Que salgan los seis hallazgos, cada uno en seis textos o más. Varía los dientes, las listas y los tramos, cómo se escriben los números, el país de quien escribe, el orden de las frases, lo que se niega, lo que se duda, lo que está por hacer, lo que ya pasó, lo que una frase corrige de otra y lo que se dice de un diente para hablar del de al lado. No repitas la misma situación con otros números.
+
+Antes de contestar, relee cada texto sin mirar tu respuesta, contéstalo otra vez y compara. Si una persona del oficio pudiera dudar de un valor, va en `no_puntua`. Cada diente que apuntes tiene que estar escrito con su número, o dentro de un tramo escrito. Sin nombres de persona ni de clínica.
+
+Devuelve solo una lista JSON, sin nada antes ni después (las listas vacías se omiten):
+
+[{"id": "q01", "prueba_que": "<qué es fácil entender mal>", "texto": "<el texto>", "afirmado": ["17 restauracion"], "dudoso": ["25 caries"], "no_puntua": ["36 ausente"]}, …]
+
+Los ids van de q01 a q60. Los hallazgos se llaman exactamente `ausente`, `restauracion`, `caries`, `perdida_osea_periodontal`, `calculo_pulpar` y `aparato_ortodoncico`.
+~~~
