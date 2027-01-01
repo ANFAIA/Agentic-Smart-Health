@@ -1324,41 +1324,22 @@ field. Referenced from a glTF node via \code{extras.uos\_gs\_uri}.\\
 \bottomrule
 \end{longtable}
 
-\subsection{Why a glTF conversion exists at all}
+\subsection{Why the mesh is converted to glTF}\label{sec:gltf}
 
-An STL is a triangle soup: no indices, no attributes, not one metadata field. Semantic
-picking (\S\ref{sec:picking}) is defined over per-sub-mesh metadata, and an STL cannot
-carry any. glTF can.
+An STL is a triangle soup: no indices, no attributes and no metadata. glTF has them, and any web
+viewer opens it.
 
-\paragraph{Normative: the conversion is lossy, so the original stays declared.}
-glTF requires \code{float32} positions and the ingested mesh is \code{float64}. At
-$\pm$100\,mm that leaves roughly 10\,nm of resolution, irrelevant for looking, not
-irrelevant for claiming reversibility. Therefore a container carrying
+\paragraph{Normative: the original stays declared.} The converted mesh is a layer-2 representation of a
+layer-1 acquisition (\S\ref{sec:planes}), however exact the conversion is. So a container carrying
 \code{scene/scene.glb} \MUST{} declare the source asset it was converted from --- by
 content address, since acquired originals are referenced and not carried
-(\S\ref{sec:external}) --- and the GLB \SHOULD{} name it in \code{extras.uos\_source\_asset}
-\emph{and} in the manifest's \code{derived\_from}. The converted scene is
-\textbf{presentation}; the original is the record, and the record is identified even where
-it is not held.
+(\S\ref{sec:external}) --- and name it in the manifest's \code{derived\_from}. The GLB \SHOULD{} name
+it too, in \code{extras.uos\_source\_asset}.
 
-\vspace{6px}
-
-Measured on the example container: the 85{,}731 vertices of \code{scene/scene.glb} are those of the
-STL it was given, bit for bit. The budget is 0.1\,mm.
-
-\paragraph{And that is not why the original stays declared.}
-This section used to argue that converting to glTF is lossy because ``the ingested mesh is
-\code{float64}''. \textbf{That is false for an STL.} A binary STL stores vertices as
-\code{float32} \emph{by definition of the format}; the \code{float64} is the loader's array,
-a widening of data that was never more precise. Going back to \code{float32} for glTF loses
-nothing, as the measurement above shows. From an \textbf{OBJ} ---
-decimal text, typically eight digits --- the loss is real, so the claim was true for half
-the inputs and stated for all of them.
-
-The rule that \code{scene.glb} \MUST{} declare its source in \code{derived\_from} stands,
-for the right reason: \textbf{provenance and regulatory layer} (\S\ref{sec:planes}), not
-resolution. A converted mesh is a layer-2 representation of a layer-1 acquisition, and that
-is true no matter how exact the conversion is. The scene is therefore layer 2 in the manifest.
+\paragraph{What the conversion loses.} glTF stores positions as \code{float32}. So does a binary STL,
+and from one nothing is lost: the 85{,}731 vertices of the example scene are those of the STL it was
+given, bit for bit. An OBJ is decimal text with some eight digits, and what does not fit in a
+\code{float32} is lost: less than 10\,nm within 100\,mm of the origin.
 
 \subsection{The scene graph}\label{sec:graph}
 
@@ -1405,7 +1386,10 @@ asset with its own \code{.glb}: its geometry goes in the \code{frame} of that as
 \code{registrations[]} place it, and no node of the scene names it. So a program that only opens the
 scene shows the scan of the canonical frame, and to show the rest it has to read the manifest.
 
-\subsubsection{Scene-level extras}
+\subsubsection{The extras of the file}
+At the root of the glTF JSON, and not in \code{scenes[0]}, for whoever opens the GLB without the
+manifest:
+
 \begin{lstlisting}[style=js]
 "extras": { "uos_frame": "frame.ios_master", "uos_units": "mm",
             "uos_source_asset": "asset.ios",
