@@ -149,8 +149,8 @@ and the \emph{relations between them}, in one file.}\\[2.2cm]
 \end{tabular}
 
 \vspace{0.8cm}
-{\color{uosgrey}\small Every figure was measured on a real clinical case
-contributed by Histora. This is a versioned, living specification, not the deliverable
+{\color{uosgrey}\small The figures come from one example container, and its patient does
+not exist (Appendix~\ref{app:figures}). This is a versioned, living specification, not the deliverable
 of a fixed term. Later versions revise it under the process of
 \S\ref{sec:process}; \S\ref{sec:artifacts} says where the schema for each
 version lives. This document is the contract. An implementation that follows it
@@ -289,12 +289,12 @@ something no reader types. They map one-to-one onto the sections here:
 (\S\ref{sec:record}), \code{derivados.py}
 (\S\ref{sec:derived}), \code{vistas.py} (\S\ref{sec:views}), \code{procedencia.py}
 (\S\ref{sec:provenance}), \code{validador.py} (\S\ref{sec:conformance}).\\
-The measured container & \code{another\_patient.uos} --- 12 entries, 18 views, 3 declared
-extensions, a provenance chain of 3 versions. Every real value quoted in this document is
-read from it. \textbf{It is not distributed with this specification}: it holds one
-patient's case, pseudonymised but real, and it is held by the project rather than published.
-A reader should not go looking for a file that does not accompany the document. What
-\emph{is} distributable is the synthetic conformance fixture of \S\ref{sec:fixture}.\\
+The example container & \code{caso-ejemplo.uos}, written by the reference implementation like any
+other case. Every figure quoted in this document is read from it, unless the text says otherwise.
+\textbf{Its patient does not exist}: the crowns and the gum are scans of people, from the public
+dataset Poseidon3D, and the rest is simulated or made up. At 126\,MB it is not in the
+repository; Appendix~\ref{app:figures} says what it holds and how to make it again. To test a
+reader, use the conformance fixture of \S\ref{sec:fixture}, which is.\\
 \bottomrule
 \end{longtable}
 
@@ -323,16 +323,16 @@ A \code{.uos} file \MUST{} be a ZIP archive (PKZIP, ISO/IEC 21320-1 profile) in 
 \paragraph{Rationale: why STORE.} With STORE and the ZIP central directory at the end,
 an HTTP client issuing \emph{range requests} reads the index and pulls a single asset
 without downloading the case. On the example container that is the difference between
-fetching 17.9\,MB of scene and fetching 183\,MB of case. Deflating the archive would take
+fetching 4\,MB of scene and fetching 126\,MB of case. Deflating the archive would take
 that away: a compressed entry has to be inflated from its start, so there is no useful
 byte range to ask for, and the container stops being addressable and becomes a package you
 open whole before touching anything.
 
 \paragraph{And what STORE costs, measured rather than assumed.} It is not free, and the
 usual justification --- ``the payloads are already compressed'' --- is only half true here.
-On the example container the entries total 183.2\,MB stored against 37.3\,MB deflated: the
-\code{.glb} is near its limit at 81\,\%, but the \code{.ply} layers, which are raw
-\code{float32}, fall to 13--15\,\%. The container is therefore about five times the size a
+On the example container the entries total 125.9\,MB stored against 34.6\,MB deflated: the
+appearance is near its limit at 90\,\%, but the measured density, which is three quarters of the
+container, falls to 12\,\%. The container is therefore 3.6 times the size a
 compressed archive would be, and a writer should know that before quoting a transfer time. The trade is still taken, because \textbf{the right place to compress is inside the asset,
 not in the container}. A Gaussian layer stored as SPZ, or a mesh carrying Draco, shrinks by
 the same order \emph{and} stays addressable by range; deflating the ZIP buys the same bytes
@@ -673,9 +673,9 @@ An asset that is declared but not carried sets \code{external} to \code{true}, a
 
 \begin{lstlisting}[style=js]
 { "id": "asset.ios", "external": true,
-  "uri":    "sha256:abca87e971dab2d6a49d60edfe7f73f95ce62410603df86e72373a8c874197cb",
-  "sha256":        "abca87e971dab2d6a49d60edfe7f73f95ce62410603df86e72373a8c874197cb",
-  "bytes": 11004334, "media_type": "model/stl", "frame": "frame.ios_master" }
+  "uri":    "sha256:3035eacec9ea286ed073dea6d9b6c1f9521d067e4fe222e17b3a3ad553446555",
+  "sha256":        "3035eacec9ea286ed073dea6d9b6c1f9521d067e4fe222e17b3a3ad553446555",
+  "bytes": 8255384, "media_type": "model/stl", "frame": "frame.ios_master" }
 \end{lstlisting}
 
 \paragraph{Locators: where the original lives, as a hint.} A content address says
@@ -818,11 +818,11 @@ only the manifest and one asset. A writer \MAY{} override a single asset's value
 example container gives its Gaussian field 25, ahead of the volume it was fitted to.
 
 \paragraph{On \code{derived\_from}, and why the field exists.} \code{scene/scene.glb}
-is the scanner mesh re-indexed into glTF: the same 220{,}085 triangles as the STL. Without
+is the scanner mesh re-indexed into glTF: the same triangles as the STL. Without
 this field the manifest declared it as a free-standing \code{mesh\_gs\_scene} with no link
 to the \code{asset.ios} it converts, so a recipient had no way to know it was a conversion
 rather than an independent source. The information existed --- inside the GLB, as
-\code{extras.uos\_source\_asset} --- but recovering it meant parsing eighteen megabytes of
+\code{extras.uos\_source\_asset} --- but recovering it meant fetching and parsing the whole
 glTF to learn something the manifest states in one line.
 
 \subsection{Registration}
@@ -859,20 +859,20 @@ are not the same claim, and the format refuses to let them look alike.
 
 \paragraph{The rule keys on the operator, and it must.} The reference implementation
 originally keyed it on \code{method == "auto\_dl"}, and the consequence is instructive: the
-only registration it emits declares \code{method: "icp\_surface"}, so the case in the
-example container, automatic, unverified, 0.666\,mm of residual, \emph{did not trip
-the rule it exists for}. A safeguard written against one algorithm's name stops working the
+only registration it emitted declared \code{method: "icp\_surface"}, so an automatic
+registration that nobody had looked at \emph{did not trip the rule it exists for}. A safeguard written against one algorithm's name stops working the
 moment someone uses a different algorithm, which is every time. Who computed it is the
 question; how, is a separate field.
 
 \begin{lstlisting}[style=js]
 { "id": "reg.ct_to_ios", "source_frame": "frame.ct_001", "target_frame": "frame.ios_master",
-  "transform_4x4_row_major": [0.99786, 0.02798, 0.05902, -89.3628,
-                             -0.05533,-0.11815, 0.99145, -22.6927,
-                              0.03471,-0.99260,-0.11635,  38.7773,
+  "transform_4x4_row_major": [0.99860, 0.01655, 0.05030,  -3.5488,
+                             -0.04080,-0.36511, 0.93007, -62.7501,
+                              0.03375,-0.93082,-0.36393, -22.7951,
                               0.0,     0.0,     0.0,       1.0],
-  "method": "icp_surface", "rms_error_mm": 0.666,
-  "operator": "auto:geometric-fusion-agent@0.2.0", "verified_by": null }
+  "method": "crown_edge", "rms_error_mm": 0.213, "fit_for": ["visualization"],
+  "operator": "auto:geometric-fusion-agent@0.5.0", "verified_by": null,
+  "regulatory": {"layer": 2, "clearances": []} }
 \end{lstlisting}
 
 \subsection{Frame}
@@ -1283,7 +1283,7 @@ assuming a legal act is the failure this field exists to prevent.
 
 \paragraph{Occlusion.} Mandible-to-maxilla --- the bite registration --- is the
 clinically most important registration of a dental case, and the format did not name it.
-The reference case is maxilla-only and that is why it never appeared; that is a reason to
+The first case was maxilla-only and that is why it never appeared; that is a reason to
 reserve it, not to omit it. The id \code{reg.mandible\_to\_maxilla} is reserved, with
 \code{method: "bite\_scan"}. A case with two arches \MUST{} declare either that
 registration or \code{occlusion: "not\_recorded"} --- \textbf{silence is never ``there
@@ -1297,8 +1297,8 @@ half of a rehabilitation is about. \code{uos\_site} is reserved with
 
 \paragraph{Fitness for use.} \code{rms\_error\_mm} is a global average and \textbf{does not
 decide a clinical use}: for guided implant surgery what matters is the maximum local error
-in the region of interest. It does not even say whether the alignment is right: the 0.666\,mm
-of the example above belong to a scan that later turned out not to fit its CBCT.
+in the region of interest. It does not even say whether the alignment is right: on a real case, an
+ordinary-looking 0.666\,mm belonged to a scan that later turned out not to fit its CBCT.
 \code{Registration} therefore carries optional \code{max\_error\_mm},
 \code{target\_registration\_error\_mm} --- the \textbf{Target Registration Error}
 (\textbf{TRE}), measured at points \emph{not} used to compute
@@ -1452,16 +1452,15 @@ it is not held.
 
 \vspace{6px}
 
-Measured reversibility on the reference case: the mesh regenerates from the container with
-$4.59\times10^{-6}$\,mm of error against a 0.1\,mm budget --- an error of the order of
-\code{float32}'s rounding unit, which is what the measurement actually shows.
+Measured on the example container: the 85{,}731 vertices of \code{scene/scene.glb} are those of the
+STL it was given, bit for bit. The budget is 0.1\,mm.
 
 \paragraph{And that is not why the original stays declared.}
 This section used to argue that converting to glTF is lossy because ``the ingested mesh is
 \code{float64}''. \textbf{That is false for an STL.} A binary STL stores vertices as
 \code{float32} \emph{by definition of the format}; the \code{float64} is the loader's array,
 a widening of data that was never more precise. Going back to \code{float32} for glTF loses
-nothing, and the residual above is the STL's own \code{float32}. From an \textbf{OBJ} ---
+nothing, as the measurement above shows. From an \textbf{OBJ} ---
 decimal text, typically eight digits --- the loss is real, so the claim was true for half
 the inputs and stated for all of them.
 
@@ -1702,8 +1701,8 @@ plausibly and wrongly.
 
 \subsection{External Gaussian layers}\label{sec:gsnodes}
 
-Layers that do not embed --- the measured CBCT density field is 1{,}341{,}990 primitives
-and 78\,MB --- travel as separate entries inside the container and are referenced from a
+Layers that do not embed --- the measured CBCT density field is 1{,}659{,}904 primitives
+and 93\,MB --- travel as separate entries inside the container and are referenced from a
 child node:
 
 \begin{lstlisting}[style=js]
@@ -1816,11 +1815,11 @@ Three real descriptors, abridged:
 \begin{lstlisting}[style=js]
 // scene/field.gs.json -- the CBCT density field
 { "role": "twin density field", "measured": true, "profile": "uos-twin/1.0",
-  "frame": "frame.ct_001.centered", "units": "mm", "n_primitives": 1341990,
+  "frame": "frame.ct_001.centered", "units": "mm", "n_primitives": 1659904,
   "note": "density MEASURED by the CBCT: `density` is normalised sigma, not opacity, and
            scales are in linear millimetres, NOT logarithms",
   "density": {"reading": "sample", "grey_range": [300.0, 2000.0]},
-  "subsampling": {"step_voxels": [3,3,1], "from": 12072785, "to": 1341990,
+  "subsampling": {"step_voxels": [1,1,1], "from": 1659904, "to": 1659904,
                   "method": "stride",
                   "occupancy": {"threshold": ..., "unit": "grey_value",
                                 "note": "one primitive per voxel above this threshold.
@@ -1844,7 +1843,7 @@ Three real descriptors, abridged:
 
 // derived/appearance.meta.json -- the trained appearance, in derived/appearance.glb
 { "role": "real appearance trained with gsplat", "measured": false,
-  "profile": "uos-gs-appearance/1.0", "frame": "frame.ios_master", "n_primitives": 113827,
+  "profile": "uos-gs-appearance/1.0", "frame": "frame.ios_master", "n_primitives": 88278,
   "color_gain": 1.373837388640886,
   "note": "f_dc_* = colour MEASURED PER TOOTH ... NOT measured=true: the optimiser moved,
            split and pruned the Gaussians, so there is no 1:1 correspondence with what was
@@ -2421,7 +2420,7 @@ layer 1, cheap, versionable, and they are the natural mechanism for deep links
 (\code{caso.uos\#view=view.pieza\_24} --- a \textbf{proposed} fragment syntax, since the
 media type that would define it is not registered and no viewer implements it yet) and for
 longitudinal comparison: the same view applied to \code{v1} and \code{v2}, side by side.
-The example container stores 18.
+The example container stores 19: four of the whole arch and one per tooth.
 
 \begin{lstlisting}[style=js]
 { "views": [
@@ -3123,12 +3122,10 @@ whole point: a recipient with the container and nothing else --- no repository, 
 Gaussian layer would be contributing nothing and the chain would not close.
 
 \paragraph{The \code{measured} column is not decoration.} Without it, ``I have no colour
-here'' and ``I have the wrong colour here'' look identical. On the reference case
-108{,}922 of 112{,}067 vertices take the tone of their own tooth or that of the gingiva; of
-the remainder, 7 carry a projected pixel, 97 inherit it from the nearest measured vertex and
-3{,}041 are painted with a flat fallback tone that is \textbf{not the patient's colour}. One
-byte per vertex turns that from a doubt into a question anyone can answer without opening the
-\code{.uos}.
+here'' and ``I have the wrong colour here'' look identical. On the example container 69{,}330 of 85{,}731 vertices
+carry the colour measured on their own tooth or on the gum. Almost all the rest are on six crowns
+whose colour no photograph gave, and have \code{measured} at 0. One byte per vertex turns that from a
+doubt into a question anyone can answer without opening the \code{.uos}.
 
 \paragraph{Ambient occlusion is deliberately not applied.} \code{\_AO} is a visualisation
 factor. It has no place in a file somebody may print or take measurements on: darkening a
@@ -3518,8 +3515,8 @@ today.\\
   viewers see an uncoloured point cloud. \S\ref{sec:khr}.
   \item \textbf{The Gaussian layers are monolithic.} STORE makes a container
   \emph{addressable} --- an HTTP client can fetch one asset without downloading the case ---
-  and that is true for the manifest and for a 17.9\,MB GLB. It is not the same as
-  \emph{streamable}, which the title suggests: \code{scene/field.ply} is 78\,MB in one file,
+  and that is true for the manifest and for a 4\,MB GLB. It is not the same as
+  \emph{streamable}, which the title suggests: \code{scene/field.ply} is 93\,MB in one file,
   so the range request is all-or-nothing, and on a clinic's poor connection that is not
   progressive. There is no level-of-detail and no per-region loading. A future version
   should evaluate splitting large layers into parts --- by FDI region or by spatial block ---
@@ -3534,14 +3531,14 @@ today.\\
   \code{derived/scene\_partitioned.glb} means knowing that a \code{.uos} is a ZIP, that
   \code{derived/} exists, and that an alternative scene lives inside it --- and a reader
   that knows all three already knows enough to join \code{derived/seg\_teeth.bin} by vertex
-  index, which is 0.22\,MB against the 17.8\,MB the duplicate would cost. \textbf{And a
+  index, which is 0.17\,MB against the 4\,MB the duplicate would cost. \textbf{And a
   duplicate with no arbiter is worse than the loss}: two copies of the same geometry, each
   individually valid, with nothing in the container declaring which one governs when they
   drift. A writer that has a concrete reader asking for it should emit it; one that does
   not, should not.
-  \item \textbf{Every figure here was measured on a real patient's case}, which the project
-  holds and does not publish. What is distributable is the \emph{conformance fixture}
-  (\S\ref{sec:fixture}), built on synthetic data for exactly that reason.
+  \item \textbf{The figures here describe one container}, and its patient is invented
+  (Appendix~\ref{app:figures}). They show what the format holds and what it costs; they say nothing of
+  how well a method works on a person.
   \item \textbf{The media type is unregistered.} \code{application/vnd.uos+zip} is a
   proposal; registering it in the \code{vnd.} tree is for the maintainer, Gemedata Inc.
   (\S\ref{sec:container}). Nothing depends on it meanwhile: a reader identifies a container
@@ -4503,33 +4500,41 @@ remind & Data protection impact assessment. & always\\
 
 \section{Measured figures}\label{app:figures}
 
-Every number in this document comes from a real clinical case --- a maxillary arch, an
-intraoral scan, a CBCT, nine photographs and three reports --- not from an example built
-to illustrate it. They are grouped by what each one is evidence \emph{for}.
+\subsection*{The patient of the example}
+
+The figures of this document come from one container, \code{caso-ejemplo.uos}, and \textbf{its patient does
+not exist}. The reference implementation wrote it from a scan, a CBCT, five photographs, a report and a
+dental record, as it writes any other case.
+
+\begin{longtable}{L{6.2cm} L{9.2cm}}
+\toprule
+\textbf{Real} & \textbf{Invented}\\
+\midrule
+\endhead
+The shape of the crowns and the gum: scans of people from the public dataset Poseidon3D (CC~BY~4.0),
+modified. The upper and the lower arch are from two people & The roots, the bone and the CBCT, made by the
+project's simulator; the photographs, which are computer renders; the report and the record\\
+\bottomrule
+\end{longtable}
+
+\code{docs/research/paciente-de-ejemplo.md}, in the reference repository, has the hash of the file, the
+commit that wrote it and the command that gives these figures.
 
 \subsection*{What the example container holds}
-
-These are the figures a reader will meet on opening \code{another\_patient.uos}, and they
-describe a container emitted exactly as \S\ref{sec:external} requires: the acquired
-originals are referenced, everything UOS composes is inside.
 
 \begin{longtable}{L{6.2cm} L{9.2cm}}
 \toprule
 \textbf{Item} & \textbf{Value}\\
 \midrule
 \endhead
-ZIP entries & 12. \textbf{Note:} Measured on the container as last written, which predates 0.6.0
-moving the per-Gaussian FDI labels out of the payloads and into
-\code{derived/seg\_gaussians.<layer>.\{bin,meta.json\}}: a container written by today's
-writer carries two more entries per labelled layer. The figure is left as measured rather
-than recomputed by reading the writer, because this table says \emph{measured}\\
-Stored views & 18 (four anatomical, the rest one per annotated tooth)\\
-Declared extensions & 3, all in \code{extensions\_used}, none required\\
-Provenance chain & 3 versions\\
-Mesh & 112{,}067 vertices, 220{,}085 triangles, a single unpartitioned primitive\\
-Appearance layer & 113{,}827 Gaussians, SH degree 1, \code{srgb\_rec709\_display}\\
-CBCT density field & 1{,}341{,}990 Gaussians, subsampled $3\times3\times1$ from
-12{,}072{,}785\\
+ZIP entries & 24, 125.9\,MB. The 8 originals are referenced by their hash and stay out (\S\ref{sec:external})\\
+Stored views & 19: four of the whole arch and one per tooth\\
+Declared extensions & 8, all in \code{extensions\_used}, none required\\
+Provenance chain & 2 versions\\
+Mesh & 85{,}731 vertices and 165{,}106 triangles in one primitive\\
+CBCT density field & 1{,}659{,}904 Gaussians, one per voxel above the threshold\\
+Field fitted to it & 265{,}319 Gaussians, 6.3 times fewer\\
+Appearance & 88{,}278 Gaussians, SH degree 1\\
 \bottomrule
 \end{longtable}
 
@@ -4540,30 +4545,22 @@ CBCT density field & 1{,}341{,}990 Gaussians, subsampled $3\times3\times1$ from
 \textbf{Measurement} & \textbf{Value} & \textbf{The claim it backs}\\
 \midrule
 \endhead
-CBCT$\to$scanner registration & \code{icp\_surface}, RMS 0.666\,mm, \code{verified\_by}
-null & That a registration carries its own error and its own verification status
-(\S\ref{sec:manifest}) --- this one is provisional, a viewer must say so, and \textbf{the
-validator says so too}: it emits a warning naming the registration, so the obligation does
-not rest on the viewer remembering. It also now declares \code{regulatory} (layer 2, an
-automatic computation) and \code{fit\_for: ["visualization"]}. \textbf{It was also wrong}: that
-scan does not fit that CBCT, and the residual did not show it. What the figure backs is the two
-fields, not the alignment.\\
+CBCT$\to$scanner registration & \code{crown\_edge}, RMS 0.213\,mm, \code{verified\_by} null & That a
+registration carries its own residual, what it is fit for and whether anybody has checked it
+(\S\ref{sec:manifest}). Here the error can be measured too, because the patient is invented: the crowns
+are 0.20\,mm from their place (median) and 0.47\,mm at the worst point. With a person, only the
+residual would be known\\
 
-Mesh reversibility & $4.59\times10^{-6}$\,mm against a 0.1\,mm budget & That reversibility
-means regenerating the mesh from what travels, not returning the ingested file
-(\S\ref{sec:external}). The residual is the \code{float32} of the STL itself --- the order
-of that format's own rounding unit, not a loss the conversion introduced.\\
+Mesh reversibility & 0\,mm against a 0.1\,mm budget & That reversibility means regenerating the mesh from
+what travels, not returning the ingested file (\S\ref{sec:external})\\
 
-Per-slice verification at scale & 397 slices, 419 entries, 0 errors, 0 warnings & That
-\S\ref{sec:dirasset} works on a full series: a missing, altered or extra slice is caught
-individually. Measured on a container written before originals stopped travelling
-(\S\ref{sec:external}); the machinery it exercised is the same one that now emits
-\code{parts[]} for a referenced series, so that whoever holds the CBCT can prove no slice
-is missing.\\
+Per-slice verification & 240 slices, all equal to those of the folder they came from. With one byte of one
+slice changed, that one is named & That \code{parts[]} lets whoever holds the CBCT prove that no slice is
+missing or changed, although the container does not carry it (\S\ref{sec:dirasset})\\
 
-Closed arch export & watertight, 12{,}025 closing faces, 11{,}936\,mm$^3$, 3.2\,s & That
-the composed scene yields something the scan alone does not: a printable solid, and a
-per-tooth file with a scanner-measured crown and a CBCT-reconstructed root.\\
+Closed arch export & Watertight, 12{,}596 closing triangles, 38.9\,cm$^3$ with its base & That the twin gives
+something the scan alone does not: a solid that can be printed. Its companion file says which triangles were
+measured and which were added\\
 \bottomrule
 \end{longtable}
 
