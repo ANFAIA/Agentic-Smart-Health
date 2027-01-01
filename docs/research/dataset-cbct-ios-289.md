@@ -56,7 +56,7 @@ mirando solo el índice, cuando no se había abierto más que a la 265.
   primer eje va al revés que en un NIfTI corriente, y hay que leer la matriz para no poner la boca en el
   espejo.
 - Las cabeceras no llevan ningún texto, así que tampoco datos de nadie.
-- ⚠️ **El CBCT mide un 2,7 % más que los escaneos**, igual en las doce personas y en las dos arcadas. Es del
+- ⚠️ **El CBCT mide un 2,8 % más que los escaneos**, igual en las doce personas y en las dos arcadas. Es del
   conjunto, y no se sabe cuál de los dos lleva mal el milímetro.
 - Los grises son más altos que en los otros CBCT del proyecto: el esmalte pasa de 2600 y el hueso cortical,
   de 1800.
