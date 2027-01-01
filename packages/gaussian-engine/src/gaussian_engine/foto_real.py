@@ -94,6 +94,9 @@ ENCIA_CLARA = 0.85
 #: Donde llega menos de esta luz (en logaritmo, frente a la de toda la foto), no se coge lo que
 #: queda por debajo de esta parte de la claridad de los dientes: parecería una caries.
 AL_BORDE, POCA_LUZ, SOMBRA = 0.75, -0.5, 0.7
+#: Ahí, y en las fotos de la cara de masticar, tampoco se coge la encía que queda por debajo de esta
+#: parte de la claridad de toda la encía: es el hueco de la mejilla.
+ENCIA_OSCURA = 0.5
 
 #: Separación de las gaussianas en los dientes, en la encía de alrededor y en lo demás.
 PASO_DIENTE_MM = 0.17
@@ -119,6 +122,8 @@ DE_CANTO = 0.3
 MANDA = 4.0
 #: De un diente del que se ve esta parte, lo que falta va a medias entre su tono y el de los demás.
 POCO_VISTO = 0.2
+#: Lo que se aparta en claridad, en logaritmo, del tono de su diente lo que ya es una mancha.
+MANCHA = 0.4
 
 
 @dataclass(frozen=True)
@@ -633,23 +638,31 @@ def colorea(m: Muestras, miradas: dict[int, _Mirada],
 
 def _sin_labios_ni_sombras(m: Muestras, miradas: Sequence[_Mirada], luces: Sequence[np.ndarray],
                            plano: np.ndarray) -> list[_Mirada]:
-    """Quita lo que parecía encía y es demasiado claro, y las sombras de la mejilla."""
+    """Quita lo que parecía encía y es demasiado claro, y las sombras que hace la mejilla."""
     from scipy.spatial import cKDTree
 
     claro = plano @ LUMINANCIA
-    diente = float(np.median(np.concatenate([y[x.clase == 1]
-                                             for y, x in zip(claro, miradas, strict=True)])))
+
+    def normal(clase: int) -> float:
+        suyos = np.concatenate([y[x.clase == clase] for y, x in zip(claro, miradas, strict=True)])
+        return float(np.median(suyos)) if len(suyos) else 0.0
+
+    diente, encia = normal(1), normal(2)
     salida = []
     for y, luz, mirada in zip(claro, luces, miradas, strict=True):
-        fuera = (mirada.clase == 2) & (y > ENCIA_CLARA * diente)
+        corona, rosa = mirada.clase == 1, mirada.clase == 2
+        al_borde = np.abs(mirada.sitio[:, 0]) > AL_BORDE
+        fuera = rosa & (y > ENCIA_CLARA * diente)
+        sombra = rosa & (al_borde | mirada.de_masticar) & (y < ENCIA_OSCURA * encia)
         if not mirada.de_masticar:
-            llega = luz.mean(1) - np.median(luz[mirada.clase == 1].mean(1))
-            sombra = (mirada.clase == 1) & (np.abs(mirada.sitio[:, 0]) > AL_BORDE) & (
-                llega < POCA_LUZ) & (y < SOMBRA * diente)
-            if sombra.any():
-                # Y lo que la rodea, que está a media sombra.
-                cerca, _ = cKDTree(m.puntos[sombra]).query(m.puntos, distance_upper_bound=0.7)
-                fuera |= (mirada.clase == 1) & np.isfinite(cerca)
+            llega = luz.mean(1) - np.median(luz[corona].mean(1))
+            sombra |= corona & al_borde & (llega < POCA_LUZ) & (y < SOMBRA * diente)
+        for suyos in (corona, rosa):
+            if (sombra & suyos).any():
+                # Con lo que la rodea, que está a media sombra.
+                cerca, _ = cKDTree(m.puntos[sombra & suyos]).query(m.puntos,
+                                                                   distance_upper_bound=0.7)
+                fuera |= suyos & np.isfinite(cerca)
         salida.append(replace(mirada, clase=np.where(fuera, 0, mirada.clase),
                               peso=np.where(fuera, 0.0, mirada.peso)))
     return salida
@@ -693,6 +706,7 @@ def _rellena(m: Muestras, color: np.ndarray, clase: np.ndarray,
             tonos[pieza] = _por_tercios(altura[hay], color[hay])
             visto[pieza] = len(hay) / len(suyo)
     de_todos = np.median([t for p, t in tonos.items() if p], axis=0) if any(tonos) else None
+    propios = dict(tonos)
     for pieza in tonos:
         if pieza and de_todos is not None:
             # De una esquina de un diente no se saca el tono del diente entero.
@@ -711,7 +725,11 @@ def _rellena(m: Muestras, color: np.ndarray, clase: np.ndarray,
         if pieza not in tonos:
             continue
         hay = suyo[clase[suyo] == (1 if pieza else 2)]
-        cerca, d = _lo_de_al_lado(m.puntos[hay], color[hay], peso[hay] ** 2, m.puntos[falta])
+        # Una mancha se queda donde se ve: no se alarga a lo que no se ve.
+        aparta = np.log(np.maximum(color[hay] @ LUMINANCIA, 1e-6) / np.maximum(
+            _a_la_altura(propios[pieza], altura[hay]) @ LUMINANCIA, 1e-6))
+        manda = peso[hay] ** 2 * np.where(np.abs(aparta) > MANCHA, 0.01, 1.0)
+        cerca, d = _lo_de_al_lado(m.puntos[hay], color[hay], manda, m.puntos[falta])
         mezcla = np.clip((d[:, None] - 0.8) / 2.5, 0.0, 1.0)
         salida[falta] = cerca * (1 - mezcla) + lejos * mezcla
         # La encía de lejos ya no es «lo de al lado».

@@ -294,24 +294,44 @@ def test_un_reflejo_y_el_labio_no_se_cogen(mallas, boca, frente) -> None:
     assert encia.any() and not (encia & (px[:, 0] < 560)).any()
 
 
-@pytest.mark.parametrize("de_masticar, se_quita", [(False, True), (True, False)])
-def test_la_sombra_de_la_mejilla_no_parece_una_caries(de_masticar: bool, se_quita: bool) -> None:
-    """Dos manchas igual de oscuras: una corona de metal a media foto y la sombra del fondo."""
-    x = np.linspace(-1, 1, 4000)
-    n = len(x)
-    metal, sombra = (x > 0.45) & (x < 0.55), (x > 0.88) & (x < 0.95)
-    plano = np.where((metal | sombra)[:, None], 0.15, 0.5) * np.ones((n, 3))
-    m = fr.Muestras(np.column_stack([30 * x, 0 * x, 0 * x]), np.tile([0.0, 0, 1], (n, 1)),
-                    np.full(n, 36), np.full(n, 36), np.ones(n))
-    mirada = fr._Mirada(plano, np.ones(n, dtype=np.int8), np.ones(n),
-                        np.column_stack([x, 0 * x]), np.ones(n), de_masticar)
+@pytest.mark.parametrize("de_masticar", [False, True])
+def test_la_sombra_de_la_mejilla_no_parece_una_caries(de_masticar: bool) -> None:
+    """Dos manchas igual de oscuras en los dientes y en la encía: una a media foto y otra al fondo.
+
+    La de media foto es de verdad: una corona de metal, un lunar. La del fondo es la mejilla. En la
+    foto de la cara de masticar, los dientes se ven bien en todas partes y es la encía la que no.
+    """
+    n = 4000
+    x = np.tile(np.linspace(-1, 1, n), 2)
+    diente = np.arange(2 * n) < n
+    media, fondo = (x > 0.45) & (x < 0.55), (x > 0.88) & (x < 0.95)
+    plano = (np.where(diente, 0.5, 0.15) * np.where(media | fondo, 0.3, 1.0))[:, None].repeat(3, 1)
+    m = fr.Muestras(np.column_stack([30 * x, np.where(diente, 0, 20), 0 * x]),
+                    np.tile([0.0, 0, 1], (2 * n, 1)), np.where(diente, 36, 0),
+                    np.full(2 * n, 36), np.ones(2 * n))
+    mirada = fr._Mirada(plano, np.where(diente, 1, 2).astype(np.int8), np.ones(2 * n),
+                        np.column_stack([x, 0 * x]), np.ones(2 * n), de_masticar)
     luz = np.repeat(-1.5 * x[:, None] ** 2, 3, axis=1)
     salida, = fr._sin_labios_ni_sombras(m, [mirada], [luz], plano[None])
-    assert (salida.clase[metal] == 1).all() and (salida.peso[metal] == 1).all()
-    assert (salida.clase[sombra] == 1).any() != se_quita
-    assert (salida.peso[salida.clase == 0] == 0).all()
+    queda = salida.clase > 0
+    assert queda[diente & media].all() and queda[diente & fondo].any() == de_masticar
+    assert queda[~diente & media].any() != de_masticar and not queda[~diente & fondo].any()
+    assert (salida.peso > 0).tolist() == queda.tolist()
     # De lo que no está en sombra solo se va la orilla.
-    assert 1 - (salida.clase[~sombra] == 1).mean() < 0.03
+    assert queda[~(media | fondo)].mean() > 0.95
+
+
+def test_una_mancha_no_se_alarga_a_lo_que_no_se_ve() -> None:
+    """Se ve medio diente, con una fisura oscura justo al borde de lo que se ve."""
+    x, y = (c.ravel() for c in np.meshgrid(np.arange(0, 8, 0.15), np.arange(0, 8, 0.15)))
+    n = len(x)
+    m = fr.Muestras(np.column_stack([x, y, 0 * x]), np.tile([0.0, 0, 1], (n, 1)),
+                    np.full(n, 26), np.full(n, 26), y)
+    visto, fisura = x < 4, (x > 3.6) & (x < 4) & (y > 3) & (y < 5)
+    color = np.where(fisura[:, None], 0.05, 0.5) * visto[:, None] * np.ones((n, 3))
+    salida, _ = fr._rellena(m, color, np.where(visto, 1, 0), np.ones(n))
+    assert salida[~visto].min() > 0.4
+    assert (salida[fisura] == 0.05).all()
 
 
 def test_si_ninguna_foto_vale_no_se_pinta_nada(mallas, boca, frente) -> None:

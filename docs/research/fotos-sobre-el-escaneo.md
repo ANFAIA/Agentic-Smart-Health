@@ -41,7 +41,8 @@ El código está en `gaussian_engine`: `dientes_foto`, `camara_foto`, `foto_real
    más de 0,5 mm. <!--const:DIENTE_MAXIMO_MM--> Tampoco cuando la cámara se calcula sin ese diente: así nadie se da la razón a
    sí mismo.
 5. **Coger el píxel.** No se coge si otra parte de la boca está delante, si la superficie se ve de canto, si está a menos de un
-   cuarto de milímetro de otro diente o si brilla por el flash. De la encía se coge la que rodea a los dientes.
+   cuarto de milímetro de otro diente o si brilla por el flash. Tampoco la sombra de la mejilla sobre las últimas muelas, que
+   parecería una caries. De la encía se coge la que rodea a los dientes.
 6. **Igualar la luz.** Al fondo de la boca llega menos flash. Se busca una luz que cambie despacio a lo ancho de cada foto y que
    explique por qué el mismo trozo de diente sale distinto en dos fotos. Un diente más oscuro que los de al lado sigue saliendo
    más oscuro.

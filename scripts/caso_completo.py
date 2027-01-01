@@ -819,7 +819,9 @@ def main() -> int:
              "espejo, así que la foto sola no dice cuál es: lo dice una persona y se comprueba con "
              "el escaneo, y si no cuadran esa foto no aporta color. Una foto hecha con espejo hay "
              "que darle la vuelta antes. `nombre=no` dice que no es una vista de lado de la arcada "
-             "de arriba: una oclusal, la otra arcada o un primer plano.",
+             "de arriba: una oclusal, la otra arcada o un primer plano. Solo se mira cuando las "
+             "fotos no se ponen sobre el escaneo (`--red-fotos`): ahí el lado lo dice la forma de "
+             "los dientes.",
     )
     ap.add_argument(
         "--margen-gingival", choices=("no", "propone", "aplica", "aplica-experto"),
