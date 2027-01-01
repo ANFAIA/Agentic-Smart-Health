@@ -35,9 +35,8 @@
 \usepackage[colorlinks=true,linkcolor=uosblack,urlcolor=uosblack,citecolor=uosblack]{hyperref}
 
 % ------------------------------------------------------------------ misc ----
-% Identificadores como `extensions_required` no se parten, y en una columna estrecha se
-% salen al margen. Esto deja a TeX estirar el espaciado en la linea desesperada en vez
-% de desbordarla: una linea algo suelta se lee, una que invade el margen no.
+% Un identificador largo no se parte y en una columna estrecha se sale al margen: se deja estirar
+% el espaciado de esa linea.
 \setlength{\emergencystretch}{3em}
 
 \setlist{itemsep=1pt,topsep=3pt,parsep=0pt}
@@ -46,11 +45,10 @@
 \titleformat{\section}{\Large\bfseries\color{uosblack}}{\thesection}{0.7em}{}
 \titleformat{\subsection}{\large\bfseries\color{uosblack}}{\thesubsection}{0.7em}{}
 \titleformat{\subsubsection}{\normalsize\bfseries}{\thesubsubsection}{0.7em}{}
-% La version del formato, escrita UNA vez. La portada, el encabezado de pagina y el nombre
-% de los esquemas la repetian a mano, y al subir 0.2 -> 0.3 el bump arreglo la portada y se
-% dejo el `\fancyhead`: todas las paginas del PDF anunciaban una version que el documento ya
-% no era. `scripts/docs_sync.py` ata esto a `UOS_VERSION` del contrato.
+% Version, estado y fecha, escritos una vez. `scripts/docs_sync.py` compara \uosver con `UOS_VERSION`.
 \newcommand{\uosver}{0.4}
+\newcommand{\uosstatus}{Draft}
+\newcommand{\uosdate}{1 January 2027}
 
 \pagestyle{fancy}\fancyhf{}
 \fancyhead[L]{\footnotesize\color{uosgrey}UOS: Unified Oral Scene v\uosver}
@@ -114,52 +112,40 @@
 
 \begin{titlepage}
 \centering
-\vspace*{2.5cm}
-{\color{uosgrey}\large Format Specification}\\[0.6cm]
-{\color{uosblack}\Huge\bfseries UOS: Unified Oral Scene}\\[0.5cm]
-{\color{uosblack}\LARGE Version \uosver}\\[1.4cm]
+\vspace*{1.2cm}
+{\color{uosgrey}\large Format Specification}\\[0.5cm]
+{\Huge\bfseries UOS: Unified Oral Scene}\\[0.4cm]
+{\LARGE Version \uosver}\\[1.0cm]
 {\large An open container for a complete dental case:\\
 geometry, volume, appearance, imaging, clinical findings\\
-and the \emph{relations between them}, in one file.}\\[2.2cm]
+and the \emph{relations between them}, in one file.}\\[1.2cm]
 
-\begin{tabular}{@{}rl@{}}
-\textbf{Status} & Draft; reference implementation complete and shipping\\
-\textbf{Container media type} & \code{application/vnd.uos+zip} (proposed, unregistered; \S\ref{sec:container})\\
-\textbf{File extension} & \code{.uos}\\
-\textbf{Manifest schema} & \code{schemas/uos-manifest-0.4.schema.json}\\
- & (JSON Schema 2020-12; see \S\ref{sec:artifacts} for its \code{\$id})\\
-\textbf{Dependencies} & glTF 2.0 and \code{KHR\_gaussian\_splatting} (ratified in September 2026)\\
-\textbf{References} & DICOM PS3.10; FHIR R4; ISO 3950 (FDI)\\
-\textbf{Audience} & Implementers of readers, writers, viewers and agents\\
+\begin{tabular}{@{}>{\raggedleft\arraybackslash\bfseries}p{3.6cm} L{11.2cm}@{}}
+Status & \uosstatus, \uosdate. The reference implementation is complete\\
+Editor and maintainer & Luis Garbayo Fern\'andez (\S\ref{sec:process})\\
+Copyright & Luis Garbayo Fern\'andez\\
+Licence & Apache License 2.0, for this document and for the reference implementation\\
+File extension & \code{.uos}\\
+Media type & \code{application/vnd.uos+zip}, proposed and not registered (\S\ref{sec:mediatype})\\
+Manifest schema & \code{schemas/uos-manifest-0.4.schema.json}, JSON Schema 2020-12 (\S\ref{sec:artifacts})\\
+Extension prefix & \code{uos\_}, the only one this document reserves (\S\ref{sec:extensions})\\
+Depends on & glTF 2.0 and \code{KHR\_gaussian\_splatting} (ratified in September 2026)\\
+Refers to & DICOM PS3.10, FHIR R4, ISO 3950 (FDI)\\
+Written for & Implementers of readers, writers, viewers and agents\\
+Produced under & Versions 0.2 and 0.3 were written during the Becas de Verano ANFAIA 2026, on a
+clinical case contributed by Histora\\
 \end{tabular}
 
 \vspace{1.0cm}
 
-\begin{tabular}{@{}rl@{}}
-\textbf{Editor and maintainer} & Luis Garbayo Fern\'andez; see \S\ref{sec:process}\\
-\textbf{Copyright} & Luis Garbayo Fern\'andez\\
-\textbf{Licence} & Apache License 2.0 (\code{LICENSE}, repository root), covering\\
- & \textbf{this document and the reference implementation}\\
- & \textbf{alike}; neither is more reusable.\\
-\textbf{Extension prefix} & \code{uos\_}, the only prefix this document reserves (\S\ref{sec:extensions})\\
-\textbf{Produced under} & Versions 0.2 and 0.3 were written during the Becas de Verano ANFAIA\\
- & 2026, on a clinical case contributed by Histora.\\
-\textbf{Version} & \uosver{} --- last revised \today\\
-\end{tabular}
-
-\vspace{0.8cm}
-{\color{uosgrey}\small The figures come from one example container, and its patient does
-not exist (Appendix~\ref{app:figures}). This is a versioned, living specification, not the deliverable
-of a fixed term. Later versions revise it under the process of
-\S\ref{sec:process}; \S\ref{sec:artifacts} says where the schema for each
-version lives. This document is the contract. An implementation that follows it
-can open, render, verify, extend and re-emit a \code{.uos} without access to the
-reference implementation.}
-\vspace{1.5cm}
+\begin{minipage}{14.8cm}\small\color{uosgrey}
+This document is the contract. An implementation that follows it can open, render, verify, extend
+and re-emit a \code{.uos} without access to the reference implementation. The figures come from one
+example container, and its patient does not exist (Appendix~\ref{app:figures}).
+\end{minipage}
 \end{titlepage}
 
 \tableofcontents
-\newpage
 
 % =============================================================================
 \section{Introduction}\label{sec:intro}
@@ -167,15 +153,16 @@ reference implementation.}
 \subsection{What a \code{.uos} is}
 A dental case today is three unrelated things: one or two STL files from the intraoral
 scanner, a directory of several hundred DICOM slices from the CBCT, and a PDF report.
-Each lives in its own coordinate system, each opens in a different program, and the
-\emph{relations} between them, where this CBCT sits with respect to this scan, which
-tooth this finding refers to, live in someone's head or inside proprietary software.
-Those relations do not travel with the data.
+Each lives in its own coordinate system and opens in a different program. The
+\emph{relations} between them --- where this CBCT sits with respect to this scan, which
+tooth this finding refers to --- live in someone's head or inside proprietary software, and do
+not travel with the data.
 
 A \code{.uos} is those three things \textbf{plus the relations between them}, in one
 file, addressable over HTTP, verifiable byte by byte, and openable in a browser.
 
-\textbf{The one-sentence definition}. A \code{.uos} is an \textbf{uncompressed ZIP} whose first entry is a \code{manifest.json} that declares every payload it carries by content hash, the named coordinate frames those
+\textbf{In one sentence}: a \code{.uos} is an \textbf{uncompressed ZIP} whose first entry is a
+\code{manifest.json} that declares every payload by content hash, the named coordinate frames those
 payloads live in, and the measured transforms that relate those frames.
 
 \subsection{What a \code{.uos} is not}
@@ -187,44 +174,37 @@ payloads live in, and the measured transforms that relate those frames.
   composition, and representations computed from them, which say what they were computed from.
   \item \textbf{It is not a replacement for DICOM, glTF or FHIR.} It references them. A
   reader that already has a DICOM parser, a glTF loader and a FHIR client needs almost no
-  new code, see \S\ref{sec:cookbook}.
+  new code (\S\ref{sec:cookbook}).
   \item \textbf{It is not a clinical validation.} Everything produced by a model is
   isolated under \code{derived/} and marked \code{investigational} (\S\ref{sec:derived}).
-  \item \textbf{It is not yet a standard.} It is a container proposal with a schema
-  and a validator, both distributed with the reference implementation. Until a second implementer opens one, it is nothing more.
+  \item \textbf{It is not yet a standard.} It is a proposal with a schema and a validator. Until
+  somebody else implements it, it is nothing more.
 \end{itemize}
 
 \subsection{How to read this document}\label{sec:howtoread}
 
 This document is long because it is exhaustive, not because all of it is for everybody.
-Find your task below and read only that path; each one is self-contained and ends in a
-worked recipe.
+Find your task and read that path.
 
 \begin{itemize}[leftmargin=1.2em]
-  \item \textbf{To show a \code{.uos} on screen} --- read \S\ref{sec:container} (the
-  container), \S\ref{sec:manifest} (the manifest), \S\ref{sec:scenes} (scenes,
-  \emph{in full}) and \S\ref{sec:views} (views), then the recipe \emph{Render it}
-  (\S\ref{rec:render}). A minimal viewer is about thirty lines.
+  \item \textbf{To show a \code{.uos} on screen}: \S\ref{sec:container} (the container),
+  \S\ref{sec:manifest} (the manifest), \S\ref{sec:scenes} (scenes, \emph{in full}) and
+  \S\ref{sec:views} (views), then the recipe of \S\ref{rec:render}.
 
-  \item \textbf{To open one and check it is valid} --- read \S\ref{sec:container} (the
-  container), \S\ref{sec:model} (the data model), \S\ref{sec:manifest} (the manifest) and
-  \S\ref{sec:conformance} (the validation algorithm), then the recipe \emph{Open a case
-  and verify it} (\S\ref{rec:open}).
+  \item \textbf{To open one and check it is valid}: \S\ref{sec:container}, \S\ref{sec:model} (the
+  data model), \S\ref{sec:manifest} and \S\ref{sec:conformance} (the validation algorithm), then the
+  recipe of \S\ref{rec:open}.
 
-  \item \textbf{To add data and re-emit it} --- read \S\ref{sec:model} (the data model),
-  \S\ref{sec:manifest} (the manifest), \S\ref{sec:provenance} (versioning: a \code{.uos}
-  is never edited in place) and, if the base format has no place for what you carry,
-  \S\ref{sec:extensions} (extensions). The recipes are in \S\ref{sec:cookbook}.
+  \item \textbf{To add data and re-emit it}: \S\ref{sec:model}, \S\ref{sec:manifest},
+  \S\ref{sec:provenance} (a \code{.uos} is never edited in place) and, if the format has no place for
+  what you carry, \S\ref{sec:extensions} (extensions). The recipes are in \S\ref{sec:cookbook}.
 
-  \item \textbf{To act on one as an autonomous agent} --- \S\ref{sec:conformance} and
+  \item \textbf{To act on one as an autonomous agent}: \S\ref{sec:conformance} and
   Appendix~\ref{app:cheat} are enough to operate: what to verify, what to refuse, what may
-  be added and where. Everything else is justification for decisions you do not need to
-  re-derive.
+  be added and where.
 
-  \item \textbf{To judge the design rather than implement it} --- read \S\ref{sec:intro}
-  for the problem this format exists to solve, the \emph{Rationale} paragraphs and the
-  highlighted boxes for why each decision went the way it did, and \S\ref{sec:limits} for
-  what this version deliberately does not do.
+  \item \textbf{To judge the design rather than implement it}: this section, the \emph{Rationale}
+  paragraphs, and \S\ref{sec:limits} for what this version does not do.
 \end{itemize}
 
 \subsection{Conformance language}
@@ -250,46 +230,41 @@ says which.\\
 \bottomrule
 \end{longtable}
 
-\textbf{The design rule behind every warning in this document}. 
-The format's central commitment is that \textbf{two things that are not the same must
-never look the same}. An automatic alignment nobody reviewed and one signed by a clinician
+\textbf{The design rule behind every warning in this document} is that \textbf{two things that are
+not the same must never look the same}. An automatic alignment nobody reviewed and one signed by a clinician
 are different facts. A DICOM series carried inside the container and one merely referenced
 by hash are different guarantees. Where the format cannot enforce the difference, it
 \MUST{} at minimum name it.
 
 \subsection{Normative artifacts}\label{sec:artifacts}
 
-\begin{longtable}{L{4.6cm} L{10.8cm}}
+\begin{longtable}{L{3.4cm} L{12.0cm}}
 \toprule
 \textbf{Artifact} & \textbf{Location and role}\\
 \midrule
 \endhead
-Manifest JSON Schema & JSON Schema 2020-12, at
-\code{schemas/uos-manifest-0.4.schema.json} in the reference repository and retrievable at
-its \code{\$id},
-\url{https://raw.githubusercontent.com/ANFAIA/Agentic-Smart-Health/uos-spec-v0.4-draft/schemas/uos-manifest-0.4.schema.json}
---- pinned to a tag, so the identifier always names the same document. \textbf{While this
-document says \code{Status: Draft} that tag carries the \code{-draft} suffix and may move}
-(\S\ref{sec:versioning}); on publication the suffix goes and the tag is created once.  It is
-\emph{generated} from the reference implementation's types, never hand-written. \textbf{What it does and does not check.} It is the only artifact a third party needs
-to check a manifest's \emph{shape}. It cannot check truth: not that a \code{sha256} matches
+Manifest JSON Schema & JSON Schema 2020-12, in the reference repository at
+\code{schemas/uos-manifest-0.4.schema.json} and at its \code{\$id}:
+{\small\url{https://raw.githubusercontent.com/ANFAIA/Agentic-Smart-Health/uos-spec-v0.4-draft/schemas/uos-manifest-0.4.schema.json}}.
+It is \emph{generated} from the reference implementation's types, never written by hand.
+\textbf{It checks a manifest's shape and nothing else}: not that a \code{sha256} matches
 its asset, that the frame graph reaches the canonical frame, or that \code{derived/} carries
 its sidecar. That is why \S\ref{sec:conformance} requires both the schema and the validation
-algorithm, and why passing the schema alone is not conformance.\\
-Reference implementation & Python package \code{uos}. \textbf{Its public API --- everything
-an integrator types --- is English}: \code{read\_manifest}, \code{validate},
-\code{write\_uos}, \code{Manifest}, \code{Registration}, \code{report.valid},
-\code{report.errors}. The module \emph{files} are not, and deliberately: they are a map of
-this implementation, not an API. Nobody imports them --- the package re-exports everything
---- and renaming eleven files to make a listing monolingual is a breaking change for
-something no reader types. They map one-to-one onto the sections here:
+algorithm.\\
+Two more schemas & \code{uos-validation-report-0.4.schema.json}, for the validation report
+(\S\ref{sec:report}), and \code{uos-fidelity-provenance-1.0.schema.json}, for the record of losses and
+processing (\S\ref{sec:fidelity}). Same directory and same tag.\\
+Reference implementation & The Python package \code{uos}. Its public names are in English
+(\code{read\_manifest}, \code{validate}, \code{write\_uos}, \code{Manifest}, \code{report.valid}). Its
+module files have Spanish names and follow the sections here:
 \code{manifiesto.py} (\S\ref{sec:manifest}), \code{contenedor.py}
 (\S\ref{sec:container}), \code{escena.py} (\S\ref{sec:scenes}), \code{volumen.py}
 (\S\ref{sec:volume}), \code{clinico.py} (\S\ref{sec:clinical}), \code{ficha/}
 (\S\ref{sec:record}), \code{derivados.py}
 (\S\ref{sec:derived}), \code{vistas.py} (\S\ref{sec:views}), \code{procedencia.py}
-(\S\ref{sec:provenance}), \code{validador.py} (\S\ref{sec:conformance}).\\
-The example container & \code{caso-ejemplo.uos}, written by the reference implementation like any
+(\S\ref{sec:provenance}), \code{fidelidad.py} (\S\ref{sec:fidelity}) and \code{validador.py}
+(\S\ref{sec:conformance}).\\
+The example container & \code{example-patient.uos}, written by the reference implementation like any
 other case. Every figure quoted in this document is read from it, unless the text says otherwise.
 \textbf{Its patient does not exist}: the crowns and the gum are scans of people, from the public
 dataset Poseidon3D, and the rest is simulated or made up. At 126\,MB it is not in the
@@ -304,7 +279,6 @@ follow the implementation, because that is what the containers in the wild were 
 by.
 
 % =============================================================================
-\newpage
 \section{The container}\label{sec:container}
 
 \subsection{Physical format}
@@ -320,58 +294,41 @@ A \code{.uos} file \MUST{} be a ZIP archive (PKZIP, ISO/IEC 21320-1 profile) in 
   \item An entry name ending in \code{/} denotes a \emph{directory asset} (\S\ref{sec:dirasset}).
 \end{enumerate}
 
-\paragraph{Rationale: why STORE.} With STORE and the ZIP central directory at the end,
-an HTTP client issuing \emph{range requests} reads the index and pulls a single asset
-without downloading the case. On the example container that is the difference between
-fetching 4\,MB of scene and fetching 126\,MB of case. Deflating the archive would take
-that away: a compressed entry has to be inflated from its start, so there is no useful
-byte range to ask for, and the container stops being addressable and becomes a package you
-open whole before touching anything.
+\paragraph{Rationale: why STORE.} The index of a ZIP is at its end, and with STORE each asset is one
+range of bytes: an HTTP client reads the index and asks for a single asset. On the example container
+that is fetching 4\,MB of scene instead of 126\,MB of case. A deflated entry has to be inflated from
+its start, so there is no useful range to ask for.
 
-\paragraph{And what STORE costs, measured rather than assumed.} It is not free, and the
-usual justification --- ``the payloads are already compressed'' --- is only half true here.
-On the example container the entries total 125.9\,MB stored against 34.7\,MB deflated: the
-appearance is near its limit at 90\,\%, but the measured density, which is three quarters of the
-container, falls to 12\,\%. The container is therefore 3.6 times the size a
-compressed archive would be, and a writer should know that before quoting a transfer time. The trade is still taken, because \textbf{the right place to compress is inside the asset,
-not in the container}. A Gaussian layer stored as SPZ, or a mesh carrying Draco, shrinks by
-the same order \emph{and} stays addressable by range; deflating the ZIP buys the same bytes
-and gives up the one property the container exists to provide. Compression belongs to the
-payload's own format, where a reader that understands the payload can undo it, rather than
-to the envelope, where undoing it is a precondition for reading anything at all.
+It costs size: deflated, the example would be 3.6 times smaller (34.7\,MB). The place to compress is
+inside the asset: a mesh with Draco or splats stored as SPZ shrink and are still one range of
+bytes. Entries are not aligned, as \code{.usdz} aligns them, because a range request does not need it.
 
-\paragraph{The precedent, and how far it goes.} \code{.usdz} made the same trade: it is a
-ZIP whose entries are stored uncompressed, so a runtime can read a texture in place instead
-of unpacking the archive first. It goes one step further and \emph{aligns} each entry,
-which is what makes the bytes mappable into memory without a copy. UOS does not align: an
-HTTP range request has no such requirement, and the property cannot be granted
-retroactively --- alignment moves offsets, so containers written today would not acquire it
-when a later version asked for it. A future revision that wants zero-copy local reads has
-to add the rule and accept that it splits the format.
+\paragraph{Rationale: why the manifest goes first.} It identifies the file. A reader opens the first
+bytes, sees the entry and its \code{uos\_version}, and knows what it is holding without trusting the
+file extension.
 
-\paragraph{Rationale: why the manifest goes first.} It is the format's positive
-identification. A reader opens the first bytes, sees the entry and its \code{uos\_version}
-field, and knows what it is holding without trusting the file extension or a magic number
-we would have had to invent.
-
-\subsection{Media type and identification}
+\subsection{Media type and identification}\label{sec:mediatype}
 
 \begin{itemize}
-  \item \textbf{Media type:} \code{application/vnd.uos+zip} --- \textbf{proposed, not registered}. Until it is registered a reader \MUSTNOT{} rely on it and \MUST{} identify by rule 2 above. Each part of the name is a decision:
-  \begin{itemize}
-    \item \textbf{The \code{vnd.} tree.} It is for types associated with publicly available products, and anyone who needs to exchange the files of one may register a type there (RFC 6838 \S3.2). The standards tree is only for IETF specifications and recognised standards-related organisations (\S3.1), and a type of the \code{x.} tree cannot be registered (\S3.4).
-    \item \textbf{\code{uos} alone, with nobody's name in front}, which \S3.2 allows (its example is \code{vnd.mudpie}). The type names the format, so it stays valid whoever maintains it. \code{vnd.uos} is not in the IANA registry today.
-    \item \textbf{The \code{+zip} suffix}, because a \code{.uos} is a ZIP, and a type that uses a registered structured syntax should say which (RFC 6838 \S4.2.8; RFC 6839 \S3.6 registers \code{+zip}). A tool that does not know UOS can still open the archive. \code{model/vnd.usdz+zip}, also an uncompressed ZIP that holds a scene, is registered this way.
-  \end{itemize}
-  A registration in this tree belongs to whoever produces the software that uses the type (RFC 6838 \S3.2). The intended registrant is the maintainer. Version 0.3 proposed \code{application/vnd.histora.uos}. No reader identifies a container by it: the reference writer mentions it only in the free-text \code{note} of \code{fhir\_map.case}, which nothing parses, so the change leaves no name to translate (\S\ref{sec:legacy03}).
-  
-  \item \textbf{Schema \code{\$id}:} it resolves, and it deliberately does not name a domain nobody holds. An earlier draft pointed at a \code{.dev} domain nobody had registered: a \code{\$id} need only be a URI, but writing \code{https://} tells a reader to fetch it, and fetching failed. It now points into the public repository at a \textbf{tag}, not a branch --- an identifier that returns different content depending on the day does not identify. If the format later acquires a domain of its own, moving the \code{\$id} is a major-version change and nothing else.
-  
+  \item \textbf{Media type:} \code{application/vnd.uos+zip} --- \textbf{proposed, not registered}. Until
+  it is registered a reader \MUSTNOT{} rely on it and \MUST{} identify by rule 2 above. It is in the
+  vendor tree, where anyone who needs to exchange the files of a publicly available product may
+  register a type (RFC 6838 \S3.2); the intended registrant is the maintainer. It names the format and
+  no company, so it stays valid whoever maintains it. \code{+zip} says that a \code{.uos} is a ZIP
+  (RFC 6838 \S4.2.8, RFC 6839 \S3.6), so a tool that does not know UOS can still open the archive;
+  \code{model/vnd.usdz+zip} is registered the same way.
+
+  \item \textbf{Schema \code{\$id}:} it points at a \textbf{tag} of the public repository, not at a
+  branch: an identifier that returns different content depending on the day does not identify. Moving
+  it to a domain of its own is a major-version change.
+
   \item \textbf{Extension:} \code{.uos}
-  
-  \item \textbf{Magic:} None of its own. \code{PK\textbackslash x03\textbackslash x04} followed by the local file header of \code{manifest.json}.
-  
-  \item \textbf{Fragment identifier:} \code{caso.uos\#view=<view.id>} selects a stored view (\S\ref{sec:views}). Readers that do not implement views \MUST{} ignore the fragment.
+
+  \item \textbf{Magic:} none of its own. \code{PK\textbackslash x03\textbackslash x04} followed by the
+  local file header of \code{manifest.json}.
+
+  \item \textbf{Fragment identifier:} \code{case.uos\#view=<view.id>} selects a stored view
+  (\S\ref{sec:views}). Readers that do not implement views \MUST{} ignore the fragment.
 \end{itemize}
 
 \subsection{Reserved paths}\label{sec:paths}
@@ -408,7 +365,8 @@ produced (\S\ref{sec:derived})\\
 (\S\ref{sec:picking})\\
 \code{derived/appearance.glb} & by convention & The appearance of the arch (\S\ref{sec:khr})\\
 \code{derived/clinical\_NNN.json} & --- & Clinical values that come from a model or depend on one,
-extension \code{uos\_clinical\_inference}; the colour of each tooth is one (\S\ref{sec:colour})\\
+extension \code{uos\_clinical\_inference}; the colour of each tooth is one (\S\ref{sec:colour}).
+\code{NNN} is any number\\
 \code{metadata/fidelity-provenance.json} & --- & What each asset lost and how it was made, extension
 \code{uos\_fidelity\_provenance}\\
 \code{views.json} & --- & Stored presentation states (\S\ref{sec:views})\\
@@ -418,15 +376,11 @@ specified in this version}\\
 \bottomrule
 \end{longtable}
 
-\textbf{A referenced original occupies no path at all}. 
-Acquired originals are named by content address and never by location
-(\S\ref{sec:external}), so no reserved path corresponds to one. There is no \code{images/}
-holding the photographs and no \code{volume/ct\_001/} holding the slices: those assets are
-in the manifest, addressed as \code{sha256:<hex>}, and nowhere in the ZIP. That is the property worth protecting. A path would have to be either the local one --- and
-the local path of a clinical case carries the patient's own directory name --- or an invented
-logical one, which would be a promise about a location inside an archive the file is not in.
-A hash is neither: it says which file it is and nothing about where anyone keeps it.
-\newline
+\textbf{A referenced original has no path}. Acquired originals are named by their hash and never by
+location (\S\ref{sec:external}), so there is no \code{images/} with the photographs and no
+\code{volume/ct\_001/} with the slices: they are in the manifest, as \code{sha256:<hex>}, and nowhere
+in the ZIP. The local path of a clinical case usually carries the patient's name, and an invented one
+would promise a place where the file is not.
 
 \begin{lstlisting}[style=plain, caption={What the reference writer puts in a case with everything}]
 manifest.json                       <- first entry, always
@@ -448,8 +402,8 @@ derived/seg_gaussians.field.bin     <- one tooth code per Gaussian. One file per
 derived/seg_gaussians.field.meta.json    because each has its own count and order
 derived/seg_gaussians.appearance.bin
 derived/seg_gaussians.appearance.meta.json
-derived/clinical_020.json           <- colour of each tooth                    (layer 3)
-derived/clinical_020.meta.json
+derived/clinical_032.json           <- colour of each tooth                    (layer 3)
+derived/clinical_032.meta.json
 metadata/fidelity-provenance.json   <- what each asset lost and how it was made
 views.json                          <- stored camera states
 provenance/chain.json               <- the versions of the case
