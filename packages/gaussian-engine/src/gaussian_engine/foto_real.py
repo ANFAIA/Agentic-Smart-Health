@@ -90,6 +90,10 @@ OSCURO = 0.10
 #: Por encima de esta, con la luz ya igualada, no es encía: es el labio o la mejilla, que están más
 #: cerca del flash y el escaneo no sabe que están delante.
 ENCIA_CLARA = 0.85
+#: De frente y de lado, al borde de la foto están las últimas muelas y la sombra de la mejilla.
+#: Donde llega menos de esta luz (en logaritmo, frente a la de toda la foto), no se coge lo que
+#: queda por debajo de esta parte de la claridad de los dientes: parecería una caries.
+AL_BORDE, POCA_LUZ, SOMBRA = 0.75, -0.5, 0.7
 
 #: Separación de las gaussianas en los dientes, en la encía de alrededor y en lo demás.
 PASO_DIENTE_MM = 0.17
@@ -370,6 +374,8 @@ class _Mirada:
     sitio: np.ndarray
     """Dónde cae en la foto, de -1 a 1 en lo ancho y en lo alto a la misma escala."""
     coseno: np.ndarray
+    de_masticar: bool = False
+    """Si la foto enseña las caras con las que se mastica."""
 
 
 def _lineal(srgb: np.ndarray) -> np.ndarray:
@@ -448,7 +454,8 @@ def _mira_foto(foto: Foto, encaje: Encaje, firmes: dict[int, int], arcada: Arcad
     borde = np.clip(np.minimum(np.abs(suyo), otro) / 0.6, 0.15, 1.0)
     peso = np.where(clase > 0, np.maximum(coseno, 0.0) * borde
                     * min(camara.escala / 25.0, 1.0) ** 0.5, 0.0)
-    return _Mirada(color, clase, peso, (2 * px - foto.tam) / ancho, coseno)
+    return _Mirada(color, clase, peso, (2 * px - foto.tam) / ancho, coseno,
+                   _es_de_masticar(camara, arcada))
 
 
 def _no_lo_tapa(arcada: Arcada, camara: Camara, px: np.ndarray, fondo: np.ndarray) -> np.ndarray:
@@ -608,7 +615,8 @@ def colorea(m: Muestras, miradas: dict[int, _Mirada],
     luces = _iguala_luz(list(miradas.values()), m)
     plano = np.stack([np.nan_to_num(miradas[k].color) / np.exp(luz)
                       for k, luz in zip(cuales, luces, strict=True)])
-    miradas = dict(zip(cuales, _sin_labios(list(miradas.values()), plano), strict=True))
+    miradas = dict(zip(cuales, _sin_labios_ni_sombras(
+        m, list(miradas.values()), luces, plano), strict=True))
     # Manda la foto que lo ve mejor; las demás solo ayudan donde casi empatan.
     peso = np.stack([miradas[k].peso for k in cuales])
     fuerte = peso ** MANDA
@@ -623,16 +631,27 @@ def colorea(m: Muestras, miradas: dict[int, _Mirada],
     return Pintura(m, _srgb(color), de, foto, miradas, encajes)
 
 
-def _sin_labios(miradas: Sequence[_Mirada], plano: np.ndarray) -> list[_Mirada]:
-    """Quita lo que parecía encía y es demasiado claro para serlo."""
-    luz = plano @ LUMINANCIA
-    diente = np.median(np.concatenate([y[x.clase == 1]
-                                       for y, x in zip(luz, miradas, strict=True)]))
+def _sin_labios_ni_sombras(m: Muestras, miradas: Sequence[_Mirada], luces: Sequence[np.ndarray],
+                           plano: np.ndarray) -> list[_Mirada]:
+    """Quita lo que parecía encía y es demasiado claro, y las sombras de la mejilla."""
+    from scipy.spatial import cKDTree
+
+    claro = plano @ LUMINANCIA
+    diente = float(np.median(np.concatenate([y[x.clase == 1]
+                                             for y, x in zip(claro, miradas, strict=True)])))
     salida = []
-    for y, mirada in zip(luz, miradas, strict=True):
-        queda = (mirada.clase != 2) | (y <= ENCIA_CLARA * diente)
-        salida.append(replace(mirada, clase=np.where(queda, mirada.clase, 0),
-                              peso=np.where(queda, mirada.peso, 0.0)))
+    for y, luz, mirada in zip(claro, luces, miradas, strict=True):
+        fuera = (mirada.clase == 2) & (y > ENCIA_CLARA * diente)
+        if not mirada.de_masticar:
+            llega = luz.mean(1) - np.median(luz[mirada.clase == 1].mean(1))
+            sombra = (mirada.clase == 1) & (np.abs(mirada.sitio[:, 0]) > AL_BORDE) & (
+                llega < POCA_LUZ) & (y < SOMBRA * diente)
+            if sombra.any():
+                # Y lo que la rodea, que está a media sombra.
+                cerca, _ = cKDTree(m.puntos[sombra]).query(m.puntos, distance_upper_bound=0.7)
+                fuera |= (mirada.clase == 1) & np.isfinite(cerca)
+        salida.append(replace(mirada, clase=np.where(fuera, 0, mirada.clase),
+                              peso=np.where(fuera, 0.0, mirada.peso)))
     return salida
 
 
@@ -643,7 +662,8 @@ def _nivel(miradas: dict[int, _Mirada], luces: Sequence[np.ndarray], color: np.n
     El matiz es el de la mediana de las fotos, porque cada una tiene su balance de blancos.
     """
     suyas = np.stack([np.median(luz[mirada.clase == 1], axis=0)
-                      for mirada, luz in zip(miradas.values(), luces, strict=True)])
+                      for mirada, luz in zip(miradas.values(), luces, strict=True)
+                      if (mirada.clase == 1).any()])
     claras = suyas.mean(1, keepdims=True)
     nivel = np.exp(claras.max() + np.median(suyas - claras, axis=0))
     techo = np.percentile(color[diente] * nivel, 99, axis=0).max()
@@ -674,7 +694,7 @@ def _rellena(m: Muestras, color: np.ndarray, clase: np.ndarray,
             visto[pieza] = len(hay) / len(suyo)
     de_todos = np.median([t for p, t in tonos.items() if p], axis=0) if any(tonos) else None
     for pieza in tonos:
-        if pieza:
+        if pieza and de_todos is not None:
             # De una esquina de un diente no se saca el tono del diente entero.
             suya = visto[pieza] ** 2 / (visto[pieza] ** 2 + POCO_VISTO ** 2)
             tonos[pieza] = suya * tonos[pieza] + (1 - suya) * de_todos

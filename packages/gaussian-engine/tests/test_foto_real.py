@@ -294,6 +294,26 @@ def test_un_reflejo_y_el_labio_no_se_cogen(mallas, boca, frente) -> None:
     assert encia.any() and not (encia & (px[:, 0] < 560)).any()
 
 
+@pytest.mark.parametrize("de_masticar, se_quita", [(False, True), (True, False)])
+def test_la_sombra_de_la_mejilla_no_parece_una_caries(de_masticar: bool, se_quita: bool) -> None:
+    """Dos manchas igual de oscuras: una corona de metal a media foto y la sombra del fondo."""
+    x = np.linspace(-1, 1, 4000)
+    n = len(x)
+    metal, sombra = (x > 0.45) & (x < 0.55), (x > 0.88) & (x < 0.95)
+    plano = np.where((metal | sombra)[:, None], 0.15, 0.5) * np.ones((n, 3))
+    m = fr.Muestras(np.column_stack([30 * x, 0 * x, 0 * x]), np.tile([0.0, 0, 1], (n, 1)),
+                    np.full(n, 36), np.full(n, 36), np.ones(n))
+    mirada = fr._Mirada(plano, np.ones(n, dtype=np.int8), np.ones(n),
+                        np.column_stack([x, 0 * x]), np.ones(n), de_masticar)
+    luz = np.repeat(-1.5 * x[:, None] ** 2, 3, axis=1)
+    salida, = fr._sin_labios_ni_sombras(m, [mirada], [luz], plano[None])
+    assert (salida.clase[metal] == 1).all() and (salida.peso[metal] == 1).all()
+    assert (salida.clase[sombra] == 1).any() != se_quita
+    assert (salida.peso[salida.clase == 0] == 0).all()
+    # De lo que no está en sombra solo se va la orilla.
+    assert 1 - (salida.clase[~sombra] == 1).mean() < 0.03
+
+
 def test_si_ninguna_foto_vale_no_se_pinta_nada(mallas, boca, frente) -> None:
     foto = bp.pinta_foto(frente[1], frente[0])
     assert fr.pinta(*mallas[0], boca, "arriba", [foto], [fr.Situada(fr.NO_ENCAJA)]) is None
