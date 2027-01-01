@@ -1718,7 +1718,7 @@ wrote.
   silent failure: the de facto 3DGS PLY uses `scale_0..2` with the same names and stores
   the **logarithm**; here they are linear millimetres, and a standard viewer would
   exponentiate our millimetres and render very good-looking garbage.
-- **The scene is a binary glTF and the GS layers hang off it** (§5.1). The mesh's root node
+- **The scene is a binary glTF and the GS layers hang off it** (§5.2). The mesh's root node
   **is** the canonical frame and each Gaussian layer sits underneath with its `matrix`,
   which is the registration. ⚠️ glTF stores matrices **column-major** and the manifest
   row-major: confusing them does not blow up, it places the cloud rotated and mirrored. The
@@ -1731,20 +1731,20 @@ wrote.
   The writer divides degrees 0 and 1 by that factor and declares it in `color_gain`. Whoever reads the
   colour multiplies by it: the coloured mesh and the reuse of an archived appearance already do. The
   PLY next to the `.uos` does not change.
-- **The original STL is declared as a `document`, not as a scene.** §5.1 says so. It stays
+- **The original STL is declared as a `document`, not as a scene.** §7 says so. It stays
   declared for **provenance and layer**, not for resolution: a binary STL stores vertices as
   `float32` by definition, so converting back to `float32` for glTF loses *nothing* — the
   `float64` in `mesh-agent` is a widening of the data, not precision that was there. From an
   **OBJ**, which is decimal text with ~8 digits, the loss is real. The claim used to be that
   the conversion is lossy full stop, which was false for half the inputs (T-1).
-- ⚠️ **Neither `extras.uos_fdi` nor `_REGION_ID` is emitted**, even though §5.1 allows the
-  first "if the mesh comes segmented". Ours does not come segmented: we segment it with a
-  model, and that is Layer 3. Baked into the scene, removing `derived/` would stop removing
-  the inference and §5.5's hard rule breaks. The labels go in `derived/`, indexed by vertex
+- ⚠️ **Neither `extras.uos_fdi` nor `_REGION_ID` is emitted**, and outside Layer 3 the
+  specification forbids both (§5.3). Our mesh does not come segmented: a model gives those
+  codes. Baked into the scene, removing `derived/` would stop removing
+  the inference and §9's hard rule breaks. The labels go in `derived/`, indexed by vertex
   — exact because the scene preserves the ingested mesh's ordering.
 
   This was violated between 0.4.0 and 0.5.0: the scene shipped split into one *primitive*
-  per tooth, so that a third-party viewer could do §11.3's picking, and the manifest kept
+  per tooth, so that a third-party viewer could select teeth, and the manifest kept
   declaring it Layer 1. An external review of the specification flagged it as blocking
   (B-1) and it is reverted. **The price is real**: a foreign glTF viewer opens the
   container, draws the arch, and cannot select a tooth. Picking now requires `derived/`,
@@ -1767,7 +1767,7 @@ wrote.
 - ⚠️ **A series without `FrameOfReferenceUID` stays out, and the rest of the case ships.** It is
   how DICOM names a coordinate system, and a volume without it does not validate. Until
   2026-12-31 that one missing tag left the whole case without a container.
-- **The volume's sidecar (§5.2) is read from the same bytes that are declared**, not from a
+- **The volume's sidecar (§6.1) is read from the same bytes that are declared**, not from a
   derived copy computed earlier somewhere else. It exists so that a web viewer does not
   need a full DICOM parser just to know what it is getting, and it declares the frame and
   **nothing else about alignment**: the transform to the canonical frame lives in

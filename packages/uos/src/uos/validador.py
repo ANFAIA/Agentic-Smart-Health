@@ -656,7 +656,7 @@ def _valida_derivados(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
             inf.error(
                 "17f",
                 f"asset {a.id}: vive en derived/ y no declara `sidecar_uri`. Sin el nadie "
-                "puede saber que modelo lo produjo, y esa es la condicion del §5.5",
+                "puede saber que modelo lo produjo, y esa es la condicion del §9",
                 path=f"assets[{a.id}]",
             )
             continue
@@ -1635,7 +1635,7 @@ def _valida_procedencia(
     # un `.uos` que parece firmado ante quien lo abra y que nadie ha comprobado.
     if firmas := [n for n in dentro if n.startswith(SIGNATURES) and not n.endswith("/")]:
         inf.warn("12", f"{len(firmas)} firma(s) en {SIGNATURES} que este validador NO comprueba: "
-            "la verificacion Ed25519 del spec §8 no esta implementada"
+            "la norma todavia no dice como se firma (§11)"
         )
     if m.provenance.chain is None:
         if m.provenance.prev_manifest_sha256 is not None:
