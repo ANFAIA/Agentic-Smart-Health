@@ -1,6 +1,11 @@
 # ¿Bastaba con un registro de los que ya había?
 
-> **Estado (2027-01-01):** criterios fijados (§5), sin medir todavía.
+> **En una frase:** para acertar bastaba, si alguien les da lo que piden. Un ICP corriente bien hecho deja los
+> dientes tan cerca como el nuestro (0,14 mm). El publicado queda más cerca si le dan los dientes del CBCT
+> perfectos (0,04), e igual si los marca una red y se le quita el último paso (0,15). Lo que aporta el nuestro es
+> no necesitar esos dientes ni un umbral de gris.
+>
+> **Estado (2027-01-01):** medido una vez, desde `27b22a4`, con los criterios fijados antes (§5).
 >
 > **Qué es esto y qué no.** Las cifras salen del simulador de [`registro-simulado.md`](registro-simulado.md):
 > error exacto, con anatomía real e imágenes simuladas. No es el error en un paciente vivo ni ninguna
@@ -141,7 +146,56 @@ se comprobó ([`registro-por-bordes.md`](registro-por-bordes.md) §6).
 
 ## 6 · Resultado
 
-Sin medir todavía.
+Una sola ejecución, desde `27b22a4`, con los 24 escaneos de `apartados-2`. Ningún registro se rompió.
+
+| | Serie completa: error mediano (mm) | Peor punto de todos | Con huecos: error mediano | Peor punto de todos |
+|---|---|---|---|---|
+| **El nuestro** | 0,14 (0,05–0,27) | 0,68 | 0,14 (0,06–0,34) | 0,76 |
+| Publicado, segmentación exacta | **0,04** (0,03–0,07) | 0,59 | **0,06** (0,04–0,10) | 0,54 |
+| … sin la etapa fina | 0,08 (0,04–0,12) | 0,85 | 0,09 (0,04–0,14) | 0,80 |
+| Publicado sin la etapa fina, segmentación de la red | 0,15 (0,07–0,31) | 0,83 | 0,16 (0,09–0,34) | 0,89 |
+| … con la etapa fina | 0,21 (0,12–0,41) | 2,66 | 0,24 (0,12–0,40) | 2,60 |
+| ICP corriente | 0,14 (0,07–0,26) | 0,78 | 0,14 (0,06–0,35) | 1,36 |
+
+En cuántos escaneos queda cada uno más cerca que el nuestro, y la mediana de la diferencia (con menos, más cerca):
+
+| | Contra el nuestro | Serie completa | Con huecos | Quién gana, en las dos |
+|---|---|---|---|---|
+| **C1** | Publicado, segmentación exacta | 24 de 24; −0,101 mm | 24 de 24; −0,083 mm | **el publicado** |
+| **C2** | Publicado sin la etapa fina, segmentación de la red | 9 de 24; +0,013 mm | 10 de 24; +0,006 mm | **empatan** |
+| **C3** | ICP corriente | 10 de 24; +0,005 mm | 10 de 24; +0,006 mm | **empatan** |
+
+**Así que, como estaba escrito:**
+
+- **Con los dientes del CBCT perfectos, el publicado es mejor que el nuestro**: 0,04 mm frente a 0,14.
+- **Con una segmentación como las que hay, es igual de exacto**, sin su etapa fina. El nuestro no aporta exactitud:
+  aporta no necesitar esa segmentación.
+- **Un ICP bien hecho basta**, si alguien le da el arranque y el umbral. El nuestro no es más exacto: es el que no
+  los necesita.
+
+**Al lado, sin que decida nada:**
+
+- **Ninguno sale del revés**, y los tres que se juzgan dejan los 24 dentro de 1,5 mm en las dos series.
+- **Los huecos apenas cuentan**: el error mediano sube 0,03 mm como mucho.
+- **El publicado tal cual, con su etapa fina y nuestra red, es el único que falla**: saca de 1,5 mm a 3 de 24, y a 2
+  con huecos. El aviso no lo ve, porque mira la etapa gruesa. En uno de los tres, además, nuestro modelo había
+  dejado sin número el 39 % de las coronas del escaneo. Con los dientes perfectos esa misma etapa lo mejora.
+- **Los tres avisan con el escaneo de otra persona**, 24 de 24, y ninguno avisa de uno bueno. El nuestro trae su
+  aviso. A los otros dos se lo pusimos nosotros (§3), y con una regla así de sencilla bastó.
+- **El ICP depende del arranque en un escaneo** de los 24 con huecos: con los centros de la red, su peor punto
+  queda a 1,36 mm; con los de la exacta, a 0,45.
+- **El nuestro sale como cuando se decidió**: un escaneo cambia 0,04 mm y los demás, menos de 0,02.
+
+**Por qué gana el publicado con los dientes perfectos.** Mirado después de medir, así que explica y no prueba:
+
+- Con la serie completa, dos tercios de la ventaja vienen de que esos dientes no salen de la imagen (§4). Contra
+  donde la imagen los enseña, su etapa gruesa queda a 0,10 mm y el nuestro a 0,11.
+- El otro tercio es la etapa fina, que corrige lo que se dobla el escaneo. El nuestro mueve la arcada de una pieza,
+  y eso no lo puede hacer.
+- Un detalle que faltaba en §3: en esa versión el escaneo lleva también las etiquetas del clínico. El nuestro y los
+  demás llevan las de nuestro modelo, como en un caso real.
+
+Las cuentas se han rehecho aparte, desde la verdad y las poses, y salen iguales.
 
 ## 7 · Lo que no se podrá afirmar
 
@@ -163,5 +217,5 @@ uv run python scripts/registro_comparado.py mide $R/apartados-2/* --dientes $C/d
     --salida $C/medida --nuestro $C/nuestro
 ```
 
-Los pacientes los fabrica [`scripts/fabrica_simulados.sh`](../../scripts/fabrica_simulados.sh). Todo se puede
-cortar y volver a lanzar igual.
+Los pacientes los fabrica [`scripts/fabrica_simulados.sh`](../../scripts/fabrica_simulados.sh). Son 36 minutos con
+seis núcleos (`--procesos`), y se puede cortar y volver a lanzar igual.

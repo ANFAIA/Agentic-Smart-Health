@@ -23,6 +23,12 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Added
 
+- **Our registration is as accurate as others done well, not more**
+  ([`scripts/registro_comparado.py`](scripts/registro_comparado.py)). On the 24 simulated scans it was judged with
+  (0.14 mm), a plain ICP that starts from the centre of each tooth ends as close. The published registration of Kim
+  et al. (MICCAI 2024) ends closer when it is given perfect teeth from the CBCT (0.04 mm), and as close when a network
+  marks them and its last stage is left out (0.15 mm). Ours needs neither those teeth nor a grey threshold. The
+  criteria were fixed beforehand and it was run once. See [the note](docs/research/registro-comparado.md).
 - **A measurement travels with its error.** `measurements[]` takes an optional `error`: its kind
   (`precision` or `accuracy`), its size and how it was worked out. It tells three cases apart: the error is
   this much, it was tried and is not known (`value: null`), or nobody declared one. The overjet already

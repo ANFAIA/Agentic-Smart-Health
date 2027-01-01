@@ -743,7 +743,10 @@ FusionOutput
   be right**. In a `.uos`, a vetoed registration leaves `fit_for` empty and the chain note says it is not
   taken as good, so it does not look like any other when there is no report to carry the reasons. What it declares is 0.25 mm of simulator constant plus little else, so it falls short when
   something is wrong; it does not notice a patient who moves halfway through the scan, nor FDI codes
-  shifted by one. See [the note](docs/research/registro-por-bordes.md).
+  shifted by one. See [the note](docs/research/registro-por-bordes.md). **It is not more accurate than others**: on
+  the same 24 scans a careful ICP ends as close, and a published method closer when it is given perfect teeth from the
+  CBCT (0.04 mm). What it adds is needing neither those teeth nor a grey threshold
+  ([the comparison](docs/research/registro-comparado.md)).
 - ⚠️ `geometric-fusion-agent` — **the registration error has only been measured on simulated patients**
   (`scripts/registro_simulado.py`, since 2026-12-31). They have real crowns and gums (Poseidon3D) over
   made-up roots, bone and soft tissue; the CBCT is a simulated cone-beam acquisition, reconstructed, and
