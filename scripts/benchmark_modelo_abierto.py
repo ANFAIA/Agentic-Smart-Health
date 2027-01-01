@@ -478,7 +478,7 @@ def para_publicar(a: dict[str, dict[str, Any]], clinica: dict[str, Any]) -> list
 
 def para_sustituir(a: dict[str, dict[str, Any]], c3: dict[str, dict[str, Any]],
                    clinica: dict[str, Any], clinica_c3: dict[str, Any]) -> list[Criterio]:
-    """¿Puede ir por defecto en lugar de C3? Además de cumplir todo lo de publicar."""
+    """¿Puede ir por defecto en lugar de C3? Además de esto, todo lo de publicar y S11."""
     dientes = a["libre"]["teeth"]
 
     def no_menos(clave: str, que: str, suyo: int, el_de_c3: int, margen: float) -> Criterio:
@@ -509,6 +509,31 @@ def para_sustituir(a: dict[str, dict[str, Any]], c3: dict[str, dict[str, Any]],
                  f"límite inferior > {-bmo.MARGEN:+.2f}",
                  f"{clinica['overjet']['lower_limit']:+.3f}", clinica["overjet"]["pass"]),
     ]
+
+
+def dientes_marcados(puntuado: dict[str, Any], marcados: list[int]) -> Criterio:
+    """S11, de lo que da `puntua_margen.py`. Es lo mismo que se le pidió a C3."""
+    curvas, por = puntuado["curves"], puntuado["labels"]["per_tooth"]
+    mal = {int(f) for f in (*curvas["renumbered"], *curvas["only_annotated"])}
+    bien = [f for f in marcados if f not in mal
+            and por[str(f)]["retained"] >= CORONA_MINIMA_CONSERVADA]
+    return Criterio("S11", "Escaneo clínico: dientes marcados a ciegas, con su número y su corona",
+                    f"los {len(marcados)}", f"{len(bien)} de {len(marcados)}",
+                    len(bien) == len(marcados))
+
+
+def caso_clinico(segmentado: Path, linea: Path) -> Criterio:
+    """S11, de la carpeta que dejó `segmentar_fdi.py` y la de la anotación a ciegas."""
+    (ficha,) = segmentado.glob("fdi_*.json")
+    if json.loads(ficha.read_text())["checkpoint"]["sha256"] != PESOS[ABIERTO]:
+        raise SystemExit("⚠ el escaneo clínico no se numeró con los pesos fijados.")
+    with np.load(segmentado / f"segmentacion_{ficha.stem.split('_')[1]}.npz") as z:
+        pos, tri = z["V"].astype(np.float64), z["F"].astype(np.int64)
+        final = separa_piezas(pos, tri, z["limpias"].astype(np.int64))[0]
+    pm = _carga("puntua_margen")
+    curvas = pm.lee_anotacion(linea, "lps")
+    puntuado = pm.puntua(pos, tri, {ABIERTO: final}, {"linea": curvas})["scores"]["linea"][ABIERTO]
+    return dientes_marcados(puntuado, sorted(int(f) for f in curvas))
 
 
 def _al_menos(clave: str, que: str, suyo: int, de: int, fraccion: float) -> Criterio:
@@ -590,13 +615,14 @@ def medida(args: argparse.Namespace) -> int:
                 raise SystemExit(f"⚠ `{parte}` no se predijo con los pesos fijados de {modelo}.")
             if hecho["run_record"]["code"]["git_head"] != registro_["code"]["git_head"]:
                 raise SystemExit(f"⚠ `{parte}` se predijo con {modelo} desde otro commit.")
+    s11 = caso_clinico(args.caso, args.linea)
     filas = {(m, p): puntua(m, p, args.trabajos) for m in PESOS for p in UNA_VEZ}
     cerradas = {m: {v: resume(filas[m, "cerradas"], v) for v in VARIANTES} for m in PESOS}
     clinica = {m: resume_clinica(filas[m, "clinica"]) for m in PESOS}
     criterios = {
         "publish": para_publicar(cerradas[ABIERTO], clinica[ABIERTO]),
-        "replace_c3": para_sustituir(cerradas[ABIERTO], cerradas[C3], clinica[ABIERTO],
-                                     clinica[C3])}
+        "replace_c3": [*para_sustituir(cerradas[ABIERTO], cerradas[C3], clinica[ABIERTO],
+                                       clinica[C3]), s11]}
     si = {k: all(c.cumple for c in v) for k, v in criterios.items()}
     si["replace_c3"] &= si["publish"]
     texto = [f"# Modelo abierto · commit `{registro_['code']['git_head'][:12]}`"]
@@ -639,6 +665,14 @@ def evalua(args: argparse.Namespace) -> int:
     return 0
 
 
+def reparte(casos: list[str], cual: str) -> list[str]:
+    """`2/3`: la segunda de cada tres. Para pasar varias arcadas a la vez, en procesos distintos."""
+    i, n = (int(x) for x in cual.split("/"))
+    if not 1 <= i <= n:
+        raise SystemExit(f"⚠ --reparte {cual}: se espera I/N, con I de 1 a N.")
+    return casos[i - 1::n]
+
+
 def predice(args: argparse.Namespace) -> int:
     """Numera una parte con `segmentar_fdi.numera`, igual que si fuera un caso."""
     import torch
@@ -658,11 +692,14 @@ def predice(args: argparse.Namespace) -> int:
         nombre = next(m for m, huella in PESOS.items() if huella == sha)
     carpeta = ruta_pred(nombre, args.parte)
     carpeta.mkdir(parents=True, exist_ok=True)
-    (carpeta / "modelo.json").write_text(json.dumps(
+    ficha = carpeta / f"modelo.{args.reparte.replace('/', '-')}.tmp"
+    ficha.write_text(json.dumps(
         {"name": meta["name"], "sha256": sha, "poses": list(meta["poses"]),
          "sizes": asdict(meta["sizes"]), "run_record": registro_}, indent=1) + "\n")
+    ficha.replace(carpeta / "modelo.json")
     print(f"{meta['name']} · sha256 {sha[:12]} · {dev} · {args.parte}", flush=True)
-    casos = [c for c in casos_de(args.parte) if not (carpeta / f"{c}.npz").is_file()
+    casos = [c for c in reparte(casos_de(args.parte), args.reparte)
+             if not (carpeta / f"{c}.npz").is_file()
              and not (nombre == C3 and any(r.is_file() for r, _ in _de_c3(args.parte, c)))]
     t0 = time.perf_counter()
     for k, caso in enumerate(casos, 1):
@@ -697,6 +734,9 @@ def main() -> int:
                                                   "del fichero de pesos.")
     p.add_argument("--poses", default=None, metavar="A,B",
                    help="Usa estas poses de `entrena_fdi_abierto.POSES` y no las del modelo.")
+    p.add_argument("--reparte", default="1/1", metavar="I/N",
+                   help="Hace una de cada N arcadas, desde la I. Lo que sale de cada una no "
+                        "depende de las demás.")
     p.add_argument("--minutos", type=float, default=0.0,
                    help="Para pasados estos minutos y suelta la gráfica; repitiendo la orden sigue "
                         "donde iba. Sale con el código 75.")
@@ -708,6 +748,10 @@ def main() -> int:
     e.add_argument("--trabajos", type=int, default=8)
     e.set_defaults(func=evalua)
     m = ordenes.add_parser("medida", help="Abre lo cerrado y aplica los criterios (CPU). Una vez.")
+    m.add_argument("--caso", type=Path, required=True,
+                   help="La carpeta que deja `segmentar_fdi.py` con el escaneo clínico (S11).")
+    m.add_argument("--linea", type=Path, required=True,
+                   help="La anotación a ciegas de ese escaneo: un `.mrk.json` por diente.")
     m.add_argument("--trabajos", type=int, default=6)
     m.set_defaults(func=medida)
     args = ap.parse_args()

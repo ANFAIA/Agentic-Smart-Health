@@ -197,6 +197,37 @@ def test_cada_criterio_de_sustituir_puede_fallar_solo(libre: dict, lista: dict, 
     assert _claves(ba.para_sustituir(a, c3, _clinica(**clinica), _clinica())) == {falla}
 
 
+@pytest.mark.parametrize(("curvas", "conserva", "cumple"), [
+    ({}, {}, True),
+    ({"renumbered": {"16": 17}}, {}, False),
+    ({"only_annotated": [11]}, {"11": 0.0}, False),
+    ({}, {"17": 0.84}, False),
+])
+def test_el_escaneo_clinico_pide_todos_los_dientes_marcados(curvas: dict, conserva: dict,
+                                                           cumple: bool) -> None:
+    puntuado = {"curves": {"renumbered": {}, "only_annotated": [], **curvas},
+                "labels": {"per_tooth": {str(f): {"retained": conserva.get(str(f), 0.99)}
+                                         for f in (11, 16, 17)}}}
+    c = ba.dientes_marcados(puntuado, [11, 16, 17])
+    assert (c.clave, c.cumple) == ("S11", cumple)
+    assert c.medido == ("3 de 3" if cumple else "2 de 3")
+
+
+def test_el_escaneo_clinico_tiene_que_ir_con_los_pesos_fijados(tmp_path: Path) -> None:
+    (tmp_path / "fdi_upper.json").write_text('{"checkpoint": {"sha256": "otros pesos"}}')
+    with pytest.raises(SystemExit, match="pesos fijados"):
+        ba.caso_clinico(tmp_path, tmp_path)
+
+
+def test_el_reparto_no_deja_ninguna_arcada_ni_repite() -> None:
+    casos = [str(i) for i in range(10)]
+    partes = [ba.reparte(casos, f"{i}/3") for i in (1, 2, 3)]
+    assert sorted(sum(partes, [])) == casos and partes[1] == ["1", "4", "7"]
+    assert ba.reparte(casos, "1/1") == casos
+    with pytest.raises(SystemExit, match="I/N"):
+        ba.reparte(casos, "4/3")
+
+
 def test_lo_cerrado_se_abre_una_vez_y_con_los_pesos_fijados(tmp_path: Path,
                                                            monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(ba, "SALIDA", tmp_path)
