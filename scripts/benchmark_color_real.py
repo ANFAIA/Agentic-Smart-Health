@@ -518,8 +518,6 @@ def mira_gaussianas(
     qué gaussiana manda en cada píxel y el píxel de la esquina del trozo que se ha dibujado.
     """
     centro = params["means"].astype(np.float64)
-    px, y, w = camara.lleva(centro)
-    px = px * escala
     q = params["quats"].astype(np.float64)
     q /= np.linalg.norm(q, axis=1, keepdims=True)
     a, b, c, d = q.T
@@ -527,25 +525,31 @@ def mira_gaussianas(
                      2 * (b * c + a * d), 1 - 2 * (b * b + d * d), 2 * (c * d - a * b),
                      2 * (b * d - a * c), 2 * (c * d + a * b), 1 - 2 * (b * b + c * c)],
                     1).reshape(-1, 3, 3)
-    eje = np.einsum("ij,njk->nik", camara.giro, giro) * np.exp(params["scales"])[:, None, :]
+    # Las que dan la espalda están tapadas. Las demás, de delante a atrás.
+    px, y, w = camara.lleva(centro)
+    px = px * escala
+    suyas = np.flatnonzero((camara.de_frente(centro, giro[:, :, 2]) > -0.3) & (
+        (px > -20) & (px < np.array(tam) * escala + 20)).all(1))
+    suyas = suyas[np.argsort(y[suyas, 2], kind="stable")]
+    if not len(suyas):
+        return None
+    px, w = px[suyas], w[suyas]
+    eje = np.einsum("ij,njk->nik", camara.giro, giro[suyas]) * np.exp(
+        params["scales"][suyas])[:, None, :]
     # La derivada de la cámara: cuánto mueve en la foto un paso en cada eje.
     lleva = np.zeros((len(px), 2, 3))
     lleva[:, 0, 0] = lleva[:, 1, 1] = camara.escala * escala / w
     lleva[:, :, 2] = -(px - camara.eje * escala) * (camara.cerca / w)[:, None]
     m = lleva @ eje
     cov = m @ m.transpose(0, 2, 1)
-    lado = np.ceil(3 * np.sqrt(np.maximum(cov[:, 0, 0], cov[:, 1, 1]))).astype(int) + 1
-    dentro = ((px > -lado[:, None]) & (px < np.array(tam) * escala + lado[:, None])).all(1)
-    dentro &= lado < 60
-    if not dentro.any():
-        return None
-    origen = np.floor(px[dentro].min(0) - 3)
-    ancho, alto = (np.ceil(px[dentro].max(0) + 3) - origen).astype(int)
-    alfa0 = 1 / (1 + np.exp(-params["opacities"].astype(np.float64)))
+    lado = np.minimum(np.ceil(3 * np.sqrt(np.maximum(cov[:, 0, 0], cov[:, 1, 1]))), 60).astype(int)
+    origen = np.floor(px.min(0) - 3)
+    ancho, alto = (np.ceil(px.max(0) + 3) - origen).astype(int)
+    alfa0 = 1 / (1 + np.exp(-params["opacities"][suyas].astype(np.float64)))
     det = np.linalg.det(cov)
     fragmentos = []
-    for r in np.unique(lado[dentro]):
-        i = np.flatnonzero(dentro & (lado == r))
+    for r in np.unique(lado):
+        i = np.flatnonzero(lado == r)
         base = np.floor(px[i] - origen).astype(int)
         paso = np.stack(np.meshgrid(np.arange(-r, r + 1), np.arange(-r, r + 1)), -1).reshape(-1, 2)
         celda = base[:, None] + paso
@@ -558,18 +562,18 @@ def mira_gaussianas(
         cual, _ = np.nonzero(bien)
         fragmentos.append((celda[bien] @ [1, ancho], i[cual], alfa[bien]))
     sitio, cual, alfa = (np.concatenate(x) for x in zip(*fragmentos, strict=True))
-    orden = np.lexsort((y[cual, 2], sitio))
+    orden = np.argsort(sitio * len(px) + cual)
     sitio, cual, alfa = sitio[orden], cual[orden], alfa[orden]
     pasa = np.concatenate([[0.0], np.cumsum(np.log1p(-np.minimum(alfa, 0.9999)))])
     empieza = np.concatenate([[True], np.diff(sitio) != 0])
     primero = np.flatnonzero(empieza)[np.cumsum(empieza) - 1]
     peso = alfa * np.exp(pasa[:-1] - pasa[primero])
     n = ancho * alto
-    total = np.bincount(sitio, peso, n)
-    manda = np.full(n, -1)
-    orden = np.argsort(peso, kind="stable")
-    manda[sitio[orden]] = cual[orden]
-    imagenes = [np.stack([np.bincount(sitio, peso * x[cual, k], n) for k in range(3)], -1)
+    total, mayor, manda = np.bincount(sitio, peso, n), np.zeros(n), np.full(n, -1)
+    np.maximum.at(mayor, sitio, peso)
+    i = np.flatnonzero(peso == mayor[sitio])
+    manda[sitio[i]] = suyas[cual[i]]
+    imagenes = [np.stack([np.bincount(sitio, peso * c, n) for c in x[suyas[cual]].T], -1)
                 / np.maximum(total, 1e-9)[:, None] for x in colores]
     return ([x.reshape(alto, ancho, 3) for x in imagenes], total.reshape(alto, ancho),
             manda.reshape(alto, ancho), origen)

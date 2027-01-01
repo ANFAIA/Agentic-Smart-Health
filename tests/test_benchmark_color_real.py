@@ -20,8 +20,9 @@ CAMARA = b.Camara(np.eye(3), np.array([100.0, 80.0]), 20.0, 1 / 300, np.zeros(3)
 
 
 def _disco(centros: np.ndarray, mm: float = 0.11) -> dict[str, np.ndarray]:
+    """Discos que miran a la cámara."""
     n = len(centros)
-    return {"means": centros.astype(np.float32), "quats": np.tile([1.0, 0, 0, 0], (n, 1)),
+    return {"means": centros.astype(np.float32), "quats": np.tile([0.0, 1, 0, 0], (n, 1)),
             "scales": np.log(np.tile([mm, mm, 0.3 * mm], (n, 1))),
             "opacities": np.full(n, np.log(0.97 / 0.03))}
 
@@ -41,6 +42,8 @@ def test_una_gaussiana_cae_donde_dice_la_camara() -> None:
     assert alfa.max() <= 0.97 and im[y, x].tolist() == pytest.approx([1, 0, 0])
     # A una desviación típica queda e^-1/2 de lo que hay en el centro.
     assert (alfa > 0.97 * np.exp(-0.5)).sum() == pytest.approx(np.pi * 1.1**2, abs=2)
+    de_espaldas = _disco(centro) | {"quats": np.array([[1.0, 0, 0, 0]])}
+    assert b.mira_gaussianas(de_espaldas, CAMARA, 0.5, (200, 160), []) is None
 
 
 def test_lo_de_delante_tapa_lo_de_detras() -> None:

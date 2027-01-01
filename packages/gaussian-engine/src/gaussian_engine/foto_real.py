@@ -393,7 +393,7 @@ def _brillos(rgb: np.ndarray, luz: np.ndarray, px_mm: float) -> np.ndarray:
     """Los reflejos del flash en lo mojado: píxeles quemados o mucho más claros que su entorno."""
     from scipy import ndimage
 
-    salto = max(int(px_mm / 8), 1)
+    salto = max(int(px_mm / 4), 1)
     chica = luz[::salto, ::salto]
     medio = ndimage.median_filter(chica, size=max(int(2.5 * px_mm / salto) | 1, 3))
     filas = np.minimum(np.arange(luz.shape[0]) // salto, chica.shape[0] - 1)

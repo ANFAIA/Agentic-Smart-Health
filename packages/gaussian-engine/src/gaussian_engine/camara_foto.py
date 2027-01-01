@@ -580,10 +580,11 @@ def _casa(vista: _Vista, camara: Camara, foto: _Foto) -> dict[int, tuple[int, fl
     p = donde * camara.escala + camara.sitio
     ve = foto.se_ve(p, 0.0)
     p, pieza = p[ve], vista.pieza[filas[ve], columnas[ve]]
-    piezas, cual = np.unique(pieza, return_inverse=True)
+    suyo = np.bincount(pieza, minlength=1)
+    piezas = np.flatnonzero(suyo)
     if not len(piezas):
         return {}
-    suyo = np.bincount(cual)
+    suyo, cual = suyo[piezas], np.searchsorted(piezas, pieza)
     celda = (camara.escala * vista.celda) ** 2
     nombres = list(foto.dientes)
     comun = np.stack([np.bincount(cual[foto.dientes[i].dentro(p)], minlength=len(piezas))
