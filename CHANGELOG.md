@@ -146,6 +146,18 @@ human-readable and linked to the relevant pull request or issue where applicable
   [ADR 008](docs/architecture/008-contradicciones.md) and
   [how it was checked](docs/research/contradicciones-entre-fuentes.md).
 
+### Changed — the white paper tells the project as it is now
+
+- **[`docs/spec/uos-white-paper.tex`](docs/spec/uos-white-paper.tex) has been rewritten.** It was from
+  November, and some of what it reported had stopped being true. The example is now the simulated patient,
+  which can be shown whole: its figures are in
+  [`docs/research/paciente-de-ejemplo.md`](docs/research/paciente-de-ejemplo.md) and
+  `scripts/figuras_articulo.py` draws its images. The Gaussians are there from the first page, with what
+  they give and what they do not. One table lists sixteen evaluations with the commit each run started
+  from; seven failed and are told in the same detail. No registration figure is given for case A, because
+  one of its two upper scans does not fit its CBCT. It goes from 33 pages to 20. ⚠️ It is a draft: what
+  only the author can settle (consent, ethics, funding, conflicts) is still marked in red.
+
 ### Security — whose case it is, without saying who
 
 - **Every container declared the same patient.** `CaseInput.patient_id` had a default,

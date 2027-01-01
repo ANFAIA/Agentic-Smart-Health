@@ -56,6 +56,7 @@ solo habría eso último.
 ## Lo que no está bien
 
 - **El color de 3 de los 15 dientes no es el suyo.** En la 17, la 27 y la 28 ninguna foto lo daba. El
-  contenedor lo dice y los pinta con un tono general.
+  contenedor lo dice y los pinta con un tono general. Desde el 1 de enero de 2027 el programa les pondría
+  la mediana de los demás ([nota](color-de-las-fotos.md)); este contenedor es de la víspera.
 - **El borde de la encía de esos tres lo corrigió una persona** con la etiqueta del conjunto de datos, y el
   formato 0.4 no tiene dónde decirlo.
