@@ -29,8 +29,8 @@ graphics card, so training the Gaussians and running the networks is only checke
 
 ## 2 · What is finished
 
-- **The format.** A [specification](spec/uos-format-spec-v0.4.tex), its schemas, a validator and 22 test containers,
-  14 of them broken on purpose.
+- **The format.** A [specification](spec/uos-format-spec-v0.4.tex), its schemas, a validator and 42 test containers,
+  26 of them broken on purpose.
 - **The program** that turns a clinic's files into a container: it reads them, places the CBCT on the scan, numbers the
   teeth, and says where each value comes from and what a person has to check.
 - **The [viewer](https://github.com/lgarbayo/uos-viewer)**, which opens a container in the browser without sending it
@@ -69,7 +69,7 @@ Each one was run once and written down whatever came out.
 | [Checking a CBCT before using it](research/control-cbct.md) | it finds every fault, but warns about 2 of 10 good series |
 | [The boundary between two teeth](research/dientes-partidos.md) | it failed one criterion; once corrected it passes, but on the same scans |
 | [Moving the gum edge](research/segmentacion-fdi-escaner.md) | it passes on public scans; on a clinic's scan it leaves three teeth where they were. Off by default |
-| [Writing another reader with the specification alone](research/lector-independiente.md) | 2 of 4 criteria. It rejected the 14 broken containers and also a valid one, and it was right: the mistake was in our container. It left 40 things that the text did not make clear, fixed since |
+| [Writing another reader with the specification alone](research/lector-independiente.md), tried twice | First, 2 of 4 criteria: it rejected a valid container and it was right, because the mistake was ours. Then, with the text corrected, 20 new containers and another company's model, 3 of 4: it tells the 12 broken ones from the 8 valid ones and reads every value exactly, but it took for routine a warning that the text says is not |
 
 **And one that corrects us:** placing the CBCT on the scan
 [is not more accurate than other methods](research/registro-comparado.md). A careful plain ICP ends as close. Ours
@@ -83,7 +83,8 @@ needs less from whoever uses it.
   them. The registration error is known only where the patient is simulated.
 - **No dentist has reviewed the tables**: the fields of the record, the rules that say what is missing and the ones that
   find contradictions. They come from published guidelines and are a proposal.
-- **Nobody outside the project has written a reader or a container yet.** The reader of §3 was written by a language model.
+- **Nobody outside the project has written a reader or a container yet.** The two readers of §3 were written by language
+  models.
 - **The format has no signatures and no bite-force recordings.** It says so, and the validator warns if it finds any.
 - **A tooth that no photograph shows whole has no colour of its own.** It gets the median of the others, and says so.
 - **The root of a printed tooth is a reconstruction.** Its error is only known at the crown, where there is a scan to

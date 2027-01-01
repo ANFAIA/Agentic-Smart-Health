@@ -51,7 +51,7 @@ from uos.manifiesto import (
     RegistrationFitness,
     digesto_de_partes,
 )
-from uos.procedencia import CHAIN, SIGNATURES, Chain, revisa_cadena
+from uos.procedencia import CHAIN, SIGNATURES, Chain, desorden, revisa_cadena
 from uos.vistas import VIEWS, View
 
 # La version del INFORME, que no es la del contenedor validado: el esquema publicado
@@ -93,12 +93,17 @@ class Finding(str):
     severity: str
     check: str
     path: str | None
+    #: Aviso que da casi cualquier contenedor y no dice nada de este caso (§13.2). No esta en
+    #: `as_dict`: el esquema del informe ya esta publicado y no admite mas campos.
+    routine: bool
 
-    def __new__(cls, mensaje: str, *, severity: str, check: str, path: str | None = None):
+    def __new__(cls, mensaje: str, *, severity: str, check: str, path: str | None = None,
+                routine: bool = False):
         obj = super().__new__(cls, mensaje)
         obj.severity = severity
         obj.check = check
         obj.path = path
+        obj.routine = routine
         num = re.match(r"(\d+)([a-z]*)", check)
         cuerpo = f"{int(num.group(1)):03d}{num.group(2)}" if num else check
         obj.code = f"UOS-{'E' if severity == 'error' else 'W'}-{cuerpo}"
@@ -144,9 +149,11 @@ class Report:
         """Un hallazgo que invalida el contenedor, atado al check que lo encontro."""
         self.errors.append(Finding(mensaje, severity="error", check=check, path=path))
 
-    def warn(self, check: str, mensaje: str, path: str | None = None) -> None:
+    def warn(self, check: str, mensaje: str, path: str | None = None, *,
+             routine: bool = False) -> None:
         """Un hallazgo que no invalida, atado al check que lo encontro."""
-        self.warnings.append(Finding(mensaje, severity="warning", check=check, path=path))
+        self.warnings.append(
+            Finding(mensaje, severity="warning", check=check, path=path, routine=routine))
 
     @property
     def valid(self) -> bool:
@@ -310,7 +317,7 @@ def validate(ruta: Path) -> Report:
         _revisa(inf, z, "4", _valida_ids, m, inf)
         _revisa(inf, z, "5", _valida_assets, z, m, inf)
         _revisa(inf, z, "17b", _valida_capas_en_la_escena, z, m, inf)
-        _revisa(inf, z, "17d", _valida_capas_clinicas, z, inf)
+        _revisa(inf, z, "17d", _valida_capas_clinicas, z, m, inf)
         _revisa(inf, z, "17r", _valida_errores, z, m, inf)
         ficha = _revisa(inf, z, "17p", _valida_ficha, z, m, inf)
         _revisa(inf, z, "17f", _valida_derivados, z, m, inf)
@@ -528,6 +535,7 @@ def _valida_assets(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
             f"el contenedor REFERENCIA {len(referenciados)} original(es) adquirido(s) que "
             "no custodia, asi que su contenido no se verifica aqui: "
             + ", ".join(referenciados),
+            routine=True,
         )
 
 
@@ -853,7 +861,7 @@ def _valida_regulatorio(m: Manifest, inf: Report) -> None:
         if a.regulatory.layer == 3 and not a.regulatory.clearances:
             inf.warn("17n", f"asset {a.id}: es layer 3 y no declara ninguna `clearance`. Vacio "
                 "significa «no consta», no «no hace falta»"
-            , path=f"assets[{a.id}]")
+            , path=f"assets[{a.id}]", routine=True)
     # ── D-9 · la mordida, dicha o declarada ausente, nunca callada ─────────────
     if m.occlusion is None and not any(r.id == Registration.OCLUSION for r in m.registrations):
         inf.warn(
@@ -904,7 +912,7 @@ def _valida_regulatorio(m: Manifest, inf: Report) -> None:
         if not conecta:
             inf.warn("17n", f"el frame canonico {canonico.id} no declara convencion anatomica y no "
                 "hay registracion que lo lleve a un frame LPS o RAS: nadie puede medir un "
-                "angulo ni una distancia a una estructura sin mirar la imagen"
+                "angulo ni una distancia a una estructura sin mirar la imagen", routine=True
             )
     for r in m.registrations:
         # ⚠️ Una registracion que calculo una maquina es COMPUTO, no adquisicion, y tiene
@@ -997,6 +1005,11 @@ def _aparte(doc: dict, indice: int) -> bool:
     return buffer != 0 or "uri" in doc["buffers"][buffer]
 
 
+#: Lo que lleva siempre una primitiva de gaussianas (§5.4).
+_OBLIGATORIOS = ("POSITION", *(f"KHR_gaussian_splatting:{x}" for x in (
+    "ROTATION", "SCALE", "OPACITY", "SH_DEGREE_0_COEF_0")))
+
+
 def _valida_gs(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
     """La primitiva `KHR_gaussian_splatting`, contra lo que la extension exige (T-3).
 
@@ -1034,69 +1047,49 @@ def _valida_gs(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
                 raise ValueError("hay valores que no son un número")
             return arr
 
-        for malla in doc.get("meshes", []):
-            for pr in malla.get("primitives", []):
-                attrs = pr.get("attributes") or {}
-                if not any(k.startswith("KHR_gaussian_splatting:") for k in attrs):
-                    continue
-                if ((pr.get("extensions") or {}).get("KHR_gaussian_splatting") or {}).get(
-                        "extensions") or any(_aparte(doc, i) for i in attrs.values()):
-                    inf.warn("17i", f"asset {a.id}: sus gaussianas van comprimidas, o sus datos "
-                             "estan fuera del GLB, y no se comprueban", path=f"assets[{a.id}]")
-                    continue
-                escala = _lee(attrs["KHR_gaussian_splatting:SCALE"]) \
-                    if "KHR_gaussian_splatting:SCALE" in attrs else None
-                if escala is not None and float(np.min(escala)) < 0:
-                    inf.error(
-                        "17i",
-                        f"asset {a.id}: `SCALE` de la primitiva de gaussianas tiene valores "
-                        "negativos. La extension pide escala lineal NO negativa",
-                        path=f"assets[{a.id}]",
-                    )
-                op = _lee(attrs["KHR_gaussian_splatting:OPACITY"]) \
-                    if "KHR_gaussian_splatting:OPACITY" in attrs else None
-                if op is not None and (float(np.min(op)) < 0 or float(np.max(op)) > 1):
-                    inf.error(
-                        "17i",
-                        f"asset {a.id}: `OPACITY` fuera de [0,1]. La extension pide opacidad "
-                        "LINEAL, y un PLY de INRIA la guarda en logit: confundirlas pinta "
-                        "la escena entera mal sin que nada falle",
-                        path=f"assets[{a.id}]",
-                    )
-                rot = _lee(attrs["KHR_gaussian_splatting:ROTATION"]) \
-                    if "KHR_gaussian_splatting:ROTATION" in attrs else None
-                if rot is not None and rot.size:
-                    largos = np.linalg.norm(rot, axis=1)
-                    # En 8 bits, un cuaternion unitario se queda a menos de una centesima.
-                    if float(np.max(np.abs(largos - 1.0))) > (
-                            1e-3 if rot.dtype == np.float32 else 1e-2):
-                        inf.error(
-                            "17i",
-                            f"asset {a.id}: `ROTATION` no es unitario. Un cuaternion sin "
-                            "normalizar codifica una escala encubierta",
-                            path=f"assets[{a.id}]",
-                        )
-                # Grados SH completos: si esta el grado l, estan todos los inferiores.
-                grados: dict[int, set[int]] = {}
-                for k in attrs:
-                    if ":SH_DEGREE_" in k:
-                        _, cola = k.split(":SH_DEGREE_")
-                        grado, _, coef = cola.partition("_COEF_")
-                        grados.setdefault(int(grado), set()).add(int(coef))
-                if grados:
-                    tope = max(grados)
-                    for grado in range(tope + 1):
-                        # El grado g tiene 2g+1 coeficientes.
-                        if grados.get(grado, set()) != set(range(2 * grado + 1)):
-                            inf.error(
-                                "17i",
-                                f"asset {a.id}: los armonicos esfericos declaran hasta el "
-                                f"grado {tope} y el grado {grado} esta incompleto. Un "
-                                "lector "
-                                "que itere por grados leera basura del buffer contiguo",
-                                path=f"assets[{a.id}]",
-                            )
-                            break
+        for pr in _splats(doc):
+            attrs = pr.get("attributes") or {}
+            if ((pr.get("extensions") or {}).get("KHR_gaussian_splatting") or {}).get(
+                    "extensions") or any(_aparte(doc, i) for i in attrs.values()):
+                inf.warn("17i", f"asset {a.id}: sus gaussianas van comprimidas, o sus datos "
+                         "estan fuera del GLB, y no se comprueban", path=f"assets[{a.id}]")
+                continue
+            if faltan := [k for k in _OBLIGATORIOS if k not in attrs]:
+                inf.error("17i", f"asset {a.id}: a sus gaussianas les falta {', '.join(faltan)}, "
+                          "sin lo que no se pueden dibujar", path=f"assets[{a.id}]")
+                continue
+            if float(np.min(_lee(attrs["KHR_gaussian_splatting:SCALE"]))) < 0:
+                inf.error("17i", f"asset {a.id}: `SCALE` de la primitiva de gaussianas tiene "
+                          "valores negativos. La extension pide escala lineal NO negativa",
+                          path=f"assets[{a.id}]")
+            opacidad = _lee(attrs["KHR_gaussian_splatting:OPACITY"])
+            if float(np.min(opacidad)) < 0 or float(np.max(opacidad)) > 1:
+                inf.error("17i", f"asset {a.id}: `OPACITY` fuera de [0,1]. La extension pide "
+                          "opacidad LINEAL, y un PLY de INRIA la guarda en logit: confundirlas "
+                          "pinta la escena entera mal sin que nada falle",
+                          path=f"assets[{a.id}]")
+            giro = _lee(attrs["KHR_gaussian_splatting:ROTATION"])
+            # En 8 bits, un cuaternion unitario se queda a menos de una centesima.
+            if float(np.max(np.abs(np.linalg.norm(giro, axis=1) - 1.0))) > (
+                    1e-3 if giro.dtype == np.float32 else 1e-2):
+                inf.error("17i", f"asset {a.id}: `ROTATION` no es unitario. Un cuaternion sin "
+                          "normalizar codifica una escala encubierta", path=f"assets[{a.id}]")
+            # Grados SH completos: si esta el grado l, estan todos los inferiores.
+            grados: dict[int, set[int]] = {}
+            for k in attrs:
+                if ":SH_DEGREE_" in k:
+                    _, cola = k.split(":SH_DEGREE_")
+                    grado, _, coef = cola.partition("_COEF_")
+                    grados.setdefault(int(grado), set()).add(int(coef))
+            tope = max(grados)
+            for grado in range(tope + 1):
+                # El grado g tiene 2g+1 coeficientes.
+                if grados.get(grado, set()) != set(range(2 * grado + 1)):
+                    inf.error("17i", f"asset {a.id}: los armonicos esfericos declaran hasta el "
+                              f"grado {tope} y el grado {grado} esta incompleto. Un lector que "
+                              "itere por grados leera basura del buffer contiguo",
+                              path=f"assets[{a.id}]")
+                    break
 
 
 def _valida_lectura(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
@@ -1189,10 +1182,19 @@ def _dicc(x: Any) -> dict:
     return x if isinstance(x, dict) else {}
 
 
+def _es_splat(primitiva: dict) -> bool:
+    """Si es de gaussianas: porque lleva la extension o algun atributo suyo."""
+    return "KHR_gaussian_splatting" in _dicc(primitiva.get("extensions")) or any(
+        k.startswith("KHR_gaussian_splatting:") for k in primitiva.get("attributes") or {})
+
+
+def _primitivas(doc: dict) -> list[dict]:
+    return [p for malla in doc.get("meshes", []) for p in malla.get("primitives", [])]
+
+
 def _splats(doc: dict) -> list[dict]:
     """Las primitivas de gaussianas de un glTF."""
-    return [p for malla in doc.get("meshes", []) for p in malla.get("primitives", [])
-            if any(k.startswith("KHR_gaussian_splatting:") for k in p.get("attributes") or {})]
+    return [p for p in _primitivas(doc) if _es_splat(p)]
 
 
 def _cuantas_gaussianas(z: zipfile.ZipFile, a: Asset) -> int | None:
@@ -1204,6 +1206,28 @@ def _cuantas_gaussianas(z: zipfile.ZipFile, a: Asset) -> int | None:
         return sum(doc["accessors"][p["attributes"]["POSITION"]]["count"] for p in _splats(doc))
     except _ILEGIBLE:
         return None
+
+
+ESCENA = "scene/scene.glb"
+#: Las cuatro formas de mover un nodo de glTF, sin mover nada.
+_QUIETO: dict[str, list[int]] = {
+    "matrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+    "translation": [0, 0, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1],
+}
+
+
+def _raiz_canonica(doc: dict) -> bool:
+    """Si la escena empieza en un solo nodo que lleva la malla sin moverla (§5.2)."""
+    import numpy as np
+
+    try:
+        [raiz] = doc["scenes"][0]["nodes"]
+        nodo = doc["nodes"][raiz]
+        malla = doc["meshes"][nodo["mesh"]]
+        return not all(map(_es_splat, malla["primitives"])) and all(
+            np.allclose(nodo.get(k, nada), nada) for k, nada in _QUIETO.items())
+    except _ILEGIBLE:
+        return False
 
 
 def _valida_capas_descritas(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
@@ -1225,12 +1249,17 @@ def _valida_capas_descritas(z: zipfile.ZipFile, m: Manifest, inf: Report) -> Non
         dice, lleva = meta.get("n_primitives"), _cuantas_gaussianas(z, a)
         if None not in (dice, lleva) and dice != lleva:
             avisa(a, f"su descriptor no dice las {lleva} gaussianas que lleva")
-        if canonico(meta.get("profile"), m.uos_version) == PERFIL_TWIN and not (
-                _dicc(meta.get("subsampling")).get("occupancy")):
-            avisa(a, "es una medida y no dice a partir de que umbral (`occupancy`), que es lo que "
-                     "decide que tejido sale")
+        if canonico(meta.get("profile"), m.uos_version) == PERFIL_TWIN:
+            como_salio = _dicc(meta.get("subsampling"))
+            faltan = [] if como_salio.get("occupancy") else [
+                "a partir de que umbral (`occupancy`), que es lo que decide que tejido sale"]
+            if como_salio.get("method") not in ("stride", "mean", "max"):
+                faltan.append("como se eligieron sus voxeles (`method`)")
+            if faltan:
+                avisa(a, "es una medida y su `subsampling` no dice " + ", ni ".join(faltan))
 
     colgadas: set[Any] = set()
+    solo_gaussianas: set[str] = set()
     for a in m.assets:
         if not a.uri.endswith(".glb") or a.external:
             continue
@@ -1239,8 +1268,13 @@ def _valida_capas_descritas(z: zipfile.ZipFile, m: Manifest, inf: Report) -> Non
             colgadas |= {str(_extras(n).get("uos_gs_uri")) for n in doc.get("nodes", [])}
             como = [(p.get("mode"), _dicc(_dicc(p.get("extensions")).get("KHR_gaussian_splatting")))
                     for p in _splats(doc)]
+            if como and len(como) == len(_primitivas(doc)) and a.uri != ESCENA:
+                solo_gaussianas.add(a.uri)
         except _ILEGIBLE:
             continue
+        if a.uri == ESCENA and not _raiz_canonica(doc):
+            avisa(a, "la escena no empieza en un solo nodo con la malla, sin mover: quien cuelgue "
+                     "de el una capa no sabe si la deja en el marco canonico")
         if any(modo != 0 or ext.get("kernel") != "ellipse" or ext.get("colorSpace") not in
                ("srgb_rec709_display", "lin_rec709_display") for modo, ext in como):
             avisa(a, "a sus gaussianas les falta algo de lo que dice como se pintan: `mode` 0, "
@@ -1249,7 +1283,8 @@ def _valida_capas_descritas(z: zipfile.ZipFile, m: Manifest, inf: Report) -> Non
         if a.uri in colgadas and a.regulatory.layer == 3:
             avisa(a, "es de la capa 3 y cuelga de la escena, que la nombraria despues de quitarla")
         if (a.kind is AssetKind.MESH_GS_SCENE and a.regulatory.layer != 3 and not a.external
-                and a.uri.endswith(".ply") and a.uri not in colgadas):
+                and (a.uri.endswith(".ply") or a.uri in solo_gaussianas)
+                and a.uri not in colgadas):
             avisa(a, "es una capa de gaussianas y ningun nodo de la escena la nombra, asi que un "
                      "visor que siga la escena no la enseña")
 
@@ -1442,7 +1477,7 @@ def _valida_correcciones(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
                 falla(f"la corrección de la {diente} cambia más vértices de los que hay")
 
 
-def _valida_capas_clinicas(z: zipfile.ZipFile, inf: Report) -> None:
+def _valida_capas_clinicas(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
     """Que cada valor de `clinical/` declare una capa coherente con como se obtuvo (B-2).
 
     ⚠️ **La capa del fichero es un defecto, no una afirmacion sobre cada dato.** El grueso
@@ -1456,32 +1491,31 @@ def _valida_capas_clinicas(z: zipfile.ZipFile, inf: Report) -> None:
        adquisicion ni transcripcion, por mucho que acabe siendo correcto.
     2. LayerState 3 dentro de `clinical/` es un error. La capa 3 vive SOLO bajo `derived/`,
        porque es lo unico que hace cierto que borrar ese directorio quita la inferencia.
+
+    Y una de todo lo clinico, tambien lo de `derived/`: el codigo del diente es un texto. Quien
+    busque el "24" no encontrara un 24, y dira que de ese diente no consta nada.
     """
-    try:
-        doc = json.loads(z.read(OBSERVATIONS))
-    except KeyError:
-        return
+    doc = json.loads(z.read(OBSERVATIONS)) if OBSERVATIONS in z.namelist() else {}
     for pieza in doc.get("teeth", []):
         fdi = pieza.get("fdi", "?")
         for campo, valor in pieza.items():
             if isinstance(valor, dict) and valor.get("alternatives"):
                 inf.warn("21", f"{fdi}.{campo}: several observations; selection not reviewed")
-            if not isinstance(valor, dict) or "regulatory" not in valor:
-                continue
-            capa = valor["regulatory"].get("layer")
-            if capa == 3:
+            dicen = {(x["regulatory"].get("layer"), x.get("derivation"),
+                      bool(x.get("derived_from"))) for x in _con_capa(valor)}
+            if any(capa == 3 for capa, _, _ in dicen):
                 inf.error(
                     "17d",
                     f"clinical/observations.json: `{fdi}.{campo}` declara layer 3 y la "
                     "capa 3 vive solo bajo derived/. Aqui no se puede desmontar",
                 )
-            if valor.get("derivation") == "inferred" and capa == 1:
+            if any(capa == 1 and como == "inferred" for capa, como, _ in dicen):
                 inf.error(
                     "17d",
                     f"clinical/observations.json: `{fdi}.{campo}` es `inferred` y declara "
                     "layer 1. Lo que propuso un modelo no es adquisicion ni transcripcion",
                 )
-            if capa == 2 and not valor.get("derived_from"):
+            if any(capa == 2 and not fuentes for capa, _, fuentes in dicen):
                 inf.error(
                     "17d",
                     f"clinical/observations.json: `{fdi}.{campo}` declara layer 2 y no "
@@ -1492,6 +1526,35 @@ def _valida_capas_clinicas(z: zipfile.ZipFile, inf: Report) -> None:
         if (provenance.get("derivation") == "inferred"
                 or provenance.get("regulatory", {}).get("layer") == 3):
             inf.error("17d", "inferred global measurement outside derived/")
+    for uri, suyo in _capas_clinicas(z, m):
+        if mal := [str(i) for i, diente in enumerate(suyo.get("teeth", []))
+                   if not isinstance(diente.get("fdi"), str)]:
+            inf.error("17d", f"{uri}: en `teeth/{', '.join(mal)}` el `fdi` no esta, o no es un "
+                      'texto ("24", no 24), y quien busque ese diente no lo encontrara', path=uri)
+
+
+def _con_capa(nodo: Any) -> Iterator[dict[str, Any]]:
+    """Lo que declara su capa dentro de un valor clínico: él, cada hallazgo suyo y cada una de sus
+    `alternatives`."""
+    if isinstance(nodo, dict):
+        if "regulatory" in nodo:
+            yield nodo
+        nodo = list(nodo.values())
+    if isinstance(nodo, list):
+        for hijo in nodo:
+            yield from _con_capa(hijo)
+
+
+def _capas_clinicas(z: zipfile.ZipFile, m: Manifest) -> Iterator[tuple[str, dict[str, Any]]]:
+    """Lo clínico que viaja, fichero a fichero: lo que transcribe los informes y lo que depende de
+    un modelo."""
+    capas = [OBSERVATIONS] if OBSERVATIONS in z.namelist() else []
+    capas += [a.uri for a, meta in _sidecars(z, m)
+              if canonico(meta.get("schema"), m.uos_version) == ESQUEMA_CLINICAL_INFERENCE]
+    for uri in capas:
+        doc = json.loads(z.read(uri))
+        if canonico(doc.get("schema"), m.uos_version) == ESQUEMA_CLINICAL:
+            yield uri, doc
 
 
 def _valida_errores(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
@@ -1500,13 +1563,7 @@ def _valida_errores(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
     Una medida sin `error` no es un fallo: nadie lo declaró. Una con `error: null` sí, porque no
     se sabe si alguien lo intentó.
     """
-    capas = [OBSERVATIONS] if OBSERVATIONS in z.namelist() else []
-    capas += [a.uri for a, meta in _sidecars(z, m)
-              if canonico(meta.get("schema"), m.uos_version) == ESQUEMA_CLINICAL_INFERENCE]
-    for uri in capas:
-        doc = json.loads(z.read(uri))
-        if canonico(doc.get("schema"), m.uos_version) != ESQUEMA_CLINICAL:
-            continue
+    for uri, doc in _capas_clinicas(z, m):
         for i, medida in enumerate(doc.get("measurements", [])):
             if "error" in medida and (fallo := _no_encaja(MeasurementError, medida["error"])):
                 inf.error("17r", f"{uri}: el `error` de `measurements/{i}` no es un error de "
@@ -1612,27 +1669,9 @@ def _valida_procedencia(
         prev_declarado=m.provenance.prev_manifest_sha256,
     ):
         inf.error("9", fallo, path=CHAIN)
-    _valida_cadena_ordenada(cadena, inf)
+    for fallo in desorden(cadena):
+        inf.error("17l", fallo, path=CHAIN)
     inf.version = len(cadena.links)
-
-
-def _valida_cadena_ordenada(cadena, inf: Report) -> None:
-    """Que la cadena sea una SUCESION y no un conjunto (T-3).
-
-    El §8 la define solo-anexar y numerada. Comprobar los hashes sin comprobar el orden
-    deja pasar un historial cuyos eslabones cuadran uno a uno y cuentan otra historia:
-    una version 3 antes que la 2, o un `created` que retrocede.
-    """
-    for i, eslabon in enumerate(cadena.links):
-        if eslabon.version != i + 1:
-            inf.error("17l", f"cadena: el eslabon {i} declara version {eslabon.version} y le toca "
-                f"{i + 1}. La cadena es una sucesion, no un conjunto"
-            )
-    fechas = [e.created for e in cadena.links]
-    if any(b < a for a, b in zip(fechas, fechas[1:], strict=False)):
-        inf.error("17l", "cadena: las fechas de `created` retroceden. Un historial solo-anexar no "
-            "puede tener una version anterior escrita despues de la siguiente"
-        )
 
 
 def _valida_vistas(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
@@ -1701,8 +1740,12 @@ def _valida_vistas(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
 
 
 def _ensena_la_cara(z: zipfile.ZipFile, a: Asset) -> bool:
-    """Si una capa de gaussianas lleva la densidad de un volumen: porque lo dice su descriptor o,
-    si lo calla, porque su PLY tiene esa columna."""
+    """Si de un asset sale la cara: es un volumen que viaja, o una capa de gaussianas con la
+    densidad de uno. Eso lo dice su descriptor o, si lo calla, la columna de su PLY."""
+    if a.kind is AssetKind.VOLUME:
+        return not a.external
+    if a.kind is not AssetKind.MESH_GS_SCENE:
+        return False
     dentro = set(z.namelist())
     return (a.sidecar_uri in dentro and lleva_densidad(json.loads(z.read(a.sidecar_uri)))) or (
         a.uri.endswith(".ply") and a.uri in dentro and "density" in _columnas_ply(z, a.uri))
@@ -1727,27 +1770,29 @@ def _valida_phi(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
         )
     if d is not None:
         aplicado = set(d.applied_to)
+        if sobran := _no_declarados(d.applied_to, {a.id for a in m.assets}):
+            inf.warn("17e", f"`deidentification.applied_to` nombra {sobran}, que el manifiesto no "
+                     "declara: dice que se limpio algo que no esta en el caso")
         for a in m.assets:
             if a.kind in (AssetKind.VOLUME, AssetKind.IMAGE2D) and a.id not in aplicado:
                 inf.warn("17e", f"asset {a.id}: es {a.kind.value} y no aparece en "
                     "`deidentification.applied_to`. No estar en la lista significa que no "
                     "se le aplico nada"
                 , path=f"assets[{a.id}]")
-        # ⚠️ **La cara.** Si viaja una capa con la densidad de un volumen y no se declara
-        # la limpieza de rasgos reconocibles, el contenedor lleva una superficie facial
+        # ⚠️ **La cara.** Si viaja un volumen, o una capa con su densidad, y no se declara la
+        # limpieza de rasgos reconocibles, el contenedor lleva una superficie facial
         # reconstruible. Nada impide hoy generar el campo del CBCT original y aplicar el
         # defacing solo a la serie referenciada, que es la que nadie ve.
-        # La senal es lo que la capa lleva, no el nombre del asset: una lista de ids dejaria
-        # de valer el dia que uno se llame distinto.
+        # La senal es lo que el asset lleva, no su nombre: una lista de ids dejaria de valer
+        # el dia que uno se llame distinto.
         if not identificado and Deidentification.LIMPIA_RASGOS not in d.options and (
-            de_volumen := [a.id for a in m.assets
-                           if a.kind is AssetKind.MESH_GS_SCENE and _ensena_la_cara(z, a)]):
+                con_cara := [a.id for a in m.assets if _ensena_la_cara(z, a)]):
             inf.error(
                 "17e",
-                f"el contenedor lleva {', '.join(de_volumen)} —con la densidad de un volumen, "
-                f"medida o ajustada— y `deidentification.options` no incluye "
-                f"`{Deidentification.LIMPIA_RASGOS}`. De un campo de densidad con tejido "
-                "blando se reconstruye la cara: eso es un identificador, con etiquetas o sin",
+                f"el contenedor lleva {', '.join(con_cara)} —un volumen, o la densidad de uno, "
+                "medida o ajustada— y `deidentification.options` no incluye "
+                f"`{Deidentification.LIMPIA_RASGOS}`. De un volumen con tejido blando se "
+                "reconstruye la cara: eso es un identificador, con etiquetas o sin",
             )
         if d.date_shift_days is not None and not identificado:
             inf.error("17e", "`deidentification.date_shift_days` viaja con "
@@ -1768,6 +1813,7 @@ def _valida_phi(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
             "el contenedor no declara `purpose_of_use`: salir hacia un laboratorio, hacia "
             "una segunda opinion o hacia un entrenamiento son actos distintos y quien lo "
             "reciba tendra que suponerlo",
+            routine=True,
         )
 
 

@@ -1,0 +1,181 @@
+# ¿Cuánto se equivoca el registro en personas?
+
+> **En una frase:** todavía no se sabe. Aquí está cómo se va a medir, escrito antes de abrir a las personas con las que
+> se mide.
+>
+> **Estado (2027-01-01):** preparado con 12 personas y con los criterios fijados (§6). Faltan las 100 del examen, que
+> no ha abierto nadie.
+>
+> **Qué es esto y qué no.** Nadie sabe dónde va de verdad cada escaneo en estos CBCT. Lo que se mide no es el
+> error: es cuánto se contradicen dos registros hechos por separado. No es ninguna validación clínica.
+
+## 1 · La pregunta
+
+[El registro](registro-por-bordes.md) deja las coronas a 0,14 mm de su sitio, pero en pacientes simulados. Falta
+saber si en personas se parece.
+
+## 2 · Con quién
+
+Con un [conjunto público](dataset-cbct-ios-289.md) de personas de 19 a 28 años. De cada una trae un CBCT y los
+escaneos de arriba y de abajo, colocados como muerden. No dice dónde va cada escaneo en el CBCT.
+
+Antes de abrir nada se sortearon 12 personas para diseñar, 100 para medir y 139 de reserva
+([el sorteo](registro-en-personas-sorteo.json)). Quedaron fuera los casos repetidos o con el escaneo de otro, que se
+ven en el índice. La 265 ya se había abierto, y por eso está en las 12.
+
+Los dientes de los escaneos los numera el [modelo abierto](modelo-fdi-abierto.md), que no es el que el programa usa
+por defecto.
+
+## 3 · Cómo se mide sin saber la respuesta
+
+**Con la mordida.** Cada arcada se registra por su lado, con el programa tal como está. El escáner sabe cómo muerden
+las dos. Si los dos registros aciertan, en el CBCT tienen que morder igual. Lo que no cuadre es `D`: la distancia entre
+dónde deja un punto de las coronas el registro de arriba y dónde deja ese mismo punto el de abajo. De cada persona se
+da la mediana.
+
+| `D`… | |
+|---|---|
+| **ve** | que una arcada se vaya a cualquier lado. También que las dos se hundan hacia su raíz, que es lo que hacían los registros de antes: una sube y la otra baja |
+| **no ve** | un error igual en las dos |
+| **suma de más** | lo que haya cambiado la mordida entre una prueba y la otra |
+
+Solo sirve si en el CBCT la persona mordía. Es corriente hacerlo con una pieza entre los dientes, y entonces `D` mide
+esa separación.
+
+**Con el escaneo de otra persona.** A cada CBCT se le da también el de la siguiente del sorteo. El programa tendría que
+rechazarlo: confianza cero, y decir por qué.
+
+## 4 · ¿Sirve `D`?
+
+En el simulador se sabe el error de verdad, y cada paciente tiene sus dos arcadas. Con el registro de ahora y con los que
+fallaban:
+
+| Registro | Error mediano (mm) | `D` mediana (mm) |
+|---|---|---|
+| El de ahora, en 24 pacientes | 0,11 y 0,14 | 0,13 y 0,14 |
+| … con huecos en la serie | 0,12 y 0,15 | 0,11 y 0,16 |
+| El anatómico, que se quitó | 0,95 | 1,83 |
+| … con huecos | 1,06 | 2,07 |
+| El de antes, en 24 pacientes | 17,8 y 14,7 | 27,6 y 28,3 |
+| … con huecos | 3,3 y 2,2 | 4,6 y 3,6 |
+
+Son dos cifras donde hay dos grupos de doce pacientes.
+
+- **Ve los fallos.** Las 66 veces que algún punto de las coronas está a más de 1,5 mm de su sitio, `D` también pasa de
+  1,5 mm en alguno.
+- **No da por bueno lo que está mal.** En las 47 veces que `D` no pasa de 0,30 mm, el error no pasa de 0,23.
+- **De una persona sola dice poco:** dos errores pequeños se suman o se compensan. Lo que vale es la mediana de un grupo.
+
+## 5 · Lo visto en las doce de diseño
+
+Nada de esto decide. Son las personas con las que se ha preparado la medida. Las cifras de los registros son las de la
+última pasada, con el código de `3558f5cb80`.
+
+**Mordía una de cada cuatro.** A las demás se les ven los dientes separados, hasta seis milímetros. Quién mordía lo dice un
+programa que solo mira el CBCT. Busca la superficie que pasa entre las dos arcadas y mide el hueco entre las muelas. Mordía
+si, en los dos lados, el 5 % que más cerca está no se separa más de 0,25 mm.
+
+Para saber qué ve, se hicieron CBCT de mentira con las coronas de los doce, mordiendo como en el escáner, y se abrieron a
+propósito:
+
+| Abierta a propósito | 0 | 0,25 mm | 0,5 | 0,75 | 1 |
+|---|---|---|---|---|---|
+| Dice que mordía | 12 de 12 | 10 | 3 | 0 | 0 |
+
+Así que se puede colar alguien con la boca abierta hasta medio milímetro, y eso suma en `D`. Claude había mirado antes unos
+cortes a ojo y vio cuatro cerradas. El programa da tres. En la que no, `D` es de 0,78 mm, casi todo en vertical: estaba
+abierta tres cuartos de milímetro, y a ojo no se notaba.
+
+**El milímetro no es el mismo en las dos pruebas.** El CBCT mide un 2,76 % más que el escaneo, y lo mismo en las 24 arcadas
+(desviación, 0,25). En el simulador, donde tendría que salir cero, esa medida da +0,08 con la misma desviación. Así que es
+del conjunto, y no de cada boca. No se sabe cuál de las dos pruebas lo lleva mal.
+
+Un registro que no deforma no puede arreglar eso: los segundos molares quedan a un milímetro de su sitio. Y `D` casi no lo
+ve, porque a las dos arcadas les pasa lo mismo. Por eso **el CBCT se corrige, con una sola cifra para todos: 1,0275**. Se
+ha elegido con estas doce, en una pasada anterior, y no se toca más. Al lado se dará todo sin corregir.
+
+| | Con la escala corregida | Sin corregir |
+|---|---|---|
+| `D` en las tres que mordían (mm) | 0,15, 0,15 y 0,16 | 0,22, 0,29 y 0,26 |
+| Lo que se iría cada diente si se le soltara, de mediana (mm) | 0,21 | 0,53 |
+| Escaneos suyos que el programa acepta | 24 de 24 | 23 de 24 |
+| … de los que pide que los mire alguien, porque se fía poco | 0 | 20 |
+| Escaneos de otra persona que rechaza | 24 de 24 | |
+
+El programa rechaza un escaneo si un tercio de los dientes no encajan, o si en otro sitio encajaría casi igual. En los de
+otra persona no encajan entre el 43 % y el 86 %. En los suyos, con la escala corregida, el 7 % como mucho.
+
+**`D` ve lo que se cambia a propósito.** En las tres que mordían se movió el escaneo de abajo un cuarto de milímetro, medio y
+uno, en los seis sentidos, y se registró otra vez. Las 54 veces, `D` cambió justo lo que se había movido.
+
+**El CBCT no está en el espejo.** Dado la vuelta a propósito, los 24 escaneos encajan peor. Pero el programa, él solo, no lo
+habría notado en 16.
+
+**Un límite del programa.** El recorte que busca los dientes no funciona en estos CBCT, porque su hueso es tan claro como el
+esmalte de otros. El registro trabaja entonces con la cabeza entera y a medio milímetro, en vez de a un cuarto. Se deja así.
+Mirado aparte en las tres que mordían, con la resolución entera `D` cambia 0,04 mm como mucho.
+
+## 6 · Qué se mide y cómo se leerá
+
+Las 100 personas de `examen`, una sola vez, desde un commit limpio. Los límites salen del simulador y de diseño.
+
+| | Criterio | De dónde sale |
+|---|---|---|
+| **P1** | En quien mordía, la mediana de `D` no pasa de **0,30 mm** | Con esa `D`, en el simulador el error no pasa de 0,23 |
+| **P2** | En 95 de cada 100 de ellos (de 25, en todos menos uno), `D` no pasa de **1,5 mm** <!--const:EPSILON_IOS_CBCT_MM--> en ningún punto | Es el límite con el que se juzgó en el simulador, y allí `D` vio las 66 veces que se pasaba |
+| **P3** | El programa acepta 95 de cada 100 escaneos suyos | En el simulador y en diseño, todos: 48 de 48 |
+| **P4** | Y rechaza 95 de cada 100 de otra persona | También 48 de 48 |
+
+**A quién se mira.** En P1 y P2, a quien mordía en el CBCT, trae los dos escaneos en mordida y tiene los dos registros
+aceptados. En P3 y P4, a los cien.
+
+**A nadie se le quita por lo que salga:**
+
+- Si el programa rechaza el escaneo de alguien, su `D` no cuenta, pero cuenta en contra en P3 y se dice quién es.
+- Puede haber parejas mal hechas, con un escaneo que no es de ese CBCT. Desde fuera no se distinguen de un fallo nuestro,
+  así que cuentan como fallo.
+- Un fichero que no se puede leer, un escaneo que no se puede numerar o un registro que se rompe también cuentan en contra.
+- Con menos de diez personas que mordieran, P1 y P2 no se juzgan.
+
+**Cuántas hacen falta.** Si mordía una de cada cuatro, saldrán unas 25, y con eso la mediana se sabe a ±0,05 mm. Las cien
+hacen falta para P3 y P4: si en 200 escaneos no falla ninguno, la tasa de fallo está por debajo del 2 %.
+
+**Qué se espera.** Si el error fuera el del simulador y la mordida no cambiara, la mediana de `D` en 25 personas saldría entre
+0,07 y 0,19 mm. Espero algo más, entre 0,13 y 0,20, porque alguna boca estará un poco abierta. Y que se cumplan los cuatro.
+
+| Si… | Se dirá |
+|---|---|
+| se cumplen P1 y P2, y la mediana cae entre 0,07 y 0,19 mm | En personas que mordían, los dos registros se contradicen lo mismo que en el simulador, donde el error es de 0,14 mm. Con las cifras, y que no es el error. |
+| se cumplen, y la mediana queda por encima | Se contradicen algo más que en el simulador, y no se sabe si es por el registro o por la mordida. |
+| falla P1 | En personas no va como en el simulador, o la mordida cambia más de lo pensado. El 0,14 es del simulador y de nada más. |
+| falla P2 | A veces se va y no avisa, o mordían de otra manera. Cuántas y cuánto. |
+| falla P3 | Rechaza escaneos buenos, o hay parejas mal hechas. No se sabe cuál. |
+| falla P4 | El aviso de que el escaneo es de otra persona no vale tanto como en el simulador. |
+
+**Al lado, sin que decida nada:** `D` sin corregir la escala; cuánto es en horizontal, donde la boca abierta casi no cuenta, y
+cuánto en vertical; si la escala de los cien es la de los doce; de cuántos escaneos aceptados pide el programa que los mire
+alguien, y en cuántas personas lo que declara cubre `D`.
+
+Un fallo de la máquina no cuenta: se sigue donde se quedó, y se dice. Si se cumple cada criterio lo dice el programa
+(`registro_en_personas.py resume`), no una cuenta a mano.
+
+## 7 · Lo que no se podrá afirmar
+
+- **Cuál es el error en una persona.** Lo que se vaya igual en las dos arcadas no se ve.
+- **Que en vertical se acierte porque `D` salga cero.** Una boca algo abierta y dos arcadas que se quedan cortas se compensan.
+- **Que la escala sea esa también en altura.** Las coronas son bajas y ahí no se ve. Si fuera otra, `D` cambiaría una o dos
+  décimas en vertical.
+- **Que valga sin corregir la escala**, ni que otros CBCT la necesiten.
+- **Que valga para otros.** Son personas de 19 a 28 años de un solo conjunto, todas con el mismo tipo de CBCT y la serie
+  entera.
+
+## 8 · Cómo se repite
+
+```bash
+uv run python scripts/fetch_cbct_ios.py examen
+scripts/mide_personas.sh examen
+```
+
+Lo segundo numera los 200 escaneos y mide. Son unas tres horas y media, con seis núcleos, sin tarjeta gráfica y con 6 GB de
+memoria. Se salta lo que ya está hecho: si se corta, se vuelve a lanzar igual. Las pruebas del §4 y del §5 las repite
+`registro_en_personas.py comprueba`.

@@ -25,6 +25,7 @@ import hashlib
 import json
 import zipfile
 from datetime import UTC, datetime
+from itertools import pairwise
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -128,7 +129,7 @@ def lee_version_previa(ruta: Path) -> tuple[str | None, Chain | None, str | None
         case_id=cadena.case_id,
         manifiesto_sha256=previo,
         prev_declarado=cadena.links[-1].prev_manifest_sha256 if cadena.links else None,
-    )
+    ) + desorden(cadena)
     if roturas:
         return None, None, (
             "la version anterior de este contenedor tiene la cadena de procedencia ROTA "
@@ -191,10 +192,6 @@ def revisa_cadena(cadena: Chain, *, case_id: str, manifiesto_sha256: str,
                 f"{(e.prev_manifest_sha256 or 'nada')[:12]}… y el anterior es "
                 f"{(esperado or 'nada')[:12]}… — la cadena esta rota"
             )
-        if e.version != i + 1:
-            errores.append(
-                f"{CHAIN}: el eslabon en posicion {i + 1} dice ser la version {e.version}"
-            )
     ultimo = cadena.links[-1]
     if ultimo.manifest_sha256 != manifiesto_sha256:
         errores.append(
@@ -207,5 +204,28 @@ def revisa_cadena(cadena: Chain, *, case_id: str, manifiesto_sha256: str,
             f"{CHAIN}: el ultimo eslabon viene de "
             f"{(ultimo.prev_manifest_sha256 or 'nada')[:12]}… y el manifiesto declara "
             f"{(prev_declarado or 'nada')[:12]}…"
+        )
+    return errores
+
+
+def desorden(cadena: Chain) -> list[str]:
+    """Por que la cadena no es una sucesion. Vacio si va numerada de una en una y no retrocede.
+
+    El §8 la define solo-anexar. Comprobar los hashes sin comprobar el orden deja pasar un
+    historial cuyos eslabones cuadran uno a uno y cuentan otra historia.
+    """
+    errores = [
+        f"{CHAIN}: el eslabon en posicion {i} dice ser la version {e.version}. La cadena es una "
+        "sucesion, no un conjunto"
+        for i, e in enumerate(cadena.links, 1) if e.version != i
+    ]
+    try:
+        retrocede = any(b.created < a.created for a, b in pairwise(cadena.links))
+    except TypeError:  # unas fechas con huso y otras sin el: no se sabe cual va antes
+        retrocede = True
+    if retrocede:
+        errores.append(
+            f"{CHAIN}: las fechas de `created` retroceden, o no se pueden ordenar. Un historial "
+            "solo-anexar no puede tener una version anterior escrita despues de la siguiente"
         )
     return errores

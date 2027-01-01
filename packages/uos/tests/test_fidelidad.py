@@ -33,8 +33,8 @@ def asset(id_, sources=(), layer=1):
     )
 
 
-def container(tmp_path, assets: list[Asset], records=None, mutate=None):
-    extras = {a.uri: b"synthetic" for a in assets}
+def container(tmp_path, assets: list[Asset], records=None, mutate=None, extra=None):
+    extras = {**{a.uri: b"synthetic" for a in assets}, **(extra or {})}
     extensions = {}
     if records is not None:
         append_audit(assets, records, extras, extensions)
@@ -152,6 +152,70 @@ def test_mismatched_inventory_and_sources_are_rejected(tmp_path):
     path = container(tmp_path, assets, records,
                      lambda doc: doc["assets"]["converted"].update(sources=["input", "ghost"]))
     assert any(e.code == "UOS-E-021" for e in validate(path).errors)
+
+
+def two_sources():
+    assets, records = lineage()
+    records["other"] = AssetRecord(
+        origin="acquired", source_status="not_applicable",
+        introduced_losses=[Loss(id="a:jpeg", origin_asset="other", kind="compression",
+                                method="JPEG")])
+    records["converted"].sources = ["input", "other"]
+    return [asset("input"), asset("other"), asset("converted", ["input", "other"], 2),
+            asset("reconstructed", ["converted"], 2)], records
+
+
+def test_the_order_of_sources_and_losses_says_nothing(tmp_path):
+    assets, records = two_sources()
+
+    def reverse(document):
+        for record in document["assets"].values():
+            record["sources"].reverse()
+            record["inherited_losses"].reverse()
+
+    path = container(tmp_path, assets, records, reverse)
+    assert [x.id for x in read_fidelity(path).assets["converted"].inherited_losses] == [
+        "input:jpeg", "a:jpeg"]
+    assert not validate(path).errors
+
+
+@pytest.mark.parametrize(("who", "field", "value", "code"), [
+    ("reconstructed", "registrations_used", ["reg.ghost"], "UOS-E-021"),
+    ("reconstructed", "metrics", [
+        {"name": "rmse", "value": 1.0, "unit": "mm", "method": "m", "scope": "s",
+         "reference_asset": "ghost"}], "UOS-E-020"),
+    ("reconstructed", "introduced_losses", [
+        {"id": "x", "origin_asset": "input", "kind": "compression", "method": "JPEG"}],
+     "UOS-E-020"),
+    # The same name for two losses, in a descendant and in another source of the same asset.
+    *((who, "introduced_losses", [
+        {"id": "input:jpeg", "origin_asset": who, "kind": "compression", "method": "JPEG"}],
+       "UOS-E-020") for who in ("reconstructed", "other")),
+])
+def test_what_a_record_names_is_in_the_case_and_is_its_own(tmp_path, who, field, value, code):
+    path = container(tmp_path, *two_sources(),
+                     lambda doc: doc["assets"][who].update({field: value}))
+    assert [e.code for e in validate(path).errors] == [code]
+
+
+@pytest.mark.parametrize(("sidecar", "model", "bad"), [
+    ({}, "m", False), ({"source_assets": ["other", "input"]}, "m", False),
+    ({"source_assets": ["input"]}, "m", True), ({"model": {"name": "another"}}, "m", True),
+    ({}, None, True)])
+def test_an_inference_and_its_sidecar_tell_the_same_story(tmp_path, sidecar, model, bad):
+    meta = json.dumps({"model": {"name": "m"}, "source_assets": ["input", "other"],
+                       "encoding": {"format": "text"}, **sidecar})
+    inferred = asset("guess", ["input", "other"], 3).model_copy(
+        update={"uri": "derived/guess.txt", "sidecar_uri": "derived/guess.meta.json"})
+    records = {
+        **{k: AssetRecord(origin="acquired", source_status="not_applicable")
+           for k in ("input", "other")},
+        "guess": AssetRecord(origin="inferred", sources=["input", "other"],
+                             source_status="resolved", prior_history_unknown=False,
+                             process=Process(operation="guess", agent="test@1", model=model))}
+    path = container(tmp_path, [asset("input"), asset("other"), inferred], records,
+                     extra={"derived/guess.meta.json": meta})
+    assert {e.code for e in validate(path).errors} == ({"UOS-E-021"} if bad else set())
 
 
 def test_inference_cannot_be_reclassified_by_human_review(tmp_path):
