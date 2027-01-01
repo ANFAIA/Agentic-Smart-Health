@@ -53,13 +53,13 @@ from scipy.spatial import cKDTree
 from analysis_agents.dental import ancho_admitido
 from analysis_agents.denticion import (
     CUADRANTES,
-    MEDIO_DIENTE,
-    area_normal,
+    TALLAS_TEETH3DS,
+    Tallas,
+    area_minima,
     codigos_de_arcada,
     codigos_prohibidos,
     de_leche_en,
 )
-from analysis_agents.identidad import AREA_MINIMA_TERCER_MOLAR_MM2
 from analysis_agents.margen_metricas import area_por_vertice
 from analysis_agents.orientacion import marco_orientado
 
@@ -218,14 +218,8 @@ def _altura(Q: np.ndarray, s: np.ndarray, dientes: np.ndarray, area: np.ndarray)
 
 # ── Qué hay que recolocar ───────────────────────────────────────────────────────
 
-def _medio_diente(codigo: int) -> float:
-    """El área a partir de la cual un código cuenta como un diente puesto ahí."""
-    return (AREA_MINIMA_TERCER_MOLAR_MM2 if codigo % 10 == 8
-            else MEDIO_DIENTE * area_normal(codigo))
-
-
 def cuadrantes_que_no_cuadran(areas: dict[int, float], denticion: Denticion,
-                              arcada: str) -> set[int]:
+                              arcada: str, tallas: Tallas = TALLAS_TEETH3DS) -> set[int]:
     """Donde falta medio diente que la lista da por presente, o sobra uno que da por ausente.
 
     ⚠️ Los terceros molares sí cuentan aquí, al revés que en el aviso (`denticion.compara`): un 8
@@ -234,7 +228,7 @@ def cuadrantes_que_no_cuadran(areas: dict[int, float], denticion: Denticion,
     fuera = set()
     for c in codigos_de_arcada(arcada):
         estado = denticion.estado(c)
-        entero = areas.get(c, 0.0) >= _medio_diente(c)
+        entero = areas.get(c, 0.0) >= area_minima(c, tallas)
         if (estado is EstadoPieza.AUSENTE and entero) or (
                 estado is EstadoPieza.PRESENTE and not entero):
             fuera.add(c // 10)
@@ -256,12 +250,13 @@ def _extremos(s: np.ndarray, area: np.ndarray) -> tuple[float, float]:
     return float(s[orden][i]), float(s[orden][min(j, len(s) - 1)])
 
 
-def _talla(etiquetas: np.ndarray, s: np.ndarray, area: np.ndarray, nombres: list[int]) -> float:
+def _talla(etiquetas: np.ndarray, s: np.ndarray, area: np.ndarray, nombres: list[int],
+           tallas: Tallas) -> float:
     """Cuánto miden los dientes de este paciente respecto a la tabla, por los bien separados."""
     razones = []
     for c in nombres:
         v = etiquetas == c
-        if area[v].sum() < _medio_diente(c):
+        if area[v].sum() < area_minima(c, tallas):
             continue
         a, b = _extremos(s[v], area[v])
         razon = (b - a + 0.4) / float(ancho_admitido(c) or 1.0)
@@ -401,7 +396,7 @@ def _reetiqueta(etiquetas: np.ndarray, tramos: dict[int, tuple[int, int]], p: _P
 
 def _sigue_la_lista(antes: np.ndarray, quietas: np.ndarray, cuadrantes: set[int], arco: Arco,
                     diente: np.ndarray, area: np.ndarray, denticion: Denticion, arcada: str,
-                    talla: float, pesos: Pesos) -> np.ndarray:
+                    talla: float, pesos: Pesos, tallas: Tallas) -> np.ndarray:
     """Las etiquetas con los dientes de la lista en `cuadrantes`; el resto, de `quietas`."""
     derecha, izquierda = CUADRANTES[arcada]
     codigos = codigos_de_arcada(arcada)
@@ -415,7 +410,7 @@ def _sigue_la_lista(antes: np.ndarray, quietas: np.ndarray, cuadrantes: set[int]
     [q] = cuadrantes
     otro = (quietas > 0) & (quietas // 10 != q)
     cantos = [_extremos(arco.s[quietas == c], area[quietas == c]) for c in codigos
-              if c // 10 != q and area[quietas == c].sum() >= _medio_diente(c)]
+              if c // 10 != q and area[quietas == c].sum() >= area_minima(c, tallas)]
     if q == izquierda:
         limite = max((b for _, b in cantos), default=0.0)
     else:
@@ -446,7 +441,8 @@ def _hay_un_diente(tri: np.ndarray, area: np.ndarray, suelto: np.ndarray) -> boo
 
 
 def coloca(pos: np.ndarray, tri: np.ndarray, etiquetas: np.ndarray, denticion: Denticion,
-           arcada: str, pesos: Pesos | None = None) -> Colocacion:
+           arcada: str, pesos: Pesos | None = None, tallas: Tallas = TALLAS_TEETH3DS
+           ) -> Colocacion:
     """Las etiquetas del modelo, con los números de la lista.
 
     `etiquetas` son las de siempre, sin prohibir nada, ya limpias. Lo que devuelve necesita otra
@@ -461,7 +457,7 @@ def coloca(pos: np.ndarray, tri: np.ndarray, etiquetas: np.ndarray, denticion: D
     def tamano(e: np.ndarray) -> dict[int, float]:
         return {int(c): float(area[e == c].sum()) for c in np.unique(e) if c > 0}
 
-    malos = cuadrantes_que_no_cuadran(tamano(antes), denticion, arcada)
+    malos = cuadrantes_que_no_cuadran(tamano(antes), denticion, arcada, tallas)
     arco = despliega(pos, tri, antes > 0, area, arcada) if malos else None
     if arco is not None:
         diente = np.nan_to_num(1 / (1 + np.exp(-(arco.altura - ALTURA_DE_DIENTE_MM)
@@ -472,11 +468,11 @@ def coloca(pos: np.ndarray, tri: np.ndarray, etiquetas: np.ndarray, denticion: D
             v = antes == c
             if v.any() and np.average(alto[v], weights=area[v] + 1e-9) < 0.5:
                 antes[v] = 0
-        malos = cuadrantes_que_no_cuadran(tamano(antes), denticion, arcada)
+        malos = cuadrantes_que_no_cuadran(tamano(antes), denticion, arcada, tallas)
     # También los trozos sueltos con un número que falta. Un diente entero que está ahí, no: si
     # la lista no lo explica, se deja como lo ve el modelo y decide una persona.
     grande = tamano(antes)
-    trozos = [c for c in prohibidos if grande.get(c, 0.0) < _medio_diente(c)]
+    trozos = [c for c in prohibidos if grande.get(c, 0.0) < area_minima(c, tallas)]
     quietas = np.where(np.isin(antes, trozos), 0, antes)
     contables = cuadrantes_contables(denticion, arcada)
     presentes = [c for c in codigos_de_arcada(arcada)
@@ -484,10 +480,10 @@ def coloca(pos: np.ndarray, tri: np.ndarray, etiquetas: np.ndarray, denticion: D
     fuera, talla, contradichos = quietas, 1.0, set[int]()
     seguidos = malos & contables
     if arco is not None and seguidos:
-        talla = _talla(antes, arco.s, area, presentes)
+        talla = _talla(antes, arco.s, area, presentes, tallas)
         while seguidos:
             fuera = _sigue_la_lista(antes, quietas, seguidos, arco, diente, area, denticion,
-                                    arcada, talla, pesos)
+                                    arcada, talla, pesos, tallas)
             sobra = {q for q in seguidos if _hay_un_diente(
                 tri, area, (antes // 10 == q) & (fuera == 0) & (alto > 0.5))}
             if not sobra:
@@ -495,7 +491,7 @@ def coloca(pos: np.ndarray, tri: np.ndarray, etiquetas: np.ndarray, denticion: D
             seguidos, contradichos, fuera = seguidos - sobra, contradichos | sobra, quietas
     final = tamano(fuera)
     faltan = tuple(c for c in presentes
-                   if c // 10 in seguidos and final.get(c, 0.0) < _medio_diente(c))
+                   if c // 10 in seguidos and final.get(c, 0.0) < area_minima(c, tallas))
     return Colocacion(fuera.astype(etiquetas.dtype),
                       tuple(sorted(seguidos)) if arco is not None else (), faltan,
                       tuple(sorted(contradichos)), tuple(sorted(malos - contables)), talla)

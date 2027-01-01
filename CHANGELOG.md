@@ -23,6 +23,55 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Added
 
+- **The specification was tested by writing another reader from it.** A language model with nothing but the text, the
+  schemas and the 22 test containers under other names wrote one in Go. It rejects the 14 broken ones, each for its own
+  defect, and reads position, grey and colour right, but accepts 7 of the 8 valid ones: two of the four criteria are not met.
+  In the one it rejects it was right, because our container names a frame it does not declare and our validator does not
+  look. It also left 40 places where the text is not clear. They are fixed separately, and the test is not repeated. This is
+  not a second implementation: nobody outside has written one yet. See
+  [the note](docs/research/lector-independiente.md).
+- **A model that numbers teeth, trained only on open data** ([`scripts/entrena_fdi_abierto.py`](scripts/entrena_fdi_abierto.py)).
+  It learned from Poseidon3D, which is CC BY 4.0. It was measured once, with the criteria fixed beforehand, and is **one
+  tooth short of the bar for publishing its weights**: given the patient's tooth list it gets 480 of 506 right, and 481
+  were needed. It passes the eleven criteria that compare it with the default model, whose weights cannot be shared, but the
+  rule asked for all of them, so the default stays. It runs with `--checkpoint`, and anyone can train it again. See
+  [the note](docs/research/modelo-fdi-abierto.md).
+- **The project close-out, written again** ([`docs/cierre-mvp.md`](docs/cierre-mvp.md)). The one in August said what eight
+  weeks had left done. This one says what has been measured with the criterion fixed first, what passed and what did not,
+  and what is left for others. The four figures of the brief are met.
+- **The example patient, with two visits.** [Its note](docs/research/paciente-de-ejemplo.md) has the figures of the second
+  one, six months later and with a tooth out. The container was exported again after correcting the fitted field.
+- **The specification uses an example anyone can look at.** Its figures come from the
+  [example patient](docs/research/paciente-de-ejemplo.md), who does not exist, and no longer from a real case. The
+  patient was made again with the openly licensed numbering model: the container weighs 126 MB instead of 231, and the
+  README shows it. Six of its fifteen teeth have no colour of their own, because the program refused one photograph.
+- **Our registration is as accurate as others done well, not more**
+  ([`scripts/registro_comparado.py`](scripts/registro_comparado.py)). On the 24 simulated scans it was judged with
+  (0.14 mm), a plain ICP that starts from the centre of each tooth ends as close. The published registration of Kim
+  et al. (MICCAI 2024) ends closer when it is given perfect teeth from the CBCT (0.04 mm), and as close when a network
+  marks them and its last stage is left out (0.15 mm). Ours needs neither those teeth nor a grey threshold. The
+  criteria were fixed beforehand and it was run once. See [the note](docs/research/registro-comparado.md).
+- **A test container with Gaussians** (`fixtures/uos-0.4/gaussian-layers.uos`). None of the twenty had any, so
+  a reader could pass every test without having read one. It has the measured density, the field fitted to it
+  and the appearance, with their tooth codes, the registration and the colour of each tooth. `expected.json`
+  says three values that a reader must get from it. Another one, `density-read-as-sum.uos`, is broken on
+  purpose.
+- **A measurement travels with its error.** `measurements[]` takes an optional `error`: its kind
+  (`precision` or `accuracy`), its size and how it was worked out. It tells three cases apart: the error is
+  this much, it was tried and is not known (`value: null`), or nobody declared one. The overjet already
+  worked out its own and lost it on export. The query server gives it with the value and says that
+  precision does not mean the value is right. Contract 1.10.0.
+- **The container says when a person corrected the border of a tooth**
+  ([`scripts/declara_correccion.py`](scripts/declara_correccion.py)). It used to credit the model with it.
+  Now `derived/seg_teeth.meta.json` says in which teeth, when, from what, how many vertices changed and the
+  role of whoever did it. The command compares the model's labels with the corrected ones and works out
+  the teeth by itself. And it does not depend on anyone remembering: `segmentar_fdi.py` leaves a hash of
+  the labels it writes, and if what reaches `caso_completo.py` is something else, the review gate and the
+  container say so. Labels from before this have no hash, and it says that they cannot be checked. They
+  are all still layer 3. Neither this nor the error of a measurement changes a version: the format stays
+  at 0.4, `uos-clinical` at 2.0 and the published schemas as they were, because both are optional and the
+  previous reader opens these cases and skips what it does not know. The validator rejects what does not
+  fit, and the conformance bench has four more containers.
 - **How far from its place the CBCT ↔ scanner registration leaves each crown**
   ([`docs/research/registro-simulado.md`](docs/research/registro-simulado.md)). Until now there was only
   a residual, which does not say. Three programs make patients in the computer: real crowns and gums
@@ -31,9 +80,9 @@ human-readable and linked to the relevant pull request or issue where applicable
   registration failed, and has been replaced** (see Fixed). On 24 held-out scans, with the criteria
   fixed before opening them, its median error was 23 mm with the full series and 3.7 mm with missing
   slices, and the uncertainty it declared did not cover it. The confidence did fall below the review
-  gate every time. The anatomical registration (`--registro anatomico`), measured for comparison, has
-  a median error of 1 mm, but half the scans miss the limit and it does not always say so. It is a
-  simulator: it says nothing certain about a living patient.
+  gate every time. The anatomical registration, measured for comparison, has a median error of 1 mm,
+  but half the scans miss the limit and it does not always say so. It is a simulator: it says nothing
+  certain about a living patient.
 - **Reports in prose, read without leaving the machine** (`--informes-en-prosa` in
   `caso_completo.py` and `denticion.py`; `--modelo-informes` picks another model). The code finds
   which teeth each sentence names and a local model answers about each one from a closed list, so it
@@ -58,15 +107,21 @@ human-readable and linked to the relevant pull request or issue where applicable
   MCP server that opens one `.uos` so an assistant can answer questions about it. The model chooses
   what to look up; the code (`uos.consulta`) copies the values and gives each one its layer,
   `derivation`, `firmeza_de_la_atribucion` (the format's `confidence`), source and an identifier
-  derived from the file's hash and the path inside it. "Absent", "not examined" and "not on record"
-  are different answers. If the case carries a dental record it reads that too: health, medication and
+  derived from the file's hash and the path inside it. Each one also says next to it who says it, in a
+  phrase to copy: "lo dice el informe del 11 de marzo de 2024". "Absent", "not examined" and "not on
+  record" are different answers. If the case carries a dental record it reads that too: health, medication and
   what always has to be asked go in the summary, and the rest comes by tooth or by section
   (`leer_ficha`). Each entry says who wrote it and when, and whether it is known, known until a date, no
   longer so, not the case, asked and not known, or never asked. A record in another version is not read,
   and every answer says so. No network, no writes, no format change. Whatever it returns is read by the
   assistant, which may be a cloud service. See [ADR 006](docs/architecture/006-preguntar-al-caso.md).
-- **Whether a local model can ask a case: not yet** ([the note](docs/research/asistente-local.md),
-  [`scripts/benchmark_asistente.py`](scripts/benchmark_asistente.py)). Two models that run on a 12 GB
+- **A local model can ask a case: `gemma4:12b`, on a 12 GB card**
+  ([the note](docs/research/asistente-local.md),
+  [`scripts/benchmark_asistente.py`](scripts/benchmark_asistente.py)). In its third test it met the eight
+  criteria fixed before the first: 55 new questions about synthetic cases, no made-up figure, no treatment
+  decided and one answer with something false, or two for a second reading, where two were allowed. Six
+  more leave out something the case holds. The server's README recommends it and says what to expect. No
+  dentist has read the answers. Before that, two models that run on a 12 GB
   card were measured on 55 questions about synthetic cases, against eight criteria fixed beforehand, and
   neither met them all. Reading the answers also found faults in the server, which are fixed: teeth are
   asked for and answered with code and name, fields are named after what they measure (in `uos.consulta`,
@@ -76,12 +131,15 @@ human-readable and linked to the relevant pull request or issue where applicable
   with the server fixed, the same criteria and 55 new questions about five cases, three of them with a
   dental record, and neither met them. The closest, `gemma4:12b`, makes up no figure and decides no
   treatment, but says something false about the case in three answers the first time and in five the
-  second, and two were allowed. `granite4.2:8b` does in ten and in fourteen. So the server's README
-  recommends neither and says what to do to try one. Both models also said that the bone where the 36 is
-  missing was not on record, and it was: reading a tooth left out the general measurements that name it.
-  Now they come with the tooth, marked as of that area and not of the tooth. The figures of both tests
-  are from before that fix, which still has to be measured with new questions. The script takes other
-  question banks (`--banco`), scored the same way, and refuses to start its test if the bank is not ready.
+  second, and two were allowed. `granite4.2:8b` does in ten and in fourteen. Both models also said that
+  the bone where the 36 is missing was not on record, and it was: reading a tooth left out the general
+  measurements that name it.
+  Now they come with the tooth, marked as of that area and not of the tooth. And three of those five
+  answers had the value right and its source wrong, so every value now says next to it who says it. With
+  the questions already seen, `gemma4:12b` went from five false answers to one. That one denied allergies and
+  medicines that were on record, so a tooth now comes with the essentials of the patient's health. The
+  script takes other question banks (`--banco`), scored the same way, and refuses to start its test if the
+  bank is not ready.
 - **Check a CBCT before working with it** ([`scripts/control_cbct.py`](scripts/control_cbct.py)). One
   command says whether the series is usable, what it covers and which regions a person still has to
   read. It finds missing, repeated, blank or misplaced slices, mixed series, unsupported
@@ -161,8 +219,80 @@ human-readable and linked to the relevant pull request or issue where applicable
   anyway. Now its `deidentification.note` says the salt is public and the review gate asks to set
   one before sharing.
 
+### Removed
+
+- **`--refina-3dgs` and `--pasos-3dgs` of `caso_completo.py`.** The field they refined took the place of the
+  one the CBCT measured and went into the `.uos` as measured. No recorded run used them. `--ajusta-campo` fits
+  the field and keeps both. [`scripts/refina_3dgs.py`](scripts/refina_3dgs.py) is still there, as an
+  experiment.
+- **The composite of CBCT and scan no longer goes into the container.** It was 105 of the 231 MB of the
+  example case, and everything in it is in other layers: the teeth of the CBCT, in `scene/field.ply` with
+  `derived/seg_gaussians.field`; the surface of the scan, in the mesh with `derived/seg_teeth`. It is still
+  written next to the `.uos`, and the format still admits it.
+- **Two of the CBCT ↔ scanner registrations:** by slices (`--registro cortes`) and anatomical
+  (`--registro anatomico`), with the scripts that only measured them. Registering by the edge of each
+  tooth, the default, beats both in everything measured. It still gives the same pose bit for bit, and so
+  does the classic ICP, which runs when the scan has no FDI labels. Asking for either is now an error that
+  says where its code is: commit `0146eba08b5c95d280fb585d42d2269d148c507c`. A container that declares
+  `icp_slices` or `icp_anatomical` is read and validated as before. What they taught stays in their notes:
+  [by slices](docs/research/registro-por-cortes.md) and
+  [anatomical](docs/research/registro-anatomico.md).
+
 ### Fixed
 
+- **The fitted field is fitted the way it is read.** A reader adds up all its Gaussians, and the program had fitted
+  each voxel to its eight nearest only, so the sum came out some 4 % high. It now ends with a hundred steps that add
+  them all. In the example patient the error goes from 0.043 to 0.012, on a density from 0 to 1, and nothing is left
+  over. On voxels set aside it also goes down, from 0.161 to 0.140. The error in the descriptor is measured that way
+  too. In containers written before this, the fitted field reads some 4 % high. The density the CBCT measured, which is
+  the one to measure with, is the same as always.
+- **The tooth codes of the CBCT say which model they come from.** They travelled with the weights unnamed, although the
+  program knew them, and without saying that the number of each point is that of the crown next to it in the scan.
+- **A container can no longer leave the validator busy for minutes.** It compared every path between coordinate
+  frames, and ten frames joined all to all have a hundred thousand. Now it stops after 20,000 steps and says so, and it
+  finds the shortest path without listing the rest. In all our containers, six frames at most, it still compares them
+  all, and in thousands of random cases the result is the same as before.
+- **The UOS specification answers the questions of somebody who only has the specification.** A reader
+  [written with it alone](docs/research/lector-independiente.md) left 40: which entries need no asset, which
+  warnings come out of almost every container, what the tolerances are, how Gaussians add up. Now it says what
+  the writer and the validator do, and what no check looks at. The reader was also right about a container of
+  the conformance bench, so the validator has changed too:
+  - *New errors*: a frame that an asset or a registration names and nobody declares, a repeated key or asset id
+    in the manifest, a source that is no asset of the case, an undeclared `clinical/observations.json`, and a
+    layer of the scene out of its place.
+  - *One error less*: a layer whose registration is declared the other way round, or in two steps.
+  - *Two new warnings*: `17v`, about ids and references of the manifest, and `17w`, about a layer that is not
+    what its descriptor says.
+  - `quarantined` is treated as `identified`, and such a container is not `UOS-Distributable`.
+
+  The published schemas and the format version do not change, and none of our containers stops being valid.
+- **A container with the fitted field cannot call itself pseudonymised.** A face can be rebuilt from it as
+  from the measured one, but the validator only looked at the layers that said they were measured. Now any
+  Gaussian layer with a `density` column counts, even if its descriptor does not say so.
+- **The coloured mesh says where its colour comes from.** Its descriptor named `scene/appearance.ply`, which
+  containers no longer carry. Now it names the file the colour was read from.
+- **Each layer of a `.uos` says what it is.** An outside review opened the example container and found
+  layers that said of themselves what they were not:
+  - *The colour of each tooth* stayed when the inference was removed, although which pixels are of which
+    tooth comes from the model that numbers them. It goes from `clinical/observations.json`, layer 2, to
+    `derived/`, layer 3, and `remove_inference` removes it from older containers too.
+  - *The density* of two layers has the same column and is not read the same way. In the one the CBCT
+    measured, each Gaussian carries the value of its voxel; in the fitted one, the value is the sum. Read the
+    other way round it comes out almost double, or half. An optional `density` block in the descriptor says
+    which, with the grey range, which is not in HU. Without it, the profile says it.
+  - *The fitted field* said that it was not measured and that 11 of its 12 columns were.
+  - *The registration by the edge of each tooth* uses the tooth codes. It stays without them, because the CBCT
+    would have no place, and the chain names it.
+  - The technical notes inside a container are in English, like the rest of the format.
+
+  The specification describes the container that is written today. The format version and the published
+  schemas do not change, and older containers are read as before.
+- **The teeth have their colour in any program that draws the file.** The appearance has a relief that made
+  the faces seen head-on 37 % lighter, and outside our viewer light teeth burnt to white. The writer divides
+  the colour by that factor and declares it in `color_gain`; whoever reads the colour multiplies by it. On
+  the simulated patient, what a visible face shows goes from ΔE00 14.9 to 1.8 from the colour declared for its
+  tooth (median of 12 teeth), worked out with the coefficients of the file. Chewing faces are still about 5 %
+  lighter.
 - **The README's animation showed an old format.** It said UOS v0.2, with the format at 0.4, and the file
   counts of September. It is generated again from a run of today's code and takes the version from the
   container it opens. `docs_sync.py` fails if that version falls behind; it does not look at the counts.
@@ -229,9 +359,8 @@ human-readable and linked to the relevant pull request or issue where applicable
   error goes from 12.4 mm (full series) and 2.3 mm (missing slices) to 0.14 mm in both, and the worst
   crown point is 0.76 mm off. It sets the confidence to 0 when the scan does not seem to belong to that
   CBCT; it does the same when the teeth have moved between the two, even if the pose is right. It needs
-  the scan's FDI labels: without them the old ICP runs, and the gate says so. `--registro cortes` is what
-  `auto` did before. Not measured on a living patient. See
-  [the note](docs/research/registro-por-bordes.md).
+  the scan's FDI labels: without them the old ICP runs, and the gate says so. Not measured on a living
+  patient. See [the note](docs/research/registro-por-bordes.md).
 - **The frontal view was turned when a wisdom tooth was on one side only,** 6.2° in a real case. The
   cameras now take the patient's right from pairs of teeth (11 and 21, 12 and 22), and a tooth without
   its pair does not count.
@@ -258,7 +387,7 @@ human-readable and linked to the relevant pull request or issue where applicable
 - **A registration nobody should trust no longer looks like a good one in the container.** With zero
   confidence `fit_for` is empty and the chain note says so, also when there is no report.
 - **The container said `icp_surface` whatever had registered the scan.** `registrations[].method` now
-  says which registration it was: `icp_surface`, `icp_slices`, `icp_anatomical` or `crown_edge`.
+  says which registration it was: `crown_edge` or `icp_surface`.
 - **The validator reports a broken container instead of failing on it.** A cut download, one changed
   byte, an encrypted entry or a JSON of another shape ended in an exception, and a clinical layer, a
   volume sidecar or a GLB that is not JSON was skipped without a word. Each is now an error of the
@@ -404,7 +533,9 @@ research scripts, none of which travel in a `.uos`, use `ash-`:
 `histora-sesgo-vertical/1.0` is the schema of the frozen `prediccion.json` of
 the case A landmark pre-registration, whose SHA-256 is recorded, and the
 pending scorer rejects a prediction with any other schema.
-`scripts/sesgo_vertical.py` and `scripts/puntua_tre_caso_a.py` are untouched.
+[`sesgo_vertical.py`](https://github.com/ANFAIA/Agentic-Smart-Health/blob/0146eba08b5c95d280fb585d42d2269d148c507c/scripts/sesgo_vertical.py) and
+[`puntua_tre_caso_a.py`](https://github.com/ANFAIA/Agentic-Smart-Health/blob/0146eba08b5c95d280fb585d42d2269d148c507c/scripts/puntua_tre_caso_a.py)
+are untouched.
 
 ### UOS format 0.3
 

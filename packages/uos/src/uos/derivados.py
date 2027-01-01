@@ -22,11 +22,12 @@ encaje en el envoltorio.
 
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
-from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
+from pydantic import BaseModel, ConfigDict, Field
 
 from uos.manifiesto import Clearance, ClearanceStatus, Regulatory
 
@@ -43,6 +44,35 @@ SEGMENTACION_META = "derived/seg_teeth.meta.json"
 SEG_GAUSSIANAS = "derived/seg_gaussians.{corto}.bin"
 SEG_GAUSSIANAS_META = "derived/seg_gaussians.{corto}.meta.json"
 
+#: Si unas etiquetas son las que escribió el modelo, comprobado con su huella. Sin declarar no es
+#: ninguna de las tres.
+ModelOutput = Literal["unchanged", "changed", "unverifiable"]
+
+
+class LabelCorrection(BaseModel):
+    """Que una persona corrigió el borde de un diente en las etiquetas que puso un modelo.
+
+    Sigue siendo capa 3: lo que no tocó lo dijo el modelo, y el número del diente también.
+
+    Las descripciones van en inglés porque de ellas sale la tabla de la especificación.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    # De `core_schemas.AuthorRole`, los que son personas.
+    by: Literal["dentist", "hygienist", "technician"] = Field(
+        description="Who corrected it, by role. Never a name.")
+    date: dt.date = Field(description="The day it was corrected.")
+    source: str = Field(
+        pattern=r"\S",
+        description="Where the new border comes from, in one sentence. Free text: it MUST NOT name "
+        "anyone.")
+    vertices_changed: int = Field(
+        ge=1,
+        description="How many vertices of this tooth, gained or lost, carry the person's label and "
+        "not the model's. One that goes from one tooth to another counts in both.")
+
+
 _TIPOS_PLY = {"float": "<f4", "double": "<f8", "int": "<i4", "uint": "<u4",
               "short": "<i2", "ushort": "<u2", "char": "<i1", "uchar": "<u1"}
 
@@ -51,10 +81,10 @@ def separa_region_id(crudo: bytes) -> tuple[bytes, np.ndarray] | None:
     """Saca la columna `region_id` de un PLY binario. `None` si no la lleva.
 
     ⚠️ **Por que existe.** `region_id` es el codigo FDI por gaussiana y sale del
-    segmentador: es Layer 3. Los PLY de `scene/` son Layer 1, asi que la columna no puede
-    viajar dentro — quitar `derived/` dejaria la inferencia puesta, que es el mismo fallo
-    que la escena partida por diente (B-1). Se extrae aqui, al meter el fichero en el
-    contenedor, y se reescribe como `derived/seg_gaussians.<capa>.bin`.
+    segmentador: es Layer 3. En un PLY de `scene/` no puede viajar — quitar `derived/`
+    dejaria la inferencia puesta, que es el mismo fallo que la escena partida por diente
+    (B-1). Se extrae aqui, al meter el fichero en el contenedor, y se reescribe como
+    `derived/seg_gaussians.<capa>.bin`.
 
     **No se toca el fichero de trabajo.** Lo que se devuelve son bytes nuevos; el PLY que
     el `field-export-agent` dejo en disco se queda como esta. Lo que esta regulado es el
@@ -85,9 +115,9 @@ def separa_region_id(crudo: bytes) -> tuple[bytes, np.ndarray] | None:
     limpia = np.empty(n, dtype=np.dtype(quedan))
     for nom, _ in quedan:
         limpia[nom] = tabla[nom]
-    # ⚠️ **Los `comment` que hablan de la columna se van con ella.** El compuesto escribe
-    # «de las del CBCT, 79118 llevan codigo FDI en region_id» en su cabecera: cierto en el
-    # fichero de trabajo y mentira en el contenedor, donde la columna ya no esta. Una
+    # ⚠️ **Los `comment` que hablan de la columna se van con ella.** El campo escribe «region_id
+    # is the per-Gaussian FDI code» en su cabecera: cierto en el fichero de trabajo y
+    # mentira en el contenedor, donde la columna ya no esta. Una
     # cabecera que describe un dato ausente es peor que no describir nada — quien la lea
     # buscara unos bytes que no existen. Se sustituyen por donde SI esta.
     nueva = [
@@ -97,7 +127,7 @@ def separa_region_id(crudo: bytes) -> tuple[bytes, np.ndarray] | None:
     ]
     nueva.insert(
         next(i for i, lin in enumerate(nueva) if lin.startswith("element ")),
-        "comment region_id extraido a derived/seg_gaussians (Layer 3, desmontable)",
+        "comment region_id moved to derived/seg_gaussians (layer 3, removable)",
     )
     return ("\n".join(nueva) + "\n").encode("ascii") + limpia.tobytes(), etiquetas
 
@@ -117,10 +147,12 @@ def meta_segmentacion(
     pesos_sha256: str | None = None,
     regulatorio: Regulatory = INVESTIGACIONAL,
     calidad: dict[int, dict] | None = None,
-    unidad: str = "vertice",
+    unidad: str = "vertex",
     posiciones_sha256: str | None = None,
     margen: dict[str, Any] | None = None,
     denticion: dict[str, Any] | None = None,
+    estado: str | None = None,
+    correcciones: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """El sidecar del §5.5. Todo lo que hace falta para saber **de dónde salió esto**.
 
@@ -138,7 +170,7 @@ def meta_segmentacion(
         },
         "source_assets": [asset_origen],
         "regulatory": regulatorio.model_dump(mode="json"),
-        "generated": datetime.now(UTC).isoformat(),
+        "generated": dt.datetime.now(dt.UTC).isoformat(),
         # Qué indexa esto. Sin esto, un `int16` suelto es un montón de números.
         "encoding": {
             "dtype": "int16-le",
@@ -152,8 +184,8 @@ def meta_segmentacion(
             **({} if posiciones_sha256 is None
                else {"source_positions_sha256": posiciones_sha256}),
             "indexes": (
-                f"un código por {unidad} de `{asset_origen}`, en el mismo orden en que el "
-                "asset los declara. 0 = sin asignar."
+                f"one code per {unidad} of `{asset_origen}`, in the order the asset declares them. "
+                "0 = unassigned"
             ),
             "vocabulary": "ISO-3950 (FDI)",
         },
@@ -163,9 +195,9 @@ def meta_segmentacion(
         # no es una opinión — sale del `p95` de `|ancho medido - tabla|` sobre 188 coronas
         # etiquetadas por experto de Teeth3DS+. Ver `analysis_agents.frontera`.
         **({} if calidad is None else {"per_tooth_boundary": {
-            "criterion": "|mesiodistal medido - tabla anatomica| <= p95 de experto",
-            "note": ("contar coronas «demasiado anchas» NO mide un defecto: las etiquetas "
-                     "de experto lo fallan en el 77 %. Lo que separa es la magnitud"),
+            "criterion": "|measured mesiodistal width - anatomical table| <= p95 of expert labels",
+            "note": ("counting crowns that are too wide does NOT measure a defect: 77 % of expert "
+                     "labels fail that. What tells them apart is by how much"),
             "teeth": {str(k): v for k, v in sorted(calidad.items())},
         }}),
         # Qué hizo el anclaje del margen gingival pieza a pieza, y con qué evidencia. Va
@@ -174,6 +206,9 @@ def meta_segmentacion(
         # Con qué lista de piezas se numeró y dónde no cuadró con lo que el modelo ve solo.
         # Igual que el margen: ausente significa que se numeró sin lista, no que cuadrara.
         **({} if denticion is None else {"dentition": denticion}),
+        # Si son las que escribió el modelo, y quién corrigió las que no. Ausente, nadie lo declara.
+        **({} if estado is None else {"model_output": estado}),
+        **({"corrections": correcciones} if correcciones else {}),
         "labels": {
             "present": codigos,
             "n_labelled": int((etq > 0).sum()),

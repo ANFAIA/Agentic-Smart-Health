@@ -39,6 +39,15 @@ y es la base contra la que se midieron todos los métodos hasta §6.10. No se us
 checkpoint de A3: está medido que `normales-ce-boundary-centroid` está **degenerado en
 mandibular** (0,193 de acierto; mapea sistemáticamente códigos inferiores a superiores).
 
+## El modelo abierto
+
+`fdi-abierto-1.pt` aprendió solo de Poseidon3D, que es CC BY 4.0, y se usa con `--checkpoint`.
+No necesita arcadas de referencia: las posturas desde las que mira y el tamaño de los dientes
+viajan con los pesos, así que con él `--referencia` y `--referencias-entrenamiento` no hacen
+nada. Cumple los once criterios que lo comparan con C3, pero se quedó a un diente del que hacía
+falta para publicarlo, y por eso no es el de por defecto. Ver
+`docs/research/modelo-fdi-abierto.md`, §9.
+
 ## La pose, que es lo que hacía falta y no estaba
 
 El modelo se entrenó sobre Teeth3DS+ con `NormalizeScale`, que centra y escala pero
@@ -84,9 +93,9 @@ paciente y otra patología.
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import importlib.util
-import json
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -117,7 +126,10 @@ for _paquete in ("ingestion-agents", "fusion-agents", "core-schemas", "tooth-agg
     sys.path.insert(0, str(RAIZ / f"packages/{_paquete}/src"))
 
 from analysis_agents.colocacion import coloca  # noqa: E402
+from analysis_agents.correccion import guarda  # noqa: E402
 from analysis_agents.denticion import (  # noqa: E402
+    TALLAS_TEETH3DS,
+    Tallas,
     anula_codigos,
     compara,
     motivos,
@@ -127,8 +139,17 @@ from analysis_agents.identidad import (  # noqa: E402
     areas_de_instancia,
     quita_terceros_molares_pequenos,
 )
-from analysis_agents.orientacion import marco_orientado  # noqa: E402
-from analysis_agents.pose_votada import confianza, vota  # noqa: E402
+from analysis_agents.orientacion import (  # noqa: E402
+    marco_de_frente,
+    marco_orientado,
+    vertices_de_borde,
+)
+from analysis_agents.pose_votada import (  # noqa: E402
+    columnas_del_espejo,
+    confianza,
+    promedia,
+    vota,
+)
 from core_schemas import Denticion  # noqa: E402
 from fusion_agents.marco import a_marco_de, marco_arcada, marco_canonico  # noqa: E402
 from ingestion_agents import ArtifactStore, MeshAgent  # noqa: E402
@@ -310,39 +331,100 @@ def carga_modelo(checkpoint: Path, dev: str):
     `meta` lleva nombre, semilla y `num_points`, el tamaño de trozo con que se entrenó. El
     de agosto no lo guardaba y se entrenó con 2048; un checkpoint de
     `scripts/entrena_fdi_escaner.py` lo declara, y la inferencia tiene que usar el mismo.
+
+    El modelo abierto trae además lo que C3 saca de Teeth3DS+: sus `poses`, entre cuánto divide
+    los milímetros (`scale_mm`) y cuánto miden los dientes (`sizes`).
     """
-    ck = torch.load(checkpoint, map_location=dev, weights_only=False)
+    # Un fichero de pesos puede traer código: se abre sin ejecutar nada de lo que lleve.
+    with torch.serialization.safe_globals([torch.torch_version.TorchVersion]):
+        ck = torch.load(checkpoint, map_location=dev, weights_only=True)
     codigos = list(ck["codes"])
     n_clases, in_ch = int(ck["K"]), int(ck["in_ch"])
     modelo = Net(in_ch, n_clases, dim_model=list(ck.get("dim_model", DIM_MODELO)),
                  k=16).to(dev)
     modelo.load_state_dict(ck["state_dict"])
-    return modelo, codigos, n_clases, {"name": ck["name"], "seed": ck["seed"],
-                                       "num_points": int(ck.get("num_points", CHUNK))}
+    tallas = ck.get("tooth_sizes")
+    return modelo, codigos, n_clases, {
+        "name": ck["name"], "seed": ck["seed"], "version": ck.get("version"),
+        "num_points": int(ck.get("num_points", CHUNK)), "scale_mm": ck.get("scale_mm"),
+        "poses": {k: np.array(P) for k, P in (ck.get("poses") or {}).items()},
+        "sizes": Tallas(**tallas) if tallas else TALLAS_TEETH3DS}
 
 
 def infiere(modelo, codigos, n_clases: int, V: np.ndarray, V_ent: np.ndarray,
             N_ent: np.ndarray, arcada: str, dev: str, *, restringir: bool = True,
-            trozo: int = CHUNK):
+            trozo: int = CHUNK, escala_mm: float | None = None):
     """`(logp, instancias)`: inferencia densa, arcada restringida y agregación a dientes.
 
     `V` son las posiciones en milímetros, que es donde se agrega; `V_ent` y `N_ent`, las
     que ve el modelo, canonizadas o no. Es lo que hacía `main` en línea: se extrae para
     que el banco de pruebas use EXACTAMENTE la misma inferencia y no una copia.
     """
+    logp = _logprob(modelo, codigos, n_clases, V_ent, N_ent, arcada, dev, restringir=restringir,
+                    trozo=trozo, escala_mm=escala_mm)
+    return logp, agrega(V, logp, codigos)
+
+
+def _logprob(modelo, codigos, n_clases: int, V_ent: np.ndarray, N_ent: np.ndarray, arcada: str,
+             dev: str, *, restringir: bool, trozo: int, escala_mm: float | None) -> np.ndarray:
+    """Las log-probabilidades por vértice. `escala_mm`: entre cuánto se dividen los milímetros;
+    sin ella, la arcada entera se lleva a talla 1, como en Teeth3DS+."""
     # A simple precision: los pesos del checkpoint son float32 y la malla viene en
     # float64. El error que da si no es «mat1 and mat2 must have the same dtype», que
     # salta en mitad del grafo y no dice de dónde viene el doble.
     pos = torch.from_numpy(np.ascontiguousarray(V_ent, dtype=np.float32))
-    d = NormalizeScale()(Data(pos=pos))
+    pos = ((pos - pos.mean(dim=0)) / escala_mm if escala_mm
+           else NormalizeScale()(Data(pos=pos)).pos)
     logp = logprob_denso(
-        modelo, d.pos.to(dev),
+        modelo, pos.to(dev),
         torch.from_numpy(np.ascontiguousarray(N_ent, dtype=np.float32)).to(dev),
         n_clases, dev, trozo=trozo,
     )
-    if restringir:
-        logp = restringe_a_arcada(logp, codigos, arcada)
-    return logp, agrega(V, logp, codigos)
+    return restringe_a_arcada(logp, codigos, arcada) if restringir else logp
+
+
+def segmenta_en_sus_poses(modelo, codigos, n_clases: int, V: np.ndarray, caras: np.ndarray,
+                          N: np.ndarray, arcada: str, dev: str, *, poses: dict[str, np.ndarray],
+                          trozo: int, escala_mm: float | None, restringir: bool = True
+                          ) -> tuple[np.ndarray, dict]:
+    """Un modelo que trae sus poses: el escaneo se pone de frente y se mira desde cada una.
+
+    Devuelve la media de lo que ve y el registro de la pose. No hacen falta arcadas de referencia.
+    Una malla cerrada con una base no tiene borde que diga dónde está la encía: se mira también del
+    revés y vale el lado en que el modelo está más seguro.
+    """
+    abierta = len(vertices_de_borde(caras)) > 0
+    lados = []
+    for del_reves in (False,) if abierta else (False, True):
+        logps, razon, volteado = logps_por_pose(
+            modelo, codigos, n_clases, V, caras, N, arcada, dev, poses=poses, trozo=trozo,
+            escala_mm=escala_mm, restringir=restringir, del_reves=del_reves)
+        logp = promedia(list(logps.values()))
+        lados.append((confianza(logp, logp.argmax(axis=1)), logp, razon, volteado))
+    _, logp, razon, volteado = max(lados, key=lambda lado: lado[0])
+    return logp, {"orientation_ratio": razon, "frame": "marco_de_frente",
+                  "flipped_by_boundary": volteado, "open_boundary": abierta, "references": [],
+                  "poses": list(poses)}
+
+
+def logps_por_pose(modelo, codigos, n_clases: int, V: np.ndarray, caras: np.ndarray,
+                   N: np.ndarray, arcada: str, dev: str, *, poses: dict[str, np.ndarray],
+                   trozo: int, escala_mm: float | None, restringir: bool = True,
+                   del_reves: bool = False) -> tuple[dict[str, np.ndarray], float, bool]:
+    """`(pose → log-probabilidades, razón de orientación, si el borde le dio la vuelta)`.
+
+    Donde la pose es un espejo los números salen del otro lado, y se devuelven ya en el suyo.
+    """
+    centro, R, razon, volteado = marco_de_frente(V, caras, del_reves)
+    logps = {}
+    for clave, pose in poses.items():
+        a_pose = (pose @ R).T
+        torch.manual_seed(0)
+        logp = _logprob(modelo, codigos, n_clases, (V - centro) @ a_pose, N @ a_pose, arcada, dev,
+                        restringir=restringir, trozo=trozo, escala_mm=escala_mm)
+        logps[clave] = (logp[:, columnas_del_espejo(codigos)] if np.linalg.det(pose) < 0
+                        else logp)
+    return logps, razon, volteado
 
 
 def agrega(V: np.ndarray, logp: np.ndarray, codigos: list[int]):
@@ -403,6 +485,7 @@ def etiquetas_de(instancias, n: int) -> np.ndarray:
     return etiquetas
 
 
+@functools.cache
 def marco_de_referencia(ruta: Path) -> tuple[np.ndarray, np.ndarray]:
     """`(centro, R)` de una arcada de referencia, leída de su OBJ."""
     lector = vtk.vtkOBJReader()
@@ -426,6 +509,60 @@ def referencias_de_entrenamiento(n: int, arcada: str) -> list[Path]:
     spec.loader.exec_module(bm)
     ids = bm.particion(bm.pacientes())["train"][:n]
     return [bm.MALLAS / p / f"{p}_{arcada}.obj" for p in ids]
+
+
+def numera(args: argparse.Namespace, modelo, codigos, n_clases: int, meta: dict, V: np.ndarray,
+           N: np.ndarray, caras: np.ndarray, dev: str):
+    """Lo que pone el modelo, sin limpiar: `(logp, instancias, etiquetas, registro de la pose)`."""
+    referencias = list(args.referencia or [])
+    if meta["poses"]:
+        if referencias or args.referencias_entrenamiento or args.marco_canonico:
+            print("este modelo trae sus poses: no usa arcadas de referencia ni --marco-canonico")
+        logp, registro_pose = segmenta_en_sus_poses(
+            modelo, codigos, n_clases, V, caras, N, args.arcada, dev, poses=meta["poses"],
+            trozo=meta["num_points"], escala_mm=meta["scale_mm"],
+            restringir=not args.sin_restringir)
+        razon = registro_pose["orientation_ratio"]
+        print(f"arcada puesta de frente y vista desde {len(meta['poses'])} poses · razon de "
+              f"orientacion {razon:.2f}" + ("  ⚠ DUDOSA" if razon > RAZON_DUDOSA else ""))
+        instancias = agrega(V, logp, codigos)
+        return logp, instancias, etiquetas_de(instancias, len(V)), registro_pose
+    if args.referencias_entrenamiento:
+        referencias += referencias_de_entrenamiento(args.referencias_entrenamiento, args.arcada)
+    if args.marco_canonico:
+        origen, volteado, marco = marco_canonico(V), False, "marco_canonico"
+    else:
+        _c, _R, _razon, volteado = marco_orientado(V, caras)
+        origen, marco = (_c, _R, _razon), "marco_orientado"
+    registro_pose = {"orientation_ratio": float(origen[2]), "frame": marco,
+                     "flipped_by_boundary": volteado, "references": []}
+    if referencias:
+        print(f"pose canonizada contra {len(referencias)} referencia(s) · razon de "
+              f"orientacion {origen[2]:.2f}"
+              + ("  ⚠ DUDOSA" if origen[2] > RAZON_DUDOSA else ""))
+        if volteado:
+            print("el borde abierto contradice a la parabola: eje oclusal invertido (§6.19)")
+        [votadas] = segmenta_con_referencias(
+            modelo, codigos, n_clases, V, N, origen[:2],
+            {ruta.stem: marco_de_referencia(ruta) for ruta in referencias}, args.arcada, dev,
+            trozo=meta["num_points"], restringir=not args.sin_restringir)
+        cruda, voto = vota(votadas.segmentaciones, votadas.confianzas)
+        mejor = voto["chosen"][0]
+        logp, instancias = votadas.logps[mejor], votadas.instancias[mejor]
+        etiquetas = cruda.astype(np.int16)
+        registro_pose.update(references=list(votadas.confianzas), vote=voto)
+        print("confianza por referencia: " + ", ".join(
+            f"{k} {v:.3f}" for k, v in voto["confidence"].items()))
+        print(f"votan: {', '.join(voto['chosen'])}")
+    else:
+        print("⚠ sin --referencia NO se canoniza la pose; si el escaner no escribe sus "
+              "ejes como Teeth3DS+, la salida sera de la arcada equivocada.")
+        logp, instancias = infiere(
+            modelo, codigos, n_clases, V, V, N, args.arcada, dev,
+            restringir=not args.sin_restringir, trozo=meta["num_points"],
+        )
+        etiquetas = etiquetas_de(instancias, len(V))
+    return logp, instancias, etiquetas, registro_pose
 
 
 def main() -> int:
@@ -481,42 +618,9 @@ def main() -> int:
     N = normales_vtk(arte["positions"].astype(np.float32), arte["faces"]).astype(np.float64)
     print(f"malla: {len(V):,} vertices · {len(arte['faces']):,} caras")
 
-    referencias = list(args.referencia or [])
-    if args.referencias_entrenamiento:
-        referencias += referencias_de_entrenamiento(args.referencias_entrenamiento, args.arcada)
-    if args.marco_canonico:
-        origen, volteado, marco = marco_canonico(V), False, "marco_canonico"
-    else:
-        _c, _R, _razon, volteado = marco_orientado(V, np.asarray(arte["faces"]))
-        origen, marco = (_c, _R, _razon), "marco_orientado"
-    registro_pose: dict = {"orientation_ratio": float(origen[2]), "frame": marco,
-                           "flipped_by_boundary": volteado, "references": []}
-    if referencias:
-        print(f"pose canonizada contra {len(referencias)} referencia(s) · razon de "
-              f"orientacion {origen[2]:.2f}"
-              + ("  ⚠ DUDOSA" if origen[2] > RAZON_DUDOSA else ""))
-        if volteado:
-            print("el borde abierto contradice a la parabola: eje oclusal invertido (§6.19)")
-        [votadas] = segmenta_con_referencias(
-            modelo, codigos, n_clases, V, N, origen[:2],
-            {ruta.stem: marco_de_referencia(ruta) for ruta in referencias}, args.arcada, dev,
-            trozo=meta["num_points"], restringir=not args.sin_restringir)
-        cruda, voto = vota(votadas.segmentaciones, votadas.confianzas)
-        mejor = voto["chosen"][0]
-        logp, instancias = votadas.logps[mejor], votadas.instancias[mejor]
-        etiquetas = cruda.astype(np.int16)
-        registro_pose.update(references=list(votadas.confianzas), vote=voto)
-        print("confianza por referencia: " + ", ".join(
-            f"{k} {v:.3f}" for k, v in voto["confidence"].items()))
-        print(f"votan: {', '.join(voto['chosen'])}")
-    else:
-        print("⚠ sin --referencia NO se canoniza la pose; si el escaner no escribe sus "
-              "ejes como Teeth3DS+, la salida sera de la arcada equivocada.")
-        logp, instancias = infiere(
-            modelo, codigos, n_clases, V, V, N, args.arcada, dev,
-            restringir=not args.sin_restringir, trozo=meta["num_points"],
-        )
-        etiquetas = etiquetas_de(instancias, len(V))
+    caras = np.asarray(arte["faces"], dtype=np.int64)
+    logp, instancias, etiquetas, registro_pose = numera(args, modelo, codigos, n_clases, meta, V,
+                                                        N, caras, dev)
     _, _, P, _ = marco_arcada(V)
     filas = sorted(
         ({"fdi": int(t.fdi), "n": t.size, "x": float(P[t.vertices].mean(0)[0]),
@@ -543,10 +647,10 @@ def main() -> int:
 
     # §6.23: un 18, 28, 38 o 48 más pequeño que la corona de un tercer molar real es encía
     # retromolar. Va antes de guardar, así que también lo ve `caso_completo.py --fdi`.
-    caras = np.asarray(arte["faces"], dtype=np.int64)
     terceros_quitados: dict[int, float] = {}
     if not args.sin_filtro_terceros:
-        filtradas, terceros_quitados = quita_terceros_molares_pequenos(V, caras, etiquetas)
+        filtradas, terceros_quitados = quita_terceros_molares_pequenos(
+            V, caras, etiquetas, meta["sizes"].tercer_molar_mm2)
         etiquetas = filtradas.astype(np.int16)
     for codigo, area in sorted(terceros_quitados.items()):
         print(f"tercer molar {codigo} de {area:.0f} mm² devuelto a la encia (§6.23)")
@@ -564,8 +668,9 @@ def main() -> int:
         # contradecirla, y si la que está mal es la lista no se enteraría nadie.
         libres = bm.limpieza_actual(V, etiquetas)
         areas = areas_de_instancia(V, caras, libres)
-        colocada = coloca(V, caras, libres, lista, args.arcada)
-        denticion = registro(lista, args.arcada, areas, compara(areas, lista, args.arcada),
+        colocada = coloca(V, caras, libres, lista, args.arcada, tallas=meta["sizes"])
+        denticion = registro(lista, args.arcada, areas,
+                             compara(areas, lista, args.arcada, meta["sizes"]),
                              aplicada=not args.solo_avisa,
                              colocacion=colocada.como_dict(libres))
         # Se guardan las dos: la que se usa, con el nombre de siempre, y la otra para comparar.
@@ -577,32 +682,27 @@ def main() -> int:
             etiquetas = segun_lista
         for motivo in motivos(denticion):
             print(f"⚠ {motivo}")
-    np.save(args.salida / f"etiquetas_{args.arcada}.npy", etiquetas)
     np.savez_compressed(args.salida / f"segmentacion_{args.arcada}.npz", V=V,
                         F=caras,
                         etiquetas=etiquetas.astype(np.int16),
                         limpias=bm.limpieza_actual(V, etiquetas).astype(np.int16))
     np.save(args.salida / f"logprob_{args.arcada}.npy", logp.astype(np.float32))
-    destino_json = args.salida / f"fdi_{args.arcada}.json"
-    destino_json.write_text(
-        json.dumps({"escaneo": args.escaneo.name, "arcada": args.arcada,
-                    "modelo": meta["name"],
-                    # Qué pesos produjeron estas etiquetas. `caso_completo.py` lo lee
-                    # para declararlo en `derived/seg_teeth`: sin él tendría que
-                    # adivinar, y adivinó mal (puso el hash del modelo del CBCT).
-                    "checkpoint": {"file": args.checkpoint.name,
-                                   "sha256": hashlib.sha256(
-                                       args.checkpoint.read_bytes()).hexdigest()},
-                    "monotonia_rho": rho, "pose": registro_pose,
-                    # Las del modelo, sin la lista. Lo que ella cambia está en `dentition`.
-                    "instancias": filas,
-                    "third_molars_removed": {str(c): round(a, 1)
-                                             for c, a in sorted(terceros_quitados.items())},
-                    # Solo con --denticion: sin ella el fichero es el de siempre.
-                    **({} if denticion is None else {"dentition": denticion})},
-                   indent=2),
-        encoding="utf-8",
-    )
+    # Las etiquetas y su JSON, con la huella de lo que se escribe: así, si alguien las cambia
+    # después, `caso_completo.py` lo nota y no se las atribuye a este modelo.
+    destino_json = guarda(args.salida, args.arcada, etiquetas, {
+        "escaneo": args.escaneo.name, "arcada": args.arcada, "modelo": meta["name"],
+        # Qué pesos produjeron estas etiquetas. `caso_completo.py` lo lee para declararlo en
+        # `derived/seg_teeth`: sin él tendría que adivinar, y adivinó mal (puso el hash del
+        # modelo del CBCT).
+        "checkpoint": {"file": args.checkpoint.name, "version": meta["version"],
+                       "sha256": hashlib.sha256(args.checkpoint.read_bytes()).hexdigest()},
+        "monotonia_rho": rho, "pose": registro_pose,
+        # Las del modelo, sin la lista. Lo que ella cambia está en `dentition`.
+        "instancias": filas,
+        "third_molars_removed": {str(c): round(a, 1)
+                                 for c, a in sorted(terceros_quitados.items())},
+        # Solo con --denticion: sin ella el fichero es el de siempre.
+        **({} if denticion is None else {"dentition": denticion})})
     print(f"→ {destino_json}")
     return 0
 

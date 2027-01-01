@@ -293,7 +293,7 @@ def test_cada_tono_es_el_de_su_diente(sin_el_15: tuple[Path, Vistas]) -> None:
     assert {17, 16, 14, 13, 12} <= {t.fdi for t in tonos}
     assert [_de_quien(t.lab[1]) for t in tonos] == [t.fdi for t in tonos]
     sin_color = next(m for m in motivos if m.startswith("sin color medido"))
-    assert "27" in sin_color and "NO es color del paciente" in sin_color
+    assert "27" in sin_color and "NO es el color de esas piezas" in sin_color
     assert "15" not in sin_color and "14" not in sin_color
 
 
@@ -362,9 +362,9 @@ def test_sin_saber_de_que_diente_es_solo_se_pintan_dos_tonos(
     foto, _ = sin_el_15
     puntos, caras, etiquetas = _escaneo(_boca(15))
     for numeros in (etiquetas, None):
-        color, tonos, motivos, medidos = _color_de_las_fotos(puntos, caras, [foto],
-                                                              numeros, {})
-        assert tonos == [] and medidos == 0 and motivos
+        color, tonos, motivos, medidos, prestados = _color_de_las_fotos(puntos, caras, [foto],
+                                                                         numeros, {})
+        assert tonos == [] and medidos == prestados == 0 and motivos
         if numeros is not None:
             assert len(np.unique(color, axis=0)) == 2
     cabecera = " ".join(_comentarios_color({
@@ -373,25 +373,36 @@ def test_sin_saber_de_que_diente_es_solo_se_pintan_dos_tonos(
     assert "TWO tones" in cabecera and "MEASURED" not in cabecera
 
 
-def test_cada_diente_se_pinta_de_su_color_o_del_de_respaldo(sin_el_15: tuple[Path, Vistas]) -> None:
+def test_cada_diente_se_pinta_de_su_color_o_con_la_mediana(sin_el_15: tuple[Path, Vistas]) -> None:
     from gaussian_engine.apariencia import _color_de_las_fotos, _comentarios_color
     from gaussian_engine.tono_foto import _lab as a_lab
 
     foto, _ = sin_el_15
     puntos, caras, etiquetas = _escaneo(_boca(15))
-    color, tonos, _, medidos = _color_de_las_fotos(puntos, caras, [foto], etiquetas,
-                                                    {foto: 17})
+    color, tonos, motivos, medidos, prestados = _color_de_las_fotos(
+        puntos, caras, [foto], etiquetas, {foto: 17})
     con_tono = {t.fdi for t in tonos}
     for fdi in con_tono:
         pintado = a_lab(np.median(color[etiquetas == fdi], axis=0)[None])[0]
         assert _de_quien(pintado) == fdi
-    # Las que ninguna foto ve llevan todas el mismo esmalte, que no es de ningún diente.
+    # Las que ninguna foto ve llevan la mediana de las medidas, y no cuentan como medidas.
     resto = ~np.isin(etiquetas, [0, *con_tono])
-    assert resto.any() and len(np.unique(color[resto], axis=0)) == 1
-    assert medidos == int((~resto).sum())
+    mediana = np.median([t.lab for t in tonos], axis=0)
+    pintado = a_lab(color[resto].astype(float))
+    assert resto.any() and prestados == int(resto.sum()) and medidos == int((~resto).sum())
+    assert (pintado >= mediana.min(axis=0) - 1).all() and (pintado <= mediana.max(axis=0) + 1).all()
+    assert any("mediana de las coronas medidas" in m for m in motivos)
     cabecera = " ".join(_comentarios_color({
         "n_vertices_malla": len(puntos), "n_vertices_por_pieza": medidos,
-        "n_piezas_con_tono": len(tonos), "tonos_contra_escaneo": 1})).replace("comment ", "")
+        "n_vertices_mediana": prestados, "n_piezas_con_tono": len(tonos),
+        "tonos_contra_escaneo": 1})).replace("comment ", "")
     assert "MEASURED PER TOOTH" in cabecera and "checked against the scan" in cabecera
     assert f"{medidos} of {len(puntos)} vertices" in cabecera
-    assert f"The other {len(puntos) - medidos} use the flat fallback tone, which is NOT" in cabecera
+    assert f"{prestados} are on crowns without a colour of their own" in cabecera
+    assert "median of the measured crowns, which is NOT the colour of that tooth" in cabecera
+    # Solo habla del tono general si alguno lo lleva, y el de una apariencia de antes lo llevaba.
+    assert "flat fallback" not in cabecera
+    de_antes = " ".join(_comentarios_color({
+        "n_vertices_malla": 100, "n_vertices_por_pieza": 90, "n_piezas_con_tono": 12,
+        "tonos_contra_escaneo": 1})).replace("comment ", "")
+    assert "The other 10 use the flat fallback tone, which is NOT the patient's colour" in de_antes

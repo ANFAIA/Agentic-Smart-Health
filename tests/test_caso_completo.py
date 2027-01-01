@@ -164,7 +164,11 @@ def test_los_pesos_de_las_etiquetas_salen_de_su_sidecar(tmp_path: Path) -> None:
     sha = "cd" * 32
     (tmp_path / "fdi_upper.json").write_text(
         json.dumps({"checkpoint": {"file": "c3.pt", "sha256": sha}}), encoding="utf-8")
-    assert cc.pesos_de_etiquetas(etq) == sha
+    assert cc.pesos_de_etiquetas(etq) == sha and cc.version_de_etiquetas(etq) is None
+
+    (tmp_path / "fdi_upper.json").write_text(
+        json.dumps({"checkpoint": {"sha256": sha, "version": "abierto-1"}}), encoding="utf-8")
+    assert cc.version_de_etiquetas(etq) == "abierto-1"
 
 
 def test_la_apariencia_se_queda_solo_con_la_huella_de_las_etiquetas_que_lleva(
@@ -413,6 +417,23 @@ def test_una_ficha_que_no_encaja_se_dice_antes_de_empezar(
     assert fallo.value.code == 2
     dicho = capsys.readouterr().err
     assert porque in dicho and "otra.jpg" not in dicho  # el nombre suele ser el del paciente
+
+
+@pytest.mark.parametrize("registro, dice", [
+    ("cortes", "0146eba08b5c95d280fb585d42d2269d148c507c"),
+    ("anatomico", "0146eba08b5c95d280fb585d42d2269d148c507c"),
+    ("bordes", "se espera auto o clasico"),
+])
+def test_un_registro_que_no_existe_se_dice_antes_de_empezar(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+        registro: str, dice: str) -> None:
+    """`cortes` y `anatomico` se quitaron: se dice en qué commit está su código."""
+    monkeypatch.setattr(sys, "argv", ["caso_completo.py", "--caso", str(tmp_path), "--registro",
+                                      registro, "--salida", str(tmp_path / "salida")])
+    with pytest.raises(SystemExit) as fin:
+        cc.main()
+    assert fin.value.code == 2 and not (tmp_path / "salida").exists()
+    assert dice in capsys.readouterr().err
 
 
 def test_la_mordida_solo_entra_si_salio_del_escaneo_de_este_caso(tmp_path: Path) -> None:

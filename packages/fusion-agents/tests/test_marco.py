@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 from fusion_agents.marco import (
+    EJES_LPS,
     MarcoEspecular,
     a_marco_de,
     marco_arcada,
     marco_canonico,
+    pose_inicial,
 )
 from scipy.spatial.transform import Rotation
 
@@ -117,3 +120,14 @@ def test_marco_especular_se_declara_en_vez_de_arreglarse() -> None:
     except MarcoEspecular:
         return
     assert np.linalg.det(R) > 0
+
+
+def test_pose_inicial_lleva_los_ejes_del_escaner_a_los_del_dicom() -> None:
+    giro = Rotation.from_euler("xyz", [70.0, -20.0, 130.0], degrees=True).as_matrix()
+    ejes_escaner = EJES_LPS @ giro  # cada eje del paciente, visto desde el escáner
+    np.testing.assert_allclose(pose_inicial(ejes_escaner), giro, atol=1e-12)
+
+
+def test_un_escaner_en_espejo_no_se_registra() -> None:
+    with pytest.raises(ValueError, match="espejo"):
+        pose_inicial(EJES_LPS * np.array([[-1.0], [1.0], [1.0]]))

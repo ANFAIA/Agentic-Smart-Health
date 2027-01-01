@@ -1,19 +1,18 @@
-"""Registration rígido de dos nubes de puntos (ADR 004 §2.6).
+"""Registro rígido de dos nubes de puntos (ADR 004 §2.6).
 
 El algoritmo vive **detrás de un `Protocol`** y no dentro del agente, por tres
 motivos: se puede sustituir sin tocar el contrato, se puede testear el agente con
 un registrador trivial, y permite enchufar una etapa gruesa distinta cuando el dato
 real diga que hace falta.
 
-**Qué hay implementado y qué no.** Aquí está el **ICP multiescala** (la etapa fina),
-en numpy + scipy. La etapa **gruesa** del ADR —RANSAC sobre descriptores FPFH— *no*
-está: es la que da una pose inicial cuando las dos nubes están muy desalineadas, y
-depende de una librería pesada (Open3D). El `Protocol` deja el hueco preparado.
+**Qué hay aquí.** `icp`, la etapa fina: un ICP multiescala en numpy + scipy. Converge solo si
+la pose inicial ya está cerca. `icp_global`, la etapa gruesa: prueba orientaciones al azar y
+refina las mejores. El ADR pensaba hacerla con RANSAC sobre descriptores FPFH, que necesita
+una librería pesada (Open3D).
 
-Consecuencia práctica, dicha sin rodeos: **el ICP de aquí converge solo si la pose
-inicial ya está razonablemente cerca**. Con mallas derivadas del propio volumen eso
-se cumple por construcción; con un intraoral y un CBCT capturados por separado,
-habrá que medirlo antes de dar el registro por bueno.
+El escáner y el CBCT de un caso no se registran con ninguna de las dos, sino por el borde de
+cada diente (`fusion_agents.bordes`). `icp` es a lo que se recurre si el escaneo no trae los
+números de los dientes.
 """
 
 from __future__ import annotations
@@ -73,9 +72,9 @@ class RegistrationResult:
     alguna pose que los acerca."""
     veto: str | None = None
     """Por qué esta pose **no** se puede dar por buena aunque el ajuste haya convergido.
-    Lo pone un registrador que sabe algo que el residuo no ve —p. ej. que ninguna pose
-    candidata es anatómicamente coherente—. Con veto, el agente da confianza 0 y lo manda
-    al gate. `None` en los registradores que no vetan, que son todos los anteriores."""
+    Lo pone un registrador que sabe algo que el residuo no ve —p. ej. que otra pose lejana
+    encaja casi igual—. Con veto, el agente da confianza 0 y lo manda al gate. `None` en los
+    que no vetan, como `icp`."""
 
     @property
     def rms_efectivo_mm(self) -> float:
@@ -269,27 +268,6 @@ def informacion_6dof(
     return valores, vectores, sigma
 
 
-def paso_similitud_punto_plano(
-    src: np.ndarray, dst: np.ndarray, normales_dst: np.ndarray, pesos: np.ndarray | None = None
-) -> tuple[np.ndarray, np.ndarray, float]:
-    """Como `paso_punto_plano` con un 7.º grado de libertad: escala alrededor del centroide.
-
-    Solo para diagnosticar. Devuelve `(R, t, s)` con `s·R·src + t` acercándose al
-    destino. Si la escala que pide el ajuste se aleja de 1, ningún modelo rígido puede
-    encajar todas las piezas a la vez, y eso se declara: nunca se guarda en la
-    transformación.
-    """
-    jac, b, w, centro = _sistema_punto_plano(src, dst, normales_dst, pesos)
-    p = np.asarray(src, dtype=np.float64) - centro
-    n = np.asarray(normales_dst, dtype=np.float64)
-    jac7 = np.c_[jac, np.einsum("ij,ij->i", p, n)]
-    jtw = jac7.T * w
-    x = np.linalg.lstsq(jtw @ jac7, jtw @ b, rcond=None)[0]
-    rot = rotacion_de_vector(x[:3])
-    s = 1.0 + float(x[6])
-    return rot, centro - s * (rot @ centro) + x[3:6], s
-
-
 # --------------------------------------------------------------------------- #
 # ICP multiescala
 # --------------------------------------------------------------------------- #
@@ -400,7 +378,7 @@ def icp_global(
     overlap_mm: float = DEFAULT_OVERLAP_MM,
     seed: int = 0,
 ) -> RegistrationResult:
-    """Registration **con etapa gruesa**: barre SO(3) al azar y refina las mejores poses.
+    """Registro **con etapa gruesa**: barre SO(3) al azar y refina las mejores poses.
 
     Es el hueco que el ADR 004 dejaba para RANSAC-FPFH, resuelto por fuerza bruta.
     Basta, y no arrastra Open3D: la traslación la resuelve el propio ICP alineando

@@ -168,6 +168,9 @@ def test_con_un_solo_incisivo_mide_pero_no_declara_un_error() -> None:
     assert r.error_resalte_mm is None and r.error_solapamiento_mm is None
     [resalte] = como_medidas(r, escaneos=("a", "b"), modelo="c3", confianza=0.9)
     assert "±" not in resalte.texto and "no se sabe el error" in resalte.texto
+    # Se intentó y no se conoce. Callarlo sería decir que nadie lo intentó, y un cero, mentir.
+    assert resalte.error is not None and resalte.error.value is None
+    assert (resalte.error.kind, resalte.error.method) == ("precision", mordida.SIN_ERROR)
 
 
 def test_una_esquina_rota_no_cuenta() -> None:
@@ -340,6 +343,9 @@ def test_en_el_contrato_van_como_inferidas_con_su_error_y_su_origen() -> None:
                         error_solapamiento_mm=0.2, por_incisivo={21: (2.9, -1.2), 11: (2.1, -0.8)})
     resalte, solapamiento = como_medidas(m, escaneos=("aaa", "bbb"), modelo="c3", confianza=0.9)
     assert (resalte.valor, solapamiento.valor) == (2.51, -1.0)
+    # El de cada una, y dice que es precisión: no hay milímetros de un clínico con que comparar.
+    assert [x.error.model_dump() for x in (resalte, solapamiento) if x.error] == [
+        {"kind": "precision", "value": e, "method": mordida.COMO_EL_ERROR} for e in (0.42, 0.2)]
     assert resalte.unidad == solapamiento.unidad == "mm"
     assert "2.5 ± 0.4 mm" in resalte.texto and "11: 2.1 mm; 21: 2.9 mm" in resalte.texto
     assert "-1.0 ± 0.2 mm" in solapamiento.texto and "11: -0.8 mm" in solapamiento.texto

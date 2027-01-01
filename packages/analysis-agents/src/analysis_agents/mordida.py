@@ -35,7 +35,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-from core_schemas import Derivation, Medida, Modality, Provenance
+from core_schemas import Derivation, MeasurementError, Medida, Modality, Provenance
 from scipy.spatial import cKDTree
 
 from analysis_agents.base import DEFAULT_HITL_THRESHOLD
@@ -73,6 +73,10 @@ DISTINTOS_MM = 1.5
 # Las que cumplieron el criterio fijado antes de medir (docs/research/mordida.md, §6). El
 # solapamiento no: se calcula, porque el banco lo necesita, pero no se da.
 ACTIVAS = ("resalte",)
+# Cómo se calculó el error, o por qué no se conoce. Viaja con la medida.
+COMO_EL_ERROR = ("The furthest the value is from what a single incisor, or the plane of a single "
+                 "arch, gives")
+SIN_ERROR = "Only one incisor could be measured, and there is nothing to compare it with"
 
 
 class NoMedible(ValueError):
@@ -343,6 +347,9 @@ def como_medidas(m: Mordida, *, escaneos: tuple[str, str], modelo: str,
         fuera.append(Medida(
             nombre=f"{nombre} ({ingles})", valor=round(valor, 2), unidad="mm",
             texto=". ".join(frases) + ".",
+            error=MeasurementError(
+                kind="precision", value=None if error is None else round(error, 2),
+                method=SIN_ERROR if error is None else COMO_EL_ERROR),
             provenance=Provenance(
                 source_file=f"escaneos superior sha256:{escaneos[0]} e inferior "
                             f"sha256:{escaneos[1]}",

@@ -1,5 +1,8 @@
 # Camino clásico del registro: declarar cuánto depende la pose de la semilla, y si lo declarado cubre el error del fantasma
 
+> **El registro por cortes se quitó el 1 de enero de 2027**, y con él el paso que miraba si el caso iba por
+> ese camino (§2.1 y §3.3). Ese código está en el commit `0146eba08b5c95d280fb585d42d2269d148c507c`.
+>
 > **Estado (2026-11-28): ejecutado; resultados en §9.** P1, P3 y P4 pasan: la declaración de la
 > semilla **se queda**, encendida por defecto. **P2 falla (1 de 12)**: la dispersión por semilla
 > no cubre el error del fantasma. En el caso B, 2 de 8 semillas dan la vuelta y el gate lo dice.

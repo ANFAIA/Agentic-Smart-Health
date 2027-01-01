@@ -298,8 +298,8 @@ def test_el_descriptor_sale_de_los_datos_y_no_del_teclado() -> None:
     medido = np.array([True] * 8 + [False] * 2)
     fdi = np.array([11] * 5 + [17] * 3 + [0] * 2, np.int16)
 
-    meta = descriptor(pos, caras, rgb, medido, fdi, origen="caso.uos",
-                      sha256_malla="a" * 64, piezas_con_color=[11])
+    meta = descriptor(pos, caras, rgb, medido, fdi, origen="caso.uos", sha256_malla="a" * 64,
+                      apariencia="derived/appearance.glb", piezas_con_color=[11])
     assert meta["n_vertices"] == 10 and meta["n_faces"] == 4
     assert meta["labelled_pieces"] == [11, 17]
     # El 17 tiene etiqueta pero nadie declaró su color: tiene que salir nombrado.
@@ -310,6 +310,7 @@ def test_el_descriptor_sale_de_los_datos_y_no_del_teclado() -> None:
     assert col["fdi"]["meaning"].startswith("codigo ISO-3950")
     assert "8 etiquetados" in col["fdi"]["meaning"]
     assert col["x,y,z"]["derived_from"] == "sha256:" + "a" * 64
+    assert col["red,green,blue"]["derived_from"] == "derived/appearance.glb"
 
 
 def test_el_descriptor_dice_lo_que_el_3MF_y_el_STL_PIERDEN() -> None:
@@ -323,7 +324,7 @@ def test_el_descriptor_dice_lo_que_el_3MF_y_el_STL_PIERDEN() -> None:
     meta = descriptor(np.zeros((3, 3)), np.zeros((1, 3), np.int32),
                       np.zeros((3, 3), np.uint8), np.ones(3, bool),
                       np.zeros(3, np.int16), origen="c.uos", sha256_malla=None,
-                      piezas_con_color=[])
+                      apariencia="derived/appearance.glb", piezas_con_color=[])
     assert set(meta["files"]["arcada-color.ply"]) > set(meta["files"]["arcada-color.stl"])
     assert meta["lost_outside_ply"]["columns"] == ["fdi", "medido"]
     for f in ("arcada-color.3mf", "arcada-color.stl"):

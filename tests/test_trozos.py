@@ -59,15 +59,15 @@ def test_la_suite_entera_cae_una_vez_entre_los_trozos() -> None:
     assert all(por_trozo)
 
 
-def test_los_consumidores_de_la_referencia_viajan_juntos() -> None:
-    """`CI_MISMO_TROZO` en `test_anatomico.py`: la referencia se paga en un solo trozo."""
-    fichero = "packages/fusion-agents/tests/test_anatomico.py"
-    con_referencia = []
+def test_los_consumidores_de_un_fixture_caro_viajan_juntos() -> None:
+    """`CI_MISMO_TROZO` en `test_registro_navaja_arranques.py`: su registro se paga una vez."""
+    fichero = "tests/test_registro_navaja_arranques.py"
+    con_fixture = []
     for i in range(1, 6):
         salida = subprocess.run(
             [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider",
-             "--trozo", f"{i}/5", fichero, "-k", "radio_de_la_mascara or otro_proceso"],
+             "--trozo", f"{i}/5", fichero, "-k", "equivarianza_exacta or en_caliente"],
             cwd=RAIZ, capture_output=True, text=True,
         ).stdout
-        con_referencia.append(sum("::" in linea for linea in salida.splitlines()))
-    assert sorted(con_referencia) == [0, 0, 0, 0, 2]
+        con_fixture.append(sum("::" in linea for linea in salida.splitlines()))
+    assert sorted(con_fixture) == [0, 0, 0, 0, 2]

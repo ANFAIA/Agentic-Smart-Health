@@ -15,11 +15,14 @@ saltos es una convencion reproducible, no una garantia de menor incertidumbre.
 
 from __future__ import annotations
 
-from itertools import permutations
-from typing import TYPE_CHECKING
+from collections import defaultdict
+from typing import TYPE_CHECKING, TypeAlias
 
 if TYPE_CHECKING:
     from uos.manifiesto import Manifest, Registration
+
+#: Una registracion y si se cruza al reves.
+Salto: TypeAlias = "tuple[Registration, bool]"
 
 #: Umbral algebraico sobre coeficientes de matrices, NO una distancia ni un TRE.
 #: Mezcla entradas rotacionales y traslacionales; solo detecta poses discrepantes.
@@ -31,36 +34,69 @@ TOLERANCIA_MM = TOLERANCIA_COEFICIENTES
 TOLERANCIA_RIGIDEZ = 2e-3
 
 
-def _aristas(m: Manifest) -> list[tuple[str, str, Registration]]:
-    return [(r.source_frame, r.target_frame, r) for r in m.registrations]
+#: Cuantos saltos se prueban, como mucho, buscando los caminos de un frame. Con doce frames unidos
+#: todos con todos hay millones de caminos, y el validador abre ficheros que nadie ha mirado.
+TOPE_SALTOS = 20_000
 
 
-def caminos_al_canonico(m: Manifest, frame: str) -> list[list[tuple[Registration, bool]]]:
-    """Todos los caminos SIMPLES de `frame` al canonico, cada arista con si va al reves.
+def _vecinos(m: Manifest) -> dict[str, list[tuple[str, Salto]]]:
+    """A que frames se llega desde cada uno con una sola registracion."""
+    vecinos: dict[str, list[tuple[str, Salto]]] = defaultdict(list)
+    for r in m.registrations:
+        vecinos[r.source_frame].append((r.target_frame, (r, False)))
+        vecinos[r.target_frame].append((r.source_frame, (r, True)))
+    return vecinos
+
+
+def conectados(m: Manifest) -> set[str]:
+    """Los frames desde los que se llega al canonico."""
+    vecinos, vistos = _vecinos(m), {m.canonical_frame.id}
+    pila = [m.canonical_frame.id]
+    while pila:
+        for otro, _ in vecinos[pila.pop()]:
+            if otro not in vistos:
+                vistos.add(otro)
+                pila.append(otro)
+    return vistos
+
+
+def caminos_al_canonico(m: Manifest, frame: str) -> tuple[list[list[Salto]], bool]:
+    """Los caminos SIMPLES de `frame` al canonico, y si estan todos (`TOPE_SALTOS`).
 
     Sin repetir frame, que es lo que hace que la lista sea finita: un ciclo no aporta un
     camino nuevo, aporta el mismo camino con una vuelta de mas.
     """
-    canonico = m.canonical_frame.id
-    salida: list[list[tuple[Registration, bool]]] = []
+    canonico, vecinos = m.canonical_frame.id, _vecinos(m)
+    if frame == canonico:
+        return [[]], True
+    salida: list[list[Salto]] = []
+    camino: list[Salto] = []
+    visitados = {frame}
+    pila = [(frame, iter(vecinos[frame]))]
+    saltos = 0
+    while pila:
+        aqui, quedan = pila[-1]
+        siguiente = next(quedan, None)
+        if siguiente is None:
+            pila.pop()
+            visitados.discard(aqui)
+            if camino:
+                camino.pop()
+            continue
+        saltos += 1
+        if saltos > TOPE_SALTOS:
+            return salida, False
+        hacia, salto = siguiente
+        if hacia == canonico:
+            salida.append([*camino, salto])
+        elif hacia not in visitados:
+            visitados.add(hacia)
+            camino.append(salto)
+            pila.append((hacia, iter(vecinos[hacia])))
+    return salida, True
 
-    def anda(actual: str, visitados: set[str], acc: list[tuple[Registration, bool]]) -> None:
-        if actual == canonico:
-            salida.append(list(acc))
-            return
-        for origen, destino, reg in _aristas(m):
-            for desde, hacia, invertida in ((origen, destino, False), (destino, origen, True)):
-                if desde != actual or hacia in visitados:
-                    continue
-                acc.append((reg, invertida))
-                anda(hacia, visitados | {hacia}, acc)
-                acc.pop()
 
-    anda(frame, {frame}, [])
-    return salida
-
-
-def _matriz(camino: list[tuple[Registration, bool]]):
+def _matriz(camino: list[Salto]):
     """La composicion del camino, como matriz 4x4 fila-mayor.
 
     `transform_4x4_row_major` lleva puntos de `source` a `target` con los puntos como
@@ -76,6 +112,10 @@ def _matriz(camino: list[tuple[Registration, bool]]):
     return acumulada
 
 
+def _ids(camino: list[Salto]) -> list[str]:
+    return [r.id for r, _ in camino]
+
+
 def resuelve_al_canonico(m: Manifest, frame: str) -> list[float] | None:
     """La transformada que lleva puntos de `frame` al canonico, o `None` si no conecta.
 
@@ -83,24 +123,33 @@ def resuelve_al_canonico(m: Manifest, frame: str) -> list[float] | None:
     pequeña. Esta convencion evita depender del orden de iteracion, pero no selecciona
     el camino de menor incertidumbre: no se propagan covarianzas.
     """
-    caminos = caminos_al_canonico(m, frame)
-    if not caminos:
-        return None
-    mejor = min(caminos, key=lambda c: (len(c), [r.id for r, _ in c]))
-    return [float(x) for x in _matriz(mejor).ravel()]
+    canonico, vecinos = m.canonical_frame.id, _vecinos(m)
+    # Por capas: de cada frame, el mejor camino con ese numero de aristas.
+    capa: dict[str, list[Salto]] = {frame: []}
+    vistos = {frame}
+    while capa and canonico not in capa:
+        siguiente: dict[str, list[Salto]] = {}
+        for aqui, camino in capa.items():
+            for hacia, salto in vecinos[aqui]:
+                nuevo = [*camino, salto]
+                if hacia not in vistos and (
+                        hacia not in siguiente or _ids(nuevo) < _ids(siguiente[hacia])):
+                    siguiente[hacia] = nuevo
+        vistos |= siguiente.keys()
+        capa = siguiente
+    return [float(x) for x in _matriz(capa[canonico]).ravel()] if canonico in capa else None
 
 
-def discrepancia_maxima(m: Manifest, frame: str) -> float | None:
-    """Maxima diferencia absoluta de coeficientes entre matrices de caminos distintos.
+def discrepancia_maxima(m: Manifest, frame: str) -> tuple[float | None, bool]:
+    """Maxima diferencia absoluta de coeficientes entre los caminos, y si se han mirado todos.
 
     No es distancia espacial, ni tiene unidades fisicas uniformes. `None` cuando hay
     un camino o ninguno: no hay nada que comparar.
     """
     import numpy as np
 
-    caminos = caminos_al_canonico(m, frame)
+    caminos, todos = caminos_al_canonico(m, frame)
     if len(caminos) < 2:
-        return None
-    matrices = [_matriz(c) for c in caminos]
-    return max(float(np.abs(a - b).max())
-               for a, b in permutations(matrices, 2))
+        return None, todos
+    matrices = np.array([_matriz(c) for c in caminos])
+    return float((matrices.max(axis=0) - matrices.min(axis=0)).max()), todos

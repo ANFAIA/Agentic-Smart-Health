@@ -47,7 +47,9 @@ from agent_orchestrator import (  # noqa: E402
     IngestionPipeline,
     PipelineResult,
     codigo_de_carpeta,
+    comprueba_registro,
 )
+from analysis_agents.correccion import comprueba, las_que_llegan, registro_de  # noqa: E402
 from core_schemas import ContratoEtapa, Medida, revisa_conservacion  # noqa: E402
 from export_agents import ExportOutput  # noqa: E402
 from fusion_agents import arcada_del_nombre  # noqa: E402
@@ -123,20 +125,30 @@ def entorno_de_software() -> dict:
     return entorno
 
 
-def _registro_de_etiquetas(fdi: Path) -> dict:
-    """El `fdi_<arcada>.json` que `segmentar_fdi.py` deja junto a las etiquetas, o vacío."""
-    import json
-
-    ruta = fdi.with_name(fdi.name.replace("etiquetas_", "fdi_", 1)).with_suffix(".json")
-    if ruta == fdi or not ruta.is_file():
-        return {}
-    return json.loads(ruta.read_text(encoding="utf-8"))
-
-
 def denticion_de_etiquetas(fdi: Path) -> dict | None:
     """Con qué lista de piezas se numeró el escáner y dónde no cuadró, o `None` si sin lista."""
-    bloque = _registro_de_etiquetas(fdi).get("dentition")
+    bloque = registro_de(fdi).get("dentition")
     return bloque if isinstance(bloque, dict) else None
+
+
+def revisa_correcciones(fdi: Path) -> None:
+    """Que lo que alguien declaró haber corregido en las etiquetas tenga la forma del formato.
+
+    Se mira al empezar: con un papel que no existe o una fecha mal escrita el contenedor no
+    validaría, y se sabría media hora después.
+    """
+    import json
+
+    from pydantic import TypeAdapter, ValidationError
+    from uos.derivados import LabelCorrection
+    from uos.ficha import shape_errors
+
+    declaradas = registro_de(fdi).get("corrections") or {}
+    try:
+        TypeAdapter(dict[str, LabelCorrection]).validate_json(json.dumps(declaradas), strict=True)
+    except ValidationError as e:
+        raise SystemExit("--fdi: la corrección declarada junto a las etiquetas no vale: "
+                         f"{shape_errors(e)}") from None
 
 
 def aviso_sin_lista(ausentes: list[str], etiquetas: list[int]) -> str | None:
@@ -224,7 +236,7 @@ def colores_con_numero(tonos: list, etiquetas: list[int],
     """Los colores que se pueden guardar con el número de su diente, y por qué no los demás.
 
     En el modelo cada color está en su diente aunque el número esté mal, porque la foto se casa con
-    la forma del escaneo. En `clinical/observations.json` solo queda el número: si el 15 del escaneo
+    la forma del escaneo. Entre los datos de cada pieza solo queda el número: si el 15 del escaneo
     es en realidad el 16, ahí el color acaba en otro diente.
     """
     duda = piezas_en_duda(etiquetas, denticion)
@@ -273,8 +285,14 @@ def pesos_de_etiquetas(fdi: Path) -> str | None:
     """
     import re
 
-    sha = (_registro_de_etiquetas(fdi).get("checkpoint") or {}).get("sha256")
+    sha = (registro_de(fdi).get("checkpoint") or {}).get("sha256")
     return sha if isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{64}", sha) else None
+
+
+def version_de_etiquetas(fdi: Path) -> str | None:
+    """Qué versión dice ser el modelo que numeró el escáner. C3 no dice ninguna."""
+    version = (registro_de(fdi).get("checkpoint") or {}).get("version")
+    return version if isinstance(version, str) else None
 
 
 def con_pesos_de_etiquetas(params: dict, fdi: Path | None) -> dict:
@@ -354,32 +372,6 @@ def escribe_registro(registro: dict, salida: Path) -> Path:
     ruta.parent.mkdir(parents=True, exist_ok=True)
     ruta.write_text(json.dumps(registro, indent=2, ensure_ascii=False) + "\n")
     return ruta
-
-
-def _submuestreo_desde(store: ArtifactStore, snapshot: object, n_final: int) -> dict:
-    """Construye el dict de submuestreo desde el artefacto del campo semilla.
-
-    El `cbct-agent` guarda `paso` (array de 3 enteros en orden z,y,x) y `n_origen`
-    (total de vóxeles antes de submuestrear). Esta función los lee y los formatea
-    para el sidecar del `.uos`.
-    """
-    import numpy as np
-
-    if snapshot.gaussian_field_ref is None:
-        return {"paso_voxeles": [1, 1, 1], "de": n_final, "a": n_final}
-    try:
-        datos = store.load(snapshot.gaussian_field_ref)
-    except (KeyError, OSError, ValueError):
-        return {"paso_voxeles": [1, 1, 1], "de": n_final, "a": n_final}
-    if "paso" not in datos or "n_origen" not in datos:
-        return {"paso_voxeles": [1, 1, 1], "de": n_final, "a": n_final}
-    paso_arr = np.asarray(datos["paso"], dtype=int)
-    # `paso` viene en orden (z, y, x); lo pasamos a (x, y, z)
-    return {
-        "paso_voxeles": paso_arr[::-1].tolist(),
-        "de": int(datos["n_origen"]),
-        "a": n_final,
-    }
 
 
 def _texto_extraible(pdf: Path) -> int:
@@ -655,8 +647,8 @@ def _con_color(snapshot, tonos):
     # ⚠️ `model_copy` y NO `dataclasses.replace`: `TwinSnapshot` es un modelo pydantic.
     # `replace` sobre uno lanza «replace() should be called on dataclass instances», y aquí
     # eso lo recogía el `except` de la apariencia, que lo anunciaba como un fallo de
-    # entrenamiento. El contenedor salía entero, con su PSNR y su cabecera, y sin color en
-    # `clinical/observations.json`: un fallo de contrato disfrazado de aviso.
+    # entrenamiento. El contenedor salía entero, con su PSNR y su cabecera, y sin el color de
+    # cada pieza: un fallo de contrato disfrazado de aviso.
     return snapshot.model_copy(update={"regional": salida})
 
 
@@ -699,13 +691,6 @@ def main() -> int:
     ap.add_argument("--semilla", type=int, default=0,
                     help="Semilla de NumPy/PyTorch; no acredita repetibilidad medida.")
     ap.add_argument("--salida", type=Path, default=RAIZ / "data/processed/caso-completo")
-    ap.add_argument(
-        "--refina-3dgs", action="store_true",
-        help="Optimiza el campo semilla como 3DGS contra los DRR del volumen (necesita "
-             "GPU: usar ~/.venvs/dental-gpu/bin/python). Sin esto, el twin se exporta "
-             "TAL COMO LO SEMBRO el `cbct-agent`, que es lo que ha pasado hasta hoy.",
-    )
-    ap.add_argument("--pasos-3dgs", type=int, default=400)
     ap.add_argument(
         "--max-primitivas", type=int, default=2_500_000,
         help="Tope de gaussianas del campo. Con 2.500.000 caben enteras las dos arcadas y sus "
@@ -808,12 +793,10 @@ def main() -> int:
              "maxilar: en la mandíbula dañó coronas y se usan los umbrales de siempre.",
     )
     ap.add_argument(
-        "--registro", choices=("auto", "cortes", "anatomico", "clasico"), default="auto",
+        "--registro", metavar="{auto,clasico}", default="auto",
         help="Registrador escáner↔CBCT. `auto` (por defecto): `fusion_agents.bordes`, que busca "
              "el borde de cada diente. Necesita `--fdi`; sin él usa el ICP de siempre y lo dice. "
-             "`cortes`: lo que hacía `auto` antes, por cortes si la serie es dispersa y el ICP "
-             "de siempre si es densa. `anatomico`: `fusion_agents.anatomico`, también con "
-             "`--fdi`. `clasico`: el ICP de siempre.",
+             "`clasico`: el ICP de siempre.",
     )
     ap.add_argument("--mordida", type=Path, metavar="JSON",
                     help="El `mordida.json` de `scripts/mordida.py`: añade al caso el resalte. "
@@ -829,6 +812,10 @@ def main() -> int:
     ap.add_argument("--reusa-apariencia-artefacto", type=Path,
                     help="NPZ archivado que debe coincidir con la apariencia de ese UOS.")
     args = ap.parse_args()
+    try:
+        comprueba_registro(args.registro)
+    except ValueError as exc:
+        ap.error(f"--registro: {exc}")
     if args.fecha_visita and args.fecha_visita > date.today():
         ap.error(f"--fecha-visita {args.fecha_visita}: ese día aún no ha llegado")
     # «.» y «..» no tienen nombre propio, y con él se busca lo que ya había de este caso.
@@ -865,6 +852,8 @@ def main() -> int:
             ap.error("--escaneo debe ser el fichero STL de un escaneo")
         caso = replace(caso, mesh=args.escaneo)
     mordida = lee_mordida(args.mordida, caso.mesh) if args.mordida else None
+    if args.fdi:
+        revisa_correcciones(args.fdi)
     # Antes de nada caro: una ficha que no encaja tiraría la exportación, que es lo último.
     ficha = None
     if args.ficha is not None:
@@ -931,6 +920,7 @@ def main() -> int:
     # El `.uos` de ESTE caso, y no otro que haya en la carpeta: en la salida por defecto se juntan
     # los de todos.
     from uos.contenedor import ruta_uos
+    from uos.derivados import sha256_de_fichero
     from uos.procedencia import de_otro_paciente
 
     anterior = ruta_uos(args.salida / "export" / args.caso.name)
@@ -978,6 +968,9 @@ def main() -> int:
     margen_gingival: dict | None = None
     motivos_margen: list[str] = []
     motivos_piezas: list[str] = []
+    motivos_origen: list[str] = []
+    estado_etiquetas: str | None = None
+    correcciones: dict = {}
     if args.fdi and caso.mesh:
         import numpy as _np
         from analysis_agents import absorbe_islas as _absorbe
@@ -1000,6 +993,9 @@ def main() -> int:
             print(f"  ✗ `--fdi` trae {len(_cruda):,} etiquetas y esta malla tiene "
                   f"{len(_V):,} vértices deduplicados: no son del mismo escaneo.")
             return 1
+        # Si son las que escribió el modelo. Antes de limpiarlas, que es cuando se puede comparar.
+        _origen_etq = comprueba(args.fdi, _cruda)
+        estado_etiquetas = _origen_etq.estado
         etq_ios = _rellena(_V, _cruda)
         cerrados = int((etq_ios > 0).sum()) - int((_cruda > 0).sum())
         if cerrados:
@@ -1121,6 +1117,12 @@ def main() -> int:
                     + ", ".join(str(t) for t in _declinadas))
             if aplica:
                 etq_ios = _anclada
+        correcciones, _deshecho = las_que_llegan(_origen_etq, _cruda, etq_ios)
+        if correcciones:
+            print(f"  borde corregido por una persona: FDI {', '.join(correcciones)}")
+        motivos_origen = [*_origen_etq.motivos, *_deshecho]
+        for _m in motivos_origen:
+            print(f"  ⚠ {_m}")
 
     fabrica = None
     if args.modelo and args.fdi and caso.mesh and caso.cbct:
@@ -1209,36 +1211,6 @@ def main() -> int:
             print(f"  → {seg.n_teeth} diente(s) con `region_id` · "
                   f"{seg.unassigned_fraction:.1%} sin asignar")
 
-    if args.refina_3dgs:
-        print("\n--- 3 · GAUSSIAN SPLATTING (refinado contra los DRR del volumen) ---")
-        # La fase que el ADR 001 describía y que el recorrido nunca ejecutaba: hasta hoy
-        # se saltaba de la semilla del `cbct-agent` a exportación, así que el gemelo
-        # digital NO se había entrenado nunca como 3DGS.
-        #
-        # Va aquí y no dentro de `fuse()` porque necesita GPU y torch, y meterlo en el
-        # orquestador obligaría a todos sus llamantes a ese entorno. Lo que sí se respeta
-        # es el contrato: el campo refinado es un artefacto NUEVO, así que pasa por
-        # `revisa_conservacion` igual que cualquier otra etapa.
-        from ingestion_agents.cbct_agent import _read_series
-        from refina_3dgs import refina
-
-        campo = pipe.store.load(fus.snapshot.gaussian_field_ref)
-        arrays, informe = refina(campo, _read_series(caso.cbct),
-                                 pasos=args.pasos_3dgs, registro=lambda m: print(f"  {m}"))
-        motivos = revisa_conservacion(
-            ContratoEtapa(nombre="refinado-3dgs"), campo, arrays
-        )
-        nuevo_ref = pipe.store.put(**arrays)
-        fus = replace(
-            fus,
-            snapshot=fus.snapshot.model_copy(update={"gaussian_field_ref": nuevo_ref}),
-            hitl_reasons=[*fus.hitl_reasons, *motivos],
-        )
-        print(f"  → semilla {informe['psnr_semilla_db']:.2f} dB → refinado "
-              f"{informe['psnr_refinado_db']:.2f} dB ({informe['delta_db']:+.2f}) sobre "
-              f"{informe['vistas_retenidas']} vistas RETENIDAS")
-        print("  → " + ("APORTA" if informe["aporta"] else "NO aporta sobre la semilla"))
-
     # Referencia al campo ajustado y su informe de ajuste, para que el `.uos` lleve
     # las DOS capas: la semilla medida (en `fus.snapshot`) y la ajustada (aquí).
     campo_ajustado_ref = None
@@ -1246,10 +1218,9 @@ def main() -> int:
     descriptor_ajustado = None
 
     if args.ajusta_campo:
-        print("\n--- 3b · AJUSTE DEL CAMPO (elipsoides contra la densidad medida) ---")
-        # Complementario de `--refina-3dgs`, no alternativo: aquel optimiza contra los DRR
-        # del volumen y este contra la densidad de las propias semillas, sin renderizador
-        # de por medio. El residual usa la escala de grises de entrada; no acredita HU.
+        print("\n--- 3 · AJUSTE DEL CAMPO (elipsoides contra la densidad medida) ---")
+        # Se ajusta contra la densidad de las propias semillas, sin renderizador de por
+        # medio. El residual usa la escala de grises de entrada; no acredita HU.
         #
         # Va DESPUÉS de la segmentación a propósito. Con `region_id` el ajuste se hace
         # región a región, y entonces la etiqueta de cada elipsoide es exacta por
@@ -1294,44 +1265,12 @@ def main() -> int:
                              for c, e in peor))
         print(f"  → perfil `{snap_ajustado.perfil_campo}`: DERIVADO, la escala ya no "
               "es el vóxel · viaja como `asset.field_fit` en el `.uos`")
-        # El descriptor del campo ajustado se construye AQUÍ para no acoplar el paquete
-        # UOS a `gaussian_engine`. El UOS agent recibe un dict plano y lo vuelca tal cual.
-        import numpy as np
-        from gaussian_engine import PERFIL, esquema
+        # El agente de UOS recibe el descriptor hecho, para no depender de `gaussian_engine`.
+        from gaussian_engine import descriptor
 
-        descriptor_ajustado = {
-            "role": "campo ajustado contra densidad medida",
-            "measured": False,
-            "note": (
-                "elipsoides optimizados contra la densidad del CBCT; la escala es un "
-                "ajuste, NO una medida del tejido"
-            ),
-            "profile": PERFIL,
-            "frame": "frame.ct_001",
-            "units": "mm",
-            "n_primitives": len(aj.centers),
-            "columns": [
-                {"name": c.nombre, "unit": c.unidad, "scale": c.escala,
-                 "measured": c.medido, "derived_from": c.derivado_de,
-                 "meaning": c.significado, "vocabulary": c.vocabulario}
-                for c in esquema(aj.rmse)
-            ],
-            "reconstruction_error_hu": aj.rmse_hu,
-            "processing": {
-                "operation": "Gaussian-density-optimization",
-                "agent": "gaussian-engine.ajuste",
-                "reproducibility": "unknown",
-                "software": {"numpy": np.__version__},
-                "seeds": {"numpy": args.semilla, "torch": args.semilla},
-                "parameters": {"iterations": aj.iteraciones,
-                               "compression": args.compresion,
-                               "tooth_compression": args.compresion_dientes},
-            },
-            "compression": aj.compresion,
-            # La submuestrea es la misma que la semilla (el ajuste parte de los
-            # mismos vóxeles), pero el número final es el del campo comprimido.
-            "submuestreo": _submuestreo_desde(pipe.store, snap_ajustado, len(aj.centers)),
-        }
+        descriptor_ajustado = descriptor(
+            aj, semilla=args.semilla, compresion=args.compresion,
+            compresion_region=args.compresion_dientes)
 
     # La lista de dientes con la que se numeró el escáner, si la hubo.
     denticion = denticion_de_etiquetas(args.fdi) if args.fdi else None
@@ -1468,8 +1407,8 @@ def main() -> int:
 
             # ⚠️ **El color medido entra en el CONTRATO, no solo en los píxeles.**
             # Una `RegionalObservation` por corona con soporte REGIONAL: eso es lo que hace
-            # que `clinical/observations.json` pueda responder «de qué color es el 26» sin
-            # abrir un PLY de 8 MB. `derivation` es `deterministic` porque es la mediana de
+            # que el `.uos` pueda responder «de qué color es el 26» sin abrir un PLY de 8 MB.
+            # Va en `derived/`. `derivation` es `deterministic` porque es la mediana de
             # unos píxeles concretos de una foto concreta: se recalcula exactamente igual.
             #
             # ⚠️ **Y va FUERA del `try`, que es media corrección del fallo.** Aquí dentro,
@@ -1483,7 +1422,8 @@ def main() -> int:
             # pieza que ninguna foto ve son exactamente lo que una persona tiene que mirar.
             fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_color, *sin_numero])
 
-    if propios := [*motivos_escaneo, *motivos_fecha, *motivos_piezas, *motivos_margen]:
+    if propios := [*motivos_escaneo, *motivos_fecha, *motivos_origen, *motivos_piezas,
+                   *motivos_margen]:
         fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *propios])
     # La lista de piezas con la que se numeró, y lo que no cuadró con ella. La compuerta lo
     # recibe aquí porque la numeración ocurrió en otra ejecución (`segmentar_fdi.py`).
@@ -1536,8 +1476,15 @@ def main() -> int:
         # Para el `meta.json` de `derived/seg_teeth`: qué pesos produjeron las etiquetas
         # DEL ESCÁNER. No `--modelo`, que es el segmentador del CBCT.
         pesos_segmentacion_sha256=pesos_escaner,
+        # El segmentador del CBCT va en la suya. El número de cada punto es el de la corona del
+        # escaneo que tiene al lado.
+        pesos_campo_sha256=sha256_de_fichero(args.modelo) if fabrica else None,
+        campo_con_numeros_del_escaner=fabrica is not None,
+        version_segmentador=version_de_etiquetas(args.fdi) if args.fdi else None,
         margen_gingival=margen_gingival,
         denticion=denticion,
+        estado_etiquetas=estado_etiquetas,
+        correcciones=correcciones,
         ficha=ficha,
         # El campo ajustado va APARTE en el `.uos`: el twin lleva la semilla medida
         # (en `fus.snapshot.gaussian_field_ref`) y el ajustado como `asset.field_fit`.

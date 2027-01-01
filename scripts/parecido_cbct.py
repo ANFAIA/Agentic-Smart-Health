@@ -12,7 +12,7 @@ Corte a corte, y sin que nadie marque nada, se mide:
 
 - **el borde de las coronas**: su anchura (del 10 al 90 % del salto), cuánto gris alcanza el
   esmalte, cuánto queda a 3 mm hacia dentro (dentina) y a qué distancia de la mitad del salto cae
-  cada umbral con que el registro dibuja el contorno del diente. Eso último es lo que lo mueve;
+  cada uno de `UMBRALES`, que es lo que mueve un contorno dibujado por umbral;
 - **el hueso cortical**, en los bordes que hay por encima de las coronas;
 - **el ruido**, en tejido blando.
 
@@ -41,7 +41,7 @@ RESUMEN_EN = "Compares simulated CBCT series with real ones: crown edge, greys a
 
 PASO_MM = 0.3                        # todo se compara a este tamaño de vóxel
 METAL = 3500.0
-UMBRALES = (1100.0, 1400.0, 1900.0)  # los del contorno en `fusion_agents.por_cortes`
+UMBRALES = (1100.0, 1400.0, 1900.0)  # los de la nota, §3
 S = np.arange(-4.0, 3.0001, 0.05)    # mm a lo largo de la normal: negativo, hacia dentro
 DENTRO, FUERA = (S >= -1.5) & (S <= 0.0), (S >= 0.8) & (S <= 1.6)
 ALTO_MM, VECINO_MM = 5.0, 4.0        # dónde hay corona: desde el plano oclusal y desde el esmalte

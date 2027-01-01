@@ -1,4 +1,4 @@
-"""Fantasma procedural de dos arcadas en oclusión, para los tests del registro anatómico.
+"""Fantasma procedural de dos arcadas en oclusión, para las pruebas de registro.
 
 Sin mallas de Teeth3DS+: el guardián de datos veta mallas versionadas, y un test que
 necesita un fichero que CI no tiene no prueba nada en CI.
@@ -6,14 +6,14 @@ necesita un fichero que CI no tiene no prueba nada en CI.
 - 14 coronas superiores y 14 inferiores, elipsoides sobre una parábola (incisivos hacia
   −y, que en LPS es anterior), en oclusión: las cúspides se entrelazan a z ≈ 0.
 - Raíces cónicas por encima de las coronas superiores y por debajo de las inferiores,
-  con densidad de dentina, para que el contorno de la losa traiga raíz que el escáner no ve.
+  con densidad de dentina, para que el CBCT traiga raíz que el escáner no ve.
   Por defecto son conos finos (1,8 mm de radio en el cuello, ápice en punta a 12 mm).
   Con `raices="realistas"` tienen la anchura del cuello de su corona y se estrechan
-  despacio (ver `_en_raiz_realista`): así son en una boca real, y así compiten con la
-  corona por la banda del escáner (`docs/research/registro-anatomico.md` §7).
+  despacio (ver `_en_raiz_realista`): así son en una boca real, y así se confunden con la
+  corona (`docs/research/registro-anatomico.md` §7).
 - El «CBCT» es un campo de tejido duro en rejilla (`centers`, `origin`, HU), como el que
-  deja el `cbct-agent`; con `paso_z` distinto del de planta, y cortes que se pueden quitar
-  o dar uno a uno (`cortes_z`, para imitar las alturas de una serie real).
+  deja el `cbct-agent`; con `paso_z` distinto del de planta, y cortes que se pueden dar uno
+  a uno (`cortes_z`, para imitar las alturas de una serie real).
   Por defecto la corona es esmalte macizo y el borde es nítido; con `esmalte="capa"` el
   esmalte es una capa que se adelgaza hasta el cuello sobre dentina, y `desenfoque_mm`
   desenfoca el volumen como la PSF de un equipo real. Con `esmalte="cascara"` la corona es
@@ -23,8 +23,8 @@ necesita un fichero que CI no tiene no prueba nada en CI.
 - Por defecto las dos arcadas apenas se tocan: las puntas quedan a ±0,5 mm de z = 0, la
   inferior desplazada media pieza hacia distal y sin resalte en los incisivos. Con
   `oclusion="sobremordida"` la inferior sube y se mete por dentro como en una mordida
-  normal (ver `desplazamiento_oclusion`): así hay esmalte de la otra arcada a las alturas
-  de la banda del escáner, que la máscara de esmalte no quita.
+  normal (ver `desplazamiento_oclusion`): así hay esmalte de la otra arcada a la altura de
+  las coronas de esta.
 - El «escaneo» superior es la superficie de las coronas superiores por debajo de la encía,
   más una cinta de encía, teselada por su cuenta y con etiquetas FDI. Por defecto la cinta
   queda 1 mm por encima de las coronas, que asoman 9 mm. Con `encia="cuello"` la encía
@@ -215,7 +215,7 @@ def _es_esmalte(
     """Puntos de corona que son esmalte: a menos del grosor local de la superficie.
 
     La profundidad se aproxima por `(1 − ρ)·a`, con ρ el radio normalizado del elipsoide y
-    `a` su semieje en planta: exacta en las paredes axiales, que es donde está la banda.
+    `a` su semieje en planta: exacta en las paredes axiales.
     """
     salida = np.zeros(len(p), dtype=bool)
     for c, f in zip(centros, fdi, strict=True):
@@ -230,10 +230,9 @@ def _es_esmalte(
 
 
 def campo_cbct(
-    paso: float = 0.4, paso_z: float | None = None, quita: tuple[float, float] | None = None,
-    inclinacion: np.ndarray | None = None, raices: str = "conicas",
-    esmalte: str = "macizo", desenfoque_mm: float = 0.0, oclusion: str = "plana",
-    dentina: float = 1600.0, cortes_z: Sequence[float] | None = None,
+    paso: float = 0.4, paso_z: float | None = None, inclinacion: np.ndarray | None = None,
+    raices: str = "conicas", esmalte: str = "macizo", desenfoque_mm: float = 0.0,
+    oclusion: str = "plana", dentina: float = 1600.0, cortes_z: Sequence[float] | None = None,
 ) -> tuple[dict[str, np.ndarray], np.ndarray]:
     """`(campo, hu)`. `inclinacion` rota la boca (no la rejilla) alrededor del origen.
 
@@ -246,20 +245,19 @@ def campo_cbct(
     (una cáscara de `GROSOR_CASCARA_MM` uniforme sobre un núcleo de dentina).
     `dentina`: el valor de la dentina de la corona y de la raíz. Por debajo del umbral de
     contorno (1400) la corona tiene dos bordes en el isonivel, el externo y la unión
-    amelodentinaria; la raíz, ninguno, y la máscara de esmalte no la ve.
+    amelodentinaria; la raíz, ninguno.
     `desenfoque_mm`: σ de un desenfoque gaussiano isótropo del volumen (la PSF del equipo;
     0,425 mm de anchura a media altura son σ ≈ 0,18 mm), con el fondo blando a 0 y solo lo
-    que queda por encima de `PISO_HU` como tejido duro. Se aplica antes de quitar cortes.
+    que queda por encima de `PISO_HU` como tejido duro.
     `oclusion`: `"plana"` (por defecto) o `"sobremordida"` (ver `desplazamiento_oclusion`).
     Donde las coronas se tocan el volumen las une, como en un CBCT con la boca cerrada.
 
     `cortes_z`: las alturas exactas de los cortes, en vez de la rejilla regular de `paso_z`
-    (para imitar el muestreo de una serie real; no se combina con `quita`). Sin desenfoque,
-    los cortes son esos y `paso_z` no se usa. Con desenfoque, el volumen se desenfoca en una
-    rejilla de paso `paso_z` anclada en el primer corte pedido, que tiene que contenerlos a
-    todos, ampliada por cada lado con el radio del filtro, y después se quedan solo los
-    pedidos: el mismo orden que con `quita` (desenfocar, luego quitar). Ese camino calcula el
-    volumen corte a corte para no reservar de golpe los temporales de `_dentro`.
+    (para imitar el muestreo de una serie real). Sin desenfoque, los cortes son esos y `paso_z`
+    no se usa. Con desenfoque, el volumen se desenfoca en una rejilla de paso `paso_z` anclada
+    en el primer corte pedido, que tiene que contenerlos a todos, ampliada por cada lado con el
+    radio del filtro, y después se quedan solo los pedidos. Ese camino calcula el volumen corte a
+    corte para no reservar de golpe los temporales de `_dentro`.
     """
     if raices not in ("conicas", "realistas"):
         raise ValueError(f"raices desconocidas: {raices!r} (se espera 'conicas' o 'realistas')")
@@ -273,13 +271,9 @@ def campo_cbct(
     sup, f_sup = centros_coronas("upper")
     inf, f_inf = centros_coronas("lower", oclusion)
     if cortes_z is not None:
-        if quita is not None:
-            raise ValueError("`cortes_z` ya dice qué cortes hay: no se combina con `quita`")
         return _campo_por_cortes(xs, ys, cortes_z, paso, paso_z, inclinacion, sup, f_sup,
                                  inf, f_inf, raices, esmalte, dentina, desenfoque_mm)
     zs = np.arange(-24, 24, paso_z)
-    if quita is not None and desenfoque_mm <= 0:
-        zs = zs[(zs < quita[0]) | (zs > quita[1])]
     gx, gy, gz = np.meshgrid(xs, ys, zs, indexing="ij")
     p = np.c_[gx.ravel(), gy.ravel(), gz.ravel()]
     q = p if inclinacion is None else p @ inclinacion  # coordenadas de la boca sin inclinar
@@ -292,8 +286,6 @@ def campo_cbct(
                                      desenfoque_mm / paso_z))
         valor = vol.ravel()
         duro = valor >= PISO_HU
-        if quita is not None:
-            duro &= (p[:, 2] < quita[0]) | (p[:, 2] > quita[1])
     else:
         duro = tejido
     hu = valor[duro]

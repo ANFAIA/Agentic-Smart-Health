@@ -2,15 +2,13 @@
 
 Todo sintético: ningún dato de paciente. Se prueban las piezas que deciden el resultado —la
 composición de transformaciones, los residuos, el movimiento, el evaluador de criterios con
-números hechos a mano— y las guardas que hacen que la medida se ejecute una sola vez antes de
-abrir las entregas. Sobre el fantasma de `fusion-agents` se ejecutan los dos casos de punta
-a punta, y la equivarianza tiene que salir exacta: es lo que dice que las poses se componen
-en el orden correcto.
+números hechos a mano— y las guardas que hacen que la medida se ejecute una sola vez. Sobre el
+fantasma de `fusion-agents` se ejecuta de punta a punta, y la equivarianza tiene que salir exacta:
+es lo que dice que las poses se componen en el orden correcto.
 """
 
 from __future__ import annotations
 
-import dataclasses
 import functools
 import hashlib
 import importlib.util
@@ -25,7 +23,7 @@ from scipy.spatial import cKDTree
 
 # Fixtures de módulo que se calculan una vez y comparten varios tests: en el CI sus
 # consumidores van al mismo trozo para no recalcularlos en cada uno (`conftest.py` raíz).
-CI_MISMO_TROZO = ("preparado_a", "b0")
+CI_MISMO_TROZO = ("b0",)
 
 RAIZ = Path(__file__).resolve().parents[1]
 
@@ -68,12 +66,9 @@ def test_inversa_y_composicion() -> None:
     np.testing.assert_allclose(rn.aplica(rn.inversa(a), rn.aplica(a, X)), X, atol=1e-10)
     # `a @ b` aplica primero `b`.
     np.testing.assert_allclose(rn.aplica(a @ b, X), rn.aplica(a, rn.aplica(b, X)), atol=1e-10)
-    # La conjugación de la equivarianza B: G·T·G⁻¹ sobre G·x es G·(T·x).
+    # La conjugación de la equivarianza: G·T·G⁻¹ sobre G·x es G·(T·x).
     np.testing.assert_allclose(rn.aplica(a @ b @ rn.inversa(a), rn.aplica(a, X)),
                                rn.aplica(a, rn.aplica(b, X)), atol=1e-10)
-    # La de A: (T∘G⁻¹) sobre G·x es T·x.
-    np.testing.assert_allclose(rn.aplica(b @ rn.inversa(a), rn.aplica(a, X)),
-                               rn.aplica(b, X), atol=1e-10)
 
 
 def test_pose_de_un_resultado_y_desplazamiento() -> None:
@@ -92,7 +87,7 @@ def test_giro_en_torno_deja_quieto_el_centro() -> None:
     c = np.array([10.0, -20.0, 35.0])
     G = rn.giro_en_torno(rn._gira(np.array([1.0, 1.0, 0.0]), 5.0), c)
     np.testing.assert_allclose(rn.aplica(G, c[None])[0], c, atol=1e-12)
-    assert abs(rn._angulo_4x4(G) - 5.0) < 1e-9
+    assert np.degrees(np.arccos((np.trace(G[:3, :3]) - 1) / 2)) == pytest.approx(5.0)
 
 
 def test_eje_anatomico_va_a_los_ejes_lps() -> None:
@@ -137,16 +132,6 @@ def test_mueve_campo_no_cambia_la_z() -> None:
 # --------------------------------------------------------------------------- #
 # Residuos y movimiento
 # --------------------------------------------------------------------------- #
-def test_residuo_de_contorno_es_la_mediana_sin_truncar() -> None:
-    corona = np.zeros((1, 3))
-    contorno = np.array([[0.2, 0, 0], [0.5, 0, 0], [3.0, 0, 0]])
-    assert rn.residuo_contorno(np.eye(4), contorno, corona) == pytest.approx(0.5)
-    # Una pose que lleva la corona a x=3: los mismos puntos a 2,8 · 2,5 · 0.
-    t = rn._4x4(np.eye(3), [3.0, 0, 0])
-    assert rn.residuo_contorno(t, contorno, corona) == pytest.approx(2.5)
-    assert rn.residuo_contorno(np.eye(4), contorno[:0], corona) is None
-
-
 def test_residuo_contra_esmalte() -> None:
     arbol = cKDTree(np.array([[0.0, 0, 0], [10.0, 0, 0]]))
     corona = np.array([[1.0, 0, 0], [2.0, 0, 0], [9.0, 0, 0]])
@@ -161,18 +146,6 @@ def test_movimiento_de_una_traslacion() -> None:
     assert m["median_mm"] == pytest.approx(0.5) and m["max_mm"] == pytest.approx(0.5)
     assert m["mean_vertical_mm"] == pytest.approx(-0.4)
     assert rn.movimiento(np.eye(4), sin, X[:0])["median_mm"] is None
-
-
-def test_etiqueta_del_contorno_con_la_pose_completa() -> None:
-    corona = np.array([[0.0, 0, 0], [10.0, 0, 0]])
-    etq = np.array([11, 21])
-    destino = np.array([[1.0, 0, 0], [9.0, 0, 0], [4.0, 0, 0]])
-    np.testing.assert_array_equal(
-        rn.etiqueta_del_contorno(np.eye(4), corona, etq, destino), [11, 21, 11])
-    # Con la corona desplazada 3 mm, el punto de x=4 pasa a ser de la otra.
-    t = rn._4x4(np.eye(3), [-3.0, 0, 0])
-    np.testing.assert_array_equal(
-        rn.etiqueta_del_contorno(t, corona, etq, destino), [11, 21, 21])
 
 
 def test_vuelta_es_la_mediana_por_encima_de_5_mm() -> None:
@@ -190,24 +163,7 @@ def _par(x: int, con: float, sin: float, mov: float, valido: bool = True) -> dic
             "movement": {"median_mm": mov, "max_mm": mov * 2, "mean_vertical_mm": -mov}}
 
 
-def test_n1_en_el_limite_pasa_y_por_encima_no() -> None:
-    pares = [_par(11, 0.5, 1.0, 0.2), _par(12, 0.4, 0.8, 0.2), _par(13, 0.6, 1.2, 0.2)]
-    n1 = rn.evalua_n1(rn.agrega_pares(pares, (11, 12, 13)))
-    assert n1["pass"] is True and n1["median_without_mm"] == pytest.approx(1.0)
-    assert n1["limit_mm"] == pytest.approx(1.0) and n1["ratio"] == pytest.approx(2.0)
-    pares[0] = _par(11, 0.5, 1.0001, 0.2)
-    pares[1] = _par(12, 0.4, 1.0001, 0.2)
-    assert rn.evalua_n1(rn.agrega_pares(pares, (11, 12, 13)))["pass"] is False
-
-
-def test_n1_excluye_los_dientes_sin_contorno() -> None:
-    pares = [_par(11, 0.5, 0.6, 0.1), {**_par(12, 0.5, 9.0, 0.1), "residual_full_mm": None}]
-    n1 = rn.evalua_n1(rn.agrega_pares(pares, (11, 12)))
-    assert n1["pass"] is True and n1["teeth_used"] == [11] and n1["teeth_without_data"] == [12]
-    assert rn.evalua_n1(rn.agrega_pares([], (11,)))["pass"] is None
-
-
-def test_las_vueltas_no_entran_en_las_medianas_de_n1_ni_n2() -> None:
+def test_las_vueltas_no_entran_en_las_medianas() -> None:
     pares = [_par(11, 0.5, 0.6, 0.2), _par(11, 0.5, 0.7, 0.4),
              _par(11, 0.5, 50.0, 60.0, valido=False),          # par con vuelta
              _par(12, 0.5, 0.5, 9.0, valido=False)]             # todos con vuelta
@@ -217,17 +173,6 @@ def test_las_vueltas_no_entran_en_las_medianas_de_n1_ni_n2() -> None:
     assert por[11]["residual_without_mm"] == pytest.approx(0.65)
     assert por[11]["movement_max_mm"] == pytest.approx(0.8)
     assert por[12]["n_valid"] == 0 and por[12]["movement_median_mm"] is None
-    n2 = rn.evalua_n2(por)
-    assert n2["pass"] is True and n2["teeth_without_data"] == [12]
-    assert rn.evalua_n1(por)["teeth_without_data"] == [12]
-
-
-def test_n2_falla_con_un_diente_por_encima_de_epsilon() -> None:
-    assert rn.N2_MAX_MM == 1.5
-    por = rn.agrega_pares([_par(11, 0.5, 0.5, 1.5), _par(12, 0.5, 0.5, 1.51)], (11, 12))
-    n2 = rn.evalua_n2(por)
-    assert n2["pass"] is False and n2["teeth_over"] == [12]
-    assert rn.evalua_n2(rn.agrega_pares([_par(11, 0.5, 0.5, 1.5)], (11,)))["pass"] is True
 
 
 def test_k1_cuenta_una_vuelta_como_fallo_aunque_vuelva_cerca() -> None:
@@ -271,47 +216,22 @@ def test_e1() -> None:
 # --------------------------------------------------------------------------- #
 # Guardas
 # --------------------------------------------------------------------------- #
-def test_las_entregas_vacias_dejan_ejecutar(tmp_path: Path) -> None:
-    (tmp_path / "anotadora-1" / "caso-a").mkdir(parents=True)
-    (tmp_path / "anotadora-2").mkdir()
-    rn.comprueba_anotaciones(tmp_path)
-
-
-@pytest.mark.parametrize("que", ["fichero", "oculto", "enlace"])
-def test_cualquier_fichero_en_las_entregas_lo_impide(tmp_path: Path, que: str) -> None:
-    carpeta = tmp_path / "anotaciones" / "anotadora-1" / "caso-a"
-    carpeta.mkdir(parents=True)
-    if que == "fichero":
-        (carpeta / "puntos.mrk.json").write_text("{}")
-    elif que == "oculto":
-        (carpeta / ".gitkeep").write_text("")
-    else:
-        (carpeta / "enlace").symlink_to(tmp_path)
-    with pytest.raises(SystemExit, match="entrega"):
-        rn.comprueba_anotaciones(tmp_path / "anotaciones")
-
-
-def test_sin_carpeta_de_entregas_no_se_ejecuta(tmp_path: Path) -> None:
-    with pytest.raises(SystemExit, match="no es una carpeta"):
-        rn.comprueba_anotaciones(tmp_path / "no-existe")
-
-
-def test_el_analizador_no_acepta_abreviaturas_ni_anotaciones() -> None:
-    for argv in (["x", "--caso", "A", "--ref", "/home/p/NOMBRE/run-6"],
-                 ["x", "--caso", "A", "--refer=/home/p/NOMBRE/run-6"],
-                 ["x", "--caso", "A", "--referencia", "/r", "--sal", "/o"],
-                 ["x", "--caso", "A", "--referencia", "/r", "--anotaciones", "/a"]):
+def test_el_analizador_no_acepta_abreviaturas_ni_otro_caso() -> None:
+    for argv in (["x", "--ref", "/home/p/NOMBRE/run-6"],
+                 ["x", "--refer=/home/p/NOMBRE/run-6"],
+                 ["x", "--referencia", "/r", "--sal", "/o"],
+                 ["x", "--referencia", "/r", "--caso", "A"]):
         with pytest.raises(SystemExit) as exc:
             rn.main(argv)
         assert exc.value.code == 2               # el error de argparse, antes de nada
 
 
 def test_no_se_pisa_una_salida_ni_una_etapa(tmp_path: Path) -> None:
-    salida = rn.prepara_salida(tmp_path / "a" / "A")
+    salida = rn.prepara_salida(tmp_path / "a" / "B")
     assert salida.is_dir()
     with pytest.raises(SystemExit, match="ya existe"):
-        rn.prepara_salida(tmp_path / "a" / "A")
-    rn.escribe_etapa(salida, "V0", {"x": np.float64(1.5), "m": np.eye(2)}, {"case": "A"})
+        rn.prepara_salida(tmp_path / "a" / "B")
+    rn.escribe_etapa(salida, "V0", {"x": np.float64(1.5), "m": np.eye(2)}, {"case": "B"})
     texto = json.loads((salida / "V0.json").read_text())
     assert texto["stage"] == "V0" and texto["x"] == 1.5 and texto["m"] == [[1, 0], [0, 1]]
     with pytest.raises(SystemExit, match="ya existe"):
@@ -320,32 +240,29 @@ def test_no_se_pisa_una_salida_ni_una_etapa(tmp_path: Path) -> None:
 
 def test_el_argv_se_reconstruye_de_los_argumentos_interpretados() -> None:
     ap = rn.analizador()
-    for crudo in (["--caso", "A", "--referencia", "/home/p/NOMBRE/run-6", "--salida", "/tmp/s"],
-                  ["--salida=/tmp/NOMBRE", "--referencia=/home/p/NOMBRE/run-6", "--caso=A"]):
+    for crudo in (["--referencia", "/home/p/NOMBRE/run-6", "--salida", "/tmp/s"],
+                  ["--salida=/tmp/NOMBRE", "--referencia=/home/p/NOMBRE/run-6"]):
         registrado = rn.argv_registrado(ap.parse_args(crudo))
-        assert registrado == ["scripts/registro_navaja_arranques.py", "--caso", "A",
+        assert registrado == ["scripts/registro_navaja_arranques.py",
                               "--referencia", "<referencia>", "--salida", "<salida>"]
         assert not any("NOMBRE" in a or "/" in a.replace("scripts/", "") for a in registrado)
-    assert rn.argv_registrado(ap.parse_args(["--caso", "B", "--referencia", "/r"])) == [
-        "scripts/registro_navaja_arranques.py", "--caso", "B", "--referencia", "<referencia>"]
+    assert rn.argv_registrado(ap.parse_args(["--referencia", "/r"])) == [
+        "scripts/registro_navaja_arranques.py", "--referencia", "<referencia>"]
 
 
 def test_la_huella_es_de_valores_resueltos(monkeypatch) -> None:
     h = rn.huella_constantes()
-    assert set(h["values"]) == {*rn.MODULOS_HUELLA, "precision_registro"}
-    assert h["values"]["fusion_agents.por_cortes"]["UMBRAL_CONTORNO"] == 1400.0
+    assert set(h["values"]) == set(rn.MODULOS_HUELLA)
     assert h["values"]["fusion_agents.preparacion"]["MUESTRA"] == 4000
-    assert "_MINIMO_COSENO" in h["values"]["export_agents.anatomia"]
-    assert set(h["values"]["precision_registro"]) == set(rn.CONSTANTES_PRECISION)
     # El valor, no el nombre de la constante de la que sale.
     assert h["script_values"]["UMBRAL_VUELTA_MM"] == 5.0
-    assert h["script_values"]["N2_MAX_MM"] == 1.5
+    assert h["script_values"]["HU_RESIDUO_B"] == 1800.0
     assert "RAIZ" not in h["script_values"] and "UTC" not in h["script_values"]
     assert len(h["sha256"]) == 64 and len(h["script_sha256"]) == 64
-    # Cambiar un valor cambia la huella; cambiar los de `movimientos()` también.
-    monkeypatch.setattr(rn, "N1_FACTOR", 2.5)
+    # Cambiar un valor cambia la huella, sea del script o de los módulos que registran.
+    monkeypatch.setattr(rn, "K1_MAX_MM", 0.2)
     assert rn.huella_constantes()["script_sha256"] != h["script_sha256"]
-    monkeypatch.setattr(rn.precision_registro, "TRASLACION_MAX_MM", 99.0)
+    monkeypatch.setattr("fusion_agents.preparacion.MUESTRA", 3999)
     assert rn.huella_constantes()["sha256"] != h["sha256"]
 
 
@@ -364,10 +281,10 @@ HEAD = "a" * 40
 
 @pytest.fixture
 def disciplina(tmp_path, monkeypatch) -> Path:
-    """Árbol limpio, protocolo versionado y sin cambios, entregas vacías en una copia
-    principal falsa. Cada test rompe una sola cosa."""
+    """Árbol limpio, protocolo versionado y sin cambios, en una copia principal falsa. Cada
+    test rompe una sola cosa."""
     principal = tmp_path / "principal"
-    (principal / rn.ANOTACIONES / "anotadora-1").mkdir(parents=True)
+    principal.mkdir()
     monkeypatch.setattr(rn, "checkout_principal", lambda: principal)
     monkeypatch.setattr(rn, "_revision", lambda: {"git_head": HEAD, "git_dirty": False,
                                                   "git_diff_sha256": None,
@@ -379,7 +296,7 @@ def disciplina(tmp_path, monkeypatch) -> Path:
     return principal
 
 
-def _referencia(raiz: Path, head: str = "57eb021" + "0" * 33, sucio: object = False,
+def _referencia(raiz: Path, head: str = "eef9d27" + "0" * 33, sucio: object = False,
                 contenido: bytes = b"no es el contenedor") -> Path:
     ref = raiz / "ref"
     (ref / "export").mkdir(parents=True)
@@ -396,7 +313,7 @@ def _nada_escrito(principal: Path) -> bool:
 def test_main_se_niega_con_el_codigo_sucio(disciplina, tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(rn, "_revision", lambda: {"git_head": HEAD, "git_dirty": True})
     with pytest.raises(SystemExit, match="sucio"):
-        rn.main(["x", "--caso", "A", "--referencia", str(_referencia(tmp_path))])
+        rn.main(["x", "--referencia", str(_referencia(tmp_path))])
     assert _nada_escrito(disciplina)
 
 
@@ -410,74 +327,63 @@ def test_main_se_niega_si_el_protocolo_no_esta_fijado(disciplina, tmp_path, monk
         monkeypatch.setattr(rn, "_protocolo_sin_cambios", lambda: False)
         patron = "cambios sin confirmar"
     with pytest.raises(SystemExit, match=patron):
-        rn.main(["x", "--caso", "B", "--referencia", str(_referencia(tmp_path))])
+        rn.main(["x", "--referencia", str(_referencia(tmp_path))])
     assert _nada_escrito(disciplina)
-
-
-def test_main_se_niega_con_entregas_en_la_carpeta_fija(disciplina, tmp_path) -> None:
-    (disciplina / rn.ANOTACIONES / "anotadora-1" / "puntos.mrk.json").write_text("{}")
-    with pytest.raises(SystemExit, match="entrega"):
-        rn.main(["x", "--caso", "A", "--referencia", str(_referencia(tmp_path))])
-    assert _nada_escrito(disciplina)
-    # En el caso B la carpeta no se mira: lo que lo para es la referencia, no las entregas.
-    with pytest.raises(SystemExit, match="SHA-256"):
-        rn.main(["x", "--caso", "B", "--referencia",
-                 str(_referencia(tmp_path / "b", head="eef9d27" + "0" * 33))])
 
 
 @pytest.mark.parametrize("por_defecto", [True, False])
 def test_main_se_niega_si_la_salida_existe(disciplina, tmp_path, por_defecto: bool) -> None:
     if por_defecto:
-        (disciplina / rn.SALIDAS / f"A-{HEAD[:12]}").mkdir(parents=True)
+        (disciplina / rn.SALIDAS / f"B-{HEAD[:12]}").mkdir(parents=True)
         extra: list[str] = []
     else:
-        (tmp_path / f"A-{HEAD[:12]}").mkdir()
-        extra = ["--salida", str(tmp_path / f"A-{HEAD[:12]}")]
+        (tmp_path / f"B-{HEAD[:12]}").mkdir()
+        extra = ["--salida", str(tmp_path / f"B-{HEAD[:12]}")]
     with pytest.raises(SystemExit, match="ya existe"):
-        rn.main(["x", "--caso", "A", "--referencia", str(_referencia(tmp_path)), *extra])
+        rn.main(["x", "--referencia", str(_referencia(tmp_path)), *extra])
 
 
 def test_main_se_niega_con_otro_contenedor(disciplina, tmp_path) -> None:
     with pytest.raises(SystemExit, match="SHA-256"):
-        rn.main(["x", "--caso", "A", "--referencia", str(_referencia(tmp_path))])
+        rn.main(["x", "--referencia", str(_referencia(tmp_path))])
     assert _nada_escrito(disciplina)
 
 
 @pytest.mark.parametrize("head, sucio, patron", [
-    ("eef9d27" + "0" * 33, False, "commit"),        # el commit del otro caso
-    ("57eb02", False, "commit"),                    # un prefijo más corto no vale
-    ("57eb021" + "0" * 33, True, "git_dirty"),
-    ("57eb021" + "0" * 33, None, "git_dirty"),     # sin declarar no es limpio
+    ("57eb021" + "0" * 33, False, "commit"),        # otra ejecución
+    ("eef9d2", False, "commit"),                    # un prefijo más corto no vale
+    ("eef9d27" + "0" * 33, True, "git_dirty"),
+    ("eef9d27" + "0" * 33, None, "git_dirty"),     # sin declarar no es limpio
 ])
 def test_main_se_niega_con_otra_ejecucion_de_referencia(disciplina, tmp_path, monkeypatch,
                                                         head, sucio, patron) -> None:
     contenido = b"contenedor de mentira"
-    monkeypatch.setitem(rn.CONTENEDOR_SHA256, "A", hashlib.sha256(contenido).hexdigest())
+    monkeypatch.setattr(rn, "CONTENEDOR_SHA256", hashlib.sha256(contenido).hexdigest())
     with pytest.raises(SystemExit, match=patron):
-        rn.main(["x", "--caso", "A", "--referencia",
+        rn.main(["x", "--referencia",
                  str(_referencia(tmp_path, head=head, sucio=sucio, contenido=contenido))])
     assert _nada_escrito(disciplina)
 
 
 def test_comprueba_referencia_guarda_su_run_record(tmp_path, monkeypatch) -> None:
     contenido = b"contenedor de mentira"
-    monkeypatch.setitem(rn.CONTENEDOR_SHA256, "B", hashlib.sha256(contenido).hexdigest())
+    monkeypatch.setattr(rn, "CONTENEDOR_SHA256", hashlib.sha256(contenido).hexdigest())
     ref = _referencia(tmp_path, head="eef9d27" + "1" * 33, contenido=contenido)
-    contenedor, entradas = rn.comprueba_referencia(ref, "B")
+    contenedor, entradas = rn.comprueba_referencia(ref)
     assert contenedor.name == "caso.uos"
     assert entradas["reference_git_head"] == "eef9d27" + "1" * 33
     assert entradas["reference_run_record_sha256"] == hashlib.sha256(
         (ref / "run-record.json").read_bytes()).hexdigest()
-    assert entradas["reference_uos_sha256"] == rn.CONTENEDOR_SHA256["B"]
+    assert entradas["reference_uos_sha256"] == rn.CONTENEDOR_SHA256
 
 
 def test_los_dientes_distintos_se_declaran_y_no_detienen() -> None:
     etq = np.array([0, 11, 12, 13, 14, 15, 16, 21, 22, 23, 24, 25, 26, 27, 18, 0])
-    d = rn.declara_dientes("A", etq)
-    assert d["match_expected"] is False and 18 in d["found"] and 17 not in d["found"]
-    assert d["expected"] == list(rn.DIENTES_ESPERADOS["A"])
+    d = rn.declara_dientes(etq)
+    assert d["match_expected"] is False and 18 in d["found"]
+    assert d["expected"] == list(rn.DIENTES_ESPERADOS)
     assert rn.dientes_de(etq) == tuple(d["found"])
-    assert rn.declara_dientes("B", etq[etq != 18])["match_expected"] is True
+    assert rn.declara_dientes(etq[etq != 18])["match_expected"] is True
 
 
 # --------------------------------------------------------------------------- #
@@ -532,10 +438,6 @@ def test_lee_el_contenedor_de_referencia(tmp_path: Path) -> None:
 # --------------------------------------------------------------------------- #
 # De punta a punta sobre el fantasma
 # --------------------------------------------------------------------------- #
-ROT = fa.rotacion(np.array([0.3, -1.0, 0.4]), 70)
-TRAS = np.array([12.0, -40.0, 33.0])
-
-
 def _rejilla(paso: float) -> np.ndarray:
     gx, gy = np.meshgrid(np.arange(-32, 32, paso), np.arange(-16, 20, paso), indexing="ij")
     return np.c_[gx.ravel(), gy.ravel()]
@@ -546,104 +448,6 @@ def _coronas_en(xy: np.ndarray, z: float) -> np.ndarray:
     inf, fi = fa.centros_coronas("lower")
     p = np.c_[xy, np.full(len(xy), z)]
     return p[fa._dentro(p, sup, fs, True) | fa._dentro(p, inf, fi, False)]
-
-
-@pytest.fixture(scope="module")
-def caso_a_sintetico() -> rn.Datos:
-    """Serie dispersa (cortes cada 0,45 mm con un hueco de 2,25 mm en la banda), y una losa
-    de esmalte lejos de la arcada a z = 0,15 para que el modo del esmalte caiga en el plano
-    oclusal del fantasma: así `prepara_por_cortes` se llama sin `plano`, como en la medida."""
-    xy = _rejilla(0.4)
-    zs = [z for z in np.round(np.arange(-3.0, 9.0, 0.45), 3) if not 2.2 < z < 3.9]
-    lx, ly = np.meshgrid(np.arange(-30, 30, 0.4), np.arange(30, 46, 0.4), indexing="ij")
-    losa = np.c_[lx.ravel(), ly.ravel(), np.full(lx.size, 0.15)]
-    c = np.vstack([*(_coronas_en(xy, z) for z in zs), losa])
-    origen = np.array([3.0, -2.0, 1.5])
-    Vw, _, etq = fa.escaneo_superior()
-    return rn.Datos(campo={"centers": (c - origen).astype(np.float32), "origin": origen},
-                    hu=np.full(len(c), 2200.0), V=fa.mueve(Vw, ROT, TRAS),
-                    etq=etq.astype(np.int64), T_ref=np.eye(4), entradas={})
-
-
-@pytest.fixture(scope="module")
-def preparado_a(caso_a_sintetico) -> tuple:
-    """`rn.prepara_a` sobre el fantasma A y su pose T0, una vez por módulo.
-
-    Cinco tests hacían exactamente esta preparación (contornos y once ICP) con las mismas
-    entradas deterministas. Compartirla es seguro: `RegistroPorCortes` es inmutable y cada
-    perturbación sale de `replace`; `corona`, `destino` y `T0` son copias que no comparten
-    memoria con el fantasma y quedan de solo lectura, así que una escritura en el sitio
-    fallaría en vez de contaminar al siguiente test. `ejecuta_a`, `equivariancia_a` y
-    `main` siguen preparando lo suyo dentro."""
-    d = caso_a_sintetico
-    corona, destino, reg, informe = rn.prepara_a(d.campo, d.hu, d.V, d.etq)
-    T0 = rn.pose_de(reg(corona, destino))
-    for a in (corona, destino, T0):
-        a.flags.writeable = False
-    return corona, destino, reg, informe, T0
-
-
-def test_caso_a_sintetico_se_registra_por_cortes(caso_a_sintetico, preparado_a) -> None:
-    corona, destino, reg, informe, T0 = preparado_a
-    assert informe["sparse"] and abs(informe["occlusal_plane_mm"] - 0.15) < 0.1
-    verdad = rn._4x4(ROT.T, -ROT.T @ TRAS)
-    assert np.median(rn.desplazamiento(T0, verdad, corona)) < 1.5
-    # Determinista: la segunda vez sale lo mismo bit a bit (lo que V0 da por hecho).
-    assert np.array_equal(rn.pose_de(reg(corona, destino)), T0)
-
-
-def test_navaja_a_y_arranques_a_sobre_el_fantasma(caso_a_sintetico, preparado_a) -> None:
-    d = caso_a_sintetico
-    corona, destino, reg, _, T0 = preparado_a
-    etq_c = d.etq[d.etq > 0]
-    nav = rn.navaja_a(reg, corona, etq_c, destino, T0, (11, 17))
-    for fila in nav["teeth"]:
-        assert fila["n_contour_points"] > 50 and fila["residual_full_mm"] is not None
-        for v in ("a", "b"):
-            assert fila[v]["movement"]["median_mm"] < 1.0
-            assert fila[v]["movement"]["n"] == fila["n_crown_vertices"]
-    assert set(nav["per_tooth"]["b"]) == {11, 17}
-    # Sin perturbar, el registrador vuelve exactamente a la pose de referencia.
-    arr = rn.arranques_a(reg, corona, destino, T0, angulos=(2.0,),
-                         direcciones=rn.DIRECCIONES[:1], alturas=(0.0,))
-    assert arr[1]["kind"] == "height" and arr[1]["displacement_median_mm"] == 0.0
-    assert arr[0]["with_criterion"] and not arr[1]["with_criterion"]
-
-
-def test_equivarianza_a_exacta_sobre_el_fantasma(caso_a_sintetico, preparado_a) -> None:
-    d = caso_a_sintetico
-    corona, _, _, _, T0 = preparado_a
-    filas = rn.equivariancia_a(d.campo, d.hu, d.V, d.etq, T0, rn.movimientos()[:3])
-    assert rn.evalua_e1(filas)["pass"]
-    assert max(f["max_mm"] for f in filas) < 1e-9
-    # Y una expectativa mal compuesta (G⁻¹∘T) se nota: no es una prueba que pase siempre.
-    G = rn._4x4(*rn.movimientos()[0][1:])
-    corona2 = rn.aplica(G, corona)
-    assert rn.desplazamiento(filas[0]["pose"], rn.inversa(G) @ T0, corona2).max() > 1.0
-
-
-def test_ejecuta_a_escribe_cada_etapa_y_los_criterios(caso_a_sintetico, preparado_a,
-                                                       tmp_path) -> None:
-    d = caso_a_sintetico
-    datos = rn.Datos(**{**d.__dict__, "T_ref": preparado_a[4]})
-    salida = rn.prepara_salida(tmp_path / "A")
-    hecho = rn.ejecuta_a(datos, salida, {"case": "A"})
-    assert hecho["stages"] == ["V0", "equivarianza", "navaja", "arranques", "criterios"]
-    criterios = json.loads((salida / "criterios.json").read_text())
-    assert criterios["E1"]["pass"] is True
-    assert criterios["K1"]["n"] == 20 and criterios["E1"]["n"] == 10
-    assert set(criterios["N1"]["teeth_used"]) == set(rn.dientes_de(d.etq))
-    arr = json.loads((salida / "arranques.json").read_text())["runs"]
-    assert len(arr) == 30
-
-
-def test_v0_que_no_reproduce_detiene_sin_medir(caso_a_sintetico, tmp_path) -> None:
-    d = caso_a_sintetico
-    datos = rn.Datos(**{**d.__dict__, "T_ref": np.eye(4)})
-    salida = rn.prepara_salida(tmp_path / "A")
-    assert rn.ejecuta_a(datos, salida, {}) == {"aborted": "V0", "stages": ["V0"]}
-    assert [p.name for p in salida.iterdir()] == ["V0.json"]
-    assert json.loads((salida / "V0.json").read_text())["pass"] is False
 
 
 @pytest.fixture(scope="module")
@@ -663,7 +467,7 @@ def caso_b_sintetico() -> rn.Datos:
 def b0(caso_b_sintetico) -> dict:
     """`rn.registra_b` del fantasma B con la semilla 0, una vez por módulo.
 
-    Cuatro tests la calculaban igual: la semilla va explícita al submuestreo y al ICP, así
+    Cinco tests la calcularían igual: la semilla va explícita al submuestreo y al ICP, así
     que sale lo mismo cada vez. Los consumidores solo leen el diccionario y la pose entra en
     productos que crean matrices nuevas; la pose queda de solo lectura para que una
     escritura en el sitio falle en vez de contaminar. El test de determinismo sigue
@@ -681,6 +485,19 @@ def test_caso_b_registro_y_equivarianza_exacta(caso_b_sintetico, b0) -> None:
     assert np.array_equal(rn.registra_b(d.campo, d.hu, d.V, 0)["pose"], r0["pose"])
     filas = rn.equivariancia_b(d.campo, d.hu, d.V, d.etq, r0["pose"], rn.movimientos_b()[:2])
     assert rn.evalua_e1(filas)["pass"] and max(f["max_mm"] for f in filas) < 1e-9
+    # Una expectativa mal compuesta (G·T, sin deshacer antes G) se nota: E1 no pasa siempre.
+    G = filas[0]["G"]
+    coronas = rn.aplica(G, d.V[d.etq > 0])
+    assert rn.desplazamiento(filas[0]["pose"], G @ r0["pose"], coronas).max() > 1.0
+
+
+def test_v0_que_no_reproduce_detiene_sin_medir(caso_b_sintetico, b0, tmp_path) -> None:
+    otra = rn._4x4(np.eye(3), [0.0, 0.0, 0.02]) @ b0["pose"]
+    datos = rn.Datos(**{**caso_b_sintetico.__dict__, "T_ref": otra})
+    salida = rn.prepara_salida(tmp_path / "B")
+    assert rn.ejecuta_b(datos, salida, {}) == {"aborted": "V0", "stages": ["V0"]}
+    assert [p.name for p in salida.iterdir()] == ["V0.json"]
+    assert json.loads((salida / "V0.json").read_text())["pass"] is False
 
 
 def test_caso_b_arranque_en_caliente_devuelve_la_pose_efectiva(caso_b_sintetico, b0) -> None:
@@ -733,27 +550,26 @@ def test_ejecuta_b_reducido_escribe_cada_etapa(caso_b_sintetico, b0, tmp_path,
     assert esmalte["split_plane_mm"] == v0["run"]["occlusal_plane_mm"]
 
 
-def test_e1_que_falla_detiene_antes_de_la_navaja(caso_a_sintetico, preparado_a, disciplina,
-                                                 tmp_path, monkeypatch) -> None:
+def test_e1_que_falla_detiene_antes_de_la_navaja(caso_b_sintetico, b0, disciplina, tmp_path,
+                                                 monkeypatch) -> None:
     """§4: E1 va antes que todo; si falla, solo quedan V0, equivarianza y el run-record."""
-    d = caso_a_sintetico
-    datos = rn.Datos(**{**d.__dict__, "T_ref": preparado_a[4],
+    d = caso_b_sintetico
+    datos = rn.Datos(**{**d.__dict__, "T_ref": b0["pose"],
                         "entradas": {"reference_uos_sha256": "c" * 64}})
-    movs = rn.movimientos()[:2]
-    monkeypatch.setattr(rn, "movimientos", lambda: movs)
+    movs = rn.movimientos_b()[:1]
+    monkeypatch.setattr(rn, "movimientos_b", lambda: movs)
     monkeypatch.setattr(rn, "E1_MAX_MM", -1.0)          # E1 no puede cumplirse
-    monkeypatch.setattr(rn, "comprueba_referencia",
-                        lambda ref, caso: (Path("caso.uos"), {}))
+    monkeypatch.setattr(rn, "comprueba_referencia", lambda ref: (Path("caso.uos"), {}))
     monkeypatch.setattr(rn, "carga_referencia", lambda *a: datos)
 
     def no_se_llama(*a, **k):
         raise AssertionError("la navaja no se calcula si E1 falla")
 
-    monkeypatch.setattr(rn, "navaja_a", no_se_llama)
-    monkeypatch.setattr(rn, "arranques_a", no_se_llama)
+    monkeypatch.setattr(rn, "navaja_b", no_se_llama)
+    monkeypatch.setattr(rn, "arranques_b", no_se_llama)
     referencia = tmp_path / "datos-de-NOMBRE" / "run-6"
-    assert rn.main(["x", "--caso", "A", "--referencia", str(referencia)]) == 2
-    salida = disciplina / rn.SALIDAS / f"A-{HEAD[:12]}"
+    assert rn.main(["x", "--referencia", str(referencia)]) == 2
+    salida = disciplina / rn.SALIDAS / f"B-{HEAD[:12]}"
     assert sorted(p.name for p in salida.iterdir()) == [
         "V0.json", "equivarianza.json", "run-record.json"]
     texto = (salida / "run-record.json").read_text()
@@ -762,32 +578,30 @@ def test_e1_que_falla_detiene_antes_de_la_navaja(caso_a_sintetico, preparado_a, 
     assert registro["stages"] == ["V0", "equivarianza"]
     assert registro["finished_at"] is not None
     assert set(registro["outputs"]) == {"V0.json", "equivarianza.json"}
-    assert registro["argv"] == ["scripts/registro_navaja_arranques.py", "--caso", "A",
+    assert registro["argv"] == ["scripts/registro_navaja_arranques.py",
                                 "--referencia", "<referencia>"]
-    assert registro["output"] == f"{rn.SALIDAS}/A-{HEAD[:12]}"
-    assert registro["annotations_guard"] == {"path": rn.ANOTACIONES, "empty": True}
+    assert registro["output"] == f"{rn.SALIDAS}/B-{HEAD[:12]}" and registro["case"] == "B"
     assert registro["protocol"] == {"path": rn.PROTOCOLO, "git_blob": "b" * 40}
     assert registro["agents"] == {"geometric-fusion-agent": rn.GeometricFusionAgent.version}
-    assert registro["seeds"] == [] and registro["teeth"]["found"]
+    assert registro["seeds"] == list(range(20)) and registro["teeth"]["found"]
     # Ninguna ruta llega al registro: ni la de la referencia ni la de la copia.
     assert "NOMBRE" not in texto and str(tmp_path) not in texto
-    assert "anotadora" not in texto
 
 
-def test_el_run_record_se_escribe_al_empezar_y_al_fallar(caso_a_sintetico, disciplina,
+def test_el_run_record_se_escribe_al_empezar_y_al_fallar(caso_b_sintetico, disciplina,
                                                          tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(rn, "comprueba_referencia", lambda ref, caso: (Path("caso.uos"), {}))
-    monkeypatch.setattr(rn, "carga_referencia", lambda *a: caso_a_sintetico)
-    salida = disciplina / rn.SALIDAS / f"A-{HEAD[:12]}"
+    monkeypatch.setattr(rn, "comprueba_referencia", lambda ref: (Path("caso.uos"), {}))
+    monkeypatch.setattr(rn, "carga_referencia", lambda *a: caso_b_sintetico)
+    salida = disciplina / rn.SALIDAS / f"B-{HEAD[:12]}"
     vistos = []
 
     def ejecuta(datos, sal, meta):
         vistos.append(json.loads((sal / "run-record.json").read_text()))
         raise RuntimeError("algo falla a mitad")
 
-    monkeypatch.setattr(rn, "ejecuta_a", ejecuta)
+    monkeypatch.setattr(rn, "ejecuta_b", ejecuta)
     with pytest.raises(RuntimeError):
-        rn.main(["x", "--caso", "A", "--referencia", str(tmp_path / "ref")])
+        rn.main(["x", "--referencia", str(tmp_path / "ref")])
     assert vistos[0]["status"] == "running" and vistos[0]["finished_at"] is None
     assert vistos[0]["started_at"]
     final = json.loads((salida / "run-record.json").read_text())
@@ -796,38 +610,11 @@ def test_el_run_record_se_escribe_al_empezar_y_al_fallar(caso_a_sintetico, disci
     assert not (salida / "run-record.json.tmp").exists()
     # Y el intento queda en disco: el siguiente desde el mismo commit se niega.
     with pytest.raises(SystemExit, match="ya existe"):
-        rn.main(["x", "--caso", "A", "--referencia", str(tmp_path / "ref")])
+        rn.main(["x", "--referencia", str(tmp_path / "ref")])
 
 
 # --------------------------------------------------------------------------- #
-# Caso A: dientes sin contorno
-# --------------------------------------------------------------------------- #
-@dataclasses.dataclass
-class _RegistradorQuieto:
-    """Un registrador que devuelve siempre la identidad: basta para probar la contabilidad."""
-
-    max_iter: int = 10
-
-    def __call__(self, origen, destino):
-        return RegistrationResult(rotation=(1.0, 0.0, 0.0, 0.0), translation=(0.0, 0.0, 0.0),
-                                  rms_mm=0.0, iterations=0, converged=True)
-
-
-def test_un_diente_sin_contorno_sale_de_n1_y_queda_en_n2() -> None:
-    corona = np.array([[0.0, 0, 0], [0.5, 0, 0], [50.0, 0, 0], [50.5, 0, 0]])
-    etq_c = np.array([11, 11, 12, 12])
-    destino = np.array([[0.1, 0.2, 0], [0.4, -0.2, 0], [0.2, 0.0, 0.3]])  # todo cerca del 11
-    nav = rn.navaja_a(_RegistradorQuieto(), corona, etq_c, destino, np.eye(4), (11, 12))
-    assert nav["teeth_without_contour"] == [12]
-    por = nav["per_tooth"]["b"]
-    assert por[12]["residual_full_mm"] is None and por[12]["movement_median_mm"] == 0.0
-    n1, n2 = rn.evalua_n1(por), rn.evalua_n2(por)
-    assert n1["teeth_used"] == [11] and n1["teeth_without_data"] == [12]
-    assert n2["teeth_without_data"] == [] and n2["pass"] is True
-
-
-# --------------------------------------------------------------------------- #
-# Caso B: suelo de semilla, indeterminados y legibilidad, con números hechos a mano
+# Suelo de semilla, indeterminados y legibilidad, con números hechos a mano
 # --------------------------------------------------------------------------- #
 def test_lee_suelo_supera_no_supera_e_indeterminado() -> None:
     suelo = {x: [round(0.1 * k, 10) for k in range(11)] for x in (11, 12, 13)}  # p95 = 0.95
@@ -888,21 +675,21 @@ def test_k1_de_b_una_referencia_vuelta_hace_fallar_sus_arranques(caso_b_sintetic
 
 def test_main_se_niega_si_la_salida_no_lleva_caso_y_commit(disciplina, tmp_path) -> None:
     with pytest.raises(SystemExit, match="tiene que llamarse"):
-        rn.main(["x", "--caso", "A", "--referencia", str(_referencia(tmp_path)),
+        rn.main(["x", "--referencia", str(_referencia(tmp_path)),
                  "--salida", str(tmp_path / "otra")])
     assert not (tmp_path / "otra").exists()
 
 
 def test_un_fallo_al_cargar_los_datos_queda_en_disco(disciplina, tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(rn, "comprueba_referencia", lambda ref, caso: (Path("caso.uos"), {}))
+    monkeypatch.setattr(rn, "comprueba_referencia", lambda ref: (Path("caso.uos"), {}))
 
     def falla(*a):
         raise SystemExit("artefacto ambiguo")
 
     monkeypatch.setattr(rn, "carga_referencia", falla)
     with pytest.raises(SystemExit, match="ambiguo"):
-        rn.main(["x", "--caso", "A", "--referencia", str(tmp_path / "ref")])
-    final = json.loads((disciplina / rn.SALIDAS / f"A-{HEAD[:12]}" / "run-record.json")
+        rn.main(["x", "--referencia", str(tmp_path / "ref")])
+    final = json.loads((disciplina / rn.SALIDAS / f"B-{HEAD[:12]}" / "run-record.json")
                        .read_text())
     assert final["status"] == "error" and final["error_type"] == "SystemExit"
     assert final["inputs"] is None and final["finished_at"] is not None

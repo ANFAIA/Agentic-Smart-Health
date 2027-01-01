@@ -957,6 +957,7 @@ SPEC = REPO / "docs" / "spec" / "uos-format-spec-v0.4.tex"
 TABLAS_SPEC: tuple[tuple[str, str], ...] = (
     ("Manifest", "L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}"),
     ("Asset", "L{3.2cm} L{2.9cm} C{1.4cm} L{6.8cm}"),
+    ("Locator", "L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}"),
     ("Part", "L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}"),
     ("Frame", "L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}"),
     ("Registration", "L{4.2cm} L{2.6cm} C{1.2cm} L{6.3cm}"),
@@ -979,6 +980,11 @@ TABLAS_SPEC: tuple[tuple[str, str], ...] = (
     ("Notice", "L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}"),
     ("Vocabulary", "L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}"),
     ("VocabularyCode", "L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}"),
+    # El error de una medida y el borde que corrigió una persona.
+    ("MeasurementError", "L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}"),
+    ("LabelCorrection", "L{3.2cm} L{3.6cm} C{1.4cm} L{6.1cm}"),
+    # Cómo se lee la densidad de una capa de gaussianas.
+    ("DensityReading", "L{2.4cm} L{4.0cm} C{1.4cm} L{6.5cm}"),
 )
 
 
@@ -1042,6 +1048,16 @@ def _tipo_tex(anot: object) -> str:
     return "string"
 
 
+def _valores_tex(anot: object) -> str:
+    """Los valores de un enumerado, para la descripción: en la columna del tipo no caben."""
+    import enum as _enum
+    import typing as _t
+
+    if isinstance(anot, type) and issubclass(anot, _enum.Enum):
+        return ", ".join("\\code{" + str(x.value).replace("_", "\\_") + "}" for x in anot)
+    return next(filter(None, map(_valores_tex, _t.get_args(anot))), "")
+
+
 def _req_tex(info: object) -> str:
     """Requerido, con defecto, o ni una cosa ni la otra."""
     from pydantic import BaseModel
@@ -1076,16 +1092,19 @@ def _tabla_tex(columnas: str, cabecera: tuple[str, ...], filas: list[str]) -> st
 def tabla_campos(nombre: str, columnas: str) -> str:
     """La tabla de campos de un modelo, generada del propio modelo."""
     import core_schemas
-    from uos import ficha, manifiesto
+    from uos import derivados, escena, ficha, manifiesto
 
-    [modelo] = [getattr(m, nombre) for m in (manifiesto, core_schemas, ficha)
+    [modelo] = [getattr(m, nombre) for m in (manifiesto, core_schemas, ficha, derivados, escena)
                 if hasattr(m, nombre)][:1]
+    modelo.model_rebuild()  # si no, el tipo de lo que se define más abajo es solo un nombre
     filas = []
     for campo, info in modelo.model_fields.items():
+        que, valores = _tex(info.description or ""), _valores_tex(info.annotation)
+        if any(v not in que for v in valores.split(", ")):
+            que += f" Values: {valores}."
         filas.append(
             "\\code{" + campo.replace("_", "\\_") + "} & "
-            + _tipo_tex(info.annotation) + " & " + _req_tex(info) + " & "
-            + _tex(info.description or "") + "\\\\"
+            + _tipo_tex(info.annotation) + " & " + _req_tex(info) + " & " + que + "\\\\"
         )
     return _tabla_tex(columnas, ("Field", "Type", "Req.", "Description"), filas)
 

@@ -1,10 +1,11 @@
 """Cuánto depende de la semilla la pose del camino clásico: declarado, sin cambiar la pose.
 
-**El camino clásico** es el registro de las series densas: `nubes_para_registro` submuestrea
-4000 vértices del escaneo y el objetivo, el árbitro elige el umbral del objetivo registrando
-una vez por candidato, y `icp` registra desde la identidad, en tres escalas, las dos primeras
-sobre submuestras. Todo ese azar sale de una semilla, y el pipeline usa siempre la 0
-(`SEMILLA_CLASICA`): ni `nubes_para_registro` ni el `icp` del agente reciben otra.
+**El camino clásico** es el que se usa cuando no se puede registrar por bordes, por ejemplo sin
+etiquetas FDI: `nubes_para_registro` submuestrea 4000 vértices del escaneo y el objetivo, el
+árbitro elige el umbral del objetivo registrando una vez por candidato, y `icp` registra desde la
+identidad, en tres escalas, las dos primeras sobre submuestras. Todo ese azar sale de una semilla,
+y el pipeline usa siempre la 0 (`SEMILLA_CLASICA`): ni `nubes_para_registro` ni el `icp` del agente
+reciben otra.
 
 **Por qué se declara.** En el caso B la medida 3 (`docs/research/registro-navaja-arranques.md`
 §9.2) registró 20 veces desde cero con 20 semillas: 7 dan una pose a más de 5 mm de mediana
@@ -13,8 +14,7 @@ El residuo sobre los puntos con pareja, el que da la confianza (`rms_overlap_mm`
 0,63–0,70 mm en todas, vueltas incluidas (el `rms_mm` de toda la nube sí las separa, pero no
 entra en la confianza). Es el mismo diagnóstico que la medida 1: la pose de ese camino no está
 fijada por los datos. Lo honesto no es cambiar la pose (los registros guardados dejarían de ser
-reproducibles y no hay verdad con que elegir otra), es **decirlo**, como `por_cortes` ya dice
-cuánto se mueve su pose con el umbral y con el arranque.
+reproducibles y no hay verdad con que elegir otra), es **decirlo**.
 
 **Qué hace.** `prepara_clasico` prepara las nubes **exactamente** como antes y, con
 `mide_semilla` (por defecto), registra además `N_SEMILLAS_DISPERSION` veces con las semillas
@@ -55,13 +55,11 @@ from fusion_agents.registration import Registrar, RegistrationResult, icp, quate
 # las siguientes.
 SEMILLA_CLASICA = 0
 
-# Cuántos registros de más. Son tantos como arranques mide `por_cortes`, y en el caso B cada
-# uno cuesta unos 2 s (medida 3): unos 16 s por caso denso.
+# Cuántos registros de más. En el caso B cada uno cuesta unos 2 s (medida 3): unos 16 s por caso.
 N_SEMILLAS_DISPERSION = 8
 
-# Una semilla cuya pose deja la MEDIANA del desplazamiento por encima de esto es una vuelta.
-# Es `VUELTA_MM` de `scripts/precision_registro.py` aplicado a la mediana, como la regla de
-# vuelta de la medida 3 (`registro-navaja-arranques.md` §3.5); allí se aplica al máximo.
+# Una semilla cuya pose deja la MEDIANA del desplazamiento por encima de esto es una vuelta: la
+# regla de la medida 3 (`registro-navaja-arranques.md` §3.5).
 VUELTA_SEMILLA_MM = 5.0
 
 
@@ -123,7 +121,7 @@ def dispersion_semilla(
 
     `median` y `max` son de todos los desplazamientos juntos (las semillas sobre los mismos
     vértices), **vueltas incluidas**, y `vertical` el mayor, entre semillas, del valor
-    absoluto de la media de Δz; todo redondeado a 0,01 mm como `threshold_spread_mm`. Una
+    absoluto de la media de Δz; todo redondeado a 0,01 mm. Una
     semilla que no converge entra y se cuenta. `flips` cuenta las semillas cuya MEDIANA pasa
     de `VUELTA_SEMILLA_MM`. Lanza `ValueError` si el ICP no puede registrar (menos de tres
     puntos), igual que lo haría el agente."""

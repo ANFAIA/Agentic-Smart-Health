@@ -1,0 +1,173 @@
+birth_year	case	whole number, 1900 to 2100	Year of birth, never the full date
+sex	case	one of `female`, `male`, `other`	Sex
+visit_reason	case	text	Why the patient comes, in their own words
+visit_reason_code	case	any of `toothache`, `caries`, `abscess`, `trauma`, `oral_lesion`, `malocclusion`	Why the patient comes, from a list
+concern_teeth	case	list of teeth	Teeth the case is about
+concern_area	case	text	Area the case is about, when it is not a tooth
+pain	case or tooth	`true`; or `absent`	Pain
+pain_intensity	case or tooth	grade on NRS 0-10 or any other named scale	How much it hurts
+pain_onset	case or tooth	date, year or month	Since when it hurts
+symptoms	case or tooth	text; or `absent`	Symptoms
+problem_onset	case or tooth	date, year or month	When the problem began
+condition	case; repeats	text; or `absent`	Known disease, one entry each
+condition_code	case; repeats	typed code	Code of the disease
+allergy	case; repeats	text; or `absent`	Allergy: to what, one entry each
+allergy_kind	case; repeats	one of `latex`, `local_anesthetic`, `dental_material`, `medicine`, `other`	Kind of allergy
+allergy_reaction	case; repeats	text	Reaction to it
+allergy_severity	case; repeats	one of `mild`, `moderate`, `severe`	How severe the reaction was
+medication	case; repeats	text; or `absent`	Medicine taken, one entry each
+medication_code	case; repeats	typed code	Code of the medicine, as a reference only
+medication_dose	case; repeats	text	Dose
+medication_schedule	case; repeats	text	Schedule
+medication_start	case; repeats	date, year or month	Taken since
+medication_end	case; repeats	date, year or month; or `absent`	Taken until
+medication_prescribed	case; repeats	`true`; or `absent`	Taken on prescription
+bleeding_drug	case	any of `vitamin_k_antagonist`, `other_anticoagulant`, `antiplatelet`; or `absent`	Drugs that slow clotting or platelets
+bleeding_drug_lifelong	case	`true`; or `absent`	Taken for life
+previous_bleeding	case	`true`; or `absent`	Earlier bleeding problems
+bleeding_condition	case	any of `liver`, `kidney`, `bone_marrow`; or `absent`	Disease that raises the bleeding risk
+inr	case	number, 0.5 to 20	INR; the date of the entry is when it was measured
+bone_drug	case; repeats	text; or `absent`	Drug that affects the jaw bone, taken now or before
+bone_drug_class	case; repeats	one of `bisphosphonate`, `denosumab`, `other`	Class of the bone drug
+bone_drug_route	case; repeats	one of `oral`, `intravenous`, `subcutaneous`	Route of the bone drug
+bone_drug_start	case; repeats	date, year or month	Bone drug taken since
+bone_drug_end	case; repeats	date, year or month; or `absent`	Bone drug taken until
+bone_drug_reason	case; repeats	one of `cancer`, `bone_disease`	Why the bone drug is taken
+systemic_corticosteroids	case	`true`; or `absent`	Takes systemic corticosteroids
+previous_osteonecrosis	case	`true`; or `absent`	Earlier osteonecrosis of the jaw
+osteonecrosis_risk	case	one of `low`, `higher`	Osteonecrosis risk, as the clinician wrote it
+endocarditis_risk	case	one of `high`, `moderate`; or `absent`	Endocarditis risk, as the clinician wrote it
+endocarditis_risk_reason	case	any of `prosthetic_valve`, `previous_endocarditis`, `cyanotic_heart_disease`, `assist_device`, `other`	Reason for the endocarditis risk
+diabetes	case	`true`; or `absent`	Diabetes
+hba1c	case	number, %, 3 to 20	HbA1c; the date of the entry is when it was measured
+support_need	case	any of `interpreter`, `disability`, `responsible_adult`; or `absent`	Support the patient needs
+tobacco	case	one of `never`, `former`, `current`	Smoking
+tobacco_quit	case	date, year or month	When the patient stopped smoking
+cigarettes_per_day	case	one of `under_10`, `10_or_more`	Cigarettes a day
+alcohol	case	number, units/week, 0 to 200; or `absent`	Alcohol
+tooth_status	tooth	one of `present`, `missing`, `unerupted`, `partially_erupted`, `impacted`, `retained_root`, `implant`	State of the tooth; `not_asked` is not examined
+unerupted_palpable	tooth	`true`; or `absent`	The unerupted tooth can be felt
+caries	tooth+surface or tooth	`true`; or `absent`	Caries
+caries_extent	tooth+surface or tooth	one of `enamel`, `enamel_outer_half`, `enamel_inner_half`, `dentin`, `dentin_outer_third`, `dentin_middle_third`, `dentin_inner_third`, `cementum`, `pulp`, `initial`, `moderate`, `extensive`	Deepest tissue reached; the last three, when only the severity by sight is known
+caries_activity	tooth+surface or tooth	one of `active`, `inactive`	Whether the caries is active
+caries_relation	tooth+surface or tooth	one of `primary`, `secondary`	New caries, or next to a restoration
+icdas	tooth+surface	grade on ICDAS	ICDAS score, the number only
+restoration_type	tooth+surface or tooth; repeats	one of `filling`, `inlay`, `onlay`, `veneer`, `crown`, `bridge_unit`, `telescopic_crown`, `partial_denture`, `complete_denture`; or `absent`	Restoration in the mouth: type
+restoration_material	tooth+surface or tooth; repeats	one of `gold`, `amalgam`, `steel`, `composite`, `glass_ionomer`, `compomer`, `fiber_composite`, `metal_ceramic`, `porcelain`, `zirconia`, `ceramic`, `acrylic`, `temporary`, `other`	Restoration in the mouth: material
+restoration_condition	tooth+surface or tooth; repeats	one of `sound`, `open_margin`, `broken`, `worn`, `leaking`	Restoration in the mouth: condition
+implant_manufacturer	tooth or arch	text	Implant manufacturer
+implant_product	tooth or arch	text	Implant trade name and type
+implant_udi	tooth or arch	text	Implant UDI, as printed on its label or card. Identifies the patient
+implant_lot	tooth or arch	text	Implant lot
+implant_serial	tooth or arch	text	Implant serial number. Identifies the patient
+implant_length	tooth or arch	number, mm, 2 to 70	Implant length
+implant_diameter	tooth or arch	number, mm, 1 to 10	Implant diameter
+implant_platform	tooth or arch	text	Implant platform and connection, as the maker names them
+implant_placed	tooth or arch	date, year or month	When the implant was placed
+implant_placed_elsewhere	tooth or arch	`true`; or `absent`	Implant placed by another clinic
+implant_removed	tooth or arch	date, year or month; or `absent`	When the implant was removed
+implant_removal_reason	tooth or arch	text	Why the implant was removed
+implant_mobile	tooth or arch	`true`; or `absent`	The implant moves
+peri_implant_condition	tooth or arch	one of `mucositis`, `peri_implantitis`; or `absent`	Disease around the implant
+probing_depth	tooth+site	number, mm, 0 to 20; or `absent`	Probing depth; `absent` is probed and below what the chart records
+probing_charted_from	case	number, mm, 0 to 20	Smallest probing depth the chart records
+gingival_margin	tooth+site	number, mm, -10 to 20	Gum margin to the cement-enamel junction; positive when the gum has receded
+bleeding_on_probing	tooth+site	`true`; or `absent`	Bleeds on probing
+suppuration_on_probing	tooth+site	`true`; or `absent`	Pus on probing
+plaque	tooth+site or tooth+surface	`true`; or `absent`	Plaque
+mobility	tooth	grade on Miller or any other named scale; or `absent`	Tooth mobility
+furcation	tooth+entrance	grade on Glickman or any other named scale; or `absent`	Furcation involvement
+bone_loss_percent	tooth	number, %, 0 to 100; or `absent`	Bone loss on the radiograph
+bone_loss_pattern	tooth	one of `horizontal`, `vertical`	Shape of the bone loss
+gum_screening	sextant	grade on BPE or PSR	Gum screening; `*` is furcation, `X` cannot be scored
+pulp_status	tooth	one of `normal`, `reversible_pulpitis`, `symptomatic_irreversible_pulpitis`, `asymptomatic_irreversible_pulpitis`, `necrosis`, `previously_treated`, `treatment_started`	Pulp diagnosis
+apical_status	tooth or tooth+root	one of `normal`, `symptomatic_apical_periodontitis`, `asymptomatic_apical_periodontitis`, `acute_apical_abscess`, `chronic_apical_abscess`, `condensing_osteitis`	Apical diagnosis
+pulp_vitality	tooth	`true`; or `absent`	Responds to the vitality test
+percussion_pain	tooth	`true`; or `absent`	Hurts on percussion
+diagnosis	case or tooth; repeats	text	Diagnosis, one entry each
+diagnosis_code	case or tooth; repeats	typed code	Code of the diagnosis
+diagnosis_certainty	case or tooth; repeats	one of `unconfirmed`, `provisional`, `differential`, `confirmed`, `refuted`	How sure the diagnosis is
+periodontitis_stage	case	grade on AAP/EFP 2017	Periodontitis stage, as the clinician wrote it
+periodontitis_grade	case	grade on AAP/EFP 2017	Periodontitis grade, as the clinician wrote it
+periodontitis_extent	case	one of `localized`, `generalized`, `molar_incisor`	Periodontitis extent, as the clinician wrote it
+procedure	case or tooth or tooth+surface; repeats	text; or `absent`	Treatment already done, one entry each
+procedure_code	case or tooth or tooth+surface; repeats	typed code	Code of the treatment done, with its system and version
+procedure_date	case or tooth or tooth+surface; repeats	date, year or month	When the treatment was done
+procedure_elsewhere	case or tooth or tooth+surface; repeats	`true`; or `absent`	Treatment done elsewhere
+procedure_outcome	case or tooth or tooth+surface; repeats	text	Result of the treatment
+planned_procedure	case or tooth or tooth+surface; repeats	text; or `absent`	Treatment still to do, one entry each
+planned_procedure_code	case or tooth or tooth+surface; repeats	typed code	Code of the planned treatment, with its system and version
+planned_procedure_status	case or tooth or tooth+surface; repeats	one of `planned`, `cancelled`	Whether the planned treatment stands
+overjet	case	number, mm, -20 to 30	Overjet; negative when the lower teeth are ahead
+overbite	case	number, mm, -20 to 20	Overbite; negative for an open bite
+soft_tissue_lesion	case	`true`; or `absent`	Lesion of the mucosa, face or neck; `absent` is examined and clear
+lesion_type	lesion	one of `ulcer`, `infection`, `lump`, `white`, `red`, `pigmented`, `bone`, `salivary`, `pain`	Kind of lesion
+lesion_site	lesion	text	Where the lesion is
+lesion_size	lesion	number, mm, 0 to 200	Largest dimension of the lesion
+lesion_border	lesion	text	Borders of the lesion
+lesion_duration	lesion	number, weeks, 0 to 5200	How long the lesion has been there
+lesion_symptoms	lesion	text; or `absent`	Symptoms of the lesion
+lesion_photo	lesion	a file of the case; or `absent`	Photograph of the lesion
+work_type	order	one of `crown`, `bridge`, `veneer`, `inlay`, `implant_crown`, `partial_denture`, `complete_denture`, `splint`, `orthodontic_appliance`, `aligners`, `surgical_guide`, `repair`	What to make
+repair_request	order	text	What to repair or change
+work_purpose	order	any of `replace_teeth`, `restore_shape`, `rehabilitate_bite`, `correct_position`, `deprogram_bite`, `protect`	What the work is for
+work_teeth	order	list of teeth	Teeth the work covers
+work_design	order	text	Design, in words
+work_design_drawing	order	a file of the case	Drawing of the design
+work_design_standard	order	`true`	Standard design, chosen on purpose
+work_material	order	one of `gold`, `metal`, `metal_ceramic`, `zirconia`, `glass_ceramic`, `porcelain`, `ceramic`, `composite`, `acrylic`, `other`	Material to use
+work_material_brand	order	text	Brand of the material
+shade	order+tooth or order	grade on VITA classical or VITA 3D-Master or any other named scale; or `absent`	Body shade: the tab is the value and the guide its scale
+shade_stump	order+tooth or order	grade on IPS Natural Die Material or VITA classical or VITA 3D-Master or any other named scale; or `absent`	Shade of the prepared tooth
+shade_incisal	order+tooth or order	grade on VITA classical or VITA 3D-Master or any other named scale; or `absent`	Shade of the incisal edge
+shade_gingival	order+tooth or order	grade on VITA classical or VITA 3D-Master or any other named scale; or `absent`	Shade next to the gum
+work_shape	order+tooth or order	text	Shape, size and details
+finish_line	order+tooth or order	one of `shoulder`, `chamfer`, `other`	Finish line of the preparation
+metal_ceramic_margin	order+tooth or order	any of `no_metal`, `porcelain_shoulder_360`, `metal_collar_360`, `porcelain_shoulder_buccal`, `metal_collar_lingual`, `metal_occlusal`, `metal_lingual`	Margin of the metal-ceramic work, outside and inside
+pontic_form	order+tooth or order	one of `modified_ridge_lap`, `saddle_ridge_lap`, `sanitary`, `conical`, `ovate`	Pontic design
+bridge_role	order+tooth	one of `abutment`, `pontic`	Role of the tooth in the bridge
+bridge_joined	order	`true`; or `absent`	The units are joined
+scan_body	order+tooth or order	text	Scan body on the implant
+abutment	order+tooth or order	text	Abutment
+abutment_material	order+tooth or order	text	Material of the abutment
+crown_retention	order+tooth or order	one of `screw`, `cement`	How the crown is held
+abutment_margin_depth	order+tooth or order	number, mm, -5 to 10	Depth of the margin below the gum
+emergence_profile	order+tooth or order	text	Shape of the gum around the abutment
+upper_arch_file	case or order	a file of the case	File of the upper arch
+lower_arch_file	case or order	a file of the case	File of the lower arch
+bite_file	case or order	a file of the case	File of the bite
+opposing_teeth	case or order	`true`; or `absent`	There are opposing teeth
+contact_instructions	case or order	text	How the teeth should meet
+enclosure	case or order	any of `upper_arch`, `lower_arch`, `bite`, `facebow`, `wax_up`, `parts`, `photos`	What goes with the order
+signed_prescription	order	`true`	The signed prescription travels separately
+prescription_date	order	full date	Date of the prescription
+delivery_date	order	full date	Delivery date
+splint_arch	order	one of `upper`, `lower`, `both`	Arch of the splint
+splint_hardness	order	one of `soft`, `dual`, `hard`	Hardness of the splint
+splint_thickness	order	number, mm, 0.5 to 10	Thickness of the splint
+splint_position	order	text	Bite position with the splint
+splint_opening	order	number, mm, 0 to 30	Opening with the splint
+request_type	case	one of `opinion`, `opinion_and_treatment`, `second_opinion`, `transfer`, `imaging`	What is asked for
+specialty	case	one of `periodontics`, `endodontics`, `apical_surgery`, `third_molar`, `oral_medicine`, `oral_surgery`, `orthodontics`, `prosthodontics`, `implantology`, `pediatric`, `other`	Field of the request
+requested_imaging	case	any of `periapical`, `bitewing`, `occlusal`, `panoramic`, `cephalometric`, `cbct`	Imaging asked for
+question	case	text	The question, one and specific
+pending_decision	case	one of `confirm_diagnosis`, `confirm_plan`, `choose_option`	Decision that is pending
+cbct_justification	case	text	Why a conventional radiograph is not enough
+priority	case	one of `routine`, `urgent`, `asap`, `stat`	Priority
+priority_reason	case	text	Why that priority
+deadline	case	date, year or month	When the answer is needed
+image_kind	image	one of `periapical`, `bitewing`, `occlusal`, `panoramic`, `cephalometric`, `cbct`, `photo`, `other`	Kind of image
+image_date	image	date, year or month	Date of the image
+image_teeth	image	list of teeth	Teeth the image shows
+image_area	image	text	Area the image shows
+image_side	image	one of `right`, `left`, `both`	Side of the patient the image shows
+image_orientation	image	text	Orientation of the image
+no_images_reason	case	text	Why there are no images
+image_report	image	one of `done`, `pending`	Report of the image
+image_report_date	image	date, year or month	Date of the image report
+terms_of_use	case	text	Terms of use, or the name of a licence
+patient_code	case	---	`subject.pseudonym`
+consent_scope	case	---	`subject.consent.scope`
+recognizable_person	case	---	`phi_state` and `deidentification`
+cbct_model	case	---	`acquisition.device.model` of the volume
+cbct_voxel	case	---	`spacing_mm` of the volume sidecar

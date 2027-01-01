@@ -4,7 +4,7 @@
 (`docs/research/registro-simulado.md`), los registros anteriores dejan las coronas a varios
 milímetros de su sitio, y no solo por el arranque: puestos en la pose correcta, se van de ella. El
 ICP clásico tira también de la encía y del paladar, que en el CBCT no tienen pareja, y el registro
-por cortes coloca mal el plano oclusal, del que sale la banda que usa.
+por cortes, que ya no está, colocaba mal el plano oclusal, del que salía la banda que usaba.
 
 **Cómo registra.** Con una sola medida: cuánto baja el gris al cruzar la superficie de la corona de
 dentro afuera, de media en toda ella. Donde la corona está en su sitio, su superficie es el borde de
@@ -48,7 +48,7 @@ from scipy import fft
 from scipy.ndimage import gaussian_filter, gaussian_filter1d, map_coordinates
 from scipy.optimize import minimize
 
-from fusion_agents.por_cortes import EJES_LPS, pose_inicial
+from fusion_agents.marco import EJES_LPS, pose_inicial
 from fusion_agents.registration import (
     DEFAULT_OVERLAP_MM,
     Registrar,

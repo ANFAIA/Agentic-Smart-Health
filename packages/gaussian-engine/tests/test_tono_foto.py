@@ -267,6 +267,17 @@ def test_pinta_malla_no_inventa_donde_no_hay_medida() -> None:
     assert not medido[3:].any()      # el 26 sin tono y la encia sin medir
 
 
+def test_un_diente_sin_color_toma_la_mediana_de_los_medidos() -> None:
+    from gaussian_engine.tono_foto import TonoPieza, tonos_prestados
+
+    medidos = [TonoPieza(f, np.full((3, 3), v), n_pixeles=10, foto_sha256="a" * 64)
+               for f, v in ((11, 70.0), (12, 60.0), (13, 20.0))]
+    prestados = tonos_prestados(np.array([0, 11, 12, 13, 17, 28, 17]), medidos)
+    assert [t.fdi for t in prestados] == [17, 28]
+    assert all((t.lab == 60.0).all() and t.n_pixeles == 0 for t in prestados)
+    assert tonos_prestados(np.array([0, 17]), []) == []
+
+
 def test_pinta_malla_obedece_al_eje_oclusal() -> None:
     """El reparto de tercios sale del eje MEDIDO, no de un supuesto sobre `z`."""
     from gaussian_engine.tono_foto import TonoPieza, pinta_malla

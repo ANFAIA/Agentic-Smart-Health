@@ -47,7 +47,7 @@ def _manifiesto(assets: list[Asset], **kw) -> Manifest:
 @pytest.fixture
 def malla(tmp_path) -> Path:
     # Nombre con identificador, como los de verdad: es lo que NO debe viajar.
-    p = tmp_path / "1574 UpperJawScan.stl"
+    p = tmp_path / "0000 UpperJawScan.stl"
     p.write_bytes(_stl_binario())
     return p
 
@@ -128,8 +128,8 @@ def test_un_frame_desconectado_del_canonico_invalida(tmp_path, malla):
     """§6: el grafo DEBE ser conexo hacia el canonico. Si no, un asset queda sin forma de
     alinearse y el visor lo colocaria en el sitio equivocado sin poder detectarlo."""
     a = _asset(malla, frame="frame.huerfano")
-    salida = write_uos(tmp_path / "caso.uos", _manifiesto([a]),
-                         [("scene/scan.stl", malla)])
+    m = _manifiesto([a], frames=[Frame(id="frame.huerfano")])
+    salida = write_uos(tmp_path / "caso.uos", m, [("scene/scan.stl", malla)])
 
     inf = validate(salida)
     assert not inf.valid
@@ -139,7 +139,7 @@ def test_un_frame_desconectado_del_canonico_invalida(tmp_path, malla):
 def test_una_registracion_lo_conecta(tmp_path, malla):
     """Y con la registracion declarada, el mismo caso es valido."""
     a = _asset(malla, frame="frame.ct_001")
-    m = _manifiesto([a], registrations=[Registration(
+    m = _manifiesto([a], frames=[Frame(id="frame.ct_001")], registrations=[Registration(
         id="reg.ct_to_ios", source_frame="frame.ct_001", target_frame="frame.ios_master",
         transform_4x4_row_major=[1.0 if i % 5 == 0 else 0.0 for i in range(16)],
         method="icp_surface", verified_by="user:pedro",
@@ -154,7 +154,7 @@ def test_un_registro_automatico_sin_verificar_es_un_AVISO_no_un_error(tmp_path, 
     """No invalida el fichero, pero el visor tiene que presentarlo como PROVISIONAL: un
     alineamiento que nadie ha mirado no es lo mismo que uno firmado."""
     a = _asset(malla, frame="frame.ct_001")
-    m = _manifiesto([a], registrations=[Registration(
+    m = _manifiesto([a], frames=[Frame(id="frame.ct_001")], registrations=[Registration(
         id="reg.ct_to_ios", source_frame="frame.ct_001", target_frame="frame.ios_master",
         transform_4x4_row_major=[1.0 if i % 5 == 0 else 0.0 for i in range(16)],
         method="auto_dl", operator="auto:un-agente@0.1.0",
@@ -180,7 +180,7 @@ def test_provisional_mira_QUIEN_lo_calculo_y_no_con_que_algoritmo(tmp_path, mall
     describe la técnica y es otro dato.
     """
     a = _asset(malla, frame="frame.ct_001")
-    m = _manifiesto([a], registrations=[Registration(
+    m = _manifiesto([a], frames=[Frame(id="frame.ct_001")], registrations=[Registration(
         id="reg.ct_to_ios", source_frame="frame.ct_001", target_frame="frame.ios_master",
         transform_4x4_row_major=[1.0 if i % 5 == 0 else 0.0 for i in range(16)],
         method="icp_surface", rms_error_mm=0.666,
@@ -204,7 +204,7 @@ def test_una_registracion_automatica_TIENE_que_declarar_su_capa(tmp_path, malla)
     sobre dos nubes: capa 2.
     """
     a = _asset(malla, frame="frame.ct_001")
-    m = _manifiesto([a], registrations=[Registration(
+    m = _manifiesto([a], frames=[Frame(id="frame.ct_001")], registrations=[Registration(
         id="reg.ct_to_ios", source_frame="frame.ct_001", target_frame="frame.ios_master",
         transform_4x4_row_major=[1.0 if i % 5 == 0 else 0.0 for i in range(16)],
         method="icp_surface", operator="auto:geometric-fusion-agent@0.2.0",
@@ -224,7 +224,7 @@ def test_un_registro_de_una_PERSONA_sin_verificar_no_es_provisional(tmp_path, ma
     y le quitaría valor a la que importa.
     """
     a = _asset(malla, frame="frame.ct_001")
-    m = _manifiesto([a], registrations=[Registration(
+    m = _manifiesto([a], frames=[Frame(id="frame.ct_001")], registrations=[Registration(
         id="reg.ct_to_ios", source_frame="frame.ct_001", target_frame="frame.ios_master",
         transform_4x4_row_major=[1.0 if i % 5 == 0 else 0.0 for i in range(16)],
         method="manual", operator="user:pedro",
@@ -314,8 +314,8 @@ def test_un_seudonimo_hecho_con_una_sal_publica_se_declara(tmp_path, malla):
         for publica in (False, True)}
     nota = {publica: read_manifest(s.path).deidentification.note for publica, s in con.items()}
 
-    assert "no invertible sin la sal" in nota[False] and "PUBLICA" not in nota[False]
-    assert "PUBLICA" in nota[True] and "no invertible" not in nota[True]
+    assert "not invertible without that salt" in nota[False] and "PUBLIC" not in nota[False]
+    assert "PUBLIC" in nota[True] and "not invertible" not in nota[True]
     assert not any("sal de desarrollo" in m for m in con[False].hitl_reasons)
     assert any("ASH_PSEUDONYM_SALT" in m for m in con[True].hitl_reasons)
 
@@ -342,8 +342,8 @@ def test_sin_malla_no_hay_frame_canonico_y_se_declara(tmp_path):
 
 
 def test_ningun_nombre_de_fichero_del_proveedor_viaja(tmp_path, malla):
-    """Los nombres de fichero de un proveedor llevan identificadores. El de este caso real
-    se llamaba `1574 UpperJawScan.stl` y `1574` es el numero de caso.
+    """Los nombres de fichero de un proveedor llevan identificadores: el numero del caso en
+    la clinica, el de la foto, un apellido. Los de aqui son inventados.
 
     Dentro del contenedor todo se nombra por su PAPEL en la escena, y la trazabilidad la
     da el sha256 — que es mas fuerte que un nombre y no identifica a nadie.
@@ -353,7 +353,7 @@ def test_ningun_nombre_de_fichero_del_proveedor_viaja(tmp_path, malla):
     from core_schemas import Modality, Provenance, TwinSnapshot
     from uos import UOSExportAgent, read_manifest
 
-    foto = tmp_path / "0000144500014386_PEREZ.jpg"
+    foto = tmp_path / "0000123400056789_PEREZ.jpg"
     foto.write_bytes(b"\xff\xd8\xff" + bytes(50))
     snap = TwinSnapshot(
         acquisition_id="acq-1", timestamp=datetime.now(UTC),
@@ -367,7 +367,7 @@ def test_ningun_nombre_de_fichero_del_proveedor_viaja(tmp_path, malla):
     assert salida.ok, salida.detail
     m = read_manifest(salida.path)
     uris = " ".join(a.uri for a in m.assets)
-    assert "PEREZ" not in uris and "0000144500014386" not in uris
+    assert "PEREZ" not in uris and "0000123400056789" not in uris
     assert any(a.uri.startswith("sha256:") for a in m.assets if a.id == "asset.img_000")
     # Y la malla igual: su nombre tampoco entra.
     assert malla.stem not in uris
@@ -715,6 +715,25 @@ def test_el_method_dice_COMO_se_registro(tmp_path, malla):
         assert _registro_de(salida.path)["method"] == metodo
 
 
+def test_un_contenedor_de_un_registro_que_ya_no_existe_se_lee_y_valida_igual(tmp_path, malla):
+    """`icp_slices` e `icp_anatomical` los escribian dos registros que se quitaron el 2027-01-01,
+    y los casos que ya lo dicen no se van a volver a exportar."""
+    import numpy as np
+    from uos.agente import UOSExportAgent
+
+    almacen = _Almacen(np.random.default_rng(0).normal(0, 5, (30, 3)))
+    informes = []
+    for metodo in ("icp_surface", "icp_slices", "icp_anatomical"):
+        salida = UOSExportAgent(almacen).export(
+            _con_registro(), tmp_path / metodo, malla=malla, pseudonimo="P-1",
+            metodo_registro=metodo,
+        )
+        registro = read_manifest(salida.path).registrations[0]
+        assert (registro.id, registro.method) == ("reg.ct_to_ios", metodo)
+        informes.append(validate(salida.path).as_dict())
+    assert informes[0]["valid"] and informes[0] == informes[1] == informes[2]
+
+
 def test_un_registro_vetado_no_se_declara_apto_y_se_dice_aunque_no_haya_informe(tmp_path, malla):
     """El motivo del veto va en la capa clinica, y sin informe no hay capa clinica: el contenedor
     salia igual que el de un registro bueno, y declarado apto para mirar."""
@@ -731,7 +750,7 @@ def test_un_registro_vetado_no_se_declara_apto_y_se_dice_aunque_no_haya_informe(
         assert _registro_de(salida.path)["fit_for"] == apto
         with zipfile.ZipFile(salida.path) as z:
             nota = json.loads(z.read("provenance/chain.json"))["links"][-1]["note"]
-        assert ("no se da por bueno" in nota) is not bool(apto)
+        assert ("not taken as good" in nota) is not bool(apto)
 
 
 def test_sin_saber_quien_registro_se_deja_NULL_y_no_se_inventa(tmp_path, malla):
@@ -1783,9 +1802,48 @@ def test_dos_caminos_que_discrepan_eligen_el_corto_y_declaran_la_diferencia():
         Registration(id="r3", source_frame="B", target_frame="C",
                      transform_4x4_row_major=_traslacion(3), method="icp"),
     ])
-    assert len(caminos_al_canonico(m, "A")) == 2
+    caminos, todos = caminos_al_canonico(m, "A")
+    assert (len(caminos), todos) == (2, True)
     assert _tx_al_canonico(m, "A") == 10.0          # el de una sola arista
-    assert discrepancia_maxima(m, "A") == 4.0       # 10 frente a 3+3
+    assert discrepancia_maxima(m, "A") == (4.0, True)       # 10 frente a 3+3
+
+
+def test_a_igual_numero_de_saltos_gana_el_de_ids_menores():
+    """Da igual en que orden se declaren: dos lectores tienen que elegir el mismo."""
+    from uos.manifiesto import Registration
+
+    r = {n: Registration(id=n, source_frame=de, target_frame=a, method="icp",
+                         transform_4x4_row_major=_traslacion(dx))
+         for n, de, a, dx in (("r1", "A", "B", 1), ("r4", "B", "C", 1),
+                              ("r2", "A", "D", 5), ("r3", "D", "C", 5))}
+    for orden in (("r1", "r4", "r2", "r3"), ("r2", "r3", "r4", "r1")):
+        m = _manifiesto_de_marcos([r[n] for n in orden])
+        assert _tx_al_canonico(m, "A") == 2.0       # r1, r4 antes que r2, r3
+
+
+def test_muchos_frames_unidos_entre_si_no_paran_el_validador():
+    """Con doce hay millones de caminos. Se compara una parte y se dice que no estan todos."""
+    from itertools import combinations
+
+    from uos.manifiesto import Frame, Manifest, PHIState, Registration, Subject
+    from uos.validador import Report, _valida_frames
+
+    nombres = [f"F{i:02d}" for i in range(12)]
+    m = Manifest(
+        case_id="urn:uuid:marcos", generator={"name": "test"}, phi_state=PHIState.IDENTIFIED,
+        subject=Subject(pseudonym="p"), canonical_frame=Frame(id="C"),
+        frames=[Frame(id=n) for n in nombres],
+        assets=[_asset_referenciado([]).model_copy(update={"id": f"asset.{n}", "frame": n})
+                for n in nombres],
+        registrations=[Registration(id=f"{a}-{b}", source_frame=a, target_frame=b, method="icp",
+                                    transform_4x4_row_major=_traslacion(0), verified_by="x")
+                       for a, b in combinations([*nombres, "C"], 2)],
+    )
+    inf = Report()
+    _valida_frames(m, inf)
+    assert not inf.errors
+    assert [x for x in inf.warnings if "demasiados caminos" in x] == inf.warnings
+    assert len(inf.warnings) == 1
 
 
 def _asset_referenciado(locators):
@@ -1997,7 +2055,7 @@ def test_una_medida_de_dos_escaneos_conserva_su_confianza_y_los_dos_origenes(tmp
     assert outcome.ok, outcome.detail
     bloques = Caso(outcome.path, permitir_identificado=True).resumen().bloques
     [dato] = [d for b in bloques.values() for d in b.datos if d.campo == "medida"]
-    assert dato.firmeza_de_la_atribucion == 0.812 and dato.no_declarado == []
+    assert dato.firmeza_de_la_atribucion == 0.812 and dato.no_declarado == ["error"]
     assert dato.fuente.originales == escaneos
 
 
@@ -2113,7 +2171,7 @@ def test_una_apariencia_que_no_esta_en_mm_NO_viaja(tmp_path, malla):
     assert salida.ok, salida.detail
     assert not [a.id for a in read_manifest(salida.path).assets if "appearance" in a.id]
     assert any("'normalizado'" in x and "NO viaja" in x for x in salida.hitl_reasons)
-    assert "la apariencia entrenada" in _nota_de_la_cadena(salida.path)
+    assert "left out: the trained appearance" in _nota_de_la_cadena(salida.path)
 
 
 def _nota_de_la_cadena(ruta) -> str:
@@ -2165,7 +2223,7 @@ def test_una_capa_que_no_esta_en_mm_se_queda_fuera_Y_EL_CONTENEDOR_LO_DICE(tmp_p
     with zipfile.ZipFile(salida.path) as z:
         motivos = json.loads(z.read("clinical/observations.json"))["review"]["reasons"]
     assert any("«scanner appearance» NO viaja" in x and "'normalizado'" in x for x in motivos)
-    assert "«scanner appearance»" in _nota_de_la_cadena(salida.path)
+    assert "left out: scanner appearance" in _nota_de_la_cadena(salida.path)
 
 
 def test_si_no_se_escribe_el_uos_se_dice_POR_QUE(tmp_path):

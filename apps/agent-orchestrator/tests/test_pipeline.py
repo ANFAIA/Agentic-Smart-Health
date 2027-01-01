@@ -1034,7 +1034,6 @@ def test_el_orquestador_reenvia_TODO_lo_que_el_agente_de_UOS_acepta():
     # Los calcula el propio orquestador o no tienen sentido desde fuera.
     DELIBERADOS = {
         "campo",         # ruta del PLY del campo: la produce el canal de campo
-        "compuesto",     # idem, el canal del compuesto
         "motivos",       # los acumula el pipeline de la fusión
         "previo",        # por defecto es el propio destino
         "pseudonimo",    # sale del snapshot
@@ -1159,6 +1158,17 @@ def test_un_registro_desconocido_se_rechaza(pipeline: IngestionPipeline, case_di
         pipeline.fuse(result, malla=case_dir / "arcada.obj", registro="icp")
 
 
+@pytest.mark.parametrize("registro", ["cortes", "anatomico"])
+def test_un_registro_que_se_quito_dice_donde_esta_su_codigo(
+    ingerido_pac, case_dir: Path, registro: str
+) -> None:
+    """Hasta el 2027-01-01 se podían pedir: no son una errata, y se dice qué pasó con ellos."""
+    pipeline, result = ingerido_pac
+    dice = f"'{registro}' se quitó .* commit 0146eba08b5c95d280fb585d42d2269d148c507c"
+    with pytest.raises(ValueError, match=dice):
+        pipeline.fuse(result, malla=case_dir / "arcada.obj", registro=registro)
+
+
 def test_el_registro_clasico_es_el_camino_de_siempre_aunque_haya_etiquetas(
     ingerido_pac, preparado_por_malla, case_dir: Path
 ) -> None:
@@ -1184,73 +1194,16 @@ def test_el_registro_clasico_es_el_camino_de_siempre_aunque_haya_etiquetas(
     assert "faltan las etiquetas" in antes[2]["sin_registro"]
 
 
-@pytest.mark.parametrize("registro", ["auto", "cortes", "anatomico"])
-def test_un_registro_que_necesita_etiquetas_cae_al_de_siempre_y_lo_dice(
-    pipeline: IngestionPipeline, case_dir: Path, registro: str
+def test_sin_etiquetas_cae_al_registro_de_siempre_y_lo_dice(
+    pipeline: IngestionPipeline, case_dir: Path
 ) -> None:
     result = pipeline.run(CaseInput.from_case_dir(case_dir, patient_id="PAC-001"))
-    fusionado = pipeline.fuse(
-        result, malla=case_dir / "arcada.obj", registro=registro, mide_semilla=False
-    )
+    fusionado = pipeline.fuse(result, malla=case_dir / "arcada.obj", mide_semilla=False)
 
     assert fusionado.snapshot.provenance.transform is not None
-    assert any(f"no se pudo registrar con `{registro}`" in m for m in fusionado.hitl_reasons)
+    assert any("no se pudo registrar con `auto`" in m for m in fusionado.hitl_reasons)
     assert fusionado.registration_report is not None
     assert "registrador" not in fusionado.registration_report
-
-
-def test_el_registro_anatomico_pasa_por_fusion_agents_anatomico(
-    pipeline: IngestionPipeline, case_dir: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """El cableado, no el método: el caso sintético no trae etiquetas FDI con las que
-    `anatomical_frame` mida ejes, así que el marco y `prepara_anatomico` se sustituyen
-    y se comprueba qué reciben y qué hace `fuse` con lo que devuelven. El método se
-    prueba en `packages/fusion-agents/tests/test_anatomico.py`."""
-    import export_agents.anatomia as anatomia
-    import fusion_agents.anatomico as anatomico
-    from fusion_agents import RegistrationResult
-
-    result = pipeline.run(CaseInput.from_case_dir(case_dir, patient_id="PAC-001"))
-    superficie = pipeline.store.load(result.snapshot.surface_ref)
-    n = len(superficie["positions"])
-    etiquetas = np.ones(n, dtype=int)
-    base = type("Base", (), {"arcada": "upper"})()
-    recibido: dict = {}
-    nube = _nube()
-
-    def marco(V, etq):
-        recibido["marco"] = (len(V), len(etq))
-        return base, ""
-
-    def registrador(source, target):
-        return RegistrationResult((1.0, 0.0, 0.0, 0.0), (0.0, 0.0, 0.0), 0.0, 1, True,
-                                  rms_overlap_mm=0.0, overlap_fraction=0.9)
-
-    def prepara(campo, hu, V, F, etq, ejes, *, normales=None, arcada_nombre=None):
-        recibido.update(V=V, F=F, etq=etq, ejes=ejes, hu=hu)
-        return nube, nube, registrador, {
-            "method": "fusion_agents.anatomico",
-            "search": {"veto": None},
-            "uncertainty": {"conditioning": {"worst_axis": "superior"}},
-        }
-
-    monkeypatch.setattr(anatomia, "anatomical_frame", marco)
-    monkeypatch.setattr(anatomico, "prepara_anatomico", prepara)
-    fusionado = pipeline.fuse(
-        result, malla=case_dir / "arcada.obj", etiquetas_origen=etiquetas, registro="anatomico"
-    )
-
-    assert recibido["marco"] == (n, n)
-    assert len(recibido["V"]) == n and np.array_equal(recibido["etq"], etiquetas)
-    assert np.array_equal(recibido["F"], superficie["faces"])
-    assert recibido["ejes"] is base and recibido["hu"] is not None
-    informe = fusionado.registration_report
-    assert informe is not None and informe["method"] == "fusion_agents.anatomico"
-    assert informe["arcada"] == "maxilar" and "registrador" not in informe
-    assert fusionado.snapshot.provenance.transform is not None
-    assert any("no un TRE" in m for m in fusionado.hitl_reasons)
-    # Ni el registro por cortes ni el de siempre se intentaron.
-    assert not any("por cortes" in m for m in fusionado.hitl_reasons)
 
 
 def test_por_defecto_se_registra_por_bordes_y_lo_que_declara_llega_al_gate(

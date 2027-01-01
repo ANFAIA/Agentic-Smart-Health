@@ -1,7 +1,7 @@
 {
   "format": "UOS",
   "version": "0.4",
-  "note": "Conformance bench. Run your validator over each file and compare with `expects`. `error` means the container is NOT valid; `warning` that it is valid and there is something to say; `valid-with-warning` that it is accepted while ignoring what it does not understand. `code` is the finding your validator must report among its own, and `distributable`, where given, whether the container reaches `UOS-Distributable`. Every byte is synthetic: there is no patient behind it.",
+  "note": "Conformance bench. Run your validator over each file and compare with `expects`. `error` means the container is NOT valid; `warning` that it is valid and there is something to say; `valid-with-warning` that it is accepted while ignoring what it does not understand. `code` is the finding your validator must report among its own, and `distributable`, where given, whether the container reaches `UOS-Distributable`. `readings`, where given, are values your reader must get from the files inside. Every byte is synthetic: there is no patient behind it.",
   "cases": [
     {
       "file": "valid.uos",
@@ -96,6 +96,63 @@
       "expects": "error",
       "code": "UOS-E-017p",
       "why": "a shade in the record, `A2`, does not name its guide. A grade without its scale can be read as another one, so it is an error and not a gap"
+    },
+    {
+      "file": "error-and-correction.uos",
+      "expects": "valid",
+      "why": "three measurements: the overjet with its error, one whose error was tried and is not known (`value: null`) and one that declares none. And labels whose border a dentist corrected on teeth 16 and 26, which `derived/seg_teeth.meta.json` says. A reader that knows neither field still opens it"
+    },
+    {
+      "file": "measurement-error-negative.uos",
+      "expects": "error",
+      "code": "UOS-E-017r",
+      "why": "the `error` of a measurement is -0.4. An error is a size, never below zero, and one that is not known is `null`"
+    },
+    {
+      "file": "measurement-error-unknown-kind.uos",
+      "expects": "error",
+      "code": "UOS-E-017r",
+      "why": "the `error` of a measurement says it is of kind `trueness`. Only `precision` and `accuracy` exist, because a reader has to be able to tell which one it is showing"
+    },
+    {
+      "file": "correction-of-missing-tooth.uos",
+      "expects": "error",
+      "code": "UOS-E-017s",
+      "why": "it declares that a person corrected the border of tooth 36, which is not in the labels"
+    },
+    {
+      "file": "gaussian-layers.uos",
+      "expects": "valid",
+      "distributable": false,
+      "why": "one Gaussian layer of each kind. The density measured by the CBCT, `scene/field.ply`, is read as a sample; the field fitted to it, `derived/field_fit.ply`, as a sum: both give the same density, and the other way round they do not. The appearance is a `KHR_gaussian_splatting` primitive whose colour is divided by `color_gain`. With them go the tooth codes of every layer, the registration that places the CBCT and, under `derived/`, the colour of each tooth. A CBCT density gives away the face, so the case is `identified` and not `UOS-Distributable`",
+      "readings": [
+        {
+          "of": "centre of Gaussian 1957 of scene/field.ply, counting from 0, in frame.ios_master, in mm",
+          "is": [
+            -2.2,
+            22.0,
+            3.3
+          ]
+        },
+        {
+          "of": "grey value of the CBCT at that point, from scene/field.ply or from derived/field_fit.ply",
+          "is": 1400.0
+        },
+        {
+          "of": "colour of the Gaussians of tooth 11 in derived/appearance.glb, sRGB from 0 to 1",
+          "is": [
+            0.784,
+            0.725,
+            0.635
+          ]
+        }
+      ]
+    },
+    {
+      "file": "density-read-as-sum.uos",
+      "expects": "error",
+      "code": "UOS-E-017t",
+      "why": "the descriptor of the layer the CBCT measured says that its density is a `sum`, and its profile says it is a `sample`. Added up, its Gaussians give about twice the density"
     }
   ]
 }

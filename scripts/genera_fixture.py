@@ -144,8 +144,10 @@ def _rompe_hash_interno(doc: dict) -> None:
 
 def _registro_sin_revisar(doc: dict) -> None:
     """El CBCT alineado al escaner por un programa, sin que nadie lo haya comprobado."""
-    from uos.manifiesto import Registration, Regulatory
+    from uos.manifiesto import AnatomicalConvention, Frame, Registration, Regulatory
 
+    doc["frames"].append(
+        Frame(id="frame.ct_001", anatomical=AnatomicalConvention.LPS).model_dump(mode="json"))
     doc["registrations"] = [Registration(
         id="reg.ct_to_ios", source_frame="frame.ct_001",
         target_frame=doc["canonical_frame"]["id"], method="icp_surface",
@@ -184,6 +186,198 @@ def _corona(*, con_huecos: bool):
                                 observed="2026-12-28", author="dentist"))
     return Record(schema="uos-record/1.0", purpose="lab_manufacturing",
                   consent=["lab_manufacturing"], entries=entradas)
+
+
+def _medidas(escaneos: tuple[str, str]) -> list:
+    """Una medida con su error, otra en la que se intento y no se conoce, y otra que no lo dice."""
+    from analysis_agents.mordida import Mordida, como_medidas
+    from core_schemas import Derivation, MeasurementError, Medida, Modality, Provenance
+
+    def del_informe(nombre: str, valor: float, error: MeasurementError | None) -> Medida:
+        return Medida(
+            nombre=nombre, valor=valor, unidad="%", normal_min=85, normal_max=100, error=error,
+            provenance=Provenance(
+                source_file="x", modality=Modality.REPORT, agent="fixture", confidence=0.9,
+                derivation=Derivation.DETERMINISTIC))
+
+    return [
+        del_informe("POC TA", 91.0, MeasurementError(
+            kind="accuracy", value=None, method="No reference measurement was available")),
+        del_informe("TORS", 89.0, None),
+        *como_medidas(
+            Mordida(resalte_mm=2.5, solapamiento_mm=2.0, error_resalte_mm=0.42,
+                    error_solapamiento_mm=0.3, por_incisivo={11: (2.1, 2.0), 21: (2.9, 2.0)}),
+            escaneos=escaneos, modelo="fixture-model", confianza=0.9)]
+
+
+def _diente_mas_cercano(puntos):
+    """El codigo del diente de la arcada sintetica que tiene mas cerca cada punto."""
+    import numpy as np
+    from ingestion_agents import synthetic
+
+    codigos = np.array(synthetic.upper_arch_codes(), dtype=np.int16)
+    centros = synthetic._tooth_centers([str(c) for c in codigos])
+    return codigos[np.linalg.norm(puntos[:, None] - centros[None], axis=2).argmin(1)]
+
+
+def _etiquetas(vertices) -> tuple:
+    """Las etiquetas de la arcada sintetica, y las mismas con el borde de dos dientes corregido."""
+    import numpy as np
+
+    del_modelo = np.where(vertices[:, 2] < -3.0, 0, _diente_mas_cercano(vertices)).astype(np.int16)
+    borde = np.isin(del_modelo, (16, 26)) & (vertices[:, 2] < -2.0)
+    return del_modelo, np.where(borde, 0, del_modelo).astype(np.int16)
+
+
+def _campo_ajustado(campo: dict) -> tuple:
+    """`(campo, descriptor)` de un ajuste al campo medido que no necesita torch.
+
+    El del proyecto mueve, gira y estira cada gaussiana. Este las deja donde estan y busca los
+    pesos que, SUMADOS, dan la densidad de la semilla.
+    """
+    import numpy as np
+    from gaussian_engine import Ajuste, descriptor
+    from scipy.optimize import nnls
+
+    centros, densidad = campo["centers"].astype(float), campo["density"].astype(float)
+    distancia = np.linalg.norm(centros[:, None] - centros[None], axis=2)
+    campana = np.exp(-0.5 * (distancia / campo["scales"][:, 0]) ** 2)
+    pesos, _ = nnls(campana, densidad)
+    rmse = float(np.sqrt(np.mean((campana @ pesos - densidad) ** 2)))
+    ajuste = Ajuste(
+        centers=campo["centers"], scales=campo["scales"], rotations=campo["rotations"],
+        density=pesos, rmse=rmse, rmse_hu=rmse * float(np.ptp(campo["hu_range"])), compresion=1.0,
+        iteraciones=0, region_id=campo["region_id"])
+    return (
+        {**ajuste.como_artefacto(), "origin": campo["origin"], "hu_range": campo["hu_range"]},
+        {**descriptor(ajuste, semilla=0, compresion=1, compresion_region=1), "processing": {
+            "operation": "Gaussian-density-optimization", "agent": "fixture",
+            "reproducibility": "deterministic",
+            "parameters": {"solver": "non-negative least squares on the weights; centres and "
+                                     "scales are those of the measured field"}}})
+
+
+def _apariencia(malla: dict, codigos, tonos: dict, pesos: str) -> dict:
+    """Una apariencia como la que deja el entrenamiento, con una gaussiana cada cuatro vertices."""
+    import numpy as np
+    from gaussian_engine.apariencia import _normales_de_malla, _relieve_sh1
+    from gaussian_engine.tono_foto import rgb_de_lab
+    from uos.fidelidad import Process
+
+    vertices = malla["positions"].astype(float)
+    color = np.tile([0.72, 0.46, 0.44], (len(vertices), 1))  # encia
+    for diente, lab in tonos.items():
+        color[codigos == diente] = rgb_de_lab(np.array(lab)) / 255
+    puntos, color = vertices[::4], color[::4]
+    normales, relieve = _relieve_sh1(
+        puntos, vertices, _normales_de_malla(vertices, malla["faces"]), color,
+        np.array([0.0, 0.0, 1.0]))
+    escala, centro = 0.03, vertices.mean(0)
+    return {
+        "means": (puntos - centro) * escala, "colors": color, "sh1": relieve,
+        "normales": normales, "ao": np.ones(len(puntos)),
+        "quats": np.tile([1.0, 0, 0, 0], (len(puntos), 1)),
+        "scales": np.full((len(puntos), 3), np.log(0.5 * escala)),
+        "opacities": np.full(len(puntos), 3.0), "region_id": codigos[::4],
+        "scan_scale": np.array(escala), "scan_offset": centro,
+        "n_vertices_malla": np.array(len(vertices)), "n_piezas_con_tono": np.array(len(tonos)),
+        "n_vertices_por_pieza": np.array(len(vertices)), "tonos_contra_escaneo": np.array(1),
+        "uses_inferred_labels": np.array(1),
+        "labels_weights_sha256": np.frombuffer(pesos.encode(), np.uint8),
+        "processing_json": np.frombuffer(Process(
+            operation="synthetic-appearance", agent="fixture", reproducibility="deterministic",
+        ).model_dump_json().encode(), np.uint8),
+    }
+
+
+def _caso_con_gaussianas(trabajo: Path) -> tuple[Path, list[dict]]:
+    """Un caso con una capa de gaussianas de cada clase, los numeros de diente, el registro y el
+    color de sus dientes, y lo que tiene que leer en el quien lo abra.
+
+    Ni la red que numera ni la grafica que entrena hacen falta: la arcada es inventada y se sabe de
+    que diente, de que color y de que densidad es cada punto.
+    """
+    import numpy as np
+    import pydicom
+    from agent_orchestrator import CaseInput, IngestionPipeline
+    from core_schemas import (
+        ClinicalAttributes,
+        ColorCorona,
+        Derivation,
+        Modality,
+        Provenance,
+        RegionalObservation,
+        RigidTransform,
+    )
+    from export_agents.field import FieldExportAgent
+    from gaussian_engine.tono_foto import rgb_de_lab
+    from ingestion_agents import ArtifactStore, synthetic
+    from uos import UOSExportAgent
+
+    synthetic.write_case(trabajo, patient_id="FIXTURE-0001", spacing=1.2)
+    for corte in (trabajo / "cbct").glob("*.dcm"):  # con un nombre dentro, la serie no viaja
+        ds = pydicom.dcmread(corte)
+        ds.PatientName = ""
+        ds.save_as(corte)
+    (foto := trabajo / "photo.jpg").write_bytes(b"synthetic photograph")
+    almacen = ArtifactStore(trabajo / "artifacts")
+    snapshot = IngestionPipeline(almacen).run(CaseInput.from_case_dir(trabajo)).snapshot
+    if snapshot is None:
+        raise SystemExit("la ingesta sintetica no produjo snapshot")
+    malla = almacen.load(snapshot.surface_ref)
+    codigos, _ = _etiquetas(malla["positions"])
+
+    # El CBCT empieza en la esquina de la caja de la arcada y el escaneo no: esa es la registracion,
+    # y aqui se sabe sin calcularla.
+    esquina = np.min([c - np.array(r) for c, r, _ in synthetic._arch_parts(
+        synthetic.upper_arch_codes())], axis=0) - 6.0
+    campo = almacen.load(snapshot.gaussian_field_ref)
+    en_el_escaneo = campo["centers"] + campo["origin"] + esquina
+    campo["region_id"] = _diente_mas_cercano(en_el_escaneo)
+    ajustado, descriptor = _campo_ajustado(campo)
+
+    pesos = hashlib.sha256(b"fixture-model").hexdigest()
+    dientes = [int(c) for c in synthetic.upper_arch_codes()]
+    tonos = {c: (78.0 - 2 * (c % 10), 1.5, 12.0 + 1.5 * (c % 10)) for c in dientes}
+
+    def color(diente: int) -> RegionalObservation:
+        return RegionalObservation(
+            region_id=str(diente), timestamp=None, attributes=ClinicalAttributes(color=ColorCorona(
+                cervical=tonos[diente], medio=tonos[diente], incisal=tonos[diente],
+                foto_sha256=hashlib.sha256(foto.read_bytes()).hexdigest(), n_pixeles=900,
+                correccion_iluminacion=(0.61, 0.58, 0.66))),
+            provenance=Provenance(source_file=foto.name, modality=Modality.IMAGE, agent="fixture",
+                                  derivation=Derivation.DETERMINISTIC))
+
+    snapshot = snapshot.model_copy(update={
+        "gaussian_field_ref": almacen.put(**campo),
+        "apariencia_ref": almacen.put(**_apariencia(malla, codigos, tonos, pesos)),
+        "regional": [*snapshot.regional, *map(color, dientes)],
+        "provenance": snapshot.provenance.model_copy(update={"transform": RigidTransform(
+            rotation=(1.0, 0.0, 0.0, 0.0), translation=tuple(-esquina), rms_mm=0.0)})})
+    medido = FieldExportAgent(almacen).export(snapshot, trabajo / "field.ply")
+    salida = UOSExportAgent(almacen).export(
+        snapshot, trabajo / "caso", pseudonimo="FIXTURE-0001", malla=trabajo / "scan_upper.obj",
+        campo=medido.path, campo_ajustado=almacen.put(**ajustado),
+        campo_ajustado_descriptor=descriptor, cbct=trabajo / "cbct", imagenes=[foto],
+        informes=[trabajo / "informe.txt"], etiquetas_ios=codigos, version_segmentador="1.0",
+        pesos_segmentacion_sha256=pesos, registrador="user:fixture", metodo_registro="manual")
+    if not salida.ok:
+        raise SystemExit(f"no se pudo generar el caso con gaussianas: {salida.detail}")
+
+    # La que mas se aleja si se lee al reves: donde pesan mas sus vecinas.
+    cual = int((campo["density"] / ajustado["density"]).argmax())
+    bajo, alto = campo["hu_range"]
+    return salida.path, [
+        {"of": f"centre of Gaussian {cual} of scene/field.ply, counting from 0, in "
+               "frame.ios_master, in mm",
+         "is": np.round(en_el_escaneo[cual].astype(float), 3).tolist()},
+        {"of": "grey value of the CBCT at that point, from scene/field.ply or from "
+               "derived/field_fit.ply",
+         "is": round(float(bajo + campo["density"][cual] * (alto - bajo)), 1)},
+        {"of": "colour of the Gaussians of tooth 11 in derived/appearance.glb, sRGB from 0 to 1",
+         "is": np.round(rgb_de_lab(np.array(tonos[11])) / 255, 3).tolist()},
+    ]
 
 
 def genera(destino: Path) -> list[dict]:
@@ -400,6 +594,103 @@ def genera(destino: Path) -> list[dict]:
         origen=completa,
     )
 
+    # ── checks 17r y 17s · el error de una medida y el borde que corrigio una persona ─────
+    from analysis_agents.correccion import cambiados
+
+    del_modelo, corregidas = _etiquetas(
+        almacen.load(resultado.snapshot.surface_ref)["positions"])
+    escaneos = ("a" * 64, "b" * 64)
+    salida = UOSExportAgent(almacen).export(
+        resultado.snapshot.model_copy(update={"medidas": _medidas(escaneos)}),
+        trabajo / "error-and-correction", pseudonimo="FIXTURE-0001",
+        malla=trabajo / "entrada" / "scan_upper.obj", etiquetas_ios=corregidas,
+        estado_etiquetas="changed",
+        correcciones={str(c): {"by": "dentist", "date": "2026-12-30", "vertices_changed": n,
+                               "source": "Closed curves traced on the scan"}
+                      for c, n in cambiados(del_modelo, corregidas).items()})
+    if not salida.ok:
+        raise SystemExit(f"no se pudo generar error-and-correction.uos: {salida.detail}")
+    con_error = destino / "error-and-correction.uos"
+    con_error.write_bytes(salida.path.read_bytes())
+    indice.append({
+        "file": con_error.name, "expects": "valid",
+        "why": "three measurements: the overjet with its error, one whose error was tried and is "
+               "not known (`value: null`) and one that declares none. And labels whose border a "
+               "dentist corrected on teeth 16 and 26, which `derived/seg_teeth.meta.json` says. "
+               "A reader that knows neither field still opens it",
+    })
+
+    def _con_otro_error(cambio: dict):
+        """Cambia el `error` de la primera medida transcrita, y la huella de su fichero."""
+        with zipfile.ZipFile(con_error) as z:
+            doc = json.loads(z.read("clinical/observations.json"))
+        doc["measurements"][0]["error"].update(cambio)
+        crudo = json.dumps(doc, indent=1, ensure_ascii=False).encode()
+
+        def huella(m: dict) -> None:
+            asset = next(a for a in m["assets"] if a["uri"] == "clinical/observations.json")
+            asset.update(sha256=hashlib.sha256(crudo).hexdigest(), bytes=len(crudo))
+
+        return lambda n, c: (
+            crudo if n == "clinical/observations.json" else _sin_cadena(n, c, huella))
+
+    caso_roto(
+        "measurement-error-negative.uos", "error", "UOS-E-017r",
+        "the `error` of a measurement is -0.4. An error is a size, never below zero, and one that "
+        "is not known is `null`",
+        _con_otro_error({"value": -0.4}), origen=con_error,
+    )
+    caso_roto(
+        "measurement-error-unknown-kind.uos", "error", "UOS-E-017r",
+        "the `error` of a measurement says it is of kind `trueness`. Only `precision` and "
+        "`accuracy` exist, because a reader has to be able to tell which one it is showing",
+        _con_otro_error({"kind": "trueness"}), origen=con_error,
+    )
+
+    def _corrige_uno_que_no_esta(nombre: str, crudo: bytes) -> bytes:
+        if nombre != "derived/seg_teeth.meta.json":
+            return crudo
+        meta = json.loads(crudo)
+        meta["corrections"]["36"] = meta["corrections"].pop("26")
+        return json.dumps(meta, indent=1, ensure_ascii=False).encode()
+
+    caso_roto(
+        "correction-of-missing-tooth.uos", "error", "UOS-E-017s",
+        "it declares that a person corrected the border of tooth 36, which is not in the labels",
+        _corrige_uno_que_no_esta, origen=con_error,
+    )
+
+    # ── check 17t · las capas de gaussianas y como se leen ────────────────────
+    con_gaussianas = destino / "gaussian-layers.uos"
+    escrito, lecturas = _caso_con_gaussianas(trabajo / "gaussian-layers")
+    con_gaussianas.write_bytes(escrito.read_bytes())
+    indice.append({
+        "file": con_gaussianas.name, "expects": "valid", "distributable": False,
+        "why": "one Gaussian layer of each kind. The density measured by the CBCT, "
+               "`scene/field.ply`, is read as a sample; the field fitted to it, "
+               "`derived/field_fit.ply`, as a sum: both give the same density, and the other way "
+               "round they do not. The appearance is a `KHR_gaussian_splatting` primitive whose "
+               "colour is divided by `color_gain`. With them go the tooth codes of every layer, "
+               "the registration that places the CBCT and, under `derived/`, the colour of each "
+               "tooth. A CBCT density gives away the face, so the case is `identified` and not "
+               "`UOS-Distributable`",
+        "readings": lecturas,
+    })
+
+    def _suma_lo_medido(nombre: str, crudo: bytes) -> bytes:
+        if nombre != "scene/field.gs.json":
+            return crudo
+        meta = json.loads(crudo)
+        meta["density"]["reading"] = "sum"
+        return json.dumps(meta, indent=1, ensure_ascii=False).encode()
+
+    caso_roto(
+        "density-read-as-sum.uos", "error", "UOS-E-017t",
+        "the descriptor of the layer the CBCT measured says that its density is a `sum`, and its "
+        "profile says it is a `sample`. Added up, its Gaussians give about twice the density",
+        _suma_lo_medido, origen=con_gaussianas,
+    )
+
     (destino / "expected.json").write_text(
         json.dumps({
             "format": "UOS",
@@ -414,7 +705,8 @@ def genera(destino: Path) -> list[dict]:
                 "valid and there is something to say; `valid-with-warning` that it is "
                 "accepted while ignoring what it does not understand. `code` is the finding "
                 "your validator must report among its own, and `distributable`, where given, "
-                "whether the container reaches `UOS-Distributable`. Every byte is synthetic: "
+                "whether the container reaches `UOS-Distributable`. `readings`, where given, are "
+                "values your reader must get from the files inside. Every byte is synthetic: "
                 "there is no patient behind it."
             ),
             "cases": indice,

@@ -26,8 +26,8 @@ espejo son igual de posibles. Lo que no vale es mezclarlas. Aquí se deja la mal
 lado el número (`en_espejo`), y el índice dice en qué arcadas se hizo.
 
 - Por defecto convierte `train` y `validation`, 160 arcadas.
-- `--evaluacion-final` convierte las 40 de los dos `test` de los autores. ⚠️ **Están
-  cerradas:** se guardan para medir una sola vez un modelo entrenado con este conjunto.
+- `--evaluacion-final` convierte las 40 de los dos `test` de los autores. ⚠️ **Ya no están
+  cerradas:** se abrieron el 2027-01-01 para medir una sola vez el modelo abierto.
 
 ⚠️ **Las etiquetas vienen en `pickle`, y abrir un pickle ajeno puede ejecutar código.** Se
 leen con un cargador que rechaza cualquier clase o función: los de este conjunto son solo
