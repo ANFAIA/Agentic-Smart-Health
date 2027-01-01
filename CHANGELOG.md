@@ -184,6 +184,10 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Removed
 
+- **`--refina-3dgs` and `--pasos-3dgs` of `caso_completo.py`.** The field they refined took the place of the
+  one the CBCT measured and went into the `.uos` as measured. No recorded run used them. `--ajusta-campo` fits
+  the field and keeps both. [`scripts/refina_3dgs.py`](scripts/refina_3dgs.py) is still there, as an
+  experiment.
 - **The composite of CBCT and scan no longer goes into the container.** It was 105 of the 231 MB of the
   example case, and everything in it is in other layers: the teeth of the CBCT, in `scene/field.ply` with
   `derived/seg_gaussians.field`; the surface of the scan, in the mesh with `derived/seg_teeth`. It is still
@@ -199,6 +203,11 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **A container with the fitted field cannot call itself pseudonymised.** A face can be rebuilt from it as
+  from the measured one, but the validator only looked at the layers that said they were measured. Now any
+  Gaussian layer with a `density` column counts, even if its descriptor does not say so.
+- **The coloured mesh says where its colour comes from.** Its descriptor named `scene/appearance.ply`, which
+  containers no longer carry. Now it names the file the colour was read from.
 - **Each layer of a `.uos` says what it is.** An outside review opened the example container and found
   layers that said of themselves what they were not:
   - *The colour of each tooth* stayed when the inference was removed, although which pixels are of which

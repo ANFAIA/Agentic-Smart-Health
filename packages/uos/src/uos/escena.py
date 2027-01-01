@@ -88,6 +88,15 @@ class DensityReading(BaseModel):
         return self
 
 
+def lleva_densidad(descriptor: dict[str, Any]) -> bool:
+    """Si una capa de gaussianas lleva la densidad de un volumen, según su `.gs.json`.
+
+    De ahí se reconstruye la cara, la haya medido el CBCT o se haya ajustado a lo que midió.
+    """
+    return bool(descriptor.get("measured")) or any(
+        c.get("name") == "density" for c in descriptor.get("columns") or [])
+
+
 _MAGIA = 0x46546C67          # 'glTF'
 _JSON = 0x4E4F534A           # 'JSON'
 _BIN = 0x004E4942            # 'BIN\0'

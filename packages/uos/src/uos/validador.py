@@ -26,7 +26,7 @@ from pydantic import BaseModel, ValidationError
 from uos.clinico import OBSERVATIONS
 from uos.contenedor import MANIFIESTO, identidad_dicom_de, read_manifest_from
 from uos.derivados import LabelCorrection, ModelOutput
-from uos.escena import DensityReading
+from uos.escena import DensityReading, lleva_densidad
 from uos.ficha import RECORD, Record, identifying, problems, shape_errors
 from uos.identificadores import (
     ESQUEMA_CLINICAL,
@@ -875,6 +875,15 @@ def _valida_regulatorio(m: Manifest, inf: Report) -> None:
             )
 
 
+def _columnas_ply(z: zipfile.ZipFile, uri: str) -> set[str]:
+    """Las columnas que declara la cabecera de un PLY."""
+    cabecera, final, _ = z.read(uri).partition(b"end_header")
+    if not (final and cabecera.startswith(b"ply")):
+        raise ValueError("no es un PLY")
+    return {lin.split()[-1] for lin in cabecera.decode("ascii", "replace").splitlines()
+            if lin.startswith("property ")}
+
+
 def _valida_capas_en_la_escena(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
     """Que ningun fichero que no sea de Layer 3 lleve dentro el codigo FDI (B-1).
 
@@ -896,15 +905,10 @@ def _valida_capas_en_la_escena(z: zipfile.ZipFile, m: Manifest, inf: Report) -> 
             continue
         if a.uri.endswith(".ply"):
             try:
-                cabecera, final, _ = z.read(a.uri).partition(b"end_header")
+                columnas = _columnas_ply(z, a.uri)
             except KeyError:
                 continue
-            if not (final and cabecera.startswith(b"ply")):
-                raise ValueError("no es un PLY")
-            if any(
-                lin.startswith("property ") and lin.split()[-1] == "region_id"
-                for lin in cabecera.decode("ascii", "replace").splitlines()
-            ):
+            if "region_id" in columnas:
                 inf.error(
                     "17b",
                     f"asset {a.id}: {a.uri} declara la columna `region_id` y el asset es "
@@ -1571,14 +1575,12 @@ def _valida_vistas(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
     inf.views = len(vistas)
 
 
-def _es_medida(z: zipfile.ZipFile, a) -> bool:
-    """Si el sidecar de una capa gaussiana declara que sus valores son medidos."""
-    if not a.sidecar_uri:
-        return False
-    try:
-        return bool(json.loads(z.read(a.sidecar_uri)).get("measured"))
-    except KeyError:
-        return False
+def _ensena_la_cara(z: zipfile.ZipFile, a: Asset) -> bool:
+    """Si una capa de gaussianas lleva la densidad de un volumen: porque lo dice su descriptor o,
+    si lo calla, porque su PLY tiene esa columna."""
+    dentro = set(z.namelist())
+    return (a.sidecar_uri in dentro and lleva_densidad(json.loads(z.read(a.sidecar_uri)))) or (
+        a.uri.endswith(".ply") and a.uri in dentro and "density" in _columnas_ply(z, a.uri))
 
 
 def _valida_phi(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
@@ -1606,21 +1608,19 @@ def _valida_phi(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
                     "`deidentification.applied_to`. No estar en la lista significa que no "
                     "se le aplico nada"
                 , path=f"assets[{a.id}]")
-        # ⚠️ **La cara.** Si viaja una capa MEDIDA derivada de un volumen y no se declara
+        # ⚠️ **La cara.** Si viaja una capa con la densidad de un volumen y no se declara
         # la limpieza de rasgos reconocibles, el contenedor lleva una superficie facial
         # reconstruible. Nada impide hoy generar el campo del CBCT original y aplicar el
         # defacing solo a la serie referenciada, que es la que nadie ve.
-        # La senal es el descriptor, no el nombre del asset: `measured: true` en una capa
-        # gaussiana significa que sus valores salen de una medida fisica, y la unica
-        # modalidad que mide densidad aqui es el CBCT. Leerlo del sidecar y no de una lista
-        # de ids evita que la regla deje de aplicarse el dia que un asset se llame distinto.
-        de_volumen = [a.id for a in m.assets
-                      if a.kind == AssetKind.MESH_GS_SCENE and _es_medida(z, a)]
-        if not identificado and de_volumen and Deidentification.LIMPIA_RASGOS not in d.options:
+        # La senal es lo que la capa lleva, no el nombre del asset: una lista de ids dejaria
+        # de valer el dia que uno se llame distinto.
+        if not identificado and Deidentification.LIMPIA_RASGOS not in d.options and (
+            de_volumen := [a.id for a in m.assets
+                           if a.kind is AssetKind.MESH_GS_SCENE and _ensena_la_cara(z, a)]):
             inf.error(
                 "17e",
-                f"el contenedor lleva {', '.join(de_volumen)} —capa medida derivada de un "
-                f"volumen— y `deidentification.options` no incluye "
+                f"el contenedor lleva {', '.join(de_volumen)} —con la densidad de un volumen, "
+                f"medida o ajustada— y `deidentification.options` no incluye "
                 f"`{Deidentification.LIMPIA_RASGOS}`. De un campo de densidad con tejido "
                 "blando se reconstruye la cara: eso es un identificador, con etiquetas o sin",
             )

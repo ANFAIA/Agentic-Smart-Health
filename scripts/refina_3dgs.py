@@ -22,6 +22,9 @@ algo físico y no un parecido visual.
 **El criterio.** El campo semilla ya reproduce el volumen hasta cierto punto — nace de él.
 La pregunta medible es si refinar **mejora** ese punto, y cuánto. Se mide en PSNR sobre
 vistas RETENIDAS, que no participan en la optimización.
+
+**Es un experimento, no una fase de `caso_completo.py`.** El campo que sale de aquí ya no es
+el que midió el CBCT, y no puede ocupar su sitio en un `.uos`.
 """
 
 from __future__ import annotations
@@ -157,8 +160,7 @@ def refina(
     nunca se entrenaba como 3DGS.
 
     Devuelve los arrays refinados **sin persistirlos**: guardar es de quien tenga el
-    almacén, igual que en `GeometricFusionAgent.transfer_color`. Así esto puede ser una
-    etapa del orquestador en vez de un script que ingiere por su cuenta.
+    almacén, igual que en `GeometricFusionAgent.transfer_color`.
 
     `informe` trae el PSNR sobre vistas **retenidas** antes y después, que es el único
     número que dice si el refinado aporta: sobre las vistas de ajuste, «mejora» solo
@@ -251,9 +253,6 @@ def refina(
         "density": torch.clamp(d_d.detach(), min=0.0).cpu().numpy(),
         "origin": campo["origin"],
         "hu_range": campo["hu_range"],
-        # Con qué paso y qué umbral se eligieron: afinarlas no cambia cuáles son, y sin esto el
-        # contenedor no lo puede declarar.
-        **{k: campo[k] for k in ("paso", "n_origen") if k in campo},
     }
     informe = {
         "psnr_semilla_db": base_ret,

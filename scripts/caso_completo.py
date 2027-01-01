@@ -692,13 +692,6 @@ def main() -> int:
                     help="Semilla de NumPy/PyTorch; no acredita repetibilidad medida.")
     ap.add_argument("--salida", type=Path, default=RAIZ / "data/processed/caso-completo")
     ap.add_argument(
-        "--refina-3dgs", action="store_true",
-        help="Optimiza el campo semilla como 3DGS contra los DRR del volumen (necesita "
-             "GPU: usar ~/.venvs/dental-gpu/bin/python). Sin esto, el twin se exporta "
-             "TAL COMO LO SEMBRO el `cbct-agent`, que es lo que ha pasado hasta hoy.",
-    )
-    ap.add_argument("--pasos-3dgs", type=int, default=400)
-    ap.add_argument(
         "--max-primitivas", type=int, default=2_500_000,
         help="Tope de gaussianas del campo. Con 2.500.000 caben enteras las dos arcadas y sus "
              "raíces de un CBCT de 0,3 mm. El defecto del agente (500.000) esta pensado "
@@ -1217,36 +1210,6 @@ def main() -> int:
             print(f"  → {seg.n_teeth} diente(s) con `region_id` · "
                   f"{seg.unassigned_fraction:.1%} sin asignar")
 
-    if args.refina_3dgs:
-        print("\n--- 3 · GAUSSIAN SPLATTING (refinado contra los DRR del volumen) ---")
-        # La fase que el ADR 001 describía y que el recorrido nunca ejecutaba: hasta hoy
-        # se saltaba de la semilla del `cbct-agent` a exportación, así que el gemelo
-        # digital NO se había entrenado nunca como 3DGS.
-        #
-        # Va aquí y no dentro de `fuse()` porque necesita GPU y torch, y meterlo en el
-        # orquestador obligaría a todos sus llamantes a ese entorno. Lo que sí se respeta
-        # es el contrato: el campo refinado es un artefacto NUEVO, así que pasa por
-        # `revisa_conservacion` igual que cualquier otra etapa.
-        from ingestion_agents.cbct_agent import _read_series
-        from refina_3dgs import refina
-
-        campo = pipe.store.load(fus.snapshot.gaussian_field_ref)
-        arrays, informe = refina(campo, _read_series(caso.cbct),
-                                 pasos=args.pasos_3dgs, registro=lambda m: print(f"  {m}"))
-        motivos = revisa_conservacion(
-            ContratoEtapa(nombre="refinado-3dgs"), campo, arrays
-        )
-        nuevo_ref = pipe.store.put(**arrays)
-        fus = replace(
-            fus,
-            snapshot=fus.snapshot.model_copy(update={"gaussian_field_ref": nuevo_ref}),
-            hitl_reasons=[*fus.hitl_reasons, *motivos],
-        )
-        print(f"  → semilla {informe['psnr_semilla_db']:.2f} dB → refinado "
-              f"{informe['psnr_refinado_db']:.2f} dB ({informe['delta_db']:+.2f}) sobre "
-              f"{informe['vistas_retenidas']} vistas RETENIDAS")
-        print("  → " + ("APORTA" if informe["aporta"] else "NO aporta sobre la semilla"))
-
     # Referencia al campo ajustado y su informe de ajuste, para que el `.uos` lleve
     # las DOS capas: la semilla medida (en `fus.snapshot`) y la ajustada (aquí).
     campo_ajustado_ref = None
@@ -1254,10 +1217,9 @@ def main() -> int:
     descriptor_ajustado = None
 
     if args.ajusta_campo:
-        print("\n--- 3b · AJUSTE DEL CAMPO (elipsoides contra la densidad medida) ---")
-        # Complementario de `--refina-3dgs`, no alternativo: aquel optimiza contra los DRR
-        # del volumen y este contra la densidad de las propias semillas, sin renderizador
-        # de por medio. El residual usa la escala de grises de entrada; no acredita HU.
+        print("\n--- 3 · AJUSTE DEL CAMPO (elipsoides contra la densidad medida) ---")
+        # Se ajusta contra la densidad de las propias semillas, sin renderizador de por
+        # medio. El residual usa la escala de grises de entrada; no acredita HU.
         #
         # Va DESPUÉS de la segmentación a propósito. Con `region_id` el ajuste se hace
         # región a región, y entonces la etiqueta de cada elipsoide es exacta por
