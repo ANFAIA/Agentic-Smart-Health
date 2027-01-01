@@ -141,6 +141,31 @@ def test_los_campos_de_una_cabecera_no_estorban(campo: str) -> None:
     assert dia(f"INFORME\nPaciente: Ana López\n{campo}\nFecha: 11/03/2024{DATO}") == SUYA
 
 
+@pytest.mark.parametrize("renglon", [
+    "Caso clínico nº 12", "Caso inventado.", "Datos simulados", "Hoja 1 de 2", "Borrador",
+    "Copia para el paciente", "Este informe es confidencial.", "Solo para uso clínico",
+    "Para la Dra. Vidal", "A la atención del Dr. Gil", "Enviado por: Dr. Gil", "Petición: 123",
+    "Alergias: no conocidas", "Peso: 70 kg", "Campo: 10x10 cm", "Campo de visión: 8x8 cm",
+    "Tamaño de vóxel: 0,2 mm", "Técnica: CBCT con vóxel de 0,2 mm", "kV: 90   mA: 8",
+    "Parámetros de adquisición: 90 kV, 10 mA", "Dosis: 200 mGy", "Exposición: 12 s",
+    "Calidad de la imagen: buena", "Sin contraste", "Boca cerrada", "Arcada superior",
+    "Maxilar y mandíbula", "Hemimandíbula derecha", "Sospecha: quiste", "Objetivo: valorar el 36",
+    "Información clínica: dolor", "Departamento de radiología", "Diagnóstico por la imagen",
+])
+def test_lo_que_suele_ir_tras_el_titulo_no_estorba(renglon: str) -> None:
+    assert dia(f"Informe de CBCT\n{renglon}\nFecha: 11/03/2024" + DATO) == SUYA
+
+
+@pytest.mark.parametrize("renglon", [
+    "Técnica: colgajo de Widman", "Exposición quirúrgica del canino", "Protocolo quirúrgico",
+    "Reconstrucción 36", "Provisional 36", "Hemisección", "Modelo: BLX", "Marca: Straumann",
+    "Dosis: 500 mg cada 8 h", "Medicación: amoxicilina", "Enviada a laboratorio", "Caso previo",
+    "Campo: implante 36", "Arcada superior: blanqueamiento", "Para el paciente, un retenedor",
+])
+def test_lo_que_puede_ser_de_otro_dia_si_estorba(renglon: str) -> None:
+    assert dia(f"Informe de CBCT\n{renglon}\nFecha: 12/05/2019" + DATO) is None
+
+
 @pytest.mark.parametrize("texto", [
     "INFORME\n11/03/2024" + DATO, "Clínica Robles\n11/03/2024" + DATO, "11/03/2024\nINFORME" + DATO,
     "Informe de CBCT 11/03/2024" + DATO, "Exploración del 11/03/2024" + DATO,
