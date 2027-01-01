@@ -71,6 +71,8 @@
 \newif\iffinal \finalfalse
 \newcommand{\todo}[1]{\iffinal\errmessage{Unresolved TODO left in the paper}\else
   \leavevmode{\color{red}\bfseries[TODO:~#1]}\fi}
+% No page break between a paragraph and the list or listing that follows it.
+\newcommand{\pegado}{\csname @beginparpenalty\endcsname=10000\relax}
 \newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
 \newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
 
@@ -213,9 +215,9 @@ or colour. And by our own estimate they save nothing over a sparse grid at the r
   \item \textbf{The representation.} A way to carry CBCT density and scan appearance as layers of 3D
   Gaussians in one frame, in which each layer declares what its values are and whether they were
   measured (\S\ref{sec:gs}), shown on one simulated patient from end to end (\S\ref{sec:example}).
-  \item \textbf{A registration with a known error.} A scan-to-CBCT alignment by the edge of the
-  crowns, measured on simulated patients whose true pose is known, together with the failure of the
-  three methods tried before it (\S\ref{sec:registration} and \S\ref{sec:negative}).
+  \item \textbf{A registration measured where the answer is known.} A scan-to-CBCT alignment by the
+  edge of the crowns, tested on simulated patients and not yet on people, together with the failure of
+  the three methods tried before it (\S\ref{sec:registration} and \S\ref{sec:negative}).
   \item \textbf{Sixteen evaluations against criteria written beforehand} (Table~\ref{tab:evals}).
   Seven failed, and they are told in the same detail as the rest (\S\ref{sec:evidence} and
   \S\ref{sec:negative}).
@@ -228,15 +230,14 @@ sparingly. Nothing here is a clinical validation.
 \section{Related work}\label{sec:related}
 
 \paragraph{Gaussians for X-rays and for appearance.} 3D Gaussian splatting represents a scene with
-anisotropic Gaussians and a fast rasteriser that can be trained from images \cite{kerbl2023}. For
+anisotropic Gaussians, trained from images with a fast rasteriser \cite{kerbl2023}. For
 X-rays, a density replaces opacity and colour. That has been used to synthesise views
-\cite{xgaussian} and to reconstruct volumes \cite{r2gaussian,rgs}, including sparse-view dental CBCT
-\cite{adgs}. Finished CT volumes have been turned into Gaussians for display, in layers that can be
-switched \cite{kleinbeck2025} or without any training \cite{ctbakegs}, and BridgeSplat ties
-Gaussians trained on surgical video to a mesh from the preoperative CT \cite{bridgesplat}. Two
-methods already hold both signals: InsideOut aligns Gaussians trained on photographs with Gaussians
-trained on X-rays \cite{insideout}, and X-Splat trains a single set in which those near the surface
-also carry colour \cite{xsplat}. In dentistry, Gaussians have been fitted to intraoral photographs
+\cite{xgaussian} and to reconstruct volumes \cite{r2gaussian,rgs}, including dental CBCT from few views
+\cite{adgs} or from one panoramic radiograph \cite{xsplatpano}. CT volumes have been turned into Gaussians for display, in switchable layers
+\cite{kleinbeck2025} or without training \cite{ctbakegs}, and BridgeSplat ties Gaussians from surgical
+video to a mesh of the preoperative CT \cite{bridgesplat}. Two methods hold both signals: InsideOut aligns Gaussians trained on photographs with others
+trained on X-rays \cite{insideout}, and X-Splat trains one set in which those near the surface also carry
+colour \cite{xsplat}. In dentistry, they have been fitted to intraoral photographs
 \cite{dentalsplat,dental3r}.
 
 Those works reconstruct or render, and we claim no advance in either. We start from a CBCT volume
@@ -251,30 +252,33 @@ declares whether its values were measured.
 \paragraph{Aligning and fusing CBCT and intraoral scans.} Published methods register the two with
 pose regression followed by clustered surface regions \cite{chung2020registration}, with a learned
 separation of the jaws and surface curvature \cite{kim2023splitjaw}, or on crowns segmented in both
-\cite{kim2023bioeng}. Others go on to fuse them: tooth by tooth, correcting the stitching error of
+\cite{kim2023bioeng}. Others fuse them: tooth by tooth, correcting the stitching error of
 the scan \cite{jang2024integration}, with networks that segment both modalities \cite{liu2023fusion},
 with a tool validated against fusion by experts \cite{baldini2025fusion}, or with an implicit model
-of each tooth \cite{zhu2026fusion}. The registration used here follows an older idea.
-Boundary-based registration aligns a known surface to an image by maximising the change in intensity
-across it, and is established for brain MRI \cite{greve2009}. We apply it to crowns. What we add is
-a measurement of its error against a known truth, and of the error of the methods it replaced.
+of each tooth \cite{zhu2026fusion}.
+% chung2020registration: 10 landmarks annotated by experts. kim2023bioeng: two orthodontists and a dentist.
+% jang2024integration: landmarks annotated by dentists, 112.4 um.
+Three of them measured what we have not, the error at landmarks that experts marked on real patients
+\cite{chung2020registration,kim2023bioeng,jang2024integration}; the last reports 0.11\,mm. Ours follows an
+older idea, established for brain MRI: boundary-based registration aligns a known surface to an image by
+maximising the change in intensity across it \cite{greve2009}. We apply it to crowns, and add its error at every
+point of them where the true pose is known and the same test for the methods it replaced.
 
-\paragraph{Formats and standards.} DICOM \cite{dicom} defines spatial registrations, segmentations,
-surface scan meshes, encapsulated STL and OBJ models and web services to exchange them, and the ADA
-maintains a standard on its use in dentistry \cite{ada2026}. Its current edition has no object for Gaussians. glTF~2.0 \cite{gltf}
-does have a ratified extension for them, \code{KHR\_gaussian\_splatting} \cite{khrgs}, which stores
-opacity and colour but not density. OpenUSD \cite{aousd} composes scenes from layers, and its usdz
-package is, like a \code{.uos}, an uncompressed ZIP \cite{usdz}. FHIR \cite{fhir} covers clinical
-exchange, ISO~18618 \cite{iso18618} an XML format for dental case and CAD/CAM data, and ISO~3950
-\cite{iso3950} the numbering of teeth. Outside dentistry, BIDS \cite{bids} keeps native files and
-describes them beside the data, OME-NGFF \cite{omengff} is a community container for bioimaging, and
-W3C PROV \cite{provdm} models provenance. A scoping review of digital twins in dentistry found seven
-studies among 5{,}989 records, most of them conceptual or prototypes \cite{duggal2026}. UOS reuses
-these standards where it can, and its specification names the target of each piece: registrations to
-DICOM Spatial Registration, tooth labels to DICOM Segmentation, the provenance chain to FHIR
-\code{Provenance}. None of those mappings has been implemented or tested. What UOS adds is one manifest
-for the whole case, which relates the pieces through registrations with their residual, keeps what a
-model inferred in a part that can be removed, and records what each step lost.
+\paragraph{Formats and standards.} DICOM \cite{dicom}, whose current edition has no object for Gaussians,
+defines spatial registrations, segmentations, surface scan meshes, encapsulated STL and OBJ models and web
+services to exchange them, and the ADA maintains a standard on its use in dentistry \cite{ada2026}.
+glTF~2.0 \cite{gltf} has a ratified extension for Gaussians, \code{KHR\_gaussian\_splatting} \cite{khrgs},
+which stores opacity and colour but not density. OpenUSD \cite{aousd} composes scenes from layers, and its
+usdz package is, like a \code{.uos}, an uncompressed ZIP \cite{usdz}. FHIR \cite{fhir} covers clinical
+exchange, ISO~18618 \cite{iso18618} dental case and CAD/CAM data in XML, and ISO~3950 \cite{iso3950} the
+numbering of teeth. Outside dentistry, BIDS \cite{bids} describes native files beside the data, OME-NGFF
+\cite{omengff} is a community container for bioimaging, and W3C PROV \cite{provdm} models provenance. A
+scoping review of digital twins in dentistry found seven studies among 5{,}989 records, most of them
+conceptual or prototypes \cite{duggal2026}. UOS reuses standards where it can, and its specification names a
+target for each piece: DICOM Spatial Registration for the registrations, DICOM Segmentation for the tooth
+labels, FHIR \code{Provenance} for the chain. None has been implemented or tested. What UOS adds is one
+manifest for the whole case, which relates the pieces through registrations with their residual, keeps what a
+model inferred in a removable part, and records what each step lost.
 
 % =============================================================================
 \section{The format}\label{sec:format}
@@ -359,7 +363,7 @@ convention the scanner's, and a container with an asset that cannot be reached f
 because that asset has no place. This is how the patient of Figure~\ref{fig:layers} states it, with the
 matrix cut short:
 % From manifest.json of the example container (docs/research/paciente-de-ejemplo.md).
-\begin{quote}\begin{minipage}{\linewidth}\footnotesize
+{\pegado\begin{quote}\begin{minipage}{\linewidth}\footnotesize
 \begin{verbatim}
 { "id": "reg.ct_to_ios",
   "source_frame": "frame.ct_001",  "target_frame": "frame.ios_master",
@@ -368,7 +372,7 @@ matrix cut short:
   "target_registration_error_mm": null,  "fit_for": ["visualization"],
   "operator": "auto:geometric-fusion-agent@0.4.0",  "verified_by": null }
 \end{verbatim}
-\end{minipage}\end{quote}
+\end{minipage}\end{quote}}
 \code{rms\_error\_mm} is the residual of the fit. The error at anatomical points, which is what a
 clinician would want \cite{fitzpatrick1998}, has its own field, and here it is empty because nobody
 has measured it. \code{verified\_by} is empty because nobody has looked, so a reader must present the
@@ -1216,6 +1220,11 @@ Z.~Li, K.~Xie, F.~Li, C.~Zhou, Y.~Huang, R.~Chen, Z.~Ma and H.~Guo.
 \emph{AD-GS: Anatomical Density-guided 3D Gaussian Splatting for Sparse-View Dental CBCT
 Reconstruction}.
 arXiv preprint arXiv:2610.14963, 2026.
+
+\bibitem{xsplatpano}
+T.~Szczepański, S.~Płotka, M.~K.~Grzeszczyk, T.~Trzciński and A.~Sitek.
+\emph{X-Splat: Geometry-Constrained Gaussian Splatting for 3D CBCT Generation from a Single Panoramic X-Ray}.
+arXiv preprint arXiv:2607.02099, 2026.
 
 \bibitem{kleinbeck2025}
 C.~Kleinbeck, H.~Schieber, K.~Engel, R.~Gutjahr and D.~Roth.
