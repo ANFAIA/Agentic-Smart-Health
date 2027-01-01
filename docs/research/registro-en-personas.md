@@ -1,9 +1,10 @@
 # ¿Cuánto se equivoca el registro en personas?
 
-> **En una frase:** todavía no se sabe. Aquí está cómo se va a medir, escrito antes de abrir los datos.
+> **En una frase:** todavía no se sabe. Aquí está cómo se va a medir, escrito antes de abrir a las personas con las que
+> se mide.
 >
-> **Estado (2027-01-01):** diseñado con 12 personas y con los criterios fijados (§6). Faltan las 100 con las
-> que se mide, que no ha abierto nadie.
+> **Estado (2027-01-01):** preparado con 12 personas y con los criterios fijados (§6). Faltan las 100 del examen, que
+> no ha abierto nadie.
 >
 > **Qué es esto y qué no.** Nadie sabe dónde va de verdad cada escaneo en estos CBCT. Lo que se mide no es el
 > error: es cuánto se contradicen dos registros hechos por separado. No es ninguna validación clínica.
@@ -67,7 +68,8 @@ Son dos cifras donde hay dos grupos de doce pacientes.
 
 ## 5 · Lo visto en las doce de diseño
 
-Nada de esto decide. Son las personas con las que se ha preparado la medida.
+Nada de esto decide. Son las personas con las que se ha preparado la medida. Las cifras de los registros son las de la
+última pasada, con el código de `3558f5cb80`.
 
 **Mordía una de cada cuatro.** A las demás se les ven los dientes separados, hasta seis milímetros. Quién mordía lo dice un
 programa que solo mira el CBCT. Busca la superficie que pasa entre las dos arcadas y mide el hueco entre las muelas. Mordía
@@ -84,13 +86,13 @@ Así que se puede colar alguien con la boca abierta hasta medio milímetro, y es
 cortes a ojo y vio cuatro cerradas. El programa da tres. En la que no, `D` es de 0,78 mm, casi todo en vertical: estaba
 abierta tres cuartos de milímetro, y a ojo no se notaba.
 
-**El milímetro no es el mismo en las dos pruebas.** El CBCT mide un 2,74 % más que el escaneo, y lo mismo en las 24 arcadas
+**El milímetro no es el mismo en las dos pruebas.** El CBCT mide un 2,76 % más que el escaneo, y lo mismo en las 24 arcadas
 (desviación, 0,25). En el simulador, donde tendría que salir cero, esa medida da +0,08 con la misma desviación. Así que es
 del conjunto, y no de cada boca. No se sabe cuál de las dos pruebas lo lleva mal.
 
 Un registro que no deforma no puede arreglar eso: los segundos molares quedan a un milímetro de su sitio. Y `D` casi no lo
 ve, porque a las dos arcadas les pasa lo mismo. Por eso **el CBCT se corrige, con una sola cifra para todos: 1,0275**. Se
-ha elegido con estas doce, y no se toca más. Al lado se dará todo sin corregir.
+ha elegido con estas doce, en una pasada anterior, y no se toca más. Al lado se dará todo sin corregir.
 
 | | Con la escala corregida | Sin corregir |
 |---|---|---|
@@ -99,8 +101,8 @@ ha elegido con estas doce, y no se toca más. Al lado se dará todo sin corregir
 | Escaneos suyos que el programa da por buenos | 24 de 24 | 23 de 24 |
 | Escaneos de otra persona que rechaza | 24 de 24 | |
 
-El programa rechaza un escaneo si no encaja uno de cada tres dientes. En los de otra persona no encajan entre el 43 % y el
-87 %, y en los suyos, con la escala corregida, el 7 % como mucho.
+El programa rechaza un escaneo si un tercio de los dientes no encajan, o si en otro sitio encajaría casi igual. En los de
+otra persona no encajan entre el 43 % y el 86 %. En los suyos, con la escala corregida, el 7 % como mucho.
 
 **`D` ve lo que se cambia a propósito.** En las tres que mordían se movió el escaneo de abajo un cuarto de milímetro, medio y
 uno, en los seis sentidos, y se registró otra vez. Las 54 veces, `D` cambió justo lo que se había movido.
@@ -119,7 +121,7 @@ Las 100 personas de `examen`, una sola vez, desde un commit limpio. Los límites
 | | Criterio | De dónde sale |
 |---|---|---|
 | **P1** | En quien mordía, la mediana de `D` no pasa de **0,30 mm** | Con esa `D`, en el simulador el error no pasa de 0,23 |
-| **P2** | En 95 de cada 100 de ellos, `D` no pasa de **1,5 mm** <!--const:EPSILON_IOS_CBCT_MM--> en ningún punto | Es el límite con el que se juzgó en el simulador, y allí `D` vio las 66 veces que se pasaba |
+| **P2** | En 95 de cada 100 de ellos (de 25, en todos menos uno), `D` no pasa de **1,5 mm** <!--const:EPSILON_IOS_CBCT_MM--> en ningún punto | Es el límite con el que se juzgó en el simulador, y allí `D` vio las 66 veces que se pasaba |
 | **P3** | El programa da por buenos 95 de cada 100 escaneos suyos | En el simulador y en diseño, todos: 48 de 48 |
 | **P4** | Y rechaza 95 de cada 100 de otra persona | También 48 de 48 |
 
