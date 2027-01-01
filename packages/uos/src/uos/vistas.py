@@ -22,7 +22,7 @@ from export_agents.anatomia import (
     normaliza,
     ortogonaliza,
 )
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 VIEWS = "views.json"
 
@@ -34,33 +34,58 @@ FOV_GRADOS = 35.0
 # panel de pieza pegados al modelo, y sin holgura salen cortados.
 _MARGEN = 1.35
 
-class Camera(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+
+class _Parte(BaseModel):
+    """De una vista. Una clave que no se conoce se pasa por alto: puede ser de otro emisor o de
+    una version posterior, y la vista se entiende sin ella."""
+
+    model_config = ConfigDict(extra="ignore")
+
+
+class Camera(_Parte):
     position: list[float] = Field(min_length=3, max_length=3)
     target: list[float] = Field(min_length=3, max_length=3)
     up: list[float] = Field(min_length=3, max_length=3)
     fov: float = FOV_GRADOS
 
 
-class LayerState(BaseModel):
+class LayerState(_Parte):
     """Estado de una capa en una vista. `derived` no aparece: es UOS-Full."""
 
-    model_config = ConfigDict(extra="forbid")
     visible: bool = True
     opacity: float = Field(default=1.0, ge=0.0, le=1.0)
 
 
-class Mpr(BaseModel):
+class Plane(_Parte):
+    """Un plano: un punto suyo y su perpendicular, en milimetros y en el marco canonico."""
+
+    point: list[float] = Field(min_length=3, max_length=3)
+    normal: list[float] = Field(min_length=3, max_length=3)
+
+    @field_validator("normal")
+    @classmethod
+    def _mira_a_algun_sitio(cls, normal: list[float]) -> list[float]:
+        if not any(normal):
+            raise ValueError("una normal de ceros no dice hacia donde mira el plano")
+        return normal
+
+
+class Window(_Parte):
+    """Los grises que se ensenan, como `WindowCenter` y `WindowWidth` en DICOM. No son HU."""
+
+    center: float
+    width: float = Field(gt=0.0)
+
+
+class Mpr(_Parte):
     """El corte multiplanar de una vista (§7). Sin volumen no significa nada."""
 
-    model_config = ConfigDict(extra="forbid")
     enabled: bool = False
-    plane: dict[str, list[float]] | None = None
-    window: dict[str, float] | None = None
+    plane: Plane | None = None
+    window: Window | None = None
 
 
-class View(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+class View(_Parte):
     id: str
     label: str
     camera: Camera
@@ -73,11 +98,11 @@ class View(BaseModel):
     # que cortar y una ventana que ajustar. Cuando el volumen si viaja, callarlos es el
     # error contrario: el §7 los define y un visor los espera.
     mpr: Mpr | None = None
-    clip_planes: list[dict[str, list[float]]] | None = None
+    clip_planes: list[Plane] | None = None
 
-    # `time_cursor_s` del §7 no se emite: es el cursor de la timeline de SEÑALES (§5.4), y
-    # este emisor no produce ninguna. Un cursor temporal sobre un caso sin serie temporal
-    # no apunta a nada.
+    # El cursor de la timeline de SEÑALES (§7). Se lee y no se emite: este emisor no produce
+    # ninguna, y un cursor temporal sobre un caso sin serie temporal no apunta a nada.
+    time_cursor_s: float | None = Field(default=None, exclude=True)
 
 
 def _distancia(pos: np.ndarray, centro: np.ndarray, direccion: np.ndarray) -> float:

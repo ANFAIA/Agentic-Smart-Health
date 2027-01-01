@@ -36,7 +36,7 @@ from uos.auditoria import (
     record_image_encoding,
     record_mesh_precision,
 )
-from uos.clinico import OBSERVATIONS, clinical_layer, colour_layer
+from uos.clinico import OBSERVATIONS, clinical_layer, colour_layer, huellas
 from uos.contenedor import (
     asset_de,
     asset_de_bytes,
@@ -153,12 +153,15 @@ ASSETS_DEL_CBCT = frozenset({"asset.ct_001", "asset.field", "asset.field_fit"})
 
 _MEDIA = {
     ".stl": "model/stl",
+    ".obj": "model/obj",
     ".ply": "application/octet-stream",
     ".glb": "model/gltf-binary",
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
     ".png": "image/png",
     ".pdf": "application/pdf",
+    ".txt": "text/plain",
+    ".md": "text/markdown",
 }
 
 
@@ -314,7 +317,7 @@ class UOSExportAgent(BaseExportAgent):
     """
 
     name = "uos-export-agent"
-    version = "0.23.0"
+    version = "0.24.0"
 
     def __init__(self, store: Any, **kwargs: Any) -> None:
         super().__init__(**kwargs)
@@ -1161,18 +1164,12 @@ class UOSExportAgent(BaseExportAgent):
             inferido = clinical_layer(entrada, [], inferred=True)
             if not inferido["teeth"] and not inferido["measurements"]:
                 continue
-            fuentes = [
-                f"asset.doc_{j:03d}" for j, doc in enumerate(informes or [])
-                if doc.exists() and (
-                    obs.provenance.source_file == next(
-                        (a.uri for a in assets if a.id == f"asset.doc_{j:03d}"), None,
-                    )
-                    or (not obs.provenance.source_file.startswith("sha256:")
-                        and doc.resolve() == Path(obs.provenance.source_file).resolve())
-                )
-            ]
+            # Un informe, o los dos escaneos sobre los que se mide la mordida. El del antagonista
+            # puede no estar en el caso: entonces se nombra el que esta y se dice que falta otro.
+            citadas = set(huellas(obs.provenance.source_file))
+            fuentes = [a.id for a in assets if a.uri in citadas]
             mete_inferido(i, inferido, {"name": obs.provenance.model, "weights_sha256": None},
-                          fuentes, bool(fuentes))
+                          fuentes, bool(citadas) and citadas <= {a.uri for a in assets})
 
         # El color de cada diente, todos en uno. Se mide en las fotos, y se va con la inferencia
         # porque de qué diente es cada píxel lo dicen los números que puso un modelo.

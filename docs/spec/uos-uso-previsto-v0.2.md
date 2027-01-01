@@ -51,7 +51,7 @@ B1 compara palabras, porque Bite2Text no trae milímetros. Que se cumpla no dice
 
 | Id | Estado |
 |---|---|
-| B1 | **Resalte: cumple**, con el límite en −0,027 (374 casos). **Solapamiento: no cumple**, en −0,155 (369 casos). Una sola ejecución, el 31 de diciembre de 2026 ([la nota](../research/mordida.md), §6). |
+| B1 | **Resalte: cumple**, con el límite en −0,027 (374 casos). **Solapamiento: no cumple**, en −0,155 (369 casos). Una sola ejecución, el 31 de diciembre de 2026 ([la nota](../research/mordida.md), §6). El solapamiento tendrá otra, con límites nuevos, casos que nadie ha mirado y [su criterio ya fijado](../research/mordida.md#9-segundo-intento-del-solapamiento). |
 | B2 | Cumple: 3 de 376 casos sin medir, los tres con su motivo. |
 | B3 | **Sin umbral ni datos.** Hace falta un especialista que mida. |
 

@@ -65,7 +65,15 @@ El validador repite ese recorrido. Rechaza ciclos, identificadores de eventos
 duplicados, cambios de origen, pérdidas heredadas eliminadas o modificadas,
 inventarios discordantes y eliminación de incertidumbre heredada. Una referencia
 no resuelta no permite afirmar historia conocida. Las fuentes del registro deben
-coincidir con `derived_from` del manifiesto.
+ser las mismas que dice `derived_from` en el manifiesto. El orden no importa, ni en
+las fuentes ni en las pérdidas heredadas.
+
+También rechaza un registro que nombra algo que no está en el caso, sea una
+evidencia, la referencia de una métrica o un registro geométrico; y una inferencia
+que no dice su modelo, o cuyo sidecar cuenta otro modelo u otras fuentes. Cada
+`origin` va con una capa y pide o no su `process`. La §3.1 de la
+[especificación](uos-format-spec-v0.4.tex) tiene esa tabla y dice qué sale como
+error 20 y qué como 21.
 
 La captura automática actual incluye:
 

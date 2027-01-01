@@ -71,9 +71,10 @@ def dato(campo: str, valor: Any, **kw: Any) -> RecordEntry:
 
 
 def dice(pieza: str, *hallazgos: str, ref: str = INFORME, el: str | None = "2026-12-01",
-         modelo: bool = False, **valores: Any) -> dict[str, Any]:
+         modelo: bool = False, sin_capa: bool = False, **valores: Any) -> dict[str, Any]:
     """Lo que un informe dice de una pieza."""
-    marca = {"regulatory": {"layer": 3 if modelo else 1}, "source_ref": ref, "observed": el,
+    marca = {**({} if sin_capa else {"regulatory": {"layer": 3 if modelo else 1}}),
+             "source_ref": ref, "observed": el,
              "derivation": "inferred" if modelo else "deterministic"}
     return {"fdi": pieza, **{k: {"value": v, **marca} for k, v in valores.items()},
             "findings": {"value": [{"display": h, "provenance": marca} for h in hallazgos]}}
@@ -309,7 +310,7 @@ SIN_36 = {c: n for c, n in ABAJO.items() if c != "36"}
      {"informe": [dice("36", "restauracion")], "escaneos": [SIN_36]}),
     # Lo que se dedujo es de un modelo, aunque venga en el fichero del informe.
     ("presence-seen", "warn", {"model": "NO", "record": "SÍ"},
-     {"informe": [dice("36", "ausente", modelo=True)],
+     {"informe": [dice("36", "ausente", modelo=True, sin_capa=True)],
       "ficha": [dato("tooth_status", "present", tooth="36")]}),
     # El implante que se quitó ya no explica que se vea algo.
     ("presence-seen", "warn", {"record": "NO", "scan": "SÍ"},

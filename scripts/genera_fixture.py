@@ -21,6 +21,10 @@ contrario de lo que hace falta.
 **Cada caso roto sale del valido**, parcheandolo. Fabricarlos por separado dejaria que
 divergieran en cosas que no son el defecto que quieren probar, y entonces un lector que
 rechace uno no sabria por cual de las dos razones.
+
+**Los 20 de la segunda prueba del lector no se generan**: son ficheros fijos, y su huella se
+publico antes de que nadie los leyera (`docs/research/lector-independiente.md`, §9). Aqui solo se
+copian, con las respuestas que se sellaron entonces.
 """
 
 from __future__ import annotations
@@ -35,7 +39,13 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ / "packages" / "uos" / "src"))
 
-RESUMEN_EN = "Generates the format's conformance fixture: one valid container and several broken."
+RESUMEN_EN = (
+    "Generates 22 of the 42 containers of the format's conformance fixture; the other 20 are fixed."
+)
+
+PUBLICADO = RAIZ / "fixtures" / "uos-0.4"
+#: Las respuestas de los 20 que no se generan.
+FIJOS = RAIZ / "docs" / "research" / "lector-independiente-2" / "respuestas.json"
 
 
 def _reescribe(origen: Path, destino: Path, cambia) -> None:
@@ -75,6 +85,34 @@ def _sin_cadena(nombre: str, crudo: bytes, toca) -> bytes | None:
     return None if nombre.startswith("provenance/") else crudo
 
 
+def _otro_json(origen: Path, uri: str, toca, del_manifiesto=lambda doc: None):
+    """El parche que cambia un JSON de dentro, con su huella al dia en el manifiesto.
+
+    Sin ponerla al dia, el caso fallaria ademas por el hash.
+    """
+    with zipfile.ZipFile(origen) as z:
+        doc = json.loads(z.read(uri))
+    toca(doc)
+    crudo = json.dumps(doc, indent=1, ensure_ascii=False).encode()
+
+    def huella(m: dict) -> None:
+        asset = next(a for a in m["assets"] if a["uri"] == uri)
+        asset.update(sha256=hashlib.sha256(crudo).hexdigest(), bytes=len(crudo))
+        del_manifiesto(m)
+
+    return lambda n, c: crudo if n == uri else _sin_cadena(n, c, huella)
+
+
+def _sin_nombre(serie: Path) -> Path:
+    """La serie sintetica sin el nombre del paciente en sus cabeceras."""
+    import pydicom
+
+    for corte in serie.glob("*.dcm"):
+        ds = pydicom.dcmread(corte)
+        ds.PatientName = ""
+        ds.save_as(corte)
+    return serie
+
 
 def _con_la_serie_dentro(destino: Path, serie: Path) -> Path:
     """Un contenedor que CUSTODIA la serie corte a corte.
@@ -85,7 +123,7 @@ def _con_la_serie_dentro(destino: Path, serie: Path) -> Path:
     maquinaria no existe. Un validador tiene que funcionar sobre lo que escribio OTRO
     emisor, incluido uno que si decida llevar el DICOM dentro, y eso es lo que se prueba.
     """
-    from uos.contenedor import asset_de_directorio, write_uos
+    from uos.contenedor import asset_de_directorio, partes_y_rango, write_uos
     from uos.manifiesto import (
         UOS_VERSION,
         AssetKind,
@@ -94,18 +132,37 @@ def _con_la_serie_dentro(destino: Path, serie: Path) -> Path:
         Manifest,
         PHIState,
         Registration,
+        RegistrationFitness,
         Subject,
         Visit,
     )
+    from uos.vistas import VIEWS, Camera, LayerState, Mpr, Plane, View, Window
     from uos.volumen import SIDECAR, describe_series
 
     sidecar_uri = SIDECAR.format(id="ct_001")
-    sidecar, _ = describe_series(serie, frame="frame.ct_001")
+    partes, rango = partes_y_rango(_sin_nombre(serie))
+    sidecar, _ = describe_series(serie, frame="frame.ct_001", rango_pixeles=rango)
+    # El registro es la identidad: el centro del volumen es el mismo en los dos marcos.
+    centro = [n * paso / 2 for n, paso in
+              zip(sidecar["dimensions"], sidecar["spacing_mm"], strict=True)]
+    bajo, alto = sidecar["value_range"]
+    corte = View(
+        id="view.corte_axial", label="Corte axial", visit="v1",
+        camera=Camera(position=[centro[0], centro[1], centro[2] + 150.0], target=centro,
+                      up=[0.0, -1.0, 0.0]),
+        layers={"volume": LayerState()},
+        mpr=Mpr(enabled=True, plane=Plane(point=centro, normal=[0.0, 0.0, 1.0]),
+                window=Window(center=(bajo + alto) / 2, width=alto - bajo)),
+        clip_planes=[Plane(point=centro, normal=[0.0, 0.0, -1.0])],
+    )
     m = Manifest(
         case_id="urn:uuid:0", generator={"name": "fixture", "version": UOS_VERSION},
         phi_state=PHIState.PSEUDONYMIZED, subject=Subject(pseudonym="FIXTURE-0001"),
         deidentification=Deidentification(
             profile="DICOM PS3.15 E.1 Basic Application Level Confidentiality Profile",
+            options=[Deidentification.FECHAS_EXACTAS, Deidentification.LIMPIA_RASGOS],
+            applied_to=["asset.ct_001"],
+            note="the series is synthetic: there is no face in it and no patient behind it",
         ),
         canonical_frame=Frame(id="frame.ios_master"),
         frames=[Frame(
@@ -117,11 +174,12 @@ def _con_la_serie_dentro(destino: Path, serie: Path) -> Path:
         assets=[asset_de_directorio(
             serie, "volume/ct_001/", id_="asset.ct_001", kind=AssetKind.VOLUME,
             visit="v1", frame="frame.ct_001", media_type="application/dicom",
-            sidecar_uri=sidecar_uri,
+            sidecar_uri=sidecar_uri, partes=partes,
         )],
         registrations=[Registration(
             id="reg.ct_to_ios", source_frame="frame.ct_001",
             target_frame="frame.ios_master", method="manual", operator="user:fixture",
+            fit_for=[RegistrationFitness.VISUALIZACION],
             transform_4x4_row_major=[1.0, 0, 0, 0, 0, 1.0, 0, 0,
                                      0, 0, 1.0, 0, 0, 0, 0, 1.0],
         )],
@@ -129,7 +187,8 @@ def _con_la_serie_dentro(destino: Path, serie: Path) -> Path:
     )
     return write_uos(
         destino, m, [], directorios={"volume/ct_001/": serie},
-        extras={sidecar_uri: json.dumps(sidecar)},
+        extras={sidecar_uri: json.dumps(sidecar),
+                VIEWS: json.dumps({"views": [corte.model_dump(mode="json")]}, indent=1)},
     )
 
 
@@ -144,7 +203,13 @@ def _rompe_hash_interno(doc: dict) -> None:
 
 def _registro_sin_revisar(doc: dict) -> None:
     """El CBCT alineado al escaner por un programa, sin que nadie lo haya comprobado."""
-    from uos.manifiesto import AnatomicalConvention, Frame, Registration, Regulatory
+    from uos.manifiesto import (
+        AnatomicalConvention,
+        Frame,
+        Registration,
+        RegistrationFitness,
+        Regulatory,
+    )
 
     doc["frames"].append(
         Frame(id="frame.ct_001", anatomical=AnatomicalConvention.LPS).model_dump(mode="json"))
@@ -152,8 +217,13 @@ def _registro_sin_revisar(doc: dict) -> None:
         id="reg.ct_to_ios", source_frame="frame.ct_001",
         target_frame=doc["canonical_frame"]["id"], method="icp_surface",
         operator="auto:fixture", rms_error_mm=0.45, regulatory=Regulatory(layer=2),
+        fit_for=[RegistrationFitness.VISUALIZACION],
         transform_4x4_row_major=[1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0],
     ).model_dump(mode="json")]
+
+
+def _huella(fichero: Path) -> str:
+    return hashlib.sha256(fichero.read_bytes()).hexdigest()
 
 
 def _corona(*, con_huecos: bool):
@@ -188,8 +258,11 @@ def _corona(*, con_huecos: bool):
                   consent=["lab_manufacturing"], entries=entradas)
 
 
-def _medidas(escaneos: tuple[str, str]) -> list:
-    """Una medida con su error, otra en la que se intento y no se conoce, y otra que no lo dice."""
+def _medidas(informe: Path, escaneos: tuple[Path, Path]) -> list:
+    """Una medida con su error, otra en la que se intento y no se conoce, y otra que no lo dice.
+
+    La del error la propone un programa sobre los dos escaneos; las otras dos, el informe.
+    """
     from analysis_agents.mordida import Mordida, como_medidas
     from core_schemas import Derivation, MeasurementError, Medida, Modality, Provenance
 
@@ -197,8 +270,8 @@ def _medidas(escaneos: tuple[str, str]) -> list:
         return Medida(
             nombre=nombre, valor=valor, unidad="%", normal_min=85, normal_max=100, error=error,
             provenance=Provenance(
-                source_file="x", modality=Modality.REPORT, agent="fixture", confidence=0.9,
-                derivation=Derivation.DETERMINISTIC))
+                source_file=f"sha256:{_huella(informe)}", modality=Modality.REPORT,
+                agent="fixture", confidence=0.9, derivation=Derivation.DETERMINISTIC))
 
     return [
         del_informe("POC TA", 91.0, MeasurementError(
@@ -207,7 +280,8 @@ def _medidas(escaneos: tuple[str, str]) -> list:
         *como_medidas(
             Mordida(resalte_mm=2.5, solapamiento_mm=2.0, error_resalte_mm=0.42,
                     error_solapamiento_mm=0.3, por_incisivo={11: (2.1, 2.0), 21: (2.9, 2.0)}),
-            escaneos=escaneos, modelo="fixture-model", confianza=0.9)]
+            escaneos=(_huella(escaneos[0]), _huella(escaneos[1])), modelo="fixture-model",
+            confianza=0.9)]
 
 
 def _diente_mas_cercano(puntos):
@@ -298,7 +372,6 @@ def _caso_con_gaussianas(trabajo: Path) -> tuple[Path, list[dict]]:
     que diente, de que color y de que densidad es cada punto.
     """
     import numpy as np
-    import pydicom
     from agent_orchestrator import CaseInput, IngestionPipeline
     from core_schemas import (
         ClinicalAttributes,
@@ -313,12 +386,11 @@ def _caso_con_gaussianas(trabajo: Path) -> tuple[Path, list[dict]]:
     from gaussian_engine.tono_foto import rgb_de_lab
     from ingestion_agents import ArtifactStore, synthetic
     from uos import UOSExportAgent
+    from uos.auditoria import open_for_rewrite, write_successor
+    from uos.control import comprueba_encaje
 
     synthetic.write_case(trabajo, patient_id="FIXTURE-0001", spacing=1.2)
-    for corte in (trabajo / "cbct").glob("*.dcm"):  # con un nombre dentro, la serie no viaja
-        ds = pydicom.dcmread(corte)
-        ds.PatientName = ""
-        ds.save_as(corte)
+    _sin_nombre(trabajo / "cbct")  # con un nombre dentro, la serie no viaja
     (foto := trabajo / "photo.jpg").write_bytes(b"synthetic photograph")
     almacen = ArtifactStore(trabajo / "artifacts")
     snapshot = IngestionPipeline(almacen).run(CaseInput.from_case_dir(trabajo)).snapshot
@@ -344,7 +416,7 @@ def _caso_con_gaussianas(trabajo: Path) -> tuple[Path, list[dict]]:
         return RegionalObservation(
             region_id=str(diente), timestamp=None, attributes=ClinicalAttributes(color=ColorCorona(
                 cervical=tonos[diente], medio=tonos[diente], incisal=tonos[diente],
-                foto_sha256=hashlib.sha256(foto.read_bytes()).hexdigest(), n_pixeles=900,
+                foto_sha256=_huella(foto), n_pixeles=900,
                 correccion_iluminacion=(0.61, 0.58, 0.66))),
             provenance=Provenance(source_file=foto.name, modality=Modality.IMAGE, agent="fixture",
                                   derivation=Derivation.DETERMINISTIC))
@@ -364,11 +436,17 @@ def _caso_con_gaussianas(trabajo: Path) -> tuple[Path, list[dict]]:
         pesos_segmentacion_sha256=pesos, registrador="user:fixture", metodo_registro="manual")
     if not salida.ok:
         raise SystemExit(f"no se pudo generar el caso con gaussianas: {salida.detail}")
+    # Alguien mira que el escaneo encaja en el CBCT. Sin eso, la union del campo, que la compone
+    # un programa, es provisional y se avisa.
+    manifiesto, contenido = open_for_rewrite(salida.path)
+    comprueba_encaje(manifiesto, "frame.ct_001", "user:fixture")
+    escrito = write_successor(salida.path, trabajo / "revisado.uos", manifiesto, contenido,
+                              note="a person checked that the scan fits the CBCT")
 
     # La que mas se aleja si se lee al reves: donde pesan mas sus vecinas.
     cual = int((campo["density"] / ajustado["density"]).argmax())
     bajo, alto = campo["hu_range"]
-    return salida.path, [
+    return escrito, [
         {"of": f"centre of Gaussian {cual} of scene/field.ply, counting from 0, in "
                "frame.ios_master, in mm",
          "is": np.round(en_el_escaneo[cual].astype(float), 3).tolist()},
@@ -401,30 +479,35 @@ def genera(destino: Path) -> list[dict]:
     )
     if resultado.snapshot is None:
         raise SystemExit("la ingesta sintetica no produjo snapshot")
-    salida = UOSExportAgent(almacen).export(
-        resultado.snapshot, trabajo / "export", pseudonimo="FIXTURE-0001",
-        malla=trabajo / "entrada" / "scan_upper.obj",
-    )
-    if not salida.ok:
-        raise SystemExit(f"no se pudo generar el contenedor base: {salida.detail}")
+    escaneo = trabajo / "entrada" / "scan_upper.obj"
+    informe = trabajo / "entrada" / "informe.txt"
 
-    valido = destino / "valid.uos"
-    valido.write_bytes(salida.path.read_bytes())
+    def exporta(nombre: str, snapshot=resultado.snapshot, **mas) -> Path:
+        """Un caso con su escaneo y su informe, escrito por el escritor de verdad."""
+        salida = UOSExportAgent(almacen).export(
+            snapshot, trabajo / f"export-{nombre}", pseudonimo="FIXTURE-0001", malla=escaneo,
+            informes=[informe, *mas.pop("otros", [])], **mas)
+        if not salida.ok:
+            raise SystemExit(f"no se pudo generar {nombre}: {salida.detail}")
+        (destino / nombre).write_bytes(salida.path.read_bytes())
+        return destino / nombre
+
+    valido = exporta("valid.uos")
     indice = [{
-        "file": "valid.uos",
-        "expects": "valid",
-        "why": "the reference container. A conformant reader accepts it with no errors.",
+        "file": "valid.uos", "expects": "valid", "section": "§C",
+        "why": "the reference container. A conformant reader accepts it with no errors",
     }]
 
-    def caso_roto(nombre: str, espera: str, codigo: str, porque: str, cambia,
+    def caso_roto(nombre: str, espera: str, codigo: str, seccion: str, porque: str, cambia,
                   origen: Path = valido) -> None:
         _reescribe(origen, destino / nombre, cambia)
-        indice.append({"file": nombre, "expects": espera, "code": codigo, "why": porque})
+        indice.append({"file": nombre, "expects": espera, "code": codigo, "section": seccion,
+                       "why": porque})
 
     caso_roto(
-        "undeclared-entry.uos", "error", "UOS-E-017g",
+        "undeclared-entry.uos", "error", "UOS-E-017g", "§4, §13.2",
         "carries a file the manifest does not name: no hash vouching for it and no regulatory "
-        "layer. This is the shape a leak would have (§14.6)",
+        "layer. This is the shape a leak would have",
         lambda n, c: c,
     )
     with zipfile.ZipFile(destino / "undeclared-entry.uos", "a",
@@ -432,16 +515,16 @@ def genera(destino: Path) -> list[dict]:
         z.writestr("colado.txt", "nadie declara esto")
 
     caso_roto(
-        "hash-mismatch.uos", "error", "UOS-E-005",
+        "hash-mismatch.uos", "error", "UOS-E-005", "§3.4.1",
         "an asset declares a sha256 that is not the one of its bytes",
         # El de un asset que VIAJA: el de uno externo lo caza el contrato antes de llegar
         # al algoritmo, y este caso existe para probar el check de hashes.
         lambda n, c: _sin_cadena(n, c, _rompe_hash_interno),
     )
     caso_roto(
-        "manifest-not-first.uos", "error", "UOS-E-001",
+        "manifest-not-first.uos", "error", "UOS-E-001", "§2",
         "`manifest.json` is not the first physical entry of the ZIP, so a reader cannot read "
-        "it without walking the whole container (§3)",
+        "it without walking the whole container",
         lambda n, c: None if n == "manifest.json" else c,
     )
     with zipfile.ZipFile(valido) as z:
@@ -450,32 +533,38 @@ def genera(destino: Path) -> list[dict]:
                          zipfile.ZIP_STORED) as z:
         z.writestr("manifest.json", man)
 
+
+    def _de_un_modelo(fidelidad: dict) -> None:
+        suyo = fidelidad["assets"]["asset.clinical"]
+        suyo["origin"], suyo["process"]["model"] = "inferred", "fixture-model"
+
     caso_roto(
-        "layer-3-outside-derived.uos", "error", "UOS-E-017",
-        "an asset declares layer 3 and does not live under `derived/`, so deleting that "
-        "directory would not remove the inference (§9)",
-        lambda n, c: _sin_cadena(n, c, lambda d: d["assets"][0].update(
-            {"regulatory": {"layer": 3, "clearances": []}}
-        )),
+        "layer-3-outside-derived.uos", "error", "UOS-E-017", "§9",
+        "`clinical/observations.json` declares layer 3 and does not live under `derived/`, so "
+        "deleting that directory would not remove the inference",
+        # El registro de fidelidad dice lo mismo que el manifiesto: si no, habria dos defectos.
+        _otro_json(valido, "metadata/fidelity-provenance.json", _de_un_modelo,
+                   lambda d: next(a for a in d["assets"] if a["id"] == "asset.clinical").update(
+                       regulatory={"layer": 3, "clearances": []})),
     )
     caso_roto(
-        "provisional-registration.uos", "warning", "UOS-W-016",
+        "provisional-registration.uos", "warning", "UOS-W-016", "§4.4",
         "an automatic registration with no `verified_by`: the container is VALID and the viewer "
-        "must present it as provisional (§6). A reader that does not warn hides it",
+        "must present it as provisional. A reader that does not warn hides it",
         lambda n, c: _sin_cadena(n, c, _registro_sin_revisar),
     )
     caso_roto(
-        "higher-minor-new-field.uos", "valid-with-warning", "UOS-W-004",
+        "higher-minor-new-field.uos", "valid-with-warning", "UOS-W-004", "§15.2",
         "declares a higher minor version and carries a field this reader does not know: it "
-        "must be ignored and NAMED, not grounds for rejecting the container (§15.2)",
+        "must be ignored and NAMED, not grounds for rejecting the container",
         lambda n, c: _sin_cadena(n, c, lambda d: d.update(
             {"uos_version": "0.99", "field_from_the_future": 1}
         )),
     )
     caso_roto(
-        "compressed.uos", "error", "UOS-E-002",
+        "compressed.uos", "error", "UOS-E-002", "§2",
         "the ZIP uses DEFLATE instead of STORE, so range access --- the whole point of the "
-        "wrapper --- does not work (§2)",
+        "wrapper --- does not work",
         lambda n, c: c,
     )
     with zipfile.ZipFile(valido) as z:
@@ -491,23 +580,25 @@ def genera(destino: Path) -> list[dict]:
     con_serie = _con_la_serie_dentro(destino / "series-complete.uos",
                                      trabajo / "entrada" / "cbct")
     indice.append({
-        "file": "series-complete.uos", "expects": "valid",
-        "why": "it holds the whole DICOM series and every slice matches its hash (§6). "
-                  "Our writer does not emit this way --- it references the originals --- "
-                  "and a validator has to accept a writer that does. Note it reaches NO "
-                  "conformance level, and that is correct: UOS-Core requires a renderable "
-                  "scene and this container carries only the volume",
+        "file": "series-complete.uos", "expects": "valid", "section": "§3.4.2, §4.18, §6, §10",
+        "why": "it holds the whole DICOM series and every slice matches its hash. "
+               "Our writer does not emit this way --- it references the originals --- "
+               "and a validator has to accept a writer that does. A CBCT inside gives away the "
+               "face, so `deidentification.options` says that it was cleaned. Its one view cuts "
+               "the volume, with `mpr` and `clip_planes`. Note it reaches NO conformance level, "
+               "and that is correct: UOS-Core requires a renderable scene and this container "
+               "carries only the volume",
     })
 
     def _de_la_serie(nombre: str, espera: str, porque: str, cambia) -> None:
-        caso_roto(nombre, espera, "UOS-E-007", porque, cambia, origen=con_serie)
+        caso_roto(nombre, espera, "UOS-E-007", "§3.4.2, §6", porque, cambia, origen=con_serie)
 
     cortes = sorted(n for n in zipfile.ZipFile(con_serie).namelist()
                     if n.startswith("volume/ct_001/"))
     _de_la_serie(
         "series-slice-missing.uos", "error",
         f"slice {cortes[len(cortes) // 2]!r} is missing. A digest over the set would "
-        "only say that something changed; §6 requires saying WHICH",
+        "only say that something changed; the format requires saying WHICH",
         lambda n, c: None if n == cortes[len(cortes) // 2] else c,
     )
     _de_la_serie(
@@ -537,32 +628,24 @@ def genera(destino: Path) -> list[dict]:
         import pydicom
 
         ds = pydicom.dcmread(io.BytesIO(crudo))
-        ds.PatientName = ""
-        ds.InstitutionName = ""
+        ds.StudyDate = ""
         salida = io.BytesIO()
         ds.save_as(salida)
         return salida.getvalue()
 
     _de_la_serie(
         "series-slice-deidentified.uos", "error",
-        f"slice {cortes[0]!r} has had tags cleaned: it keeps its SOP Instance UID and "
+        f"slice {cortes[0]!r} has had its study date removed: it keeps its SOP Instance UID and "
         "its pixels, but its whole-file hash and size no longer match. UID and stored "
-        "PixelData do not establish semantic equivalence; regenerate the manifest (§6)",
+        "PixelData do not establish semantic equivalence; regenerate the manifest",
         _deidentifica,
     )
 
     # ── check 17p · la ficha del caso, `clinical/record.json` (§8.1) ──────────
     def con_ficha(nombre: str, porque: str, *, con_huecos: bool) -> Path:
-        salida = UOSExportAgent(almacen).export(
-            resultado.snapshot, trabajo / nombre, pseudonimo="FIXTURE-0001",
-            malla=trabajo / "entrada" / "scan_upper.obj", ficha=_corona(con_huecos=con_huecos),
-        )
-        if not salida.ok:
-            raise SystemExit(f"no se pudo generar {nombre}: {salida.detail}")
-        (destino / nombre).write_bytes(salida.path.read_bytes())
-        indice.append({"file": nombre, "expects": "valid", "distributable": not con_huecos,
-                       "why": porque})
-        return destino / nombre
+        indice.append({"file": nombre, "expects": "valid", "section": "§8.1, §D",
+                       "distributable": not con_huecos, "why": porque})
+        return exporta(nombre, ficha=_corona(con_huecos=con_huecos))
 
     completa = con_ficha(
         "record-complete.uos",
@@ -577,20 +660,12 @@ def genera(destino: Path) -> list[dict]:
         "and while one of them says `block` the container is not `UOS-Distributable`",
         con_huecos=True,
     )
-    with zipfile.ZipFile(completa) as z:
-        ficha = json.loads(z.read("clinical/record.json"))
-    next(e for e in ficha["entries"] if e["field"] == "shade").pop("scale")
-    sin_guia = json.dumps(ficha, indent=1, ensure_ascii=False).encode()
-
-    def _huella(doc: dict) -> None:
-        asset = next(a for a in doc["assets"] if a["uri"] == "clinical/record.json")
-        asset.update(sha256=hashlib.sha256(sin_guia).hexdigest(), bytes=len(sin_guia))
-
     caso_roto(
-        "record-grade-without-scale.uos", "error", "UOS-E-017p",
+        "record-grade-without-scale.uos", "error", "UOS-E-017p", "§8.1",
         "a shade in the record, `A2`, does not name its guide. A grade without its scale can be "
         "read as another one, so it is an error and not a gap",
-        lambda n, c: sin_guia if n == "clinical/record.json" else _sin_cadena(n, c, _huella),
+        _otro_json(completa, "clinical/record.json", lambda ficha: next(
+            e for e in ficha["entries"] if e["field"] == "shade").pop("scale")),
         origen=completa,
     )
 
@@ -599,21 +674,19 @@ def genera(destino: Path) -> list[dict]:
 
     del_modelo, corregidas = _etiquetas(
         almacen.load(resultado.snapshot.surface_ref)["positions"])
-    escaneos = ("a" * 64, "b" * 64)
-    salida = UOSExportAgent(almacen).export(
-        resultado.snapshot.model_copy(update={"medidas": _medidas(escaneos)}),
-        trabajo / "error-and-correction", pseudonimo="FIXTURE-0001",
-        malla=trabajo / "entrada" / "scan_upper.obj", etiquetas_ios=corregidas,
-        estado_etiquetas="changed",
+    # La mordida se mide con las dos arcadas, asi que el caso declara tambien la de abajo.
+    abajo = synthetic.write_mesh_obj(
+        trabajo / "scan_lower.obj",
+        [f"4{p}" for p in range(8, 0, -1)] + [f"3{p}" for p in range(1, 9)])
+    con_error = exporta(
+        "error-and-correction.uos",
+        resultado.snapshot.model_copy(update={"medidas": _medidas(informe, (escaneo, abajo))}),
+        otros=[abajo], etiquetas_ios=corregidas, estado_etiquetas="changed",
         correcciones={str(c): {"by": "dentist", "date": "2026-12-30", "vertices_changed": n,
                                "source": "Closed curves traced on the scan"}
                       for c, n in cambiados(del_modelo, corregidas).items()})
-    if not salida.ok:
-        raise SystemExit(f"no se pudo generar error-and-correction.uos: {salida.detail}")
-    con_error = destino / "error-and-correction.uos"
-    con_error.write_bytes(salida.path.read_bytes())
     indice.append({
-        "file": con_error.name, "expects": "valid",
+        "file": con_error.name, "expects": "valid", "section": "§8, §9.1",
         "why": "three measurements: the overjet with its error, one whose error was tried and is "
                "not known (`value: null`) and one that declares none. And labels whose border a "
                "dentist corrected on teeth 16 and 26, which `derived/seg_teeth.meta.json` says. "
@@ -621,27 +694,18 @@ def genera(destino: Path) -> list[dict]:
     })
 
     def _con_otro_error(cambio: dict):
-        """Cambia el `error` de la primera medida transcrita, y la huella de su fichero."""
-        with zipfile.ZipFile(con_error) as z:
-            doc = json.loads(z.read("clinical/observations.json"))
-        doc["measurements"][0]["error"].update(cambio)
-        crudo = json.dumps(doc, indent=1, ensure_ascii=False).encode()
-
-        def huella(m: dict) -> None:
-            asset = next(a for a in m["assets"] if a["uri"] == "clinical/observations.json")
-            asset.update(sha256=hashlib.sha256(crudo).hexdigest(), bytes=len(crudo))
-
-        return lambda n, c: (
-            crudo if n == "clinical/observations.json" else _sin_cadena(n, c, huella))
+        """Cambia el `error` de la primera medida transcrita."""
+        return _otro_json(con_error, "clinical/observations.json",
+                          lambda doc: doc["measurements"][0]["error"].update(cambio))
 
     caso_roto(
-        "measurement-error-negative.uos", "error", "UOS-E-017r",
+        "measurement-error-negative.uos", "error", "UOS-E-017r", "§8",
         "the `error` of a measurement is -0.4. An error is a size, never below zero, and one that "
         "is not known is `null`",
         _con_otro_error({"value": -0.4}), origen=con_error,
     )
     caso_roto(
-        "measurement-error-unknown-kind.uos", "error", "UOS-E-017r",
+        "measurement-error-unknown-kind.uos", "error", "UOS-E-017r", "§8",
         "the `error` of a measurement says it is of kind `trueness`. Only `precision` and "
         "`accuracy` exist, because a reader has to be able to tell which one it is showing",
         _con_otro_error({"kind": "trueness"}), origen=con_error,
@@ -655,7 +719,7 @@ def genera(destino: Path) -> list[dict]:
         return json.dumps(meta, indent=1, ensure_ascii=False).encode()
 
     caso_roto(
-        "correction-of-missing-tooth.uos", "error", "UOS-E-017s",
+        "correction-of-missing-tooth.uos", "error", "UOS-E-017s", "§9.1",
         "it declares that a person corrected the border of tooth 36, which is not in the labels",
         _corrige_uno_que_no_esta, origen=con_error,
     )
@@ -665,7 +729,8 @@ def genera(destino: Path) -> list[dict]:
     escrito, lecturas = _caso_con_gaussianas(trabajo / "gaussian-layers")
     con_gaussianas.write_bytes(escrito.read_bytes())
     indice.append({
-        "file": con_gaussianas.name, "expects": "valid", "distributable": False,
+        "file": con_gaussianas.name, "expects": "valid", "section": "§5.4, §5.6, §9.2",
+        "distributable": False,
         "why": "one Gaussian layer of each kind. The density measured by the CBCT, "
                "`scene/field.ply`, is read as a sample; the field fitted to it, "
                "`derived/field_fit.ply`, as a sum: both give the same density, and the other way "
@@ -685,11 +750,16 @@ def genera(destino: Path) -> list[dict]:
         return json.dumps(meta, indent=1, ensure_ascii=False).encode()
 
     caso_roto(
-        "density-read-as-sum.uos", "error", "UOS-E-017t",
+        "density-read-as-sum.uos", "error", "UOS-E-017t", "§5.6",
         "the descriptor of the layer the CBCT measured says that its density is a `sum`, and its "
         "profile says it is a `sample`. Added up, its Gaussians give about twice the density",
         _suma_lo_medido, origen=con_gaussianas,
     )
+
+    for caso in json.loads(FIJOS.read_text(encoding="utf-8"))["cases"]:
+        if destino.resolve() != PUBLICADO:
+            (destino / caso["file"]).write_bytes((PUBLICADO / caso["file"]).read_bytes())
+        indice.append(caso)
 
     (destino / "expected.json").write_text(
         json.dumps({
@@ -704,10 +774,13 @@ def genera(destino: Path) -> list[dict]:
                 "`expects`. `error` means the container is NOT valid; `warning` that it is "
                 "valid and there is something to say; `valid-with-warning` that it is "
                 "accepted while ignoring what it does not understand. `code` is the finding "
-                "your validator must report among its own, and `distributable`, where given, "
-                "whether the container reaches `UOS-Distributable`. `readings`, where given, are "
-                "values your reader must get from the files inside. Every byte is synthetic: "
-                "there is no patient behind it."
+                "your validator must report. Apart from the warnings that say nothing about a "
+                "case (§13.2), which are not listed, a case gives findings of that check only, "
+                "and a `valid` one gives none. `section` is the section of the specification that "
+                "says so; `distributable`, where given, whether the container reaches "
+                "`UOS-Distributable`; and `readings`, where given, are values your reader must "
+                "get from the files inside. Every byte is synthetic: there is no patient behind "
+                "it."
             ),
             "cases": indice,
         }, indent=2, ensure_ascii=False) + "\n",
@@ -721,7 +794,7 @@ def genera(destino: Path) -> list[dict]:
 
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--destino", type=Path, default=RAIZ / "fixtures" / "uos-0.4")
+    p.add_argument("--destino", type=Path, default=PUBLICADO)
     args = p.parse_args()
     indice = genera(args.destino)
     print(f"banco escrito en {args.destino}", file=sys.stderr)

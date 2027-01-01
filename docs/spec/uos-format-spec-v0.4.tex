@@ -331,7 +331,7 @@ open whole before touching anything.
 
 \paragraph{And what STORE costs, measured rather than assumed.} It is not free, and the
 usual justification --- ``the payloads are already compressed'' --- is only half true here.
-On the example container the entries total 125.9\,MB stored against 34.6\,MB deflated: the
+On the example container the entries total 125.9\,MB stored against 34.7\,MB deflated: the
 appearance is near its limit at 90\,\%, but the measured density, which is three quarters of the
 container, falls to 12\,\%. The container is therefore 3.6 times the size a
 compressed archive would be, and a writer should know that before quoting a transfer time. The trade is still taken, because \textbf{the right place to compress is inside the asset,
@@ -526,16 +526,39 @@ It records per-asset losses, their inherited history, scoped metrics, processing
 evidence states. Legacy containers without it have unknown fidelity. With it, a validator reports:
 
 \begin{itemize}
-  \item \textbf{An error} (20) when the record does not fit its contract, leaves an asset out or
-  cites as evidence one that is not there, and when an inherited loss, or a history that is not
-  known, was removed or changed.
-  \item \textbf{An error} (21) when \code{sources} is not the \code{derived\_from} of the asset, goes
-  round in a circle or names what is not there without saying \code{unresolved}; when \code{origin}
-  does not go with the layer or lacks its \code{process}; and when an asset outside layer 3 has one
-  of layer 3 among its sources.
+  \item \textbf{An error} (20), about the record and the losses. The record is of another version, does
+  not fit its contract or does not cover the same assets as the manifest, itself aside. It cites as
+  evidence, or compares a metric with, an asset that is not there. Two losses share an \code{id}, or one
+  that an asset introduces says it comes from another. An inherited loss, or a history that is not known,
+  was removed or changed.
+  A history is given as known when \code{source\_status} is \code{unresolved} or, in an original, with
+  nothing in \code{history}.
+  \item \textbf{An error} (21), about the sources and the processing. \code{sources} does not name the
+  same assets as \code{derived\_from}, goes round in a circle, or names what is not there without saying
+  \code{unresolved}. \code{registrations\_used} names a registration that is not there. \code{origin} does
+  not fit the table below. The sidecar of an inference gives another model or other sources. An asset
+  outside layer 3 has one of layer 3 among its sources.
   \item \textbf{A warning} (20 or 21) when the history, the sources, the reproducibility, the seeds or
   the weights are not known, and when there is evidence, because nobody authenticates it.
 \end{itemize}
+
+The order of a list says nothing, neither in \code{sources} nor in \code{inherited\_losses}.
+
+\begin{longtable}{L{3.6cm} L{1.8cm} L{9.8cm}}
+\toprule
+\textbf{\code{origin}} & \textbf{Layer} & \textbf{\code{process}}\\
+\midrule
+\endhead
+\code{acquired} & 1 & None.\\
+\code{transcribed} & 1 or 2 & Required.\\
+\code{computed}, \code{mixed} & 2 & Required.\\
+\code{inferred} & 3 & Required, with its \code{model}. Layer 3 has no other \code{origin}.\\
+\code{unknown} & 1 or 2 & Optional.\\
+\bottomrule
+\end{longtable}
+
+\code{source\_status} is \code{resolved} only with something in \code{sources}, and
+\code{not\_applicable} only in an \code{acquired} asset with nothing there.
 
 Clinical eligibility is never inferred from successful validation. Reproducibility mode and measured
 repeatability are distinct; geometric uncertainty remains unknown without evidence.
@@ -769,6 +792,10 @@ the schema gives it a default value: without it a reader does not know what it i
 object \MUSTNOT{} repeat a key, nor two assets share an \code{id}, because each reader would keep a
 different one.
 
+The descriptions in the tables of this section are those of the published schema, which is tied to its
+tag and does not change until the next version (\S\ref{sec:versioning}). Where one of them falls short,
+the text after the table says so, and it is the text that counts.
+
 \subsection{Top level}
 
 % generado: tabla-Manifest — no editar a mano
@@ -889,8 +916,10 @@ Where a referenced original may be found. It is a hint (\S\ref{sec:external}).
 \end{longtable}
 % /generado: tabla-Registration
 
-\paragraph{Its layer.} A registration that a program computed is layer 2. Check 17c asks it to
-declare \code{regulatory}; check 17 does not look at it, because it is not an asset.
+\paragraph{Its layer.} A registration that a program computed is layer 2, and it \MUST{} declare
+\code{regulatory} whether that program used a model or not, which the table does not say: check 17c asks
+it of every one whose \code{operator} begins with \code{auto:}. Check 17 does not look at it, because it
+is not an asset.
 
 \paragraph{Normative: provisional registrations.} A registration is \textbf{provisional}
 when it was produced without a human, \code{operator} beginning \code{auto:}, and
@@ -1142,6 +1171,10 @@ The link to the previous version of this case. A new version is written rather t
 \end{longtable}
 % /generado: tabla-Provenance
 
+\paragraph{In the first version of a case} there is a \code{chain} and no \code{prev\_manifest\_sha256},
+because nothing comes before. What the table says of that is for later versions, where it is an error
+(check 9).
+
 \subsection{PHI and subject}\label{sec:phi}
 
 \code{phi\_state} is an \textbf{explicit state}, one of \code{identified},
@@ -1164,7 +1197,8 @@ pseudonymises nothing.
 \paragraph{What \code{phi\_state} cannot say on its own.}
 It is a claim about DICOM tags, and \textbf{the container identifies a person without any
 tags}. \code{scene/field.ply} is the CBCT density including soft tissue, and a facial
-surface is reconstructible from it, as it is from the field fitted to it --- under HIPAA Safe Harbor an ``image comparable'' to a
+surface is reconstructible from it, as it is from the field fitted to it and from the series itself when
+it travels --- under HIPAA Safe Harbor an ``image comparable'' to a
 full-face photograph, under the GDPR a biometric datum in the special category. The
 dentition identifies on its own; forensic odontology is the field that does it. \textbf{No
 value of \code{phi\_state} makes a \code{.uos} non-personal data}, and a writer \MUSTNOT{}
@@ -1193,11 +1227,13 @@ DICOM PS3.15 Annex E already defines:
 Say what was done & \code{pseudonymized} and \code{anonymized} \MUST{} carry
 \code{deidentification}. Declaring the state without the measures that produced it is a
 claim nobody can check. A validator warns for each \code{volume} or \code{image2d} asset
-absent from \code{applied\_to}: not being in the list means nothing was applied to it.\\
-The face & If \code{phi\_state} is one of those two and the container carries a
-Gaussian layer with the density of a volume, \code{options} \MUST{}
-include \code{CleanRecognizableVisualFeatures}, and the layer that travels \MUST{} be the
-one generated \emph{after} it was applied. A layer that says \code{measured: true} counts, and so does
+absent from \code{applied\_to}: not being in the list means nothing was applied to it. It warns too when
+the list names an asset that is not in the case.\\
+The face & If \code{phi\_state} is one of those two and the container carries a \code{volume}, or a
+Gaussian layer with the density of one, \code{options} \MUST{}
+include \code{CleanRecognizableVisualFeatures}, and what travels, the series or the layer, \MUST{} be
+what came out \emph{after} it was applied. A referenced series does not count, because it is not
+inside. A layer that says \code{measured: true} counts, and so does
 any layer with a \code{density} column, measured or not: the field fitted to the measured one gives
 the face away just the same. Otherwise nothing stops a writer generating the
 field from the original CBCT and defacing only the referenced series, which is the copy
@@ -1547,6 +1583,16 @@ Normative rules for the graph:
   live.
 \end{enumerate}
 
+In rule 1, the root node has no transform of its own: one would take the mesh out of the canonical
+frame. Check 17w warns when rule 1 or 3 is not met, and when a layer of rule 2 does not hang from the
+scene. One that hangs in the wrong place is an error (17m).
+
+\paragraph{With more than one mesh.} There is one scene per container, \code{scene/scene.glb}, and these
+rules are for it. A case with both arches, or with two visits, has more scans. Each of the others is an
+asset with its own \code{.glb}: its geometry goes in the \code{frame} of that asset,
+\code{registrations[]} place it, and no node of the scene names it. So a program that only opens the
+scene shows the scan of the canonical frame, and to show the rest it has to read the manifest.
+
 \subsubsection{Scene-level extras}
 \begin{lstlisting}[style=js]
 "extras": { "uos_frame": "frame.ios_master", "uos_units": "mm",
@@ -1590,7 +1636,9 @@ produced them in the first place: nearest crown vertex. \textbf{Picking without
 codes into the scene.\\
 Code type & Where an FDI code does appear --- in \code{derived/}, or in a layer-3 asset ---
 it is a \textbf{string} (\code{"27"}, not \code{27}). An FDI code is not a quantity, and
-writing it as a number invites arithmetic on it. The exceptions are a \code{seg\_*} list and the
+writing it as a number invites arithmetic on it. In the \code{fdi} of a clinical layer a number is an
+error (check 17d): whoever looks for \code{"27"} there would not find it, and would say that nothing is
+on record. The exceptions are a \code{seg\_*} list and the
 \code{labels.present} of its sidecar (\S\ref{sec:seg}).\\
 \bottomrule
 \end{longtable}
@@ -1623,7 +1671,7 @@ the silence rule backwards --- it asserts the field \emph{is} the measurement wh
 the measurement above a cut somebody chose. The \code{uos-twin/1.0} profile therefore
 \MUST{} carry, inside \code{subsampling}, \code{occupancy: \{threshold, unit, note\}} and
 \code{method} (\code{stride}, \code{mean} or \code{max}). With both, the layer can be made again
-from the referenced DICOM. Check 17w warns when the threshold is missing.
+from the referenced DICOM. Check 17w warns when either is missing.
 
 \subsection{Appearance: the \code{KHR\_gaussian\_splatting} primitive}\label{sec:khr}
 
@@ -1669,7 +1717,8 @@ perspective camera.\\
 \code{POSITION} & VEC3 f32 & \MUST & Gaussian centre, mm, in this node's frame.
 \code{min}/\code{max} are mandatory in glTF for this accessor.\\
 \code{KHR\_gaussian\_splatting:ROTATION} & VEC4 & \MUST & Unit quaternion in
-\textbf{glTF order $(x,y,z,w)$}.\\
+\textbf{glTF order $(x,y,z,w)$}. It turns the axes of the Gaussian to those of the node, as the
+\code{rotation} of a node does (\S\ref{sec:gsjson}).\\
 \code{KHR\_gaussian\_splatting:SCALE} & VEC3 & \MUST & \textbf{Linear and non-negative},
 mm.\\
 \code{KHR\_gaussian\_splatting:OPACITY} & SCALAR & \MUST & \textbf{Linear}, in $[0,1]$.\\
@@ -1687,6 +1736,9 @@ UOS uses the nearest mesh vertex's normal.\\
 in $[0,1]$, to be multiplied into the colour at draw time.\\
 \bottomrule
 \end{longtable}
+
+A primitive without one of the five that are \MUST{} is an error (check 17i), also when all it has of
+Gaussian is the extension object. Compressed ones may leave them out.
 
 \paragraph{Reconstructing colour from SH.} The zeroth-order coefficient is not a colour;
 it becomes one through the SH basis constant and the training bias:
@@ -1819,7 +1871,22 @@ linear and render a physically meaningless image that looks fine.
 \paragraph{How the density is read.} At a point that is $m$ sigmas away from its centre (Mahalanobis
 distance), a Gaussian is worth $\rho\,e^{-m^2/2}$. Its \code{density} is $\rho$, the height of the peak
 and not an integral. Its sigmas are \code{scale\_0} to \code{scale\_2}, and its rotation, \code{rot\_0}
-to \code{rot\_3}, is a quaternion in the order $(w,x,y,z)$. Two layers have a \code{density} column,
+to \code{rot\_3}, is a quaternion $q$ in the order $(w,x,y,z)$ that \textbf{turns the axes of the Gaussian
+to those of the layer}. For a point $p$ and a Gaussian centred at $c$, with $S$ the diagonal matrix of its
+sigmas and $R(q)$ the rotation matrix of $q$:
+\[
+  m^2 \;=\; \bigl|\,S^{-1}\,R(q)^{T}\,(p-c)\,\bigr|^2
+\]
+
+Turned the other way the result is another number, just as plausible. To check it: a Gaussian centred at
+the origin, with sigmas $(3,1,1)$ and $q=(0.9659,\,0,\,0,\,0.2588)$, which is a turn of $30^\circ$ about
+$z$, has the point $(2.598,\,1.5,\,0)$ on its long axis, one sigma away. There it is worth $0.607\,\rho$.
+Turned the wrong way, $0.030\,\rho$.
+
+A sigma of 0 is allowed. Such a Gaussian is flat and has no volume: it adds nothing to a \code{sum},
+not even at its own centre, and in a \code{sample} it counts like any other.
+
+Two layers have a \code{density} column,
 with the same unit, and each is read in its own way. The \code{density} block says which:
 
 \begin{itemize}
@@ -1895,7 +1962,7 @@ Three real descriptors, abridged:
 
 // derived/appearance.meta.json -- the trained appearance, in derived/appearance.glb
 { "role": "real appearance trained with gsplat", "measured": false,
-  "profile": "uos-gs-appearance/1.0", "frame": "frame.ios_master", "n_primitives": 88278,
+  "profile": "uos-gs-appearance/1.0", "frame": "frame.ios_master", "n_primitives": 88400,
   "color_gain": 1.373837388640886,
   "note": "f_dc_* = colour MEASURED PER TOOTH ... NOT measured=true: the optimiser moved,
            split and pruned the Gaussians, so there is no 1:1 correspondence with what was
@@ -2148,6 +2215,30 @@ in practice the segmenter's confidence in the FDI code dominates it. Deleting it
 extraction was deterministic, which is the obvious-looking fix, would throw away the one
 thing worth knowing: the report says this, and we are not certain which tooth it is about.
 
+\paragraph{When two reports speak of the same tooth.}
+\code{ph}, \code{n\_roots} and \code{n\_canals} hold one value each. If the reports give more, none is
+lost: the entry carries the last one the writer read, and \code{alternatives} the others, whole:
+
+\begin{lstlisting}[style=js]
+"ph": { "value": 7.1, "regulatory": {"layer": 1}, "derivation": "deterministic",
+        "observed": "2024-03-11T00:00:00+00:00", "source_ref": "sha256:9f2c...", ...,
+        "alternatives": [
+          { "value": 6.2, "regulatory": {"layer": 1}, "derivation": "deterministic",
+            "observed": "2024-06-02T00:00:00+00:00", "source_ref": "sha256:41d7...", ... } ],
+        "selection": "last-observation-unreviewed" }
+\end{lstlisting}
+
+\begin{itemize}
+  \item \code{last-observation-unreviewed} is the only \code{selection} there is. It says that nobody has
+  chosen: the value outside is there because it was read last, not because it is the right one or the
+  most recent. A validator warns (check 21), with one alternative or with several.
+  \item A reader \MUST{} show them all, and \MUSTNOT{} choose one by itself.
+  \item Once a person has chosen there are no alternatives left. The next version of the case carries that
+  value alone, without these two keys, and the others stay in the version before.
+  \item \code{findings} do not compete: one report sees a caries and another a filling. They add up in
+  \code{value}, each with its own \code{provenance}.
+\end{itemize}
+
 \paragraph{Measurements, and how far off they may be.}
 A value that is not attached to one tooth goes in \code{measurements[]}: here if a report states it,
 and under \code{derived/}, in this same payload, if a model proposed it (\S\ref{sec:derived}). Either
@@ -2253,7 +2344,8 @@ required.
   \code{target} that has a value, whatever its \code{item}, it is an error: the patient has no
   allergies or is allergic to penicillin, not both.
   \item A value holds something to read. Text, a \code{scale} or a file name made only of
-  spaces or invisible characters is an error, and text stops at 2,000 characters. A list is not
+  spaces or invisible characters is an error, and text stops at 2,000 characters. Where the table says
+  \emph{any of}, the value is a list, also when it holds one thing. A list is not
   empty and repeats nothing.
   \item A grade \MUST{} name its \code{scale}: mobility ``2'' is not the same movement on
   every scale. On a scale of the table, the value is one of those the table lists. Where the
@@ -2520,10 +2612,38 @@ otherwise.\\
 mm, canonical frame) and \code{fov} in degrees, default 35.\\
 \code{layers} & map & --- & Per layer \code{\{visible: bool, opacity: 0..1\}}. Known keys:
 \code{mesh}, \code{gs}, \code{volume}.\\
-\code{mpr} & object\,|\,null & --- & \code{\{enabled, plane, window\}}. \\
-\code{clip\_planes} & array\,|\,null & --- & Clipping planes.\\
+\code{mpr} & object\,|\,null & --- & The slice of the volume, \code{\{enabled, plane, window\}}:
+below.\\
+\code{clip\_planes} & array\,|\,null & --- & Planes that hide what is on one side of them: below.\\
+\code{time\_cursor\_s} & number\,|\,null & --- & The second of the signals that the view shows.\\
 \bottomrule
 \end{longtable}
+
+A reader \MUST{} ignore the keys it does not know, in a view and in the objects inside it. Check 13 looks
+at the form of those in this document.
+
+\paragraph{The form of \code{mpr} and \code{clip\_planes}.} This view cuts the volume at a height of
+13.2 mm and hides what is above:
+
+\begin{lstlisting}[style=js]
+"mpr": { "enabled": true,
+         "plane":  { "point": [41.1, 21.6, 13.2], "normal": [0.0, 0.0, 1.0] },
+         "window": { "center": 600.0, "width": 3200.0 } },
+"clip_planes": [ { "point": [41.1, 21.6, 13.2], "normal": [0.0, 0.0, -1.0] } ]
+\end{lstlisting}
+
+\begin{itemize}
+  \item A \textbf{plane} is one of its points and the direction it faces: three numbers each, in mm and
+  in the canonical frame. \code{normal} can have any length but 0.
+  \item \code{mpr.plane} is where the volume is cut. \code{mpr.window} is the range of grey values shown,
+  in those of the volume, which are not HU (\S\ref{sec:volume}): black at
+  \code{center}~$-$~\code{width}$/2$ and below, white at \code{center}~$+$~\code{width}$/2$ and above.
+  \code{width} is above 0.
+  \item \code{enabled} says whether the slice is shown, and is \code{false} when it is missing. A
+  \code{plane} or a \code{window} that is missing or \code{null} is for the viewer to choose.
+  \item Each plane of \code{clip\_planes} keeps the side its \code{normal} points to and hides the other.
+  With several, only what they all keep is shown. An empty list hides nothing.
+\end{itemize}
 
 \paragraph{Normative: \code{mpr} and \code{clip\_planes} are null when there is no volume.}
 They are volume controls. In a \code{.uos} that carries no volume, emitting them --- even
@@ -2541,7 +2661,7 @@ Four conventions worth copying, each with its reason:
   default would store the view in the one state the format itself calls ill-defined.
   \item \code{fov} of 35$^\circ$: narrower flattens the arch, wider distorts its edges. It
   is the range in which a molar does not read as a cylinder.
-  \item \code{time\_cursor\_s} is defined by the format for signal timelines and is not
+  \item \code{time\_cursor\_s} is not
   emitted by a writer that produces no signals --- a temporal cursor over a case with no
   time series points at nothing.
 \end{itemize}
@@ -2579,6 +2699,9 @@ of the bytes of the previous version's \code{manifest.json}.\\
     { "version": 2, "manifest_sha256": "5f2e4a35...",
       "prev_manifest_sha256": "f25b5a65...", ... } ] }
 \end{lstlisting}
+
+Each link \MUST{} have \code{version}, \code{manifest\_sha256} and \code{created}. No other key is valid,
+neither in a link nor in the file.
 
 \paragraph{What the chain does and does not guarantee.}
 \code{chain.json} is a \emph{materialisation}: it makes the history legible at a glance and
@@ -2661,7 +2784,9 @@ being silent about what a reader was missing was.
 \paragraph{Normative: \code{used} versus \code{required} is the whole mechanism.}
 \begin{itemize}
   \item \code{extensions\_used} --- ``this file contains this; ignore it if you must''. A
-  reader that does not know it \MUST{} warn and \MUST{} still open the case.
+  reader that does not know it \MUST{} warn and \MUST{} still open the case. The warning is for the
+  person who opens the case. In the report of a validator it is not a finding (check 19), and a program
+  that does both gives each in its place.
   \item \code{extensions\_required} --- ``\textbf{do not open this file without
   understanding this}''. A reader that does not implement it \MUST{} refuse.
   \item Everything in \code{extensions\_used} \MUST{} be declared in \code{extensions};
@@ -2731,6 +2856,85 @@ Nobody has looked at slices that arrive later in a complete export of the same s
 \MUSTNOT{} carry the marks over to images with another value. \code{needs\_specialist} repeats a
 training requirement of the guideline. It does not say that whoever marked the region meets it.
 
+\paragraph{The fields of the two volume files.} Their schemas are not published: the tag that serves the
+others cannot move, so they wait for the next version. Meanwhile, these tables define them. Every field
+is always there, and a reader \MUST{} ignore any other.
+
+\code{uos-volume-check/1.0}:
+
+\begin{longtable}{L{4.4cm} L{3.2cm} L{7.6cm}}
+\toprule
+\textbf{Field} & \textbf{Type} & \textbf{Meaning}\\
+\midrule
+\endhead
+\code{schema} & string & \code{uos-volume-check/1.0}.\\
+\code{series\_key} & string\,|\,null & First 12 hexadecimal digits of the SHA-256 of the Series Instance
+UID. \code{null} when the series has none.\\
+\code{slices} & integer & How many slices there are.\\
+\code{matrix} & integer[2]\,|\,null & Columns and rows.\\
+\code{voxel\_mm} & number[3]\,|\,null & Size of a voxel in $x$, $y$ and $z$. The last is the distance
+between slices.\\
+\code{usable} & string & \code{yes}, \code{with\_limits} or \code{no}.\\
+\code{problems} & object[] & What is wrong, the worst first. Empty when nothing was found.\\
+\quad\code{code} & string & One of the list below.\\
+\quad\code{level} & string & \code{unusable}; \code{limits}, when something else fails or somebody has
+to look first; or \code{note}.\\
+\quad\code{count} & integer & How many: slices, files, voxels or whatever the \code{code} is about.\\
+\quad\code{heights\_mm} & number[2][] & Where, from one height to another, in mm above the lowest slice.
+Empty when it is not a matter of height.\\
+\quad\code{stops}, \code{weakens} & string[] & What no longer works with this series, and what works
+worse: \code{load}, \code{measures}, \code{registration}, \code{segmentation}, \code{case\_volume} (the
+volume in the \code{.uos}) or \code{case} (the \code{.uos}).\\
+\quad\code{message}, \code{advice} & string & What is wrong and what to do about it, for a person.\\
+\code{field} & object\,|\,null & The part of the volume that holds image.\\
+\quad\code{shape} & string & \code{cylinder}, when the corners of the matrix are filler, or \code{box}.\\
+\quad\code{size\_mm} & number[3] & Width, depth and height.\\
+\quad\code{z\_mm} & number[2] & Where it starts and ends, in the frame of the series.\\
+\quad\code{height\_8\_cm\_or\_less} & bool & Whether it is a small field for the guideline of the reading
+list, with the height rounded to the centimetre.\\
+\code{language} & string & That of \code{message} and \code{advice}.\\
+\code{scope} & string & What this file does not say.\\
+\bottomrule
+\end{longtable}
+
+\code{matrix}, \code{voxel\_mm} and \code{field} are \code{null} when the series does not let them be
+worked out. The \code{code} of a problem is one of these: \code{blank\_ends}, \code{blank\_header},
+\code{blank\_slices}, \code{clipped\_high}, \code{clipped\_low}, \code{copied\_slices},
+\code{empty\_image}, \code{few\_grey\_levels}, \code{irregular\_spacing}, \code{missing\_slices},
+\code{mixed\_geometry}, \code{mixed\_series}, \code{no\_dicom}, \code{no\_frame}, \code{no\_orientation},
+\code{no\_pixel\_size}, \code{no\_position}, \code{not\_ct}, \code{not\_grey}, \code{patient\_data},
+\code{repeated\_slices}, \code{same\_height}, \code{shifted\_slices}, \code{single\_file},
+\code{single\_slice}, \code{slices\_in\_subfolder}, \code{unreadable\_files} and
+\code{unsupported\_orientation}.
+
+\code{uos-volume-reading/1.0}:
+
+\begin{longtable}{L{4.4cm} L{3.2cm} L{7.6cm}}
+\toprule
+\textbf{Field} & \textbf{Type} & \textbf{Meaning}\\
+\midrule
+\endhead
+\code{schema} & string & \code{uos-volume-reading/1.0}.\\
+\code{guideline} & object & The one the list comes from: \code{title}, \code{issuer}, \code{date},
+\code{url} and \code{rule}, the sentence that asks for it.\\
+\code{images\_sha256} & string\,|\,null & The images the marks were made on. With \code{null} they hold
+for none.\\
+\code{scope} & string & What a mark does not say.\\
+\code{states} & object & What each \code{state} means, in one sentence.\\
+\code{regions} & object[] & The eleven regions, always all of them.\\
+\quad\code{region} & string & \code{teeth}, \code{supporting\_structures}, \code{mandible},
+\code{maxilla}, \code{temporomandibular\_joint}, \code{paranasal\_sinuses}, \code{airway\_spaces},
+\code{skull\_base}, \code{intracranial\_structures}, \code{cervical\_spine} or \code{neck}.\\
+\quad\code{guideline\_term} & string & Its name in the guideline.\\
+\quad\code{needs\_specialist} & bool & Whether the guideline asks for a specialist's training to report
+on it.\\
+\quad\code{state} & string & \code{not\_reviewed}, \code{reviewed}, \code{not\_in\_field} or
+\code{not\_assessable}.\\
+\quad\code{by} & string\,|\,null & \code{dentist} or \code{radiologist}.\\
+\quad\code{at} & date-time\,|\,null & When, with its zone.\\
+\bottomrule
+\end{longtable}
+
 \subsection{Defining your own}
 
 \begin{enumerate}
@@ -2789,7 +2993,8 @@ all of the following hold:
 \begin{itemize}
   \item \code{phi\_state} is neither \code{identified} nor \code{quarantined};
   \item \code{deidentification} is present. Whether it fits the payload is said by check 17e, and only
-  its errors count: an asset that is not in \code{applied\_to} does not stop the container;
+  its errors count: an asset that is not in \code{applied\_to} does not stop the container, and a face
+  that nobody cleaned, in the series or in a Gaussian layer, does;
   \item every \code{.ply} layer has its descriptor, which the face rule needs (\S\ref{sec:phi});
   \item no locator is marked \code{identifying} (\S\ref{sec:external});
   \item \code{purpose\_of\_use} is declared and contained in \code{consent.scope}
@@ -2841,15 +3046,17 @@ matches; \textbf{no undeclared file exists under the prefix}; the parts digest
 8 & E & Every \code{sidecar\_uri} exists in the container and is a JSON object.\\
 9 & E & Provenance: if \code{chain} is declared it equals \code{provenance/chain.json}, the
 entry exists, parses, its \code{case\_id} matches, and its links are consistent with
-\code{prev\_manifest\_sha256} and with the hash of this manifest.\\
+\code{prev\_manifest\_sha256} and with the hash of this manifest. Their numbers and dates are check
+17l.\\
 10 & W & \code{prev\_manifest\_sha256} present but no \code{chain}: history exists but
 cannot be walked.\\
 11 & E & \code{provenance/chain.json} present in the ZIP but not declared: a chain nobody
 references cannot be verified.\\
 12 & W & \code{provenance/signatures/} present: $n$ signatures that this validator does not
 check.\\
-13 & E & Views: each \code{visit} names a declared visit; ids are unique; no camera looks at its own
-position.\\
+13 & E & Views (\S\ref{sec:views}): what the document defines has the form it says, and what it does
+not define is ignored; each \code{visit} names a declared visit; ids are unique; no camera looks at its
+own position.\\
 14 & W & No \code{views.json}: no stored views.\\
 15 & E & Every frame that an asset or a registration names is declared, and those of the assets reach
 the canonical one (\S\ref{sec:frames}). Every registration matrix is rigid: finite
@@ -2874,10 +3081,13 @@ container has the fidelity extension, where the asset says why its source is not
 whose \code{operator} begins with \code{auto:} declares \code{regulatory}.\\
 17d & E & Clinical layers (\S\ref{sec:clinical}): inside \code{clinical/}, no value
 declares layer 3, no \code{inferred} value declares layer 1, no measurement is \code{inferred}, and
-every layer-2 value declares \code{derived\_from}.\\
+every layer-2 value declares \code{derived\_from}. Each finding and each of the \code{alternatives} is a
+value too. And there, or under \code{derived/}, the \code{fdi} of a tooth is text
+(\S\ref{sec:picking}).\\
 17e & E/W & PHI and purpose (\S\ref{sec:phi}, \S\ref{sec:consent}): \code{pseudonymized} and
 \code{anonymized} carry \code{deidentification} (E); each \code{volume}/\code{image2d}
-absent from \code{applied\_to} warns (W); a Gaussian layer that is \code{measured} or has a
+absent from \code{applied\_to} warns (W), and so does an id there that is not in the case (W); in those
+two states, a \code{volume} that travels, or a Gaussian layer that is \code{measured} or has a
 \code{density} column, without
 \code{CleanRecognizableVisualFeatures}, is an error (E); \code{date\_shift\_days} outside
 \code{identified} is an error (E); \code{purpose\_of\_use} outside
@@ -2898,7 +3108,8 @@ open.\\
 17h & --- & The \code{uri} of an external asset is a content address and equals its
 \code{sha256}; that of one that travels is a path (\S\ref{sec:external}). It is part of the contract,
 so check 4 reports it and nothing is reported as 17h. \textbf{The published schema does not say it}.\\
-17i & E/W & \code{KHR\_gaussian\_splatting}: \code{SCALE} $\geq 0$, \code{OPACITY} in
+17i & E/W & \code{KHR\_gaussian\_splatting}: a primitive with the extension, or with any of its
+attributes, has the five that are required (\S\ref{sec:khr}); \code{SCALE} $\geq 0$, \code{OPACITY} in
 $[0,1]$, unit \code{ROTATION} (its length is 1 to within $10^{-3}$, or $10^{-2}$ if it is stored as
 integers), and complete spherical-harmonic degrees --- if degree $l$ is
 present, every lower degree is present in full. Splats that are compressed, sparse or stored outside
@@ -2916,7 +3127,7 @@ is accepted, and a warning says that what it indexes was not checked (W).\\
 \code{null} counting as absent (E); \code{up} not parallel to the view direction (the cosine is at most
 0.999) and \code{fov} between 1 and 179 degrees (W).\\
 17l & E & Chain order: \code{links[i].version} equals $i+1$ and \code{created} does not go
-backwards. Checking the hashes without the order lets through a history whose links match
+backwards, nor mixes dates with a time zone and without one, which cannot be put in order. Checking the hashes without the order lets through a history whose links match
 one by one and tell a different story.\\
 17m & E & A node carrying \code{extras.uos\_gs\_uri} names a declared asset, and its \code{matrix} is the
 \textbf{transpose} of the one that takes the frame of that asset to the canonical one, by the path of
@@ -2962,20 +3173,24 @@ its table, does not contradict the \code{profile} and comes with a \code{density
 right-handed (\S\ref{sec:frames}).\\
 17w & W & What is said of a layer and is not so, or is missing: a \code{volume} without its sidecar
 (\S\ref{sec:volume}); a descriptor with another \code{frame} or another \code{n\_primitives}, or that of
-a \code{uos-twin/1.0} without \code{subsampling.occupancy} (\S\ref{sec:gsjson}); splats without
-\code{mode} 0, \code{kernel} or a valid \code{colorSpace} (\S\ref{sec:khr}); a \code{.ply} layer that no
+a \code{uos-twin/1.0} whose \code{subsampling} has no \code{occupancy} or no \code{method} of the three
+(\S\ref{sec:picking}); splats without
+\code{mode} 0, \code{kernel} or a valid \code{colorSpace} (\S\ref{sec:khr}); a \code{scene/scene.glb}
+that does not start in one node, with the mesh and no transform; a Gaussian layer, in a \code{.ply} or in
+a \code{.glb} of its own, that no
 node of the scene names, or one of layer 3 that some node does (\S\ref{sec:graph}).\\
 18 & E & Extensions: \code{used} $\subseteq$ \code{extensions}; \code{required} $\subseteq$
 \code{used}; every non-null extension \code{uri} is a declared asset.\\
 19 & W & Extensions declared but unused; and one warning per required extension. It is a warning
 because a validator is not a reader: a reader that does not implement it refuses the case
-(\S\ref{sec:extensions}). One that is used and not known gives no finding here.\\
+(\S\ref{sec:extensions}). One that is used and not known gives no finding here: it is the reader who
+says so.\\
 20 & E/W & Two things: \code{canonical\_frame.units} is not \code{"mm"} (E), and what the fidelity
 extension says of losses and evidence (\S\ref{sec:planes}).\\
 21 & E/W & Two things: what the fidelity extension says of sources and processing
 (\S\ref{sec:planes}), and a clinical value with \code{alternatives}, several observations among which
-nobody has chosen (W). The levels, \code{UOS-Distributable} and what is missing for it, the length of
-the chain and the number of views are not findings: the report has a field for each.\\
+nobody has chosen (W, \S\ref{sec:clinical}). The levels, \code{UOS-Distributable} and what is missing for
+it, the length of the chain and the number of views are not findings: the report has a field for each.\\
 \bottomrule
 \end{longtable}
 
@@ -2988,20 +3203,27 @@ has verified. The message \SHOULDNOT{} quote the content, which may identify the
 these: the originals are not inside (6); there is no \code{purpose\_of\_use} (17e); nothing is declared
 to a regulator, or the axes of the scanner have no anatomical meaning (17n); the history, the weights or
 the reproducibility are not known (20 and 21). The rest do say something about that case.
-\code{valid} is yes or no, and no warning changes it.
+\code{valid} is yes or no, and no warning changes it. The report does not tell one kind from the other:
+its schema is published and closed, so a field for it has to wait for the next version.
 
 \paragraph{What no check looks at.} This document also asks for what the table does not cover. It is
 up to the writer, and a reader cannot take it for granted:
 
 \begin{itemize}
   \item that no name, no free text and no file name identifies the patient, that \code{pseudonym} is an
-  HMAC and that the face was cleaned before the layer was made (\S\ref{sec:phi});
-  \item that the scene keeps the order of the vertices of the scan (\S\ref{sec:picking}), and that a node
-  with \code{translation}, \code{rotation} and \code{scale} instead of \code{matrix} is in its place
-  (\S\ref{sec:graph});
+  HMAC, that the face was cleaned before the layer was made, and that no photograph or scan shows it
+  (\S\ref{sec:phi});
+  \item that the scene keeps the order of the vertices of the scan, and that the tooth codes of a second
+  scene under \code{derived/} are text (\S\ref{sec:picking});
+  \item that a layer whose node has \code{translation}, \code{rotation} and \code{scale} instead of
+  \code{matrix} is in its place (\S\ref{sec:graph});
   \item that a referenced series brings its \code{parts} (\S\ref{sec:dirasset}), and that its sidecar
   leaves nothing at \code{null} (\S\ref{sec:volume});
   \item that \code{weights\_sha256} is that of those weights (\S\ref{sec:seg});
+  \item that nobody else's extension begins with \code{uos\_} (\S\ref{sec:extensions}), and that a
+  reserved path holds what it is reserved for (\S\ref{sec:paths});
+  \item that the \code{note} of the chain names the registrations that were kept when the inference was
+  removed (\S\ref{sec:frames});
   \item the content of the sidecars and of \code{views.json}, which no hash covers (\S\ref{sec:limits}),
   and repeated keys in any JSON but the manifest.
 \end{itemize}
@@ -3465,15 +3687,15 @@ discovering the change when their reader breaks. The warning is also the written
 \end{itemize}
 
 \paragraph{What changes no version.} The rules above are about the manifest, whose schema is closed.
-An optional key in the clinical layer, in a sidecar under \code{derived/} or in the descriptor of a
-Gaussian layer, changes no version when a
-reader that does not know it shows less and nothing wrong. A reader \MUST{} ignore the keys it does not
-know there, and whoever writes the next version of the case \MUST{} keep them as they are. The
-\code{error} of a measurement (\S\ref{sec:clinical}), \code{corrections} (\S\ref{sec:seg}) and the
-\code{density} block (\S\ref{sec:gsjson}) were added
+An optional key in the clinical layer, in a sidecar under \code{derived/}, in the descriptor of a
+Gaussian layer, in \code{views.json} or in the two volume files of \S\ref{sec:extensions} changes no
+version when a reader that does not know it shows less and nothing wrong. A reader \MUST{} ignore the
+keys it does not know there, and whoever writes the next version of the case \MUST{} keep them as they
+are. The \code{error} of a measurement (\S\ref{sec:clinical}), \code{corrections} (\S\ref{sec:seg}) and
+the \code{density} block (\S\ref{sec:gsjson}) were added
 this way: with a new version of \code{uos-clinical}, today's readers would refuse cases they read well.
-Where no unknown key is admitted, a new one does need a version: in the manifest, in the dental record,
-inside \code{error}, inside \code{density} and inside each entry of \code{corrections}.
+Where no unknown key is admitted, a new one does need a version: in the manifest, in the chain, in the
+dental record, inside \code{error}, inside \code{density} and inside each entry of \code{corrections}.
 
 Nor does leaving something out, or putting it in the plane where it belongs, when the format admitted
 both. So went the composite (\S\ref{sec:gsnodes}) and the colour of each tooth (\S\ref{sec:colour}): a
@@ -3491,19 +3713,22 @@ A specification whose only executable definition lives inside its reference impl
 forces a second implementer to check their reader against \emph{their own output}, which is
 checking nothing. The fixture is what makes that unnecessary.
 
-It ships six \textbf{valid} containers, two that are valid but must warn, and fourteen broken ones, each carrying \emph{a single}
+It ships twelve \textbf{valid} containers, four that are valid but must warn, and twenty-six broken ones, each carrying \emph{a single}
 defect, with the class of result each should produce written beside it in
 \code{expected.json}, and the \code{code} of the finding (\S\ref{sec:report}) that must be
 among those reported. An implementer runs their validator over the directory and compares.
 Accepting one of the broken ones, or rejecting a valid one, tells them precisely what
-they are missing.
+they are missing. Apart from the warnings that say nothing about a case (\S\ref{sec:algo}), a valid one
+gives no finding at all, and each of the others gives findings of one check.
 
-A validator can pass all of that without reading a single Gaussian. \code{gaussian-layers.uos} also has
-\code{readings} in \code{expected.json}: the position of a Gaussian in the canonical frame, the grey
-value there and the colour of a tooth. A reader that gets those three has the registration, the two
-densities and the \code{color\_gain} right.
+A validator can pass all of that without reading a single Gaussian. Two containers also have
+\code{readings} in \code{expected.json}. In \code{gaussian-layers.uos} they are the position of a Gaussian
+in the canonical frame, the grey value there and the colour of a tooth: a reader that gets those three has
+the registration, the two densities and the \code{color\_gain} right. \code{three-layers-oblique.uos} asks
+for the same with a turned scan and a fitted field whose Gaussians are stretched and turned, so the grey
+only comes out if the quaternion is read right.
 
-\begin{longtable}{L{6.3cm} L{2.2cm} L{6.5cm}}
+\begin{longtable}{L{6.2cm} L{3.3cm} L{5.5cm}}
 \toprule
 \textbf{Case} & \textbf{Expects} & \textbf{What it exercises}\\
 \midrule
@@ -3526,15 +3751,16 @@ field: it is ignored and \emph{named}, not rejected (\S\ref{sec:versioning}).\\
 (\S\ref{sec:container}).\\
 \code{series-complete.uos} & \code{valid} & A container that \emph{carries} the DICOM series, slice
 by slice. The reference writer does not emit this --- it references originals --- and a
-validator has to accept an issuer that does. It reaches no conformance level, correctly:
-\code{UOS-Core} requires a renderable scene and this holds only the volume.\\
+validator has to accept an issuer that does. \code{options} says that the face was cleaned
+(\S\ref{sec:phi}), and a view cuts the volume (\S\ref{sec:views}). It reaches no conformance level,
+correctly: \code{UOS-Core} requires a renderable scene and this holds only the volume.\\
 \code{series-slice-missing.uos} & \code{error} & A slice is missing, and the validator must name
 \emph{which} (\S\ref{sec:volume}).\\
 \code{series-slice-altered.uos} & \code{error} & A slice with the same name and size and one byte
 changed.\\
 \code{series-slice-extra.uos} & \code{error} & A slice the manifest does not declare in
 \code{parts[]}. Extra is as serious as missing: nobody knows where it came from.\\
-\code{series-slice-deidentified.uos} & \code{error} & A slice whose tags were cleaned
+\code{series-slice-deidentified.uos} & \code{error} & A slice whose study date was removed
 without updating its declared whole-file hash and size. Matching SOP Instance UID and
 stored PixelData does not establish that the rewritten header preserves geometry or
 intensity scaling. The producer must regenerate the manifest after rewriting the file;
@@ -3560,11 +3786,58 @@ each, the registration that places the CBCT and the colour of each tooth. It is 
 because a face can be reconstructed from that density, and so it is not \code{UOS-Distributable}.\\
 \code{density-read-as-sum.uos} & \code{error} & The descriptor of the measured layer says that its
 density is a \code{sum} (\S\ref{sec:gsjson}).\\
+\midrule
+\code{three-layers-oblique.uos} & \code{valid} & The three Gaussian layers, on a scan turned with respect
+to the CBCT (\S\ref{sec:gsjson}).\\
+\code{record-mixed-dentition.uos} & \code{valid} & The record of a child, for a second opinion: primary
+teeth, the four states and notices that only warn (\S\ref{sec:record}).\\
+\code{series-inside-with-scene.uos} & \code{valid} & A scene and the DICOM series inside. Its
+\code{parts[]} carry no UIDs, so the digest runs over names and hashes (\S\ref{sec:dirasset}).\\
+\code{registration-in-two-steps.uos} & \code{valid} & The CBCT reaches the scan through two
+registrations, one of them declared the other way round (\S\ref{sec:frames}).\\
+\code{another-writers-extension.uos} & \code{valid} & Two extensions of another writer, one with its file
+and one with none (\S\ref{sec:extensions}). The originals travel inside.\\
+\code{two-visits-four-frames.uos} & \code{valid} & Both arches and two visits, each scan in its own frame,
+with the bite as a registration and a chain of three versions.\\
+\code{photo-not-deidentified.uos} & \code{warning} & A photograph that is not in \code{applied\_to}
+(\S\ref{sec:phi}).\\
+\code{left-handed-frame.uos} & \code{warning} & A wax-up whose frame is left-handed, so its registration
+is a mirror, which is allowed (\S\ref{sec:frames}).\\
+\code{uppercase-hash.uos} & \code{error} & The right \code{sha256}, in upper case
+(\S\ref{sec:identity}).\\
+\code{repeated-key.uos} & \code{error} & An object of the manifest gives one key twice, with two values
+(\S\ref{sec:manifest}).\\
+\code{record-without-extension.uos} & \code{error} & A dental record with no \code{uos\_record} declared
+(\S\ref{sec:record}).\\
+\code{inference-without-encoding.uos} & \code{error} & The sidecar of an inference does not say how its
+file is written (\S\ref{sec:derived}).\\
+\code{chain-skips-a-version.uos} & \code{error} & The hashes of the chain match, and its versions are 1, 2
+and 4 (\S\ref{sec:provenance}).\\
+\code{tooth-codes-in-a-layer-2-splat.uos} & \code{error} & The codes a model gave, \code{\_REGION\_ID},
+in a layer-2 appearance (\S\ref{sec:picking}).\\
+\code{measurement-error-null.uos} & \code{error} & An \code{error} that is \code{null}: neither ``not
+known'' nor ``not declared'' (\S\ref{sec:clinical}).\\
+\code{volume-with-another-frame-uid.uos} & \code{error} & The volume and its sidecar give two different
+DICOM frames (\S\ref{sec:frameid}).\\
+\code{identifying-locator.uos} & \code{error} & A pseudonymised case with a locator that leads back to the
+patient (\S\ref{sec:external}).\\
+\code{encrypted-entry.uos} & \code{error} & A photograph encrypted inside the ZIP: nobody can check it
+(\S\ref{sec:algo}).\\
+\code{external-with-a-path.uos} & \code{error} & A scan that does not travel and whose \code{uri} is a path
+(\S\ref{sec:external}).\\
+\code{inferred-value-as-layer-1.uos} & \code{error} & A value proposed by a model that says it is layer 1
+(\S\ref{sec:clinical}).\\
 \bottomrule
 \end{longtable}
 
-\paragraph{Two properties it has on purpose.}
-It is built \textbf{by running the real writer}, not by assembling manifests by hand: a
+\paragraph{The last twenty are fixed files.}
+They were made to find out whether another reader can be written from this text alone. Their defects were
+drawn by lot from the ways of breaking a container that \S\ref{sec:algo} lists and the others did not
+cover, and the hash of the files was published before any reader opened them. So they are never generated
+again. Four of them imitate other writers, with ids, paths and extensions of their own.
+
+\paragraph{Two properties the others have on purpose.}
+They are built \textbf{by running the real writer}, not by assembling manifests by hand: a
 hand-built fixture tests what its author believes the writer emits, and this one tests what
 the writer emits. And every case that patches the manifest also drops the provenance chain,
 because \S\ref{sec:provenance} hashes the manifest's bytes --- a case that means to
@@ -3575,10 +3848,10 @@ one their reader rejected.
 all (\S\ref{sec:phi}). A fixture built on a real case would be useful once and
 distributable never.
 
-The fixture is regenerated and checked against this table on every run of the reference
-implementation's test suite. A fixture nobody verifies is worse than none: if a case
-stopped producing the result it advertises, an implementer would conclude their reader is
-wrong when the fixture is.
+All of it is validated on every run of the reference implementation's test suite, which also
+regenerates the first twenty-two and compares the index with this table. A fixture nobody verifies
+is worse than none: if a case stopped producing the result it advertises, an implementer would
+conclude their reader is wrong when the fixture is.
 
 \section{How this document changes}\label{sec:process}
 
@@ -3849,7 +4122,7 @@ guardian. The bench is regenerated and validated on every run of the test suite,
 example is one a validator actually accepts --- and it cannot quietly fall out of date,
 because the guardian fails when it does.
 
-It carries four assets, one of them referenced rather than held, a single frame, and no
+It carries five assets, two of them referenced rather than held, a single frame, and no
 registrations: a case with one acquisition has nothing to relate. Fields that are
 \code{null} are declared and empty, which is not the same as absent --- that distinction is
 the one the whole format is built on.
@@ -3859,10 +4132,10 @@ the one the whole format is built on.
 {
  "uos_version": "0.4",
  "case_id": "urn:uuid:0eeb1292-d3a5-57a1-8db8-889beeae8202",
- "created": "2027-01-01T07:58:30.399413Z",
+ "created": "2027-01-01T16:59:22.512936Z",
  "generator": {
   "name": "agentic-smart-health",
-  "version": "0.23.0"
+  "version": "0.24.0"
  },
  "phi_state": "pseudonymized",
  "deidentification": {
@@ -3873,7 +4146,7 @@ the one the whole format is built on.
   "applied_to": [],
   "tool": {
    "name": "agentic-smart-health",
-   "version": "0.23.0",
+   "version": "0.24.0",
    "sha256": null
   },
   "date_shift_days": null,
@@ -3907,7 +4180,7 @@ the one the whole format is built on.
    "kind": "document",
    "visit": "v1",
    "uri": "sha256:af8ea8064a092eb65a578a0085e05b0bd925179072f29c005962604042357d8f",
-   "media_type": "model/stl",
+   "media_type": "model/obj",
    "sha256": "af8ea8064a092eb65a578a0085e05b0bd925179072f29c005962604042357d8f",
    "bytes": 546181,
    "frame": "frame.ios_master",
@@ -3939,7 +4212,7 @@ the one the whole format is built on.
    "visit": "v1",
    "uri": "scene/scene.glb",
    "media_type": "model/gltf-binary",
-   "sha256": "befd488d19257ed28cf283260caf478fbcb155ee4a271b31b11949853fd1a016",
+   "sha256": "7db3a403bb7f39da84986593444e79f6a8f601898325f7fa0ecd868510380296",
    "bytes": 283804,
    "frame": "frame.ios_master",
    "acquisition": {
@@ -3967,6 +4240,37 @@ the one the whole format is built on.
    "locators": []
   },
   {
+   "id": "asset.doc_000",
+   "kind": "document",
+   "visit": "v1",
+   "uri": "sha256:8c3b1b0b162c6b8aa0df84b4bf1e1426682e3932eeb60eb297065c2eb1cc55f6",
+   "media_type": "text/plain",
+   "sha256": "8c3b1b0b162c6b8aa0df84b4bf1e1426682e3932eeb60eb297065c2eb1cc55f6",
+   "bytes": 545,
+   "frame": "frame.ios_master",
+   "acquisition": {
+    "time": null,
+    "device": {
+     "manufacturer": null,
+     "model": null,
+     "software_version": null
+    }
+   },
+   "load_priority": 50,
+   "regulatory": {
+    "layer": 1,
+    "clearances": []
+   },
+   "projection": null,
+   "parts": [],
+   "sidecar_uri": null,
+   "derived_from": [],
+   "series_instance_uid": null,
+   "study_instance_uid": null,
+   "external": true,
+   "locators": []
+  },
+  {
    "id": "asset.clinical",
    "kind": "document",
    "visit": "v1",
@@ -3991,7 +4295,9 @@ the one the whole format is built on.
    "projection": null,
    "parts": [],
    "sidecar_uri": null,
-   "derived_from": [],
+   "derived_from": [
+    "asset.doc_000"
+   ],
    "series_instance_uid": null,
    "study_instance_uid": null,
    "external": false,
@@ -4003,8 +4309,8 @@ the one the whole format is built on.
    "visit": "v1",
    "uri": "metadata/fidelity-provenance.json",
    "media_type": "application/json",
-   "sha256": "826dfb72302e5a0ceedbedd317592a41b95b507b4506f77724e344cbd1f70b58",
-   "bytes": 4462,
+   "sha256": "3a62c1fd583da8af2efabcc2eceda4ca19cef228860f5b6e9cf79928b857ab56",
+   "bytes": 5356,
    "frame": "frame.ios_master",
    "acquisition": {
     "time": null,
@@ -4046,6 +4352,11 @@ the one the whole format is built on.
    "resource_type": "DocumentReference",
    "resource": null,
    "note": "3D mesh or Gaussians: FHIR R4 has no resource for dental geometry, and `Media` is for photo, video and audio. `DocumentReference` is the generic envelope for clinical binaries, which is what they are"
+  },
+  "asset.doc_000": {
+   "resource_type": "DocumentReference",
+   "resource": null,
+   "note": "a report or another document of the case"
   },
   "asset.clinical": {
    "resource_type": "Observation",
@@ -4662,7 +4973,7 @@ Provenance chain & 2 versions\\
 Mesh & 85{,}731 vertices and 165{,}106 triangles in one primitive\\
 CBCT density field & 1{,}659{,}904 Gaussians, one per voxel above the threshold\\
 Field fitted to it & 265{,}319 Gaussians, 6.3 times fewer\\
-Appearance & 88{,}278 Gaussians, SH degree 1\\
+Appearance & 88{,}400 Gaussians, SH degree 1\\
 \bottomrule
 \end{longtable}
 

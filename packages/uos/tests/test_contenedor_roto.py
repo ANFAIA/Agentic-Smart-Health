@@ -159,7 +159,8 @@ def _nube(opacidad: float = 0.5, sin: str = "", binario: bool = True, enteros: b
     """Un GLB con dos gaussianas bien escritas, menos lo que se pida."""
     giro = ("VEC4", (0, 0, 0, 127) * 2) if enteros else ("VEC4", (0, 0, 0, 1) * 2)
     datos = {"POSITION": ("VEC3", (0, 0, 0, 1, 1, 1)), "ROTATION": giro,
-             "SCALE": ("VEC3", (.1,) * 6), "OPACITY": ("SCALAR", (opacidad, .5))}
+             "SCALE": ("VEC3", (.1,) * 6), "OPACITY": ("SCALAR", (opacidad, .5)),
+             "SH_DEGREE_0_COEF_0": ("VEC3", (0,) * 6)}
     crudo, accesores, vistas, atributos = b"", [], [], {}
     for i, (nombre, (tipo, v)) in enumerate(datos.items()):
         clave = nombre if nombre == "POSITION" else f"KHR_gaussian_splatting:{nombre}"
@@ -287,7 +288,7 @@ def test_lo_que_no_se_puede_leer_no_se_da_por_bueno(tmp_path):
     assert _codigos(_etiquetas(x, _nube(), count="dos")) == {"17j"}
     assert _codigos(_etiquetas(x, _nube(), count=2, de="asset.nadie")) == {"17f"}
     assert _codigos(_etiquetas(x, _nube(sin="POSITION"), count=2,
-                               source_positions_sha256="0" * 64)) == {"17j"}
+                               source_positions_sha256="0" * 64)) == {"17i", "17j"}
 
 
 def test_un_descriptor_danado_en_disco_es_un_error(tmp_path):
@@ -323,6 +324,28 @@ def test_un_gltf_correcto_no_se_rechaza(como, avisa, tmp_path):
     informe = validate(_escena(tmp_path / "x.uos", _nube(**como)))
     assert not informe.errors
     assert ("17i" in {w.check for w in informe.warnings}) is avisa
+
+
+@pytest.mark.parametrize(
+    "falta", ["POSITION", "ROTATION", "SCALE", "OPACITY", "SH_DEGREE_0_COEF_0"])
+def test_una_gaussiana_a_la_que_le_falta_algo_es_un_error(falta, tmp_path):
+    """La extensión pide los cinco, y sin uno el visor no sabe dibujarla."""
+    [error] = validate(_escena(tmp_path / "x.uos", _nube(sin=falta))).errors
+    assert error.check == "17i" and falta in error
+
+
+@pytest.mark.parametrize(("extension", "errores", "avisos"), [
+    ({}, {"17i"}, False), ({"extensions": {"OTRA": {"bufferView": 0}}}, set(), True)])
+def test_lo_que_dice_ser_una_gaussiana_se_mira_aunque_no_traiga_atributos(
+        extension, errores, avisos, tmp_path):
+    """Comprimida puede no traerlos: eso es glTF correcto y se avisa de que no se comprueba."""
+    def toca(doc: dict) -> None:
+        doc["meshes"][0]["primitives"][0] = {
+            "mode": 0, "attributes": {}, "extensions": {"KHR_gaussian_splatting": extension}}
+
+    informe = validate(_escena(tmp_path / "x.uos", _nube(toca=toca)))
+    assert {e.check for e in informe.errors} == errores
+    assert ("17i" in {w.check for w in informe.warnings}) is avisos
 
 
 def test_no_se_cuela_nada_entre_los_nombres(tmp_path):
@@ -374,6 +397,51 @@ def test_con_la_densidad_de_un_cbct_no_se_puede_decir_seudonimizado(
                            opciones=("CleanRecognizableVisualFeatures",))
     assert not _codigos(limpia)
     assert not _codigos(_con_una_capa(tmp_path / "i.uos", columna, descriptor, phi="identified"))
+
+
+def _para_mandar(doc: dict, *opciones: str) -> None:
+    doc["deidentification"]["options"] = list(opciones)
+    doc["purpose_of_use"] = "second_opinion"
+    doc["subject"]["consent"] = {"scope": ["second_opinion"]}
+
+
+def test_un_cbct_que_viaja_dentro_tambien_da_la_cara(tmp_path):
+    """La regla solo miraba las gaussianas: con la serie entera dentro salía seudonimizado y listo
+    para mandarse."""
+    def sin_limpiar(doc: dict) -> None:
+        _para_mandar(doc)
+
+    def limpio(doc: dict) -> None:
+        _para_mandar(doc, "CleanRecognizableVisualFeatures")
+
+    def no_viaja(doc: dict) -> None:
+        sin_limpiar(doc)
+        [volumen] = doc["assets"]
+        volumen.update(external=True, uri=f"sha256:{volumen['sha256']}")
+
+    def identificado(doc: dict) -> None:
+        sin_limpiar(doc)
+        doc["phi_state"] = "identified"
+
+    with zipfile.ZipFile(SERIE) as z:
+        cortes = dict.fromkeys(n for n in z.namelist() if n.startswith("volume/ct_001/"))
+    for toca, cambios, codigos, sale in (
+            (sin_limpiar, {}, {"17e"}, False), (limpio, {}, set(), True),
+            (no_viaja, cortes, set(), True), (identificado, {}, set(), False)):
+        ruta = _con(SERIE, tmp_path / "x.uos", cambios, toca)
+        assert (_codigos(ruta), validate(ruta).distributable) == (codigos, sale), toca.__name__
+
+
+def test_decir_que_se_limpio_algo_que_no_esta_se_avisa(tmp_path):
+    def dice(*ids: str):
+        return lambda doc: doc["deidentification"].update(applied_to=["asset.ct_001", *ids])
+
+    assert not [w for w in _avisos(_con(SERIE, tmp_path / "x.uos", {}, dice()), "17e")
+                if not w.routine]
+    for de_mas, cita in (("asset.ct_002", True), ("Ana Ejemplo", False)):
+        [aviso] = [w for w in _avisos(_con(SERIE, tmp_path / "x.uos", {}, dice(de_mas)), "17e")
+                   if not w.routine]
+        assert (de_mas in aviso) is cita
 
 
 def test_una_capa_sin_descriptor_no_se_puede_mandar(tmp_path):
@@ -513,18 +581,29 @@ def test_lo_que_se_cita_por_su_id_existe_y_es_uno(mas, tmp_path):
 PINTA = {"KHR_gaussian_splatting": {"kernel": "ellipse", "colorSpace": "srgb_rec709_display"}}
 
 
+def _con_malla(doc: dict, *colgados: dict, raiz: dict | None = None) -> None:
+    """La escena como la pide la norma: un solo nodo, con la malla, y las capas colgadas de él."""
+    doc["meshes"].append({"primitives": [{"attributes": {"POSITION": 0}}]})
+    doc["scenes"] = [{"nodes": [0]}]
+    doc["nodes"] = [{"mesh": 1, "children": list(range(1, len(colgados) + 1)), **(raiz or {})},
+                    *colgados]
+
+
 def _dos_capas(ruta: Path, *, cuelga: str | None = "scene/campo.ply", capa: int = 1,
-               pinta: dict = PINTA, **descriptor: Any) -> Path:
-    """Una escena con sus gaussianas y otra capa, la que midió un CBCT, colgada de ella."""
+               pinta: dict = PINTA, escena=lambda doc: None, **descriptor: Any) -> Path:
+    """Una escena con su malla y sus gaussianas, y otra capa, la que midió un CBCT, colgada de
+    ella."""
     def toca(doc: dict) -> None:
-        doc["nodes"] = [{"extras": {"uos_gs_uri": cuelga}}] if cuelga else []
         doc["meshes"][0]["primitives"][0]["extensions"] = pinta
+        _con_malla(doc, *([{"extras": {"uos_gs_uri": cuelga}}] if cuelga else []))
+        escena(doc)
 
     e = _nube(toca=toca)
     ply = b"ply\nformat ascii 1.0\nelement vertex 3\nproperty float density\nend_header\n"
     meta = json.dumps({
         "measured": True, "profile": "uos-twin/1.0", "frame": "f", "n_primitives": 3,
-        "subsampling": {"occupancy": {"threshold": 300}}, "model": {"name": "m"},
+        "subsampling": {"occupancy": {"threshold": 300}, "method": "stride"},
+        "model": {"name": "m"},
         "source_assets": ["asset.e"], "encoding": {"format": "PLY"}, **descriptor}).encode()
     uri, gs = (f"{'derived' if capa == 3 else 'scene'}/campo.{x}" for x in ("ply", "gs.json"))
     return _caja(ruta, [_asset("asset.e", ESCENA, e), _asset("asset.c", uri, ply, capa,
@@ -534,13 +613,113 @@ def _dos_capas(ruta: Path, *, cuelga: str | None = "scene/campo.ply", capa: int 
 
 @pytest.mark.parametrize("mal", [
     {"frame": "otro"}, {"n_primitives": 2}, {"subsampling": None}, {"subsampling": ["x"]},
+    {"subsampling": {"method": "stride"}}, {"subsampling": {"occupancy": {"threshold": 300}}},
+    {"subsampling": {"occupancy": {"threshold": 300}, "method": "a ojo"}},
     {"cuelga": None}, {"capa": 3, "cuelga": "derived/campo.ply"},
     {"pinta": {}}, {"pinta": {"KHR_gaussian_splatting": {"kernel": "ellipse"}}},
+    {"escena": lambda doc: doc["scenes"][0]["nodes"].append(1)},
+    {"escena": lambda doc: doc.pop("scenes")},
+    {"escena": lambda doc: doc["nodes"][0].update(mesh=0)},
+    {"escena": lambda doc: doc["nodes"][0].pop("mesh")},
+    {"escena": lambda doc: doc["nodes"][0].update(translation=[0, 0, 5])},
+    {"escena": lambda doc: doc["nodes"][0].update(matrix=[1, 2, 3])},
 ])
 def test_lo_que_se_dice_de_una_capa_es_de_esa_capa(mal, tmp_path):
     """No invalida, pero quien se fíe de ello dibuja o mide otra cosa."""
     assert not _avisos(_dos_capas(tmp_path / "bien.uos"), "17w")
     assert len(_avisos(_dos_capas(tmp_path / "mal.uos", **mal), "17w")) == 1
+
+
+@pytest.mark.parametrize(("capa", "cuelga", "avisa"), [(2, True, False), (2, False, True),
+                                                        (3, False, False)])
+def test_una_capa_en_su_glb_tambien_cuelga_de_la_escena(capa, cuelga, avisa, tmp_path):
+    """Solo se miraban las `.ply`. La de capa 3 no cuelga: se iría con la inferencia."""
+    uri = "derived/color.glb" if capa == 3 else "scene/color.glb"
+
+    def pinta(doc: dict) -> None:
+        doc["meshes"][0]["primitives"][0]["extensions"] = PINTA
+
+    def escena(doc: dict) -> None:
+        pinta(doc)
+        _con_malla(doc, *([{"extras": {"uos_gs_uri": uri}}] if cuelga else []))
+
+    e, color = _nube(toca=escena), _nube(toca=pinta)
+    meta = json.dumps({"frame": "f", "n_primitives": 2, "model": {"name": "m"},
+                       "source_assets": ["asset.e"], "encoding": {"format": "glTF"}}).encode()
+    ruta = _caja(tmp_path / "x.uos", [_asset("asset.e", ESCENA, e), _asset(
+        "asset.c", uri, color, capa, sidecar_uri="derived/color.meta.json",
+        derived_from=["asset.e"])],
+        [(ESCENA, e), (uri, color), ("derived/color.meta.json", meta)])
+    assert len(_avisos(ruta, "17w")) == avisa
+
+
+CAMARA = {"position": [0, -100, 0], "target": [0, 0, 0], "up": [0, 0, 1]}
+PLANO = {"point": [0, 0, 0], "normal": [0, 0, 1]}
+
+
+@pytest.mark.parametrize(("mas", "codigos"), [
+    ({"time_cursor_s": 1.5}, set()),
+    ({"de_otro": {"lo": "que sea"}, "camera": {**CAMARA, "lente": "gran angular"}}, set()),
+    ({"mpr": {"enabled": True, "plane": PLANO, "window": {"center": 800, "width": 2400}},
+      "clip_planes": [PLANO]}, set()),
+    ({"time_cursor_s": "pronto"}, {"13"}),
+    ({"mpr": {"plane": {"normal": [0, 0, 1]}}}, {"13"}),
+    ({"mpr": {"plane": {**PLANO, "normal": [0, 0, 0]}}}, {"13"}),
+    ({"mpr": {"window": {"center": 800, "width": 0}}}, {"13"}),
+    ({"clip_planes": [[0, 0, 1, 5]]}, {"13"}),
+])
+def test_de_una_vista_se_pide_lo_que_define_la_norma_y_lo_demas_se_pasa_por_alto(
+        mas, codigos, tmp_path):
+    """Una vista con `time_cursor_s`, que la norma define, salía mal."""
+    vista = {"id": "view.x", "label": "x", "visit": "v1", "camera": CAMARA, "mpr": {},
+             "clip_planes": [], **mas}
+    vistas = json.dumps({"views": [vista]}).encode()
+    assert _codigos(_con(SERIE, tmp_path / "x.uos", {"views.json": vistas})) == codigos
+
+
+@pytest.mark.parametrize("fdi", [24, None])
+def test_el_codigo_de_un_diente_es_un_texto(fdi, tmp_path):
+    """Quien busca el "24" no encuentra un 24, y contesta que de ese diente no consta nada."""
+    def con(ruta: str, valor: object) -> set[str]:
+        e = _nube()
+        doc = json.dumps({"schema": "uos-clinical/2.0", "teeth": [{"fdi": valor}]}).encode()
+        meta = json.dumps({"schema": "uos-clinical-inference/1.0", "model": {"name": "m"},
+                           "source_assets": ["asset.e"], "encoding": {"format": "json"}}).encode()
+        derivado = ruta.startswith("derived/")
+        clinico = _asset("asset.c", ruta, doc, 3 if derivado else 1, kind="document",
+                         sidecar_uri="derived/c.meta.json" if derivado else None)
+        return _codigos(_caja(
+            tmp_path / "x.uos", [_asset("asset.e", ESCENA, e), clinico],
+            [(ESCENA, e), (ruta, doc)] + [("derived/c.meta.json", meta)] * derivado))
+
+    for ruta in ("clinical/observations.json", "derived/clinical_000.json"):
+        assert con(ruta, "24") == set()
+        assert con(ruta, fdi) == {"17d"}
+
+
+LEIDO = {"value": 6.2, "regulatory": {"layer": 1}, "derivation": "deterministic"}
+
+
+@pytest.mark.parametrize("donde", [
+    lambda otro: {"ph": otro},
+    lambda otro: {"ph": {**LEIDO, "alternatives": [LEIDO, otro]}},
+    lambda otro: {"findings": {**LEIDO, "value": [{"display": "caries", "provenance": otro}]}},
+])
+@pytest.mark.parametrize(("otro", "codigos"), [
+    (LEIDO, set()), ({**LEIDO, "regulatory": {"layer": 3}}, {"17d"}),
+    ({**LEIDO, "derivation": "inferred"}, {"17d"}),
+    ({**LEIDO, "regulatory": {"layer": 2}}, {"17d"}),
+])
+def test_la_capa_de_un_valor_clinico_se_mira_este_donde_este(donde, otro, codigos, tmp_path):
+    """Las otras observaciones y cada hallazgo son valores enteros, con su capa y su origen."""
+    e, uri = _nube(), "clinical/observations.json"
+    doc = json.dumps({"schema": "uos-clinical/2.0",
+                      "teeth": [{"fdi": "24", **donde(otro)}]}).encode()
+    ruta = _caja(tmp_path / "x.uos", [_asset("asset.e", ESCENA, e),
+                                      _asset("asset.c", uri, doc, kind="document")],
+                 [(ESCENA, e), (uri, doc)])
+    assert _codigos(ruta) == codigos
+    assert len(validate(ruta).errors) == len(codigos)
 
 
 def _a(x: float, y: float, z: float) -> list[float]:

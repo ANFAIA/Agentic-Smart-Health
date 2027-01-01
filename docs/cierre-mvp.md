@@ -1,191 +1,115 @@
-# MVP close-out — what is measured, what is unresolved and what is left for later
+# Project close-out: what is measured, what is not solved and what is left for others
 
-**Date: 2026-08-25.** This corresponds to the week 8 milestone of the brief: "MVP tested,
-preliminary validation with the partner organisation, final technical documentation".
+**Date: 2027-01-01.** It replaces the one from 2026-08-25, which closed the eight weeks of the grant and is in
+the history of this file.
 
-This document is the honest inventory. What works comes with its number; what does not
-work comes with its number too, and with the measured cause where there is one. An MVP
-closed by reporting only what went well is useless for deciding what to do next.
+What works comes with its number. What does not work comes with its number too.
 
 ---
 
 ## 1 · The four figures from the brief
 
-Measured with [`scripts/metricas.py`](../scripts/metricas.py), not promised. Three are met;
-the fourth is not, and it is declared:
-
 | Commitment | Target | Measured | |
 |---|---|---|---|
-| Ingestion latency for a complete set (STL + CBCT + report) | < 60 s <!--const:LATENCY_BUDGET_S--> | **12.7 s** | met |
-| Fidelity of the mesh regenerated from the Digital Twin | < 0.1 mm <!--const:REVERSIBILITY_BUDGET_MM--> | **4.59 × 10⁻⁶ mm** | met |
-| Automated test coverage | > 80% | **95.1%** | met |
-| Reliability of the ingestion agents | > 95% | **93.8%** (N = 16) | **not met** |
+| Ingestion of a complete set (scan, CBCT, reports and photographs) | < 60 s <!--const:LATENCY_BUDGET_S--> | **14.5 s**, with a CBCT of 301 slices | met |
+| Error of the mesh that comes back out | < 0.1 mm <!--const:REVERSIBILITY_BUDGET_MM--> | **0 mm** in 120 STL scans, and 3.8 × 10⁻⁶ mm from an OBJ, which carries more digits | met |
+| Automated test coverage | > 80 % | **97 %** | met |
+| Reliability of the ingestion agents | > 95 % | **100 %**: 14 files of one real case and 120 public scans | met |
 
-**On reversibility.** The error that remains is the `float32` of the STL itself: the
-`mesh-agent` stores positions in `float64` along with the complete face topology, so
-regeneration does not reconstruct, it **returns**. There is no marching cubes anywhere
-along the path, and that is deliberate.
+The first two and the last are measured with [`scripts/metricas.py`](../scripts/metricas.py); coverage, by CI. CI has no
+graphics card, so training the Gaussians and running the networks is only checked by hand.
 
-**On reliability, which is the one that fails.** The failure is a clinical report scanned
-**without a text layer**: the agent extracts nothing and declares itself `FAILED`, which is
-the correct behaviour. With N = 16 real cases, a single failure is 6.2 points. In other
-words: the figure sits below target by one case, and fixing it is OCR, not architecture. It
-is published this way rather than raising N with synthetic cases until the percentage looks
-good.
-
-**And one that is not in the brief but holds up the rest:** the `mesh-agent` over **120
-meshes** from Teeth3DS+ gives **100%**. Both figures travel with their N beside them on
-purpose: a small N that is declared is defensible; hidden behind a percentage, it is not.
+- **In August reliability stayed at 93.8 %.** What failed was a report scanned without text. It is now read with OCR,
+  marked as less sure, and sent to a person.
+- **The real case needed a person first.** Its folder mixes two CBCT series, and the program refuses to choose. Before
+  separating them it would have been 13 of 14.
+- **Reliable means that it does what it says**, not that it is right. What is right is measured in §3.
 
 ---
 
-## 2 · What is finished and measured
+## 2 · What is finished
 
-**The container.** A real case closes at **12 entries, 18 assets (13 external), UOS-Core +
-UOS-Vol conformance, 0 errors, 18 views**. ⚠️ Those counts describe the container as last
-written, and the export has not been re-run since UOS 0.6.0 moved the per-Gaussian tooth
-labels out of the payloads into their own `derived/seg_gaussians.<layer>` entries: today's
-writer would add two per labelled layer. Acquired data does not travel inside: the CBCT
-series is declared by its content address, with a per-slice hash for its 397 slices, and
-there are tests that check this by removing a slice, slipping in an extra one and altering
-one.
-
-**The agent pipeline.** Ingestion of the four modalities → geometric fusion (ICP, rms
-0.67 mm) → semantic fusion → segmentation → composition → export, runnable end to end over
-a real clinical case with a single command.
-
-**The printable composite.** An arch closed as a watertight solid (12,025 closing faces,
-11,936 mm³, 3.2 s) plus one STL per tooth with a measured crown and a reconstructed root.
-Each file declares its provenance in the STL header itself.
-
-**The viewer.** Opens a `.uos` in the browser without uploading anything: mesh with
-anatomical colour, Gaussian field layers, named views, a card per tooth and highlighting of
-the selected tooth.
-
-**The discipline around negative results.** Three things were implemented, measured, did
-not work and **were withdrawn rather than shipped**: the per-tooth apical axis (60° of
-deviation), the second CBCT segmenter (it won the benchmark and lost the real task), and
-distance-based hole filling (it worked on real data for a circular reason, which is the
-worst kind of success). All three are documented with their measurement.
+- **The format.** A [specification](spec/uos-format-spec-v0.4.tex), its schemas, a validator and 42 test containers,
+  26 of them broken on purpose.
+- **The program** that turns a clinic's files into a container: it reads them, places the CBCT on the scan, numbers the
+  teeth, and says where each value comes from and what a person has to check.
+- **The [viewer](https://github.com/lgarbayo/uos-viewer)**, which opens a container in the browser without sending it
+  anywhere.
+- **An [example patient](research/paciente-de-ejemplo.md)** with two visits and nobody behind it.
+- **A [server](../apps/uos-query-server/README.md)** so that an assistant can answer about a case. The code gives the
+  values, never the model.
+- **A [model that numbers teeth](research/modelo-fdi-abierto.md)** trained only on open data, so anyone can train it
+  again. It missed one of its criteria by one tooth (§3), and the rule set beforehand says not to offer its weights.
 
 ---
 
-## 3 · What is unresolved
+## 3 · What has been measured with the criterion fixed first
 
-### 3.1 · FDI segmentation — the main gap
+Each one was run once and written down whatever came out.
 
-**11 of 14 teeth can be discarded on anatomical grounds. Upper bound on correct ones:
-21%.** The full card, with the table, the two criteria and the measured causes, is in
-`docs/research/segmentacion-fdi-escaner.md`.
+**It met its criterion:**
 
-In one line: the model was trained on Teeth3DS+ (0.932 per-tooth FDI **on its own test
-set**), there are no labels for these patients to measure accuracy against, and the
-dominant error is not interproximal contact but that **the crown eats into the gingival
-margin and the attached gingiva**. It shows up as "not all the gum gets coloured": it is
-not uncoloured, it is coloured as tooth.
+| What | Result |
+|---|---|
+| [Placing the CBCT on the scan](research/registro-por-bordes.md) | 0.14 mm of median error in 24 simulated scans |
+| [Numbering when teeth are missing](research/numeracion-con-huecos.md), with the patient's tooth list | 56 of 68 quadrants right, against 33 without the list |
+| [Which tooth each CBCT point belongs to](research/numero-de-cada-punto.md) | points taken from the opposite arch fall from 21 % to 0.6 % |
+| [Colour of each tooth from the photographs](research/color-de-las-fotos.md) | the three criteria |
+| [Contradictions between the sources of a case](research/contradicciones-entre-fuentes.md) | the seven criteria, on invented mouths |
+| [Overjet](research/mordida.md) | it agrees with the clinicians as much as they agree with each other |
+| [Asking a case with a local model](research/asistente-local.md), at the third attempt | 50 of 55 answers right, no made-up figure, one false answer (two for a second reader, and two were allowed) |
 
-What is missing is not tuning a threshold: it is **colour**, the signal a clinician uses to
-see where enamel ends, and which today never reaches the model. And it is inside the
-container already, in the clinical photographs — measured in
-`docs/research/frontera-encia-desde-foto.md`.
+**It did not:**
 
-### 3.2 · The volume looks like scattered points, and it is a subsampling bug
+| What | What happened |
+|---|---|
+| [Overbite](research/mordida.md) | it says more than the clinician; the program does not give it |
+| [Numbering teeth](research/modelo-fdi-abierto.md) with a model trained only on open data | 5 of 6 criteria. Given the patient's tooth list it gets 480 of 506 teeth right, and 481 were needed. It passes the eleven that compare it with the model the program uses, which cannot be shared |
+| [Reading reports in prose](research/informes-en-prosa-local.md) with a local model | 5 of 7 criteria; it is an option, off by default |
+| [Checking a CBCT before using it](research/control-cbct.md) | it finds every fault, but warns about 2 of 10 good series |
+| [The boundary between two teeth](research/dientes-partidos.md) | it failed one criterion; once corrected it passes, but on the same scans |
+| [Moving the gum edge](research/segmentacion-fdi-escaner.md) | it passes on public scans; on a clinic's scan it leaves three teeth where they were. Off by default |
+| [Writing another reader with the specification alone](research/lector-independiente.md), tried twice | First, 2 of 4 criteria: it rejected a valid container and it was right, because the mistake was ours. Then, with the text corrected, 20 new containers and another company's model, 3 of 4: it tells the 12 broken ones from the 8 valid ones and reads every value exactly, but it took for routine a warning that the text says is not |
 
-Measured, with a concrete cause that is **not** a fundamental limitation:
-
-- the `cbct-agent` seeds σ = **half a voxel on each axis** — (0.075, 0.075, 0.225) mm over
-  a voxel of 0.15 × 0.15 × 0.45. That part is correct;
-- but the volume brings ~**12 million** hard-tissue voxels and the cap is 1.5 M, so the
-  agent subsamples with `occupied[::step]`, `step = 9`, leaving 1,341,421;
-- `[::9]` slices an array in **raster order**, so it eats eight out of every nine **along a
-  single axis**. Measured spacing between consecutive Gaussians within a row: **1.35 mm in
-  73% of cases**;
-- which makes **σ/spacing = 0.056 on that axis**: the Gaussians are eighteen times smaller
-  than their own spacing. Probed inside the densest bone, the field runs from 1.21 at the
-  centre of a Gaussian to 0.016 between them — **99% ripple**.
-
-In other words: the exported field is not a cloud, it is **dense planes 1.35 mm apart**.
-And this is not the price of the data being measured: **it is that the subsampling is
-anisotropic by construction and σ is not rescaled with it.**
-
-Two fixes, both small:
-
-1. **Decimate in space, not in the raster.** Keeping one voxel in two *on each axis* is the
-   same 8:1 but isotropic: 0.30 mm on all three axes instead of 1.35 on one.
-2. **Scale σ with the decimation factor** (×`step`^⅓). Today it does not grow at all.
-
-With both, σ/spacing returns to ~0.5 and the field reads as a volume **without ceasing to
-be a measurement**.
-
-⚠️ **And a conformance consequence, quite apart from how it looks:** the field that travels
-in the container **is not the volume, it is a one-in-nine subsample**. The agent knows this
-— it lowers its confidence to 0.9 because of it — but the `.gs.json` sidecar **does not
-declare it**. Anyone measuring on that field is measuring a subsample without the file
-saying so.
-
-In the viewer, meanwhile, each sprite is drawn inflated to the cloud's measured spacing.
-That is a patch, and an insufficient one: that spacing (0.212 mm) is the distance to a
-neighbour in another row, not the real 1.35 mm gap.
-
-### 3.3 · The reconstructed root is a blob
-
-~2,000 Gaussians per tooth through an alpha complex. Good enough to print context; not good
-enough to measure. And 12 of the 14 roots come out longer than their type admits: this is
-**declared**, not corrected, because trimming them to anatomical length is a *prior* and not
-a measurement, and measuring root length on the result would be measuring what was assumed.
-
-### 3.4 · The rest, briefly
-
-- **`value_range` is still `null`**, with its warning. The measured alternative is sweeping
-  259 MB per export. It closes when the volumetric renderer lands (§3.2).
-- **`verified_by` on registrations is `null`** in every case: nobody has signed any of
-  them. The viewer paints it as "unverified", which is what it is.
-- **The gingival margin is not anchored** to the cervical curvature ridge. The cleanup is
-  forbidden from moving it, and that prohibition is correct.
-- **No clinical accuracy figure exists**, because there is no ground truth for these
-  patients. Everything published is either an upper bound or a consistency check.
+**And one that corrects us:** placing the CBCT on the scan
+[is not more accurate than other methods](research/registro-comparado.md). A careful plain ICP ends as close. Ours
+needs less from whoever uses it.
 
 ---
 
-## 4 · What the next step would take, in order
+## 4 · What is not solved
 
-The order matters: the first three unblock things that today cannot even be measured.
-
-1. **The tooth-gum boundary, from the colour of the clinical photographs.** Unblocks §3.1,
-   and it is the **measured** route: an Otsu threshold on `a*` separates tooth from gum at
-   3.4–4.3 σ across the four arch photographs the container **already carries**, and traces
-   the cervical scalloping tooth by tooth. What is missing is not the colour: it is
-   **camera pose**, which today goes out as `projection: null` with the field already
-   defined in the schema. Card: `docs/research/frontera-encia-desde-foto.md`.
-2. **Annotate ten arches of our own.** Without this there will never be an accuracy figure,
-   only bounds. It changes more than another training run on Teeth3DS+ — and that is
-   measured in `docs/research/segmentacion-diente-cbct.md`, where the better model lost on
-   the real task.
-3. **Fix the field's subsampling** (§3.2): decimate in space rather than in the raster,
-   scale σ with the factor, and declare it in the `.gs.json`. It is small, and it is the
-   actual cause of the field looking like scattered points.
-4. **A volumetric renderer in the viewer.** Unblocks §3.4 and is what turns the container's
-   CBCT into something a clinician looks at rather than an ornament.
-5. Anchor the margin to the cervical curvature (§3.4).
-6. OCR for scanned reports: it is the single failure behind the reliability figure (§1).
-7. A second real visit, to exercise `visits[]` properly and turn longitudinal follow-up
-   into a subtraction.
+- **Nothing has been checked on living patients.** There are two real cases and nobody has marked the right answer on
+  them. The registration error is known only where the patient is simulated.
+- **No dentist has reviewed the tables**: the fields of the record, the rules that say what is missing and the ones that
+  find contradictions. They come from published guidelines and are a proposal.
+- **Nobody outside the project has written a reader or a container yet.** The two readers of §3 were written by language
+  models.
+- **The format has no signatures and no bite-force recordings.** It says so, and the validator warns if it finds any.
+- **A tooth that no photograph shows whole has no colour of its own.** It gets the median of the others, and says so.
+- **The root of a printed tooth is a reconstruction.** Its error is only known at the crown, where there is a scan to
+  compare it with.
 
 ---
 
-## 5 · What someone takes away from here
+## 5 · What is left, and who can do it
 
-A container format with a published schema, a validator, chained provenance and a rule that
-holds up on its own: **the measured and the inferred do not mix, and the inferred can be
-deleted without breaking the case**. That is what makes a stage that does not work — today,
-segmentation — a separable piece rather than a contamination of the deliverable.
+None of this is programming:
 
-And a pipeline that goes from a clinic's raw files to that container, with the brief's four
-figures measured, three of the four met, and the fourth failing by one case and for a named
-reason.
+1. **The patients' written permission** before publishing anything made with their data.
+2. **An hour of a dentist**, to go through the tables of §4.
+3. **Somebody from outside** who opens a container, and writes one with their own program.
+4. **A reference in real people** for the registration: points marked by specialists
+   ([protocol](spec/uos-protocolo-puntos-anatomicos.md)).
 
-What nobody takes away: a clinically validated product. It was never promised, and there
-isn't one.
+---
+
+## 6 · What someone takes away from here
+
+A container with a public specification and one rule: **what was measured and what a model guessed do not mix, and the
+guesses can be removed without breaking the case**. That is why a part that fails does not spoil the rest.
+
+What nobody takes away is a validated clinical product. It was never promised, and there isn't one.
 
 ---
 
@@ -198,7 +122,5 @@ isn't one.
 | 6 | Integrated system: fusion and export agents, STL regeneration from the Digital Twin | ✅ |
 | 8 | MVP tested, preliminary validation with the partner organisation, final technical documentation | 🟡 |
 
-🟡 **Week 8 is half done, and the missing half is the half that does not depend on code.**
-The MVP is tested and the technical documentation is closed (this document); what has not
-happened is the **validation with the partner organisation**, which needs someone outside
-the project to open a `.uos` we did not write ourselves.
+🟡 The program is tested and documented. **The validation with the partner organisation has not happened**, and it is not
+code: it is §5.
