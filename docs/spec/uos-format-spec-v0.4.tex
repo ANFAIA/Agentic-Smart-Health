@@ -530,7 +530,7 @@ reg.ct_centered_to_ios (recorded_origin_then_crown_edge)
   places the cloud rotated and mirrored, which is worse.
 \end{itemize}
 
-\subsection{Visits}
+\subsection{Visits}\label{sec:visits}
 
 \code{visits[]} names the temporal axis. Every asset and every view declares the visit it
 belongs to, which has to be there: a validator reports an error for a view (check 13) and a warning
@@ -638,11 +638,10 @@ is the geometry.
 % =============================================================================
 \section{manifest.json}\label{sec:manifest}
 
-The manifest is the contract. What is not declared here cannot be in a \code{.uos}, the
-point being that a reader can \emph{refuse} rather than guess. The schema sets
-\code{additionalProperties: false} on every object: an unknown field is an error, and new
-information is added through the extension mechanism (\S\ref{sec:extensions}), not by
-sprinkling keys.
+The manifest is the contract: what is not declared here cannot be in a \code{.uos}, so a reader can
+\emph{refuse} instead of guessing. The schema sets \code{additionalProperties: false} on every
+object: an unknown field is an error, and new information goes in an extension
+(\S\ref{sec:extensions}).
 
 Check 4 also looks at two things the schema does not say. \code{uos\_version} is required, although
 the schema gives it a default value: without it a reader does not know what it is opening. And an
@@ -721,13 +720,9 @@ scene comes first because it is what lets a viewer show something useful having 
 only the manifest and one asset. A writer \MAY{} override a single asset's value --- the
 example container gives its Gaussian field 25, ahead of the volume it was fitted to.
 
-\paragraph{On \code{derived\_from}, and why the field exists.} \code{scene/scene.glb}
-is the scanner mesh re-indexed into glTF: the same triangles as the STL. Without
-this field the manifest declared it as a free-standing \code{mesh\_gs\_scene} with no link
-to the \code{asset.ios} it converts, so a recipient had no way to know it was a conversion
-rather than an independent source. The information existed --- inside the GLB, as
-\code{extras.uos\_source\_asset} --- but recovering it meant fetching and parsing the whole
-glTF to learn something the manifest states in one line.
+\paragraph{On \code{derived\_from}.} \code{scene/scene.glb} is the scan converted to glTF, with the
+same triangles as the STL, and its \code{derived\_from} names \code{asset.ios}. So the manifest says,
+without anyone opening the GLB, that it is a conversion and not another source.
 
 \subsection{Locator}
 
@@ -781,15 +776,8 @@ is not an asset.
 \paragraph{Normative: provisional registrations.} A registration is \textbf{provisional}
 when it was produced without a human, \code{operator} beginning \code{auto:}, and
 \code{verified\_by} is \code{null}. A validator \MUST{} warn, and a viewer \MUST{} present
-it as unverified. An automatic alignment nobody has looked at and one signed by a clinician
-are not the same claim, and the format refuses to let them look alike.
-
-\paragraph{The rule keys on the operator, and it must.} The reference implementation
-originally keyed it on \code{method == "auto\_dl"}, and the consequence is instructive: the
-only registration it emitted declared \code{method: "icp\_surface"}, so an automatic
-registration that nobody had looked at \emph{did not trip the rule it exists for}. A safeguard written against one algorithm's name stops working the
-moment someone uses a different algorithm, which is every time. Who computed it is the
-question; how, is a separate field.
+it as unverified. The rule looks at who computed the registration and not at its \code{method}: one
+written against the name of an algorithm stops working with the next algorithm.
 
 \begin{lstlisting}[style=js]
 { "id": "reg.ct_to_ios", "source_frame": "frame.ct_001", "target_frame": "frame.ios_master",
@@ -804,7 +792,7 @@ question; how, is a separate field.
 
 \subsection{Frame}
 
-A frame is one coordinate system, named. It is \textbf{per acquisition and not per device}: two scans of the same patient on different visits are different frames even off the same scanner, because sharing a frame asserts the two clouds are already in one space, and between visits that is false.
+A frame is one coordinate system, named. \S\ref{sec:frameid} has the rules.
 
 % generado: tabla-Frame — no editar a mano
 \begin{longtable}{L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}}
@@ -824,7 +812,7 @@ A frame is one coordinate system, named. It is \textbf{per acquisition and not p
 
 \subsection{Part}
 
-One file inside a directory asset. \code{parts[]} is what lets a validator say \emph{which} slice is wrong instead of reporting that the series does not match, and it travels even when the series itself does not.
+One file inside a directory asset (\S\ref{sec:dirasset}).
 
 % generado: tabla-Part — no editar a mano
 \begin{longtable}{L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}}
@@ -843,7 +831,7 @@ One file inside a directory asset. \code{parts[]} is what lets a validator say \
 
 \subsection{Visit}
 
-One clinical encounter. Assets name the visit they belong to, which is what makes a longitudinal question arithmetic rather than a research project.
+One clinical encounter (\S\ref{sec:visits}).
 
 % generado: tabla-Visit — no editar a mano
 \begin{longtable}{L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}}
@@ -877,7 +865,7 @@ The patient, and only ever by pseudonym.
 
 \subsection{Consent}
 
-What the subject agreed to, and for which purposes. The container carries the pointer to the FHIR resource, never the document itself.
+What the subject agreed to, and for which purposes (\S\ref{sec:consent}).
 
 % generado: tabla-Consent — no editar a mano
 \begin{longtable}{L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}}
@@ -894,7 +882,7 @@ What the subject agreed to, and for which purposes. The container carries the po
 
 \subsection{Regulatory}
 
-The layer of every asset's content, and what each regulator says about it. This is the field the whole inference plane rests on.
+The layer of an asset's content (\S\ref{sec:planes}), and what each regulator says about it.
 
 % generado: tabla-Regulatory — no editar a mano
 \begin{longtable}{L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}}
@@ -910,7 +898,7 @@ The layer of every asset's content, and what each regulator says about it. This 
 
 \subsection{Clearance}
 
-What \emph{one} jurisdiction says about one asset under one regime. A status with no jurisdiction means nothing: \code{investigational} is a claim before a named regulator, not a property of a file.
+What \emph{one} jurisdiction says about one asset under one regime.
 
 % generado: tabla-Clearance — no editar a mano
 \begin{longtable}{L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}}
@@ -928,7 +916,7 @@ What \emph{one} jurisdiction says about one asset under one regime. A status wit
 
 \subsection{Deidentification}
 
-What was done to remove identity, to which assets, and with which tool. Without it \code{phi\_state} is an assertion a recipient has to take on trust.
+What was done to remove identity, to which assets, and with which tool (\S\ref{sec:phi}).
 
 % generado: tabla-Deidentification — no editar a mano
 \begin{longtable}{L{3.8cm} L{2.7cm} C{1.4cm} L{6.4cm}}
@@ -948,7 +936,7 @@ What was done to remove identity, to which assets, and with which tool. Without 
 
 \subsection{Tool}
 
-The software that performed an operation, so a recipient can tell a documented pipeline from a manual pass.
+The software that performed an operation.
 
 % generado: tabla-Tool — no editar a mano
 \begin{longtable}{L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}}
@@ -982,7 +970,7 @@ The equipment, with fixed keys. \textbf{No serial number}: it identifies a machi
 
 \subsection{Acquisition}
 
-When an asset was captured and on what. \code{null} time means the original did not record it, not that it is unknown to us.
+When an asset was captured, and on what equipment.
 
 % generado: tabla-Acquisition — no editar a mano
 \begin{longtable}{L{3.5cm} L{3.0cm} C{1.4cm} L{6.4cm}}
@@ -1015,7 +1003,7 @@ alike. The tables say that it is for radiographs, but a photograph carries it to
 
 \subsection{Provenance}
 
-The link to the previous version of this case. A new version is written rather than the old one edited, and the chain is what makes the history verifiable by whoever receives it without trusting the sender.
+The link to the previous version of this case (\S\ref{sec:provenance}).
 
 % generado: tabla-Provenance — no editar a mano
 \begin{longtable}{L{4.5cm} L{2.5cm} C{1.4cm} L{5.9cm}}
@@ -1035,15 +1023,11 @@ because nothing comes before. What the table says of that is for later versions,
 
 \subsection{PHI and subject}\label{sec:phi}
 
-\code{phi\_state} is an \textbf{explicit state}, one of \code{identified},
-\code{pseudonymized}, \code{anonymized}, \code{quarantined}. Without the field, ``I do not
-know whether this carries identifiers'' and ``it does not'' would be indistinguishable,
-which is the worst way to handle PHI. Viewers \MUST{} honour it in banners and export
-policy. \code{quarantined} means that nobody has checked yet whether the case identifies anyone:
-every rule of this document treats it as \code{identified}.
-
-\code{subject} carries \code{pseudonym}, an optional \code{fhir\_patient} reference, and an
-optional \code{consent} (\S\ref{sec:consent}). A patient name \MUSTNOT{} appear anywhere in
+\code{phi\_state} says whether the case identifies the patient: \code{identified},
+\code{pseudonymized}, \code{anonymized}, or \code{quarantined}, which means that nobody has checked
+yet and which every rule of this document treats as \code{identified}. It is required, so that ``I do
+not know'' and ``it does not'' never look the same. Viewers \MUST{} honour it in banners and export
+policy. A patient name \MUSTNOT{} appear anywhere in
 a \code{.uos}.
 
 \code{pseudonym} \MUST{} be either a random identifier whose correspondence table lives
@@ -1052,20 +1036,19 @@ clinical identifier, truncated or not, \MUSTNOT{} be used: the space of identifi
 clinic issues is small, so an unkeyed hash inverts by dictionary and the pseudonym
 pseudonymises nothing.
 
-\paragraph{What \code{phi\_state} cannot say on its own.}
-It speaks for the whole case: what the container carries and the originals it only names. Clean DICOM
-tags are not enough for that, because \textbf{the container identifies a person without any tags}.
-\code{scene/field.ply} is the CBCT density including soft tissue, and a facial
-surface is reconstructible from it, as it is from the field fitted to it and from the series itself when
+\paragraph{What it covers.} The whole case: what the container carries and the originals it only
+names. Clean DICOM tags are not enough for that, because \textbf{the container identifies a person
+without any tags}. \code{scene/field.ply} is the density of the CBCT, soft tissue included, and a face
+can be reconstructed from it, as it can from the field fitted to it and from the series itself when
 it travels. Under HIPAA's Safe Harbor that may be an ``image comparable'' to a full-face photograph.
-Under the GDPR it is health data in any case, and biometric data if it is processed to identify someone.
-The dentition identifies on its own; forensic odontology is the field that does it. \textbf{No
+Under the GDPR it is health data in any case, and biometric data if it is processed to identify
+someone. Teeth identify on their own: that is what forensic odontology does. \textbf{No
 value of \code{phi\_state} makes a \code{.uos} non-personal data}, and a writer \MUSTNOT{}
 present one as if it did.
 
-So the field stays, and \code{pseudonymized} and \code{anonymized} \MUST{} additionally
+\paragraph{What was done.} \code{pseudonymized} and \code{anonymized} \MUST{}
 carry a \code{deidentification} block naming what was actually done, in the vocabulary
-DICOM PS3.15 Annex E already defines:
+that DICOM PS3.15 Annex E defines:
 
 \begin{lstlisting}[style=js]
 "deidentification": {
@@ -1083,9 +1066,7 @@ DICOM PS3.15 Annex E already defines:
 \textbf{Rule} & \textbf{Statement}\\
 \midrule
 \endhead
-Say what was done & \code{pseudonymized} and \code{anonymized} \MUST{} carry
-\code{deidentification}. Declaring the state without the measures that produced it is a
-claim nobody can check. A validator warns for each \code{volume} or \code{image2d} asset
+What was treated & A validator warns for each \code{volume} or \code{image2d} asset
 absent from \code{applied\_to}: not being in the list means nothing was applied to it. It warns too when
 the list names an asset that is not in the case.\\
 The face & If \code{phi\_state} is one of those two and the container carries a \code{volume}, or a
@@ -1094,18 +1075,15 @@ include \code{CleanRecognizableVisualFeatures}, and what travels, the series or 
 what came out \emph{after} it was applied. A referenced series does not count, because it is not
 inside. A layer that says \code{measured: true} counts, and so does
 any layer with a \code{density} column, measured or not: the field fitted to the measured one gives
-the face away just the same. Otherwise nothing stops a writer generating the
-field from the original CBCT and defacing only the referenced series, which is the copy
-nobody looks at.\\
+the face away just the same. Clearing the face only from the series that is referenced, and not from
+the field that travels, does not meet this rule.\\
 The date shift & \code{date\_shift\_days} \MUST{} be \code{null} unless \code{phi\_state}
 is \code{identified}. Shifting every date in a case by the same amount preserves
 longitudinality and is the recommended option; publishing \emph{how far} undoes exactly the
 measure it claims to apply.\\
-The device & \code{acquisition.device} has fixed keys --- \code{manufacturer},
-\code{model}, \code{software\_version} --- and \textbf{no serial number}. It was a free
-\code{str}$\to$\code{str} map, and a free map in a clinical container ends up holding the
-serial, which Safe Harbor lists as a direct identifier alongside the name. A flow that
-needs it declares \code{phi\_state: identified}.\\
+The device & \code{acquisition.device} has three fixed keys and \textbf{no serial number}, which Safe
+Harbor lists as a direct identifier alongside the name. A case that has to carry one, such as an
+implant's (\S\ref{sec:record}), declares \code{phi\_state: identified}.\\
 Dates in general & Every \code{date-time} in the manifest is subject to the policy declared
 in \code{deidentification}. Safe Harbor keeps only the year of a date relative to an
 individual.\\
@@ -1115,23 +1093,17 @@ individual.\\
 \paragraph{The obligation this puts on a writer.} The originals that the container does not hold are
 part of the case too (\S\ref{sec:external}). DICOM headers carry \code{PatientName}, \code{PatientBirthDate},
 \code{InstitutionName} and friends; a writer declaring \code{pseudonymized} \MUST{} have
-inspected those tags at ingestion rather than assumed someone else's work, and it is the
-writer's last chance to, because once the series is referenced the container cannot be
-re-inspected. Note that \code{PatientID} is deliberately \emph{not} on that list: a
-correctly pseudonymised export populates it with an opaque token, and rejecting it would
-reject perfectly anonymous series.
+inspected those tags at ingestion rather than assumed someone else's work: once the series is
+referenced, the container cannot be re-inspected. \code{PatientID} is not on that list, because a
+correctly pseudonymised export fills it with an opaque token.
 
-\vspace{6px}
-Referencing does not weaken this and does not strengthen it either. It keeps identifiers out
-of \emph{this file} --- a content address carries no patient directory, no filename, no tags
---- but the tags still exist in the series someone else holds, and \code{phi\_state} still
-speaks for them.
+Referencing the series changes nothing here: its tags still exist where it is kept, and
+\code{phi\_state} still speaks for them.
 
 \subsection{What already exists elsewhere, and where UOS maps to it}\label{sec:mappings}
 
-Four places where this format would otherwise reinvent something a standard already
-defines. Naming the destination costs nothing now and saves an incompatible extension
-later.
+Four things that another standard already defines, and where each one goes when the recipient speaks
+that standard:
 
 \begin{longtable}{L{4.0cm} L{11.4cm}}
 \toprule
@@ -1152,48 +1124,36 @@ destination rather than a loose file beside it.\\
 generated by which agent, when, superseding which. One resource per link, with
 \code{entity.role = revision} and \code{target} the manifest's \code{DocumentReference}.\\
 \code{projection.fdi\_targets} & FHIR R5's \code{ImagingSelection}, which references a
-selection inside an imaging study --- instances, frames, regions. This version declares R4, and
-naming R5's destination here is what stops somebody inventing a private FHIR extension for
-something R5 already has.\\
+selection inside an imaging study --- instances, frames, regions. This version declares R4, which has
+no such resource.\\
 \bottomrule
 \end{longtable}
 
 \subsection{Clinical vocabulary}\label{sec:vocab}
 
-\code{findings: ["aparato\_ortodoncico"]} interoperates with nothing: not with the FHIR
-\code{Observation} it maps to, which expects a coded \code{code}; not with a foreign
-practice-management system; not with a second implementer. A closed vocabulary of one
+A finding travels as \code{\{system, code, display\}}. \code{code} is SNOMED CT, and for caries the
+ICDAS 0--6 severity scale. The issuer's own term goes in \code{display}. \code{body\_site} gives the
+tooth, with its FDI/ISO 3950 code. A closed vocabulary of one
 issuer's own terms, in one language, is good internal control and \MUSTNOT{} travel as the
-code.
+code: neither a FHIR \code{Observation} nor another practice-management system would understand it.
 
-So a finding travels as \code{\{system, code, display\}}. The issuer's own term survives in
-\code{display}; \code{code} is SNOMED CT, and for caries the ICDAS 0--6 severity scale.
-\code{bodySite} is the FDI/ISO 3950 code.
-
-\paragraph{And \code{code} may be \code{null}, deliberately.}
-Assigning a SNOMED identifier is an act of clinical terminology, not of programming: it
-needs a licensed browser --- SNOMED CT is licensed per country --- and somebody who answers
-for the equivalence. A code guessed at would be indistinguishable, to the connector that
-resolves it against a terminology server, from one that is right: the plausible, silent,
-already-inside-the-clinical-record failure. \code{null} says \emph{not mapped}; a number
-put there by hand says \emph{mapped}, and lies. It is the same rule that leaves
-\code{weights\_sha256} null. The dental record (\S\ref{sec:record}) does carry identifiers,
-taken from the part of SNOMED CT that is published for free use, and marks the mapping as
-proposed.
+\paragraph{\code{code} may be \code{null}.} Giving a finding its SNOMED CT identifier is a clinical
+decision: it needs a licensed browser --- SNOMED CT is licensed per country --- and somebody who
+answers for the equivalence. \code{null} says \emph{not mapped}. A guessed code says \emph{mapped},
+and the system that looks it up cannot tell it from a right one. The dental record
+(\S\ref{sec:record}) does carry identifiers, taken from the part of SNOMED CT that is published for
+free use, and marks the mapping as proposed.
 
 \paragraph{FDI is not the only numbering.}
 A US reader sees \code{"27"} and reads tooth 27 of the \textbf{Universal Numbering System}
 (permanent 1--32, deciduous A--T), which is a different tooth. A container declaring ISO
-3950 \MUST{} say so, and an implementer serving both markets needs the mapping written
-down rather than assumed.
+3950 \MUST{} say so, and an implementer serving both markets has to convert between them.
 
 \subsection{Consent and purpose of use}\label{sec:consent}
 
-A \code{.uos} leaving the clinic for a dental laboratory, for a colleague's second opinion,
-and for a model-training pipeline are \textbf{three different legal acts}. Until this
-revision the container distinguished none of them, so every recipient had to assume one.
-Purpose of use is the first question any data-protection review asks, and it is what
-decides which layers may travel at all.
+Sending a \code{.uos} to a dental laboratory, to a colleague for a second opinion or to a pipeline that
+trains models are \textbf{three different legal acts}, and the container says which one it was written
+for.
 
 \begin{lstlisting}[style=js]
 "subject": { "pseudonym": "59be9708...",
@@ -1212,8 +1172,7 @@ type, a \code{null} reference until the resource exists on a server; FHIR R4's
 \code{purpose\_of\_use} declares what \emph{this} container was emitted for and \MUST{} be
 contained in \code{subject.consent.scope}: a container cannot be issued for a use the
 patient did not consent to. A validator reports an error when it is not, and a warning when
-\code{purpose\_of\_use} is absent. A writer \MUSTNOT{} default it to \code{treatment};
-assuming a legal act is the failure this field exists to prevent.
+\code{purpose\_of\_use} is absent. A writer \MUSTNOT{} default it to \code{treatment}.
 
 \subsection{Occlusion, sites and registration fitness}\label{sec:dentistry}
 
@@ -1226,16 +1185,15 @@ record made digital) or \code{not\_recorded} --- \textbf{silence is never ``ther
 is none''}. A single-arch case answers \code{single\_arch}, but it answers: check 17n warns in any
 container with neither.
 
-\paragraph{Sites that are not teeth.} An FDI code labels teeth only, so there was no
-way to mark an implant site, an edentulous span or a prosthetic abutment --- which is what
-half of a rehabilitation is about. The name \code{uos\_site} is reserved for it, with
+\paragraph{Sites that are not teeth.} An FDI code labels teeth only. For an implant site, a span with
+no teeth or a prosthetic part, the name \code{uos\_site} is reserved, with
 \code{implant\_site}, \code{edentulous}, \code{pontic} and \code{abutment}, alongside ISO
 3950's area codes for quadrants and arches. No field of this version uses it.
 
 \paragraph{Fitness for use.} \code{rms\_error\_mm} is a global average and \textbf{does not
 decide a clinical use}: for guided implant surgery what matters is the maximum local error
-in the region of interest. It does not even say whether the alignment is right: on a real case, an
-ordinary-looking 0.666\,mm belonged to a scan that later turned out not to fit its CBCT.
+in the region of interest. It does not even say whether the alignment is right: the scan of somebody
+else can be fitted to a CBCT with an ordinary-looking residual.
 \code{Registration} therefore carries optional \code{max\_error\_mm},
 \code{target\_registration\_error\_mm} --- the \textbf{Target Registration Error}
 (\textbf{TRE}), measured at points \emph{not} used to compute
@@ -1249,11 +1207,9 @@ them.
 
 \subsection{Frame identity and anatomical convention}\label{sec:frameid}
 
-A frame id such as \code{frame.ct\_001} is a string the writer invented. DICOM already
-identifies a coordinate system globally and uniquely --- the
-\textbf{Frame of Reference UID}, tag \code{(0020,0052)}, which every conformant CBCT series carries --- and a reader that
-receives the series through another channel has no way to know that \code{frame.ct\_001}
-is \emph{that} series except by trust.
+A frame id such as \code{frame.ct\_001} is a string the writer invented. DICOM identifies a
+coordinate system globally, with the \textbf{Frame of Reference UID}, tag \code{(0020,0052)}, and that
+is what tells a reader who receives the series by another channel that it is the one of this frame.
 
 \begin{longtable}{L{3.6cm} L{11.8cm}}
 \toprule
@@ -1270,8 +1226,7 @@ Anatomical convention & \code{Frame.anatomical} is \code{LPS}, \code{RAS} or
 intraoral scanner uses an arbitrary device system, glTF is Y-up with no anatomical meaning,
 and all three can be right-handed while agreeing on nothing useful. Any clinical
 measurement over the model --- an angle, a distance to a structure --- needs to know which
-direction is the patient's anterior or superior, and until now that meant looking at the
-image. Every frame of a \code{volume} \MUST{} declare \code{LPS}, which is what DICOM
+direction is the patient's anterior or superior. Every frame of a \code{volume} \MUST{} declare \code{LPS}, which is what DICOM
 imposes.\\
 The canonical frame & It \MAY{} be \code{device}, in which case the manifest \SHOULD{}
 contain a registration from it to an \code{LPS} or \code{RAS} frame. A validator warns
@@ -1300,15 +1255,14 @@ patient moved, the bite changed, or both.\\
 \end{longtable}
 % /generado: tabla-FHIRResource
 
-\paragraph{Rationale, type versus reference.} They are not the same thing and conflating
-them is an active hazard: a connector reading a fabricated \code{resource} would try to
-resolve it. So a writer declares what it actually knows, the type, and leaves the
-reference null.
+\paragraph{The type, and not an invented reference.} A writer declares what it knows, the type, and
+leaves \code{resource} null until the resource exists on a server: a connector that reads a made-up
+one would try to resolve it.
 
-\paragraph{The honest gap.} FHIR R4 has \textbf{no resource for dental geometry}, and
+\paragraph{Geometry has no resource of its own.} FHIR R4 has none for dental geometry, and
 \code{Media} is defined for photo, video and audio. Meshes and Gaussian layers therefore
-map to \code{DocumentReference}, the generic clinical-binary envelope, and the \code{note}
-field says so out loud rather than pretending the mapping is exact.
+map to \code{DocumentReference}, the generic envelope for clinical files, and the \code{note}
+says so.
 
 % =============================================================================
 \section{Scenes}\label{sec:scenes}
