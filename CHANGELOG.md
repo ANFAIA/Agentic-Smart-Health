@@ -206,6 +206,8 @@ human-readable and linked to the relevant pull request or issue where applicable
 - **A container with the fitted field cannot call itself pseudonymised.** A face can be rebuilt from it as
   from the measured one, but the validator only looked at the layers that said they were measured. Now any
   Gaussian layer with a `density` column counts, even if its descriptor does not say so.
+- **The coloured mesh says where its colour comes from.** Its descriptor named `scene/appearance.ply`, which
+  containers no longer carry. Now it names the file the colour was read from.
 - **Each layer of a `.uos` says what it is.** An outside review opened the example container and found
   layers that said of themselves what they were not:
   - *The colour of each tooth* stayed when the inference was removed, although which pixels are of which

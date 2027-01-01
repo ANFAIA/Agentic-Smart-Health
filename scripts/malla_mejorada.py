@@ -283,19 +283,19 @@ def main() -> int:
             return 1
         if crudo_malla is not None:
             pos, caras, fdi_glb = (*lee_stl(crudo_malla), None)
-        if "derived/appearance.glb" in dentro:
-            ap_col = lee_apariencia_glb(z.read("derived/appearance.glb"),
+        # El primero es el de hoy; los otros, de contenedores de antes.
+        apariencia = next((n for n in ("derived/appearance.glb", "derived/appearance.ply",
+                                       "scene/appearance.ply") if n in dentro), None)
+        if apariencia is None:
+            print("✗ El contenedor no lleva apariencia ajustada que transferir.")
+            return 1
+        if apariencia.endswith(".glb"):
+            ap_col = lee_apariencia_glb(z.read(apariencia),
                                         json.loads(z.read("derived/appearance.meta.json")))
             print("  apariencia experimental de capa 3; el color transferido conserva ese origen")
         else:
-            ply = next((name for name in ("derived/appearance.ply", "scene/appearance.ply")
-                        if name in dentro), None)
-            if ply is None:
-                print("✗ El contenedor no lleva apariencia ajustada que transferir.")
-                return 1
-            schema_path = ply.removesuffix(".ply") + ".gs.json"
-            esquema = json.loads(z.read(schema_path))
-            ap_col = lee_apariencia(z.read(ply), esquema)
+            esquema = json.loads(z.read(apariencia.removesuffix(".ply") + ".gs.json"))
+            ap_col = lee_apariencia(z.read(apariencia), esquema)
         con_color = sorted(int(pieza) for pieza in tooth_colours(z))
         seg = (z.read("derived/seg_teeth.bin"),
                json.loads(z.read("derived/seg_teeth.meta.json"))) \
@@ -365,14 +365,14 @@ def main() -> int:
                        "arcada con apariencia experimental (RGB555 VisCAM, NO estandar)")
 
     meta = descriptor(pos, caras, rgb, medido, codigos, origen=manifiesto['case_id'],
-                      sha256_malla=_sha256_declarado(manifiesto),
+                      sha256_malla=_sha256_declarado(manifiesto), apariencia=apariencia,
                       piezas_con_color=con_color)
     meta["provenance"] = {
         "container_sha256": hashlib.sha256(args.uos.read_bytes()).hexdigest(),
         "operation": "appearance-coefficient-transfer-to-mesh",
         "origin": "inferred", "clinical_validation": "not_established",
         "source_asset": next((a["id"] for a in manifiesto["assets"]
-                              if a["uri"] == "derived/appearance.glb"), None),
+                              if a["uri"] == apariencia), None),
         "note": "Coverage is not independent measured colour or calibrated colour accuracy",
     }
     meta["output_sha256"] = {

@@ -3105,9 +3105,9 @@ from export_agents.malla_mejorada import (
     color_desde_gaussianas, descriptor, escribe_ply, escribe_3mf, escribe_stl_viscam)
 
 rgb, medido = color_desde_gaussianas(pos, centros, f_dc, opacidad, escalas)
-meta = descriptor(pos, caras, rgb, medido, fdi,
-                  origen="asset.scene", sha256_malla=sha, piezas_con_color=piezas)
-escribe_ply(ruta.with_suffix(".ply"), pos, caras, rgb, fdi, meta["comentarios"], medido)
+meta = descriptor(pos, caras, rgb, medido, fdi, origen="asset.scene", sha256_malla=sha,
+                  apariencia="derived/appearance.glb", piezas_con_color=piezas)
+escribe_ply(ruta.with_suffix(".ply"), pos, caras, rgb, fdi, ["colour from the .uos"], medido)
 \end{lstlisting}
 
 \paragraph{A note on that snippet.} It reaches into \code{export\_agents}, which is the
