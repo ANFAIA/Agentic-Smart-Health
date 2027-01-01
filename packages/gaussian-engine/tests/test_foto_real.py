@@ -30,22 +30,6 @@ TAM = (1500, 1000)
 
 
 @pytest.fixture(scope="session")
-def mallas() -> tuple[bp.Malla, bp.Malla]:
-    return bp.arcada(True), bp.arcada(False)
-
-
-@pytest.fixture(scope="session")
-def boca(mallas) -> Boca:
-    return prepara_boca(*(tuple(m) for m in mallas))
-
-
-@pytest.fixture(scope="session")
-def frente(mallas) -> tuple[list[DienteFoto], np.ndarray, Camara]:
-    camara = bp.camara(bp.DE_FRENTE)
-    return *bp.foto(list(mallas), camara), camara
-
-
-@pytest.fixture(scope="session")
 def posturas(boca, frente) -> tuple[Postura, Postura]:
     """Lo que encaja la foto de frente, tal cual y en espejo."""
     return situa(boca, frente[0], TAM), situa(boca, en_espejo(frente[0], TAM[0]), TAM)
@@ -144,37 +128,11 @@ def test_un_diente_con_otro_numero_o_fuera_de_su_sitio_no_se_pinta() -> None:
 
 # ── El color ────────────────────────────────────────────────────────────────────────────
 
-ENCIA = np.array([150.0, 70, 75])
-
-
-def _colores(codigos) -> dict[int, np.ndarray]:
-    """Dos dientes seguidos nunca llevan el mismo: uno tira a amarillo y el otro a azul."""
-    return {int(c): np.array([190.0, 170, 130]) if c % 2 else np.array([150.0, 165, 185])
-            for c in codigos}
-
-
-def _foto_de(mapa: np.ndarray, dientes, luz: float = 1.0) -> fr.Foto:
-    rgb = np.zeros((*mapa.shape, 3))
-    rgb[mapa == 1] = ENCIA
-    for codigo, color in _colores(np.unique(mapa[mapa > 10])).items():
-        rgb[mapa == codigo] = color
-    lineal = fr._lineal(rgb) * luz
-    return fr.Foto((fr._srgb(lineal) * 255).round().astype(np.uint8), dientes)
-
-
-def _situada(mallas, boca: Boca, dientes, camara: Camara, sin: tuple[int, ...] = ()) -> fr.Situada:
-    """La foto en su sitio exacto, sin buscarlo."""
-    firmes = {d.fdi: i for i, d in enumerate(dientes) if d.fdi not in sin}
-    e = Encaje(camara, 0.05, {i: Caida(d.fdi, 0.05, 0.1, 1, 0, 1, 0.05)
-                              for i, d in enumerate(dientes)})
-    return fr.Situada("", e, e, firmes)
-
-
 @pytest.fixture(scope="session")
 def pintada(mallas, boca, frente) -> fr.Pintura:
     dientes, mapa, camara = frente
-    p = fr.pinta(*mallas[0], boca, "arriba", [_foto_de(mapa, dientes)],
-                 [_situada(mallas, boca, dientes, camara, sin=(12,))])
+    p = fr.pinta(*mallas[0], boca, "arriba", [bp.pinta_foto(mapa, dientes)],
+                 [bp.situada(dientes, camara, sin=(12,))])
     assert p is not None
     return p
 
@@ -188,7 +146,7 @@ def _parecido_a(rgb: np.ndarray, color: np.ndarray) -> np.ndarray:
 def test_cada_punto_lleva_el_color_de_su_diente(pintada) -> None:
     m, de_foto = pintada.muestras, pintada.de == fr.DE_FOTO
     vistos = 0
-    for codigo, color in _colores(np.unique(m.pieza[m.pieza > 0])).items():
+    for codigo, color in bp.colores(np.unique(m.pieza[m.pieza > 0])).items():
         suyos = de_foto & (m.pieza == codigo)
         if codigo == 12 or not suyos.any():
             continue
@@ -207,7 +165,7 @@ def test_el_diente_que_no_casa_no_coge_ningun_pixel_y_lleva_el_tono_de_los_demas
 
 def test_lo_que_no_se_ve_del_diente_lleva_lo_que_se_ve_de_el(pintada) -> None:
     m = pintada.muestras
-    color = _colores([11])[11]
+    color = bp.colores([11])[11]
     suyos = (m.pieza == 11) & (pintada.de == fr.DE_AL_LADO)
     assert suyos.sum() > 300
     assert np.percentile(_parecido_a(pintada.rgb[suyos], color), 95) < 0.06
@@ -216,16 +174,16 @@ def test_lo_que_no_se_ve_del_diente_lleva_lo_que_se_ve_de_el(pintada) -> None:
 def test_la_encia_es_encia(pintada) -> None:
     suya = (pintada.muestras.pieza == 0) & (pintada.de == fr.DE_FOTO)
     assert suya.sum() > 200
-    assert np.percentile(_parecido_a(pintada.rgb[suya], ENCIA), 95) < 0.08
+    assert np.percentile(_parecido_a(pintada.rgb[suya], bp.ENCIA), 95) < 0.08
 
 
 def test_dos_fotos_con_distinta_luz_no_dejan_un_escalon(mallas, boca, frente) -> None:
     dientes, mapa, camara = frente
     lado = bp.camara(bp.DERECHA)
     de_lado, mapa_lado = bp.foto(list(mallas), lado)
-    fotos = [_foto_de(mapa, dientes), _foto_de(mapa_lado, de_lado, luz=0.5)]
+    fotos = [bp.pinta_foto(mapa, dientes), bp.pinta_foto(mapa_lado, de_lado, luz=0.5)]
     p = fr.pinta(*mallas[0], boca, "arriba", fotos, [
-        _situada(mallas, boca, dientes, camara), _situada(mallas, boca, de_lado, lado)])
+        bp.situada(dientes, camara), bp.situada(de_lado, lado)])
     assert p is not None and set(p.miradas) == {0, 1}
     # El 13 es del mismo color en las dos: se ve en parte en una y en parte en la otra.
     suyos = (p.muestras.pieza == 13) & (p.de == fr.DE_FOTO)
@@ -236,7 +194,7 @@ def test_dos_fotos_con_distinta_luz_no_dejan_un_escalon(mallas, boca, frente) ->
 
 def test_un_reflejo_y_el_labio_no_se_cogen(mallas, boca, frente) -> None:
     dientes, mapa, camara = frente
-    foto = _foto_de(mapa, dientes)
+    foto = bp.pinta_foto(mapa, dientes)
     rgb = foto.rgb.copy()
     centro = camara.lleva(mallas[0].v[mallas[0].q == 11])[0].mean(0).astype(int)
     yy, xx = np.mgrid[:TAM[1], :TAM[0]]
@@ -245,7 +203,7 @@ def test_un_reflejo_y_el_labio_no_se_cogen(mallas, boca, frente) -> None:
     encima = (mapa == 1) & (xx < 600)
     rgb[encima] = [255, 190, 190]
     p = fr.pinta(*mallas[0], boca, "arriba", [fr.Foto(rgb, dientes)],
-                 [_situada(mallas, boca, dientes, camara)])
+                 [bp.situada(dientes, camara)])
     assert p is not None
     px = camara.lleva(p.muestras.puntos)[0]
     de_foto = p.de == fr.DE_FOTO
@@ -255,7 +213,7 @@ def test_un_reflejo_y_el_labio_no_se_cogen(mallas, boca, frente) -> None:
 
 
 def test_si_ninguna_foto_vale_no_se_pinta_nada(mallas, boca, frente) -> None:
-    foto = _foto_de(frente[1], frente[0])
+    foto = bp.pinta_foto(frente[1], frente[0])
     assert fr.pinta(*mallas[0], boca, "arriba", [foto], [fr.Situada(fr.NO_ENCAJA)]) is None
 
 

@@ -22,10 +22,8 @@ from pathlib import Path
 import numpy as np
 
 from .apariencia import (
-    LIMITE_VECINO,
     PERFIL,
     _eje_oclusal,
-    _fdi_por_gaussiana,
     _normales_de_malla,
     _oclusion_ambiental,
     _relieve_sh1,
@@ -177,13 +175,13 @@ def _relieve(pintura: Pintura, pos: np.ndarray, caras: np.ndarray,
     from scipy.spatial import cKDTree
 
     m = pintura.muestras
+    _, vertice = cKDTree(pos).query(m.puntos)
     # En un píxel de la foto el fondo de un surco ya sale oscuro: no se oscurece otra vez.
-    sombra = _oclusion_ambiental(pos, _normales_de_malla(pos, caras))[
-        cKDTree(pos).query(m.puntos)[1]]
+    sombra = _oclusion_ambiental(pos, _normales_de_malla(pos, caras))[vertice]
     lejos, _ = cKDTree(m.puntos[pintura.de == DE_FOTO]).query(m.puntos)
-    region, *_ = _fdi_por_gaussiana(m.puntos, pos, etq, limite=LIMITE_VECINO)
+    # Nada se ha movido de la superficie: el número es el que tiene ahí el escaneo.
     salida = {"ao": 1.0 - (1.0 - sombra) * np.clip(lejos / SOMBRA_MM, 0.0, 1.0),
-              "region_id": region}
+              "region_id": etq[vertice].astype(np.int16)}
     normales, sh1 = _relieve_sh1(m.puntos, m.puntos, m.normales, np.clip(pintura.rgb, 0.0, 1.0),
                                  eje_rasante=_eje_oclusal(pos, etq))
     if normales is not None and sh1 is not None:
@@ -257,7 +255,7 @@ def tonos_por_pieza(pintura: Pintura, huellas: Sequence[str], pos: np.ndarray,
         factor = factores.get((pieza, k))
         altura = m.al_cuello[suyos]
         lab = _lab(pintura.miradas[k].color[suyos] * (1.0 if factor is None else factor))
-        sin_brillo = lab[:, 0] < np.percentile(lab[:, 0], BRILLO_PCT)
+        sin_brillo = lab[:, 0] <= np.percentile(lab[:, 0], BRILLO_PCT)
         cortes = np.quantile(altura, [1 / 3, 2 / 3])
         tercios = [sin_brillo & x for x in (altura < cortes[0],
                                             (altura >= cortes[0]) & (altura < cortes[1]),

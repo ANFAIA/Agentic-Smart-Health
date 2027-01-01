@@ -101,6 +101,19 @@ DE_FOTO, DE_AL_LADO, PRESTADO = 1, 2, 3
 
 LUMINANCIA = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
 
+# ── La luz de las fotos ─────────────────────────────────────────────────────────────────
+#: Lo que se espera que cambie, en logaritmo, el tono de un trozo de diente a otro y la luz dentro
+#: de una foto: en claridad y en color.
+TONO_CLARO, LUZ_CLARA = 0.12, 0.30
+TONO_COLOR, LUZ_COLOR = 0.12, 0.30
+RUIDO = 0.06
+#: La claridad y los dos ejes de color, sobre el logaritmo de rojo, verde y azul.
+EJES_DE_COLOR = np.array([[1, 1, 1], [1, 0, -1], [1, -2, 1]]) / np.sqrt([[3], [2], [6]])
+#: Lo que oscurece la superficie al ponerse de canto, como potencia del coseno.
+DE_CANTO = 0.0
+#: Con qué fuerza manda la foto que mejor ve un punto.
+MANDA = 4.0
+
 
 @dataclass(frozen=True)
 class Foto:
@@ -397,7 +410,7 @@ def _mira_foto(foto: Foto, encaje: Encaje, firmes: dict[int, int], arcada: Arcad
         es_diente = corona & ((suyo[i] > MARGEN_MM) | ((suyo[i] > 0) & cerca))
         es_encia = (suyo[i] < -0.05) & rojo & (~corona | (m.al_cuello[i] < 2.5))
         vale = claro & ~brilla & (es_diente | es_encia)
-        color[i[vale]] = c[vale]
+        color[i[vale]] = c[vale] / coseno[i[vale], None] ** DE_CANTO
         clase[i[vale]] = np.where(es_diente[vale], 1, 2)
     borde = np.clip(np.minimum(np.abs(suyo), otro) / 0.6, 0.15, 1.0)
     peso = np.where(clase > 0, np.maximum(coseno, 0.0) * borde
@@ -479,16 +492,17 @@ def _iguala_luz(miradas: Sequence[_Mirada], m: Muestras) -> list[np.ndarray]:
     valores = [np.ones(len(r)), np.ones(len(r)), *forma.T]
     x = coo_matrix((np.concatenate(valores), (np.tile(r, 7), np.concatenate(columnas))),
                    shape=(len(r), nt + 6 * len(miradas))).tocsr()
-    # Lo que varía un tono de un trozo a otro, lo que varía la luz en una foto y el ruido.
-    ruido, tono, luz = 0.06, 0.12, 0.30
-    freno = diags(np.concatenate([np.full(nt, (ruido / tono) ** 2),
-                                  np.tile([1e-6, *[(ruido / luz) ** 2] * 5], len(miradas))]))
     medio = np.median(visto, axis=0)
-    peso = np.ones(len(r))
+    y = (visto - medio) @ EJES_DE_COLOR.T
+    peso, sol = np.ones(len(r)), np.zeros((x.shape[1], 3))
     for _ in range(6):
-        sol = spsolve((x.T @ diags(peso) @ x + freno).tocsc(),
-                      x.T @ (peso[:, None] * (visto - medio)))
-        peso = 1 / (1 + (np.linalg.norm(visto - medio - x @ sol, axis=1) / 0.17) ** 2)
+        for ejes, tono, luz in (([0], TONO_CLARO, LUZ_CLARA), ([1, 2], TONO_COLOR, LUZ_COLOR)):
+            freno = diags(np.concatenate([np.full(nt, (RUIDO / tono) ** 2), np.tile(
+                [1e-6, *[(RUIDO / luz) ** 2] * 5], len(miradas))]))
+            sol[:, ejes] = spsolve((x.T @ diags(peso) @ x + freno).tocsc(),
+                                   x.T @ (peso[:, None] * y[:, ejes])).reshape(-1, len(ejes))
+        peso = 1 / (1 + (np.linalg.norm(y - x @ sol, axis=1) / 0.17) ** 2)
+    sol = sol @ EJES_DE_COLOR
     salida = []
     for k, mirada in enumerate(miradas):
         suya = sol[nt + 6 * k:nt + 6 * k + 6]
@@ -565,7 +579,7 @@ def colorea(m: Muestras, miradas: dict[int, _Mirada],
     miradas = dict(zip(cuales, _sin_labios(list(miradas.values()), plano), strict=True))
     # Manda la foto que lo ve mejor; las demás solo ayudan donde casi empatan.
     peso = np.stack([miradas[k].peso for k in cuales])
-    fuerte = peso ** 4
+    fuerte = peso ** MANDA
     suma = fuerte.sum(0)
     visto = suma > 0
     color = np.zeros((len(m), 3))

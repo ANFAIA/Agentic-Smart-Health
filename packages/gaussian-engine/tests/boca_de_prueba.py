@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-from gaussian_engine.camara_foto import Camara
+from gaussian_engine import foto_real as fr
+from gaussian_engine.camara_foto import Caida, Camara, Encaje
 from gaussian_engine.dientes_foto import DienteFoto, contorno_de
 from PIL import Image, ImageDraw
 
@@ -26,7 +27,7 @@ class Malla:
         return iter((self.v, self.f, self.q))
 
 
-def _bola(n: int = 26) -> tuple[np.ndarray, np.ndarray]:
+def _bola(n: int = 40) -> tuple[np.ndarray, np.ndarray]:
     """Una esfera de radio 1 partida en triángulos."""
     u, w = np.meshgrid(np.linspace(0, 2 * np.pi, 2 * n, endpoint=False),
                        np.linspace(0.02, np.pi - 0.02, n), indexing="ij")
@@ -144,3 +145,29 @@ def foto(mallas: list[Malla], c: Camara, tam: tuple[int, int] = (1500, 1000),
         if m.sum() > 400:
             dientes.append(DienteFoto(int(codigo), 1.0, contorno_de(m)))
     return dientes, mapa
+
+
+ENCIA = np.array([150.0, 70, 75])
+
+
+def colores(codigos) -> dict[int, np.ndarray]:
+    """Dos dientes seguidos nunca llevan el mismo: uno tira a amarillo y el otro a azul."""
+    return {int(c): np.array([190.0, 170, 130]) if c % 2 else np.array([150.0, 165, 185])
+            for c in codigos}
+
+
+def pinta_foto(mapa: np.ndarray, dientes, luz: float = 1.0) -> fr.Foto:
+    rgb = np.zeros((*mapa.shape, 3))
+    rgb[mapa == 1] = ENCIA
+    for codigo, color in colores(np.unique(mapa[mapa > 10])).items():
+        rgb[mapa == codigo] = color
+    lineal = fr._lineal(rgb) * luz
+    return fr.Foto((fr._srgb(lineal) * 255).round().astype(np.uint8), dientes)
+
+
+def situada(dientes: list[DienteFoto], camara: Camara, sin: tuple[int, ...] = ()) -> fr.Situada:
+    """La foto en su sitio exacto, sin buscarlo."""
+    firmes = {d.fdi: i for i, d in enumerate(dientes) if d.fdi not in sin}
+    e = Encaje(camara, 0.05, {i: Caida(d.fdi, 0.05, 0.1, 1, 0, 1, 0.05)
+                              for i, d in enumerate(dientes)})
+    return fr.Situada("", e, e, firmes)
