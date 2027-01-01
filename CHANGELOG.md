@@ -114,8 +114,10 @@ human-readable and linked to the relevant pull request or issue where applicable
   Now they come with the tooth, marked as of that area and not of the tooth. And three of those five
   answers had the value right and its source wrong, so every value now says next to it who says it. The
   figures of both tests are from before these fixes, which still have to be measured with new questions:
-  with the ones already seen, `gemma4:12b` goes from five false answers to none. The script takes other
-  question banks (`--banco`), scored the same way, and refuses to start its test if the bank is not ready.
+  with the ones already seen, `gemma4:12b` goes from five false answers to one. That one denied allergies and
+  medicines that were on record, so a tooth now comes with the essentials of the patient's health. The
+  script takes other question banks (`--banco`), scored the same way, and refuses to start its test if the
+  bank is not ready.
 - **Check a CBCT before working with it** ([`scripts/control_cbct.py`](scripts/control_cbct.py)). One
   command says whether the series is usable, what it covers and which regions a person still has to
   read. It finds missing, repeated, blank or misplaced slices, mixed series, unsupported
