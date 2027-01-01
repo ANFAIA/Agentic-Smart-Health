@@ -257,8 +257,8 @@ processing (\S\ref{sec:fidelity}). Same directory and same tag.\\
 Reference implementation & The Python package \code{uos}. Its public names are in English
 (\code{read\_manifest}, \code{validate}, \code{write\_uos}, \code{Manifest}, \code{report.valid}). Its
 module files have Spanish names and follow the sections here:
-\code{manifiesto.py} (\S\ref{sec:manifest}), \code{contenedor.py}
-(\S\ref{sec:container}), \code{escena.py} (\S\ref{sec:scenes}), \code{volumen.py}
+\code{contenedor.py} (\S\ref{sec:container}), \code{marcos.py} (\S\ref{sec:frames}),
+\code{manifiesto.py} (\S\ref{sec:manifest}), \code{escena.py} (\S\ref{sec:scenes}), \code{volumen.py}
 (\S\ref{sec:volume}), \code{clinico.py} (\S\ref{sec:clinical}), \code{ficha/}
 (\S\ref{sec:record}), \code{derivados.py}
 (\S\ref{sec:derived}), \code{vistas.py} (\S\ref{sec:views}), \code{procedencia.py}
@@ -414,8 +414,7 @@ provenance/chain.json               <- the versions of the case
 
 \subsection{The three planes}\label{sec:planes}
 
-Everything in a \code{.uos} belongs to exactly one of three planes, and the separation is
-deliberate:
+Everything in a \code{.uos} belongs to exactly one of three planes:
 
 \begin{longtable}{L{2.4cm} L{3.2cm} L{9.6cm}}
 \toprule
@@ -436,9 +435,7 @@ one produced. Regulatory layer 3. \textbf{Removable}: without it the case is sti
 \end{longtable}
 
 \paragraph{The three regulatory layers.}
-\code{regulatory.layer} takes one of three values, and until this revision only two of
-them were defined --- so everything computed travelled as layer 1 without anybody saying
-so.
+\code{regulatory.layer} takes one of three values:
 
 \begin{longtable}{L{1.4cm} L{13.9cm}}
 \toprule
@@ -448,38 +445,31 @@ so.
 \textbf{1} & \textbf{Acquired}, or transcribed from a document a person signed. A DICOM
 series, a scanner mesh, a photograph; the pH someone measured and wrote down.\\
 \textbf{2} & \textbf{Computed} from declared sources without a pretrained clinical
-model. Reproducibility is a separate property, recorded by the fidelity/provenance
-extension; the layer number does not guarantee identical repeated results.
-Automatic registrations, format conversions and subsampling.
-Sources must remain traceable; unresolved provenance must be explicit.\\
+model: automatic registrations, format conversions, subsampling. The sources have to stay
+traceable, and one that is not known has to be said.\\
 \textbf{3} & \textbf{Model output, or a value that depends on one.} The colour of a tooth is a
 median of pixels, and which pixels are of that tooth comes from the codes a model gave. Lives
 only under \code{derived/} (\S\ref{sec:derived}).\\
 \bottomrule
 \end{longtable}
 
-Layer numbers describe provenance rather than establish accuracy or reproducibility.
-An ICP transform, a converted mesh and a subsampled density field are computations,
-not new acquisitions. Outputs influenced by inferred segmentation remain removable,
-even when a subsequent computation removes the label column. There is one exception, and it has to
-be named: a registration computed with inferred tooth codes stays (\S\ref{sec:frames}).
+A layer says where a value comes from, not how accurate it is or whether repeating the process gives
+the same result (\S\ref{sec:fidelity}). What depends on an inferred segmentation is layer 3 even if
+a later step removes the codes, with one exception: a registration computed with inferred tooth
+codes stays (\S\ref{sec:frames}).
 
-\paragraph{Rationale.} Separating inferred payloads permits creating a successor
-without them, updating its inventory, fidelity records, views and provenance chain.
-Layer 1 or 2 does not exempt software from medical-device requirements: qualification
-requires a separate assessment of intended purpose. The validator checks technical
-separation; it establishes neither regulatory authorization nor clinical fitness.
-
-What each asset lost, and how it was made, goes in the extension \code{uos\_fidelity\_provenance}
-(\S\ref{sec:fidelity}).
+\paragraph{Rationale.} Keeping apart what a model produced makes it possible to write a version of
+the case without it. It settles nothing regulatory. Layer 1 or 2 does not exempt software from
+medical-device requirements, which depend on its intended purpose; and the validator checks that the
+separation holds, not that the case is fit for clinical use.
 
 \subsection{Frames and registrations}\label{sec:frames}
 
 A \textbf{frame} is a named coordinate system. Every asset declares exactly one. One frame
 is the \code{canonical\_frame}: the geometric hub of the case, conventionally the intraoral
-scanner's frame. A \textbf{registration} is a first-class object carrying the $4\times4$
-homogeneous transform that maps points from \code{source\_frame} into \code{target\_frame},
-together with \emph{how it was obtained and how well it fits}.
+scanner's. A \textbf{registration} carries the $4\times4$ homogeneous transform that maps points from
+\code{source\_frame} into \code{target\_frame}, together with \emph{how it was obtained and how well
+it fits}.
 
 \paragraph{Normative: frame connectivity.} Every frame that an asset or a registration names
 \MUST{} be in \code{frames} or be \code{canonical\_frame}. Treat \code{registrations[]} as undirected
@@ -490,8 +480,7 @@ downstream could detect it.
 
 \paragraph{Normative: what traversing the graph means.} A registration
 \code{A}~$\to$~\code{B} states \code{p\_B = T . p\_A} with points as column vectors. The
-graph is walked \emph{undirected}, so three rules are needed and this specification fixes
-them.
+graph is walked \emph{undirected}, with three rules:
 
 \begin{enumerate}
   \item \textbf{Crossing an edge backwards inverts its matrix.} Using
@@ -506,21 +495,16 @@ them.
   deterministic convention, not selection by precision or propagated uncertainty.
 \end{enumerate}
 
-Paths that disagree are \textbf{not} averaged. Averaging would produce a pose that no
-registration claims and hide the disagreement inside it, which is the one thing this format
-exists to prevent. The reader takes the shortest path and check 15b reports the spread,
-as the maximum absolute difference of matrix coefficients. This mixes rotational and
-translational entries and is not a distance in mm, TRE or clinical error bound.
-
-The reference implementation resolves this in \code{uos.marcos}:
-\code{resuelve\_al\_canonico} returns the composed transform and
-\code{discrepancia\_maxima} the spread.
+Paths that disagree are \textbf{not} averaged: the average is a pose that no registration claims, and
+it hides the disagreement. The reader takes the shortest path and check 15b reports the spread,
+as the maximum absolute difference of matrix coefficients. That mixes rotation and translation, so it
+is neither a distance in millimetres nor a bound on the error.
 
 \paragraph{Normative: a registration may depend on tooth codes.} The method \code{crown\_edge} fits
 the scan by the edge of each crown, and it knows which part of the scan is a crown from the codes a
 model gave. No model does the arithmetic, and the result is a rigid transform with its own residual,
 so it is layer 2; but it depends on an inference. So do \code{icp\_slices} and
-\code{icp\_anatomical}, in older containers. \code{icp\_surface} uses no codes.
+\code{icp\_anatomical}, which only older containers declare. \code{icp\_surface} uses no codes.
 
 When the inference is removed, the registration \textbf{stays}, because without it the CBCT has no
 place in the case, and the container that comes out \MUST{} say so. The \code{note} of its link in the
@@ -532,9 +516,6 @@ inference removed; label-dependent saved views cleared; kept, although computed 
 tooth codes now removed: reg.ct_to_ios (crown_edge),
 reg.ct_centered_to_ios (recorded_origin_then_crown_edge)
 \end{lstlisting}
-
-Containers of writers before 0.20.0 say \code{icp\_surface} whatever the method was, so there it
-cannot be known.
 
 \paragraph{Conventions within a container.}
 
@@ -553,9 +534,8 @@ cannot be known.
 
 \code{visits[]} names the temporal axis. Every asset and every view declares the visit it
 belongs to, which has to be there: a validator reports an error for a view (check 13) and a warning
-for an asset (check 17v). Longitudinal comparison, the same case with a baseline and a follow-up in
-the same frame, is a matter of two visits and one shared registration, not a second
-study.
+for an asset (check 17v). A baseline and its follow-up are two visits of one case, related by a
+registration, not two cases.
 
 \subsection{Identity: how anything in a \code{.uos} is named and verified}\label{sec:identity}
 
@@ -572,17 +552,13 @@ if it is referenced (\S\ref{sec:external}), which is the reference writer's poli
 Without \code{parts}, a series that travels is an error (check 7), and one that is referenced is taken
 for a single file, which nothing notices.
 
-\paragraph{\code{parts[]} travels even when the series does not.} That is the point of
-splitting it out: the container cannot verify a series it does not hold, but whoever holds
-it can --- file by file, against these hashes. Referencing gives up custody, not
-traceability.
+\paragraph{\code{parts[]} travels even when the series does not.} The container cannot verify a series
+it does not hold, but whoever holds it can, file by file, against these hashes.
 
-\vspace{6px}
-The asset's own \code{sha256} is a \textbf{digest over the parts}, defined here because
-the format needs writer and validator to compute it identically. It runs over
-the UID and stored-PixelData hash when every part declares them, and falls back to names and file
-hashes when they do not, so that a container written before identity was carried still
-verifies. This is not a canonical semantic hash (\S\ref{sec:volume}):
+\paragraph{The hash of the whole.} The asset's own \code{sha256} is a \textbf{digest over the parts},
+defined here because writer and validator have to compute it identically. It runs over the UID and the
+hash of the stored PixelData when every part declares both, and over names and file hashes when one
+does not. It is not a canonical semantic hash (\S\ref{sec:volume}):
 
 \begin{lstlisting}[style=py]
 def digest_of_parts(parts):
@@ -596,26 +572,20 @@ def digest_of_parts(parts):
     return h.hexdigest()
 \end{lstlisting}
 
-\paragraph{Rationale.} It runs over names and hashes rather than concatenated bytes for
-two reasons: renaming a slice changes the digest --- correct, because the ordering of a
-DICOM series is clinical data --- and verifying it costs nothing beyond the manifest,
-without re-reading the series itself. Per-file hashes are the difference between reporting
-``this series does not match'' and reporting ``slice 214 is corrupt''.
+\paragraph{Rationale.} Checking it needs only the manifest: no slice is read again. And one hash per
+file is the difference between reporting ``this series does not match'' and reporting ``slice 214 is
+corrupt''. In the fallback, renaming a file changes the digest.
 
 \subsubsection{Referenced originals, and content addressing}\label{sec:external}
 
-\paragraph{Format support and reference-writer policy.}
-The format permits embedded and external assets. An embedded payload \MUST{} be
+\paragraph{Carried or referenced.} An asset can travel inside the container or be referenced from it.
+An embedded payload \MUST{} be
 verified against its declared bytes, hashes and, for directories, inventory. An external
 asset \MUST{} use a content address; validation does not fetch or verify its payload.
-The reference \code{UOSExportAgent} always externalises acquired originals (DICOM, scanner
-meshes, photographs and reports). That is its packaging policy, not a prohibition on other
-writers. \code{write\_uos} and the validator support embedded synthetic fixtures. No new
-archival profile or guarantee of future retrieval is implied. Throughout this document,
-statements that originals do not travel describe the reference writer unless explicitly
-stated as a general format rule.
+The reference writer always references the acquired originals: DICOM, scanner meshes, photographs and
+reports. That is its choice and not a rule for other writers: where this document says that originals
+do not travel, it is talking about that writer.
 
-\vspace{6px}
 An asset that is declared but not carried sets \code{external} to \code{true}, and its
 \code{uri} \MUST{} be a \textbf{content address}, not a path:
 
@@ -627,8 +597,7 @@ An asset that is declared but not carried sets \code{external} to \code{true}, a
 \end{lstlisting}
 
 \paragraph{Locators: where the original lives, as a hint.} A content address says
-\emph{which} file an asset is and proves it when someone holds it. It does not say
-\emph{who} holds it, so \code{sha256:<hex>} names a file nobody can go and fetch. An asset
+\emph{which} file an asset is, not \emph{who} holds it. An asset
 \MAY{} therefore carry \code{locators}, each with a \code{kind} --- \code{dicomweb} for a
 QIDO-RS or WADO-RS query by Series Instance UID, \code{ae\_title} for a PACS reachable over
 classic DIMSE, \code{url}, or \code{opaque} for a reference that only means something
@@ -640,18 +609,12 @@ route, and an empty list is \textsc{not declared} rather than ``there is nowhere
 locator on an asset that is not \code{external} is an error: it would describe where to
 find something the container already carries.
 
-\begin{finding}{A locator can be the leak, so it declares whether it is one}
-The route to the system that holds the original usually identifies the patient, the site,
-or both --- a patient directory in a URL, an AE title naming the clinic, a hostname that is
-the practice. A container can be impeccably de-identified and still carry the way back
-written inside it.
-
-So \code{identifying} has \textbf{no default}. A writer states whether the locator itself
-carries identity, because leaving it silent would make ``it does not identify'' and ``nobody
-looked'' indistinguishable, which this format does not permit anywhere else. Check 17o
+\textbf{A locator can identify the patient, so it says whether it does}. The route to the system that
+holds the original often carries the patient, the site or both: a patient's folder in a URL, an AE
+title that names the clinic. So \code{identifying} has \textbf{no default}: left out, ``it does not
+identify'' and ``nobody looked'' would look the same. Check 17o
 makes an \code{identifying} locator an error in a container declaring \code{pseudonymized}
 or \code{anonymized}, and it costs the container \code{UOS-Distributable} in every case.
-\end{finding}
 
 Normative rules, checked in both directions:
 \begin{itemize}
@@ -661,32 +624,16 @@ Normative rules, checked in both directions:
   \item The hash inside the \code{uri} \MUST{} equal the \code{sha256} field.
   \item A reader \MUST{} make plain, once per container, which originals are referenced
   rather than carried: the container declares what each file is and cannot prove it holds
-  it. This is a statement about custody, not a defect to be flagged per asset --- since
-  every acquired original is referenced, a per-asset warning would fire on every container
-  and distinguish nothing.
+  it. It is a statement about custody, not a defect of each asset.
 \end{itemize}
 
-\paragraph{What is lost, and what replaces it.} A referenced original is not in the
-container, so ``the DICOM that comes out is byte-identical to the one that went in'' is a
-claim this format does not make about a file it does not hold. What it does hold is enough
-to make two weaker, useful claims: \textbf{identity} --- whoever has the file can prove it
-is the one this case was built from, slice by slice (\S\ref{sec:dirasset}) --- and
-\textbf{reconstruction}: the \code{uos\_reversible} extension regenerates an arch mesh from
-the scene itself (\S\ref{sec:extensions}). Reversibility here means producing the mesh
-again from what travels, not handing back the file that was ingested. And what comes back is not the file that went in: the regenerated mesh carries per-vertex
-colour sampled from the patient's own photographs and an FDI code per vertex, neither of
-which the ingested STL ever had. Both come from \code{derived/}: without it, what comes back is the
-geometry. It is exported as \code{.ply}, \code{.stl} or \code{.3mf}
---- the colour and the codes surviving in the two formats able to carry them --- so the
-practical answer to ``why not just keep the STL'' is that the container hands back an
-improved one.
-
-\paragraph{Rationale: why not a path.} A file that does not travel has no location
-inside the container, so a path would be a promise about a ZIP it is not in. What remains
-true of it is \emph{which file it is}, and that is exactly what a content address states.
-It also has a property a path does not: the local path of a clinical case contains the
-patient's directory name; a hash contains nothing. Referencing takes files out of the
-container, never identities.
+\paragraph{What a reference is worth.} It gives \textbf{identity}: whoever has the file can prove that
+it is the one this case was built from, slice by slice (\S\ref{sec:dirasset}). And the scan can be
+\textbf{made again}: with the extension \code{uos\_reversible}, a mesh of the arch is regenerated from
+the scene (\S\ref{rec:reversible}). Reversible means that, and not handing back the file that was
+ingested. The regenerated mesh has something the scan never had: the colour of the patient's
+photographs and a tooth code per vertex. Both come from \code{derived/}; without it, what comes back
+is the geometry.
 
 % =============================================================================
 \section{manifest.json}\label{sec:manifest}
