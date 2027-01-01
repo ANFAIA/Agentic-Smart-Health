@@ -474,7 +474,8 @@ def test_lo_que_no_es_de_esa_pieza_o_no_es_de_hoy_lo_mira_alguien(
     ("Pieza 14: ausente\nPieza 16: sana", ["14"]),
     ("Diente 14: no presente\nDiente 16 Diente, 3 raíces.", ["14"]),
     ("Extracciones: 14, 24", ["14", "24"]), ("Se extrajo la 14 en 2019.", ["14"]),
-    ("Faltan del 14 al 16.", ["16", "15", "14"]),
+    ("Faltan del 14 al 16.", ["14", "15", "16"]),
+    ("Edentulismo de las piezas 45-48.", ["45", "46", "47", "48"]),
     # La que ya se ha leído o descartado no se repite, y perder hueso no es faltar.
     ("Diente 38 Ausente.\n\nConclusión: ausencia de la 38.", []),
     ("Diente 46 Ausente.\nDiente 46 Diente, 2 raíces.", []),
