@@ -14,9 +14,9 @@
 Las fechas están en un historial público, pero nadie de fuera las ha comprobado. Nada de esto es validación
 clínica.
 
-## 2. Lo que el programa hace hoy: 18
+## 2. Lo que el programa hace hoy: 19
 
-Diecisiete juzgan una parte del programa o su norma. La última compara nuestro registro con otros dos.
+Dieciocho juzgan una parte del programa o su norma. La última compara nuestro registro con otros dos.
 
 | Qué | Con qué datos | Cumple | Desde el commit | Nota y apartado |
 |---|---|---|---|---|
@@ -33,8 +33,9 @@ Diecisiete juzgan una parte del programa o su norma. La última compara nuestro 
 | Un asistente local, `gemma4:12b` | 55 preguntas, nuevas cada vez | 7 de 8, 6 de 8, 8 de 8. `granite4.2:8b` hizo las dos primeras y no pasó, con 6 y 5 de 8: no se cuenta aparte | `8c945fb`, `c26f2d5`, `887212e` | [asistente-local](asistente-local.md), 4, 10 y 13 |
 | **Falla y luego pasa, con los mismos datos (1)** | | | | |
 | Frontera entre dos dientes | 98 arcadas, cuatro veces | 3 de 4, y 5 de 5 tres veces | `8ec4bce`, `e49c42c`, `95763c7`, `7d88dc4` | [dientes-partidos](dientes-partidos.md), 5 y 6 |
-| **No pasa (7)** | | | | |
+| **No pasa (8)** | | | | |
 | Registro sin números de diente (ICP) | 24 escaneos simulados, pacientes 1 a 12; objetos sintéticos | 1 de 3, 3 de 4 | `afb21fe`, `7464ce5` | [registro-simulado](registro-simulado.md), 7; [registro-dispersion-semilla](registro-dispersion-semilla.md), 9 |
+| Numerar un escaneo con la red que solo aprendió de datos abiertos | 39 arcadas de Poseidon3D; 804 escaneos de Bite2Text; un escaneo clínico | 5 de 6 para publicarla; 11 de 11 para compararla con la de hoy | `849995d` | [modelo-fdi-abierto](modelo-fdi-abierto.md), 9 |
 | Borde de la encía, la versión que mueve más dientes | 40 arcadas | 3 de 4 ⚠️ | `1aaeb46` | segmentacion-fdi-escaner, 6.8 |
 | Solapamiento | 376 casos | 0 de 1 | `b2972a7` | mordida, 6 |
 | Informes en prosa | 296 informes, 60 frases trampa, 20 tablas | 5 de 7 | `304cc7c` | [informes-en-prosa-local](informes-en-prosa-local.md), 7 |
@@ -92,6 +93,6 @@ Donde solo hay un número, es un apartado de [segmentacion-fdi-escaner](segmenta
 | §4.3, resolución y tamaño | [resolucion-modalidades](resolucion-modalidades.md), 2, 4 y 10; [3dgs-volumetrico-cbct](3dgs-volumetrico-cbct.md), hallazgos 1 y 4; paciente-de-ejemplo, lo que pesan la densidad y su rejilla |
 | §6.1, pacientes simulados y datos | [registro-simulado](registro-simulado.md), 2 a 4, y las fichas `dataset-*.md` |
 | §6.2, figura 3 y apéndice B | [registro-por-bordes](registro-por-bordes.md), 3, 4 y 6; registro-simulado, 7; registro-comparado, 2 a 6; [`bordes.py`](../../packages/fusion-agents/src/fusion_agents/bordes.py) |
-| §6.3 y §6.4 | las notas del apartado 2; la red que se puede compartir, en [modelo-fdi-abierto](modelo-fdi-abierto.md), 2; lo que se mueve la malla, en [`cierre-mvp.md`](../cierre-mvp.md); «una de cada diez», en el [README del servidor](../../apps/uos-query-server/README.md) |
+| §6.3 y §6.4 | las notas del apartado 2; la red de datos abiertos, en [modelo-fdi-abierto](modelo-fdi-abierto.md), 2 y 9; lo que se mueve la malla, en [`cierre-mvp.md`](../cierre-mvp.md); «una de cada diez», en el [README del servidor](../../apps/uos-query-server/README.md) |
 | §7 | registro-por-bordes, 1; registro-simulado, 7; registro-navaja-arranques, registro-incertidumbre-arranque y registro-dispersion-semilla, 9; registro-comparado, 6; 3dgs-volumetrico-cbct; resolucion-apariencia y paciente-de-ejemplo, la gaussiana mediana; asistente-local, 4, 5, 10 y 11; [dataset-histora](dataset-histora.md), 4 |
 | §8 | [`uos-uso-previsto-v0.2.md`](../spec/uos-uso-previsto-v0.2.md); lo que ninguna huella cubre, en lector-independiente, 7 |

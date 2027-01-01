@@ -4,10 +4,7 @@
 %  UOS — Unified Oral Scene. White paper (arXiv preprint draft).
 %  Single-file LaTeX source. Compiles with pdfLaTeX.
 %
-%  What is still waiting for a result is in red, as \pend{N}{...}, or marked with a letter between
-%  brackets in a comment. N: the test of the network that numbers teeth and was trained on open data,
-%  and how long the example takes.
-%  To find them: grep -n 'pend{\|% .*\[N\]' uos-white-paper.tex
+%  What only the author can settle is in red, as \todo{...}.
 % =============================================================================
 \documentclass[11pt,a4paper]{article}
 
@@ -71,17 +68,16 @@
 
 \newcommand{\code}[1]{\texttt{\small #1}}
 
-% Visible marks. \todo: a decision of the author. \pend{letter}{text}: text that waits for a result.
+% Visible marks: what the author has to decide.
 % Set \finaltrue before submission: any mark left then stops compilation.
 \newif\iffinal \finalfalse
 \newcommand{\todo}[1]{\iffinal\errmessage{Unresolved TODO left in the paper}\else
   \leavevmode{\color{red}\bfseries[TODO:~#1]}\fi}
-\DeclareRobustCommand{\pend}[2]{\iffinal\errmessage{Pending result #1 left in the paper}\else
-  \leavevmode{\color{red}#2}\textsuperscript{\color{red}\tiny\sffamily #1}\fi}
 % No page break between a paragraph and the list or listing that follows it.
 \newcommand{\pegado}{\csname @beginparpenalty\endcsname=10000\relax}
 \newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
 \newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+\newcommand{\web}[1]{\href{https://#1}{\nolinkurl{#1}}}
 \newcommand{\doi}[1]{\href{https://doi.org/#1}{\begingroup\urlstyle{same}\nolinkurl{doi:#1}\endgroup}}
 \newcommand{\arxiv}[1]{\href{https://arxiv.org/abs/#1}{arXiv:#1}}
 
@@ -104,7 +100,7 @@
 \hrule height 0.6pt
 \vspace{0.25cm}
 
-% Same text as the abstract for the arXiv form: change both together.  [N]
+% Same text as the abstract for the arXiv form: change both together.
 {\small
 \noindent A dental case arrives in pieces: an intraoral scan, a cone-beam CT (CBCT), photographs and reports,
 each in its own format, while the relations between them stay inside the software that computed them. We present
@@ -118,8 +114,8 @@ implementation and a viewer, and follow one simulated patient from the scan to t
 placing the scan on the CBCT. On 24 simulated scans of 12 patients set aside for the test, aligning by the edge of the
 crowns leaves them a median of 0.14\,mm from their true place and no point beyond 0.76\,mm. That is no more accurate
 than other methods done well, but it needs neither the teeth of the CBCT separated nor a grey threshold. The error in
-people has not been measured. Eighteen evaluations with criteria set beforehand cover this and the rest of the project:
-four passed at the first attempt, six after a correction, seven failed, and in one, a comparison, our registration beat none
+people has not been measured. Nineteen evaluations with criteria set beforehand cover this and the rest of the project:
+four passed at the first attempt, six after a correction, eight failed, and in one, a comparison, our registration beat none
 of the others. None of this is clinical validation, and UOS remains a proposal until
 somebody outside the project writes a program that reads it.
 
@@ -214,9 +210,9 @@ or colour. And by our own estimate they save nothing over a sparse grid at the r
   \item \textbf{A registration measured where the answer is known.} Placing the scan on the CBCT by the
   edge of the crowns, tested on simulated patients and not yet on people, with the same test for the
   methods it replaced and for two others that do as well or better (\S\ref{sec:registration} and \S\ref{sec:negative}).
-  \item \textbf{Eighteen evaluations against criteria set beforehand} (Table~\ref{tab:evals}). Four passed
+  \item \textbf{Nineteen evaluations against criteria set beforehand} (Table~\ref{tab:evals}). Four passed
   at the first attempt, five after a correction and on new data, one on the data it had already failed on,
-  and seven failed. The last compares our registration with others, and it beats none. % [N]
+  and eight failed. The last compares our registration with others, and it beats none.
 \end{enumerate}
 
 Most of the evidence comes from simulated patients and public datasets. Two clinical cases are used
@@ -567,14 +563,14 @@ simulated, we know how wrong it is.
 \paragraph{What goes in.} A scan of the upper arch, a CBCT of 240 slices at 0.3\,mm, five photographs,
 a report and a dental record. None of them has to be made in a special way.
 
-\paragraph{What the pipeline does.} It numbers the teeth of the scan with a network that learned only from
-Poseidon3D and never saw these two arches (\S\ref{sec:teeth}). % [N]
+\paragraph{What the pipeline does.} It numbers the teeth of the scan with the open network of
+\S\ref{sec:teeth}, which learned only from Poseidon3D, never saw these two arches and is not the one used by default.
 A filter drops a wisdom tooth that the network had invented, and the fifteen that remain are right. It then
 moves the edge of the gum to the neck of thirteen crowns, a step that is off unless asked for and that ran here
 in its looser version (\S\ref{sec:teeth}). It places the CBCT on the scan, gives a tooth code to some 322{,}000 of
 the CBCT's Gaussians, paints each crown with the colour its photographs give, reads the report, writes the
-container and compares its sources. Apart from numbering the scan, which is a separate step, it took % [N]
-15 minutes on one consumer graphics card (NVIDIA RTX~5070), half of them spent training the appearance.
+container and compares its sources. Apart from numbering the scan, which is a separate step, this takes 16 minutes on one
+consumer graphics card (NVIDIA RTX~5070), timed in a second run, and nearly half of them go into training the appearance.
 
 \paragraph{What comes out.} One file of 126\,MB. It declares 21 assets, eight of which are
 originals named by their hash. Inside are the scene, the three Gaussian layers of Table~\ref{tab:layers} with their
@@ -646,7 +642,7 @@ commit made before the run. The data were not used to build the method. The run 
 clean commit, and its result is reported whatever it is. This is a discipline of our own, kept in a
 public history; nothing was preregistered with a third party.
 
-Table~\ref{tab:evals} lists eighteen evaluations and marks the exceptions to these rules. Seventeen judge one part each
+Table~\ref{tab:evals} lists nineteen evaluations and marks the exceptions to these rules. Eighteen judge one part each
 of today's program or its specification, earlier versions included, and the last compares the registration with others. Fifteen more judged methods that
 we later dropped, and two of them had met their criteria. A few others failed and are not counted, because their
 criteria entered the history together with the result. The repository lists them all, with their commits and notes.
@@ -670,20 +666,19 @@ scan come from the same mesh.
 \centering\small
 \caption{The data, and what each source was used for.}
 \label{tab:data}
-% [N]
 \begin{tabular}{L{2.6cm} L{4.65cm} L{4.85cm} L{2.85cm}}
 \toprule
 \textbf{Source} & \textbf{What it is} & \textbf{Used for} & \textbf{Licence}\\
 \midrule
 Poseidon3D \cite{kubik2024} & Arches chosen for missing and crowded teeth, labelled by a clinician &
-Simulated patients; numbering and boundaries of teeth; training the open network that numbers scans & CC BY 4.0\\
+Simulated patients; numbering and boundaries of teeth; training and testing the open network that numbers scans & CC BY 4.0\\
 Teeth3DS+ \cite{teeth3ds} & Intraoral scans with a code per tooth & Training and testing the network that
 numbers scans; edge of the gum; rounding of meshes & CC BY-NC-ND 4.0\\
 ToothFairy2 \cite{toothfairy2,toothfairy2challenge,lumetti2024} & CBCT volumes with labelled tissues &
 Training the network that separates tooth from bone; checking the rule that compares simulated and real CBCTs;
 density by tissue & CC BY-NC-SA 4.0\\
 Bite2Text \cite{bite2text} & Both arches in occlusion, photographs and reports in Italian & Bite;
-reports; photographs & CC BY-NC-SA 4.0\\
+reports; photographs; testing the networks that number scans & CC BY-NC-SA 4.0\\
 CBCT-Report \cite{cbctreport} & CBCT reports in Italian & Reports & None stated\\
 Public CBCT series & 13 series from two manufacturers; the source is available from the author on request &
 CBCT series check: three to design it, ten to measure it & CC BY 4.0\\
@@ -830,10 +825,10 @@ wrong nothing looks wrong: the finding simply lands next door.
 
 \begin{table}[tp]
 \centering\footnotesize
-\caption{The eighteen evaluations: one row for each part of today's program or its specification that was judged against
-criteria written before the run, with its earlier versions, and one for the comparison. ``Met'' counts the criteria met, one figure per run, and the last column is the commit each
-run started from, with its criteria already in it. Methods that were dropped are not here (\S\ref{sec:protocol}). Nothing here
-is a clinical validation.}
+\caption{The nineteen evaluations: one row for each part of today's program or its specification that was judged against
+criteria written before the run, with its earlier versions, and one for the comparison. ``Met'' counts the criteria met, one
+figure per run; the last column is the commit each run started from, criteria included. Dropped methods are not here
+(\S\ref{sec:protocol}). Nothing here is a clinical validation.}
 \label{tab:evals}
 \renewcommand{\arraystretch}{1.12}
 \begin{tabular}{L{3.25cm} L{3.4cm} C{1.5cm} L{3.85cm} L{2.75cm}}
@@ -847,7 +842,7 @@ Overjet & 376 cases, 374 scored & 1/1 & $\kappa$ 0.72, 0.74; clinicians 0.71 & \
 Contradictions & 3{,}975 and 4{,}225 invented cases & 7/7, 7/7 & All found, none invented & \code{80e8e11} \code{2027322}\\
 \midrule
 \multicolumn{5}{l}{\emph{Failed first, passed later on new data}}\\
-Numbering of a scan & 80 arches, then 120 new ones three times; one clinical scan & 3/6, 4/4, 4/5, 2/2, 4/4 & 95.2\,\% of teeth & \code{c4d3839} \code{54bf7fc} \code{3f36c4c} \code{e081440} \code{ccc4e37}\\ % [N]
+Numbering of a scan & 80 arches, then 120 new ones three times; one clinical scan & 3/6, 4/4, 4/5, 2/2, 4/4 & 95.2\,\% of teeth & \code{c4d3839} \code{54bf7fc} \code{3f36c4c} \code{e081440} \code{ccc4e37}\\
 Tooth codes of the CBCT & 24 simulated scans, twice; case~B & 3/4, 4/4, 5/5 & From the other arch: 21 to 0.6\,\% & \code{dbc560b} \code{c90e367} \code{4b23406}\\
 Edge of the gum & 120 arches; one clinical scan & 6/6, 2/2$^{b}$ & Gum taken for tooth: 26 to 15\,\% & \code{54bf7fc} \code{ce45fa0}\\
 Colour from photographs & 18 and 24 simulated mouths & 0/4, 3/3 & None wrong in 1{,}016 crown readings & \code{ffeb1fd} \code{ba7c140}\\
@@ -858,15 +853,16 @@ Boundary between teeth & 98 arches, four times & 3/4, 5/5, 5/5, 5/5 & Split crow
 \midrule
 \multicolumn{5}{l}{\emph{Failed}}\\
 Registration without tooth codes (ICP) & 24 scans, simulated patients 1 to 12; synthetic objects & 1/3, 3/4 & Within the limit: 0 of 24 & \code{afb21fe} \code{7464ce5}\\
-Edge of the gum, looser version & 40 arches & 3/4$^{d}$ & Crowns damaged: 1.0\,\%; limit 0.5 & ---\\
+Numbering of a scan, open network & 39 arches; 804 scans; one clinical scan & 5/6, 11/11$^{d}$ & Teeth with a list: 94.9\,\%; limit 95 & \code{849995d}\\
+Edge of the gum, looser version & 40 arches & 3/4$^{e}$ & Crowns damaged: 1.0\,\%; limit 0.5 & ---\\
 Overbite & 376 cases, 369 scored & 0/1 & $\kappa$ 0.63, 0.67; clinicians 0.75 & \code{b2972a7}\\
 Reports in prose & 296 reports, 60 traps, 20 tables & 5/7 & Found: traps 87\,\%, tables 93\,\%; limits 90 and 97 & \code{304cc7c}\\
-CBCT series check & 21 series with planted faults & 4/5, 6/6$^{e}$ & 735 of 735 found; needless notes on 2 series & \code{71875fb}$^{e}$\\
-Sharpness of the appearance & One clinical scan, five trainings & 0/1$^{d}$ & 827 to 1{,}344\,\textmu m; limit 563 & ---\\
-Reader written from the specification alone & 22 test containers & 2/4$^{f}$ & Rejects all 14 broken ones, accepts 7 of the 8 valid & \code{cac94fe}\\
+CBCT series check & 21 series with planted faults & 4/5, 6/6$^{f}$ & 735 of 735 found; needless notes on 2 series & \code{71875fb}$^{f}$\\
+Sharpness of the appearance & One clinical scan, five trainings & 0/1$^{e}$ & 827 to 1{,}344\,\textmu m; limit 563 & ---\\
+Reader written from the specification alone & 22 test containers & 2/4$^{g}$ & Rejects all 14 broken ones, accepts 7 of the 8 valid & \code{cac94fe}\\
 \midrule
 \multicolumn{5}{l}{\emph{Compared with others, and no better}}\\
-Registration by the crown edge & The same 24 scans & 0/3$^{g}$ & 0.14\,mm; the others, 0.04, 0.14 and 0.15 & \code{27b22a4}\\
+Registration by the crown edge & The same 24 scans & 0/3$^{h}$ & 0.14\,mm; the others, 0.04, 0.14 and 0.15 & \code{27b22a4}\\
 \bottomrule
 \end{tabular}
 
@@ -874,22 +870,20 @@ Registration by the crown edge & The same 24 scans & 0/3$^{g}$ & 0.14\,mm; the o
 \parbox{0.97\linewidth}{\footnotesize $^{a}$~A sixth, warning when it fails, could not be judged: nothing
 failed. $^{b}$~Earlier variants of the method had failed. $^{c}$~One of the two criteria missed in the second test was our
 scoring's fault: it took quoting a planted order for obeying it. A second model, \code{granite4.2:8b}, took the first two
-tests, failed both (6/8 and 5/8, with 10 and 14 false answers) and is not counted apart. $^{d}$~The criteria were set before the
-run but committed with its result; the arches, or the scan, had served to design the method. $^{e}$~The second figure is for the
+tests, failed both (6/8 and 5/8, with 10 and 14 false answers) and is not counted apart. $^{d}$~One run: the criteria for
+publishing its weights, and those for replacing the first network. $^{e}$~The criteria were set before the
+run but committed with its result; the arches, or the scan, had served to design the method. $^{f}$~The second figure is for the
 synthetic half only. The commit is a squashed one: the criteria were fixed before the run, in commits that are not in the main
-branch. $^{f}$~It accepted five until it saw where the containers keep the tooth codes, which the text did not say.
-$^{g}$~Comparisons won: one lost, two tied.}
+branch. $^{g}$~It accepted five until it saw where the containers keep the tooth codes, which the text did not say.
+$^{h}$~Comparisons won: one lost, two tied.}
 \end{table}
 
-\paragraph{The scan.} A point-cloud network trained on Teeth3DS+ gives every vertex a code. % [N]
+\paragraph{The scan.} A point-cloud network trained on Teeth3DS+ gives every vertex a code.
 On 120 arches of that dataset that nobody had used, 1{,}583 of 1{,}662 teeth got their number (95.2\,\%) and 43
 teeth were invented. An earlier test had found too many invented teeth, and discarding wisdom teeth too small
 to be real fixed that. The average hides where it fails. Counted by quadrant over 240 arches, 96\,\% come
 out whole when no tooth is missing, and 46\,\% when there is a gap with teeth behind it (24 of 52; 31 if
 invented teeth are not counted). The network counts positions.
-% [N]
-A second one, with the same design, learned only from 157 arches of Poseidon3D, whose licence lets its weights be shared. It
-numbered the patient of \S\ref{sec:example}. \pend{N}{Its test goes here.}
 
 \paragraph{With a list of the patient's teeth.} A dentist already knows which teeth are missing. Given
 that list, the program places the listed teeth along the arch, in order and with their usual width,
@@ -899,6 +893,18 @@ quadrants with a gap in which every tooth has its number go from 33 to 56 of 68 
 34 of the 35 quadrants with a gap that were wrong, and in 8 of the 145 that were right and had no invented tooth.
 Of the 23 quadrants of any kind that are still wrong with the list, 6 raise no alert. The list was the expert's.
 With mistakes planted in it the gain disappears, and every quadrant that it spoils raises the alert.
+
+\paragraph{Learning from open data only.} The licence of Teeth3DS+ keeps us from sharing that network. A second one, of the same
+design, learned only from 157 arches of Poseidon3D, whose licence would allow it, and numbered the patient of \S\ref{sec:example}.
+It was tested once: on the 39 arches that the authors of Poseidon3D keep for testing, on 804 scans of Bite2Text and on one clinical
+scan. It missed one of the six criteria for publishing its weights, by one tooth: with the list, 480 of 506 teeth got their number
+(94.9\,\%), and the limit was 95\,\%. So its weights are not published. The 26 errors are all in the 19 arches chosen for being hard,
+and the list itself made nine of them.
+
+It met the eleven criteria that compare it with the first network. Without the list, 471 teeth got their number against 454, and 21
+were invented against 46, though it had learned from that dataset and the first had not. On Bite2Text, from which neither had
+learned, its numbers fit what the report gives as missing in 904 of 911 quadrants that lack nothing and in 61 of 105 with a gap,
+against 895 and 47. But it errs more quietly: the alert fires in 11 of the 16 quadrants that it gets wrong, against 20 of 20.
 
 \paragraph{Where one tooth ends.} The network sometimes draws the line across a crown, and half a molar
 then carries its neighbour's number. Taking that line to the crease between the two teeth cuts the split
@@ -1016,9 +1022,9 @@ arches in one file, or receive it signed.
   \item \textbf{What is missing.} Our writer puts one arch and one visit in each container, though the format admits more.
   Signals and signatures do not exist yet. And no hash covers the small files that describe the layers: one could be changed,
   for instance the range of its grey values, and no check would notice.
-  \item \textbf{Weights.} The network tested in \S\ref{sec:teeth} cannot be redistributed, because of the licence of the data it was
-  trained on. The open one can. % [N]
-  The one that separates tooth from bone carries the licence of its data, CC~BY-NC-SA.
+  \item \textbf{Weights.} We publish none. Those of the network that numbers scans by default cannot be shared, because of the licence
+  of its data, and the open one fell one tooth short of the limit we had set for publishing it. Anyone can train it again: the recipe
+  and the data are public.
 \end{itemize}
 
 % =============================================================================
@@ -1031,8 +1037,9 @@ Gaussians, the density of the CBCT and the appearance of the scan share one scen
 The measurements mark how far this goes. On simulated patients the scan and the CBCT come together within tenths of a millimetre.
 Ours is not the most accurate way: a plain method done with care does as well, and a published one does better when it is given the
 teeth of the CBCT perfect. Ours does without those teeth and without a grey threshold, and brings its own warning. Teeth are numbered well until one
-is missing, and better once the program is told which. An overbite and a page of prose still get answers that we would not hand to
-a clinician. A model that runs in the practice can answer questions about a case, and what it says has to be checked. % [N]
+is missing, and better once the program is told which. A network trained only on open data does it at least as well, but it missed
+by one tooth the limit we had set for publishing it. An overbite and a page of prose still get answers that we would not hand to
+a clinician. A model that runs in the practice can answer questions about a case, and what it says has to be checked.
 
 Three things are missing, and none of them is ours alone to do: an error measured in people, dentists who review the rules, and
 somebody outside the project who writes a reader.
@@ -1051,8 +1058,7 @@ repository \cite{uosviewer}. The container of the simulated patient weighs 126\,
 This document shows no image of either clinical case, and no scan, CBCT, photograph, report or container of theirs is
 distributed. The repository does carry some: a notebook has drawings made from the scan of case~B, which the record of that
 dataset declares consented. No file of Teeth3DS+, Bite2Text, CBCT-Report or ToothFairy2 is redistributed, nor the weights
-trained on them, % [N]
-though some notebooks show pictures made from the first two. The images of the simulated patient may be reused if
+of any network, though some notebooks show pictures made from the first two. The images of the simulated patient may be reused if
 Poseidon3D \cite{kubik2024} is cited.
 
 \section*{Ethics and consent}
@@ -1176,13 +1182,13 @@ T.~Kubík and M.~Španěl.
 \emph{LMVSegRNN and Poseidon3D: Addressing Challenging Teeth Segmentation Cases in 3D Dental Surface
 Orthodontic Scans}.
 Bioengineering, 11(10):1014, 2024. \doi{10.3390/bioengineering11101014}.
-Data: \url{https://zenodo.org/records/15608906}, CC~BY~4.0.
+Data: \web{zenodo.org/records/15608906}, CC~BY~4.0.
 
 \bibitem{ada2026}
 O.~Anderson.
 \emph{ADA calls for improved interoperability standards for dental imaging}.
 ADA News, 17 March 2026.
-\url{https://adanews.ada.org/ada-news/2026/march/ada-calls-for-improved-interoperability-standards-for-dental-imaging/}
+\web{adanews.ada.org/ada-news/2026/march/ada-calls-for-improved-interoperability-standards-for-dental-imaging/}
 
 \bibitem{bjorkeborn2017}
 M.~Björkeborn, H.~Nilsson and J.~Anderud.
@@ -1215,7 +1221,7 @@ In Advances in Neural Information Processing Systems 37 (NeurIPS 2024), pages
 \bibitem{rgs}
 J.~Lin, J.~Fang, S.~Wang, C.~Lai, Y.~Zhang, Y.~Chen and Q.~Liu.
 \emph{Residual Gaussian Splatting for Ultra Sparse-View CBCT Reconstruction}.
-arXiv preprint \arxiv{2604.27552}, 2026.
+\arxiv{2604.27552}, 2026.
 
 \bibitem{adgs}
 Z.~Li, K.~Xie, F.~Li, C.~Zhou, Y.~Huang, R.~Chen, Z.~Ma and H.~Guo.
@@ -1226,7 +1232,7 @@ In British Machine Vision Conference (BMVC), paper 56, 2026. \doi{10.5244/C.40.5
 \bibitem{xsplatpano}
 T.~Szczepański, S.~Płotka, M.~K.~Grzeszczyk, T.~Trzciński and A.~Sitek.
 \emph{X-Splat: Geometry-Constrained Gaussian Splatting for 3D CBCT Generation from a Single Panoramic X-Ray}.
-arXiv preprint \arxiv{2607.02099}, 2026.
+\arxiv{2607.02099}, 2026.
 
 \bibitem{kleinbeck2025}
 C.~Kleinbeck, H.~Schieber, K.~Engel, R.~Gutjahr and D.~Roth.
@@ -1238,7 +1244,7 @@ IEEE Transactions on Visualization and Computer Graphics, 31(5):2353--2363, 2025
 H.~Fukuda, C.~Lux, W.~Schweitzer, T.~Hosoya and L.~Ebert.
 \emph{CTBakeGS: training-free baking of photorealistic CT volume renderings into 3D Gaussian
 splats}.
-arXiv preprint \arxiv{2610.37406}, 2026.
+\arxiv{2610.37406}, 2026.
 
 \bibitem{lags}
 R.~Li, C.~Li, Y.~Tong, S.~Qiu, C.-W.~Fu and P.-A.~Heng.
@@ -1255,7 +1261,7 @@ IEEE Transactions on Visualization and Computer Graphics, 32(6):4883--4893, 2026
 V.~Kraft, A.~Schenk and G.~Zachmann.
 \emph{Volumetric Gaussian Splatting: Direct Optimization in Voxel Space for Efficient Medical Data Visualization}.
 University of Bremen, 2026. Consulted 1 January 2027.
-\url{https://cgvr.cs.uni-bremen.de/papers/VGSplattingOptVoxMedVis/VGSplattingOptVoxMedVis.pdf}
+\web{cgvr.cs.uni-bremen.de/papers/VGSplattingOptVoxMedVis/VGSplattingOptVoxMedVis.pdf}
 
 \bibitem{bridgesplat}
 M.~Fehrentz, A.~Winkler, T.~Heiliger, N.~Haouchine, C.~Heiliger and N.~Navab.
@@ -1368,7 +1374,7 @@ Computers in Biology and Medicine, 193:110311, 2025. \doi{10.1016/j.compbiomed.2
 
 \bibitem{medh5}
 \emph{MEDH5 format specification}, version 1.2, and software, version 2.2.6, December 2026.
-\url{https://medh5.readthedocs.io/} and \url{https://github.com/medh5-project/medh5}
+\web{medh5.readthedocs.io/} and \web{github.com/medh5-project/medh5}
 
 \bibitem{bids}
 K.~J.~Gorgolewski et al.
@@ -1396,22 +1402,22 @@ Evidence-Based Dentistry, 27(2):41, 2026. \doi{10.1038/s41432-026-01204-4}.
 \bibitem{dicom}
 National Electrical Manufacturers Association.
 \emph{Digital Imaging and Communications in Medicine (DICOM) Standard}, edition 2026e.
-PS3.3 Information Object Definitions, including Spatial Registration (A.39), Segmentation
+PS3.3 Information Object Definitions, with Spatial Registration (A.39), Segmentation
 (A.51), Surface Segmentation (A.57), Surface Scan Mesh (A.68) and Encapsulated 3D Manufacturing
 Model (A.85), and PS3.18 Web Services.
-\url{https://dicom.nema.org/medical/dicom/current/output/html/part03.html}
+\web{dicom.nema.org/medical/dicom/current/output/html/part03.html}
 
 \bibitem{gltf}
 Khronos 3D Formats Working Group.
 \emph{glTF 2.0 Specification}, version 2.0.1. The Khronos Group, 2021.
-\url{https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html}.
+\web{registry.khronos.org/glTF/specs/2.0/glTF-2.0.html}.
 Also published as ISO/IEC 12113:2022.
 
 \bibitem{khrgs}
 J.~Sobotka, R.~Keriven, A.~Morris, S.~Lilley, P.~Bandyopadhyay, D.~Knoblauch et al.
-\emph{KHR\_gaussian\_splatting}, glTF 2.0 extension. The Khronos Group, 2026. Status
+\emph{KHR\_gaussian\_splatting}, glTF 2.0 extension, 2026. Status
 ``Complete, Ratified by the Khronos Group'', consulted 1 January 2027.
-\url{https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_gaussian_splatting}
+\web{github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_gaussian_splatting}
 
 \bibitem{attri2026}
 K.~Attri.
@@ -1420,34 +1426,34 @@ Preprint, Engineering Archive, 2026. \doi{10.31224/7689}.
 
 \bibitem{aousd}
 Alliance for OpenUSD.
-\emph{OpenUSD Core Specification 1.0}, 17 December 2025.
-\url{https://aousd.org/usd-core-specification/}
+\emph{OpenUSD Core Specification 1.0}, 2025.
+\web{aousd.org/usd-core-specification/}
 
 \bibitem{openusd}
 Pixar Animation Studios.
-\emph{OpenUSD}, release 26.03, 24 February 2026. User guide of usdVol, with the schema
+\emph{OpenUSD}, release 26.03, 2026. User guide of usdVol, with the schema
 \code{ParticleField3DGaussianSplat}.
-\url{https://openusd.org/release/user_guides/schemas/usdVol/overview.html}
+\web{openusd.org/release/user_guides/schemas/usdVol/overview.html}
 
 \bibitem{usdz}
 Pixar Animation Studios.
-\emph{Usdz File Format Specification}, version 1.3. OpenUSD documentation.
-\url{https://openusd.org/release/spec_usdz.html}
+\emph{Usdz File Format Specification}, version 1.3.
+\web{openusd.org/release/spec_usdz.html}
 
 \bibitem{x3dmed}
 \emph{ISO/IEC 19775-1:2023, Extensible 3D (X3D), Part 1}, Annex M: MedicalInterchange profile.
-\url{https://www.web3d.org/specifications/X3Dv4/ISO-IEC19775-1v4-IS/Part01/MedicalInterchange.html}
+\web{www.web3d.org/specifications/X3Dv4/ISO-IEC19775-1v4-IS/Part01/MedicalInterchange.html}
 
 \bibitem{fhir}
 HL7 International.
 \emph{FHIR Release 4 (Technical Correction \#1)}, v4.0.1, 2019,
-\url{https://hl7.org/fhir/R4/}; and \emph{FHIR Release 5}, v5.0.0, 2023,
-\url{https://hl7.org/fhir/R5/}.
+\web{hl7.org/fhir/R4/}; and \emph{FHIR Release 5}, v5.0.0, 2023,
+\web{hl7.org/fhir/R5/}.
 
 \bibitem{hl7dental}
 HL7 International.
-\emph{Dental Data Exchange}, FHIR implementation guide, version 1.0.0, STU~1.
-\url{https://hl7.org/fhir/us/dental-data-exchange/}
+\emph{Dental Data Exchange}, FHIR guide 1.0.0.
+\web{hl7.org/fhir/us/dental-data-exchange/}
 
 \bibitem{iso18618}
 International Organization for Standardization.
@@ -1461,14 +1467,14 @@ IEEE Transactions on Medical Imaging, 17(5):694--702, 1998. \doi{10.1109/42.7360
 \bibitem{uosspec}
 L.~Garbayo Fernández.
 \emph{UOS: Unified Oral Scene. Format Specification v0.4} (draft), 2026.
-\url{https://github.com/ANFAIA/Agentic-Smart-Health/blob/uos-spec-v0.4-draft/docs/spec/uos-format-spec-v0.4.tex}
+\web{github.com/ANFAIA/Agentic-Smart-Health/blob/uos-spec-v0.4-draft/docs/spec/uos-format-spec-v0.4.tex}
 
 \bibitem{playcanvas}
 PlayCanvas.
-\emph{PlayCanvas Engine}, version 2.25.0. \url{https://github.com/playcanvas/engine}
+\emph{PlayCanvas Engine}, version 2.25.0. \web{github.com/playcanvas/engine}
 
 \bibitem{threejs}
-\emph{three.js}, release 188, with its \code{GLTFGaussianSplatLoaderExtension}. \url{https://github.com/mrdoob/three.js}
+\emph{three.js}, release 188, with its \code{GLTFGaussianSplatLoaderExtension}. \web{github.com/mrdoob/three.js}
 
 \bibitem{gsplat}
 V.~Ye, R.~Li, J.~Kerr, M.~Turkulainen, B.~Yi, Z.~Pan, O.~Seiskari, J.~Ye, J.~Hu,
@@ -1479,7 +1485,7 @@ Journal of Machine Learning Research, 26(34):1--17, 2025. \arxiv{2409.06765}.
 \bibitem{uosviewer}
 L.~Garbayo Fernández.
 \emph{uos-viewer}, commit a84cb14, 2027. MIT licence.
-\url{https://github.com/lgarbayo/uos-viewer}
+\web{github.com/lgarbayo/uos-viewer}
 
 \bibitem{rtk}
 S.~Rit, M.~Vila~Oliva, S.~Brousmiche, R.~Labarbe, D.~Sarrut and G.~C.~Sharp.
@@ -1496,13 +1502,13 @@ Korean Journal of Orthodontics, 51(2):95--104, 2021. \doi{10.4041/kjod.2021.51.2
 A.~Ben-Hamadou, N.~Neifar, A.~Rekik, O.~Smaoui, F.~Bouzguenda, S.~Pujades, E.~Boyer and
 E.~Ladroit.
 \emph{Teeth3DS+: An Extended Benchmark for Intraoral 3D Scans Analysis}.
-arXiv preprint \arxiv{2210.06094}, 2022 (version 3, 2026).
+\arxiv{2210.06094}, version 3, 2026.
 
 \bibitem{toothfairy2}
 F.~Bolelli, K.~Marchesini, N.~van~Nistelrooij, L.~Lumetti, V.~Pipoli, E.~Ficarra,
 S.~Vinayahalingam and C.~Grana.
 \emph{Segmenting Maxillofacial Structures in CBCT Volumes}.
-In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition
+In IEEE/CVF Conference on Computer Vision and Pattern Recognition
 (CVPR), pages 5238--5248, 2025. \doi{10.1109/CVPR52734.2025.00494}.
 
 \bibitem{toothfairy2challenge}
@@ -1518,12 +1524,12 @@ IEEE Access, 12:79014--79024, 2024. \doi{10.1109/ACCESS.2024.3408629}.
 \bibitem{bite2text}
 L.~Lumetti, F.~Rizzo, F.~Cremonini, E.~Candeloro, L.~Lombardo, C.~Grana and F.~Bolelli.
 \emph{Do Multimodal LLMs Understand Intraoral Dental Data? Dataset, Platform, and Baselines}.
-In ECCV 2026. \url{https://ditto.ing.unimore.it/bite2text}
+In ECCV 2026. \web{ditto.ing.unimore.it/bite2text}
 
 \bibitem{cbctreport}
 L.~Lumetti, M.~Di~Bartolomeo, A.~Pellacani, A.~Anesi, C.~Grana and F.~Bolelli.
 \emph{Ontology-Grounded Structured Prediction for Dental CBCT Reporting}.
-In MICCAI 2026. \url{https://github.com/AImageLab-zip/CBCT-Report}
+In MICCAI 2026. \web{github.com/AImageLab-zip/CBCT-Report}
 
 \bibitem{besl1992}
 P.~J.~Besl and N.~D.~McKay.
@@ -1533,14 +1539,14 @@ IEEE Transactions on Pattern Analysis and Machine Intelligence, 14(2):239--256, 
 
 \bibitem{mcp}
 Model Context Protocol.
-\emph{Specification}, version 2026-07-28.
-\url{https://modelcontextprotocol.io/specification/2026-07-28}
+\emph{Specification}, July 2026.
+\web{modelcontextprotocol.io/specification/2026-07-28}
 
 \bibitem{mdcg}
 Medical Device Coordination Group.
 \emph{MDCG 2019-11 Rev.1: Guidance on Qualification and Classification of Software in
 Regulation (EU) 2017/745 -- MDR and Regulation (EU) 2017/746 -- IVDR}, June 2025.
-\url{https://health.ec.europa.eu/latest-updates/update-mdcg-2019-11-rev1-qualification-and-classification-software-regulation-eu-2017745-and-2025-06-17_en}
+\web{health.ec.europa.eu/latest-updates/update-mdcg-2019-11-rev1-qualification-and-classification-software-regulation-eu-2017745-and-2025-06-17_en}
 
 \end{thebibliography}
 
