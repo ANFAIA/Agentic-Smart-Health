@@ -1438,7 +1438,6 @@ spec, and Khronos has listed it as ratified since September 2026. UOS emits the 
 path. The measured field stays external: its values are density, and the extension only knows
 opacity.
 
-\vspace{6px}
 The primitive \MUST{} use \code{mode: 0} (POINTS) --- each Gaussian is a point, and the
 ellipse is raised by the rasteriser from scale and rotation. The extension object carries
 two required properties:
@@ -1527,19 +1526,16 @@ divides degrees 0 and 1 by that factor, the same for every Gaussian, and declare
   Gaussian was given, and the one to compare with the colour of its tooth or to
   put on the mesh (\S\ref{rec:reversible}). The colour of a tooth is not read here: it is in
   \code{derived/clinical\_NNN.json} (\S\ref{sec:colour}).
-  \item \textbf{Without the key, it is 1}: nothing was divided. Containers written before 2027-01-01
-  are read that way.
+  \item \textbf{Without the key, it is 1}: nothing was divided.
 \end{itemize}
 
 \paragraph{Extent.} Splats assume a $3\sigma$ cut-off (Mahalanobis distance 3). This is the
-same convention the \code{uos\_reversible} extension uses when sampling colour per vertex,
-and it is cited rather than redefined.
+same convention the \code{uos\_reversible} extension uses when sampling colour per vertex.
 
 \paragraph{Underscore attributes.} \code{\_AO} uses the underscore prefix glTF reserves
 for what its specification does not define. A conformant viewer ignores it and draws
-correctly; the UOS viewer uses it for shading. Per-Gaussian tooth identity is \emph{not}
-carried here: it is layer 3 and lives in \code{derived/} (\S\ref{sec:picking}). That they are non-standard is precisely why the \code{uos\_gs\_measured}
-descriptor still exists.
+correctly; the UOS viewer uses it for shading. The tooth of each Gaussian is not in the primitive, but
+in \code{derived/seg\_gaussians.appearance.bin} (\S\ref{sec:picking}).
 
 \paragraph{Normative: unit conversions happen \emph{before} this primitive.}
 An INRIA-convention 3DGS \code{.ply} stores opacity as a logit, scales as logarithms and
@@ -1550,8 +1546,7 @@ sigmoid, exponential and reordering before emitting, and \SHOULD{} validate:
   \item any negative \code{SCALE} means a logarithmic scale was never exponentiated;
   \item any \code{OPACITY} outside $[0,1]$ means a logit never went through the sigmoid.
 \end{itemize}
-The reference implementation raises on both, because a container that ships either renders
-plausibly and wrongly.
+Either one renders plausibly and wrongly.
 
 \subsection{External Gaussian layers}\label{sec:gsnodes}
 
@@ -2292,28 +2287,29 @@ model the value belongs to no tooth. It is layer 3, and it goes when the inferen
 travel in one \code{derived/clinical\_NNN.json}, with the payload \code{uos-clinical/2.0}:
 
 \begin{lstlisting}[style=js]
-// derived/clinical_020.json
+// derived/clinical_032.json
 { "schema": "uos-clinical/2.0", "regulatory": { "layer": 3, "default": true, ... },
   "teeth": [
     { "fdi": "11", "body_site": { ... },
       "color": { "regulatory": {"layer": 3}, "derivation": "deterministic",
-                 "derived_from": ["sha256:baeb31fa...", "asset.seg_teeth"],
+                 "derived_from": ["sha256:b59f27b9...", "asset.seg_teeth"],
                  "observed": null,
                  "value": { "space": "CIELAB",
-                            "cervical": [74.89, 9.83, 24.06],
-                            "middle":   [74.83, 6.70, 20.93],
-                            "incisal":  [71.56, 6.77, 19.14],
-                            "from_photo": "sha256:baeb31fa...", "n_pixels": 33508,
+                            "cervical": [82.22, 3.88, 19.09],
+                            "middle":   [86.01, 2.13, 17.19],
+                            "incisal":  [85.20, 1.47, 14.85],
+                            "from_photo": "sha256:b59f27b9...", "n_pixels": 34467,
                             "measured": true,
-                            "illumination_slope": [0.649, 0.577, 0.677],
+                            "illumination_slope": [0.813, 0.808, 1.0],
                             "note": "colour measured on the photograph; which tooth it belongs
                                      to comes from a model. NOT a certified shade-guide
-                                     reading; ..." } } } ] }
+                                     reading; ..." } } }, ... ] }
 
-// derived/clinical_020.meta.json
+// derived/clinical_032.meta.json
 { "schema": "uos-clinical-inference/1.0",
-  "model": {"name": "ash-seg-teeth", "version": null, "weights_sha256": "ea0060d5..."},
-  "source_assets": ["asset.img_002", "asset.seg_teeth"], "source_status": "resolved",
+  "model": {"name": "ash-seg-teeth", "version": "abierto-1", "weights_sha256": "ccc68919..."},
+  "source_assets": ["asset.img_000", "asset.img_001", "asset.seg_teeth"],
+  "source_status": "resolved",
   "encoding": {"format": "json", "schema": "uos-clinical/2.0"} }
 \end{lstlisting}
 
@@ -2326,9 +2322,7 @@ travel in one \code{derived/clinical\_NNN.json}, with the payload \code{uos-clin
   \item It carries \textbf{no} \code{confidence}. What backs it is \code{n\_pixels},
   \code{illumination\_slope} and \code{measured}.
   \item \code{observed} is \code{null} while the \code{acquisition.time} of the photograph is.
-  \item \textbf{Containers written before 2027-01-01} carry this same block, as layer 2, in
-  \code{clinical/observations.json}. A reader \MUST{} look in both places, and whoever
-  removes the inference \MUST{} remove it from there too.
+  \item The containers of a draft writer have this same block somewhere else (\S\ref{sec:drafts}).
 \end{itemize}
 
 \subsection{Clinical values that a model proposed}\label{sec:inferredvalues}
@@ -3217,8 +3211,7 @@ in \code{uri}: it usually carries the patient's name.
 
 \subsection{Regenerate the improved mesh}\label{rec:reversible}
 
-This is what \code{uos\_reversible} declares, and the practical answer to ``why keep the
-container if I already have the STL''. What comes back is not the file that went in: it is
+This is what \code{uos\_reversible} declares. What comes back is not the file that went in: it is
 that geometry with a per-vertex colour measured from the patient's own photographs and a
 per-vertex FDI code, neither of which the ingested STL ever had.
 
@@ -3243,36 +3236,26 @@ per-vertex FDI code, neither of which the ingested STL ever had.
 The reference repository does it with the container and nothing else:
 \code{scripts/malla\_mejorada.py --uos case.uos --salida mesh/}.
 
-\paragraph{Normative: the colour \MUST{} come from the Gaussian layer.} Not from any
-intermediate painted mesh the producing pipeline happened to hold. That distinction is the
-whole point: a recipient with the container and nothing else --- no repository, a year later
---- has to be able to obtain this. If the colour came from a file that does not travel, the
-Gaussian layer would be contributing nothing and the chain would not close.
+\paragraph{Normative: the colour \MUST{} come from the Gaussian layer}, and not from a painted mesh that
+the program that wrote the case kept for itself: whoever has the container and nothing else has to be
+able to obtain this.
 
-\paragraph{The \code{measured} column is not decoration.} Without it, ``I have no colour
-here'' and ``I have the wrong colour here'' look identical. On the example container 69{,}330 of 85{,}731 vertices
-carry the colour measured on their own tooth or on the gum. Almost all the rest are on six crowns
-whose colour no photograph gave, and have \code{measured} at 0. One byte per vertex turns that from a
-doubt into a question anyone can answer without opening the \code{.uos}.
+\paragraph{Why the \code{measured} column.} Without it, ``I have no colour
+here'' and ``I have the wrong colour here'' look identical. On the example container 69{,}330 of 85{,}731
+vertices carry the colour measured on their own tooth or on the gum. Almost all the rest are on six crowns
+whose colour no photograph gave, and have \code{measured} at 0.
 
-\paragraph{Ambient occlusion is deliberately not applied.} \code{\_AO} is a visualisation
-factor. It has no place in a file somebody may print or take measurements on: darkening a
-crown because there is a fissure beside it would put a shadow of ours inside the patient's
-data.
+\paragraph{Ambient occlusion is not applied.} \code{\_AO} is for drawing, and somebody may print this
+file or measure on it.
 
-\paragraph{Three formats, because none alone suffices --- and each says what it loses.}
+\paragraph{Three formats, and what each one loses.}
 \code{.ply} carries per-vertex colour, the FDI code and the \code{measured} flag, and any
 mesh viewer opens it. \code{.3mf} is what slicers accept with colour and units inside.
-\code{.stl} with per-face colour is a non-standard convention almost nothing reads, emitted
-because there are laboratory workflows that accept nothing else --- it is the most widely
-opened and the one that asserts least, and the descriptor says so rather than letting the
-loss pass for absence.
+\code{.stl} with per-face colour is a convention almost nothing reads, for the laboratories that accept
+nothing else.
 
-\paragraph{Whole arch, no root, no per-tooth files.} Composing a scanner crown with a CBCT
-root joins two surfaces measured by different machines, and whatever the registration is off by
-shows at the seam. The scanner STL has no root, so giving it one makes it a different object:
-reversibility asks for the same piece back, improved. Per-tooth files additionally depend on
-a segmentation that does not always separate the crowns well.
+\paragraph{The whole arch, with no roots.} A root from the CBCT joined to a crown from the scanner is
+another object, and the error of the registration shows at the seam.
 
 \subsection{Prepare a container for distribution}\label{rec:distribute}
 
