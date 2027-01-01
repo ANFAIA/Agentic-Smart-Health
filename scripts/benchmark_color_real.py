@@ -353,10 +353,10 @@ def _comparada(m: fr.Muestras, miradas: dict[int, Any], encajes: dict[int, Any],
     if vale.sum() < MINIMO_COMPARABLE:
         return None
     sitio = np.stack([xx[vale], yy[vale]], 1) / max(alto, ancho) * 2 - 1
-    suya, piezas = lineal[vale], pieza[vale]
-    return {"pixels": int(vale.sum()), "teeth": len(np.unique(piezas)),
-            "photos": _se_parece(pintado[vale], suya, sitio, piezas),
-            "three_tones": _se_parece(de_ahora[vale], suya, sitio, piezas)}
+    coseno = camara.de_frente(m.puntos, m.normales)[cual[vale]]
+    return {"pixels": int(vale.sum()), "teeth": len(np.unique(pieza[vale])),
+            **{nombre: _se_parece(im[vale], lineal[vale], sitio, coseno, pieza[vale])
+               for nombre, im in (("photos", pintado), ("three_tones", de_ahora))}}
 
 
 def tres_tonos(pintura: fr.Pintura) -> np.ndarray:
@@ -403,14 +403,15 @@ def _la_foto(foto: fr.Foto, escala: float, px_mm: float, origen: np.ndarray,
     return fr._lineal(salida[0]), salida[1] > 20
 
 
-def _se_parece(pintado: np.ndarray, foto: np.ndarray, sitio: np.ndarray,
+def _se_parece(pintado: np.ndarray, foto: np.ndarray, sitio: np.ndarray, coseno: np.ndarray,
                pieza: np.ndarray) -> dict[str, float]:
     """Cuánto se aparta del color de la foto, después de darle la misma luz a las dos.
 
-    La luz es suave en toda la foto: no puede arreglar el color de un diente ni una mancha.
+    La luz cambia poco a poco a lo ancho de la foto y con lo de canto que se ve la superficie: no
+    puede arreglar el color de un diente ni una mancha.
     """
     a, b = np.log(np.maximum(fr._lineal(pintado * 255), 1e-3)), np.log(np.maximum(foto, 1e-3))
-    x = np.column_stack([np.ones(len(a)), fr._suave(sitio)])
+    x = fr._forma(sitio, coseno)
     peso = np.ones(len(a))
     for _ in range(8):
         sol = np.linalg.lstsq(x * peso[:, None] ** 0.5, (b - a) * peso[:, None] ** 0.5,

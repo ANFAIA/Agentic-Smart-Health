@@ -103,14 +103,17 @@ LUMINANCIA = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
 
 # ── La luz de las fotos ─────────────────────────────────────────────────────────────────
 #: Lo que se espera que cambie, en logaritmo, el tono de un trozo de diente a otro y la luz dentro
-#: de una foto: en claridad y en color.
+#: de una foto. Primero la claridad y luego el color: el flash llega menos lejos, pero no cambia de
+#: color por el camino.
 TONO_CLARO, LUZ_CLARA = 0.12, 0.30
 TONO_COLOR, LUZ_COLOR = 0.12, 0.04
+#: Cuánto se oscurece la superficie al ponerse de canto, como potencia del coseno.
+DE_CANTO = 0.05
 RUIDO = 0.06
 #: La claridad y los dos ejes de color, sobre el logaritmo de rojo, verde y azul.
 EJES_DE_COLOR = np.array([[1, 1, 1], [1, 0, -1], [1, -2, 1]]) / np.sqrt([[3], [2], [6]])
-#: Lo que oscurece la superficie al ponerse de canto, como potencia del coseno.
-DE_CANTO = 0.0
+#: Lo que puede oscurecerse la superficie al ponerse de canto, como potencia del coseno.
+DE_CANTO = 0.3
 #: Con qué fuerza manda la foto que mejor ve un punto.
 MANDA = 4.0
 
@@ -410,7 +413,7 @@ def _mira_foto(foto: Foto, encaje: Encaje, firmes: dict[int, int], arcada: Arcad
         es_diente = corona & ((suyo[i] > MARGEN_MM) | ((suyo[i] > 0) & cerca))
         es_encia = (suyo[i] < -0.05) & rojo & (~corona | (m.al_cuello[i] < 2.5))
         vale = claro & ~brilla & (es_diente | es_encia)
-        color[i[vale]] = c[vale] / coseno[i[vale], None] ** DE_CANTO
+        color[i[vale]] = c[vale]
         clase[i[vale]] = np.where(es_diente[vale], 1, 2)
     borde = np.clip(np.minimum(np.abs(suyo), otro) / 0.6, 0.15, 1.0)
     peso = np.where(clase > 0, np.maximum(coseno, 0.0) * borde
@@ -457,10 +460,10 @@ def _lejos_del_borde(foto: Foto, firmes: dict[int, int], px: np.ndarray, ve: np.
 def _iguala_luz(miradas: Sequence[_Mirada], m: Muestras) -> list[np.ndarray]:
     """Cuánta luz de más o de menos hay en cada punto de cada foto, en logaritmo y por canal.
 
-    El flash llega peor al fondo de la boca, y cada foto tiene su exposición. Las dos cosas cambian
-    poco a poco a lo ancho de la foto; el color de un diente, no. Se busca a la vez el tono de cada
-    trocito de diente y una luz suave en cada foto que expliquen lo que se ve. Un diente más oscuro
-    que los de al lado sigue saliendo más oscuro.
+    El flash llega peor al fondo de la boca, lo que se ve de canto sale más oscuro y cada foto tiene
+    su exposición. Todo eso cambia poco a poco a lo ancho de la foto; el color de un diente, no. Se
+    busca a la vez el tono de cada trocito de diente y una luz suave en cada foto que expliquen lo
+    que se ve. Un diente más oscuro que los de al lado sigue saliendo más oscuro.
     """
     from scipy.sparse import coo_matrix, diags
     from scipy.sparse.linalg import spsolve
@@ -471,7 +474,7 @@ def _iguala_luz(miradas: Sequence[_Mirada], m: Muestras) -> list[np.ndarray]:
     n = int(trozo.max()) + 1
     filas: list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] = []
     for k, mirada in enumerate(miradas):
-        i = np.flatnonzero((mirada.clase == 1) & (mirada.coseno > 0.4))
+        i = np.flatnonzero((mirada.clase == 1) & (mirada.coseno > 0.3))
         cuantos = np.bincount(trozo[i], minlength=n)
         t = np.flatnonzero(cuantos >= 8)
         if len(t):
@@ -480,45 +483,47 @@ def _iguala_luz(miradas: Sequence[_Mirada], m: Muestras) -> list[np.ndarray]:
                 return np.column_stack([np.bincount(trozo[i], c, n)[t] / cuantos[t] for c in x.T])
 
             filas.append((np.full(len(t), k), t, media(np.log(np.maximum(mirada.color[i], 1e-3))),
-                          media(mirada.sitio[i])))
+                          media(_forma(mirada.sitio[i], mirada.coseno[i]))))
     nada = [np.zeros((len(m), 3)) for _ in miradas]
     if not filas:
         return nada
-    foto, cual, visto, sitio = (np.concatenate(x) for x in zip(*filas, strict=True))
+    foto, cual, visto, forma = (np.concatenate(x) for x in zip(*filas, strict=True))
     usados, cual = np.unique(cual, return_inverse=True)
-    nt, r = len(usados), np.arange(len(foto))
-    forma = _suave(sitio)
-    columnas = [cual, *(nt + foto * 6 + j for j in range(6))]
-    valores = [np.ones(len(r)), np.ones(len(r)), *forma.T]
-    x = coo_matrix((np.concatenate(valores), (np.tile(r, 7), np.concatenate(columnas))),
-                   shape=(len(r), nt + 6 * len(miradas))).tocsr()
+    nt, nf, r = len(usados), forma.shape[1], np.arange(len(foto))
+    x = coo_matrix((np.concatenate([np.ones(len(r)), *forma.T]),
+                    (np.tile(r, 1 + nf), np.concatenate([cual, *(nt + foto * nf + j
+                                                                 for j in range(nf))]))),
+                   shape=(len(r), nt + nf * len(miradas))).tocsr()
     medio = np.median(visto, axis=0)
     y = (visto - medio) @ EJES_DE_COLOR.T
     peso, sol = np.ones(len(r)), np.zeros((x.shape[1], 3))
     for _ in range(6):
-        for ejes, tono, luz in (([0], TONO_CLARO, LUZ_CLARA), ([1, 2], TONO_COLOR, LUZ_COLOR)):
+        for ejes, tono, luz, canto in (([0], TONO_CLARO, LUZ_CLARA, DE_CANTO),
+                                       ([1, 2], TONO_COLOR, LUZ_COLOR, 0.02)):
             freno = diags(np.concatenate([np.full(nt, (RUIDO / tono) ** 2), np.tile(
-                [1e-6, *[(RUIDO / luz) ** 2] * 5], len(miradas))]))
+                [1e-6, *[(RUIDO / luz) ** 2] * 5, (RUIDO / canto) ** 2], len(miradas))]))
             sol[:, ejes] = spsolve((x.T @ diags(peso) @ x + freno).tocsc(),
                                    x.T @ (peso[:, None] * y[:, ejes])).reshape(-1, len(ejes))
         peso = 1 / (1 + (np.linalg.norm(y - x @ sol, axis=1) / 0.17) ** 2)
     sol = sol @ EJES_DE_COLOR
     salida = []
     for k, mirada in enumerate(miradas):
-        suya = sol[nt + 6 * k:nt + 6 * k + 6]
-        i = np.flatnonzero(foto == k)
-        if not len(i):
+        suya, i = sol[nt + nf * k:nt + nf * (k + 1)], foto == k
+        if not i.any():
             salida.append(nada[k])
             continue
         # Fuera de donde había dientes no se sabe, y la curva se dispara: no pasa de lo que se vio.
-        en_dientes = suya[0] + _suave(sitio[i]) @ suya[1:]
-        salida.append(np.clip(suya[0] + _suave(mirada.sitio) @ suya[1:],
+        en_dientes = forma[i] @ suya
+        salida.append(np.clip(_forma(mirada.sitio, mirada.coseno) @ suya,
                               en_dientes.min(0), en_dientes.max(0)))
     return salida
 
 
-def _suave(s: np.ndarray) -> np.ndarray:
-    return np.column_stack([s[:, 0], s[:, 1], s[:, 0] ** 2, s[:, 0] * s[:, 1], s[:, 1] ** 2])
+def _forma(sitio: np.ndarray, coseno: np.ndarray) -> np.ndarray:
+    """De qué puede depender la luz: la foto, el sitio donde cae y lo de canto que se ve."""
+    x, y = sitio.T
+    return np.column_stack([np.ones(len(x)), x, y, x**2, x * y, y**2,
+                            np.log(np.clip(coseno, COSENO_MINIMO, 1.0))])
 
 
 # ── Juntar y rellenar ───────────────────────────────────────────────────────────────────
