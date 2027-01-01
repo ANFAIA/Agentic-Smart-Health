@@ -229,6 +229,14 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **The fitted field is fitted the way it is read.** A reader adds up all its Gaussians, and the program had fitted
+  each voxel to its eight nearest only, so the sum came out some 4 % high. It now ends with a hundred steps that add
+  them all. In the example patient the error goes from 0.043 to 0.012, on a density from 0 to 1, and nothing is left
+  over. On voxels set aside it also goes down, from 0.161 to 0.140. The error in the descriptor is measured that way
+  too. In containers written before this, the fitted field reads some 4 % high. The density the CBCT measured, which is
+  the one to measure with, is the same as always.
+- **The tooth codes of the CBCT say which model they come from.** They travelled with the weights unnamed, although the
+  program knew them, and without saying that the number of each point is that of the crown next to it in the scan.
 - **A container can no longer leave the validator busy for minutes.** It compared every path between coordinate
   frames, and ten frames joined all to all have a hundred thousand. Now it stops after 20,000 steps and says so, and it
   finds the shortest path without listing the rest. In all our containers, six frames at most, it still compares them

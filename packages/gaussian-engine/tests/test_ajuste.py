@@ -291,6 +291,43 @@ def test_el_error_se_mide_sobre_la_UNION_no_region_a_region():
     assert set(r.rmse_hu_por_region) == {0, 11}
 
 
+def test_evalua_suma_todas_las_gaussianas():
+    """También las que quedan lejos y son grandes: así es como se lee el campo."""
+    rng = np.random.default_rng(0)
+    medias, escalas = rng.uniform(-4, 4, (60, 3)), rng.uniform(0.1, 1.5, (60, 3))
+    q = rng.normal(size=(60, 4))
+    q /= np.linalg.norm(q, axis=1, keepdims=True)
+    amplitudes, x = rng.uniform(0.1, 1.0, 60), rng.uniform(-4, 4, (200, 3))
+
+    w, u = q[:, :1], q[:, 1:]
+    esperado = np.zeros(len(x))
+    for j in range(60):
+        d = x - medias[j]
+        t = np.cross(u[j], d)
+        local = (d - 2 * w[j] * t + 2 * np.cross(u[j], t)) / escalas[j]
+        esperado += amplitudes[j] * np.exp(-0.5 * (local**2).sum(axis=1))
+
+    assert evalua(x, medias, escalas, q, amplitudes) == pytest.approx(esperado, abs=1e-4)
+
+
+def test_la_segunda_etapa_quita_lo_que_sobra_al_sumarlas_todas():
+    """Con solo las más cercanas, lo que llegaba de las demás se sumaba de más al leer."""
+    pts, d, reg = _dos_regiones()
+    antes, despues = (
+        ajusta_por_region(pts, d, reg, compresion=8.0, compresion_region=8.0, minimo=8,
+                          iteraciones=300, iteraciones_finas=n, k=2, dispositivo="cpu")
+        for n in (0, 100)
+    )
+
+    def sobra(r: Ajuste) -> float:
+        return float(np.mean(evalua(pts, r.centers, r.scales, r.rotations, r.density) - d))
+
+    assert sobra(antes) > 0.02
+    assert abs(sobra(despues)) < 0.2 * sobra(antes)
+    assert despues.rmse < 0.7 * antes.rmse
+    assert (antes.iteraciones_finas, despues.iteraciones_finas) == (0, 100)
+
+
 def test_comprimir_por_debajo_de_uno_se_declara():
     """Pediria mas gaussianas que semillas, que no es ajustar sino duplicar."""
     pts, d, reg = _dos_regiones()
