@@ -87,8 +87,9 @@ también lo que se equivoca él.
 **Cuando quien se equivoca es la respuesta.** Los autores voltearon algunas fotos que creyeron en espejo, y tres de las del
 diseño estaban bien. En esas, los números del ortodoncista son los del otro lado. Lo decide una regla: la voltearon ellos y, con
 los contornos del ortodoncista, la foto como la entregó la clínica encaja en el escaneo y volteada encaja al menos una vez y
-media peor en todas las arcadas que salen. De esas fotos no se cuenta de quién es cada píxel. Se dirá cuáles son y qué sale si se
-cuentan.
+media peor. En el diseño voltearon 14, y en 13 no hay duda: una de las dos maneras encaja entre 1,9 y 3,3 veces mejor que la
+otra. En la que falta no encaja ninguna. De las mal volteadas no se cuenta de quién es cada píxel. Se dirá cuáles son y qué sale
+si se cuentan.
 
 **Si se parece a la foto.** Se pinta la arcada con todas las fotos menos una, y se mira desde la cámara de la que falta. Se
 compara con esa foto, píxel a píxel, y se hace lo mismo con tres tonos por diente sacados de las mismas fotos, que es lo que

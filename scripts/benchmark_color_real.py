@@ -82,8 +82,8 @@ CONTORNO_MEDIANA_MM, CONTORNO_PEOR_MM = 0.20, 0.60
 GANA_MINIMO, RAZON_MAXIMA = 0.80, 0.90
 
 #: Para decir que los autores voltearon una foto que estaba bien. Con los contornos del experto:
-#: como la entregó la clínica se aparta como mucho estos milímetros en alguna arcada, y como la
-#: dejaron ellos, estas veces más en todas.
+#: como la entregó la clínica se aparta como mucho estos milímetros, y como la dejaron ellos, estas
+#: veces más.
 MARCA_BUENA_MM, MARCA_DEL_REVES = 0.135, 1.5
 
 #: A cuántos píxeles por milímetro se compara lo pintado con la foto.
@@ -332,17 +332,20 @@ def _la_voltearon_mal(boca: Boca, caso: str, vista: str, v: dict[str, Any] | Non
     """Si los autores voltearon una foto que estaba bien: su marca da los números del otro lado.
 
     Lo dicen el escaneo y los contornos del experto, sin que intervenga lo que ha leído la red. Solo
-    puede pasar en las que voltearon, que son pocas.
+    puede pasar en las que voltearon, que son pocas. Se miran las dos arcadas a la vez, o la que
+    sale.
     """
     if v is None or not v["espejo"]:
         return False
     leida = lectura_del_experto(caso)["fotos"][vista]
     dientes, tam = _de_lista(leida["tal_cual"]), tuple(leida["tam"])
     bien, al_reves = situa(boca, dientes, tam), situa(boca, en_espejo(dientes, tam[0]), tam)
-    pares = [(a[0].error, b[0].error) for a, b in ((bien.arriba, al_reves.arriba),
-                                                   (bien.abajo, al_reves.abajo)) if a and b]
-    return bool(pares) and min(a for a, _ in pares) <= MARCA_BUENA_MM and all(
-        b >= MARCA_DEL_REVES * a for a, b in pares)
+    for cual in ("juntas", "arriba", "abajo"):
+        uno, otro = getattr(bien, cual), getattr(al_reves, cual)
+        if uno and otro:
+            return bool(uno[0].error <= MARCA_BUENA_MM
+                        and otro[0].error >= MARCA_DEL_REVES * uno[0].error)
+    return False
 
 
 def _numeros(s: fr.Situada, dientes: list[DienteFoto], v: dict[str, Any] | None) -> list[Any]:

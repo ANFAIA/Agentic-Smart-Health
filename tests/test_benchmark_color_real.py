@@ -167,20 +167,19 @@ def test_si_la_marca_esta_del_reves_el_fallo_no_es_de_la_foto() -> None:
     assert b.resume(filas)["let_through"] == [("A", "Center", "mirrored", "las dos")]
 
 
-@pytest.mark.parametrize("espejo, arriba, abajo, mal", [
-    (True, (0.09, 0.20), (0.25, 0.54), True),    # en todas mejor sin voltear
-    (True, (0.29, 0.13), None, False),           # bien volteada
-    (True, (0.09, 0.20), (0.11, 0.15), False),   # una no lo ve claro
-    (True, (0.20, 0.60), None, False),           # ninguna encaja de verdad
-    (False, (0.09, 0.20), None, False),          # no la tocaron
+@pytest.mark.parametrize("espejo, arriba, abajo, juntas, mal", [
+    (True, (0.09, 0.20), (0.11, 0.15), (0.08, 0.21), True),   # mejor sin voltear, aunque abajo dude
+    (True, (0.29, 0.13), None, None, False),                  # bien volteada
+    (True, None, (0.11, 0.15), None, False),                  # no está claro
+    (True, (0.20, 0.60), None, None, False),                  # ninguna encaja de verdad
+    (True, None, None, None, False),
+    (False, (0.09, 0.20), None, None, False),                 # no la tocaron
 ])
 def test_que_la_voltearon_mal_lo_dice_el_escaneo(
-        monkeypatch: pytest.MonkeyPatch, espejo: bool, arriba: Any, abajo: Any, mal: bool) -> None:
-    def encaje(mm: float) -> list[Any]:
-        return [Encaje(CAMARA, mm, {})]
-
-    lados = iter(b.Postura(*([] if x is None else encaje(x[k]) for x in (arriba, abajo)), [])
-                 for k in (0, 1))
+        monkeypatch: pytest.MonkeyPatch, espejo: bool, arriba: Any, abajo: Any, juntas: Any,
+        mal: bool) -> None:
+    lados = iter(b.Postura(*([] if x is None else [Encaje(CAMARA, x[k], {})]
+                             for x in (arriba, abajo, juntas))) for k in (0, 1))
     monkeypatch.setattr(b, "situa", lambda *_: next(lados))
     monkeypatch.setattr(b, "lectura_del_experto", lambda _: {"fotos": {"Center": {
         "tal_cual": [], "tam": [10, 10]}}})
