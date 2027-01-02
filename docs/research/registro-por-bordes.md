@@ -11,6 +11,9 @@
 > En el resto de la nota `auto` es el de antes. Su registro por cortes se quitó el 1 de enero de 2027 y está
 > en el commit `0146eba08b5c95d280fb585d42d2269d148c507c`.
 >
+> **2027-01-02:** un CBCT que se acaba a media corona ya no lo engaña. Medido aparte, una vez, con cinco criterios, y
+> los cumple ([§7](#7--si-el-cbct-se-acaba-a-media-corona)).
+>
 > **No es más exacto que otros.** En los mismos 24 escaneos, un ICP corriente bien hecho queda igual de cerca. Este
 > no necesita que nadie le dé el arranque ni un umbral de gris ([la comparación](registro-comparado.md)).
 >
@@ -314,6 +317,31 @@ programa de ahora y con el de antes. Una sola ejecución, desde el commit que tr
 
 **El arreglo entra si se cumplen K1, K2 y K3**: no estropea nada y mejora lo que había. K4 y K5 dicen hasta dónde llega,
 y se escriben salgan como salgan. Un escaneo sin pose cuenta como que no queda dentro, y como que avisa.
+
+**Resultado (2 de enero de 2027): se cumplen los cinco, y el arreglo entra.** Una ejecución, desde el commit `adb1784`. De
+cada fila, 24 escaneos:
+
+| Queda fuera | Serie | Dentro de 1,5 mm: antes → ahora | Malos de los que se fía | Buenos que veta |
+|---|---|---:|---:|---:|
+| Una quinta parte | completa | 24 → 24 | 0 → 0 | 0 → 0 |
+| Una quinta parte | con huecos | 24 → 24 | 0 → 0 | 0 → 0 |
+| La mitad | completa | 24 → 24 | 0 → 0 | 1 → 0 |
+| La mitad | con huecos | 18 → 22 | 3 → 1 | 1 → 4 |
+| Siete de cada diez | completa | 13 → 18 | 4 → 0 | 5 → 13 |
+| Siete de cada diez | con huecos | 8 → 15 | 2 → 0 | 4 → 13 |
+
+| | Qué ha salido | ¿Se cumple? |
+|---|---|---|
+| **K1** | 24 de 24, con el peor punto a 0,93 mm | Sí |
+| **K2** | quedan dentro 127 de 144, y antes 111. Se fía de 1 de los malos, y antes de 9 | Sí |
+| **K3** | con el escaneo de otro, 0 de 144 llegan a 0,7 | Sí |
+| **K4** | 24 de 24, y no veta ninguno. Error mediano, 0,16 mm | Sí |
+| **K5** | de los 17 que no quedan dentro, avisa en 16. Antes, en 24 de 33 | Sí |
+
+- **El único malo del que se fía** tiene media corona fuera y le faltan cortes: su peor punto queda a 1,53 mm, con una confianza de
+  0,73.
+- **El precio es vetar más.** Con siete de cada diez fuera rechaza 26 de los 33 que quedaban en su sitio. Con tan poca corona no hay
+  manera de saber cuáles son.
 
 ## 8 · Si el paciente se mueve a media toma
 
