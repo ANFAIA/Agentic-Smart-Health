@@ -118,6 +118,21 @@ def test_corregir_la_escala_cambia_los_milimetros_y_no_el_gris(tmp_path: Path) -
     assert k.volume is s.volume
 
 
+def test_un_escaneo_en_ply_tambien_vale(boca, tmp_path: Path) -> None:
+    e = boca[1]
+    (tmp_path / "001").mkdir()
+    cabecera = (f"ply\nformat ascii 1.0\nelement vertex {len(e.V)}\nproperty float x\n"
+                f"property float y\nproperty float z\nelement face {len(e.F)}\n"
+                "property list uchar int vertex_indices\nend_header\n")
+    with (tmp_path / "001/001_LowerJawScan.ply").open("w") as f:
+        f.write(cabecera)
+        np.savetxt(f, e.V, "%.6f")
+        np.savetxt(f, np.c_[np.full(len(e.F), 3), e.F], "%d")
+    leido = rp.lee_escaneo(tmp_path, tmp_path, "001", "lower")
+    assert leido.stl.suffix == ".ply" and np.ptp(leido.V, axis=0) == pytest.approx(
+        np.ptp(e.V, axis=0), abs=1e-4)
+
+
 def test_un_escaneo_sin_numerar_llega_sin_etiquetas(boca, tmp_path: Path) -> None:
     (tmp_path / "001").mkdir()
     rp.corre(boca[1], np.zeros(3), tmp_path / "001/001_LowerJawScan.stl")
@@ -148,6 +163,23 @@ def test_sin_las_dos_arcadas_no_se_sabe(boca) -> None:
     v[sola.z < -0.5] = 50.0
     with pytest.raises(ValueError):
         rp.entre_muelas(replace(sola, volume=v))
+
+
+def test_el_plomo_de_un_protector_no_se_toma_por_los_dientes(boca) -> None:
+    """Entra por abajo, es más grande que la dentadura y mucho más claro."""
+    s = rp.juguete(*boca, 2.0)
+    abajo = np.full((80, *s.volume.shape[1:]), 50.0, np.float32)
+    abajo[:40] = 6000.0
+    z = s.z[0] + np.arange(-80, 0) * 0.25
+    b = rp.entre_muelas(replace(s, volume=np.concatenate([abajo, s.volume]), z=np.r_[z, s.z]))
+    assert [b["right_mm"], b["left_mm"]] == pytest.approx([2.0, 2.0], abs=0.25)
+
+
+def test_con_la_boca_muy_abierta_las_dos_arcadas_son_dos_masas(boca) -> None:
+    """Con una sola, la superficie iba por dentro de sus dientes y la boca salía cerrada."""
+    b = rp.entre_muelas(rp.juguete(*boca, 8.0))
+    assert b["closed"] is False
+    assert [b["right_mm"], b["left_mm"]] == pytest.approx([8.0] * 2, abs=0.4)
 
 
 def test_los_escaneos_tienen_que_venir_en_mordida(boca) -> None:
@@ -328,6 +360,8 @@ def test_no_se_empieza_si_falta_algo(tmp_path: Path, monkeypatch: pytest.MonkeyP
     with pytest.raises(SystemExit, match="002/etiquetas_lower.npy"):
         rp.main(orden)
     assert rp.main([*orden, "--sin-numerar"]) == 0 and hechas == ["001", "002"]
+    (tmp_path / "e/002/sin_numerar_lower").touch()  # se ha intentado: es un fallo, no una falta
+    assert rp.main(orden) == 0 and hechas == ["001", "002"] * 2
     (tmp_path / "d/001/001_cbct.nii.gz").unlink()
     with pytest.raises(SystemExit, match="001/001_cbct.nii.gz"):
         rp.main([*orden, "--sin-numerar"])

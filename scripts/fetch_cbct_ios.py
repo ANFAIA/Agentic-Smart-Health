@@ -12,7 +12,7 @@ eso se puede mirar si dos registros hechos por separado se contradicen
 
 Son 15 zip de unos 4 GB. No se bajan enteros: se lee el índice de cada uno por rangos y se trae solo
 a las personas pedidas, unos 200 MB cada una, comprobando el CRC de cada fichero. Lo que ya está
-entero no se repite.
+entero no se repite. Si en el disco quedan menos de `LIBRE_GB`, se para.
 
 Quién es de cada grupo se sorteó **antes** de abrir ningún fichero menos los de la 265, y está en
 `docs/research/registro-en-personas-sorteo.json`. `--sortea` lo repite desde el índice y dice si
@@ -50,6 +50,7 @@ SHA256_INDICE = "cb51e3b8cbd69579f7914dc26d39f0987e3b5c493e81b46e5d885d04a9f123b
 SEMILLA = "ash-registro-en-personas-2027"
 YA_VISTA = "265"  # se había abierto antes del sorteo, así que va a diseño
 DISENO, EXAMEN = 12, 100
+LIBRE_GB = 10  # lo que se deja libre en el disco
 
 Fichero = tuple[str, str, int, int]  # (url del zip, ruta dentro, CRC, tamaño)
 
@@ -179,7 +180,11 @@ def main(argv: list[str] | None = None) -> int:
         igual = sortea(casos) == fijado
         print("el sorteo sale igual" if igual else "⚠ el sorteo sale distinto")
         return 0 if igual else 1
+    args.destino.mkdir(parents=True, exist_ok=True)
     for k, caso in enumerate(fijado[args.grupo], 1):
+        if shutil.disk_usage(args.destino).free < LIBRE_GB * 1e9:
+            raise SystemExit(f"⚠ quedan menos de {LIBRE_GB} GB en el disco: me paro antes de "
+                             f"{caso}")
         baja(caso, casos[caso], args.destino)
         print(f"{k} de {len(fijado[args.grupo])}: {caso}", flush=True)
     return 0
