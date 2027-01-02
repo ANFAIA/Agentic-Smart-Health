@@ -1299,6 +1299,7 @@ class IngestionPipeline:
                         f"{outcome.agent} ingirió con confianza {confidence:.2f} "
                         f"(< {self.hitl_threshold:.2f}): revisar antes de persistir."
                     )
+                reasons += outcome.hitl_reasons
                 if any(o.timestamp is None for o in outcome.regional):
                     reasons.append(
                         f"{outcome.agent}: no se sabe de qué día es el informe "

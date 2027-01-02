@@ -48,7 +48,7 @@ what it holds and how to make it again. Anyone using these images has to cite th
 
 ## Project context
 
-Dental care produces highly heterogeneous data: CBCT scans (DICOM), STL files from intraoral scanners, clinical reports as PDF and 2D photographs. That information lives fragmented in silos, one per vendor and one per clinic, which makes real longitudinal follow-up impossible and undermines the patient's sovereignty over their own health data.
+Dental care produces highly heterogeneous data: CBCT scans (DICOM), STL, OBJ or PLY files from intraoral scanners, clinical reports as PDF and 2D photographs. That information lives fragmented in silos, one per vendor and one per clinic, which makes real longitudinal follow-up impossible and undermines the patient's sovereignty over their own health data.
 
 **Agentic Smart Health** addresses this with a multi-agent architecture that autonomously organises, integrates and analyses heterogeneous dental data, projecting it onto a digital twin of the patient. The process is reversible: the system can regenerate STL files and images directly from the Digital Twin.
 
@@ -163,6 +163,7 @@ What is **measured**, every number obtained by re-reading what was produced rath
 |---|---|---|
 | Mesh reversibility | **3.8 × 10⁻⁶ mm** maximum deviation, against a budget of **0.1 mm** | real scan, 110,804 vertices | <!--const:REVERSIBILITY_BUDGET_MM-->
 | CBCT ↔ intraoral registration, error | **0.14 mm** median, with the full series and with missing slices; the worst crown point is 0.76 mm off, and it has to be under 1.5 mm <!--const:EPSILON_IOS_CBCT_MM--> | 24 held-out [simulated scans](docs/research/registro-por-bordes.md), where the answer is known. Not measured on a living patient. On the same scans a careful plain ICP ends as close, and a published method ends closer (0.04 mm) if it is given perfect teeth from the CBCT. Ours needs neither those teeth nor a grey threshold ([comparison](docs/research/registro-comparado.md)) |
+| CBCT ↔ intraoral registration, in people | The two arches, each placed on its own, disagree by **0.27 mm** (median of the 21 people who were biting during the CBCT; 0.13 mm in simulation). It is not the error, which nobody knows there. **Two of the four criteria** fixed beforehand are met: in 3 of the 21 some point is more than 1.5 mm apart, and it accepts 188 of 200 of their own scans, when 190 were needed. It refuses 196 of 200 of somebody else's | [100 people](docs/research/registro-en-personas.md) of a public dataset |
 | CBCT ↔ intraoral registration, residual | 0.452 mm over the overlapping population. It does not say how far off the pose is | real patient |
 | Render from the field | **PSNR 102 dB · SSIM 0.99999999**, byte-for-byte reproducible | twin → PLY → render cycle |
 | Printable arch | **0.372 mm (p95) · bias −0.02 mm** — *this is not reversibility*: it measures the root reconstructor against the scanned crown | the only band with two measurements of the same tissue |
@@ -384,7 +385,8 @@ only, and no dentist has reviewed the tables. See
 `rms_error_mm` and whether anyone has verified it, and anchors the report's findings to FDI codes,
 with the **conflict** flagged when report and geometry disagree. How far from their place it leaves the
 crowns has been measured on simulated patients, not on a living one
-([`docs/research/registro-por-bordes.md`](docs/research/registro-por-bordes.md)).
+([`docs/research/registro-por-bordes.md`](docs/research/registro-por-bordes.md)). In 100 people it was
+only checked that the two arches agree ([note](docs/research/registro-en-personas.md)).
 
 ### `analysis-agents`
 

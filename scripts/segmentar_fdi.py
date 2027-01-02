@@ -569,7 +569,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    ap.add_argument("--escaneo", type=Path, required=True)
+    ap.add_argument("--escaneo", type=Path, required=True, metavar="STL|PLY|OBJ")
     ap.add_argument("--arcada", choices=("lower", "upper"), required=True)
     ap.add_argument("--salida", type=Path, required=True)
     ap.add_argument("--checkpoint", type=Path, default=CHECKPOINT_POR_DEFECTO,
@@ -613,7 +613,11 @@ def main() -> int:
     print(f"modelo {meta['name']} · semilla {meta['seed']} · {n_clases} clases · {dev}")
 
     store = ArtifactStore(args.salida / "_store")
-    arte = store.load(MeshAgent(store).ingest(args.escaneo).artifact_ref)
+    ingerido = MeshAgent(store).ingest(args.escaneo)
+    if not ingerido.ok:
+        print(f"✗ el escaneo no se puede leer: {ingerido.detail}")
+        return 1
+    arte = store.load(ingerido.artifact_ref)
     V = arte["positions"].astype(np.float64)
     N = normales_vtk(arte["positions"].astype(np.float32), arte["faces"]).astype(np.float64)
     print(f"malla: {len(V):,} vertices · {len(arte['faces']):,} caras")

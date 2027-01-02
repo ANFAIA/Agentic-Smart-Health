@@ -6,7 +6,7 @@ ingesta son los únicos componentes que tocan ficheros crudos; a partir del
 
 | Agente | Modalidad | Soporte | Cerebro |
 |---|---|---|---|
-| `MeshAgent` | `mesh` (OBJ/STL intraoral) | superficial | determinista |
+| `MeshAgent` | `mesh` (OBJ/STL/PLY intraoral) | superficial | determinista |
 | `CBCTAgent` | `cbct` (serie DICOM) | volumétrico | determinista |
 | `ReportAgent` | `report` (PDF/texto) | regional | determinista (`rules`) o LLM (`llm`) |
 | `ImageAgent` | `image` (foto JPG/PNG/HEIC) | superficial | determinista (PoC) |

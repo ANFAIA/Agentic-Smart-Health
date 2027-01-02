@@ -1,8 +1,9 @@
 # Registrar el escáner por el borde de cada diente
 
 > **En una frase:** en pacientes simulados, este registro deja los dientes a décimas de milímetro de su
-> sitio y no los pone nunca del revés. El de antes se iba varios milímetros. En una persona no se ha medido
-> ([cómo se va a mirar](registro-en-personas.md)).
+> sitio y no los pone nunca del revés. El de antes se iba varios milímetros. En una persona no se sabe cuánto
+> se equivoca: [en cien](registro-en-personas.md) se ha mirado si las dos arcadas cuadran, y cumple dos de
+> los cuatro criterios.
 >
 > **Estado (2026-12-31):** medido una vez en doce pacientes apartados, con los criterios fijados antes
 > (§6). Cumple todos los que se podían evaluar, y `auto` pasa a usarlo: 0,14 mm de error mediano, y 0,76

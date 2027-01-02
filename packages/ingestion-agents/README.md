@@ -6,7 +6,7 @@ They translate **one** raw clinical file into a fragment of the
 
 | Agent | Input | Support | Produces |
 |---|---|---|---|
-| `MeshAgent` | intraoral OBJ / STL | surface | `surface_ref` — `float64` positions, faces, normals, colour (an STL always arrives bare) |
+| `MeshAgent` | intraoral OBJ / STL / PLY | surface | `surface_ref` — `float64` positions, faces, normals, colour (an STL always arrives bare) |
 | `CBCTAgent` | DICOM series directory | volumetric | `gaussian_field_ref` — seed σ field |
 | `ReportAgent` | PDF / TXT / MD | regional | `list[RegionalObservation]` — pH per FDI |
 
@@ -323,10 +323,11 @@ why the `report-agent` is the only one that can use a language model — and onl
 measure the others against.
 
 With `local` (`--informes-en-prosa` in `caso_completo.py` and `denticion.py`) the code
-finds which teeth each piece of the report names, and the model fills in one box per group
-of teeth from a closed list: missing, restored, caries, pulp calcification, bone loss,
-fixed appliance, or nothing. It cannot mention a tooth the report does not name, or skip
-one it does. How it was chosen and measured:
+finds which teeth each piece of the report names, and the model fills in one box per tooth
+from a closed list: missing, restored, caries, pulp calcification, bone loss, fixed
+appliance, or nothing. It cannot mention a tooth the report does not name, or skip one it
+does. It is asked in three ways, and a finding counts as read if two agree; what only one
+sees goes to a person. How it was chosen and measured:
 [`informes-en-prosa-local.md`](../../docs/research/informes-en-prosa-local.md).
 
 | What the report says | With `rules` | With `local` |

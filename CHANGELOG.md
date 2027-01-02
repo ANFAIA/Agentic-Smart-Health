@@ -23,13 +23,20 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Added
 
-- **How the registration will be measured on real people, written before opening the data**
+- **The program opens scans in PLY.** Many intraoral scanners save them that way, with the colour of each point, and it
+  only opened STL and OBJ. It reads them as text or binary, joins repeated vertices as it does with an STL, and splits
+  faces with more than three sides. A file that is cut short or does not add up is refused with its reason.
+  `caso_completo.py` finds them in the patient's folder, and the `.uos` says that the original is a PLY.
+- **The registration, checked in 100 people: two of the four criteria**
   ([`scripts/registro_en_personas.py`](scripts/registro_en_personas.py)). Its error, 0.14 mm, is only known on simulated
-  patients. A public dataset has the CBCT and both scans of the same person, placed as they bite. Each arch is registered
-  on its own, and in the CBCT they have to bite the same way. The scan of somebody else has to be refused. Twelve people
-  were used to prepare it and a hundred, drawn beforehand, are left for the one run. Two things were found on the way: in
-  this dataset the CBCT measures 2.7 % more than the scans, so one fixed figure corrects it, and only one in four was
-  biting during the CBCT. See [the note](docs/research/registro-en-personas.md).
+  patients. A public dataset has the CBCT and both scans of the same person, placed as they bite, but nobody says where
+  each scan goes. So each arch was placed on its own: if both are right, in the CBCT they bite the same way. In the 21
+  people who were biting they disagree by a median of 0.27 mm, against 0.13 in the simulator, and in three of them some
+  point is more than 1.5 mm apart. It accepted 188 of 200 of their own scans, when 190 were needed, and refused 196 of 200
+  of somebody else's. People and criteria were fixed beforehand and it was run once. Looked at afterwards, the largest
+  disagreements seem to come from the bite. Two failures were ours and are fixed since: the program did not open scans
+  in PLY, and a lead collar drew the dental crop away from the teeth. In this dataset the CBCT measures 2.8 % more than the scans, so one
+  fixed figure corrects it. See [the note](docs/research/registro-en-personas.md).
 - **The specification was tested again, with another company's model and 20 containers nobody had seen.** Codex wrote a
   reader in Go from the corrected text. It meets three of the four criteria: it rejects the 12 broken containers, accepts
   the 8 valid ones and reads position, grey and colour right. In one of the two that deserve a warning it found the
@@ -100,11 +107,13 @@ human-readable and linked to the relevant pull request or issue where applicable
 - **Reports in prose, read without leaving the machine** (`--informes-en-prosa` in
   `caso_completo.py` and `denticion.py`; `--modelo-informes` picks another model). The code finds
   which teeth each sentence names and a local model answers about each one from a closed list, so it
-  cannot invent a tooth or a quote. What the model understands from a sentence is inferred and goes
-  to review; `denticion.py` waits for a person to decide. On translated real reports it reads
-  95–100 % of what they say and is right 98 % of the time; it fails two of its seven pre-registered
-  criteria, so it stays an option and the rules remain the default. `run-record.json` says which
-  model read the reports. See [the research note](docs/research/informes-en-prosa-local.md).
+  cannot invent a tooth or a quote. It is asked in three ways, and a value enters if two agree. What the
+  model understands from a sentence is inferred and goes to review; `denticion.py` waits for a person to
+  decide. The first version read 95–100 % of what translated real reports say and was right 98 % of the
+  time, but failed two of its seven pre-registered criteria: trick sentences, and tables with a word it
+  did not know. That is fixed, and a second test with new texts is written and not run yet. Until then it
+  stays an option and the rules remain the default. `run-record.json` says which model read the reports.
+  See [the research note](docs/research/informes-en-prosa-local.md#10-la-segunda-prueba).
 - **Overjet, measured from the scan** ([`scripts/mordida.py`](scripts/mordida.py)). How far the upper
   incisors stick out in front of the lower ones, in millimetres, from a patient's two arches scanned
   in occlusion and numbered by `segmentar_fdi.py`. It comes with its error, what each central incisor
@@ -267,6 +276,11 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **The crop that looks for the teeth in a CBCT no longer goes to a lead collar.** It kept the largest dense mass, and a
+  collar can be larger than the teeth: in one of 112 people it was, so the teeth were cut out and both of their scans were
+  refused. Metal that comes in through the bottom or the top of the volume no longer counts. A mouth full of metal crowns is
+  still found. And if it is not clear which mass is the dentition, the CBCT goes in whole, and when that leaves the teeth
+  with less detail the review gate says so, and why. Before, nobody was told.
 - **A pseudonymised `.uos` with the CBCT inside has to say that the face was cleaned.** Only the Gaussian layers were
   looked at, and a face can be rebuilt from the series just the same. Without it the container is not valid, and so it
   is not `UOS-Distributable`. Our writer never puts the series inside, so none of its containers changes.
