@@ -328,7 +328,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    ap.add_argument("--escaneo", required=True, type=Path, help="Arcada intraoral (.stl/.obj).")
+    ap.add_argument("--escaneo", required=True, type=Path,
+                    help="Arcada intraoral (.stl/.obj/.ply).")
     ap.add_argument(
         "--posicion",
         type=float,
