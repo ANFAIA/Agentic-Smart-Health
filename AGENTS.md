@@ -219,7 +219,7 @@ that fixes whatever the new version finds.
 | Field | Value |
 |---|---|
 | **Name** | `data-guardian` |
-| **Version** | `0.2.0` |
+| **Version** | `0.3.0` |
 | **Location** | [`scripts/data_guard.py`](scripts/data_guard.py) |
 | **Status** | `active` |
 | **Trigger** | `pre-commit` hook (**blocks**) · `ai-code-review.yml` · `literature-watch.yml` |
@@ -241,7 +241,7 @@ that fixes whatever the new version finds.
 | `tamano` | any versioned file above 5 MiB |
 | `ignore` | asks `git check-ignore` about **probe paths**: it verifies behaviour, not the text of `.gitignore`, so it survives someone reordering them and detects that they were deleted |
 | `manifiesto` | that the entries in `manifest.yaml` are complete and parse |
-| `incrustados` | base64 inside a versioned `.html`, `.htm`, `.svg` or `.ipynb` that is not an image or a font: a mesh, volume, container or raw float array embedded in a viewer |
+| `incrustados` | base64 inside a versioned `.html`, `.htm`, `.svg` or `.ipynb` that is not an image or a font: a mesh, volume, container or raw float array embedded in a viewer. And, in any text file, 200 points or more written as numbers one after another |
 | `procedencia` | a versioned notebook with embedded images must cite its dataset card |
 | `fichas` | that every dataset used has one |
 
@@ -263,9 +263,13 @@ that fixes whatever the new version finds.
 > `incrustados` now lets a base64 block of 4096 characters or more through only if it starts
 > with a PNG, JPEG, GIF, WebP or WOFF signature, and names what anything else looks like.
 >
-> ⚠️ **Still uncovered:** geometry written as plain text, for example a JSON array of vertex
-> coordinates inside a viewer. No signature distinguishes it from any other list of numbers,
-> so only the size limit stands in its way.
+> **And for plain text (2027-01-02).** The same mesh can be written as numbers: a JSON array of
+> vertices, an OBJ pasted into a page. It has no signature, so they are counted: 600 numbers in a row,
+> half of them or more with decimals, and hardly anything between one and the next. Nothing versioned
+> had more than 200. In a table of results the name of each figure comes in between, so it passes.
+>
+> ⚠️ **Still uncovered:** a mesh whose numbers carry no decimals, one split into pieces shorter than
+> that, or one encoded in some other way.
 
 **Change history**
 
@@ -274,6 +278,7 @@ that fixes whatever the new version finds.
 | 2026-08-05 | 0.1.0 | Initial registration: six checks, probe paths for the ignore rules, wired into the hook and both workflows. |
 | 2026-08-11 | 0.1.1 | No behavioural change: the checks are now declared in a registry with stable identifiers, and this card reproduces it. |
 | 2026-10-10 | 0.2.0 | `incrustados`: base64 payloads that are not images or fonts are vetoed in tracked HTML, SVG and notebooks. Closes the blind spot recorded on 2026-08-09 for the base64 case. |
+| 2027-01-02 | 0.3.0 | `incrustados` also counts numbers: a mesh written as plain text, in any versioned file, is vetoed like a `.stl`. It was the blind spot this card still declared. |
 
 ---
 
@@ -616,7 +621,7 @@ ZIP preparation preserves same-named instances in separate series directories. T
 | Field | Value |
 |---|---|
 | **Location** | `packages/fusion-agents/` (`geometric.py` · `semantic.py` · `registration.py` · `twin.py`) |
-| **Version** | `geometric-fusion-agent` **0.6.0** · `semantic-fusion-agent` `0.1.0` |
+| **Version** | `geometric-fusion-agent` **0.7.0** · `semantic-fusion-agent` `0.1.0` |
 | **Status** | `active` |
 | **Pipeline phase** | 2 · Geometric fusion **and** 4 · Semantic fusion (separated by segmentation) |
 | **Common contract** | `FusionOutput` + `BaseFusionAgent` in `fusion_agents/base.py` |
@@ -764,11 +769,16 @@ FusionOutput
   leaves `fit_for` empty and the chain note says it is not taken as good, so it does not look like any other
   when there is no report to carry the reasons. What it declares is 0.25 mm of simulator constant plus
   little else, so it falls short when something is wrong; it does not notice a patient who moves halfway
-  through the scan, a CBCT that ends halfway through the crowns (2.3 mm off on the phantom), nor FDI codes
-  shifted by one. See [the note](docs/research/registro-por-bordes.md). **It is not more accurate than
-  others**: on the same 24 scans a careful ICP ends as close, and a published method closer when it is given
-  perfect teeth from the CBCT (0.04 mm). What it adds is needing neither those teeth nor a grey threshold
-  ([the comparison](docs/research/registro-comparado.md)).
+  through the scan, nor FDI codes shifted by one. See [the note](docs/research/registro-por-bordes.md).
+  **It is not more accurate than others**: on the same 24 scans a careful ICP ends as close, and a published
+  method closer when it is given perfect teeth from the CBCT (0.04 mm). What it adds is needing neither those
+  teeth nor a grey threshold ([the comparison](docs/research/registro-comparado.md)).
+- ⚠️ `geometric-fusion-agent` — **when the CBCT ends halfway through the crowns, the last step is another one.**
+  The grey drop is the mean over the points that fall inside, so it also rises by pushing outside the ones that are
+  seen worst, and the pose drifted, sometimes several millimetres and with confidence to spare. If more than 10 % of
+  the crowns lies beyond the first or the last slice, each point ends by pulling towards its own edge, clear or faint,
+  and nobody gains from another one leaving. Above 60 % it vetoes itself. The gate says how much of the crowns is
+  missing, and the size is not checked because it cannot be seen there.
 - ⚠️ `geometric-fusion-agent` — **if the CBCT and the scan do not measure the same, it says so and corrects nothing.**
   With the scan already in place it looks for the size at which it would fit best. When they differ by more than 1 %
   the gate says by how much, and how far from its place that leaves the last molar. Which of the two is wrong cannot be
@@ -812,6 +822,7 @@ FusionOutput
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-02 | 0.7.0 (geometric) | **A CBCT that ends halfway through the crowns no longer fools it.** With more than 10 % of the crowns beyond the first or the last slice, each point ends by pulling towards its own edge, and above 60 % it vetoes itself. Run once from `adb1784` on 24 held-out simulated scans, with the CBCT cut three ways, full and with gaps, and [the criteria fixed beforehand](docs/research/registro-por-bordes.md#7--si-el-cbct-se-acaba-a-media-corona). **All five pass**: 127 of 144 registrations within 1.5 mm <!--const:EPSILON_IOS_CBCT_MM--> on every crown against 111, and 1 bad one trusted against 9. None of somebody else's reaches 0.7. The cost: with 70 % of the crowns out it vetoes 26 of the 33 good ones. With less than 10 % out the pose is the same bit for bit. No contract change. |
 | 2027-01-02 | 0.6.0 (geometric) | **It says when the CBCT and the scan do not measure the same, and no longer rounds the voxel.** One of 0.249 mm passed for 0.25 and shifted the image by up to half a voxel. On simulated patients with that voxel the median error goes from 0.120 to 0.097 mm; with 0.3 mm nothing changes. In the 112 people opened so far a tooth let loose moves 0.12 mm instead of 0.22. With their CBCT as it comes, 2.8 % larger, it refuses 59 of 224 scans instead of 17: the rounding hid part of the difference, and now 51 of those vetoes name it. A CBCT with less than a fifth of the crowns inside is vetoed too. No contract change. |
 | 2027-01-01 | 0.5.0 (geometric) | **Checked in 100 people of a public dataset: two of the four criteria.** Each arch registered on its own, and compared with how the scanner says they bite. Run once from `de6297f`, with [the criteria fixed beforehand](docs/research/registro-en-personas.md). It is not the error, which nobody knows there. The registration is unchanged. No contract change. |
 | 2027-01-01 | 0.5.0 (geometric) | **Registration by slices (`cortes`) and anatomical registration (`anatomico`) removed.** By the edge of each tooth, the default, and the classic ICP, which runs without FDI labels, stay and give the same pose bit for bit: 48 registrations of simulated patients and the tests' synthetic case. `--registro cortes` or `anatomico` is now an error that says where the code is: commit `0146eba08b5c95d280fb585d42d2269d148c507c`. Containers that declare `icp_slices` or `icp_anatomical` are read and validated as before. No contract change. |
@@ -1741,7 +1752,8 @@ wrote.
   and in the mesh, with their tooth codes.
 - ⚠️ **Three Gaussian layers share a `kind`, so each carries a descriptor.** The field is
   density **measured** by the CBCT; the fitted one approximates it with fewer Gaussians; the
-  appearance is a reconstruction against renders. Without the
+  appearance carries the pixels of the photographs or, without the network that reads them, one
+  tone per third of each tooth, learned from renders. Without the
   `.gs.json` a consumer sees three `mesh_gs_scene` and cannot tell which one it may measure
   with. ⚠️ The first two have the same `density` column and it is not read the same way: in the field,
   the value of a voxel is that of its Gaussian, and adding its neighbours gives almost twice as much;
@@ -1851,12 +1863,14 @@ wrote.
   which pixels are of which tooth comes from the codes a model gave: it is layer 3 and travels in a
   `derived/clinical_NNN.json`, the same `color` block as before, without `confidence`, with the photograph
   and the labels as its source. In older containers it is in `clinical/observations.json`, as layer 2:
-  `uos.clinico.tooth_colours` reads both places and `remove_inference` removes it from both. A person
-  says which tooth each photo starts with and the shape of the scan has to confirm it. The number of
-  that tooth comes from a model, so a colour is stored only when the scan was numbered with the
-  patient's tooth list, the two agree on that side and the gate does not ask to check its numbers;
-  otherwise the model is painted with it and the gate says why
-  ([note](docs/research/color-de-las-fotos.md)).
+  `uos.clinico.tooth_colours` reads both places and `remove_inference` removes it from both. The shape
+  of the scan says which tooth each pixel is of, and something else has to agree: the number that a
+  network reads in the photo ([note](docs/research/fotos-sobre-el-escaneo.md)), which the sidecar then
+  names, or, without it, the tooth that a person says the photo starts with
+  ([note](docs/research/color-de-las-fotos.md)). The number of that tooth comes from a model, so a
+  colour is stored only when the scan was numbered with the patient's tooth list, the two agree on that
+  side and the gate does not ask to check its numbers; otherwise the model is painted with it and the
+  gate says why.
 - **A measurement carries its error, and of which kind it is.** `measurements[].error`
   (`core_schemas.MeasurementError`) is `precision`, how much the value changes when measured another way,
   or `accuracy`, how far it is from an independent reference. With `value: null` it was tried and is not
@@ -1930,6 +1944,7 @@ wrote.
 | Date | Version | Change |
 |---|---|---|
 | 2027-01-02 | 0.28.0 | **A second reading of the specification.** Another 27 findings by a language model, all of them so; the 23 of the first were solved. The writer always puts in `clinical/observations.json` why the case has to be reviewed, also when there is no report, and the note of the volume says it when the orientation was assumed. `value_range` uses the rescale of each slice. A CBCT that does not say where its slices are, or how big a pixel is, stays out, and so do its density field and its registration: 1 mm was taken instead. A record with no `purpose` does not carry an empty `notices`, which would say that nothing is missing. The validator looks at more: a CBCT that is only referenced agrees with its slices (7); what is under `derived/` does not say layer 1 or 2, and a `confidence` goes from 0 to 1 (17d); what is made from layer 3 is layer 3 (17c); a scene is in the unit of its frame (20). It follows what moves each layer of the scene down from the root (17m), and it no longer rejects a scene whose positions are mixed with its normals (17j). It warns when something that travels does not say its layer (17n), when a layer does not hang from the mesh (17w), and when the clinical layer is in a version it does not know (17d). A record without `notices` is not `UOS-Distributable`. Four more containers in the conformance bench, 50 in all. The example patient and the other 46 give the same result. Format version and published schemas unchanged. |
+| 2027-01-02 | 0.27.0 | **The appearance layer can carry the pixels of the photographs**, and not one tone per third of a tooth (`gaussian_engine.apariencia_foto`). A network that learned from [IOP-Compass](docs/research/dataset-iop-compass.md) outlines the teeth of each photo, and their shape says where it was taken from. Its descriptor names that network with its hash and says that nothing was trained, and the PLY header counts the photographs used. The sidecar of each tooth's colour names it too. Without the network, whose weights are not published, or if it fails, everything is as before and the gate says so. How it will be measured is [written beforehand](docs/research/fotos-sobre-el-escaneo.md). No contract or format change. |
 | 2027-01-02 | 0.26.0 | **What a reading of the specification found.** A language model that knew nothing of the project read it whole: 23 findings, all of them so. The sidecar of every layer-3 asset now has `model.version`, `model.weights_sha256`, `regulatory` and `generated`, with `null` for what is not known. The `side` of a measurement is `left`, `right` or `both`; the `A` of an occlusion report stays `null`, because it can mean "both" or "anterior". The record of losses is layer 2. `remove_inference` also sets the `confidence` of each tooth to `null`, because the model that numbers them sets it, and the chain says so; that of a measurement stays. The writer refuses an entry name that is absolute, has `..` or is not ASCII. The validator looks at all of it: names of entries (17g), the first byte of the file (1), dates, times and versions (4), a model's value in `clinical/` that does not say its layer (17d), a registration without `operator` (16, 17c) and a sidecar that leaves something out (17f, a warning). Four more containers in the conformance bench, 46 in all. The example patient and the other 42 give the same result. Format version and published schemas unchanged. |
 | 2027-01-02 | 0.26.0 | **The container says more about itself.** The saved views name the appearance (`gs`) when there is one: they asked for an id it no longer has. The manifest gives the Series and Study UIDs of the CBCT, which were only in its sidecar, and `deidentification` says that they are the original ones (`RetainUIDs`). The tooth codes of the appearance name the version of their model, and not only its hash. Older containers are read as before. Format version and published schemas unchanged. |
 | 2027-01-02 | 0.25.0 | **The grey range of a CBCT is the one of the whole series.** When the slices declared their smallest and largest value, the volume sidecar took those of the first slice, which may be nothing but air. Now it is always measured over every slice. And the validator always says that it read a newer minor version as its own, not only when it found fields it did not know. And the next version of a case says when it was written and with what, which it copied from the one before. No contract change. |

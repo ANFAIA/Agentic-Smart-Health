@@ -23,6 +23,16 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Added
 
+- **The patient's photographs are projected onto the scanned teeth**
+  ([`gaussian_engine.apariencia_foto`](packages/gaussian-engine/src/gaussian_engine/apariencia_foto.py)). Until now few
+  photographs were of use, 94 of 830, and what reached the model was one tone per third of each tooth. Now a network that
+  learned from [IOP-Compass](docs/research/dataset-iop-compass.md) outlines the teeth in each photo, the shape of the scan
+  says where the photo was taken from, and each point of a tooth takes the pixel seen from it. A photo that is mirrored,
+  turned or somebody else's does not fit, so it gives no colour and the gate says why. In 120 of the patients used to
+  design it, 552 of 599 photographs give colour. **It has not been measured yet**: the 120 patients of the test, the
+  criteria and the single run are [fixed beforehand](docs/research/fotos-sobre-el-escaneo.md). The weights of the network are
+  not published, because of the licence of its data; without them the program does what it did. It is not for choosing a
+  shade in the clinic.
 - **A second check of the registration in people, planned and not run yet**
   ([`scripts/registro_dos_metodos.py`](scripts/registro_dos_metodos.py)). The first one only said something about the
   people who were biting during the CBCT, one in five. This one places each scan twice: the program sees the odd teeth, and
@@ -313,6 +323,16 @@ human-readable and linked to the relevant pull request or issue where applicable
 - **A case can come out without its CBCT.** If it could not be loaded nothing came out, and the scan, the photographs and
   the reports were fine. With `--seguir-igual`, `caso_completo.py` writes the case without it, and the review gate says so.
   In the contract (1.11.0) `gaussian_field_ref` may be `None`, and has to be written.
+- **A CBCT that ends halfway through the crowns no longer fools the registration.** It looks for the place where the grey
+  drops the most, on average over the points that fall inside the CBCT, and that average also rises by pushing outside the
+  ones that are seen worst. The scan drifted, sometimes several millimetres, and in part of the cases the program trusted
+  it. Now, when more than 10 % of the crowns is missing, each point ends by pulling towards its own edge, and the review
+  gate says how much is missing. Measured once on 24 held-out simulated scans cut in six ways, it leaves 127 of 144 within
+  1.5 mm, against 111 before, and trusts one bad result instead of nine. When more than 60 % is missing it refuses, also
+  some that were right. See [the note](docs/research/registro-por-bordes.md#7--si-el-cbct-se-acaba-a-media-corona).
+- **A mouth written as numbers no longer gets past the data guard.** It stopped meshes and volumes by their extension, and
+  encoded inside a page, but not the same mesh written as a list of coordinates. Now it counts them: 200 points or more in
+  a row, in any text file, stop the commit.
 - **A reader with fresh eyes went through the specification before publishing it.** It was a language model that knew
   nothing of the project. It found 23 things, and all of them were so:
   - *New errors*: a name inside the ZIP that is absolute, has `..` or is not plain ASCII, because whoever extracts the

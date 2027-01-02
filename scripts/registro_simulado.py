@@ -22,6 +22,10 @@ paciente siguiente, que tendría que vetar.
 `bordes`, el `auto` de ahora. S4 y S5 eran sobre los registros que se quitaron. Las cifras de cada
 nota se repiten desde el commit que dice.
 
+Con `--corte 0.5`, el CBCT se acaba a media corona y deja fuera la mitad de la que se registra, como
+uno de un solo maxilar. Cada corte, en su carpeta. `--registros auto antes` lo compara con el
+programa que había hasta entonces, que no lo miraba.
+
 `mide` escribe un JSON por escaneo y condición y se salta los que ya están: si se corta, se vuelve
 a lanzar igual. `resume` saca la tabla y dice si se cumple cada criterio de la nota. `--parecido` es
 lo que escribe `scripts/parecido_cbct.py` con esos pacientes, y dice si el simulador vale: se pasa
@@ -36,6 +40,7 @@ import sys
 import time
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
+from contextlib import nullcontext
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -65,6 +70,7 @@ from analysis_agents import (  # noqa: E402
     rellena_huecos_interiores,
 )
 from caso_completo import escribe_registro, registro_ejecucion  # noqa: E402
+from fusion_agents import bordes  # noqa: E402
 from fusion_agents.registration import (  # noqa: E402
     EPSILON_IOS_CBCT_MM,
     kabsch,
@@ -88,6 +94,7 @@ MEDIO_ALTO_CORONAS_MM, UNO_DE_CADA = 12.0, 3
 # vetar por lo menos.
 BUENOS_VETADOS, DE_OTRO_VETADOS = 2, 22
 DE_OTRO = "auto con el escaneo de otro"
+ANTES = "antes"  # `auto` sin mirar si el CBCT se acaba a media corona, como hasta la 0.6.0
 SERIES = {"completa": False, "con huecos": True}
 
 
@@ -101,6 +108,17 @@ def con_huecos(serie: cbct_agent.Serie, paciente: str) -> cbct_agent.Serie:
     z = serie.z[quedan]
     return replace(serie, volume=serie.volume[quedan], z=z, huecos=cbct_agent.cuenta_huecos(z),
                    spacing=(*serie.spacing[:2], float(np.median(np.diff(z)))))
+
+
+def cortada(
+    serie: cbct_agent.Serie, corona: np.ndarray, fuera: float, hacia_raiz: np.ndarray
+) -> cbct_agent.Serie:
+    """La serie acabada a media corona: sin los cortes donde cae esa parte de `corona`, contando
+    desde las cúspides."""
+    suben = hacia_raiz[2] > 0  # los de arriba tienen la raíz más arriba que las cúspides
+    plano = np.quantile(corona[:, 2], fuera if suben else 1 - fuera)
+    quedan = serie.z >= plano if suben else serie.z <= plano
+    return replace(serie, volume=serie.volume[quedan], z=serie.z[quedan])
 
 
 def error_de(movidos: np.ndarray, sitio: np.ndarray, hacia_raiz: np.ndarray) -> dict[str, float]:
@@ -135,9 +153,10 @@ def lee_escaneo(carpeta: Path, nombre: str) -> tuple[Path, np.ndarray, np.ndarra
 
 
 def mide_escaneo(carpeta: Path, nombre: str, destino: Path, commit: str,
-                 registros: tuple[str, ...] = ("auto",), otro: Path | None = None) -> None:
+                 registros: tuple[str, ...] = ("auto",), otro: Path | None = None,
+                 corte: float = 0.0) -> None:
     """Un escaneo con cada registro, con la serie completa y con huecos. S7 si se da la carpeta de
-    `otro` paciente."""
+    `otro` paciente. Con `corte`, al CBCT le falta esa parte de las coronas."""
     condiciones = [(h, r) for h in (False, True) for r in registros]
     if "auto" in registros and otro is not None:
         condiciones += [(False, DE_OTRO), (True, DE_OTRO)]
@@ -158,6 +177,8 @@ def mide_escaneo(carpeta: Path, nombre: str, destino: Path, commit: str,
     completa = cbct_agent._read_series(carpeta / "serie")
     for huecos in sorted({h for h, _ in pendientes}):
         serie = con_huecos(completa, paciente) if huecos else completa
+        if corte:
+            serie = cortada(serie, sitio[corona], corte, raiz)
         with TemporaryDirectory(dir=destino) as tmp, \
                 patch.object(cbct_agent, "_read_series", lambda _, s=serie: s):
             pipe = IngestionPipeline(ArtifactStore(Path(tmp) / "a"), quarantine_dir=Path(tmp) / "q",
@@ -169,15 +190,19 @@ def mide_escaneo(carpeta: Path, nombre: str, destino: Path, commit: str,
                 if registro == DE_OTRO and otro is not None:
                     malla, _, fdi_malla = lee_escaneo(otro, nombre)
                 salida = {"patient": paciente, "arch": nombre, "mode": registro,
-                          "slices_removed": huecos, "commit": commit, "floor": suelo}
+                          "slices_removed": huecos, "cut_off": corte, "commit": commit,
+                          "floor": suelo}
                 try:
                     if malla not in ingeridos:
                         ingeridos[malla] = pipe.run(CaseInput(
                             acquisition_id=_id(carpeta, nombre, "", huecos), mesh=malla,
                             cbct=carpeta / "serie"))
-                    fus = pipe.fuse(ingeridos[malla], malla=malla, dos_arcadas=True,
-                                    etiquetas_origen=fdi_malla,
-                                    registro="auto" if registro == DE_OTRO else registro)
+                    with (patch.multiple(bordes, CORTADA=1.0, SIN_CORONAS=1.0)
+                          if registro == ANTES else nullcontext()):
+                        fus = pipe.fuse(
+                            ingeridos[malla], malla=malla, dos_arcadas=True,
+                            etiquetas_origen=fdi_malla,
+                            registro="auto" if registro in (DE_OTRO, ANTES) else registro)
                 except Exception as x:  # cuenta como un escaneo sin pose, y se dice cuál
                     salida |= {"exception": f"{type(x).__name__}: {x}"}
                 else:
@@ -258,13 +283,16 @@ def vetos(filas: list[dict]) -> dict[str, dict]:
             "S6": {"met": s6 <= BUENOS_VETADOS if len(suyo) == ESCANEOS else None,
                    "count": s6, "of": len(buenos)},
             "S7": {"met": s7 >= DE_OTRO_VETADOS if len(de_otro) == ESCANEOS else None,
-                   "count": s7, "of": len(de_otro)}}
+                   "count": s7, "of": len(de_otro), "trusted": sum(
+                       x.get("confidence", 0) >= DEFAULT_HITL_THRESHOLD for x in de_otro)}}
     return salida
 
 
 def resume(filas: list[dict], parecido: dict | None = None) -> dict:
     """Las cifras y los criterios de cada condición, los vetos y si el simulador vale (§3)."""
     modos = {x["mode"] for x in filas}
+    if len(cortes := {x.get("cut_off", 0.0) for x in filas}) > 1:
+        raise ValueError("hay escaneos con el CBCT cortado a distintas alturas: cada una, aparte")
     condiciones = {}
     for registro in sorted(modos - {DE_OTRO}):
         for huecos in (False, True):
@@ -288,7 +316,7 @@ def resume(filas: list[dict], parecido: dict | None = None) -> dict:
         fuera = [k for k, v in parecido["comparison"].items() if not v["ok"]]
         vale = {"met": not fuera, "outside": fuera}
     resumen = {"commits": sorted({x["commit"] for x in filas}), "conditions": condiciones,
-               "validity": vale}
+               "validity": vale, "cut_off": max(cortes, default=0.0)}
     if DE_OTRO in modos:
         resumen["vetoes"] = vetos(filas)
     return resumen
@@ -329,13 +357,16 @@ def informe_md(r: dict) -> str:
             f"debajo de {DEFAULT_HITL_THRESHOLD}; sin pose, {s3['without_pose']}; llegan a "
             f"{DEFAULT_HITL_THRESHOLD}, {s3['trusted']} de {s3['of'] + s1['count']}"))
     lineas = [f"Medido con el código de {', '.join(f'`{c}`' for c in r['commits'])}.", "",
+              *([f"El CBCT deja fuera el {r['cut_off']:.0%} de las coronas.", ""]
+                if r["cut_off"] else []),
               *cifras, "", *cumple, ""]
     for serie, v in r.get("vetoes", {}).items():
         s6, s7 = v["S6"], v["S7"]
         lineas.append(
             f"S6 y S7 · Serie {serie}: `auto` veta {s6['count']} de los {s6['of']} buenos (¿se "
             f"cumple? {si[s6['met']]}) y {s7['count']} de los {s7['of']} escaneos de otra persona "
-            f"(¿se cumple? {si[s7['met']]}).")
+            f"(¿se cumple? {si[s7['met']]}); {s7['trusted']} de estos llegan a "
+            f"{DEFAULT_HITL_THRESHOLD}.")
     vale = r["validity"]
     lineas += ["", "Validez · " + (
         "sin comprobar: falta `--parecido`." if vale is None else
@@ -352,7 +383,10 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("pacientes", type=Path, nargs="+")
     m.add_argument("--salida", type=Path, required=True)
     m.add_argument("--procesos", type=int, default=1)
-    m.add_argument("--registros", nargs="+", default=("auto",), choices=REGISTROS)
+    m.add_argument("--registros", nargs="+", default=("auto",),
+                   choices=(*REGISTROS, ANTES))
+    m.add_argument("--corte", type=float, default=0.0, metavar="PARTE",
+                   help="Qué parte de las coronas deja fuera el CBCT, de 0 a 1.")
     r = orden.add_parser("resume", help="La tabla y los criterios de una carpeta ya medida.")
     r.add_argument("salida", type=Path)
     for q in (m, r):
@@ -368,7 +402,7 @@ def main(argv: list[str] | None = None) -> int:
             siguiente = dict(zip(args.pacientes, args.pacientes[1:] + args.pacientes[:1],
                                  strict=True)) if len(args.pacientes) > 1 else {}
             tareas = [ex.submit(mide_escaneo, p, n, args.salida, commit, tuple(args.registros),
-                                siguiente.get(p))
+                                siguiente.get(p), args.corte)
                       for p in args.pacientes for n in ARCADAS]
             for hecha in tareas:
                 hecha.result()

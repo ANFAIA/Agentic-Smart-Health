@@ -28,7 +28,8 @@ con la tabla de la ficha, así que añadir una y olvidar documentarla se cae en 
 - `manifiesto`: el inventario de la knowledge base está completo, con licencia
   declarada y sin apuntar a ficheros que estén versionados.
 - `incrustados`: un HTML, SVG o notebook no lleva en base64 nada que no sea una imagen
-  o una fuente. Una malla embebida en un visor pasaba por debajo del veto de `.stl`.
+  o una fuente. Una malla embebida en un visor pasaba por debajo del veto de `.stl`. Y
+  ningún fichero de texto lleva cientos de puntos escritos como una lista de números.
 - `procedencia`: un notebook versionado que lleva imágenes dentro tiene que citar
   un dataset con ficha. Los renders de una cohorte son un derivado del dato, y
   viajan escondidos en base64 donde ninguna regla de extensión los ve.
@@ -311,15 +312,46 @@ def bloques_no_imagen(contenido: bytes) -> list[tuple[int, str]]:
     return hallados
 
 
+# La misma malla, escrita como números: `[1.2,3.4,5.6,…]`, `{"x": 1.2, "y": …}` o un OBJ pegado.
+# No tiene firma, así que se cuentan. Con 200 puntos ya se dibuja un diente, y lo versionado no
+# pasa de 200 números seguidos (2027-01-02). Casi sin nada entre uno y otro: en una tabla de
+# resultados, entre dos cifras va el nombre de la segunda.
+PUNTOS, ENTRE_NUMEROS = 200, 16
+_NUMERO = re.compile(rb"(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
+
+
+def listas_de_puntos(contenido: bytes) -> list[int]:
+    """Cuántos números tiene cada lista que puede ser una forma: seguidos y, la mitad o más, con
+    decimales. Un fichero binario no tiene ninguna."""
+    if b"\0" in contenido[:4096]:
+        return []
+    listas: list[list[int]] = []
+    acaba = -1 - ENTRE_NUMEROS
+    for x in _NUMERO.finditer(contenido):  # sin una sola expresión para todo: tardaría horas
+        if x.start() - acaba > ENTRE_NUMEROS:
+            listas.append([0, 0])
+        listas[-1][0] += 1
+        listas[-1][1] += b"." in x.group()
+        acaba = x.end()
+    return [n for n, decimales in listas if n >= 3 * PUNTOS and 2 * decimales >= n]
+
+
 def revisar_incrustados(ficheros: dict[str, int]) -> list[str]:
     problemas = []
     for ruta in sorted(ficheros):
-        if not ruta.lower().endswith(EXTENSIONES_CON_INCRUSTADOS):
-            continue
         fichero = REPO / ruta
         if not fichero.exists():
             continue
-        for tam, parece in bloques_no_imagen(fichero.read_bytes()):
+        contenido = fichero.read_bytes()
+        for cuantos in listas_de_puntos(contenido):
+            problemas.append(
+                f"`{ruta}` lleva {cuantos} números con decimales seguidos: pueden ser los puntos "
+                "de una malla. Escritos como texto son el mismo dato que un `.stl`, y el "
+                "repositorio es público."
+            )
+        if not ruta.lower().endswith(EXTENSIONES_CON_INCRUSTADOS):
+            continue
+        for tam, parece in bloques_no_imagen(contenido):
             problemas.append(
                 f"`{ruta}` lleva {tam / 1024:.0f} KiB en base64 que no son una imagen ni "
                 f"una fuente: parece {parece}. Una malla o un volumen embebidos en un visor "
@@ -340,7 +372,7 @@ COMPROBACIONES: tuple[tuple[str, str, Callable[[dict[str, int]], list[str]]], ..
     ("tamano", "tamaño de los ficheros", revisar_tamano),
     ("ignore", "reglas de ignore vivas", lambda _: revisar_reglas_ignore()),
     ("manifiesto", "manifiesto de la knowledge base", revisar_manifiesto),
-    ("incrustados", "binarios embebidos en base64", revisar_incrustados),
+    ("incrustados", "mallas y binarios dentro de un texto", revisar_incrustados),
     ("procedencia", "procedencia de los notebooks", revisar_procedencia),
     ("fichas", "fichas de dataset", lambda _: revisar_fichas()),
 )

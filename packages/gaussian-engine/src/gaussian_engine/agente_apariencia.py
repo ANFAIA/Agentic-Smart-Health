@@ -183,16 +183,45 @@ _EN_GLTF: dict[str, dict] = {
     } for i in range(4)},
 }
 
+#: Lo que cambia cuando el color se ha cogido de las fotos punto a punto (`apariencia_foto`): las
+#: gaussianas son puntos de la superficie escaneada y no se ha entrenado nada.
+_PROYECTADA: dict[str, dict] = {
+    **{n: {"significado": "Gaussian centre: a point of the scanned surface, not moved"}
+       for n in ("x", "y", "z")},
+    **{n: {"significado": "normal of the scanned surface at that point. It is what generates the "
+                          "relief declared in f_rest_*"} for n in ("nx", "ny", "nz")},
+    **{f"f_dc_{i}": {
+        "significado": (
+            "SH DC coefficient — the colour of the pixel of a photograph that this point of the "
+            "scan is seen at, or what `note` says where no photograph sees it. Which pixels are of "
+            "which tooth was read by a network, so this is not a measurement"
+        ),
+        "derivado_de": "photo projection",
+    } for i in range(3)},
+    **{f"scale_{i}": {"significado": "ellipsoid scale: flat on the surface and as wide as the "
+                                     "distance to its neighbours"} for i in range(3)},
+}
+_PROYECTADA_EN_GLTF: dict[str, dict] = {
+    f"f_dc_{i}": {"significado": (
+        "SH DC coefficient. The colour of this Gaussian is `color_gain` times (0.5 + "
+        "0.28209479*f_dc); with no `color_gain` in this descriptor, it is 1. It is that of the "
+        "pixel of a photograph that this point of the scan is seen at, or what `note` says where "
+        "no photograph sees it. Which pixels are of which tooth was read by a network, so this is "
+        "not a measurement"
+    )} for i in range(3)
+}
+
 
 def esquema_apariencia(
-    propiedades: Iterable[str] | None = None, *, en_gltf: bool = False,
+    propiedades: Iterable[str] | None = None, *, en_gltf: bool = False, proyectada: bool = False,
 ) -> list[ColumnaCampo]:
     """Esquema de columnas de la capa de apariencia, **derivado de lo que trae el fichero**.
 
     Las columnas son **distintas** a las del campo de densidad: no hay `density`, hay
     `f_dc_*` (color aprendido, NO medido) y `opacity` (visualización, no física),
     y la escala está en logaritmo (convención INRIA), no en mm lineales. Con `en_gltf` se
-    describen como van en un glTF, que las guarda de otra manera.
+    describen como van en un glTF, que las guarda de otra manera. Con `proyectada`, como son
+    cuando el color se ha cogido de las fotos punto a punto y no se ha entrenado nada.
 
     ⚠️ **Se pasa la lista de propiedades del PLY, no se supone.** Esta función enumeraba
     catorce columnas a mano y el escritor pasó a emitir dieciocho: `region_id` viajaba en
@@ -205,8 +234,12 @@ def esquema_apariencia(
     El orden se respeta: quien reconstruya el registro desde `columns` lo necesita.
     """
     props = PROPIEDADES_INRIA if propiedades is None else propiedades
+    cambios: list[dict[str, dict]] = [_EN_GLTF] if en_gltf else []
+    if proyectada:
+        cambios += [_PROYECTADA, *([_PROYECTADA_EN_GLTF] if en_gltf else [])]
     return [
-        ColumnaCampo(nombre=p, **{**ESQUEMA_INRIA[p], **(_EN_GLTF.get(p, {}) if en_gltf else {})})
+        ColumnaCampo(nombre=p, **{
+            **ESQUEMA_INRIA[p], **{k: v for c in cambios for k, v in c.get(p, {}).items()}})
         for p in props
         if p in ESQUEMA_INRIA
     ]

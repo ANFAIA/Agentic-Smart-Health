@@ -24,20 +24,24 @@ def reetiqueta(params: dict, vertices: np.ndarray, etiquetas: np.ndarray) -> tup
     contenedor: `derived/seg_teeth` con la nueva y la selección del visor con la vieja. Se
     recalcula con la MISMA función y la misma cota que usa el entrenamiento
     (`_fdi_por_gaussiana`, voto de `VOTOS_FDI` vértices, `LIMITE_VECINO` mm), en el marco
-    normalizado del artefacto.
+    normalizado del artefacto. Si son las fotos puestas sobre el escaneo, con la suya.
 
     Devuelve `(cambian, cruzan)`: cuántas gaussianas cambian de código y cuántas de ellas
     cruzan la frontera diente/encía (de un código FDI a 0, o al revés). Ver `restaura`.
     """
     from gaussian_engine.apariencia import LIMITE_VECINO, _fdi_por_gaussiana
+    from gaussian_engine.apariencia_foto import numeros
 
     escala = float(params["scan_scale"])
     vn = (np.asarray(vertices, dtype=np.float64)
           - np.asarray(params["scan_offset"], dtype=np.float64)) * escala
-    reg, _lejos, _ = _fdi_por_gaussiana(
-        np.asarray(params["means"], dtype=np.float64), vn, np.asarray(etiquetas),
-        limite=LIMITE_VECINO * escala,
-    )
+    if "fotos_proyectadas" in params:
+        reg = numeros(params["means"], vn, etiquetas)
+    else:
+        reg, _lejos, _ = _fdi_por_gaussiana(
+            np.asarray(params["means"], dtype=np.float64), vn, np.asarray(etiquetas),
+            limite=LIMITE_VECINO * escala,
+        )
     antes = np.asarray(params["region_id"]).astype(np.int16)
     params["region_id"] = reg
     cruzan = (np.asarray(reg) > 0) != (antes > 0)
@@ -160,9 +164,12 @@ def restaura(uos: Path, artefacto: Path, malla: Path, fotos: list[Path],
                 "ejecución. Su color se entrenó con la frontera vieja y saldría cambiado (encía "
                 "con color de diente, o al revés). Entrena la apariencia con estas etiquetas "
                 "(`--entrena-apariencia`) en vez de reutilizarla.")
+    red_de_fotos = None
+    if "fotos_proyectadas" in params:
+        red_de_fotos = json.loads(bytes(params["processing_json"]))["weights_sha256"]
     process = Process(
         operation="reuse-archived-appearance", agent="caso_completo.restore",
-        reproducibility="unknown", parameters={
+        reproducibility="unknown", weights_sha256=red_de_fotos, parameters={
             "source_uos_sha256": hashlib.sha256(uos.read_bytes()).hexdigest(),
             "source_asset_sha256": scene["sha256"],
             "source_artifact_sha256": hashlib.sha256(artefacto.read_bytes()).hexdigest(),

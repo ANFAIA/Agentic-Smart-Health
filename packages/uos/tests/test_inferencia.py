@@ -44,7 +44,12 @@ class _Almacen:
 
     etiquetas = np.repeat([0, 16, 17, 27], 6)
 
-    def load(self, _ref: str) -> dict[str, np.ndarray]:
+    def __init__(self, apariencia: dict[str, Any] | None = None) -> None:
+        self.apariencia = apariencia
+
+    def load(self, ref: str) -> dict[str, Any]:
+        if self.apariencia is not None and ref == "sha256:2":
+            return self.apariencia
         n = len(self.etiquetas)
         return {"positions": np.random.default_rng(0).normal(0, 5, (n, 3)),
                 "faces": np.arange(n, dtype="int32").reshape(-1, 3), "origin": np.ones(3)}
@@ -52,7 +57,8 @@ class _Almacen:
 
 def _exporta(carpeta: Path, *, con_informe: bool = True, con_foto: bool = True,
              metodo: str = "crown_edge", otras: Sequence[RegionalObservation] = (),
-             medidas: Sequence[Medida] = (), **mas: Any) -> Any:
+             medidas: Sequence[Medida] = (), apariencia: dict[str, Any] | None = None,
+             **mas: Any) -> Any:
     """Un caso con el pH de la 16 en un informe, y el color de la 16 y de la 17 en una foto."""
     (malla := carpeta / "scan.stl").write_bytes(b"solid sintetico")
     (informe := carpeta / "informe.txt").write_text("Diente 16: pH 5,4")
@@ -69,10 +75,11 @@ def _exporta(carpeta: Path, *, con_informe: bool = True, con_foto: bool = True,
                 source_file=str(informe), modality=Modality.REPORT, agent="a@1",
                 derivation=Derivation.DETERMINISTIC))
 
-    return UOSExportAgent(_Almacen()).export(
+    return UOSExportAgent(_Almacen(apariencia)).export(
         TwinSnapshot(
             acquisition_id="a1", timestamp=datetime(2026, 12, 1, tzinfo=UTC),
             gaussian_field_ref="sha256:0", surface_ref="sha256:1",
+            apariencia_ref=None if apariencia is None else "sha256:2",
             regional=[obs("16", **({"ph": 5.4} if con_informe else {})), obs("17"), *otras],
             medidas=list(medidas),
             provenance=Provenance(
@@ -129,6 +136,31 @@ def _lee(ruta: Path, nombre: str) -> Any:
 def _colores(ruta: Path) -> dict[str, dict[str, Any]]:
     with zipfile.ZipFile(ruta) as z:
         return tooth_colours(z)
+
+
+def test_el_color_de_las_fotos_puestas_en_el_escaneo_nombra_la_red_que_las_leyo(
+        tmp_path: Path) -> None:
+    proceso = {"operation": "photo-projection", "agent": "gaussian-engine.apariencia_foto",
+               "weights_sha256": "f" * 64}
+    salida = _exporta(tmp_path, apariencia={
+        "means": np.eye(3, dtype=np.float32), "quats": np.tile([1.0, 0, 0, 0], (3, 1)),
+        "scales": np.full((3, 3), -1.0), "opacities": np.zeros(3), "colors": np.full((3, 3), 0.5),
+        "region_id": np.array([16, 17, 27], np.int16), "scan_scale": np.array(1.0),
+        "scan_offset": np.zeros(3), "fotos_proyectadas": np.array(1), "fotos_leidas": np.array(1),
+        "uses_inferred_labels": np.array(True),
+        "processing_json": np.frombuffer(json.dumps(proceso).encode(), np.uint8)})
+    assert salida.ok, salida.detail
+    assert validate(salida.path).valid
+    assets = {a.uri: a for a in read_manifest(salida.path).assets}
+    color = assets[DEL_COLOR]
+    ficha = _lee(salida.path, color.sidecar_uri)
+    assert ficha["model"] == {"name": "ash-photo-teeth", "version": None,
+                              "weights_sha256": "f" * 64}
+    # Al modelo que numeró el escaneo lo nombra una de sus fuentes.
+    assert "asset.seg_teeth" in ficha["source_assets"]
+    assert _lee(salida.path, "derived/seg_teeth.meta.json")["model"]["weights_sha256"] == PESOS
+    proceso_ = read_fidelity(salida.path).assets[color.id].process
+    assert (proceso_.model, proceso_.weights_sha256) == ("ash-photo-teeth", "f" * 64)
 
 
 def _claves(nodo: Any) -> set[str]:
