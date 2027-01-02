@@ -29,10 +29,11 @@ human-readable and linked to the relevant pull request or issue where applicable
   learned from [IOP-Compass](docs/research/dataset-iop-compass.md) outlines the teeth in each photo, the shape of the scan
   says where the photo was taken from, and each point of a tooth takes the pixel seen from it. A photo that is mirrored,
   turned or somebody else's does not fit, so it gives no colour and the gate says why. In 120 of the patients used to
-  design it, 552 of 599 photographs give colour. **It has not been measured yet**: the 120 patients of the test, the
-  criteria and the single run are [fixed beforehand](docs/research/fotos-sobre-el-escaneo.md). The weights of the network are
-  not published, because of the licence of its data; without them the program does what it did. It is not for choosing a
-  shade in the clinic.
+  design it, 552 of 599 photographs give colour. **Measured once in another 120, it meets three of the five criteria, so it is
+  off by default**: 90 % of the photographs give colour and it falls where it should, but 2 of 539 coloured teeth that were
+  not theirs, when none was allowed ([the note](docs/research/fotos-sobre-el-escaneo.md)). `--red-fotos` turns it on, and the
+  gate then asks somebody to check each photo. The weights of the network are not published, because of the licence of its
+  data. It is not for choosing a shade in the clinic.
 - **The registration, checked again in 139 other people: the five criteria**
   ([`scripts/registro_dos_metodos.py`](scripts/registro_dos_metodos.py)). The first one only said something about the
   people who were biting during the CBCT, one in five. This one places each scan twice: the program sees the odd teeth, and

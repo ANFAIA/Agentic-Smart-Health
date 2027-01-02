@@ -37,8 +37,8 @@ from zipfile import BadZipFile
 RESUMEN_EN = "Runs the full pipeline over one real clinical case, stage by stage."
 
 RAIZ = Path(__file__).resolve().parent.parent
-#: La red que lee los dientes de una foto. Sus pesos no se publican.
-RED_FOTOS = RAIZ / "data/processed/color-real/red/dientes-foto-1.pt"
+#: Cómo salió poner las fotos sobre los dientes: `docs/research/fotos-sobre-el-escaneo.md` §7.
+EXAMEN_FOTOS = "en su examen, 2 de 539 fotos dieron color a dientes que no eran"
 # Todos los paquetes del workspace, descubiertos. Estaba escrito a mano y se olvido
 # `gaussian-engine` al anadirlo: el caso corrio los tres primeros minutos y murio en la
 # etapa de ajuste con un ModuleNotFoundError. Una lista de paquetes que hay que acordarse
@@ -272,7 +272,7 @@ def colores_con_numero(tonos: list, etiquetas: list[int], denticion: dict | None
 
 
 def fotos_sobre_el_escaneo(
-    red: Path, antagonista: Path | None, malla: tuple, etiquetas: Any, fotos: list[Path],
+    red: Path | None, antagonista: Path | None, malla: tuple, etiquetas: Any, fotos: list[Path],
     destino: Path,
 ) -> tuple[dict | None, Any, str]:
     """`(gaussianas, lo que se ha sacado de las fotos, por qué no)`.
@@ -282,6 +282,8 @@ def fotos_sobre_el_escaneo(
     """
     import numpy as np
 
+    if red is None:
+        return None, None, f"está apagado, porque {EXAMEN_FOTOS} (`--red-fotos` lo enciende)"
     if etiquetas is None or not (np.asarray(etiquetas) > 0).any():
         return None, None, "el escaneo no trae el número de cada diente (`--fdi`)"
     if not red.is_file():
@@ -309,7 +311,7 @@ def _fallo(e: Exception) -> str:
 
 
 def color_de_las_fotos(
-    red: Path, antagonista: Path | None, malla: tuple, etiquetas: Any, fotos: list[Path],
+    red: Path | None, antagonista: Path | None, malla: tuple, etiquetas: Any, fotos: list[Path],
     destino: Path, un_tono: Callable[[], tuple[dict, Any]],
 ) -> tuple[dict | None, Any, list[str]]:
     """`(gaussianas, lo que se ha sacado de las fotos, lo que hay que decir en la compuerta)`.
@@ -320,7 +322,9 @@ def color_de_las_fotos(
     params, color, por_que_no = fotos_sobre_el_escaneo(
         red, antagonista, malla, etiquetas, fotos, destino)
     if params is not None:
-        return params, color, list(color.motivos)
+        return params, color, [
+            f"las fotos van puestas sobre los dientes, y {EXAMEN_FOTOS}: hay que mirar que cada "
+            "una esté en su sitio y no en espejo", *color.motivos]
     avisos = list(color.motivos) if color else []
     aviso = f"las fotos no se ponen sobre los dientes: {por_que_no}. "
     try:
@@ -801,11 +805,12 @@ def main() -> int:
              "nada: cada punto del escaneo lleva el píxel de la foto que lo ve mejor.",
     )
     ap.add_argument(
-        "--red-fotos", type=Path, default=RED_FOTOS, metavar="PT",
+        "--red-fotos", type=Path, default=None, metavar="PT",
         help="Los pesos de la red que lee qué dientes hay en cada foto. Con ella las fotos se "
              "ponen sobre los dientes del escaneo; sin ella, o si no vale ninguna, cada diente "
-             "lleva un tono, como hasta ahora. No se publican: ver "
-             "docs/research/dataset-iop-compass.md. Por defecto: %(default)s, si está.",
+             "lleva un tono. Por defecto está apagado: no pasó su examen "
+             "(docs/research/fotos-sobre-el-escaneo.md). Los pesos no se publican: ver "
+             "docs/research/dataset-iop-compass.md.",
     )
     ap.add_argument(
         "--antagonista", type=Path, default=None, metavar="NPZ",
