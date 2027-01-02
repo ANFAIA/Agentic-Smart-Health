@@ -1,8 +1,10 @@
 # ¿Ponen el escaneo en el mismo sitio dos registros muy distintos?
 
-> **En una frase:** todavía no se sabe. Esto es el plan, con los criterios fijados antes de bajar a nadie.
+> **En una frase:** sí. En 139 personas, el registro del programa y un ICP corriente, cada uno con dientes distintos, ponen el
+> escaneo en el mismo sitio: los separan 0,07 mm de mediana. Se cumplen los cinco criterios. No es el error, que en personas sigue
+> sin saberse.
 >
-> **Estado (2027-01-02):** sin medir. Se hará una sola vez, con 139 personas que nadie ha abierto.
+> **Estado (2027-01-02):** medido una sola vez (§7). Esas personas ya no sirven para medirlo otra vez.
 >
 > **Qué es esto y qué no.** Nadie sabe dónde va de verdad cada escaneo en estos CBCT. Lo que se mide no es el error: es si
 > dos registros hechos por separado dicen lo mismo. No es ninguna validación clínica.
@@ -177,16 +179,58 @@ se usa, con todos los dientes, al ICP; y las cuentas con el CBCT tal como viene,
 
 Si se cumple cada criterio lo dice el programa (`registro_dos_metodos.py resume`), no una cuenta a mano.
 
-## 7 · Lo que no se podrá afirmar
+## 7 · Resultado
+
+Una sola vez, desde `442ff4e2`, con las 139 personas. No se ha roto nada con ninguna.
+
+| | Lo que se pedía | Ha salido | ¿Se cumple? |
+|---|---|---:|---|
+| **C1** | La mediana de `E`, 0,10 mm o menos | 0,07 mm | Sí |
+| **C2** | `E`, 0,5 mm o menos en todos los puntos, en 95 de cada 100 escaneos aceptados | 261 de 267 (98 %) | Sí |
+| **C3** | El hueco entre las muelas, a 0,5 mm o menos del que se ve, en 85 de cada 100 lados | 155 de 167 (93 %) | Sí |
+| **C4** | Acepta 95 de cada 100 escaneos suyos | 267 de 274 (97 %) | Sí |
+| **C5** | Rechaza 95 de cada 100 de otra persona | 272 de 278 (98 %) | Sí |
+
+El intervalo del 95 % de la mediana de `E` va de 0,070 a 0,079 mm. El escaneo que más, 0,93 de mediana y 1,29 en el peor punto.
+
+**Apartadas por la regla del CBCT cortado, dos: la 001 y la 027.** Esperaba ninguna. De la 001 acepta los dos escaneos y de la 027
+rechaza los dos. Contándolas, C2 sería 263 de 269 y C4, 269 de 278: se cumplen igual. Con más de un 10 % de las coronas fuera del
+CBCT no hay nadie.
+
+**Al lado, sin que decida nada:**
+
+- **El registro que se usa**, con todos los dientes, queda a 0,06 mm del ICP, de mediana. El escaneo que más, a 1,76.
+- **`D`**, en las 36 personas que mordían: 0,29 mm de mediana, y una, la 252, con algún punto a más de 1,5 mm.
+- **El hueco** sale otra vez 0,20 mm menor entre los escaneos. Sigue sin saberse por qué.
+- **Con el CBCT tal como viene** acepta 192 de 274. En los 192 dice que las dos pruebas no miden lo mismo, y en 74 de los 82 que
+  rechaza también. Según los escaneos, el CBCT mide un 2,7 % más.
+
+### Mirado después
+
+Esto no cambia ninguna cuenta.
+
+- **Los siete suyos que rechaza en C4** son de cuatro personas: los dos de la 136, la 153 y la 284, y el de arriba de la 220. En los
+  siete hay entre cinco y once dientes que no encajan, y por su cuenta se irían a entre 1 y 2,4 mm. Puede que esas bocas hayan cambiado
+  entre las dos pruebas, o que los escaneos no sean suyos: no se sabe.
+- **De los seis escaneos con `E` de más de 0,5**, tres quedan por debajo de 0,7 de confianza y piden que lo mire alguien: los dos de la
+  154, que son los peores, y el de la 186. Los otros tres no lo piden: 0,89 mm en la 033, 0,95 en la 073 y 0,54 en la 141, en el peor
+  punto. `E` compara dos registros con la mitad de los dientes, así que tampoco quiere decir que el que se usa esté mal.
+- **Los seis de otra persona que acepta** se quedan entre 0,59 y 0,62 de confianza, y en todos dice qué dientes no encajan. Ninguno de
+  los 278 llega a 0,7.
+- **El programa ha cambiado después de medir.** Ahora, si hay dientes movidos, puede
+  [apoyarse en los que siguen en su sitio](registro-por-bordes.md), pero solo si son la mitad o más. De los 272 de otra persona que
+  rechaza, el que más tiene 5 de 14: por ahí no entraría ninguno.
+
+## 8 · Lo que no se puede afirmar
 
 - **Cuál es el error en una persona.** Lo que les pase igual a los dos registros no se ve: en el simulador es casi todo lo que
   queda.
 - **Que la imagen esté bien.** Si el CBCT está corrido o deformado, los dos registros van detrás.
 - **Que valga sin corregir el tamaño.** Se corrige con una cifra que se eligió en este conjunto.
-- **Que valga con un CBCT cortado.** En este conjunto casi no hay, y los que haya se apartan.
+- **Que valga con un CBCT cortado.** En este conjunto casi no hay, y los que hay se han apartado.
 - **Que valga para otros.** Son personas de 19 a 28 años de un solo conjunto, todas con el mismo tipo de CBCT.
 
-## 8 · Cómo se repite
+## 9 · Cómo se repite
 
 ```bash
 P=data/processed/registro-en-personas S=data/processed/registro-simulado

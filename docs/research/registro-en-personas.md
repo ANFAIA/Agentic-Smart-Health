@@ -4,7 +4,8 @@
 > cuatro criterios. En las 21 que mordían, las dos arcadas, registradas cada una por su lado, no cuadran por 0,27 mm de
 > mediana. En el simulador eran 0,13.
 >
-> **Estado (2027-01-01):** medido una sola vez (§7). Esas cien personas ya no sirven para medirlo otra vez.
+> **Estado (2027-01-01):** medido una sola vez (§7). Esas cien personas ya no sirven para medirlo otra vez. [El segundo
+> intento](registro-en-personas-2.md), con otras 139 y otra medida, cumple sus cinco criterios.
 >
 > **Qué es esto y qué no.** Nadie sabe dónde va de verdad cada escaneo en estos CBCT. Lo que se mide no es el
 > error: es cuánto se contradicen dos registros hechos por separado. No es ninguna validación clínica.
@@ -271,7 +272,7 @@ pasaba por 0,25, y la imagen quedaba corrida hasta medio vóxel. En las 112 pers
 
 Nada de esto cambia lo medido en §7, que se hizo con el programa de entonces.
 
-**Para [otro intento](registro-en-personas-2.md)** quedan las 139 de reserva. El 2 de enero se arreglaron también los otros dos
+**[El segundo intento](registro-en-personas-2.md)**, con las 139 de reserva, ya está medido y cumple sus cinco criterios. El 2 de enero se arreglaron también los otros dos
 fallos nuestros: el programa abre los PLY y el recorte ya no se va al plomo. Y la regla de quién mordía, que tampoco se va al
 plomo y ya no toma por cerrada la boca de la 206. En las 112 dice que mordían 24, que 86 no, y que en la 083 y en la 088, las que
 traen el CBCT cortado, no se sabe.
