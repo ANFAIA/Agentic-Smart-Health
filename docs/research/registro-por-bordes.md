@@ -175,8 +175,8 @@ Tampoco notaba un CBCT que se acaba a media corona, y se ha arreglado (§7), ni 
 2 mm de salto, el error era de 0,11 mm en un escaneo y de 1,99 en otro, y los dos salían con confianza de 0,70 o más. Ahora lo
 dice (§8).
 
-Y al revés: **con ortodoncia veta aunque esté bien.** Con los seis dientes de delante movidos 1,5 mm veta 4
-de 4, y la pose está a 0,14–0,38 mm de su sitio. Con dientes de menos o coronas nuevas no veta.
+Y al revés: **con ortodoncia vetaba aunque estuviera bien.** Con los seis dientes de delante movidos 1,5 mm vetaba 4
+de 4, y la pose está a 0,14–0,38 mm de su sitio. Se intenta arreglar en el §9. Con dientes de menos o coronas nuevas no veta.
 
 ## 5 · Qué lo decide
 
@@ -412,7 +412,54 @@ usado para hacer esto, y los mismos doce sin moverse. Una sola ejecución, desde
   0,64, pero no dice por qué.
 - Los 48 escaneos de otra persona que se probaron con estos CBCT, todos vetados.
 
-## 9 · Lo que no se podrá afirmar
+## 9 · Si se han movido dientes entre las dos pruebas
+
+Con una ortodoncia entre el CBCT y el escaneo, unos dientes están en el mismo sitio y otros no. La pose quedaba bien, porque
+mandan los que no se han movido, pero el registro se vetaba: con seis de catorce fuera de sitio parecía el escaneo de otra
+persona. Y si todos se habían ido hacia el mismo lado parecía que el paciente se hubiera movido (§8).
+
+**Qué hace ahora.** Cuando va a vetar por eso, mira cuáles encajan de verdad: los que por su cuenta no se irían a más de 0,5 mm.
+Si son la mitad o más, se apoya solo en ellos:
+
+- Vuelve a ajustar la pose con esos, hasta que no entra ni sale ninguno.
+- Comprueba que esos no encajan también en otro sitio. Si el paciente se movió a media toma, cada diente encaja en los dos sitios;
+  con una ortodoncia, cada uno encaja solo en uno.
+- Dice en cuáles se apoya, y que los demás se han movido respecto a ellos. Sobre esos no se puede planificar juntando las dos
+  pruebas.
+
+Si no llegan a la mitad, o si encajan en otro sitio, veta como antes. Cuáles se han movido **en el hueso** no lo puede saber: solo
+ve que unos se han movido respecto a otros.
+
+Con el escaneo de otra persona nunca llegan a la mitad. En las 223 parejas que se han probado en el
+[conjunto público](registro-en-personas.md), encajan como mucho 6 de 14.
+
+**En los doce escaneos de diseño**, con la serie completa. Antes vetaba los doce de alinear, los doce de retraer y diez de ensanchar:
+
+| Qué se ha movido | Los acepta | Error, mediana | El peor punto | De los dientes en que se apoya, movidos |
+|---|---:|---:|---:|---:|
+| nada | 12 de 12 | 0,15 mm | 0,66 mm | |
+| los seis de delante, 1,5 mm cada uno hacia un lado | 9 | 0,16 mm | 0,64 mm | 1 de 74 |
+| los seis, 3 mm hacia atrás | 8 | 0,18 mm | 0,64 mm | 0 de 65 |
+| los de detrás, 1,5 mm hacia fuera | 2 | 0,30 mm | 0,75 mm | 1 de 8 |
+
+Con los de detrás sigue vetando casi siempre: se mueven entre seis y nueve, y los que quedan no llegan a la mitad. Los 20 escaneos de
+un paciente movido salen como antes, y en ninguno se apoya en unos pocos. De los 60 con el escaneo de otra persona los veta todos.
+
+**Qué lo decide**, y se fija antes de medir. Los doce pacientes de `apartados-2`, 24 escaneos, con la serie completa, a los que se
+les mueven dientes de tres maneras. «Alinear»: los seis de delante, 1,5 mm cada uno hacia un lado. «Retraer»: los seis, 3 mm hacia
+atrás. «Ensanchar»: los de detrás, 1,5 mm hacia fuera. Y los mismos sin tocar, con el escaneo de otra persona y con el paciente
+movido (§8), para ver que nada de eso se cuela. Una sola ejecución, desde el commit que trae estos criterios.
+
+| | Criterio | Se cumple si |
+|---|---|---|
+| **O1** | Sirve | de los 48 de alinear y retraer, no veta la mitad o más |
+| **O2** | Acierta | en todos los que no veta de las tres maneras, la corona entera de los dientes que no se han movido queda a menos de 1,5 mm de su sitio |
+| **O3** | Dice bien en cuáles se apoya | de esos dientes, como mucho 1 de cada 20 se había movido |
+| **O4** | No abre la puerta | sigue vetando los 48 escaneos de otra persona, y vetando o avisando en los 24 de un paciente movido. Con los 48 sin tocar da la misma pose que antes, bit a bit |
+
+**Entra si se cumplen O2, O3 y O4.** O1 dice si ha valido la pena.
+
+## 10 · Lo que no se podrá afirmar
 
 Lo mismo que en [`registro-simulado.md`](registro-simulado.md) §6. Y además:
 
@@ -422,7 +469,7 @@ Lo mismo que en [`registro-simulado.md`](registro-simulado.md) §6. Y además:
 - **Que lo declarado cubra el error en una persona.** Casi todo lo que declara es una constante sacada del
   simulador.
 
-## 10 · Cómo se repite
+## 11 · Cómo se repite
 
 La medida del §6, desde `345ee76`, que todavía tiene el `auto` de antes:
 
@@ -450,5 +497,16 @@ Y la del §8, también desde el suyo:
 SALTO=2 scripts/fabrica_simulados.sh apartados-2
 for grupo in apartados-2 apartados-2-movidos; do
   uv run python scripts/registro_simulado.py mide $D/$grupo/* --salida $D/$grupo-se-movio
+done
+```
+
+La del §9, que además repite las dos de arriba:
+
+```bash
+for como in alinear retraer ensanchar; do
+  uv run python scripts/registro_simulado.py mide $D/apartados-2/* --salida $D/ortodoncia-$como --ortodoncia $como
+done
+for grupo in apartados-2 apartados-2-movidos; do
+  uv run python scripts/registro_simulado.py mide $D/$grupo/* --salida $D/ortodoncia-$grupo
 done
 ```

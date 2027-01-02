@@ -29,6 +29,10 @@ programa que había hasta entonces, que no lo miraba.
 Si el paciente se movió a media toma (`SALTO=2 scripts/fabrica_simulados.sh GRUPO`), su boca sale
 dos veces, y se mide el error con cada copia. El resumen dice en cuántos lo nota el programa.
 
+Con `--ortodoncia`, entre el CBCT y el escaneo se han movido dientes. `alinear` mueve 1,5 mm los
+seis de delante, cada uno hacia un lado; `retraer`, 3 mm hacia atrás los seis; `ensanchar`, 1,5 mm
+hacia fuera los de detrás. El error se mide solo en los que no se han movido.
+
 `mide` escribe un JSON por escaneo y condición y se salta los que ya están: si se corta, se vuelve
 a lanzar igual. `resume` saca la tabla y dice si se cumple cada criterio de la nota. `--parecido` es
 lo que escribe `scripts/parecido_cbct.py` con esos pacientes, y dice si el simulador vale: se pasa
@@ -51,6 +55,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 RAIZ = Path(__file__).resolve().parent.parent
 for _src in sorted(RAIZ.glob("packages/*/src")):
@@ -73,6 +78,7 @@ from analysis_agents import (  # noqa: E402
     rellena_huecos_interiores,
 )
 from caso_completo import escribe_registro, registro_ejecucion  # noqa: E402
+from export_agents.stl import write_binary_stl  # noqa: E402
 from fusion_agents import bordes  # noqa: E402
 from fusion_agents.registration import (  # noqa: E402
     EPSILON_IOS_CBCT_MM,
@@ -155,13 +161,53 @@ def lee_escaneo(carpeta: Path, nombre: str) -> tuple[Path, np.ndarray, np.ndarra
     return stl, V, limpia(V, etiquetas)
 
 
+def _lado(diente: int) -> int:
+    """1 si es de la derecha del paciente, y -1 si es de la izquierda."""
+    return 1 if diente // 10 in (1, 4) else -1
+
+
+def mueve_dientes(V: np.ndarray, fdi: np.ndarray, como: str, semilla: str
+                  ) -> tuple[np.ndarray, list[int]]:
+    """Los vértices del escaneo con dientes movidos por una ortodoncia, y cuáles se han movido.
+
+    Cada corona va entera. La derecha y el frente salen de dónde está cada diente en la arcada.
+    """
+    centros = {int(d): V[fdi == d].mean(axis=0) for d in np.unique(fdi[fdi > 0])}
+    delante, detras = ([c for d, c in centros.items() if (d % 10 <= 3) == frente]
+                       for frente in (True, False))
+    frente = np.mean(delante, axis=0) - np.mean(detras, axis=0)
+    derecha = (np.mean([c for d, c in centros.items() if _lado(d) > 0], axis=0)
+               - np.mean([c for d, c in centros.items() if _lado(d) < 0], axis=0))
+    frente = frente / np.linalg.norm(frente)
+    derecha = derecha - (derecha @ frente) * frente
+    derecha = derecha / np.linalg.norm(derecha)
+    azar = np.random.default_rng(list(semilla.encode()))
+    V, movidos = V.copy(), []
+    for d in centros:
+        if (d % 10 <= 3) == (como == "ensanchar"):
+            continue
+        if como == "ensanchar":
+            hacia, mm = _lado(d) * derecha, 1.5
+        elif como == "retraer":
+            hacia, mm = -frente, 3.0
+        else:
+            angulo, arriba = azar.uniform(0, 2 * np.pi), azar.uniform(-0.3, 0.3)
+            hacia = (np.cos(angulo) * frente + np.sin(angulo) * derecha
+                     + arriba * np.cross(derecha, frente))
+            hacia, mm = hacia / np.linalg.norm(hacia), 1.5
+        V[fdi == d] += mm * hacia
+        movidos.append(d)
+    return V, movidos
+
+
 def mide_escaneo(carpeta: Path, nombre: str, destino: Path, commit: str,
                  registros: tuple[str, ...] = ("auto",), otro: Path | None = None,
-                 corte: float = 0.0) -> None:
+                 corte: float = 0.0, ortodoncia: str | None = None) -> None:
     """Un escaneo con cada registro, con la serie completa y con huecos. S7 si se da la carpeta de
-    `otro` paciente. Con `corte`, al CBCT le falta esa parte de las coronas."""
-    condiciones = [(h, r) for h in (False, True) for r in registros]
-    if "auto" in registros and otro is not None:
+    `otro` paciente. Con `corte`, al CBCT le falta esa parte de las coronas. Con `ortodoncia`, al
+    escaneo se le mueven dientes, y solo se mide con la serie completa."""
+    condiciones = [(h, r) for h in ((False,) if ortodoncia else (False, True)) for r in registros]
+    if "auto" in registros and otro is not None and not ortodoncia:
         condiciones += [(False, DE_OTRO), (True, DE_OTRO)]
     pendientes = [(h, r) for h, r in condiciones
                   if not (destino / f"{_id(carpeta, nombre, r, h)}.json").is_file()]
@@ -172,6 +218,18 @@ def mide_escaneo(carpeta: Path, nombre: str, destino: Path, commit: str,
     with np.load(carpeta / "verdad.npz") as z:
         sitio = z[f"{nombre}_sitio"].astype(np.float64)
         fdi, boca = z[f"{nombre}_fdi"].astype(int), z["boca_a_cbct"]
+    movidos: list[int] = []
+    if ortodoncia:
+        caras = read_mesh(stl)["faces"]
+        V, movidos = mueve_dientes(V, fdi, ortodoncia, f"{carpeta.name}/{nombre}")
+        stl = destino / "escaneos" / carpeta.name / stl.name
+        stl.parent.mkdir(parents=True, exist_ok=True)
+        write_binary_stl(stl, V, caras)
+        # Al leerlo los vértices salen en otro orden, y cada uno se lleva lo suyo.
+        leidos = read_mesh(stl)["positions"].astype(np.float64)
+        cual = cKDTree(V).query(leidos)[1]
+        V, etiquetas, fdi, sitio = leidos, etiquetas[cual], fdi[cual], sitio[cual]
+        fdi = np.where(np.isin(fdi, movidos), 0, fdi)  # el error, solo en los que no se han movido
     corona, salto = fdi > 0, salto_de(carpeta)
     raiz = boca[:, :3] @ np.array([0.0, 0.0, 1.0 if nombre == "superior" else -1.0])
     # Lo mejor que puede hacer un movimiento rígido: lo que queda es la deformación del escaneo.
@@ -194,7 +252,7 @@ def mide_escaneo(carpeta: Path, nombre: str, destino: Path, commit: str,
                     malla, _, fdi_malla = lee_escaneo(otro, nombre)
                 salida = {"patient": paciente, "arch": nombre, "mode": registro,
                           "slices_removed": huecos, "cut_off": corte, "commit": commit,
-                          "floor": suelo}
+                          "floor": suelo, "orthodontics": ortodoncia, "moved_teeth": movidos}
                 try:
                     if malla not in ingeridos:
                         ingeridos[malla] = pipe.run(CaseInput(
@@ -319,11 +377,28 @@ def nota_que_se_movio(filas: list[dict]) -> dict[str, dict[str, int]]:
     return salida
 
 
+def con_ortodoncia(filas: list[dict]) -> dict | None:
+    """Con dientes movidos: cuántos acepta, si en ellos las coronas que no se han movido quedan en
+    su sitio, y si los dientes en los que dice que se apoya son de los que no se han movido."""
+    if not (f := [x for x in filas if x.get("orthodontics")]):
+        return None
+    aceptados = [x for x in f if "error" in x and not x["vetoed"]]
+    apoyos = [int(d) in x["moved_teeth"] for x in aceptados
+              for d in x["report"].get("supported_by") or []]
+    return {"how": f[0]["orthodontics"], "of": len(f), "accepted": len(aceptados),
+            "only_on_some_teeth": sum(bool(x["report"].get("supported_by")) for x in aceptados),
+            "accepted_inside": sum(x["error"]["max_mm"] <= EPSILON_IOS_CBCT_MM for x in aceptados),
+            "trusted": sum(x["confidence"] >= DEFAULT_HITL_THRESHOLD for x in aceptados),
+            "supporting_teeth": len(apoyos), "supporting_but_moved": sum(apoyos)}
+
+
 def resume(filas: list[dict], parecido: dict | None = None) -> dict:
     """Las cifras y los criterios de cada condición, los vetos y si el simulador vale (§3)."""
     modos = {x["mode"] for x in filas}
     if len(cortes := {x.get("cut_off", 0.0) for x in filas}) > 1:
         raise ValueError("hay escaneos con el CBCT cortado a distintas alturas: cada una, aparte")
+    if len({x.get("orthodontics") for x in filas}) > 1:
+        raise ValueError("hay escaneos con ortodoncias distintas: cada una, aparte")
     condiciones = {}
     for registro in sorted(modos - {DE_OTRO}):
         for huecos in (False, True):
@@ -348,7 +423,7 @@ def resume(filas: list[dict], parecido: dict | None = None) -> dict:
         vale = {"met": not fuera, "outside": fuera}
     resumen = {"commits": sorted({x["commit"] for x in filas}), "conditions": condiciones,
                "validity": vale, "cut_off": max(cortes, default=0.0),
-               "moved": nota_que_se_movio(filas)}
+               "moved": nota_que_se_movio(filas), "orthodontics": con_ortodoncia(filas)}
     if DE_OTRO in modos:
         resumen["vetoes"] = vetos(filas)
     return resumen
@@ -404,6 +479,14 @@ def informe_md(r: dict) -> str:
             f"¿Se movió el paciente? Serie {serie}: de {m['of']}, `auto` veta {m['vetoed']} y "
             f"avisa en otros {m['warned']}. De los {m['of'] - m['vetoed']} que no veta, lo que "
             f"declara cubre el error en {m['covered']}.")
+    if o := r.get("orthodontics"):
+        lineas.append(
+            f"Con dientes movidos (`{o['how']}`): de {o['of']}, acepta {o['accepted']}, "
+            f"{o['only_on_some_teeth']} de ellos apoyándose solo en parte de los dientes. En "
+            f"{o['accepted_inside']} la corona de los que no se han movido queda dentro de "
+            f"{EPSILON_IOS_CBCT_MM} mm, y {o['trusted']} llegan a {DEFAULT_HITL_THRESHOLD}. De los "
+            f"{o['supporting_teeth']} dientes en los que se apoya, se habían movido "
+            f"{o['supporting_but_moved']}.")
     vale = r["validity"]
     lineas += ["", "Validez · " + (
         "sin comprobar: falta `--parecido`." if vale is None else
@@ -424,6 +507,8 @@ def main(argv: list[str] | None = None) -> int:
                    choices=(*REGISTROS, ANTES))
     m.add_argument("--corte", type=float, default=0.0, metavar="PARTE",
                    help="Qué parte de las coronas deja fuera el CBCT, de 0 a 1.")
+    m.add_argument("--ortodoncia", choices=("alinear", "retraer", "ensanchar"),
+                   help="Mueve dientes del escaneo, como si los hubieran movido después del CBCT.")
     r = orden.add_parser("resume", help="La tabla y los criterios de una carpeta ya medida.")
     r.add_argument("salida", type=Path)
     for q in (m, r):
@@ -439,7 +524,7 @@ def main(argv: list[str] | None = None) -> int:
             siguiente = dict(zip(args.pacientes, args.pacientes[1:] + args.pacientes[:1],
                                  strict=True)) if len(args.pacientes) > 1 else {}
             tareas = [ex.submit(mide_escaneo, p, n, args.salida, commit, tuple(args.registros),
-                                siguiente.get(p), args.corte)
+                                siguiente.get(p), args.corte, args.ortodoncia)
                       for p in args.pacientes for n in ARCADAS]
             for hecha in tareas:
                 hecha.result()
