@@ -843,10 +843,9 @@ def test_la_matriz_del_nodo_GS_es_la_REGISTRACION_traspuesta(recorrido, tmp_path
     """T-3 punto 12: glTF guarda las matrices por COLUMNAS y el manifiesto por FILAS.
 
     ⚠️ **Confundirlas no revienta nada.** Coloca la nube girada y espejada, con muy buen
-    aspecto, en el visor de otro — el §5.2 lo llama el error clásico de este sitio. Declara
-    normativo que la `matrix` de un nodo colgado del canónico codifique la registración que
-    lleva su frame allí, y esa afirmación vivía sólo en el código del escritor: al leer no
-    la comprobaba nadie.
+    aspecto, en el visor de otro. El §5.2 declara normativo que la `matrix` de un nodo
+    colgado del canónico codifique la registración que lleva su frame allí, y esa afirmación
+    vivía sólo en el código del escritor: al leer no la comprobaba nadie.
 
     Vive aquí y no en los tests del paquete porque hace falta un contenedor con capas
     gaussianas en el frame del CBCT, y el del recorrido las tiene.

@@ -107,8 +107,7 @@ def lee_glb(datos: bytes) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     «regenerar ficheros STL e imagenes a partir del Digital Twin»: regenerar, no
     transportar. Un contenedor de perfil ligero NO lleva el escaner original —se declara
     por su `sha256` y se queda fuera— y aun asi tiene que poder devolver la malla mejorada,
-    porque `scene.glb` **es** la escena del gemelo (§5.1 del borrador: el mesh convertido y
-    las gaussianas en un unico glTF binario), no una copia del fichero de entrada.
+    que sale de `scene.glb` (§14.8).
 
     ⚠️ **El FDI NO viene aqui dentro, y es deliberado.** La escena se emitia partida en un
     *primitive* por diente con `extras.uos_fdi`; eso es salida de un segmentador —Layer 3—

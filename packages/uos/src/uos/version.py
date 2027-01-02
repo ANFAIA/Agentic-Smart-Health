@@ -67,7 +67,7 @@ def como_leer(version: str, *, implementada: str = UOS_VERSION) -> Lectura:
 
 
 def puede_reemitir(version: str, *, implementada: str = UOS_VERSION) -> bool:
-    """Si este lector puede escribir una version NUEVA de ese caso (§11).
+    """Si este lector puede escribir una version NUEVA de ese caso (§15.2).
 
     ⚠️ **Leer permisivo y reemitir no se pueden combinar, y es el fallo callado que esto
     evita.** Un lector v0.2 que abre un contenedor v0.3 ignora los campos que no entiende;

@@ -1,4 +1,4 @@
-"""La cadena de hashes entre versiones (§8).
+"""La cadena de hashes entre versiones (§11.1).
 
 Lo que se prueba no es que la cadena se escriba, sino que **no se pueda mentir con ella**:
 un `.uos` que declara historial y no lo tiene, o que dice venir de una version que no es,

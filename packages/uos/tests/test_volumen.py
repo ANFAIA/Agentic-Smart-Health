@@ -1,10 +1,10 @@
-"""UOS-Vol: la serie DICOM viaja ENTERA y sin tocar, con su sidecar (§5.2).
+"""UOS-Vol: la serie DICOM viaja ENTERA y sin tocar, con su sidecar (§6).
 
 ⚠️ **El exportador ya NO puede emitir una serie dentro, y estos tests siguen aquí a
 propósito.** Ningún original adquirido viaja en nuestro `.uos` —sólo su dirección de
 contenido—, así que la bandera que lo permitía se ha eliminado. Pero el VALIDADOR sí tiene
 que saber verificar una serie que viaje: un validador corre sobre ficheros que escribió
-otro, y el §5.2 del borrador sigue siendo parte del formato aunque nosotros no lo emitamos.
+otro, y el §6 admite que una serie viaje aunque nosotros no la emitamos así.
 
 Por eso los tests que necesitan la serie dentro **construyen el contenedor ellos mismos**
 con `write_uos`, en vez de pedirle al exportador que produzca algo que el producto no

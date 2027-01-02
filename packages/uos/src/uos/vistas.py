@@ -1,6 +1,6 @@
-"""§7 — `views.json`: los estados de presentacion, «lo que el clinico estaba viendo».
+"""§10 — `views.json`: los estados de presentacion, «lo que el clinico estaba viendo».
 
-Una vista es dato de presentacion (Layer 1): camara, capas y visita. Livianas,
+Una vista es dato de presentacion (§3.1): camara, capas y visita. Livianas,
 versionables y el mecanismo natural de los deep-links (`caso.uos#view=view.pieza_24`) y de
 la comparacion longitudinal — la misma vista aplicada a `v1` y a `v2` lado a lado.
 
@@ -26,7 +26,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 VIEWS = "views.json"
 
-# El del ejemplo del spec (§7). Un campo estrecho aplana la arcada y uno ancho la deforma
+# El de la norma (§10). Un campo estrecho aplana la arcada y uno ancho la deforma
 # en los bordes; 35 grados es el rango en el que un molar no se ve como un cilindro.
 FOV_GRADOS = 35.0
 
@@ -78,7 +78,7 @@ class Window(_Parte):
 
 
 class Mpr(_Parte):
-    """El corte multiplanar de una vista (§7). Sin volumen no significa nada."""
+    """El corte multiplanar de una vista (§10). Sin volumen no significa nada."""
 
     enabled: bool = False
     plane: Plane | None = None
@@ -96,11 +96,11 @@ class View(_Parte):
     # son opcionales en vez de tener un valor por defecto. Son controles del volumen: en un
     # `.uos` que no lo trae, emitirlos —aunque sea vacios— da a entender que hay un plano
     # que cortar y una ventana que ajustar. Cuando el volumen si viaja, callarlos es el
-    # error contrario: el §7 los define y un visor los espera.
+    # error contrario: el §10 los define y un visor los espera.
     mpr: Mpr | None = None
     clip_planes: list[Plane] | None = None
 
-    # El cursor de la timeline de SEÑALES (§7). Se lee y no se emite: este emisor no produce
+    # El cursor de la timeline de SEÑALES (§10). Se lee y no se emite: este emisor no produce
     # ninguna, y un cursor temporal sobre un caso sin serie temporal no apunta a nada.
     time_cursor_s: float | None = Field(default=None, exclude=True)
 
@@ -151,7 +151,7 @@ def build_views(
         # el visor tiene que poder dejar ver la malla por debajo.
         capas["gs"] = LayerState(opacity=0.85)
     if con_volumen:
-        # ⚠️ APAGADO por defecto, y no por prudencia: el §11.2 advierte que componer GS
+        # ⚠️ APAGADO por defecto, y no por prudencia: el §10 advierte que componer GS
         # translucido con volumen translucido no tiene solucion exacta con dos pasadas
         # independientes. Encender el volumen de entrada dejaria la vista guardada en el
         # unico estado que el propio spec reconoce como mal definido.

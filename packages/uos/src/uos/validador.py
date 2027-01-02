@@ -1,4 +1,4 @@
-"""`uos-valida`: comprueba que un `.uos` es lo que dice ser (§12).
+"""`uos-valida`: comprueba que un `.uos` es lo que dice ser (§13.2).
 
 Los niveles de conformidad del spec —Core, Vol, Sig, Full— no son etiquetas: son lo que
 permite a un implementador decir «soporto esto» sin ambiguedad, y a un emisor saber si su
@@ -133,7 +133,7 @@ class Report:
     distributable: bool = False
     #: Que le falta para serlo. Vacio cuando `distribuible` es cierto.
     not_distributable_because: list[str] = field(default_factory=list)
-    # Cuantas versiones del caso hay encadenadas (§8) y cuantas vistas guardadas (§7).
+    # Cuantas versiones del caso hay encadenadas (§11.1) y cuantas vistas guardadas (§10).
     # `version` es 0 cuando el contenedor no declara cadena: no es «la primera», es que
     # no hay historial que recorrer, y son cosas distintas.
     version: int = 0
@@ -419,7 +419,7 @@ def _perfil_distribuible(m: Manifest, inf: Report, ficha: Record | None = None) 
 
 
 def _valida_esquema(crudo: bytes, inf: Report) -> None:
-    """El manifiesto contra el **JSON Schema publicado** (§12).
+    """El manifiesto contra el **JSON Schema publicado** (§1.5).
 
     ⚠️ **No es redundante con `model_validate_json`, y la diferencia importa.** Pydantic
     comprueba que el manifiesto encaje en NUESTRO contrato; el esquema publicado es el
@@ -472,7 +472,7 @@ def _valida_ids(m: Manifest, inf: Report) -> None:
 
 
 def _valida_assets(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
-    """Cada asset existe y su hash cuadra. Verificar es la politica en ingesta (§8)."""
+    """Cada asset existe y su hash cuadra. Un lector DEBE comprobarlo (§3.4.1)."""
     dentro = set(z.namelist())
     referenciados: list[str] = []
     for a in m.assets:
@@ -642,7 +642,7 @@ def _no_declarados(citas: Iterable[Any], ids: set[str]) -> str:
 def _valida_derivados(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
     """Lo que `derived/` promete de si mismo, comprobado (T-3).
 
-    El §5.5 pide que TODO asset bajo `derived/` traiga un sidecar que diga que modelo lo
+    El §9 pide que TODO asset bajo `derived/` traiga un sidecar que diga que modelo lo
     produjo, con que pesos y sobre que assets. El check que habia solo verificaba que los
     sidecars **declarados** existieran: uno que no se declarase no lo miraba nadie, asi que
     la regla se podia incumplir sin que saltara nada.
@@ -834,7 +834,7 @@ def _valida_frames(m: Manifest, inf: Report) -> None:
 
 
 def _valida_regulatorio(m: Manifest, inf: Report) -> None:
-    """`derived/` implica layer 3 y sidecar `meta.json` (§5.5), y al reves."""
+    """`derived/` implica layer 3 y sidecar `meta.json` (§9), y al reves."""
     for a in m.assets:
         en_derived = a.uri.startswith("derived/")
         if en_derived and a.regulatory.layer != 3:
@@ -1484,7 +1484,7 @@ def _valida_capas_clinicas(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None
     calculo un programa: en los contenedores anteriores a la 0.23.0 del escritor, el `color`
     de cada diente. Sin la capa de cada valor nadie sabria *quien responde* por el.
 
-    Dos reglas, las dos del §9 llevadas al interior del fichero:
+    Dos reglas, la del §8 y la del §9 llevada al interior del fichero:
 
     1. Un valor `inferred` no puede ser capa 1. Si lo propuso un modelo, no es ni
        adquisicion ni transcripcion, por mucho que acabe siendo correcto.
@@ -1625,7 +1625,7 @@ def _valida_ficha(z: zipfile.ZipFile, m: Manifest, inf: Report) -> Record | None
 def _valida_procedencia(
     z: zipfile.ZipFile, m: Manifest, manifiesto_sha256: str, inf: Report
 ) -> None:
-    """La cadena de hashes entre versiones (§8), si el manifiesto la declara.
+    """La cadena de hashes entre versiones (§11.1), si el manifiesto la declara.
 
     Declararla y que no cuadre es peor que no declararla: un lector que ve
     `provenance.chain` da por hecho que puede recorrer el historial del caso.
@@ -1674,7 +1674,7 @@ def _valida_procedencia(
 
 
 def _valida_vistas(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
-    """Las vistas (§7) apuntan a visitas que existen y no repiten identificador."""
+    """Las vistas (§10) apuntan a visitas que existen y no repiten identificador."""
     if VIEWS not in set(z.namelist()):
         inf.warn("14", f"el contenedor no lleva {VIEWS}: no hay vistas guardadas")
         return
@@ -1701,7 +1701,7 @@ def _valida_vistas(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
                 path=f"views[{v.id}]",
             )
         vistos.add(v.id)
-        # T-3 · `mpr` y `clip_planes` solo cuando hay volumen, y el §7 lo declara
+        # T-3 · `mpr` y `clip_planes` solo cuando hay volumen, y el §10 lo declara
         # normativo. Una vista con controles de volumen en un contenedor sin volumen le
         # promete a un visor una capa que no existe.
         if (v.mpr is not None or v.clip_planes is not None) != hay_volumen:
@@ -1844,7 +1844,7 @@ def _valida_locators(m: Manifest, inf: Report) -> None:
 
 
 def _nombres_legados_del_manifiesto(m: Manifest) -> list[str]:
-    """Los nombres 0.3 que el manifiesto usa. Vacia si no declara la 0.3 (§15)."""
+    """Los nombres 0.3 que el manifiesto usa. Vacia si no declara la 0.3 (§15.3)."""
     idents: list[object] = [*m.extensions, *m.extensions_used, *m.extensions_required]
     idents += [e.schema_id for e in m.extensions.values()]
     return nombres_legados(idents, m.uos_version)

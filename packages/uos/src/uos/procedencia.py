@@ -1,4 +1,4 @@
-"""§8 — `provenance/chain.json`: la cadena de hashes entre versiones del caso.
+"""§11.1 — `provenance/chain.json`: la cadena de hashes entre versiones del caso.
 
 **Un `.uos` es append-only logico.** Modificar no es editar: es escribir una version nueva
 del manifiesto que apunta al hash de la anterior. Los assets no se tocan nunca in place.
@@ -211,7 +211,7 @@ def revisa_cadena(cadena: Chain, *, case_id: str, manifiesto_sha256: str,
 def desorden(cadena: Chain) -> list[str]:
     """Por que la cadena no es una sucesion. Vacio si va numerada de una en una y no retrocede.
 
-    El §8 la define solo-anexar. Comprobar los hashes sin comprobar el orden deja pasar un
+    El §11.1 la define solo-anexar. Comprobar los hashes sin comprobar el orden deja pasar un
     historial cuyos eslabones cuadran uno a uno y cuentan otra historia.
     """
     errores = [

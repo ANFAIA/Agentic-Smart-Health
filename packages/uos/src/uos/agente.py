@@ -6,7 +6,7 @@ relaciones declaradas: que asset viene de que visita, en que frame vive cada uno
 que transformada se alinean. Es la diferencia entre entregar ficheros y entregar una
 escena.
 
-**El frame canonico es el ESCANER, no el CBCT** (§2.2 del spec), y eso invierte lo que
+**El frame canonico es el ESCANER, no el CBCT** (§3.2), y eso invierte lo que
 hace el pipeline. Aqui se trabaja centrado en el CBCT porque es donde vive el campo
 gaussiano; UOS pone el escaner de hub porque es la geometria de referencia de un caso
 dental —la mide un escaner optico con exactitud de micras, no un volumen de 0,3 mm—. La
@@ -120,15 +120,13 @@ from uos.volumen import (
     nombres_con_palabras,
 )
 
-# A que recurso FHIR R4 corresponde cada clase de asset (§9). El conector con el PMS
+# A que recurso FHIR R4 corresponde cada clase de asset (§4.24). El conector con el PMS
 # —Open Dental primero— necesita saber QUE crear, y eso se puede decir sin servidor.
 #
-# ⚠️ Lo que NO se declara es una referencia concreta. El ejemplo del spec escribe
-# `ImagingStudy/is-9911`, un recurso que existe en algun sitio; este caso no ha pasado por
-# ningun PMS y no hay identificador que citar. Inventar uno haria que un conector intentara
-# resolverlo. Se afirma el tipo, que es verdad hoy, y se deja `resource` vacio.
+# ⚠️ Lo que NO se declara es una referencia concreta, como `ImagingStudy/is-9911`: este caso no
+# ha pasado por ningun PMS y no hay identificador que citar. Inventar uno haria que un conector
+# intentara resolverlo. Se afirma el tipo, que es verdad hoy, y se deja `resource` vacio.
 _RECURSO = {
-    # El spec lo fija: el `.uos` entero se publica como adjunto con su media type (§9).
     AssetKind.IMAGE2D: ("Media", "clinical photograph; `Media` is the resource for images that "
                         "are not DICOM"),
     AssetKind.VOLUME: ("ImagingStudy", "DICOM series"),
@@ -316,10 +314,10 @@ def _columna(c: ColumnaCampo) -> dict[str, Any]:
 class UOSExportAgent(BaseExportAgent):
     """Empaqueta el twin como Unified Oral Scene.
 
-    ⚠️ **Referencia, no transcodifica** (§2.1). Los ficheros entran tal cual y su `sha256`
-    va en el manifiesto: lo que sale del `.uos` es byte-identico a lo que entro. Es lo que
-    permite decir que el contenedor no degrada nada, y lo que hace la procedencia
-    verificable por quien lo reciba sin confiar en nosotros.
+    ⚠️ **Referencia, no transcodifica** (§1.2). Los originales no se tocan ni viajan: el
+    manifiesto los nombra por el `sha256` de sus bytes (§3.4.3). Es lo que permite decir que
+    el contenedor no degrada nada, y a quien tenga un original, comprobar que es el de este
+    caso sin confiar en nosotros.
     """
 
     name = "uos-export-agent"
@@ -411,7 +409,7 @@ class UOSExportAgent(BaseExportAgent):
         # campo. Por eso las dos cosas van juntas y no por separado.
         sin_malla: bool = False,
         previo: Path | None = None,
-        # Quien calculo la registracion, para el `operator` de §6. Lo sabe el orquestador
+        # Quien calculo la registracion, para su `operator` (§4.4). Lo sabe el orquestador
         # —tiene la salida de la fusion geometrica— y este agente no puede deducirlo.
         registrador: str | None = None,
         # Y como la calculo, para el `method`.
@@ -475,9 +473,8 @@ class UOSExportAgent(BaseExportAgent):
         # numero es el del caso en la clinica. Se nombra por su papel en la escena y la
         # trazabilidad la da el sha256, que es mas fuerte que un nombre.
         uri = f"scene/scan{malla.suffix.lower()}"
-        # ⚠️ `document`, no `mesh_gs_scene`. Lo dice el §5.1: la escena es el `.glb`, y el
-        # STL original «PUEDE incluirse como asset document para trazabilidad». Declararlo
-        # escena haria que un visor viera dos escenas y no supiera cual montar.
+        # ⚠️ `document`, no `mesh_gs_scene` (§7): la escena es el `.glb`. Declarar tambien el
+        # original como escena haria que un visor viera dos y no supiera cual montar.
         assets.append(asset_de(
             malla, uri, id_="asset.ios", kind=AssetKind.DOCUMENT, visit=visita.id,
             frame=FRAME_IOS, media_type=_MEDIA.get(malla.suffix.lower(), "model/stl"),
@@ -485,14 +482,13 @@ class UOSExportAgent(BaseExportAgent):
             acquisition=Acquisition(),
             external=True,
         ))
-        # ⚠️ **La ESCENA, ademas del STL.** El §3.1 dibuja `scene/scene.glb` como «STL
-        # convertido» y el §1.1 dice que UOS no re-encodea datos fuente: las dos cosas solo
-        # son compatibles si el convertido es presentacion y el original se queda. glTF hace
-        # falta porque un STL no puede llevar ni indices ni atributos, y el §11.3 pide una
-        # malla a la que colgarle cosas. Se construye desde la malla INGERIDA para que el
-        # orden de vertices —y con el las etiquetas— se conserve.
+        # ⚠️ **La ESCENA, ademas del original.** `scene/scene.glb` es el escaneo convertido a
+        # glTF, y el original se queda declarado (§5.1). Hace falta porque un STL no puede
+        # llevar ni indices ni atributos, ni se le pueden colgar las gaussianas. Se construye
+        # desde la malla INGERIDA para que el orden de vertices —y con el las etiquetas— se
+        # conserve (§5.3).
         # ⚠️ **La registracion se calcula ANTES que la escena**, y no es un detalle de
-        # orden: el §5.1 pide que la relacion GS→malla vaya codificada como `matrix` del
+        # orden: el §5.2 pide que la relacion GS→malla vaya codificada como `matrix` del
         # nodo de gaussianas colgado bajo el de la malla. Sin la transformada no se puede
         # construir la escena, solo un `.glb` con la malla suelta.
         registros = self._registros(snapshot, registrador, metodo_registro)
@@ -722,7 +718,7 @@ class UOSExportAgent(BaseExportAgent):
                     derived_from=[id_],
                 ))
             # Con que paso y que umbral se eligieron las gaussianas del CBCT, si el artefacto
-            # lo trae. Lo exige el perfil de una capa medida (§5.3).
+            # lo trae. Lo exige el perfil de una capa medida (§5.6).
             semilla = self._campo_semilla(snapshot) if medido else {}
             # El esquema tambien sale del fichero, y describe lo que VIAJA: `region_id` no viaja.
             _props = [c for c in _props if c != "region_id"]
@@ -763,7 +759,7 @@ class UOSExportAgent(BaseExportAgent):
             assets.append(declara(
                 uri, id_=id_, kind=AssetKind.MESH_GS_SCENE, visit=visita.id,
                 frame=marco, media_type="application/octet-stream",
-                # El orden de carga del §4.1: malla 10 -> fotos 20 -> GS 25 -> volumen 30.
+                # El orden de carga del §4.2: malla 10 -> fotos 20 -> GS 25 -> volumen 30.
                 load_priority=25, sidecar_uri=descriptor,
                 # La apariencia es capa 3: su color puede venir de los numeros de diente que
                 # puso un modelo, y el PLY no siempre lo dice.
@@ -878,10 +874,10 @@ class UOSExportAgent(BaseExportAgent):
                 nodos_gs=nodos_gs,
                 # Appearance is exported separately: colour may depend on inferred labels.
                 splats=None,
-                # ⚠️ La escena NO se parte por diente y NO lleva el FDI. Se partia (0.4.0)
-                # para que el picking del §11.3 funcionase en un visor ajeno, y el precio
-                # era hornear Layer 3 fuera de `derived/`: quitar ese directorio dejaba de
-                # quitar la inferencia. Las etiquetas siguen viajando en
+                # ⚠️ La escena NO se parte por diente y NO lleva el FDI (§5.3). Partirla
+                # dejaria seleccionar un diente en un visor ajeno, y el precio seria hornear
+                # Layer 3 fuera de `derived/`: quitar ese directorio dejaria de quitar la
+                # inferencia. Las etiquetas viajan en
                 # `derived/seg_teeth`, indexadas por vertice, y quien las quiera las cruza
                 # por indice — que es exacto porque la escena conserva el orden.
                 extras={
@@ -914,7 +910,7 @@ class UOSExportAgent(BaseExportAgent):
                     derived_from=["asset.ios"],
                 ))
 
-            # `derived/` — la segmentacion, Layer 3 y desmontable (§5.5).
+            # `derived/` — la segmentacion, Layer 3 y desmontable (§9.1).
             # ⚠️ Solo si la escena viaja: estas etiquetas indexan sus vertices por posicion,
             # asi que sin ella serian una lista de codigos que no indexa nada. Un derivado
             # que no se puede cruzar con nada es peor que no llevarlo.
@@ -929,7 +925,7 @@ class UOSExportAgent(BaseExportAgent):
                         # escribia `self.version` —la del exportador— en el unico campo
                         # que existe para saber que modelo produjo la inferencia. Es el
                         # mismo fallo de atribucion que el `operator` de la registracion.
-                        # Sin dato se deja `null`: §5.5 admite no saberlo, no admite
+                        # Sin dato se deja `null`: §9.1 admite no saberlo, no admite
                         # inventarlo. El hash de los pesos sigue siendo lo que identifica
                         # el checkpoint de verdad.
                         version=version_segmentador,
@@ -1065,7 +1061,7 @@ class UOSExportAgent(BaseExportAgent):
                 external=True,
                 frame=FRAME_IOS,
                 media_type=_MEDIA.get(foto.suffix.lower(), "image/jpeg"),
-                # §5.3. Lo que se supone de una foto suelta. Si la ficha dice qué es o qué piezas
+                # Lo que se supone de una foto suelta (§7). Si la ficha dice qué es o qué piezas
                 # enseña, manda la ficha (`_ficha`).
                 # `fdi_targets` va vacio porque nadie anoto a que diente apunta cada una,
                 # y vacio significa «no consta» — deducirlo de los pixeles exige la fusion
@@ -1089,7 +1085,7 @@ class UOSExportAgent(BaseExportAgent):
                 external=True,
                 frame=FRAME_IOS,
                 media_type=_MEDIA.get(doc.suffix.lower(), "application/pdf"),
-                # §5.1 Layer 1: es el registro que firmo una persona, no salida de un
+                # Layer 1 (§3.1): es el registro que firmo una persona, no salida de un
                 # modelo. La TRANSCRIPCION de lo que dice vive aparte, en
                 # `clinical/observations.json`, y declara su propia `derivation`.
                 regulatory=Regulatory(layer=1),
@@ -1232,9 +1228,8 @@ class UOSExportAgent(BaseExportAgent):
             )
             fuera.append("the DICOM series (no `FrameOfReferenceUID`)")
         elif cbct is not None and cbct.is_dir():
-            # ⚠️ La serie DICOM entra ENTERA y sin tocar (§5.2). Es lo unico que hace
-            # afirmable que el contenedor no degrada la fuente: si viajara recodificada,
-            # «byte-identico» seria una afirmacion sobre nuestro codec y no sobre el dato.
+            # ⚠️ La serie DICOM se declara ENTERA, corte a corte, y no viaja (§3.4.2): quien la
+            # tenga puede decir que corte no es el de este caso, y no solo que la serie no casa.
             uri = "volume/ct_001/"
             sidecar_uri = SIDECAR.format(id="ct_001")
             # Una sola pasada sobre la serie: de ella salen las partes con su identidad
@@ -1263,7 +1258,7 @@ class UOSExportAgent(BaseExportAgent):
             })
             # ⚠️ El sidecar del volumen SI viaja, y es lo que hace utilizable un volumen
             # referenciado: dice dimensiones, espaciado y orientacion sin parsear DICOM
-            # (§5.2). Sin el, el contenedor no podria ni situar el volumen que referencia.
+            # (§6.1). Sin el, el contenedor no podria ni situar el volumen que referencia.
             extras[sidecar_uri] = json_de(sidecar)
             estudio = fecha_del_estudio(cbct)
             assets.append(asset_de_directorio(
@@ -1348,8 +1343,8 @@ class UOSExportAgent(BaseExportAgent):
         vistas, aviso_vistas = self._vistas(
             snapshot, visita, etiquetas_ios,
             con_apariencia=bool(ids_assets & {"asset.appearance", "asset.gs"}),
-            # Los controles de volumen del §7 —`mpr`, `clip_planes`, la capa `volume`—
-            # solo se escriben si el volumen VIAJA. En un contenedor sin el darian a
+            # Los controles de volumen del §10 —`mpr`, `clip_planes`, la capa `volume`—
+            # solo se escriben si el caso lleva volumen. En uno sin el darian a
             # entender que hay un plano que cortar.
             con_volumen=any(a.kind is AssetKind.VOLUME for a in assets),
         )
@@ -1670,7 +1665,7 @@ class UOSExportAgent(BaseExportAgent):
         escribia `auto:{snapshot.provenance.agent}`, que es el ULTIMO agente que toco la
         procedencia —la fusion semantica— y no el que calculo la ICP. El contenedor
         acreditaba una medida a quien no la hizo, en el unico campo que existe para saber
-        quien la hizo. Sin dato se deja `None`: §6 admite no saberlo, no admite inventarlo.
+        quien la hizo. Sin dato se deja `None`: §4.4 admite no saberlo, no admite inventarlo.
         """
         t = snapshot.provenance.transform
         if t is None:
@@ -1693,8 +1688,8 @@ class UOSExportAgent(BaseExportAgent):
             # ⚠️ El campo del contrato se llama `rms_mm`; aqui se leia `rms_error_mm` con
             # un `getattr(..., None)` que tapaba el fallo de nombre en silencio, asi que
             # TODOS los contenedores salian con `rms_error_mm: null` teniendo el numero
-            # medido a mano. §6 lo pide porque una registracion automatica sin verificar
-            # es provisional, y el residuo es lo unico que dice cuanto de provisional:
+            # medido a mano. Importa porque una registracion automatica sin verificar es
+            # provisional (§4.4), y el residuo es lo unico que dice cuanto de provisional:
             # 0,666 mm y 6 mm no permiten lo mismo. Se lee como atributo, no con `getattr`,
             # para que el dia que alguien lo renombre falle en vez de escribir null.
             rms_error_mm=t.rms_mm,
@@ -1733,7 +1728,7 @@ class UOSExportAgent(BaseExportAgent):
         self, snapshot: TwinSnapshot, visita: Visit, etiquetas: Any | None,
         *, con_apariencia: bool, con_volumen: bool = False,
     ) -> tuple[list[View], list[str]]:
-        """Las vistas del caso (§7), medidas sobre la malla EN EL FRAME CANONICO.
+        """Las vistas del caso (§10), medidas sobre la malla EN EL FRAME CANONICO.
 
         Las posiciones salen del almacen, no del STL: son las mismas que ingirio el
         `mesh-agent` y siguen SIN transformar, que es justo lo que las hace estar en
@@ -1761,11 +1756,10 @@ class UOSExportAgent(BaseExportAgent):
         )
 
     def _fhir(self, assets: list) -> dict[str, FHIRResource]:
-        """El mapeo a FHIR R4 (§9): un TIPO de recurso por asset, y el caso entero.
+        """El mapeo a FHIR R4 (§4.24): un TIPO de recurso por asset, y el caso entero.
 
-        `case` no es un asset: es el `.uos` completo, que el spec publica como
-        `DocumentReference` con el media type del formato en el adjunto. Va con la misma
-        clave que usa el ejemplo del spec para no inventarse una.
+        `case` no es un asset: es el `.uos` completo, como `DocumentReference` con el media
+        type del formato en el adjunto. La clave es la del manifiesto de ejemplo (apendice C).
         """
         fuera = {
             "case": FHIRResource(
@@ -1778,7 +1772,7 @@ class UOSExportAgent(BaseExportAgent):
                 # ⚠️ NO `DocumentReference` como el resto de documentos: lo que lleva son
                 # medidas por diente, y el recurso de FHIR para una medida clinica es
                 # `Observation`. Mapearlo como adjunto lo dejaria fuera del alcance de
-                # cualquier consulta del PMS, que es el punto del §9.
+                # cualquier consulta del PMS, que es para lo que sirve el mapeo.
                 fuera[a.id] = FHIRResource(
                     resource_type="Observation",
                     note="one Observation per tooth and per measurement, with its `subject` and "
@@ -1995,7 +1989,7 @@ class UOSExportAgent(BaseExportAgent):
         return resultado
 
     def _extensiones(self, assets: list) -> dict[str, Extension]:
-        """Lo que este emisor anade al borrador, dicho en voz alta.
+        """Las extensiones que lleva este caso (§12), dichas en voz alta.
 
         Sin esto, un lector ajeno ignora nuestras extensiones **sin enterarse de que las
         ignora**, que convierte un formato abierto en uno que solo su emisor lee entero.

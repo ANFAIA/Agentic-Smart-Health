@@ -1,11 +1,10 @@
-"""`clinical/observations.json` — lo que el informe dice de cada pieza.
+"""`clinical/observations.json` — lo que el informe dice de cada pieza (§8).
 
-⚠️ **Esto es una EXTENSIÓN del borrador, no una parte suya.** El spec v0.3 no le da sitio
-a los atributos clínicos por diente: el §9 los manda a `Observation` de FHIR, o sea a un
-servidor externo. La consecuencia práctica es que un `.uos` suelto no puede responder «qué
-dice el informe del 24», que es justo la pregunta que un clínico hace delante del modelo.
-Se declara aquí con `kind: document`, se mapea a `Observation` en el `fhir_map`, y queda
-escrito que es nuestro para que nadie lo confunda con formato ratificado.
+**Por qué viaja dentro.** FHIR tiene un recurso para esto, `Observation`, pero vive en un
+servidor: sin esta capa, un `.uos` suelto no podría responder «qué dice el informe del 24»,
+que es justo la pregunta que un clínico hace delante del modelo. Es la extensión
+`uos_clinical` (§12.1): se declara con `kind: document` y se mapea a `Observation` en el
+`fhir_map`.
 
 **La transcripción determinista usa Layer 1.** Lo que viaja es la TRANSCRIPCIÓN de un informe que
 firmó una persona: el pH que alguien midió, las raíces que alguien contó. Eso es registro

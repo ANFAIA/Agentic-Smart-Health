@@ -1,9 +1,8 @@
-"""El contenedor fisico: un `.uos` es un ZIP **sin comprimir** (§3).
+"""El contenedor fisico: un `.uos` es un ZIP **sin comprimir** (§2.1).
 
-**Por que STORE.** Los payloads ya vienen comprimidos —DICOM JPEG-LS/J2K, SPZ, GLB con
-Draco— asi que comprimir el ZIP no ahorra y si rompe el acceso aleatorio. Con STORE y el
-directorio central al final, un cliente HTTP con *range requests* lee el indice y baja un
-asset suelto sin traerse el caso entero. Es el mismo precedente que `.usdz`.
+**Por que STORE.** Con STORE y el directorio central al final, un cliente HTTP con *range
+requests* lee el indice y baja un asset suelto sin traerse el caso entero. Es el mismo
+precedente que `.usdz`. Ocupa mas: donde se comprime es dentro de cada asset.
 
 **Y por que `manifest.json` va primero.** Es la identificacion positiva del formato: un
 lector abre los primeros bytes, ve la entrada y su `uos_version`, y ya sabe que tiene
@@ -62,7 +61,7 @@ def write_uos(
     sistema trata como error y no como hueco.
 
     `json_manifiesto` deja al llamante aportar la serializacion que ya hizo. Lo necesita
-    la cadena de procedencia (§8): su eslabon lleva el hash de estos bytes, y volver a
+    la cadena de procedencia (§11.1): su eslabon lleva el hash de estos bytes, y volver a
     serializar aqui dejaria el hash apuntando a una segunda copia que solo se le parece.
     """
     mapa = dict(ficheros)
@@ -139,7 +138,7 @@ def _sin_claves_repetidas(pares: list[tuple[str, Any]]) -> dict[str, Any]:
 def read_manifest_from(
     crudo: bytes, *, nombre: str = "manifest.json"
 ) -> tuple[Manifest, list[str]]:
-    """`(manifiesto, campos ignorados)` aplicando la rama de version que toque (§15)."""
+    """`(manifiesto, campos ignorados)` aplicando la rama de version que toque (§15.2)."""
     from uos.version import Lectura, como_leer, lee_permisivo
 
     doc = json.loads(crudo, object_pairs_hook=_sin_claves_repetidas)
@@ -234,12 +233,10 @@ def _identidad_dicom(
 def partes_y_rango(carpeta: Path) -> tuple[list[Part], list[float] | None]:
     """Las partes de la serie **y el rango de sus pixeles, en la misma pasada** (T-2).
 
-    ⚠️ **Por que van juntos.** El §6.1 dejaba `value_range` nulo alegando que barrer los
-    pixeles en cada exportacion es caro, y la consecuencia era real: un visor sin ventana
-    de visualizacion. Pero el escritor **ya lee cada byte de cada corte** aqui —para el
-    `sha256` del fichero y para el hash de `PixelData`— asi que el minimo y el maximo
-    salen de una lectura que ya estaba pagada. Calcularlos en otro sitio, como se hacia,
-    anadia una tercera pasada sobre el volumen entero por un dato gratuito.
+    ⚠️ **Por que van juntos.** El §6.1 pide medir `value_range` sobre todos los cortes, y sin
+    el un visor no tiene ventana de visualizacion. El escritor **ya lee cada byte de cada
+    corte** aqui —para el `sha256` del fichero y para el hash de `PixelData`— asi que el
+    minimo y el maximo salen de una lectura que ya estaba pagada.
 
     El rango va SIN reescalar: `slope`/`intercept` los aplica quien describe la serie,
     que es quien ha leido esas etiquetas.

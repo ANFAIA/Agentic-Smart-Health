@@ -74,7 +74,7 @@ def test_nada_va_comprimido(tmp_path, malla):
 
 
 def test_lo_que_sale_es_BYTE_IDENTICO_a_lo_que_entro(tmp_path, malla):
-    """Referencia, no transcodificacion (§2.1). Es lo que permite afirmar que el
+    """Referencia, no transcodificacion (§1.2). Es lo que permite afirmar que el
     contenedor no degrada nada, y lo que hace la trazabilidad forense posible."""
     original = malla.read_bytes()
     salida = write_uos(tmp_path / "caso.uos", _manifiesto([_asset(malla)]),
@@ -113,7 +113,7 @@ def test_las_rutas_internas_no_pueden_escapar():
 
 # --- el validador ------------------------------------------------------------ #
 def test_un_hash_que_no_cuadra_invalida(tmp_path, malla):
-    """Verificar es la politica en ingesta (§8): si el sha256 no cuadra, el asset no es el
+    """Un lector DEBE comprobarlo (§3.4.1): si el sha256 no cuadra, el asset no es el
     que el manifiesto dice, y eso invalida el caso entero."""
     a = _asset(malla, sha256="f" * 64)
     salida = write_uos(tmp_path / "caso.uos", _manifiesto([a]),
@@ -125,7 +125,7 @@ def test_un_hash_que_no_cuadra_invalida(tmp_path, malla):
 
 
 def test_un_frame_desconectado_del_canonico_invalida(tmp_path, malla):
-    """§6: el grafo DEBE ser conexo hacia el canonico. Si no, un asset queda sin forma de
+    """§3.2: el grafo DEBE ser conexo hacia el canonico. Si no, un asset queda sin forma de
     alinearse y el visor lo colocaria en el sitio equivocado sin poder detectarlo."""
     a = _asset(malla, frame="frame.huerfano")
     m = _manifiesto([a], frames=[Frame(id="frame.huerfano")])
@@ -235,7 +235,7 @@ def test_un_registro_de_una_PERSONA_sin_verificar_no_es_provisional(tmp_path, ma
 
 
 def test_layer_3_tiene_que_vivir_en_derived(tmp_path, malla):
-    """La regla que hace que `derived/` sea DESMONTABLE (§5.5): si un asset de inferencia
+    """La regla que hace que `derived/` sea DESMONTABLE (§9): si un asset de inferencia
     vive fuera, borrar el directorio no lo quita y el caso deja de ser distribuible donde
     el modulo no esta habilitado."""
     a = _asset(malla, regulatory=Regulatory(layer=3))
@@ -248,7 +248,7 @@ def test_layer_3_tiene_que_vivir_en_derived(tmp_path, malla):
 
 
 def test_el_nivel_de_conformidad_sale_de_lo_que_hay(tmp_path, malla):
-    """UOS-Core es manifiesto + mesh_gs_scene + image2d (§12). Sin volumen no se puede
+    """UOS-Core es manifiesto + mesh_gs_scene (§13.1). Sin volumen no se puede
     declarar UOS-Vol, y decirlo mal haria que un implementador no pudiera fiarse."""
     salida = write_uos(tmp_path / "caso.uos", _manifiesto([_asset(malla)]),
                          [("scene/scan.stl", malla)])
@@ -260,7 +260,7 @@ def test_el_nivel_de_conformidad_sale_de_lo_que_hay(tmp_path, malla):
 
 def test_el_manifiesto_se_relee_igual(tmp_path, malla):
     """Ida y vuelta exacta: el manifiesto es el contrato, y un contrato que cambia al
-    releerse no sirve para encadenar hashes entre versiones (§8)."""
+    releerse no sirve para encadenar hashes entre versiones (§11.1)."""
     m = _manifiesto([_asset(malla)], created=datetime(2026, 8, 23, tzinfo=UTC))
     salida = write_uos(tmp_path / "caso.uos", m, [("scene/scan.stl", malla)])
 
@@ -321,7 +321,7 @@ def test_un_seudonimo_hecho_con_una_sal_publica_se_declara(tmp_path, malla):
 
 
 def test_sin_malla_no_hay_frame_canonico_y_se_declara(tmp_path):
-    """En UOS el hub geometrico ES el escaner (§2.2). Sin el, todo lo demas queda sin
+    """En UOS el hub geometrico ES el escaner (§3.2). Sin el, todo lo demas queda sin
     ancla y no hay escena que empaquetar — se dice, no se empaqueta a medias."""
     from datetime import datetime
 
@@ -661,7 +661,7 @@ def _stl_binario(triangulos: int = 4) -> bytes:
     return crudo
 
 
-# --- §6: la registracion, que llevaba dos fallos callados --------------------- #
+# --- §4.4: la registracion, que llevaba dos fallos callados ------------------- #
 def _registro_de(ruta) -> dict:
     """La unica registracion del contenedor escrito."""
     with zipfile.ZipFile(ruta) as z:
@@ -694,7 +694,7 @@ def test_el_rms_del_registro_LLEGA_al_manifiesto(tmp_path, malla):
     `rms_error_mm` con un `getattr(..., None)`, asi que TODOS los contenedores salian con
     `rms_error_mm: null` teniendo el residuo medido.
 
-    §6 lo pide porque una registracion automatica sin `verified_by` es provisional, y el
+    Importa porque una registracion automatica sin `verified_by` es provisional (§4.4), y el
     residuo es lo unico que dice cuanto de provisional: 0,666 mm y 6 mm no permiten lo
     mismo. Un `null` ahi no es un hueco, es tirar una medida que ya existe.
     """
@@ -782,7 +782,7 @@ def test_un_registro_vetado_no_se_declara_apto_y_se_dice_aunque_no_haya_informe(
 
 
 def test_sin_saber_quien_registro_se_deja_NULL_y_no_se_inventa(tmp_path, malla):
-    """§6 admite no saber quien registro. No admite escribir a alguien que no fue."""
+    """§4.4 admite no saber quien registro. No admite escribir a alguien que no fue."""
     import numpy as np
     from uos.agente import UOSExportAgent
 
@@ -794,7 +794,7 @@ def test_sin_saber_quien_registro_se_deja_NULL_y_no_se_inventa(tmp_path, malla):
     assert _registro_de(salida.path)["operator"] is None
 
 
-# --- §5.1: metadata odontologica por sub-mesh -------------------------------- #
+# --- §5.3: la escena no lleva dientes ---------------------------------------- #
 def _gltf_de(ruta) -> dict:
     """El chunk JSON del `scene.glb` del contenedor."""
     import struct
@@ -806,11 +806,11 @@ def _gltf_de(ruta) -> dict:
 
 
 def test_la_escena_NO_lleva_el_FDI_ni_por_sub_mesh_ni_por_gaussiana(tmp_path, malla):
-    """B-1: `scene/scene.glb` es Layer 1 y el codigo FDI sale de un segmentador.
+    """B-1: `scene/scene.glb` no es Layer 3 y el codigo FDI sale de un segmentador (§5.3).
 
-    Se emitia (0.4.0) para que el picking del §11.3 funcionase en un visor ajeno, y el
-    precio era que quitar `derived/` dejaba de quitar la inferencia: la malla seguia
-    partida en catorce trozos con su codigo. La revision externa lo declaro bloqueante.
+    Se emitia (0.4.0) para poder seleccionar un diente en un visor ajeno, y el precio era
+    que quitar `derived/` dejaba de quitar la inferencia: la malla seguia partida en catorce
+    trozos con su codigo. La revision externa lo declaro bloqueante.
 
     Un solo primitive, sin `extras`, y la primitiva de gaussianas sin `_REGION_ID`. Las
     etiquetas siguen viajando enteras en `derived/seg_teeth`, que es lo que el segundo
@@ -935,9 +935,9 @@ def test_seg_teeth_declara_los_pesos_de_las_etiquetas_y_no_otros(tmp_path, malla
     assert meta_de()["weights_sha256"] is None
 
 
-# --- §12: el esquema publicado ------------------------------------------------ #
+# --- §1.5: el esquema publicado ----------------------------------------------- #
 def test_el_esquema_publicado_valida_un_contenedor_de_verdad(tmp_path, malla):
-    """§12 pide que el validador contraste contra un «JSON Schema publicado por version».
+    """§13.2 pide que el validador contraste contra el JSON Schema publicado.
 
     Validabamos con Pydantic, que es correcto y es NUESTRO: alguien ajeno no tenia contra
     que comprobar un `.uos`. Un formato cuya unica definicion ejecutable vive dentro de la
@@ -1308,8 +1308,8 @@ def _campo_apariencia(n=64, con_sh1=True, con_region=True):
 def test_la_apariencia_viaja_DENTRO_del_gltf_con_la_extension_de_Khronos(tmp_path):
     """La capa 3DGS como primitiva `KHR_gaussian_splatting`, no como puntero a un `.ply`.
 
-    ⚠️ **Es la diferencia entre un formato abierto y uno nuestro.** Con el fallback
-    `extras.uos_gs_uri` que el borrador admite, un visor glTF cualquiera abre la escena,
+    ⚠️ **Es la diferencia entre un formato abierto y uno nuestro.** Con un
+    `extras.uos_gs_uri`, un visor glTF cualquiera abre la escena,
     encuentra un puntero a un fichero opaco y **no dibuja la apariencia**: sólo la lee quien
     conozca nuestra convención. Con la extensión la dibuja cualquier implementación
     conforme sin saber nada de UOS.
@@ -1359,7 +1359,7 @@ def test_la_apariencia_viaja_DENTRO_del_gltf_con_la_extension_de_Khronos(tmp_pat
     # El FDI por gaussiana NO viaja: es Layer 3 y esta escena es Layer 1 (B-1).
     assert "_REGION_ID" not in a
 
-    # Y la apariencia cuelga del nodo de la malla, que ES el marco canónico (§5.1).
+    # Y la apariencia cuelga del nodo de la malla, que ES el marco canónico (§5.2).
     assert doc["nodes"][0]["children"] == [1]
     assert doc["nodes"][1]["mesh"] == 1
 

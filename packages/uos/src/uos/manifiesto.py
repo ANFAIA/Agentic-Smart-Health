@@ -24,7 +24,7 @@ MEDIA_TYPE = "application/vnd.uos+zip"
 
 
 class PHIState(StrEnum):
-    """Anonimizacion como ESTADO EXPLICITO (§2.6), no como suposicion.
+    """Anonimizacion como ESTADO EXPLICITO (§4.18), no como suposicion.
 
     Un `.uos` dice en que estado esta y los visores lo respetan —banner, politicas de
     export—. Sin este campo, «no se si lleva datos identificables» y «no los lleva» serian
@@ -38,7 +38,7 @@ class PHIState(StrEnum):
 
 
 class AssetKind(StrEnum):
-    """`kind` de un asset (§4.1). El nivel UOS-Core solo exige los tres primeros."""
+    """`kind` de un asset (§4.2). El nivel UOS-Core solo exige `mesh_gs_scene` (§13.1)."""
 
     VOLUME = "volume"
     MESH_GS_SCENE = "mesh_gs_scene"
@@ -48,7 +48,7 @@ class AssetKind(StrEnum):
     DOCUMENT = "document"
 
 
-# Orden de carga progresiva (§4.1): menor = antes. La escena de malla primero porque es
+# Orden de carga progresiva (§4.2): menor = antes. La escena de malla primero porque es
 # lo que permite ensenar algo util habiendo leido solo el manifiesto y el asset mas ligero.
 PRIORIDAD = {
     AssetKind.MESH_GS_SCENE: 10,
@@ -111,7 +111,7 @@ class ClearanceStatus(StrEnum):
 
 
 class Regulatory(BaseModel):
-    """La capa regulatoria del asset (§1.1) y lo que un regulador dice de el.
+    """La capa regulatoria del asset (§3.1) y lo que un regulador dice de el.
 
     **Las tres capas.** 1 es lo adquirido y su transcripcion; 2 es lo COMPUTADO por un
     procedimiento sin modelo clinico preentrenado a partir de fuentes declaradas —
@@ -329,7 +329,7 @@ class Acquisition(BaseModel):
 
 
 class Projection(BaseModel):
-    """Que clase de imagen 2D es y a que piezas apunta (§5.3).
+    """Que clase de imagen 2D es y a que piezas apunta (§7).
 
     `fdi_targets` va VACIO cuando no se sabe, que con una foto suelta de una carpeta de
     clinica es lo normal: nadie anoto a que diente apunta. Vacio significa «no consta»,
@@ -403,10 +403,10 @@ def direccion_de_contenido(sha256: str) -> str:
 
 
 class Asset(BaseModel):
-    """El sobre comun a todo asset (§4.1).
+    """El sobre comun a todo asset (§4.2).
 
-    `sha256` no es decorativo: es lo que hace la procedencia verificable (§2.5) y lo que
-    permite decir que el DICOM que sale es byte-identico al que entro.
+    `sha256` no es decorativo: es lo que identifica el fichero (§3.4), y lo que deja a quien
+    tenga un original comprobar que es el de este caso.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -468,10 +468,10 @@ class Asset(BaseModel):
     )
     # Solo en assets que son un directorio (`uri` acabada en `/`). Ver `Part` y
     # `digesto_de_partes`.
-    # ⚠️ §5.3. `projection` describe QUE tipo de imagen es y a que dientes apunta; `pose`
-    # —donde estaba la camara— es explicitamente opcional en el spec y aqui no se emite:
-    # una foto intraoral de una carpeta de clinica no trae pose, y calcularla exige la
-    # fusion foto↔malla, que esta medida y no converge barata sin calibracion.
+    # ⚠️ `projection` describe QUE tipo de imagen es y a que dientes apunta (§7). Donde estaba la
+    # camara no tiene campo: una foto intraoral de una carpeta de clinica no lo dice, y
+    # calcularlo exige la fusion foto↔malla, que esta medida y no converge barata sin
+    # calibracion.
     projection: Projection | None = Field(
         default=None,
         description=(
@@ -486,7 +486,7 @@ class Asset(BaseModel):
             "what lets a validator say which slice is wrong instead of 'the series does not match'."
         ),
     )
-    # Sidecar que describe el asset sin obligar a parsearlo. Lo pide §5.2 para el volumen:
+    # Sidecar que describe el asset sin obligar a parsearlo. Lo pide §6.1 para el volumen:
     # un visor web no deberia necesitar un parser DICOM completo para saber que le llega.
     sidecar_uri: str | None = Field(
         default=None,
@@ -495,19 +495,9 @@ class Asset(BaseModel):
             "parser for its format."
         ),
     )
-    # ⚠️ **De que otros assets sale este. No hay § que lo defina, y hace falta.**
-    #
-    # `scene/scene.glb` es la malla del escaner reindexada a glTF: MISMA geometria,
-    # 220.085 triangulos, los mismos que el STL. Pero el manifiesto lo declaraba como un
-    # asset suelto de tipo `mesh_gs_scene` —sin sidecar y sin ningun enlace al `asset.ios`
-    # que se declara FUERA por su hash—, asi que quien recibiera el contenedor no tenia
-    # como saber que esa malla es una conversion del escaner y no una fuente independiente.
-    # El dato estaba, pero dentro del propio GLB (`extras.uos_source_asset`): habia que
-    # parsear dieciocho megas de glTF para enterarse de algo que el manifiesto puede decir
-    # en una linea.
-    #
-    # Es informacion que SUMA: un lector que no conozca el campo lo ignora y abre el caso
-    # igual. Por eso va en `extensions_used` y nunca en `extensions_required`.
+    # ⚠️ **De que otros assets sale este (§4.2).** `scene/scene.glb` es la malla del escaner
+    # convertida a glTF, con los mismos triangulos. Sin este enlace, quien reciba el contenedor
+    # no sabe que es una conversion y no otra fuente si no abre el GLB.
     derived_from: list[str] = Field(
         default_factory=list,
         description=(
@@ -537,10 +527,9 @@ class Asset(BaseModel):
     # formato, y por eso el defecto de este campo es lo unico que sorprende: `False` porque
     # describe el sobre, no una recomendacion.
     #
-    # Lo que el contenedor afirma de un asset asi es «se que fichero es», no «lo tengo». La
-    # verificacion byte a byte que el §1.1 del borrador pide del DICOM adquirido no se puede
-    # dar por construccion, y no se finge: `parts` sigue viajando para que quien SI lo
-    # custodie pueda demostrar que no le falta un corte.
+    # Lo que el contenedor afirma de un asset asi es «se que fichero es», no «lo tengo»
+    # (§3.4.3). Sus bytes no se pueden comprobar desde dentro, y no se finge: `parts` sigue
+    # viajando para que quien SI lo custodie pueda demostrar que no le falta un corte.
     #
     # El validador lo dice UNA vez por contenedor y no una por asset: si todos los
     # originales son externos siempre, un aviso por cada uno no distingue nada.
@@ -565,7 +554,7 @@ class Asset(BaseModel):
     @field_validator("uri")
     @classmethod
     def _relativa_y_ascii(cls, v: str) -> str:
-        """Rutas internas relativas, ASCII y sin `..` (§3).
+        """Rutas internas relativas, ASCII y sin `..` (§2.1).
 
         No es purismo: un `..` en una ruta de ZIP es la travesia de directorios clasica, y
         un lector que la resuelva ingenuamente escribe fuera del destino.
@@ -623,12 +612,10 @@ class Asset(BaseModel):
 
 
 def digesto_de_partes(partes: list[Part]) -> str:
-    """El `sha256` de un asset-directorio: hash sobre `nombre\0hash\n` ordenado.
+    """El `sha256` de un asset-directorio: un hash sobre sus partes, ordenadas (§3.4.2).
 
-    El spec da un `sha256` por asset y no dice como se calcula cuando el asset es una serie
-    entera. Se define aqui, y **se define en vez de elegirse en el escritor**: si el
-    validador lo calculara de otra forma, un contenedor valido daria invalido y nadie
-    sabria cual de los dos tiene razon.
+    Lo define la norma **y no lo elige el escritor**: si el validador lo calculara de otra
+    forma, un contenedor valido daria invalido y nadie sabria cual de los dos tiene razon.
 
     ⚠️ **Sobre la IDENTIDAD de la serie, no sobre una serializacion suya (D-3).** Iba sobre
     el nombre y el hash del fichero, y los dos cambian al de-identificar: reescribir
@@ -774,7 +761,7 @@ class Locator(BaseModel):
 
 
 class Frame(BaseModel):
-    """Un sistema de coordenadas con nombre. El canonico es el hub geometrico (§2.2).
+    """Un sistema de coordenadas con nombre. El canonico es el hub geometrico (§3.2).
 
     ⚠️ **Un frame es POR ADQUISICION, no por aparato (D-2).** Dos escaneos del mismo
     paciente en visitas distintas son frames distintos aunque salgan del mismo escaner.
@@ -826,7 +813,7 @@ class Frame(BaseModel):
 
 
 class Registration(BaseModel):
-    """Relacion espacial entre dos frames. **Objeto de primera clase** (§6).
+    """Relacion espacial entre dos frames. **Objeto de primera clase** (§4.4).
 
     Toda relacion es explicita, auditable y firmable. La transformada lleva puntos de
     `source_frame` a `target_frame`, en milimetros y mano derecha.
@@ -993,14 +980,14 @@ class Subject(BaseModel):
 
 
 class FHIRResource(BaseModel):
-    """A que recurso FHIR R4 corresponde un asset (§9), para el conector con el PMS.
+    """A que recurso FHIR R4 corresponde un asset (§4.24), para el conector con el PMS.
 
-    ⚠️ **`resource` es una referencia y `resource_type` un TIPO, y no son lo mismo.** El
-    ejemplo del spec escribe `"resource": "ImagingStudy/is-9911"`, o sea una referencia a un
-    recurso que existe en un servidor concreto. Nosotros no tenemos ese servidor: el caso no
-    ha pasado por ningun PMS y no hay identificador que citar. Declarar uno inventado seria
-    exactamente el fallo del ADR 003 —plausible, silencioso y ya dentro del contrato—,
-    porque un conector que lo leyera intentaria resolverlo.
+    ⚠️ **`resource` es una referencia y `resource_type` un TIPO, y no son lo mismo.** Una
+    referencia, como `ImagingStudy/is-9911`, es la de un recurso que existe en un servidor
+    concreto. Nosotros no tenemos ese servidor: el caso no ha pasado por ningun PMS y no hay
+    identificador que citar. Declarar uno inventado seria exactamente el fallo del ADR 003
+    —plausible, silencioso y ya dentro del contrato—, porque un conector que lo leyera
+    intentaria resolverlo.
 
     Asi que se declara lo que SI se sabe: el tipo de recurso al que corresponde cada asset.
     Es una afirmacion de tipo, verdadera hoy y sin servidor, y es lo que un conector
@@ -1029,18 +1016,12 @@ class FHIRResource(BaseModel):
 
 
 class Extension(BaseModel):
-    """Una extension del formato, DECLARADA (no hay §; es propuesta nuestra).
+    """Una extension del formato, DECLARADA (§12).
 
-    **Por que hace falta.** UOS se apoya en glTF, que trae `extensionsUsed` /
-    `extensionsRequired` desde la 1.0 y los mantiene sin cambios en la 2.0: un lector abre
-    el fichero, ve que extensiones trae, y sabe si puede leerlo entero, en parte o nada.
-    UOS v0.3 **no hereda ese mecanismo a nivel de contenedor**: ni el manifiesto ni el
-    sobre de asset tienen donde
-    decir «esto es una extension, se llama asi, y si no la entiendes ignorala».
-
-    La consecuencia practica la vimos implementando: nuestras extensiones —la capa clinica,
-    los descriptores de gaussianas medidas— viven en directorios propios y **un lector
-    ajeno las ignora sin enterarse de que las ignora**. Eso convierte un formato abierto en
+    **Por que hace falta.** El mecanismo es el de glTF: un lector abre el fichero, ve que
+    extensiones trae, y sabe si puede leerlo entero, en parte o nada. Sin el, lo que va en
+    directorios propios —la capa clinica, los descriptores de gaussianas medidas— **un lector
+    ajeno lo ignora sin enterarse de que lo ignora**. Eso convierte un formato abierto en
     uno que solo el emisor lee entero, que es justo lo que UOS existe para evitar.
 
     ⚠️ La distincion entre `used` y `required` es el corazon del mecanismo, no burocracia:
@@ -1080,7 +1061,7 @@ class Extension(BaseModel):
 
 
 class Provenance(BaseModel):
-    """Chain de hashes entre versiones del caso (§8). `.uos` es append-only logico."""
+    """Chain de hashes entre versiones del caso (§11.1). `.uos` es append-only logico."""
 
     model_config = ConfigDict(extra="forbid")
     prev_manifest_sha256: str | None = Field(
@@ -1100,7 +1081,7 @@ class Provenance(BaseModel):
 
 
 class Manifest(BaseModel):
-    """`manifest.json`. DEBE ser la primera entrada fisica del ZIP (§3)."""
+    """`manifest.json`. DEBE ser la primera entrada fisica del ZIP (§2.1)."""
 
     model_config = ConfigDict(extra="forbid")
     uos_version: str = Field(

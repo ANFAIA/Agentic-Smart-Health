@@ -5,8 +5,7 @@
 
 **Por que existe.** Un formato cuya unica definicion ejecutable vive dentro de su
 implementacion de referencia obliga a un segundo implementador a comprobar su lector
-contra su propia salida, que es comprobar nada. La §16 lo listaba como pendiente y la
-revision externa lo declaro bloqueante antes de anunciar el formato (G-4).
+contra su propia salida, que es comprobar nada. Cada caso esta en la tabla del §16.
 
 **Que produce.** Un contenedor VALIDO y varios rotos a proposito, cada uno con un solo
 defecto y con la clase de error que debe producir escrita al lado, en `expected.json`. Un
@@ -66,7 +65,7 @@ def _reescribe(origen: Path, destino: Path, cambia) -> None:
 def _manifiesto(crudo: bytes, toca) -> bytes:
     """Aplica `toca(dict)` al manifiesto y lo vuelve a serializar.
 
-    ⚠️ **Y suelta la cadena de procedencia.** El §8 encadena el `sha256` de los BYTES del
+    ⚠️ **Y suelta la cadena de procedencia.** El §11.1 encadena el `sha256` de los BYTES del
     manifiesto, asi que tocarlo —para lo que sea— invalida la cadena. Un caso que quiere
     probar UNA regla y falla por dos no prueba ninguna: quien corra el banco no sabria cual
     de las dos rechazo su lector. Un contenedor sin cadena es valido (es la primera version
