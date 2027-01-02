@@ -39,6 +39,13 @@ human-readable and linked to the relevant pull request or issue where applicable
   a plain ICP that finds its own way sees the even ones. If both are right they agree, biting or not. What it cannot see is
   what goes wrong in both at once. The 139 people left, the five criteria and what is expected of each are
   [written down](docs/research/registro-en-personas-2.md) before downloading anyone.
+- **The registration no longer refuses a mouth just because some teeth have moved.** With braces between the CBCT and the
+  scan, the position was right but it was refused, as if the scan were somebody else's. Now, if at least half of the teeth are
+  still in place, it relies only on them, says which ones, and says that the rest cannot be planned on by joining the two
+  tests. Measured once on simulated patients, with the criteria fixed beforehand: with the six front teeth moved it accepts
+  28 of 48 scans, and it still refuses the 48 of somebody else. When it is the back teeth
+  that have moved outwards it accepts 5 of 24, and then it can be wrong about which ones moved. See
+  [the note](docs/research/registro-por-bordes.md#9--si-se-han-movido-dientes-entre-las-dos-pruebas).
 - **The registration says when the patient seems to have moved during the CBCT.** If the head shifts halfway round, every
   tooth comes out twice, and the program kept one of the two copies without a word. Now, with the scan in place, it looks
   next to it for another spot where it fits almost as well. If there is one, it refuses or warns: the review gate asks
