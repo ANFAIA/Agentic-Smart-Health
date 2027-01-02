@@ -368,7 +368,7 @@ def test_la_sombra_de_la_mejilla_no_parece_una_caries(de_masticar: bool) -> None
     """Dos manchas igual de oscuras en los dientes y en la encía: una a media foto y otra al fondo.
 
     La de media foto es de verdad: una corona de metal, un lunar. La del fondo es la mejilla. En la
-    foto de la cara de masticar, los dientes se ven bien en todas partes y es la encía la que no.
+    foto de la cara de masticar llega más luz: si es gris, como aquí, también es metal.
     """
     n = 4000
     x = np.tile(np.linspace(-1, 1, n), 2)
@@ -388,6 +388,26 @@ def test_la_sombra_de_la_mejilla_no_parece_una_caries(de_masticar: bool) -> None
     assert (salida.peso > 0).tolist() == queda.tolist()
     # De lo que no está en sombra solo se va la orilla.
     assert queda[~(media | fondo)].mean() > 0.95
+
+
+@pytest.mark.parametrize("color, donde, se_queda", [
+    ([1.0, 0.45, 0.3], (7, 10), False),   # la mejilla, que entra por fuera y es roja
+    ([0.55, 0.5, 0.45], (7, 10), True),   # una corona de metal
+    ([1.0, 0.45, 0.3], (4, 6), True),     # una caries en medio de la muela
+])
+def test_en_la_cara_de_masticar_la_sombra_entra_por_fuera(
+        color: list[float], donde: tuple[int, int], se_queda: bool) -> None:
+    x, y = (c.ravel() for c in np.meshgrid(np.arange(0, 10, 0.17), np.arange(0, 10, 0.17)))
+    n, mancha = len(x), (x >= donde[0]) & (x <= donde[1])
+    m = fr.Muestras(np.column_stack([x, y, 0 * x]), np.tile([0.0, 0, 1], (n, 1)),
+                    np.full(n, 27), np.full(n, 27), np.ones(n))
+    plano = np.where(mancha[:, None], 0.5 * np.array(color), [0.8, 0.7, 0.55])
+    mirada = fr._Mirada(plano, np.ones(n, np.int8), np.ones(n),
+                        np.column_stack([0.76 + 0.02 * x, 0 * x]), np.ones(n), True)
+    salida, = fr._sin_labios_ni_sombras(m, [mirada], [np.zeros((n, 3))], plano[None])
+    queda = salida.clase > 0
+    assert queda[mancha].all() if se_queda else not queda[mancha].any()
+    assert queda[~mancha].mean() > 0.85
 
 
 def test_si_lo_poco_que_se_ve_esta_en_sombra_no_se_pinta_nada(monkeypatch) -> None:

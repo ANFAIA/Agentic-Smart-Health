@@ -94,6 +94,9 @@ ENCIA_CLARA = 0.85
 #: Donde llega menos de esta luz (en logaritmo, frente a la de toda la foto), no se coge lo que
 #: queda por debajo de esta parte de la claridad de los dientes: parecería una caries.
 AL_BORDE, POCA_LUZ, SOMBRA = 0.75, -0.5, 0.7
+#: En las de la cara de masticar, la mejilla hace sombra solo por un lado, y es roja porque la luz
+#: pasa por ella: el rojo, frente al verde, es al menos estas veces el de los dientes.
+ROJIZA = 1.2
 #: Ahí, y en las fotos de la cara de masticar, tampoco se coge la encía que queda por debajo de esta
 #: parte de la claridad de toda la encía: es el hueco de la mejilla.
 ENCIA_OSCURA = 0.5
@@ -654,14 +657,17 @@ def _sin_labios_ni_sombras(m: Muestras, miradas: Sequence[_Mirada], luces: Seque
 
     diente, encia = normal(1), normal(2)
     salida = []
-    for y, luz, mirada in zip(claro, luces, miradas, strict=True):
+    for color, y, luz, mirada in zip(plano, claro, luces, miradas, strict=True):
         corona, rosa = mirada.clase == 1, mirada.clase == 2
         al_borde = np.abs(mirada.sitio[:, 0]) > AL_BORDE
         fuera = rosa & (y > ENCIA_CLARA * diente)
         sombra = rosa & (al_borde | mirada.de_masticar) & (y < ENCIA_OSCURA * encia)
-        if not mirada.de_masticar:
+        en_sombra = corona & al_borde & (y < SOMBRA * diente)
+        if mirada.de_masticar:
+            sombra |= _entra_por_fuera(m, mirada, en_sombra, color)
+        else:
             llega = luz.mean(1) - np.median(luz[corona].mean(1))
-            sombra |= corona & al_borde & (llega < POCA_LUZ) & (y < SOMBRA * diente)
+            sombra |= en_sombra & (llega < POCA_LUZ)
         for suyos in (corona, rosa):
             if (sombra & suyos).any():
                 # Con lo que la rodea, que está a media sombra.
@@ -670,6 +676,31 @@ def _sin_labios_ni_sombras(m: Muestras, miradas: Sequence[_Mirada], luces: Seque
                 fuera |= suyos & np.isfinite(cerca)
         salida.append(replace(mirada, clase=np.where(fuera, 0, mirada.clase),
                               peso=np.where(fuera, 0.0, mirada.peso)))
+    return salida
+
+
+def _entra_por_fuera(m: Muestras, mirada: _Mirada, oscuro: np.ndarray,
+                     color: np.ndarray) -> np.ndarray:
+    """De lo oscuro, lo que es la sombra de la mejilla: llega al lado de fuera del diente y es rojo.
+
+    Una caries o un surco pueden ser del mismo color, pero están en medio. El metal es gris.
+    """
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    from scipy.spatial import cKDTree
+
+    corona, fuera = mirada.clase == 1, np.abs(mirada.sitio[:, 0])
+    rojo = color[:, 0] / np.maximum(color[:, 1], 1e-6)
+    salida = np.zeros(len(m), dtype=bool)
+    for pieza in np.unique(m.vecino[oscuro]):
+        suyo = np.flatnonzero(oscuro & (m.vecino == pieza))
+        a, b = cKDTree(m.puntos[suyo]).query_pairs(3 * PASO_DIENTE_MM, output_type="ndarray").T
+        n, trozo = connected_components(coo_matrix(
+            (np.ones(len(a)), (a, b)), (len(suyo), len(suyo))), directed=False)
+        orilla = fuera[suyo] >= np.percentile(fuera[corona & (m.vecino == pieza)], 75)
+        rojizo = rojo[suyo] > ROJIZA * np.median(rojo[corona])
+        llega, tira = (np.bincount(trozo, x, n) for x in (orilla, rojizo))
+        salida[suyo[((llega > 0) & (tira > np.bincount(trozo) / 3))[trozo]]] = True
     return salida
 
 
