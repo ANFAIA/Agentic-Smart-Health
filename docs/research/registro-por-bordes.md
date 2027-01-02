@@ -69,7 +69,8 @@ la corona está en su sitio, su superficie es el borde de los dientes y el gris 
    con ese y repite.
 4. **Gana la pose en que más baja.**
 
-Solo usa la corona. Con una serie incompleta es lo mismo: al final solo cuenta lo que cae en un corte.
+Solo usa la corona. Con una serie incompleta es lo mismo: al final solo cuenta lo que cae en un corte. Si el
+CBCT se acaba a media corona, hay un paso más (§7).
 
 **Cuándo no se fía de sí mismo.** Pone la confianza a cero, y el caso va a revisión, en tres casos:
 
@@ -163,11 +164,10 @@ acierta o avisa. Encontró dos agujeros en el aviso, que se han arreglado (enmie
   escaneo y de 1,99 en otro, y los dos salen con confianza de 0,70 o más y declarando 0,28 mm.
 - **Un CBCT de 4 × 4 cm.** Uno de tres queda a 0,42 mm, con el peor punto a 1,53, y confianza 0,82.
 - **Los códigos FDI corridos una pieza.** No cambian la pose, y el registro no dice nada.
-- **Un CBCT que se acaba a media corona** (visto el 2 de enero de 2027, y sin arreglar). Las cúspides se van al último
-  corte. En el maniquí, si falta una quinta parte de las coronas quedan a 0,8 mm de su sitio, y si falta la mitad, a
-  2,3, con confianza de 0,8 o más. Puede pasar con un CBCT de un solo maxilar y el escaneo del otro.
 - **Que lo que declara se queda corto.** No cubre el error en 3 de 3 con mucho metal, ni en 3 de 4 con la
   superficie 0,3 mm distinta.
+
+Un CBCT que se acaba a media corona también lo engañaba, y se ha arreglado (§7).
 
 Y al revés: **con ortodoncia veta aunque esté bien.** Con los seis dientes de delante movidos 1,5 mm veta 4
 de 4, y la pose está a 0,14–0,38 mm de su sitio. Con dientes de menos o coronas nuevas no veta.
@@ -267,7 +267,53 @@ gastados, a otro tamaño:
 Se encogen a la vez la boca y el CBCT, así que una fila no se compara con otra. En personas no se sabe el error,
 pero [cada diente encaja mejor](registro-en-personas.md#8--mirado-después).
 
-## 7 · Lo que no se podrá afirmar
+## 7 · Si el CBCT se acaba a media corona
+
+Pasa, por ejemplo, con un CBCT de un solo maxilar y el escaneo del otro: trae parte de las coronas, y el resto queda
+más allá del último corte. Se vio el 2 de enero de 2027: la pose se iba, a veces varios milímetros, y en parte de los
+casos salía con confianza de sobra.
+
+**Por qué.** El registro mide cuánto baja el gris, de media en los puntos que caen dentro del CBCT. Qué puntos son esos
+depende de la pose, así que la media también sube empujando fuera los que peor se ven. No era, como pareció al
+principio, que donde se acaba la imagen se viera un borde falso: quitándolo no cambiaba nada. Contar siempre los mismos
+puntos tampoco servía: con bocas de verdad quedaba peor.
+
+**Qué hace ahora.** Si queda fuera más de un 10 % de las coronas, al final cada punto tira hacia su propio borde, se
+marque mucho o poco, y el que lo tiene lejos cuenta menos. Nadie gana nada porque otro salga. En ese caso no mira el
+tamaño, porque con media corona no se ve, y el aviso dice cuánta falta. Si falta más de un 60 %, con lo que queda no se
+sabe a qué altura van, y se veta. Con menos de un 10 % no cambia nada.
+
+**Lo que se vio al hacerlo.** No decide. Los doce escaneos de diseño sirvieron para elegir el método, y los 24 de
+`apartados-1`, para comprobarlo:
+
+| Queda fuera | Serie | Escaneos | Antes: pasan de 1,5 mm | y se fía | Ahora: pasan de 1,5 mm | y se fía |
+|---|---|---|---|---|---|---|
+| Una quinta parte | completa | 12 | 0 | 0 | 0 | 0 |
+| La mitad | completa | 36 | 3 | 1 | 1 | 0 |
+| La mitad | con huecos | 36 | 9 | 2 | 8 | 1 |
+| Siete de cada diez | completa | 36 | 17 | 5 | 7 | 0 |
+
+«Pasan de 1,5 mm» es que algún punto de la corona queda más lejos que eso, o que no hay pose. «Se fía», que sale con
+confianza de 0,7 o más. Cuando además faltan cortes sueltos, la altura casi no se ve, y ahí se gana poco. En las 112
+personas abiertas hasta ahora ([la nota](registro-en-personas.md)) solo hay dos con las coronas cortadas, y a las dos las
+veta antes y después.
+
+**Qué lo decide**, y se fija antes de medir. Los 24 escaneos de `apartados-2`, que no se han usado para hacer este
+arreglo, con el CBCT cortado de esas tres maneras, con la serie completa y con huecos. Cada uno se registra con el
+programa de ahora y con el de antes. Una sola ejecución, desde el commit que trae estos criterios.
+
+| | Criterio | Se cumple si |
+|---|---|---|
+| **K1** | Con poco corte, como si nada | con una quinta parte fuera y la serie completa, los 24 quedan dentro de 1,5 mm en toda la corona |
+| **K2** | Gana al de antes | juntando los tres cortes y las dos series, quedan dentro al menos tantos como antes, y se fía de menos de los que no |
+| **K3** | Avisa si el escaneo es de otro | con el escaneo del paciente siguiente, ninguno llega a 0,7, en los tres cortes y las dos series |
+| **K4** | Con la mitad fuera, acierta | con la serie completa, 22 de 24 o más quedan dentro de 1,5 mm, y de esos veta 2 como mucho |
+| **K5** | Avisa cuando falla | de todos los que no quedan dentro, al menos 9 de cada 10 salen con confianza por debajo de 0,7 |
+
+**El arreglo entra si se cumplen K1, K2 y K3**: no estropea nada y mejora lo que había. K4 y K5 dicen hasta dónde llega,
+y se escriben salgan como salgan. Un escaneo sin pose cuenta como que no queda dentro, y como que avisa.
+
+## 8 · Lo que no se podrá afirmar
 
 Lo mismo que en [`registro-simulado.md`](registro-simulado.md) §6. Y además:
 
@@ -277,9 +323,9 @@ Lo mismo que en [`registro-simulado.md`](registro-simulado.md) §6. Y además:
 - **Que lo declarado cubra el error en una persona.** Casi todo lo que declara es una constante sacada del
   simulador.
 
-## 8 · Cómo se repite
+## 9 · Cómo se repite
 
-Desde `345ee76`, que todavía tiene el `auto` de antes:
+La medida del §6, desde `345ee76`, que todavía tiene el `auto` de antes:
 
 ```bash
 scripts/fabrica_simulados.sh apartados-2
@@ -288,4 +334,13 @@ uv run python scripts/parecido_cbct.py --reales SERIE_A SERIE_B --simulados $D/a
     --salida $D/parecido-2.json
 uv run python scripts/registro_simulado.py mide $D/apartados-2/* --salida $D/medida-2 \
     --registros auto bordes --parecido $D/parecido-2.json
+```
+
+La del §7, con los mismos pacientes, desde el commit que dice ahí:
+
+```bash
+for corte in 0.2 0.5 0.7; do
+  uv run python scripts/registro_simulado.py mide $D/apartados-2/* --salida $D/cortado-$corte \
+      --corte $corte --registros auto antes --parecido $D/parecido-2.json
+done
 ```
