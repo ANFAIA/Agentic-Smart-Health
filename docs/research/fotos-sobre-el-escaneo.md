@@ -3,8 +3,8 @@
 > **En una frase:** cada foto se coloca sobre el escaneo por la forma de los dientes, y el modelo lleva sus píxeles en vez
 > de tres tonos por diente.
 >
-> **Estado (2027-01-02):** hecho y probado con 192 pacientes, y con los criterios fijados (§6). Falta medirlo con los 120 del
-> examen, cuyas fotos no ha abierto nadie.
+> **Estado (2027-01-02):** hecho, probado con 120 pacientes de diseño (§5) y con los criterios fijados (§6). Falta medirlo con
+> los 120 del examen, cuyas fotos no ha mirado nadie.
 >
 > **Qué es esto y qué no.** Se mide si cada color cae en su diente y si lo pintado se parece a la foto. No sirve para decidir
 > un tono en la clínica: ninguna foto trae con qué comparar la luz. No es ninguna validación clínica.
@@ -80,56 +80,91 @@ cero y los demás corrigiendo a un modelo, pero los autores no dicen cuáles. Po
 el ortodoncista. Está mal si menos de la mitad son de un mismo diente, o si ese diente es otro. Una foto está mal puesta si más
 de la mitad de sus dientes caen en uno con otro número.
 
-**El mismo diente con otro número.** Donde falta una muela, el escaneo puede llamar 16 a la que el ortodoncista llama 17. Si la
-foto está bien puesta y el contorno de la muela del escaneo cae sobre el de la suya, a menos de 0,5 mm, son la misma muela. El
-color está en su sitio y lo que está mal es el número del escaneo, que no lo pone la foto. No cuenta como color en otro diente,
-pero se dice cuántos hay.
+**El mismo diente con otro número.** El escaneo y el ortodoncista no siempre llaman igual a un diente: donde falta una muela,
+uno dice 16 y el otro 17. Si la foto está bien puesta y el contorno de la muela del escaneo cae sobre el de la suya, a menos de
+0,5 mm, son la misma muela y el color está en su sitio. No cuenta como color en otro diente, pero se dice cuántos hay. Tampoco
+se equivoca siempre el escaneo: a 39 de los 75 del diseño el mismo ortodoncista les da, en otra foto del paciente, el
+número del escaneo.
+
+**De quién es cada diente.** Cada uno de los que marcó el ortodoncista es de uno solo del escaneo: del que lleva su número, si
+está. Si otro cae también en él, cuenta como mal.
 
 **Las que no deben dar color.** Cada foto se lee además en espejo, del revés y con el escaneo de otro paciente. Y todo ello
-tres veces: con las dos arcadas y con una sola, que es lo normal en un caso.
+tres veces: con las dos arcadas y con una sola, que es lo normal en un caso. Se dice cuántas son de cada clase. Darle la vuelta a
+una foto que ya vale no es ninguna prueba, porque para valer tiene que encajar mejor que en espejo: también se dice cuántas son.
 
 **Si cae en su sitio.** Lo que se aparta el borde del diente del escaneo del que dibujó el ortodoncista. Dentro va también lo
 que se equivoca él.
 
-**Cuando quien se equivoca es la respuesta.** Los autores voltearon algunas fotos que creyeron en espejo, y tres de las del
-diseño estaban bien. En esas, los números del ortodoncista son los del otro lado. Lo decide una regla: la voltearon ellos y, con
-los contornos del ortodoncista, la foto encaja en el escaneo como la entregó la clínica, y volteada encaja al menos una vez y
-media peor. En el diseño voltearon 14, y en 13 no hay duda: una de las dos maneras encaja entre 1,8 y 3,0 veces mejor que la
-otra. En la que falta no encaja ninguna. De las mal volteadas no se cuenta en qué diente cae cada color. Se dirá cuáles son y qué
-sale si se cuentan.
+**Cuando quien se equivoca es la respuesta.** Los autores voltearon las fotos que creyeron en espejo. Pudieron voltear alguna
+que estaba bien, o dejar en espejo alguna que lo estaba: en las dos, los números del ortodoncista son los del otro lado. Lo
+decide una regla: con los contornos del ortodoncista, la foto encaja en el escaneo por el otro lado, y como la dejaron ellos
+encaja al menos una vez y media peor. Se mira en las que voltearon y en las que el programa da por buenas al voltearlas. En el
+diseño voltearon 14, y tres estaban bien. En 13 no hay duda: una de las dos maneras encaja entre 1,8 y 3,0 veces mejor que la
+otra. En la que falta no encaja ninguna. Al revés, entre las medidas no hay ninguna que dejaran en espejo y que el programa dé por
+buena al voltearla. De las que tienen los números del otro lado no se cuenta en qué diente cae cada color. Se dirá cuáles son y
+qué sale si se cuentan.
 
 **Si se parece a la foto.** Se pinta la arcada con todas las fotos menos una, y se mira desde la cámara de la que falta. Se
 compara con esa foto, píxel a píxel, y se hace lo mismo con tres tonos por diente sacados de las mismas fotos, que es lo que
-salía antes. A los dos se les da la misma luz que a la foto, suave, para que no gane el que mejor la imite.
+salía antes. A los dos se les da la misma luz que a la foto, suave, para que no gane el que mejor la imite. Cuenta solo lo que
+lleva su propio píxel, que en el diseño es el 49 % de lo que se ve de los dientes: lo demás va relleno y no dice ser su
+color. Al lado se da la misma cuenta con todo lo que se ve, que no decide.
+
+**Si algo falla.** Una foto que no se puede leer, o un paciente con el que falla el programa, cuentan como fotos sin color, y se
+dice cuáles son y por qué. El ortodoncista marcó cinco fotos por paciente, y alguna no se ha podido casar con ninguna de las que
+entregó la clínica: esas no cuentan, y se dice cuántas son. En el diseño, 5 de 960.
 
 ## 5 · Lo visto en el diseño
 
-Nada de esto decide: son pacientes con los que se ha elegido todo. Son 97 de los 192. Los
-demás se siguen midiendo y no cambian nada de lo que aquí se fija.
+Nada de esto decide: son pacientes con los que se ha elegido todo.
 
-| | |
-|---|---:|
-| Fotos que dan color | 443 de 484 (92 %) |
-| Pacientes que se quedan sin ninguna | 4 de 97 |
-| Fotos enteras mal puestas | 0 de 440 |
-| Dientes pintados con píxeles de otro | 6 de 6840 |
-| Dientes bien puestos, pero con otro número en el escaneo | 55 de 6840 |
-| Lecturas con color de las que no deben darlo | 0 de 4356 |
-| Lo que se aparta el borde de cada diente: la mitad, 99 de cada 100 y el peor | 0,10, 0,43 y 1,98 mm |
-| Comparaciones en que se parece más a la foto que tres tonos | 583 de 687 (85 %) |
-| Error de color, frente al de tres tonos | 0,84 veces |
-| Superficie de los dientes con su propio píxel (mediana) | 58 % |
+Hay dos columnas porque el programa cambió mientras se medía. La primera son 120 de los 192, con el commit `59115a17`. La segunda,
+59 de esos 120, con el de ahora, `441f6e3c`. Cómo se coloca cada foto y cómo se pinta es igual en los dos. Ha cambiado la cuenta:
 
-**La red** dibuja casi todos los dientes: su acierto (F1) es de 0,98. Si además tiene que poner el número del ortodoncista, de
-0,94. Donde más se equivoca de número es de frente y de lado, 0,92 y 0,93; en la cara de masticar, 0,97.
+- Si dos dientes del escaneo caen en el mismo del ortodoncista, ahora es del que lleva su número; antes, del que más encima le
+  caía. Es lo único que mueve un criterio: tres dientes más cuentan como mal. En los 120 serían 13, y no 10.
+- Se mira también lo que va relleno, y se dice cuántas de las que no deben dar color son de cada clase.
+- Las marcas que son del otro lado se buscan en los dos sentidos.
+- Un fallo se apunta, y no deja la medida a medias.
 
-**Por vistas.** De frente dan color 90 de 97; de lado, 180 de 194; las caras de masticar, 173 de 193.
+| | 120 pacientes, antes | 59 de ellos, ahora |
+|---|---:|---:|
+| Fotos que dan color | 552 de 599 (92 %) | 267 de 295 (91 %) |
+| Pacientes que se quedan sin ninguna | 4 de 120 | 3 de 59 |
+| Fotos enteras mal puestas | 0 de 549 | 0 de 264 |
+| Dientes pintados con píxeles de otro | 10 de 8.509 | 9 de 4.142 |
+| Dientes bien puestos, pero con otro número en el escaneo | 75 de 8.509 | 35 de 4.142 |
+| Lecturas con color de las que no deben darlo | 0 de 5.391 | 0 de 2.652 |
+| · en espejo, sin contar las que no podían (1.352 y 654) | 0 de 445 | 0 de 231 |
+| · del revés | 0 de 1.797 | 0 de 885 |
+| · de otra persona | 0 de 1.797 | 0 de 882 |
+| Lo que se aparta el borde de un diente, en mm: la mitad, 99 de cada 100 y el peor | 0,105 · 0,435 · 4,619 | 0,104 · 0,411 · 1,938 |
+| Comparaciones en que se parece más a la foto que tres tonos | 723 de 852 (85 %) | 349 de 412 (85 %) |
+| Error de color, frente al de tres tonos | 0,84 veces | 0,85 veces |
+| Lo mismo contando lo relleno, que no decide: comparaciones | no se miró | 296 de 412 (72 %) |
+| Lo mismo contando lo relleno, que no decide: error | no se miró | 0,93 veces |
+| Superficie de los dientes con su propio píxel (mediana) | 58 % | 59 % |
 
-**Con una sola arcada**, 325 de 385 fotos con la de arriba y 318 de 384 con la de abajo.
+Lo que sigue es de los 120, salvo donde se dice otra cosa.
 
-**Lo que no entra.** De 41 fotos, 8 las entregó la clínica en espejo, y el programa lo dice. Otras 5 son de otra
-persona: los autores se las pusieron a quien no era. En las demás casi siempre es por el escaneo: dientes que el modelo numeró o
-recortó mal, o que no estaban igual el día del escaneo y el de la foto.
+**De los 10 dientes que cuentan como mal**, 7 caen donde el ortodoncista no marcó ninguno, y casi todos apenas asoman en la foto.
+El borde que más se aparta, a 4,6 mm, es de otro que apenas asoma: el 94 % de sus píxeles son suyos.
+
+**Lo relleno no gana.** En los 59, al quitar una foto, las otras cuatro cubren con su píxel el 49 % de lo que se ve en ella.
+Contándolo todo, C5 (§6) no se cumpliría: los píxeles ganan donde los hay, y lo relleno queda más o menos como los tres tonos.
+
+**La red**, en las fotos de los 192, dibuja casi todos los dientes: su acierto (F1) es de 0,98. Si además tiene que poner el
+número del ortodoncista, de 0,94. Donde más se equivoca de número es de frente y de lado, 0,92 y 0,93; en la cara de masticar,
+0,97.
+
+**Por vistas.** De frente dan color 112 de 120; de lado, 225 de 240; las caras de masticar, 215 de 239.
+
+**Con una sola arcada**, 406 de 477 fotos con la de arriba y 390 de 476 con la de abajo.
+
+**Lo que no entra.** De 47 fotos, 8 las entregó la clínica en espejo, y el programa lo dice. Otras 5 son de otra persona: los
+autores se las pusieron a quien no era. En las demás casi siempre es por el escaneo: dientes que el modelo numeró o recortó mal,
+o que no estaban igual el día del escaneo y el de la foto.
 
 **En bocas simuladas** la cámara se sabe. Con los contornos exactos, el programa deja cada diente a 0,05 mm de su sitio de
 mediana, en 72 fotos de 24 bocas. El diente peor puesto de cada foto queda a 0,08 mm de mediana, y el peor de todos, a 0,91.
@@ -148,7 +183,7 @@ Los 120 pacientes de `examen`, una sola vez, desde un commit limpio y con los pe
 | **C2** | Ninguna foto en espejo, del revés o de otra persona da color: ni con las dos arcadas ni con una sola | Igual |
 | **C3** | Dan color al menos 8 de cada 10 fotos, y como mucho 1 de cada 10 pacientes se queda sin ninguna | Se pidieron 6 de cada 10, y en el diseño sobran. Antes eran 1 de cada 9 fotos, y 1 de cada 2 pacientes sin ninguna |
 | **C4** | El borde de la mitad de los dientes no se aparta más de 0,15 mm del que dibujó el ortodoncista, y el de 99 de cada 100, no más de 0,60 | Lo del diseño, con algo de margen: los contornos los dibuja una persona |
-| **C5** | En 8 de cada 10 comparaciones lo pintado se parece más a la foto que tres tonos por diente, y el error de color baja al menos un 10 % | Lo del diseño, con algo de margen |
+| **C5** | En 8 de cada 10 comparaciones lo pintado se parece más a la foto que tres tonos por diente, y el error de color baja al menos un 10 %. Solo con lo que lleva su propio píxel (§4) | Lo del diseño, con algo de margen |
 
 **Los fallos se miran uno a uno**, con las fotos y el escaneo delante, y se dice qué ha pasado. Mirarlos no cambia la cuenta. De
 los dientes, el peor también se dirá, pero uno solo entre miles no decide: por eso C4 mira 99 de cada 100.
@@ -157,7 +192,8 @@ los dientes, el peor también se dirá, pero uno solo entre miles no decide: por
 contra en C3.
 
 **Qué se espera.** Que se cumplan los cinco, con cifras como las del diseño. El que más puede fallar es C2: basta con que se
-cuele una de unas 5.400 lecturas. Por lo cerca que se han quedado las peores del diseño, pasaría más o menos una de cada doce veces.
+cuele una de las unas 4.000 lecturas que podrían. Por lo cerca que se han quedado las peores del diseño, pasaría más o menos una
+de cada doce veces.
 
 | Si… | Se dirá |
 |---|---|
@@ -180,9 +216,9 @@ cuele una de unas 5.400 lecturas. Por lo cerca que se han quedado las peores del
 Nada de esto está hecho.
 
 - **Que la foto compruebe el número del diente.** El color de un diente se guarda en el caso solo si su número está comprobado, y
-  hoy eso lo hace la lista de dientes que da una persona. En el diseño, el escaneo acierta el número de 96,8 de cada 100
-  dientes. Cuando la foto lee el mismo, aciertan en 99,1. Ayuda, pero no basta: en 23 de 97 pacientes
-  se equivocan los dos igual en algún diente, casi siempre donde falta otro.
+  hoy eso lo hace la lista de dientes que da una persona. En el diseño, el escaneo lleva el número que da el ortodoncista en
+  96,6 de cada 100 dientes. Cuando la foto lee el mismo, son 99,0. Ayuda, pero no basta: en 11 de 120 pacientes hay
+  algún diente que los dos numeran igual y el ortodoncista de otra manera en todas sus fotos, a menudo donde falta otro.
 - **Que la lista de dientes salga de las fotos.** Los dientes que la red ve en dos fotos o más son los mismos que vio el
   ortodoncista en 96 de los 192 pacientes del diseño. De 5.145 le faltan 137, y pone 96 de más. No basta sola, pero puede
   proponer la lista para que una persona la repase.
@@ -197,7 +233,7 @@ con una RTX 5070:
 ~/.venvs/dental-gpu/bin/python scripts/entrena_dientes_foto.py prepara
 ~/.venvs/dental-gpu/bin/python scripts/entrena_dientes_foto.py entrena --reanuda
 ~/.venvs/dental-gpu/bin/python scripts/benchmark_color_real.py lee examen
-uv run python scripts/benchmark_color_real.py mide examen --procesos 2
+uv run python scripts/benchmark_color_real.py mide examen --procesos 4
 uv run python scripts/benchmark_color_real.py resume examen
 ```
 
