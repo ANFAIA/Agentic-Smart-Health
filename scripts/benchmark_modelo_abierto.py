@@ -107,7 +107,10 @@ VARIANTES = ("libre", "lista")
 PARTIDA = 0.10            # una corona está partida si más de esta parte lleva otro número
 # Los dos modelos que se comparan en lo que se abre una vez, por la huella de sus pesos.
 ABIERTO, C3 = "fdi-abierto-2", "c3"
-PESOS = {ABIERTO: "", C3: bmo.PESOS}
+PESOS = {
+    ABIERTO: "278b3fd95518e30db1ca6ba2bcfaddc58a8d7c4fdb4562b0ed316c1afe1161b8",
+    C3: bmo.PESOS,
+}
 # Las arcadas de la clínica son las 804 con las que se midió `abierto-1`, menos las dos de este
 # paciente: según la versión 4 de Bite2Text, su escaneo de arriba y el de abajo están cambiados.
 CAMBIADO = "F4748"

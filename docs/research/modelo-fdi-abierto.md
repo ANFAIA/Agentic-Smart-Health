@@ -3,7 +3,7 @@
 > **En una frase:** un modelo con la misma red que C3, entrenado desde cero y solo con
 > [Poseidon3D](dataset-poseidon3d.md), que es CC BY 4.0.
 >
-> **Estado (2027-01-01):** la primera versión, `abierto-1`, se midió una vez y **se quedó a un diente del criterio para
+> **Estado (2027-01-02):** la primera versión, `abierto-1`, se midió una vez y **se quedó a un diente del criterio para
 > publicarla** (§9): con la lista de dientes acierta 480 de 506, y hacían falta 481. Los once criterios que la comparan
 > con C3 los cumple. Después se vio que el experto había numerado mal quince arcadas de Poseidon3D. La segunda,
 > `abierto-2`, ya no aprende de ellas, usa mejor la lista y avisa cuando duda (§10). Se medirá una vez en 201 arcadas que
@@ -425,8 +425,16 @@ Con esa pareja de prueba y todo lo de esta sección, en las 33 arcadas bien nume
 | Con lista | 434 |
 | … en las once arcadas a las que les falta alguno | 126 de 128 |
 
-**De los pesos que se congelan no hay ninguna cifra.** Han aprendido de todas las arcadas numeradas que había, y no queda ninguna
-con la que compararlos hasta el examen.
+**De los pesos que se congelan no hay una cifra así.** Han aprendido de todas las arcadas bien numeradas que había. Lo único que se
+puede mirar son las quince mal numeradas, que no han visto:
+
+| Dientes a los que le ponen el número que les toca por su tamaño, sin lista | Los pesos congelados | C3 |
+|---|---:|---:|
+| Los de detrás de un premolar que falta, que el experto corrió | **38 de 39** | 23 |
+| Los de detrás de una muela de leche, que el experto corrió al revés | 9 de 15 | 14 |
+
+Es lo que se buscaba: que reconozca un molar en vez de contar. Pero son arcadas elegidas por lo claro que se ve ahí el tamaño, del
+mismo conjunto, así que tampoco prueba nada. Y numeran enteras las dos del caso de ejemplo, 28 dientes de 28.
 
 ### Lo que se ha probado y no entra
 
@@ -495,9 +503,9 @@ mejores, pero salen otra vez de arcadas ya usadas, del mismo conjunto del que ap
 
 | | Espero | Límite |
 |---|---|---|
-| P1 · sin lista | 92 %, entre 89 y 95 | 90 % |
+| P1 · sin lista | 93 %, entre 90 y 96 | 90 % |
 | P2 · con lista | 97 %, entre 95 y 98,5 | 95 % |
-| P3 · arcadas con menos de la mitad bien | 4, entre 1 y 8 | 5 |
+| P3 · arcadas con menos de la mitad bien | 3, entre 1 y 7 | 5 |
 | P7 · con lista, donde falta algún diente | 95,5 %, entre 92 y 98 | 95 % |
 
 - **Donde se juega es en P7.** En las 33 arcadas bien numeradas del primer examen sale un 98 %, pero ahí solo son once bocas con
@@ -505,7 +513,7 @@ mejores, pero salen otra vez de arcadas ya usadas, del mismo conjunto del que ap
 - **P1 también puede fallar.** Uno de cada tres cuadrantes tiene un hueco, casi el doble que entonces, y sin la lista es donde el
   modelo cuenta en vez de reconocer.
 - **P4, P5 y P6, sin sustos:** a `abierto-1` le sobraba margen en los tres.
-- **¿Se podrá publicar?** Algo menos de la mitad de posibilidades. **¿Y sustituir a C3?** Una entre cuatro.
+- **¿Se podrá publicar?** La mitad de posibilidades, más o menos. **¿Y sustituir a C3?** Una entre tres.
 
 ## 13 · Cómo repetirlo
 
@@ -524,12 +532,12 @@ uv run python scripts/fetch_poseidon3d.py --evaluacion-final
 
 | | |
 |---|---|
-| Pesos | `fdi-abierto-2.pt`, ⟦bytes⟧ bytes. No están en el repositorio |
-| sha256 | `⟦sha⟧` |
+| Pesos | `fdi-abierto-2.pt`, 40.163.483 bytes. No están en el repositorio |
+| sha256 | `278b3fd95518e30db1ca6ba2bcfaddc58a8d7c4fdb4562b0ed316c1afe1161b8` |
 | Código | `a3fb6f6`, sin nada por confirmar |
 | Arcadas | 181; el sha256 de la lista es `a041471b863afc476e231cbad527098d3289b7099a703728064300630bb184ee` |
-| Entrenamiento | ⟦…⟧ |
-| Entorno | ⟦…⟧ |
+| Entrenamiento | Dos de algo más de una hora en una RTX 5070, en tandas de media |
+| Entorno | Python 3.13.9, torch 2.11.0+cu128, numpy 2.5.1 |
 
 **La medida,** desde un commit limpio. `ESCANEO.stl` y `LINEA` son los de la §8:
 
@@ -542,4 +550,4 @@ uv run python scripts/fetch_ioslandmarks.py --parte examen
 uv run python scripts/benchmark_modelo_abierto.py medida --caso CASO --linea LINEA
 ```
 
-La medida entera son unas ⟦4⟧ horas de tarjeta, que se pueden repartir en tandas, y ⟦media hora⟧ de procesador.
+La medida entera son unas tres horas de tarjeta, que se pueden repartir en tandas, y unos 40 minutos de procesador.
