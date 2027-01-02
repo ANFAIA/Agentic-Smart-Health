@@ -3,7 +3,8 @@
 > **En una frase:** en pacientes simulados, este registro deja los dientes a décimas de milímetro de su
 > sitio y no los pone nunca del revés. El de antes se iba varios milímetros. En una persona no se sabe cuánto
 > se equivoca: [en cien](registro-en-personas.md) se ha mirado si las dos arcadas cuadran, y cumple dos de
-> los cuatro criterios.
+> los cuatro criterios. En [otras 139](registro-en-personas-2.md), dos registros muy distintos ponen el escaneo en el mismo
+> sitio, y cumple los cinco.
 >
 > **Estado (2026-12-31):** medido una vez en doce pacientes apartados, con los criterios fijados antes
 > (§6). Cumple todos los que se podían evaluar, y `auto` pasa a usarlo: 0,14 mm de error mediano, y 0,76

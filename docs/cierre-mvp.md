@@ -66,6 +66,7 @@ Each one was run once and written down whatever came out.
 | What | What happened |
 |---|---|
 | [Placing the CBCT on the scan, in people](research/registro-en-personas.md) | 2 of 4 criteria, in 100 people of a public dataset. Nobody knows there where each scan goes, so the two arches were placed apart and compared: 0.27 mm of disagreement, the median of the 21 who were biting, which is not the error. In 3 of them some point is more than 1.5 mm apart, and it accepts 188 of 200 of their own scans, when 190 were needed |
+| [The same, by two methods that see different teeth](research/registro-en-personas-2.md) | the five criteria, in 139 other people: 0.07 mm apart, the median, which is not the error. It accepts 267 of 274 of their own scans and refuses 272 of 278 of somebody else's |
 | [Overbite](research/mordida.md) | it says more than the clinician; the program does not give it |
 | [Numbering teeth](research/modelo-fdi-abierto.md) with a model trained only on open data | 5 of 6 criteria. Given the patient's tooth list it gets 480 of 506 teeth right, and 481 were needed. It passes the eleven that compare it with the model the program uses, which cannot be shared |
 | [Reading reports in prose](research/informes-en-prosa-local.md) with a local model | 5 of 7 criteria; it is an option, off by default |
@@ -83,8 +84,8 @@ needs less from whoever uses it.
 ## 4 · What is not solved
 
 - **Nobody knows how far off the registration is in a living patient.** Its error is known only where the patient is
-  simulated. There are two real cases and nobody has marked the right answer on them, and in the 100 people we have only
-  looked at whether the two arches agree (§3).
+  simulated. There are two real cases and nobody has marked the right answer on them, and in the 239 people we have only
+  looked at whether two registrations agree (§3).
 - **No dentist has reviewed the tables**: the fields of the record, the rules that say what is missing and the ones that
   find contradictions. They come from published guidelines and are a proposal.
 - **Nobody outside the project has written a reader or a container yet.** The two readers of §3 were written by language

@@ -33,12 +33,14 @@ human-readable and linked to the relevant pull request or issue where applicable
   criteria and the single run are [fixed beforehand](docs/research/fotos-sobre-el-escaneo.md). The weights of the network are
   not published, because of the licence of its data; without them the program does what it did. It is not for choosing a
   shade in the clinic.
-- **A second check of the registration in people, planned and not run yet**
+- **The registration, checked again in 139 other people: the five criteria**
   ([`scripts/registro_dos_metodos.py`](scripts/registro_dos_metodos.py)). The first one only said something about the
   people who were biting during the CBCT, one in five. This one places each scan twice: the program sees the odd teeth, and
   a plain ICP that finds its own way sees the even ones. If both are right they agree, biting or not. What it cannot see is
-  what goes wrong in both at once. The 139 people left, the five criteria and what is expected of each are
-  [written down](docs/research/registro-en-personas-2.md) before downloading anyone.
+  what goes wrong in both at once. Run once, with the criteria [fixed before downloading
+  anyone](docs/research/registro-en-personas-2.md): the two differ by a median of 0.07 mm, and by 0.5 mm or less at every
+  point in 261 of 267 scans. It accepts 267 of 274 of their own scans and refuses 272 of 278 of somebody else's; the other
+  six ask for review. It is not the error, which nobody knows in people.
 - **The registration says when the patient seems to have moved during the CBCT.** If the head shifts halfway round, every
   tooth comes out twice, and the program kept one of the two copies without a word. Now, with the scan in place, it looks
   next to it for another spot where it fits almost as well. If there is one, it refuses or warns: the review gate asks
