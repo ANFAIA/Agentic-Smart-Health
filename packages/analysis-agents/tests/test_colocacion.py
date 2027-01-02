@@ -7,6 +7,7 @@ import pytest
 from analysis_agents.colocacion import (
     TRAMO_MM,
     Pesos,
+    _coloca,
     _Perfil,
     _reetiqueta,
     coloca,
@@ -14,7 +15,7 @@ from analysis_agents.colocacion import (
     despliega,
 )
 from analysis_agents.dental import ancho_admitido
-from analysis_agents.denticion import codigos_de_arcada
+from analysis_agents.denticion import Limites, Seguridad, codigos_de_arcada
 from analysis_agents.margen_metricas import area_por_vertice
 from core_schemas import Denticion
 
@@ -284,8 +285,68 @@ def test_el_arco_crece_de_derecha_a_izquierda_y_el_hueco_se_ve_en_la_altura() ->
         assert np.nanmax(arco.altura[dentro]) < -6
 
 
+# ── Con un modelo que dice lo seguro que está ───────────────────────────────────
+
+def _seguridad(modelo: np.ndarray, **encia: float) -> Seguridad:
+    """Un modelo seguro de todo lo que pinta, menos de los dientes que se digan: `d48=0.3`."""
+    codigos = (0, *codigos_de_arcada("lower"))
+    prob = np.full((len(modelo), len(codigos)), 0.005)
+    prob[np.arange(len(modelo)), [codigos.index(c) for c in modelo]] = 0.9
+    prob[modelo > 0, 0] = 0.03
+    for c, p in encia.items():
+        suyo = modelo == int(c.lstrip("d"))
+        prob[suyo, 0], prob[suyo, codigos.index(int(c.lstrip("d")))] = p, 0.9 - p
+    return Seguridad(prob, codigos, Limites(encia=0.12, numero=0.6, tamano=1.8))
+
+
+def _con_encia_alta(pos: np.ndarray, experto: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Detrás del 47 la encía sube hasta la mordida, y el modelo pinta ahí un 48."""
+    pos, modelo = pos.copy(), experto.copy()
+    m = len(np.arange(-7, 7.01, PASO))                    # vértices de lado a lado, en `_arcada`
+    detras = np.arange(len(pos)) // m < int(8 / PASO)
+    w = np.arange(len(pos)) % m * PASO - 7
+    pos[detras, 2] += 8.0 * np.clip(1.4 - (np.abs(w[detras]) / 5.5) ** 4, 0, 1)
+    modelo[detras & (np.abs(w) < 6.0)] = 48
+    return pos, modelo
+
+
+def test_un_numero_pintado_en_la_encia_que_sube_se_borra_y_no_corre_a_nadie() -> None:
+    """Por la altura parece un diente. Lo que dice que no lo es son las dudas del modelo."""
+    pos, tri, experto, _ = _arcada("lower")
+    pos, modelo = _con_encia_alta(pos, experto)
+    lista = _lista("lower")
+    sin_mirar = coloca(pos, tri, modelo, lista, "lower")
+    assert sin_mirar.contradichos == (4,) and 48 in sin_mirar.etiquetas
+    r = coloca(pos, tri, modelo, lista, "lower", seguridad=_seguridad(modelo, d48=0.3))
+    np.testing.assert_array_equal(r.etiquetas, experto)
+    assert r.contradichos == r.cuadrantes == ()
+
+
+def test_si_el_modelo_esta_seguro_de_ese_diente_decide_una_persona() -> None:
+    pos, tri, experto, _ = _arcada("lower")
+    pos, modelo = _con_encia_alta(pos, experto)
+    r = coloca(pos, tri, modelo, _lista("lower"), "lower", seguridad=_seguridad(modelo))
+    np.testing.assert_array_equal(r.etiquetas, modelo)
+    assert r.contradichos == (4,)
+
+
+def test_cambiar_el_numero_a_un_diente_cuesta_mas_cuanto_mas_seguro_esta_el_modelo() -> None:
+    """Sobran mm para un diente: o se corre el que hay, o falta uno. Lo dice lo seguro que está."""
+    tramo = np.arange(24)
+    etiqueta = np.where(tramo < 14, 46, 0)
+    for seguro, esperado in ((0.98, 46), (0.30, 47)):
+        creida = np.zeros((25, 2))
+        creida[1:, 0] = np.cumsum(np.where(etiqueta == 46, seguro, 0.0))
+        creida[1:, 1] = np.cumsum(np.where(etiqueta == 46, 1 - seguro, 0.0))
+        area = np.c_[np.r_[0.0, np.cumsum(etiqueta == 46)], np.zeros(25)]
+        p = _Perfil(tramo, (etiqueta > 0).astype(float), [46, 47], area, creida)
+        puestos = _coloca([(46, True), (47, True)], p, 1.0, Pesos(otro_numero=1.0), 2.0)
+        assert list(puestos) == [esperado]
+
+
 def test_los_pesos_son_los_que_se_fijaron_antes_de_medir() -> None:
     p = Pesos()
     assert (p.anchura, p.sin_altura, p.sin_nombre, p.sin_nombre_detras) == (0.3, 4.0, 2.0, 0.5)
     assert (p.no_encontrado, p.mezcla, p.linea_media) == (1.25, 1.0, 1.0)
     assert (p.corrimiento, p.corrimiento_en_hueco) == (0.75, 0.1)
+    assert (p.otro_numero, p.otro_numero_maximo, p.detras_seguro) == (0.15, 4.0, 1.0)

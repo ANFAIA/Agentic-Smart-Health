@@ -197,11 +197,16 @@ paciente. No se vuelve a ejecutar el modelo.
 No se recoloca donde la lista no dice qué pasa con alguna pieza de la 1 a la 7, ni donde hay
 dientes de leche. También se declara.
 
+**Si el modelo dice lo seguro que está** (desde el 2027-01-01), eso también cuenta: lo que él cree que
+es encía no es un diente por alto que esté, y cambiarle el número a un diente cuesta más cuanto más
+seguro está el modelo del que le puso. C3 no lo dice, y con él todo va como se midió en la §7. El modelo
+abierto sí, desde su segunda versión: [su nota](modelo-fdi-abierto.md), §10.
+
 ![Una arcada con los números corridos sin la lista y bien con ella](numeracion-con-huecos-ejemplo.png)
 
-*En naranja, los dientes con el número de otro. Arcada 000009 de Poseidon3D (T. Kubík y M. Španěl,
+*En naranja, los dientes con el número de otro. Arcada 000096 de Poseidon3D (T. Kubík y M. Španěl,
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), del grupo `diseno`; se ha quitado el
-zócalo y cambiado de lado la numeración.*
+zócalo y cambiado de lado la numeración. Antes el ejemplo era la 000009, que el experto numeró mal (§9).*
 
 Cuadrantes de `diseno` con cada diente presente con su número. Sirvió para elegir, así que **no
 cuenta como prueba**:
@@ -289,4 +294,7 @@ informe en PDF, la lista de las 32 piezas sale completa sin añadir nada a mano.
 - Si la lista confunde qué pieza falta y las cuentas salen, el número saldrá mal. Lo único que
   queda es el aviso.
 - No arregla los dientes de leche ni los fallos que no vienen de un hueco.
+- En cuatro de las 106 arcadas el experto corrió los números ([ficha](dataset-poseidon3d.md), §4). Se vio después, el
+  2027-01-01, así que la medida no se rehace. Sin ellas sería lo mismo: 33 → 56 de 66, y ninguno de los 155 que
+  estaban bien se estropea.
 - No es validación clínica.

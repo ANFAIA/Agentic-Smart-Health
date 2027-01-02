@@ -3,9 +3,13 @@
 > **En una frase:** un modelo con la misma red que C3, entrenado desde cero y solo con
 > [Poseidon3D](dataset-poseidon3d.md), que es CC BY 4.0.
 >
-> **Estado (2027-01-01):** medido una vez, con los criterios escritos antes (§9). **Se queda a un diente del
-> criterio para publicarlo**: con la lista de dientes acierta 480 de 506, y hacían falta 481. Los once criterios
-> que lo comparan con C3 los cumple. Por la regla, no se propone publicarlo y C3 sigue por defecto.
+> **Estado (2027-01-02):** la primera versión, `abierto-1`, se midió una vez y **se quedó a un diente del criterio para
+> publicarla** (§9): con la lista de dientes acierta 480 de 506, y hacían falta 481. Los once criterios que la comparan
+> con C3 los cumple. Después se vio que el experto había numerado mal quince arcadas de Poseidon3D. La segunda,
+> `abierto-2`, ya no aprende de ellas, usa mejor la lista y avisa cuando duda (§10). Se medirá una vez en 201 arcadas que
+> nadie ha visto, con los criterios ya escritos (§11). **Todavía no se ha medido.** Mientras tanto, C3 sigue por defecto.
+
+De la §2 a la §9, todo es de `abierto-1`.
 
 ## 1 · Por qué
 
@@ -295,7 +299,7 @@ Lo que solo se informa:
   experto. Lo que él llama 35 mide 304 mm², casi como el 46 de la misma boca (316), y 99 de cada 100 segundos
   premolares de abajo de Poseidon3D miden menos de 242: parece un molar. Si el experto se equivocó, lo más probable
   es que P2 se cumpliera. Pero eso lo tiene que decir un dentista que no sepa lo que está en juego, y **no cambia el
-  resultado**.
+  resultado**. (Después se ha visto que no es la única: §10.)
 
 ### Frente a C3
 
@@ -304,6 +308,22 @@ Lo que solo se informa:
 - **Fuera gana en los huecos.** Ninguno de los dos aprendió de escaneos de esa clínica. En 23 de los 105 cuadrantes
   con hueco solo el abierto da números posibles, y en 9 solo C3.
 - **Poseidon3D juega en casa:** de ahí aprendió el abierto, y no C3.
+
+### Lo que dicen las fotos
+
+Esto no estaba previsto y no decide nada. El mismo día de la medida llegó [IOP-Compass](https://ditto.ing.unimore.it/iop-compass/)
+(CC BY-NC-SA 4.0): las fotos de esos pacientes, con cada diente numerado por un ortodoncista. Donde el informe es claro, coincide con
+ellas en 967 de 985 cuadrantes. Y donde no lo es, dicen lo que faltaba por saber. Hay de 399 pacientes, y a 168 les falta algún
+diente con otros detrás.
+
+| Cuadrantes con sus números, sin la lista | Modelo abierto | C3 |
+|---|---:|---:|
+| Completos | 1.069 de 1.097 | 1.077 |
+| Con un hueco | **109 de 448** | 74 |
+
+**Donde falta un diente, los dos se equivocan al menos tres veces de cada cuatro.** Son pacientes de ortodoncia: falta un premolar, el
+hueco está cerrado, y el modelo cuenta. Donde hay 1 2 3 5 6 7 pone 1 2 3 4 5 6. P6 no lo veía, porque solo mira los cuadrantes a los que
+no les falta nada, y S9 solo 105: de los demás, el informe no deja claro qué falta. Por eso hace falta la lista de dientes.
 
 ### Lo que esperaba y lo que salió
 
@@ -318,3 +338,227 @@ con la lista, engañaba.
   nota.
 - **Arreglar la lista** es lo que más daría, pero **ya no hay con qué medirlo**: las 198 arcadas numeradas de
   Poseidon3D están usadas.
+
+## 10 · La segunda versión
+
+`abierto-1` falló por tres cosas que se podían arreglar: aprendió de arcadas mal numeradas, la lista le estropeaba dientes, y
+a veces se equivocaba sin avisar. Todo lo de esta sección se ha decidido con arcadas ya usadas, así que sus cifras **no prueban
+nada**. Las buenas saldrán del examen de la §11.
+
+### El experto numeró mal quince arcadas
+
+Buscando por qué el modelo cuenta dientes en vez de reconocerlos salió esto: en 15 de las 198 arcadas de Poseidon3D los números
+están corridos ([su ficha](dataset-poseidon3d.md), §4). Casi siempre falta un premolar, los demás dientes cerraron el hueco, y el
+primer molar se quedó con el 5. Se ve en su tamaño. `abierto-1` aprendió de nueve, y otras seis estaban entre las 39 de su examen.
+
+![La mandíbula 000141 con sus números: 35, 36 y 37 a un lado; 44, 45 y 46 al otro, con los mismos dientes](poseidon3d-mal-numerada.png)
+
+- **Ya no enseñan.** Le decían al modelo que un molar detrás de un solo premolar es un 5: que cuente.
+- **El propio modelo lo delata.** En las seis de su examen hay 14 dientes con el número corrido. `abierto-1` no las había visto, y
+  a 13 les pone el que les toca por su tamaño. Contaban como fallos suyos.
+- **Explican el primer resultado, pero no lo cambian.** En las otras 33 arcadas, `abierto-1` acierta con la lista 424 dientes de
+  436 (97,2 %); en estas seis, 56 de 70. Pero esto se ha mirado después de ver la nota, y quitar entonces lo que salió mal no
+  vale. Por eso hay otro examen.
+- **En el examen nuevo se ha mirado antes**, con la misma regla y sin pasar ningún modelo.
+
+### La lista ya no estropea lo que estaba bien
+
+De los nueve dientes que estropeó la lista, cuatro eran de una de esas arcadas. Los otros cinco, culpa de un 48 que el modelo veía
+en la encía. Detrás del último molar la encía sube casi hasta la mordida, y por la altura parecía un diente más; para que
+salieran las cuentas, el programa corría a los otros. El modelo ya dudaba de ese 48, pero nadie se lo preguntaba.
+
+Ahora se le pregunta, en dos sitios de `analysis_agents.colocacion`:
+
+- **Lo que el modelo cree que es encía no cuenta como diente**, por alto que esté: cuando de media le da a esa zona más de
+  un 12 % de probabilidad de ser encía. A los dientes de verdad les da un 3 %, y solo a uno de cada cien más de un 10 %.
+- **Cambiarle el número a un diente cuesta más cuanto más cree el modelo en otro.** Antes que correr cinco dientes de los
+  que está seguro, quita el trozo del que dudaba.
+
+Las mismas etiquetas de `abierto-1` en las 39 arcadas con las que se midió, con la lista de antes y con la de ahora:
+
+| | Antes | Ahora | Solo las 33 bien numeradas |
+|---|---:|---:|---:|
+| Dientes con su número, sin lista | 471 de 506 | igual | 425 de 436 |
+| Dientes con su número, con lista | 480 | **492** | 424 → 431 |
+| … en las arcadas a las que les falta alguno | 172 de 198 | 184 | 116 → 123 de 128 |
+| Dientes que estaban bien y la lista estropea | 9 | 1 | 5 → 0 |
+| Dientes inventados, con lista | 8 | 1 | 5 → 0 |
+
+**Una lista con un error hace menos daño que antes.** Si da por ausente un diente que está, los demás quedan bien en 255 de 306
+cuadrantes, los mismos que sin lista; antes, en 230. Si le sobra uno que ya no está, en 70 de 83; antes, en 68. Avisa siempre. Se
+ha probado con las etiquetas de cuatro modelos de diseño, en arcadas que no habían visto.
+
+Para C3 no cambia nada: no dice lo seguro que está, y con él la lista hace lo mismo que cuando se
+[midió](numeracion-con-huecos.md). Con sus etiquetas de las 198 arcadas sale lo mismo, vértice a vértice.
+
+### Avisa cuando duda
+
+Un cuadrante puede estar mal y cuadrar con la lista. Ahora salta además un aviso, con lista o sin ella, en dos casos
+(`denticion.dudas`): si el modelo le da a un diente menos de un 60 % de probabilidad de llevar el número que le ha puesto, o si
+un diente mide más de 1,8 veces lo normal en esa boca, porque serán dos.
+
+| Cuadrantes de las 39 arcadas, sin lista al numerar | Antes | Ahora, con los mismos pesos | Ahora, con dos entrenamientos |
+|---|---:|---:|---:|
+| Está mal, y avisa | 11 de 16 | 15 de 16 | 14 de 16 |
+| Está bien, y avisa | 1 de 54 | 2 de 54 | 3 de 54 |
+
+El 60 % es el límite más alto con el que no avisa de más de uno de cada veinte cuadrantes que están bien del todo.
+
+Estos límites y los de la lista viajan dentro del fichero de pesos, porque dependen del modelo.
+
+### Los pesos
+
+- **Aprende de 181 arcadas.** De las 157 de antes, las 148 bien numeradas; y las 33 de las difíciles, que ya no sirven para medir.
+  Siguen fuera las dos del caso de ejemplo.
+- **La receta es la misma**, `firme` con 600 épocas.
+- **Son dos entrenamientos que opinan juntos**, con las semillas 0 y 1: se hace la media de lo que cree cada uno. Ayuda un poco,
+  lo que pedía la regla. Se probó con las 157 de antes: en las 39 difíciles, sumando sin lista y con ella, sueltos aciertan 963 y
+  969 dientes de 1.012, y juntos 973. En las mismas mallas estropeadas a propósito (con poca encía, con ruido, con otros
+  triángulos), 2.270 y 2.235 de 2.513, y juntos 2.280. Para que numerar no tarde el doble, cada uno mira el escaneo dos veces en vez
+  de tres, y entonces son 969.
+
+Con esa pareja de prueba y todo lo de esta sección, en las 33 arcadas bien numeradas del primer examen:
+
+| | Dientes con su número |
+|---|---:|
+| Sin lista | 426 de 436 |
+| Con lista | 434 |
+| … en las once arcadas a las que les falta alguno | 126 de 128 |
+
+**De los pesos que se congelan no hay una cifra así.** Han aprendido de todas las arcadas bien numeradas que había. Lo único que se
+puede mirar son las quince mal numeradas, que no han visto:
+
+| Dientes a los que le ponen el número que les toca por su tamaño, sin lista | Los pesos congelados | C3 |
+|---|---:|---:|
+| Los de detrás de un premolar que falta, que el experto corrió | **38 de 39** | 23 |
+| Los de detrás de una muela de leche, que el experto corrió al revés | 9 de 15 | 14 |
+
+Es lo que se buscaba: que reconozca un molar en vez de contar. Pero son arcadas elegidas por lo claro que se ve ahí el tamaño, del
+mismo conjunto, así que tampoco prueba nada. Y numeran enteras las dos del caso de ejemplo, 28 dientes de 28.
+
+### Lo que se ha probado y no entra
+
+- **Otro modelo que mire cada diente por separado**, como el de la
+  [§6.11 a §6.13 de la nota de C3](segmentacion-fdi-escaner.md). Allí quitaba dientes inventados y también alguno bueno. Aquí, con la
+  lista, queda un diente inventado en 39 arcadas, y se equivocaba de número en los mismos dientes que el grande. No se ha
+  entrenado.
+- **Corregir el número por la anchura y el área de los dientes, sin lista.** De unos 4.300 dientes arregla y estropea casi los
+  mismos: tres más o tres menos, según los pesos que se le den.
+- **Llamar molar al «5» tan grande como su 6.** Es la regla que encuentra las arcadas mal numeradas. En lo que pone C3 arregla 21
+  dientes y estropea 9; en lo que pone el abierto no arregla ninguno.
+- **Quitar sin lista lo que el modelo cree que es encía.** Se lleva 21 de 77 dientes inventados y 14 buenos.
+
+## 11 · El examen nuevo y los criterios
+
+Esta sección y la siguiente se han escrito antes de pasar ningún modelo por el examen.
+
+| Parte | Qué es | Qué se sabe de cada arcada |
+|---|---|---|
+| `examen` | 201 arcadas de [IOSLandmarks-1k](dataset-ioslandmarks.md), de la Universidad de Granada, con 2.698 dientes. A 107 les falta alguno; en el primer examen, a 17 de 39 | El número de cada diente. No dicen quién lo puso |
+| `clinica` | 802 arcadas de Bite2Text: las mismas que la primera vez (§6), menos dos. C3 no se vuelve a pasar: valen sus números de entonces | Qué dientes da por ausentes el informe |
+
+**El examen no es fácil a propósito.** Otra boca, otro país y otro escáner que no se dice, y más de la mitad de las arcadas
+con dientes que faltan. Su licencia no deja usarlo para hacer el modelo, y no se ha usado: no ha entrenado, no ha elegido
+nada y no ha fijado ninguna constante.
+
+⚠️ **`clinica` ya no es nueva.** Con ella se midió `abierto-1`. No se ha elegido nada mirándola, pero lo que se sabe de ella
+es que iba bien. Faltan las dos de `F4748`: sus dos ficheros están cambiados, el de arriba es el de abajo, y lo dicen sus autores
+en la cuarta versión. Quince de las 802 son de pacientes reservados para medir el solapamiento de la
+[mordida](mordida.md). Aquí solo se numeran, y son una sola arcada de cada uno, de la que no sale ninguna mordida.
+
+**¿Es bastante bueno para publicarlo?** Los mismos seis criterios que la primera vez, con los mismos límites:
+
+| | Criterio | Límite |
+|---|---|---|
+| P1 | Dientes con su número, sin lista | ≥ 90 %: 2.429 de 2.698 |
+| P2 | Dientes con su número, con lista | ≥ 95 %: 2.564 |
+| P3 | Arcadas con menos de la mitad de los dientes bien, sin lista | ≤ 2,5 %: 5 de 201 |
+| P4 | Coronas que pierden más del 15 % de su área | ≤ 2 % |
+| P5 | Distancia del borde entre vecinos al del experto, mediana | ≤ 0,25 mm |
+| P6 | `clinica`, cuadrantes sin nada ausente: números posibles | ≥ 85 % |
+
+**¿Puede sustituir a C3 por defecto?** Tiene que cumplir los seis de arriba, los mismos once de la §6, con C3 medido en el mismo
+examen, y uno nuevo, para que las arcadas fáciles no tapen a las difíciles:
+
+| | Criterio | Límite |
+|---|---|---|
+| **P7** | Dientes con su número, con lista, solo en las arcadas a las que les falta alguno | ≥ 95 %: 1.281 de 1.348 |
+
+`abierto-1` no habría pasado P7: 172 de 198, un 87 %. De los once cambia uno, S3, que pedía «no menos que C3 − 1» de 51
+cuadrantes completos: ahora son 227, y se pide no menos que C3 − 1 %.
+
+**P7 se propuso como requisito para publicar, y antes de abrir el examen se dejó solo para sustituir a C3.** Los dos intentos se
+tienen que medir con la misma vara: pedir más al segundo sería cambiarla. Y donde hace falta más seguridad es al ponerlo a numerar
+los casos en lugar de C3. Publicarlo queda así más fácil de lo que se había propuesto, e igual de difícil que la primera vez. A
+cambio, si P7 no llega al 95 %, la ficha del modelo lo dirá en lo primero: cuánto acierta en bocas a las que les falta algún
+diente.
+
+Si cumple los seis primeros y falla algo de lo demás, se propone publicarlo y C3 sigue por defecto. Si falla uno de los seis, no se
+propone. Salga lo que salga, se escribe. Y **si falla, no hay tercer intento** sin que lo decida antes el responsable del
+proyecto.
+
+**Se informa sin que decida** lo mismo que la primera vez, y dos cosas más de `clinica`. En cuántos cuadrantes salta el aviso. Y
+si los números son los que puso un ortodoncista sobre las fotos de esos mismos pacientes (§9). Tampoco ellas se usan más que para
+medir. Los dientes de leche y los implantes llevan ahí el número del permanente.
+
+**Una sola vez.** [`scripts/benchmark_modelo_abierto.py`](../../scripts/benchmark_modelo_abierto.py) no abre el examen si los
+pesos no son los de la huella escrita en él, si las arcadas no son las fijadas, si hay código sin confirmar o si ya se
+midió.
+
+## 12 · Lo que espero que salga
+
+Escrito sin haber pasado ningún modelo por el examen. La otra vez fui demasiado optimista (§9). Ahora las cifras de diseño son
+mejores, pero salen otra vez de arcadas ya usadas, del mismo conjunto del que aprendió el modelo.
+
+| | Espero | Límite |
+|---|---|---|
+| P1 · sin lista | 93 %, entre 90 y 96 | 90 % |
+| P2 · con lista | 97 %, entre 95 y 98,5 | 95 % |
+| P3 · arcadas con menos de la mitad bien | 3, entre 1 y 7 | 5 |
+| P7 · con lista, donde falta algún diente; solo para sustituir a C3 | 95,5 %, entre 92 y 98 | 95 % |
+
+- **Publicarlo se juega sin la lista, en P1 y en P3.** Uno de cada tres cuadrantes tiene un hueco, casi el doble que entonces, y sin
+  la lista es donde el modelo cuenta en vez de reconocer.
+- **Con la lista, P2 tendría que pasar,** aunque es el que falló la otra vez, y por un diente.
+- **P4, P5 y P6, sin sustos:** a `abierto-1` le sobraba margen en los tres.
+- **Sustituir a C3 se juega en P7.** En las 33 arcadas bien numeradas del primer examen sale un 98 %, pero ahí solo son once bocas
+  con dientes que faltan. Ahora son 107, de otro escáner.
+- **¿Se podrá publicar?** Dos posibilidades de cada tres, más o menos. Cuando P7 también contaba para eso, puse la mitad.
+  **¿Y sustituir a C3?** Una de cada tres, como antes.
+
+## 13 · Cómo repetirlo
+
+**El modelo:**
+
+```
+uv run python scripts/fetch_poseidon3d.py
+uv run python scripts/fetch_poseidon3d.py --evaluacion-final
+~/.venvs/dental-gpu/bin/python scripts/entrena_fdi_abierto.py prepara
+# dos veces, con las semillas 0 y 1
+~/.venvs/dental-gpu/bin/python scripts/entrena_fdi_abierto.py entrena --receta firme --parte con-test \
+    --semilla 0 --epocas 600 --minutos 28 --reanuda --salida SEMILLA-0.pt
+~/.venvs/dental-gpu/bin/python scripts/entrena_fdi_abierto.py cierra SEMILLA-*.pt --version abierto-2 \
+    --salida data/processed/a3-checkpoints/fdi-abierto-2.pt
+```
+
+| | |
+|---|---|
+| Pesos | `fdi-abierto-2.pt`, 40.163.483 bytes. No están en el repositorio |
+| sha256 | `278b3fd95518e30db1ca6ba2bcfaddc58a8d7c4fdb4562b0ed316c1afe1161b8` |
+| Código | `a3fb6f6`, sin nada por confirmar |
+| Arcadas | 181; el sha256 de la lista es `a041471b863afc476e231cbad527098d3289b7099a703728064300630bb184ee` |
+| Entrenamiento | Dos de algo más de una hora en una RTX 5070, en tandas de media |
+| Entorno | Python 3.13.9, torch 2.11.0+cu128, numpy 2.5.1 |
+
+**La medida,** desde un commit limpio. `ESCANEO.stl` y `LINEA` son los de la §8:
+
+```
+uv run python scripts/fetch_ioslandmarks.py --parte examen
+# `examen`, con los dos modelos; `clinica`, solo con el abierto
+~/.venvs/dental-gpu/bin/python scripts/benchmark_modelo_abierto.py predice --parte examen --checkpoint PESOS.pt
+~/.venvs/dental-gpu/bin/python scripts/segmentar_fdi.py --escaneo ESCANEO.stl --arcada upper --salida CASO \
+    --checkpoint data/processed/a3-checkpoints/fdi-abierto-2.pt
+uv run python scripts/benchmark_modelo_abierto.py medida --caso CASO --linea LINEA
+```
+
+La medida entera son unas tres horas de tarjeta, que se pueden repartir en tandas, y unos 40 minutos de procesador.
