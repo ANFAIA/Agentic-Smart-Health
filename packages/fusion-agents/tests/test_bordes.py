@@ -61,6 +61,22 @@ def registrado(cbct, escaneo):
     return registra(*cbct, *escaneo)
 
 
+@pytest.mark.parametrize("voxel", [0.3, 0.249, 0.249 / 1.0275, 0.125, 0.075])
+def test_la_rejilla_tiene_cada_voxel_en_su_sitio(voxel):
+    """Con el tamaño redondeado a la centésima quedaban corridos, y había planos vacíos."""
+    x = -31.7 + np.arange(int(60 / voxel)) * voxel
+    sitio = np.stack(np.meshgrid(x, x[:20], [0.0, 0.5], indexing="ij"), axis=-1).reshape(-1, 3)
+    origen = sitio.mean(axis=0)
+    faltan = np.isin(sitio[:, 0], x[[7, 8, 30]])  # donde no hay nada denso no hay vóxel
+    campo = {"centers": (sitio - origen).astype(np.float32)[~faltan], "origin": origen}
+    rejilla = Rejilla.del_campo(campo, 1000 + sitio[~faltan, 0])  # el gris dice dónde está
+    assert rejilla.gris.shape == (2, 20, len(x))
+    _, _, j = np.nonzero(rejilla.gris != bordes.FUERA)
+    assert len(j) == (~faltan).sum()
+    np.testing.assert_allclose(rejilla.origen[1] + j * rejilla.paso[1],
+                               rejilla.gris[rejilla.gris != bordes.FUERA] - 1000, atol=0.001)
+
+
 def test_pone_las_coronas_en_su_sitio(registrado, escaneo):
     W, _, fdi = escaneo
     movidos, r, _ = registrado
@@ -138,8 +154,46 @@ def test_unos_dientes_que_no_encuentran_su_sitio_tambien_cuentan_para_vetar(cbct
 def test_un_escaneo_que_no_es_de_esa_boca_se_veta(cbct, escaneo):
     """La misma arcada, un 15 % más larga de delante atrás."""
     W, F, fdi = escaneo
-    _, r, _ = registra(*cbct, W * (1.0, 1.15, 1.0), F, fdi)
+    _, r, informe = registra(*cbct, W * (1.0, 1.15, 1.0), F, fdi)
     assert r.veto is not None
+    assert informe["scale"] is None  # de una pose que no vale no se saca un tamaño
+
+
+@pytest.mark.parametrize("k", [1.028, 0.972])
+def test_si_las_dos_pruebas_no_miden_lo_mismo_lo_dice_y_no_toca_la_pose(
+        cbct, escaneo, monkeypatch, k):
+    W, F, fdi = escaneo
+    movidos, r, informe = registra(*cbct, W / k, F, fdi)
+    e = informe["scale"]
+    assert r.veto is None and e["cbct_over_scan"] == pytest.approx(k, abs=0.004)
+    P, de = W[fdi > 0], fdi[fdi > 0] == int(e["farthest_tooth"])
+    assert e["farthest_tooth"] in ("17", "27")
+    assert e["farthest_tooth_mm"] == pytest.approx(
+        abs(e["cbct_over_scan"] - 1) * np.linalg.norm(P[de].mean(0) - P.mean(0)), rel=0.05)
+    [aviso] = [m for m in motivos(informe) if "no se sabe cuál" in m]
+    assert f"un {abs(e['cbct_over_scan'] - 1):.1%} {'más' if k > 1 else 'menos'} que" in aviso
+    assert f"queda a {e['farthest_tooth_mm']:.1f} mm de su sitio" in aviso
+
+    monkeypatch.setattr(bordes, "mide_escala", lambda _, p, n: (1.0, p, n))
+    sin_medirla, _, informe = registra(*cbct, W / k, F, fdi)
+    assert np.array_equal(movidos, sin_medirla)
+    assert not any("no se sabe cuál" in m for m in motivos(informe))
+
+
+def test_si_los_dientes_no_encajan_por_el_tamano_el_veto_lo_dice(cbct, escaneo, monkeypatch):
+    """Se veta igual, pero «no son de la misma boca» no era la explicación."""
+    W, F, fdi = escaneo
+    monkeypatch.setattr(bordes, "NO_ENCAJAN", 0.25)
+    _, r, informe = registra(*cbct, W / 1.045, F, fdi)
+    assert "dientes no encajan" in r.veto
+    assert f"con el escaneo un {informe['scale']['cbct_over_scan'] - 1:.1%} más grande sí" in r.veto
+    [sueltos] = [m for m in motivos(informe) if "por su cuenta se irían" in m]
+    assert "o es por el tamaño" in sueltos
+
+
+def test_si_miden_lo_mismo_no_dice_nada(registrado):
+    assert registrado[2]["scale"]["cbct_over_scan"] == pytest.approx(1, abs=0.005)
+    assert not any("no se sabe cuál" in m for m in motivos(registrado[2]))
 
 
 def test_donde_el_cbct_no_tiene_un_diente_lo_dice(cbct, escaneo):
@@ -157,6 +211,14 @@ def test_sin_dientes_en_el_cbct_no_hay_registro(cbct, escaneo):
     campo, hu = cbct
     with pytest.raises(ValueError, match="borde en el CBCT"):
         registra(campo, np.full(len(hu), 310.0), *escaneo)
+
+
+def test_un_cbct_cortado_que_casi_no_trae_coronas_se_veta(cbct, escaneo):
+    """Con la punta de cinco dientes en el borde del volumen llegaba a dar 0,7 de confianza."""
+    (campo, hu), (W, F, fdi) = cbct, escaneo
+    queda = campo["centers"][:, 2] > np.quantile(W[fdi > 0, 2], 0.9)
+    _, r, _ = registra(campo | {"centers": campo["centers"][queda]}, hu[queda], W, F, fdi)
+    assert "de las coronas del escaneo cae dentro del CBCT" in r.veto
 
 
 def test_con_un_corte_en_las_coronas_dice_que_no_puede(cbct, escaneo):

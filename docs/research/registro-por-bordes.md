@@ -71,9 +71,10 @@ la corona está en su sitio, su superficie es el borde de los dientes y el gris 
 
 Solo usa la corona. Con una serie incompleta es lo mismo: al final solo cuenta lo que cae en un corte.
 
-**Cuándo no se fía de sí mismo.** Pone la confianza a cero, y el caso va a revisión, en dos casos:
+**Cuándo no se fía de sí mismo.** Pone la confianza a cero, y el caso va a revisión, en tres casos:
 
 - Otra pose a más de 2 mm encaja casi igual: los datos no dicen cuál es la buena.
+- Menos de un 20 % de las coronas cae dentro del CBCT, porque está cortado (desde el 2 de enero de 2027).
 - Uno de cada tres dientes no encaja donde lo pone el registro, o no encuentra su sitio a menos de 2 mm.
   Es lo que pasa casi siempre cuando el escaneo es de otra persona. **También pasa si a esa persona le han
   movido los dientes**, aunque el registro esté bien.
@@ -83,6 +84,12 @@ lo que en los pacientes de diseño se desplaza la boca entera sin que se pueda v
 todo, lo que se mueve el paciente durante la toma. Casi todo lo que declara es esa constante: 0,25 de unos
 0,27 mm. Sin ella cubriría el error en 7 de 22 registros buenos. Y cuando algo va mal se queda corta (§4).
 Un diente que se iría a más de 1 mm sale con su número, y uno que el CBCT no tiene, también.
+
+**Si las dos pruebas no miden lo mismo, lo dice** (desde el 2 de enero de 2027). Con el escaneo ya puesto, mira
+con qué tamaño encajaría mejor. Si se aparta más de un 1 %, el aviso dice cuánto, y a qué distancia de su sitio
+deja eso el último molar. No corrige nada ni cambia la pose: cuál de las dos está mal no se puede saber desde
+aquí. Si los dientes no encajan solo por el tamaño, el veto también lo dice. El límite sale del simulador, donde
+las dos miden lo mismo: de 120 medidas, la que más se aparta es un 0,8 %.
 
 **Lo que supone.** Que hay etiquetas FDI del escáner y que la cabeza está más o menos derecha. Sin
 etiquetas se usa el registro de siempre, y se dice.
@@ -156,6 +163,9 @@ acierta o avisa. Encontró dos agujeros en el aviso, que se han arreglado (enmie
   escaneo y de 1,99 en otro, y los dos salen con confianza de 0,70 o más y declarando 0,28 mm.
 - **Un CBCT de 4 × 4 cm.** Uno de tres queda a 0,42 mm, con el peor punto a 1,53, y confianza 0,82.
 - **Los códigos FDI corridos una pieza.** No cambian la pose, y el registro no dice nada.
+- **Un CBCT que se acaba a media corona** (visto el 2 de enero de 2027, y sin arreglar). Las cúspides se van al último
+  corte. En el maniquí, si falta una quinta parte de las coronas quedan a 0,8 mm de su sitio, y si falta la mitad, a
+  2,3, con confianza de 0,8 o más. Puede pasar con un CBCT de un solo maxilar y el escaneo del otro.
 - **Que lo que declara se queda corto.** No cubre el error en 3 de 3 con mucho metal, ni en 3 de 4 con la
   superficie 0,3 mm distinta.
 
@@ -242,6 +252,20 @@ estos doce.
   escaneos y deja los demás entre 0,7 y 6 mm. En los doce pacientes anteriores fueron 18 de 24.
 
 Las cuentas se han rehecho aparte, desde la verdad y la pose guardadas, y salen iguales.
+
+**Arreglado después: el tamaño del vóxel.** El programa lo redondeaba a la centésima. Uno de 0,249 mm pasaba por
+0,25, y la imagen quedaba corrida hasta medio vóxel. Con 0,3 mm, el de estos simulados, no cambia ninguna pose, así
+que las cifras de esta nota siguen valiendo. Con otros tamaños sí. Los 24 escaneos de `apartados-1`, que ya estaban
+gastados, a otro tamaño:
+
+| Vóxel (mm) | Error mediano antes (mm) | Ahora |
+|---|---|---|
+| 0,300 | 0,116 | 0,116 |
+| 0,292 | 0,122 | 0,112 |
+| 0,249 | 0,120 | 0,097 |
+
+Se encogen a la vez la boca y el CBCT, así que una fila no se compara con otra. En personas no se sabe el error,
+pero [cada diente encaja mejor](registro-en-personas.md#8--mirado-después).
 
 ## 7 · Lo que no se podrá afirmar
 

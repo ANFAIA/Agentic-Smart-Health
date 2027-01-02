@@ -19,9 +19,17 @@
 
 ## 2. Licencia
 
-⚠️ **No declara ninguna**: el campo está vacío en la ficha de figshare, mirada el 1 de enero de 2027. Que se
-pueda descargar no da permiso para repartirlo. Por eso **solo se usa para medir**: no se reparte nada, ni un
-recorte ni una imagen, no se entrena nada con él y se cita.
+Hay dos sitios donde mirarla, y no dicen lo mismo. Comprobado el 2 de enero de 2027:
+
+- **El registro del DOI dice CC BY 4.0:** en DataCite, `10.6084/m9.figshare.26965903.v3` lleva
+  `rightsIdentifier: cc-by-4.0`.
+- **La ficha de figshare no dice ninguna:** su API devuelve la licencia vacía.
+
+Con CC BY 4.0 se podría repartir, citándolo. Aquí se sigue usando **solo para medir**: no se reparte nada, no se
+entrena nada con él y se cita. Para otra cosa habría que decidirlo antes.
+
+⚠️ **No se publica ninguna imagen de una cabeza, una cara o una boca de este conjunto.** Es por las personas, no por
+la licencia: con cualquiera de las dos sería igual.
 
 **Cita:** X. Li, *3D multimodal dental dataset based on CBCT and oral scan*, figshare, 2024.
 doi:10.6084/m9.figshare.26965903.v3
@@ -71,6 +79,6 @@ mirando solo el índice, cuando no se había abierto más que a la 265.
 
 ## 5. Reglas de uso
 
-- No se publica ninguna imagen de una cabeza, una cara o una boca de este conjunto.
+- No se publica ninguna imagen de una cabeza, una cara o una boca de este conjunto, diga lo que diga la licencia (§2).
 - Los ficheros son de terceros: se leen como datos y no se ejecuta nada desde su carpeta.
 - Las 112 ya abiertas no sirven para medir el registro otra vez.
