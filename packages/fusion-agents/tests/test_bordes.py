@@ -6,6 +6,8 @@ Cuánto se equivoca con anatomía de verdad no se prueba aquí: está en
 
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pytest
 from export_agents.anatomia import anatomical_frame
@@ -25,6 +27,15 @@ def cbct():
     return campo_cbct(paso=0.4, inclinacion=BOCA, raices="realistas", esmalte="capa",
                       desenfoque_mm=0.4, oclusion="sobremordida",
                       cortes_z=np.arange(-20.0, 20.0, 0.4))  # corte a corte gasta menos memoria
+
+
+@pytest.fixture(scope="module", autouse=True)
+def casi_recto():
+    """Las coronas del maniquí son casi cilindros: 1,5 mm más arriba todavía encaja un 60 %, el
+    doble que una boca. Aquí el aviso de que el paciente se movió salta más tarde."""
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(bordes, "SE_MOVIO", 0.7)
+        yield
 
 
 @pytest.fixture(scope="module")
@@ -114,6 +125,10 @@ def test_un_diente_que_se_ha_movido_sale_por_su_nombre(cbct, escaneo, registrado
     assert not any("(13)" in m for m in motivos(registrado[2]))
 
 
+def test_el_informe_se_puede_guardar_en_json(registrado):
+    assert json.loads(json.dumps(registrado[2])) == registrado[2]
+
+
 def test_lo_declarado_nunca_baja_de_lo_que_no_se_puede_ver(registrado):
     u = registrado[2]["uncertainty"]
     assert u["U_median_mm"] >= u["systematic_mm"]
@@ -128,16 +143,41 @@ def test_si_otra_pose_encaja_casi_igual_hay_veto(cbct, escaneo, registrado, monk
     assert "encaja casi igual" in registra(*cbct, *escaneo)[1].veto
 
 
-def test_dos_sitios_igual_de_buenos_se_vetan_aunque_la_busqueda_solo_traiga_uno(cbct, escaneo):
-    """Un CBCT con dos copias de la boca, una 4,8 mm al lado de la otra. Las ocho candidatas son
-    giros de la misma copia, así que la otra hay que ir a buscarla."""
-    una, n = Rejilla.del_campo(*cbct), 12  # vóxeles de 0,4 mm
-    gris = 0.5 * (una.gris[:, :, n:] + una.gris[:, :, :-n])
+def dos_bocas(cbct, voxeles, segunda):
+    """El CBCT con dos copias de la boca, una al lado de la otra: así sale si el paciente se mueve a
+    media toma. `segunda`, qué parte del gris es de la segunda."""
+    una = Rejilla.del_campo(*cbct)  # vóxeles de 0,4 mm
+    gris = (1 - segunda) * una.gris[:, :, voxeles:] + segunda * una.gris[:, :, :-voxeles]
     k, i, j = np.nonzero(gris > bordes.FUERA)
     centros = np.c_[una.origen[1] + j * una.paso[1], una.origen[0] + i * una.paso[0], una.z[k]]
-    _, r, informe = registra({"centers": centros}, gris[k, i, j], *escaneo)
+    return {"centers": centros}, gris[k, i, j]
+
+
+def test_dos_sitios_igual_de_buenos_se_vetan_aunque_la_busqueda_solo_traiga_uno(cbct, escaneo):
+    """Las dos copias, a 4,8 mm. Las ocho candidatas son giros de la misma, así que la otra hay que
+    ir a buscarla."""
+    _, r, informe = registra(*dos_bocas(cbct, 12, 0.5), *escaneo)
     assert "encaja casi igual" in r.veto and informe["veto"] == r.veto
     assert informe["runner_up"]["apart_mm"] == pytest.approx(4.8, abs=0.3)
+
+
+def test_si_el_paciente_se_movio_a_media_toma_se_veta(cbct, escaneo, registrado):
+    """Las dos copias, a 2 mm: se elegía una con confianza de sobra y sin decir nada."""
+    _, r, informe = registra(*dos_bocas(cbct, 5, 0.5), *escaneo)
+    assert r.veto.startswith("en el CBCT la boca sale dos veces, a ")
+    assert informe["second_image"]["apart_mm"] == pytest.approx(2.0, abs=0.35)
+    assert informe["second_image"]["relative_fit"] > 0.9
+    assert registrado[1].veto is None and not any("se moviera" in m for m in motivos(registrado[2]))
+
+
+def test_si_al_lado_encaja_a_medias_se_avisa_y_se_declara_esa_distancia(
+        cbct, escaneo, registrado, monkeypatch):
+    lado = registrado[2]["second_image"]
+    monkeypatch.setattr(bordes, "SE_MOVIO", lado["relative_fit"] - 0.01)
+    _, r, informe = registra(*cbct, *escaneo)
+    assert r.veto is None and informe["uncertainty"]["U_median_mm"] == lado["apart_mm"]
+    [aviso] = [m for m in motivos(informe) if "el paciente se moviera durante la toma" in m]
+    assert f"hasta a {lado['apart_mm']:.1f} mm de su sitio" in aviso
 
 
 def test_unos_dientes_que_no_encuentran_su_sitio_tambien_cuentan_para_vetar(cbct, escaneo):

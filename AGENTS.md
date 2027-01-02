@@ -620,7 +620,7 @@ ZIP preparation preserves same-named instances in separate series directories. T
 | Field | Value |
 |---|---|
 | **Location** | `packages/fusion-agents/` (`geometric.py` · `semantic.py` · `registration.py` · `twin.py`) |
-| **Version** | `geometric-fusion-agent` **0.7.0** · `semantic-fusion-agent` `0.1.0` |
+| **Version** | `geometric-fusion-agent` **0.8.0** · `semantic-fusion-agent` `0.1.0` |
 | **Status** | `active` |
 | **Pipeline phase** | 2 · Geometric fusion **and** 4 · Semantic fusion (separated by segmentation) |
 | **Common contract** | `FusionOutput` + `BaseFusionAgent` in `fusion_agents/base.py` |
@@ -767,8 +767,7 @@ FusionOutput
   **also a mouth whose teeth have moved, where the pose may be right**. In a `.uos`, a vetoed registration
   leaves `fit_for` empty and the chain note says it is not taken as good, so it does not look like any other
   when there is no report to carry the reasons. What it declares is 0.25 mm of simulator constant plus
-  little else, so it falls short when something is wrong; it does not notice a patient who moves halfway
-  through the scan, nor FDI codes shifted by one. See [the note](docs/research/registro-por-bordes.md).
+  little else, so it falls short when something is wrong; it does not notice FDI codes shifted by one. See [the note](docs/research/registro-por-bordes.md).
   **It is not more accurate than others**: on the same 24 scans a careful ICP ends as close, and a published
   method closer when it is given perfect teeth from the CBCT (0.04 mm). What it adds is needing neither those
   teeth nor a grey threshold ([the comparison](docs/research/registro-comparado.md)).
@@ -778,6 +777,12 @@ FusionOutput
   the crowns lies beyond the first or the last slice, each point ends by pulling towards its own edge, clear or faint,
   and nobody gains from another one leaving. The gate says how much of the crowns is missing, and the size is not
   checked because it cannot be seen there.
+- ⚠️ `geometric-fusion-agent` — **it says when the patient seems to have moved during the CBCT.** If the head shifts
+  halfway round, every tooth comes out twice, and the registration kept one of the two copies, or stayed between them,
+  without a word. With the scan already in place it looks around, between 1.5 and 3.9 mm away. In a good CBCT the scan
+  fits there a third as well as in its place; in one where the patient moved 2 mm, more than half. From 42 % it warns,
+  asks somebody to look for double outlines before planning with that CBCT, and declares that distance as its
+  uncertainty. From 75 % it vetoes itself. With missing slices it only vetoes. A shift of 1 mm goes unnoticed.
 - ⚠️ `geometric-fusion-agent` — **if the CBCT and the scan do not measure the same, it says so and corrects nothing.**
   With the scan already in place it looks for the size at which it would fit best. When they differ by more than 1 %
   the gate says by how much, and how far from its place that leaves the last molar. Which of the two is wrong cannot be

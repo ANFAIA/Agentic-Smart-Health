@@ -31,6 +31,9 @@ aparato: los dos casos reales tampoco dan unidades Hounsfield.
 Lo que no se sabe del aparato está en `APARATO`. Se ajustó a los dos CBCT reales con los pacientes
 de diseño (`scripts/parecido_cbct.py`) y se congeló antes de abrir los apartados.
 
+Con `--salto 2`, a media vuelta la cabeza se desplaza de golpe 2 mm hacia un lado cualquiera, y cada
+diente sale dos veces. `jump_mm` de `cbct.json` dice a dónde va la segunda copia.
+
 Escribe la serie DICOM en `serie/`. Con la misma semilla sale la misma serie.
 """
 
@@ -250,6 +253,8 @@ def main() -> int:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("carpeta", type=Path, help="La que escribió `paciente_simulado.py`.")
     ap.add_argument("--nucleos", type=int, default=4)
+    ap.add_argument("--salto", type=float, default=0.0, metavar="MM",
+                    help="Cuánto se desplaza la cabeza, de golpe, a media toma.")
     args = ap.parse_args()
     import itk
 
@@ -273,6 +278,9 @@ def main() -> int:
     origen = (-(columnas - 1) / 2 * PIXEL, float(v.min()))
     giros = np.arange(GIROS) * 360.0 / GIROS
     vaiven = suave_al_azar(rng, GIROS, movimiento)
+    hacia = np.random.default_rng([caso["case"], 11]).normal(size=3)
+    salto = args.salto * hacia / np.linalg.norm(hacia)
+    vaiven[GIROS // 2:] += salto
     radios = np.empty((GIROS, filas, columnas), np.float32)
     for desde in range(0, GIROS, 40):  # por tandas, para no pasar de 3 GB
         s = slice(desde, desde + 40)
@@ -287,7 +295,8 @@ def main() -> int:
     (args.carpeta / "cbct.json").write_text(json.dumps(
         {"device": {k: list(x) if isinstance(x, tuple) else x for k, x in APARATO.items()},
          "views": GIROS, "voxel_mm": VOXEL, "field_mm": CAMPO_MM, "detector": [filas, columnas],
-         "patient_motion_sd_mm": movimiento}, indent=2) + "\n", encoding="utf-8")
+         "patient_motion_sd_mm": movimiento, "jump_mm": salto.tolist()}, indent=2) + "\n",
+        encoding="utf-8")
     print(f"→ {args.carpeta / 'serie'}: {len(grises)} cortes")
     return 0
 

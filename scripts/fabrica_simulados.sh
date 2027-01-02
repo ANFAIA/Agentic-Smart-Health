@@ -10,12 +10,17 @@
 # con el mismo comando que en un caso real. Se salta lo que ya está, así que si se corta se vuelve a
 # lanzar igual. Unos 7 minutos por paciente con cuatro núcleos y sin tarjeta gráfica.
 #
+# Con SALTO=2 delante, los mismos pacientes se mueven 2 mm de golpe a media toma, y van a
+# GRUPO-movidos.
+#
 # Cada paso va en su entorno: el del proyecto, el de RTK (lo crea `uv` con la cabecera de
 # `cbct_simulado.py`) y el de torch (`~/.venvs/dental-gpu`), que aquí se usa en CPU.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 grupo=$1
+salto=${SALTO:-0}
 salida=data/processed/registro-simulado/$grupo
+[ "$salto" = 0 ] || salida=$salida-movidos
 total=$(uv run --no-sync python -c \
   "import sys; sys.path.insert(0, 'scripts'); from paciente_simulado import GRUPOS; print(GRUPOS['$grupo'])")
 hasta=${2:-$total}
@@ -33,7 +38,7 @@ for k in $(seq 0 $((hasta - 1))); do
       --grupo "$grupo" --caso "$k" --salida "$d"
   fi
   if [ ! -f "$d/cbct.json" ]; then
-    "${con_tope[@]}" uv run -q --script scripts/cbct_simulado.py "$d"
+    "${con_tope[@]}" uv run -q --script scripts/cbct_simulado.py "$d" --salto "$salto"
     rm -f "$d/paciente.npz"  # 190 MB que se vuelven a fabricar iguales
   fi
   # Las etiquetas de las dos arcadas, a la vez y con un hilo cada una: con más no van más deprisa.

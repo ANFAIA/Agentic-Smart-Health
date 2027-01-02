@@ -117,6 +117,11 @@ DIENTE_ALCANCE_MM, DIENTE_SUELTO_MM = 2.0, 1.0
 DIENTE_SIN_BORDE = 250.0
 # Dos poses a más de `OTRA_POSE_MM` que encajan casi igual: los datos no deciden cuál es.
 OTRA_POSE_MM, EMPATE = 2.0, 0.9
+# Si el paciente se movió a media toma, cada diente sale dos veces, y el escaneo también encaja al
+# lado, a entre `LADO_MM`. En un CBCT bueno ahí encaja un tercio de lo que en su sitio. A partir de
+# `SE_MOVIO` se avisa, y a partir de `DOS_BOCAS`, con dos copias casi iguales, se veta. Si faltan
+# cortes solo se veta, porque al subir o bajar el escaneo encaja casi igual aunque nadie se mueva.
+LADO_MM, SE_MOVIO, DOS_BOCAS = (1.5, 3.9), 0.42, 0.75
 # Si no encaja al menos uno de cada tres dientes, puede que el escaneo no sea de esa boca. En los
 # pacientes de diseño pasa siempre con el escaneo de otra persona, y nunca con el suyo. Con
 # ortodoncia entre las dos pruebas también pasa, y ahí la pose puede estar bien.
@@ -307,6 +312,25 @@ def otro_sitio(rejilla: Rejilla, P: np.ndarray, N: np.ndarray, pose: Pose) -> Po
     return afina(rejilla, P, N, pose.rot, pose.tras + d, SALTOS[1:])
 
 
+def al_lado(rejilla: Rejilla, p: np.ndarray, n: np.ndarray) -> tuple[float, float]:
+    """`(a cuántos mm, qué parte de lo que encaja aquí)` del mejor sitio de alrededor, a entre
+    `LADO_MM` y con el mismo giro."""
+    cada = slice(None, None, max(1, len(p) // (VERTICES_BUSQUEDA // 2)))
+
+    def encaja(d: np.ndarray) -> float:
+        return caida(rejilla, p[cada] + d, n[cada], SALTOS[-1][0])[0]
+
+    def vale(d: np.ndarray) -> bool:
+        return bool(LADO_MM[0] - 1e-6 < np.linalg.norm(d) < LADO_MM[1] + 1e-6)
+
+    lejos = [d for q in product(np.arange(-3.6, 3.7, 0.6), repeat=3) if vale(d := np.array(q))]
+    mejores = sorted(lejos, key=encaja)[-5:]
+    cerca = [d for m in mejores for q in product((-0.3, 0.0, 0.3), repeat=3)
+             if vale(d := m + np.array(q))]
+    mejor = max(cerca, key=encaja)
+    return float(np.linalg.norm(mejor)), encaja(mejor) / encaja(np.zeros(3))
+
+
 def busca_borde(
     rejilla: Rejilla, p: np.ndarray, n: np.ndarray, alcance: float = DEFAULT_OVERLAP_MM
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -484,6 +508,9 @@ def prepara_bordes(
     otras = [(float(np.linalg.norm(q.lleva(P) - p, axis=1).mean()), q.caida / mejor.caida)
              for q in poses]
     rival = max((o for o in otras if o[0] > OTRA_POSE_MM), key=lambda o: o[1], default=None)
+    # Con las coronas a medias tampoco se sabe: subiendo un poco el escaneo encaja igual.
+    lado = None if cortado else al_lado(rejilla, p, n)
+    se_movio = lado is not None and lado[1] >= SE_MOVIO and bool(medido.mean() > 0.9)
     sueltos = suelta_cada_diente(rejilla, p, n, fdi)
     no_encajan, con_cortes = _no_encajan(sueltos)
     con_borde = [s for s in sueltos.values() if s is not None and np.isfinite(s)]
@@ -499,6 +526,9 @@ def prepara_bordes(
     elif rival is not None and rival[1] >= EMPATE:
         veto = (f"otra pose a {rival[0]:.1f} mm encaja casi igual ({rival[1]:.0%}): los datos no "
                 "dicen cuál es la buena")
+    elif lado is not None and lado[1] >= DOS_BOCAS:
+        veto = (f"en el CBCT la boca sale dos veces, a {lado[0]:.1f} mm una de otra: lo más "
+                "probable es que el paciente se moviera durante la toma, y no se sabe cuál vale")
     else:
         # Con las coronas a medias no se puede saber el tamaño.
         k, p_k, n_k = (1.0, p, n) if cortado else mide_escala(rejilla, p, n)
@@ -528,13 +558,16 @@ def prepara_bordes(
     sueltos = {d: s if s is None or np.isfinite(s) else None for d, s in sueltos.items()}
     declara = {d: None if s is None else float(np.hypot(s, SISTEMATICO_MM))
                for d, s in sueltos.items()}
+    u = float(np.hypot(np.median(con_borde), SISTEMATICO_MM))
     informe = {
         "method": "fusion_agents.bordes",
         "edge_slope": final.caida, "edges": int(hay.sum()), "crown_vertices": len(P),
         "measured_fraction": float(medido.mean()), "crowns_cut_off": fuera, "veto": veto,
         "runner_up": None if rival is None else {"apart_mm": rival[0], "relative_fit": rival[1]},
+        "second_image": None if lado is None else {
+            "apart_mm": lado[0], "relative_fit": lado[1], "moved": se_movio},
         "tooth_shift_mm": {str(d): s for d, s in sueltos.items()}, "scale": escala,
-        "uncertainty": {"U_median_mm": float(np.hypot(np.median(con_borde), SISTEMATICO_MM)),
+        "uncertainty": {"U_median_mm": max(u, lado[0]) if lado and se_movio else u,
                         "systematic_mm": SISTEMATICO_MM,
                         "per_tooth": {str(d): u for d, u in declara.items()}},
     }
@@ -544,12 +577,20 @@ def prepara_bordes(
 def motivos(informe: Mapping[str, Any]) -> list[str]:
     """Lo que el gate tiene que saber de un registro por bordes."""
     u = informe["uncertainty"]["U_median_mm"]
-    # Si se veta, no hay estimación que valga: la leería primero quien recibe el caso.
-    salida = [] if informe.get("veto") else [
-        "registro escáner↔CBCT por el borde de cada diente: se estima que las coronas quedan a "
-        f"{u:.2f} mm de su sitio, de mediana. Es una estimación hecha con un simulador, no el "
-        "error medido en este paciente"
-    ]
+    salida = []
+    if informe.get("veto"):
+        pass  # no hay estimación que valga, y la leería primero quien recibe el caso
+    elif (informe.get("second_image") or {}).get("moved"):
+        salida.append(
+            "registro escáner↔CBCT por el borde de cada diente: las coronas pueden quedar hasta a "
+            f"{u:.1f} mm de su sitio, porque ahí también encajan. Puede que el paciente se moviera "
+            "durante la toma: antes de planificar con este CBCT hay que mirar si los dientes salen "
+            "con el contorno doble")
+    else:
+        salida.append(
+            "registro escáner↔CBCT por el borde de cada diente: se estima que las coronas quedan a "
+            f"{u:.2f} mm de su sitio, de mediana. Es una estimación hecha con un simulador, no el "
+            "error medido en este paciente")
     fuera = informe.get("crowns_cut_off", 0.0)
     if fuera > CORTADA and not informe.get("veto"):
         salida.append(
