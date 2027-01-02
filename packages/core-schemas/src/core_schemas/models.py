@@ -72,7 +72,10 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 # 1.10.0 — `Medida.error` (`MeasurementError`): cuánto puede fallar el valor y de qué clase es
 #         ese error. Lo pidió la mordida, que lo calculaba y lo perdía al exportar. Aditivo y
 #         opcional: un JSON 1.9.0 sigue validando.
-SCHEMA_VERSION = "1.10.0"
+# 1.11.0 — `TwinSnapshot.gaussian_field_ref` puede ser `None`: el caso no trae un CBCT que se pueda
+#         cargar. Antes, sin CBCT no había snapshot, y con él se perdían el escaneo, las fotos y los
+#         informes, que estaban bien. Un JSON 1.10.0 sigue validando.
+SCHEMA_VERSION = "1.11.0"
 
 
 # --------------------------------------------------------------------------- #
@@ -697,10 +700,12 @@ class TwinSnapshot(BaseModel):
         default_factory=list,
         description="Log autoritativo del resultado de ingesta por modalidad (fail-loud).",
     )
-    gaussian_field_ref: str = Field(
+    gaussian_field_ref: str | None = Field(
         description="Hash/URI del campo gaussiano en 3dgs-engine. Invariante fail-loud: "
         "al cargar/exportar hay que validar que el blob referenciado existe; una "
-        "referencia colgante es un error, no un modelo vacío silencioso.",
+        "referencia colgante es un error, no un modelo vacío silencioso. `None` si el caso "
+        "no trae un CBCT que se pueda cargar: `ingestion` dice por qué. No tiene valor por "
+        "defecto: quien no lo tenga tiene que decirlo.",
     )
     perfil_campo: str = Field(
         default="uos-twin/1.0",

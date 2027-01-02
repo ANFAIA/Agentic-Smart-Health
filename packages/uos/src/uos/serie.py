@@ -27,7 +27,9 @@ from ingestion_agents.cbct_agent import (
     DEFAULT_HU_THRESHOLD,
     SALTO_HUECO,
     cortes_de,
+    tamano_del_pixel,
     tramo_regular,
+    vector,
 )
 
 from uos.contenedor import _identidad_dicom
@@ -65,8 +67,8 @@ PEGADO_REL = 0.5
 # Los tonos que caben en una foto. Un CBCT usa miles.
 TONOS_DE_FOTO = 256
 
-# Lo que la ingesta lee en cada corte. Si el campo no está, supone algo; si está en blanco o a
-# medias, no puede cargar la serie.
+# Lo que la ingesta lee en cada corte. En blanco o a medias, no puede cargar la serie. Si el campo
+# no está supone algo, salvo la altura: sin ella tampoco la carga.
 _IMPRESCINDIBLES = {
     "ImagePositionPatient": (3, "su altura"),
     "ImageOrientationPatient": (6, "hacia dónde miran"),
@@ -186,22 +188,13 @@ def _y(cosas: Sequence[str]) -> str:
     return "; ".join(cosas[:-1]) + " y " + cosas[-1] if len(cosas) > 1 else "".join(cosas)
 
 
-def _vector(ds: Any, tag: str, n: int) -> tuple[float, ...] | None:
-    """Los `n` números de un campo, o `None` si falta o no son `n` números."""
-    try:
-        v = np.atleast_1d(np.asarray(getattr(ds, tag, None), dtype=np.float64))
-    except (TypeError, ValueError):
-        return None
-    return tuple(v.tolist()) if len(v) == n and np.isfinite(v).all() else None
-
-
 def _numero(ds: Any, tag: str) -> float | None:
-    return v[0] if (v := _vector(ds, tag, 1)) else None
+    return v[0] if (v := vector(ds, tag, 1)) else None
 
 
 def _altura(ds: Any) -> float:
-    """A qué altura pone la ingesta un corte: donde él dice o, si no lo dice, en su número."""
-    p = _vector(ds, "ImagePositionPatient", 3)
+    """Para poner los cortes en orden: su altura o, si no la dice, su número."""
+    p = vector(ds, "ImagePositionPatient", 3)
     return p[2] if p else _numero(ds, "InstanceNumber") or 0.0
 
 
@@ -254,8 +247,8 @@ def _mezcla(cabeceras: Sequence[Any]) -> Problema | None:
 def _formato(cabeceras: Sequence[Any]) -> Iterable[Problema]:
     """Lo que impide leer la serie como un volumen de cortes, antes de mirar alturas.
 
-    `cabeceras` va del corte más bajo al más alto. La ingesta mira la modalidad y el tamaño del
-    píxel solo en el más bajo: lo mismo en otro corte no la para, y aquí tampoco.
+    `cabeceras` va del corte más bajo al más alto. La ingesta mira la modalidad solo en el más bajo:
+    lo mismo en otro corte no la para, y aquí tampoco.
     """
     n = len(cabeceras)
     modos = [str(getattr(ds, "Modality", "") or "").upper() for ds in cabeceras]
@@ -289,7 +282,7 @@ def _formato(cabeceras: Sequence[Any]) -> Iterable[Problema]:
             "distintos.", "Suele haber imágenes de otra serie, o una de localización. Quítalas o "
             "vuelve a exportar.", stops=("load",), count=raros)
     vacios = [[que for tag, (cuantos, que) in _IMPRESCINDIBLES.items()
-               if tag in ds and _vector(ds, tag, cuantos) is None] for ds in cabeceras]
+               if tag in ds and vector(ds, tag, cuantos) is None] for ds in cabeceras]
     if k := sum(map(bool, vacios)):
         yield Problema(
             "blank_header", f"En {_plural(k, 'corte', 'cortes')} viene en blanco o a medias algo "
@@ -302,7 +295,7 @@ def _formato(cabeceras: Sequence[Any]) -> Iterable[Problema]:
                                       "cortes no dicen hacia dónde miran."),
             "Se da por supuesta la orientación habitual: antes de fiarte, comprueba que la derecha "
             "del paciente es la derecha.", weakens=("registration",), count=faltan)
-    ejes = [_vector(ds, "ImageOrientationPatient", 6) for ds in cabeceras]
+    ejes = [vector(ds, "ImageOrientationPatient", 6) for ds in cabeceras]
     axial = [1, 0, 0, 0, 1, 0]
     if raros := sum(e is not None and not np.allclose(e, axial, atol=1e-6) for e in ejes):
         yield Problema(
@@ -317,20 +310,17 @@ def _formato(cabeceras: Sequence[Any]) -> Iterable[Problema]:
 
 
 def _pixel(cabeceras: Sequence[Any]) -> Iterable[Problema]:
-    """Cuánto mide un píxel. El proyecto usa para toda la serie lo que diga el corte más bajo."""
-    medidas = [p if (p := _vector(ds, "PixelSpacing", 2)) and min(p) > 0 else None
-               for ds in cabeceras]
-    constan = [p for p in medidas if p]
-    if faltan := len(medidas) - len(constan):
+    """Cuánto mide un píxel. El proyecto usa para toda la serie el del primer corte que lo diga."""
+    constan = [p for ds in cabeceras if (p := tamano_del_pixel([ds]))]
+    if faltan := len(cabeceras) - len(constan):
         dice = f"{_plural(faltan, 'corte no dice', 'cortes no dicen')} cuánto mide un píxel."
-        if medidas[0]:
+        if constan:
             yield Problema("no_pixel_size", dice, "Se da por bueno lo que dicen los demás.",
                            weakens=("measures",), count=faltan)
         else:
-            yield Problema(
-                "no_pixel_size", dice, "Sin eso no se puede medir: el proyecto supondría 1 mm o no "
-                "podría cargar la serie. Vuelve a exportar en DICOM.", count=faltan,
-                stops=("load" if "PixelSpacing" in cabeceras[0] else "measures",))
+            yield Problema("no_pixel_size", dice, "Sin eso no se puede medir, y el proyecto no "
+                           "carga la serie. Vuelve a exportar en DICOM.", count=faltan,
+                           stops=("load",))
     if constan and not np.allclose(constan, constan[0], rtol=1e-4):
         yield Problema(
             "mixed_geometry", "El tamaño del píxel cambia de unos cortes a otros.",
@@ -677,8 +667,9 @@ def _revisa(carpeta: Path, rotos: list[Path]) -> Revision:
     if len(alturas) < 2:
         return r
     paso = _paso(alturas, _numero(vistos[0], "SliceThickness"))
-    fila, columna = _vector(cabeceras[0], "PixelSpacing", 2) or (1.0, 1.0)
-    voxel, blanco = (columna, fila, paso), np.asarray(px.blanco)
+    pixel = tamano_del_pixel(cabeceras)
+    assert pixel is not None  # sin él la serie no sirve, y no se llega aquí
+    voxel, blanco = (pixel[1], pixel[0], paso), np.asarray(px.blanco)
     origen = tuple(float(x) for x in vistos[0].ImagePositionPatient[:2])
     return replace(
         r, matriz=(int(vistos[0].Columns), int(vistos[0].Rows)), voxel_mm=voxel, alturas=z,
@@ -693,9 +684,9 @@ def _colocacion(cabeceras: Sequence[Any]) -> Iterable[Problema]:
     if faltan := sum("ImagePositionPatient" not in ds for ds in cabeceras):
         yield Problema(
             "no_position", f"{_plural(faltan, 'corte no dice', 'cortes no dicen')} su altura.",
-            "El proyecto los colocaría por su número, a 1 mm unos de otros, y todo saldría "
-            "deformado. Vuelve a exportar en DICOM.", stops=("measures",), count=faltan)
-    posiciones = [_vector(ds, "ImagePositionPatient", 3) for ds in cabeceras]
+            "Sin ella no se sabe dónde va cada corte, y el proyecto no carga la serie. Vuelve a "
+            "exportar en DICOM.", stops=("load",), count=faltan)
+    posiciones = [vector(ds, "ImagePositionPatient", 3) for ds in cabeceras]
     if None in posiciones:
         return
     p = np.asarray(posiciones)

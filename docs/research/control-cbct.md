@@ -104,9 +104,13 @@ la que has mirado, `--encaja` no se apunta: hay que mirarlo ahí. Si hay cualqui
 
 `scripts/caso_completo.py` pasa el control antes de empezar, y enseña también el tamaño del campo. Si
 la serie no se puede cargar, si daría medidas falsas o si hay un fichero que no se deja abrir, se
-para; con `--seguir-igual` sigue, y queda escrito en la revisión humana. Al acabar mete el control en
-el `.uos` de ese caso y conserva lo que alguien hubiera marcado en el anterior. Si esta vez el CBCT
-no entra en el caso, lo marcado queda al lado, en un JSON.
+para; con `--seguir-igual` sigue, y queda escrito en la revisión humana. Si no se puede cargar, el
+caso sale sin CBCT. Al acabar mete el control en el `.uos` de ese caso y conserva lo que alguien
+hubiera marcado en el anterior. Si esta vez el CBCT no entra en el caso, lo marcado queda al lado, en
+un JSON.
+
+Desde el 2 de enero de 2027 tampoco se carga una serie a la que le falta la altura de algún corte o el
+tamaño del píxel. Antes se suponía 1 mm y el control avisaba de que las medidas saldrían falsas.
 
 **Dónde para.** Describe el fichero y lleva la cuenta de lo que alguien ha mirado. No dice si hay o
 no un hallazgo, ni si la imagen basta para diagnosticar, y no hay dónde escribirlo. Señalar un

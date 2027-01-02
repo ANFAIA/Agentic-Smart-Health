@@ -396,11 +396,15 @@ class IngestionPipeline:
         cbct_recorte_dental: bool = False,
         cbct_max_primitivas: int = 500_000,
         segmenter_factory: Callable[[TwinSnapshot], Segmenter | None] | None = None,
+        admite_sin_cbct: bool = False,
     ) -> None:
         self.store = store
         self.hitl_threshold = hitl_threshold
         self.parallel = parallel
         self.quarantine_dir = quarantine_dir
+        # Si un caso sin un CBCT que se pueda cargar sale igualmente, con lo demás. Lo decide quien
+        # llama: por defecto, sin CBCT no hay snapshot.
+        self.admite_sin_cbct = admite_sin_cbct
         # ⚠️ **La segmentación depende del registro, así que no se puede construir aquí.**
         #
         # Un `Segmenter` del campo necesita las coronas del escáner **ya movidas al marco
@@ -534,8 +538,8 @@ class IngestionPipeline:
     ) -> tuple[Any, Any, dict] | None:
         """Las dos nubes que `fuse` va a registrar, elegidas **aquí** y no a mano.
 
-        `None` si no hay snapshot o no hay malla: sin escáner no hay nada que registrar,
-        y eso es normal —una adquisición puede ser solo CBCT—, no un fallo.
+        `None` si no hay snapshot, o le falta la malla o el campo: no hay nada que registrar, y
+        eso es normal —una adquisición puede ser solo CBCT—, no un fallo.
 
         Antes esta elección vivía en un script: para pasar un caso clínico por el
         pipeline había que escribir a mano el aislamiento de la arcada, la selección de
@@ -572,7 +576,8 @@ class IngestionPipeline:
         from fusion_agents.bordes import prepara_bordes
 
         snapshot = result.snapshot
-        if snapshot is None or snapshot.surface_ref is None:
+        if (snapshot is None or snapshot.surface_ref is None
+                or snapshot.gaussian_field_ref is None):
             return None
         campo = self.store.load(snapshot.gaussian_field_ref)
         superficie = self.store.load(snapshot.surface_ref)
@@ -755,7 +760,8 @@ class IngestionPipeline:
             snapshot = out.snapshot or snapshot
 
         agente_seg = self.segmentation
-        if agente_seg is None and self.segmenter_factory is not None and snapshot is not None:
+        if (agente_seg is None and self.segmenter_factory is not None and snapshot is not None
+                and snapshot.gaussian_field_ref is not None):
             fabricado = self.segmenter_factory(snapshot)
             if fabricado is not None:
                 agente_seg = SegmentationAgent(
@@ -765,7 +771,8 @@ class IngestionPipeline:
                     quarantine_dir=self.quarantine_dir,
                 )
 
-        if snapshot is not None and detected is None and agente_seg is not None:
+        if (snapshot is not None and snapshot.gaussian_field_ref is not None
+                and detected is None and agente_seg is not None):
             contrato = CONTRATOS["segmentation"]
             antes = self.store.load(snapshot.gaussian_field_ref)
             faltan = revisa_requisitos(contrato, snapshot, antes)
@@ -911,19 +918,20 @@ class IngestionPipeline:
                                   status=ModalityStatus.FAILED, detail=motivo)
             return replace(result, exports=[*result.exports, salida],
                            hitl_reasons=[*result.hitl_reasons, *self._export_reasons(salida)])
-        arrays = self.store.load(snapshot.gaussian_field_ref)
+        arrays = self._arrays(snapshot)
 
         # Cada canal declara qué necesita ANTES de correr. Sin esto, pedir el marco del
         # CBCT sobre un artefacto sin `origin` entregaba el campo centrado haciéndolo
         # pasar por coordenadas reales: todo lo que se midiese encima salía desplazado y
         # con buen aspecto.
+        # Si el caso va sin campo no hay nada que revisar: cada canal que lo necesita lo dice.
         previos = [
             m
             for clave in ("export-malla", "export-campo", "export-compuesto",
                           "export-malla-compuesta", "export-visor", "export-uos",
                           "export-render")
             for m in revisa_requisitos(CONTRATOS[clave], snapshot, arrays)
-        ]
+        ] if arrays else []
 
         # ⚠️ El campo va a una VARIABLE y no dentro de la lista, porque el canal de UOS
         # **referencia lo que escribió**: entra en el contenedor como asset. El compuesto se
@@ -1081,8 +1089,8 @@ class IngestionPipeline:
         referencia — y sería exactamente el tipo de mentira que este contrato existe para
         no publicar.
         """
-        if snapshot is None:
-            return None
+        if snapshot is None or snapshot.gaussian_field_ref is None:
+            return snapshot
         return snapshot.model_copy(
             update={
                 "esquema_campo": esquema_del_campo(
@@ -1115,9 +1123,14 @@ class IngestionPipeline:
             return []
         return revisa_conservacion(
             CONTRATOS[clave],
-            self.store.load(antes.gaussian_field_ref) if arrays is None else arrays,
-            self.store.load(despues.gaussian_field_ref),
+            self._arrays(antes) if arrays is None else arrays,
+            self._arrays(despues),
         )
+
+    def _arrays(self, snapshot: TwinSnapshot) -> dict[str, Any]:
+        """Los arrays del campo, o ninguno si el caso va sin CBCT."""
+        ref = snapshot.gaussian_field_ref
+        return {} if ref is None else self.store.load(ref)
 
     def _columnas_del_campo(self, arrays: dict, ply: Path) -> list[str]:
         """Que el PLY lleve una columna por cada array **por gaussiana** del campo.
@@ -1212,13 +1225,13 @@ class IngestionPipeline:
         self, case: CaseInput, outcomes: list[IngestionOutput], pseudonym: str
     ) -> TwinSnapshot | None:
         cbct = next(o for o in outcomes if o.modality is Modality.CBCT)
+        mesh = next(o for o in outcomes if o.modality is Modality.MESH)
+        campo = cbct.artifact_ref if cbct.ok else None
 
-        # Sin campo gaussiano no hay `TwinSnapshot`: `gaussian_field_ref` es
-        # obligatorio en el contrato porque un twin *es* el campo más sus
-        # metadatos. Antes que degradar el contrato a "referencia opcional", la
-        # ingesta devuelve `snapshot=None` con los outcomes intactos, y quien
-        # llama decide. Ver la nota de diseño en el ADR 004.
-        if not cbct.ok or cbct.artifact_ref is None:
+        # Un twin *es* el campo más sus metadatos, así que sin CBCT no hay snapshot: la ingesta
+        # devuelve `None` con los outcomes intactos. Si quien llama prefiere el caso sin él
+        # (`admite_sin_cbct`), sale con el escaneo y lo demás, y `gaussian_field_ref` a `None`.
+        if campo is None and not (self.admite_sin_cbct and mesh.ok):
             return None
 
         for outcome in outcomes:
@@ -1227,7 +1240,6 @@ class IngestionPipeline:
                     f"Referencia colgante de {outcome.agent}: {outcome.artifact_ref}"
                 )
 
-        mesh = next(o for o in outcomes if o.modality is Modality.MESH)
         # Las observaciones se juntan de TODOS los informes que se leyeron bien: cada uno
         # aporta lo suyo y ninguno manda sobre otro. Si dos citan el mismo diente, las dos
         # entran — resolverlo aquí en silencio sería exactamente lo que el
@@ -1247,20 +1259,20 @@ class IngestionPipeline:
             # dedup: con N fotos, IMAGE aparecería N veces en la lista de outcomes.
             modalities=list(dict.fromkeys(o.modality for o in outcomes if o.ok)),
             ingestion=[o.ingestion for o in outcomes],
-            gaussian_field_ref=cbct.artifact_ref,
+            gaussian_field_ref=campo,
             # El twin describe su propio campo. Sin esto, lo único que dice qué es
             # `scale_0` o `density` son líneas `comment` del PLY, que las personas leen y
             # los programas ignoran — y el PLY de 3DGS usa esos mismos nombres con otra
             # semántica, así que un lector no se queda sin entender: entiende MAL.
-            esquema_campo=esquema_del_campo(self.store.load(cbct.artifact_ref)),
+            esquema_campo=[] if campo is None else esquema_del_campo(self.store.load(campo)),
             surface_ref=mesh.artifact_ref if mesh.ok else None,
             image_refs=image_refs,
             n_primitives=cbct.n_primitives,
             regional=[obs for o in informes for obs in o.regional],
             medidas=[m for o in informes for m in o.medidas],
             provenance=Provenance(
-                source_file=str(case.cbct),
-                modality=Modality.CBCT,
+                source_file=str(case.mesh if campo is None else case.cbct),
+                modality=Modality.MESH if campo is None else Modality.CBCT,
                 agent="agent-orchestrator@0.1.0",
                 confidence=min(
                     (o.provenance.confidence for o in outcomes if o.provenance), default=0.0
@@ -1289,6 +1301,12 @@ class IngestionPipeline:
             reasons.append(
                 "Sin campo gaussiano (CBCT ausente o fallido): no se pudo formar un TwinSnapshot."
             )
+        elif snapshot.gaussian_field_ref is None:
+            fallo = any(o.modality is Modality.CBCT and o.status is ModalityStatus.FAILED
+                        for o in outcomes)
+            reasons.append("El caso sale sin CBCT, porque "
+                           + ("no se ha podido cargar" if fallo else "no lo trae")
+                           + ": no lleva densidad ni raíces.")
         for outcome in outcomes:
             if outcome.status is ModalityStatus.FAILED:
                 reasons.append(f"{outcome.agent} falló: {outcome.detail}")

@@ -135,6 +135,25 @@ def _dicom_espaciado_negativo(tmp: Path) -> Path:
     return _retocar(destino, cambiar)
 
 
+def _dicom_un_corte_sin_posicion(tmp: Path) -> Path:
+    destino = _serie_base(tmp / "dicom-un-corte-sin-posicion")
+
+    def quitar(ds: object) -> None:
+        if ds.InstanceNumber == 2:  # type: ignore[attr-defined]
+            del ds.ImagePositionPatient  # type: ignore[attr-defined]
+
+    return _retocar(destino, quitar)
+
+
+def _dicom_sin_tamano_de_pixel(tmp: Path) -> Path:
+    destino = _serie_base(tmp / "dicom-sin-tamano-de-pixel")
+
+    def quitar(ds: object) -> None:
+        del ds.PixelSpacing  # type: ignore[attr-defined]
+
+    return _retocar(destino, quitar)
+
+
 def _dicom_cortes_heterogeneos(tmp: Path) -> Path:
     """Dos tamaños de corte en el mismo directorio: no es un volumen único."""
     destino = _serie_base(tmp / "dicom-cortes-heterogeneos")
@@ -340,6 +359,21 @@ CASES: tuple[EdgeCase, ...] = (
         "Espaciado negativo refleja el volumen: izquierda y derecha del "
         "paciente se intercambian en silencio.",
         _dicom_espaciado_negativo,
+    ),
+    EdgeCase(
+        "dicom-un-corte-sin-posicion",
+        "cbct",
+        ModalityStatus.FAILED,
+        "Su número solo dice el orden. Colocarlo por él, a 1 mm del anterior, deforma el volumen y "
+        "no se nota.",
+        _dicom_un_corte_sin_posicion,
+    ),
+    EdgeCase(
+        "dicom-sin-tamano-de-pixel",
+        "cbct",
+        ModalityStatus.FAILED,
+        "Suponer 1 mm daría una boca varias veces más grande, con la misma buena pinta.",
+        _dicom_sin_tamano_de_pixel,
     ),
     EdgeCase(
         "dicom-cortes-heterogeneos",

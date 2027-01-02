@@ -119,6 +119,7 @@ from uos.volumen import (
     identificables_en,
     marco_de_referencia,
     nombres_con_palabras,
+    sin_geometria,
 )
 
 # A que recurso FHIR R4 corresponde cada clase de asset (§4.24). El conector con el PMS
@@ -328,7 +329,7 @@ class UOSExportAgent(BaseExportAgent):
     """
 
     name = "uos-export-agent"
-    version = "0.27.0"
+    version = "0.28.0"
 
     def __init__(self, store: Any, **kwargs: Any) -> None:
         super().__init__(**kwargs)
@@ -499,14 +500,19 @@ class UOSExportAgent(BaseExportAgent):
         # nodo de gaussianas colgado bajo el de la malla. Sin la transformada no se puede
         # construir la escena, solo un `.glb` con la malla suelta.
         registros = self._registros(snapshot, registrador, metodo_registro)
+        # Sin la posición de sus cortes o sin el tamaño del píxel, la ingesta ya no carga la serie.
+        # Antes los suponía, a 1 mm, y con eso se hacían el campo y el registro: los de entonces
+        # tampoco valen.
+        falta = sin_geometria(cbct) if cbct is not None and cbct.is_dir() else None
+        if falta:
+            registros = []
         al_canonico = registros[0].transform_4x4_row_major if registros else None
         # ⚠️ **Sin registracion, del CBCT no entra NADA: ni la serie ni el campo.** Un asset
         # cuyo frame no conecta con el canonico invalida el manifiesto, y con razon: un visor
         # no sabria donde ponerlo. La serie ya se quedaba fuera (mas abajo) y el campo no, asi
         # que un caso con escaner y CBCT sin registrar no escribia ningun `.uos` y se perdian
         # la malla, las fotos y la capa clinica, que estaban bien.
-        # Lo que se queda sin viajar, en dos palabras cada cosa: va en la nota de la cadena, que
-        # es lo unico que lo dice dentro de un caso sin informe.
+        # Lo que se queda sin viajar, en dos palabras cada cosa: va en la nota de la cadena.
         fuera: list[str] = []
         if not registros:
             sin_sitio = {que: en for que, en, hay in (
@@ -518,13 +524,20 @@ class UOSExportAgent(BaseExportAgent):
             process_records = {k: v for k, v in (process_records or {}).items()
                                if k not in ASSETS_DEL_CBCT}
             if sin_sitio:
-                fuera += [f"{en} (not registered)" for en in sin_sitio.values()]
+                por_que = "not registered"
+                dicho = ("el snapshot no trae la transformada de la fusion, asi que su frame no "
+                         "conecta con el canonico y un visor lo colocaria en cualquier sitio. "
+                         "Registrar el escaner contra el CBCT lo desbloquea.")
+                if falta:
+                    por_que = f"no `{falta[0]}`"
+                    dicho = f"{falta[1]}. Volver a exportar la serie en DICOM puede arreglarlo."
+                if snapshot.gaussian_field_ref is None:
+                    por_que = por_que if falta else "it could not be read"
+                    # El motivo ya lo da la ingesta, y dicho dos veces parecerían dos problemas.
+                    dicho = "la ingesta no lo ha podido cargar."
+                fuera += [f"{en} ({por_que})" for en in sin_sitio.values()]
                 aviso_derivados.append(
-                    f"el CBCT NO viaja (se queda fuera: {' y '.join(sin_sitio)}): el "
-                    "snapshot no trae la transformada de la fusion, asi que su frame no conecta "
-                    "con el canonico y un visor lo colocaria en cualquier sitio. Registrar el "
-                    "escaner contra el CBCT lo desbloquea."
-                )
+                    f"el CBCT NO viaja (se queda fuera: {' y '.join(sin_sitio)}): {dicho}")
         marco_campo = FRAME_CBCT
         if len(registros) > 1 and registros[1].id == "reg.ct_centered_to_ios":
             marco_campo = registros[1].source_frame
@@ -1216,13 +1229,12 @@ class UOSExportAgent(BaseExportAgent):
                 reproducibility="deterministic", model=modelo_color["name"],
                 weights_sha256=modelo_color["weights_sha256"])}
 
-        registros = self._registros(snapshot, registrador, metodo_registro)
         frame_cbct = Frame(id=FRAME_CBCT,
                            description="CBCT volume, in the coordinates of its DICOM series")
         directorios: dict[str, Path] = {}
         extras: dict[str, str] = {}
         aviso_volumen: list[str] = []
-        # Sin registracion `cbct` ya es `None`: se decidio arriba, con el campo.
+        # Sin registracion o sin su geometria, `cbct` ya es `None`: se decidio arriba.
         if cbct is not None and cbct.is_dir() and (
             identificables := identificables_en(cbct)
         ):
@@ -1255,11 +1267,9 @@ class UOSExportAgent(BaseExportAgent):
             uri = "volume/ct_001/"
             sidecar_uri = SIDECAR.format(id="ct_001")
             # Una sola pasada sobre la serie: de ella salen las partes con su identidad
-            # DICOM (D-3) y el rango de pixeles (T-2), y las dos cosas se reparten.
+            # DICOM (D-3) y el rango de valores (T-2), y las dos cosas se reparten.
             partes_cbct, rango_cbct = partes_y_rango(cbct)
-            sidecar, aviso_volumen = describe_series(
-                cbct, frame=FRAME_CBCT, rango_pixeles=rango_cbct,
-            )
+            sidecar, aviso_volumen = describe_series(cbct, frame=FRAME_CBCT, rango=rango_cbct)
             if n := nombres_con_palabras(cbct):
                 aviso_volumen.append(
                     f"{n} de los {len(partes_cbct)} ficheros de la carpeta del CBCT llevan "
@@ -1301,8 +1311,9 @@ class UOSExportAgent(BaseExportAgent):
         # llama como el paciente: su nombre entraba en un contenedor que dice no llevarlo.
         clinico = clinical_layer(snapshot, [
             sin_rutas(m, rutas) for m in (*(motivos or []), *aviso_volumen, *aviso_derivados)])
-        # Con colores y sin informe sale sin dientes: es lo único que lleva los motivos de revisión.
-        if clinico["teeth"] or clinico["measurements"] or colores["teeth"]:
+        # Sin informe sale sin dientes, y es lo único que lleva los motivos de revisión.
+        if any((clinico["teeth"], clinico["measurements"], colores["teeth"],
+                clinico["review"]["reasons"])):
             crudo_clinico = json_de(clinico)
             extras_escena[OBSERVATIONS] = crudo_clinico
             assets.append(asset_de_bytes(
@@ -1484,7 +1495,6 @@ class UOSExportAgent(BaseExportAgent):
             cadena_previa=cadena_previa,
             generator=manifiesto.generator,
             assets=len(assets),
-            # Tambien aqui: la capa clinica, que lleva los motivos, solo existe si hay informe.
             note=f"{len(vistas)} view(s), {len(registros)} registration(s)"
                  + ("; the registration is not taken as good (confidence 0)"
                     if registros and not registros[0].fit_for else "")
@@ -1615,7 +1625,8 @@ class UOSExportAgent(BaseExportAgent):
         if avisos:
             motivos.append(f"la ficha viaja con {len(avisos)} aviso(s) de lo que falta para "
                            f"`{destino}` (`notices` en {RECORD})")
-        return (to_json(ficha, avisos), destino if destino in permiso else None,
+        return (to_json(ficha, None if destino is None else avisos),
+                destino if destino in permiso else None,
                 Consent(scope=permiso) if permiso else None, motivos, sin_comparar)
 
     def _escribe_ply(self, destino: Path, datos: dict) -> Path:

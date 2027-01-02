@@ -427,9 +427,10 @@ class FieldExportAgent(BaseExportAgent):
         if marco not in FIELD_FRAMES:
             raise ValueError(f"frame debe ser uno de {FIELD_FRAMES}, no {marco!r}")
 
-        # `gaussian_field_ref` es obligatorio en el contrato: sin campo no hay snapshot,
-        # así que aquí una referencia ausente no es «modalidad que falta» sino un twin
-        # mal formado. `load` lanza si cuelga, y `export` lo convierte en FAILED.
+        if snapshot.gaussian_field_ref is None:
+            return self._sin_campo()
+        # Una referencia que no lleva a nada es otra cosa: un twin mal formado. `load` lanza, y
+        # `export` lo convierte en FAILED.
         arrays = self.store.load(snapshot.gaussian_field_ref)
         faltan = [k for k in _CLAVES_MINIMAS if k not in arrays]
         if faltan:

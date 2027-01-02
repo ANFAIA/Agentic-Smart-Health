@@ -164,7 +164,8 @@ flowchart LR
 Details the diagram compresses and that are worth not losing:
 
 - The **order of the DICOM slices** is not left to chance: a wrong order deforms the
-  volume **silently**.
+  volume **silently**. So does a missing number: if some slice does not give its
+  `ImagePositionPatient`, or none gives its `PixelSpacing`, the series is refused.
 - **CBCT subsampling** uses a uniform stride, not randomness: ingestion has to be
   reproducible for reliability to be measurable.
 - The `report-agent` never looks for a pH's tooth on **another line**, because a dental report
@@ -191,7 +192,7 @@ Assembly and the human gate live in the orchestrator, not in the agents.
 ```mermaid
 flowchart TB
   OUTS["3 × IngestionOutput<br/>(cbct · mesh · report)"] --> Q1{"CBCT ok<br/>and with artifact_ref?"}
-  Q1 -->|"no"| NIL["snapshot = None<br/>gaussian_field_ref is mandatory:<br/>that before degrading the contract"]
+  Q1 -->|"no"| NIL["snapshot = None<br/>or, if the caller asks for the case<br/>without a CBCT, gaussian_field_ref = None"]
   Q1 -->|"yes"| Q2{"any dangling<br/>reference in the store?"}
   Q2 -->|"yes"| ERR["RuntimeError<br/>(the only point that does blow up:<br/>this is not degraded data,<br/>it is an inconsistency)"]
   Q2 -->|"no"| SNAP["TwinSnapshot<br/>modalities = only the ok ones<br/>ingestion = ALL THREE, with their status<br/>Provenance.confidence = min(the three)"]

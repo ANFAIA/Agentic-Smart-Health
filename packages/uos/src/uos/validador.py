@@ -334,6 +334,7 @@ def validate(ruta: Path) -> Report:
         _revisa(inf, z, "17i", _valida_gs, z, m, inf)
         _revisa(inf, z, "17t", _valida_lectura, z, m, inf)
         _revisa(inf, z, "17m", _valida_matrices_gs, z, m, inf)
+        _revisa(inf, z, "20", _valida_unidades, z, m, inf)
         _revisa(inf, z, "17q", _valida_uid_del_sidecar, z, m, inf)
         _revisa(inf, z, "17b", _valida_capas_descritas, z, m, inf)
         _revisa(inf, z, "17j", _valida_union_segmentacion, z, m, inf)
@@ -416,6 +417,9 @@ def _perfil_distribuible(m: Manifest, inf: Report, ficha: Record | None = None) 
         )
     # La ficha: lo que bloquea para su destino, y lo que nadie ha leído por si nombra a alguien.
     if ficha is not None:
+        # Callarlos no es decir que no falta nada: es que nadie lo ha mirado.
+        if "notices" not in ficha.model_fields_set:
+            faltan.append("la ficha no trae `notices`: nadie ha mirado qué le falta")
         if bloquea := [" o ".join(n.fields) for n in ficha.notices if n.action == "block"]:
             faltan.append(f"a la ficha le falta lo que bloquea para `{ficha.purpose}`: "
                           + ", ".join(dict.fromkeys(bloquea)))
@@ -507,6 +511,8 @@ def _valida_assets(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
             # reporta. Repetirlo aqui seria codigo que no puede ejecutarse nunca, que es
             # peor que no tenerlo: aparenta una cobertura que en realidad viene de otro
             # sitio. Lo que faltaba era decir DONDE vive la regla, y eso va en la spec.
+            if a.parts:
+                _valida_digesto(a, inf)
             continue
         if a.uri.endswith("/"):
             _valida_serie(z, a, dentro, inf)
@@ -624,6 +630,12 @@ def _valida_serie(z: zipfile.ZipFile, a, dentro: set[str], inf: Report) -> None:
                 f"asset {a.id}: {parte.name} declara {parte.bytes} bytes y tiene {len(crudo)}",
                 path=f"assets[{a.id}]",
             )
+    _valida_digesto(a, inf)
+
+
+def _valida_digesto(a: Asset, inf: Report) -> None:
+    """La huella y el tamaño de una serie contra los de sus partes. Basta con el manifiesto, así que
+    se mira también si no viaja (§3.4.2)."""
     if (real := digesto_de_partes(a.parts)) != a.sha256:
         inf.error("7", f"asset {a.id}: el digesto declarado del directorio no es el de sus partes "
             f"({a.sha256[:12]}… vs {real[:12]}…)"
@@ -857,8 +869,13 @@ def _valida_frames(m: Manifest, inf: Report) -> None:
 
 def _valida_regulatorio(m: Manifest, inf: Report) -> None:
     """`derived/` implica layer 3 y sidecar `meta.json` (§9), y al reves."""
+    de_un_modelo = {a.id for a in m.assets if a.regulatory.layer == 3}
     for a in m.assets:
         en_derived = a.uri.startswith("derived/")
+        # Callarla es decir capa 1, que es lo que alguien midió o firmó.
+        if not (a.external or en_derived or "layer" in a.regulatory.model_fields_set):
+            inf.warn("17n", f"asset {a.id}: viaja y no dice su capa (`regulatory.layer`), asi que "
+                     "se lee como algo adquirido, de la 1", path=f"assets[{a.id}]")
         if en_derived and a.regulatory.layer != 3:
             inf.error("17", f"asset {a.id}: vive en derived/ y declara layer {a.regulatory.layer}; "
                 "todo lo que sale de inferencia es layer 3"
@@ -871,12 +888,19 @@ def _valida_regulatorio(m: Manifest, inf: Report) -> None:
         # La capa 2 dice «esto es computo reproducible a partir de capa 1». Si no se
         # declara a partir de QUE, no hay nada que reproducir y la etiqueta solo sirve
         # para sacar el asset del escrutinio que tendria como capa 3.
-        if (a.regulatory.layer == 2 and not a.derived_from
-                and "uos_fidelity_provenance" not in m.extensions):
-            inf.error("17c", f"asset {a.id}: declara layer 2 y no dice `derived_from`. La capa 2 "
-                "es computo reproducible; sin sus fuentes esa afirmacion no se puede "
-                "comprobar"
-            , path=f"assets[{a.id}]")
+        # Con la extension de perdidas, las dos cosas las mira la 21.
+        if "uos_fidelity_provenance" not in m.extensions:
+            if a.regulatory.layer == 2 and not a.derived_from:
+                inf.error("17c", f"asset {a.id}: declara layer 2 y no dice `derived_from`. La capa "
+                    "2 es computo reproducible; sin sus fuentes esa afirmacion no se puede "
+                    "comprobar"
+                , path=f"assets[{a.id}]")
+            if (a.regulatory.layer != 3 and not en_derived
+                    and (suyas := de_un_modelo.intersection(a.derived_from))):
+                inf.error("17c", f"asset {a.id}: declara layer {a.regulatory.layer} y sale de "
+                          f"{', '.join(sorted(suyas))}, que es layer 3. Lo que depende de un "
+                          "modelo tambien lo es, y se quedaria al quitar la inferencia",
+                          path=f"assets[{a.id}]")
         # `clearances: []` significa NO DECLARADO, por definicion escrita. En un asset de
         # capa 3 —que es el que un regulador miraria— el silencio se avisa.
         if a.regulatory.layer == 3 and not a.regulatory.clearances:
@@ -1160,13 +1184,22 @@ def _cuenta_vertices(z: zipfile.ZipFile, a) -> int:
     return int(doc["accessors"][idx]["count"])
 
 
-def _hash_posiciones(z: zipfile.ZipFile, a) -> str:
-    """SHA-256 del accesor `POSITION` de un GLB, en el orden declarado (T-4)."""
+def _hash_posiciones(z: zipfile.ZipFile, a) -> str | None:
+    """SHA-256 del accesor `POSITION` de un GLB, 12 bytes por vertice y en su orden (T-4). `None` si
+    sus datos van comprimidos o fuera del GLB."""
+    import numpy as np
+
     doc, binario = _glb(z, a.uri)
-    acc = doc["accessors"][doc["meshes"][0]["primitives"][0]["attributes"]["POSITION"]]
+    indice = doc["meshes"][0]["primitives"][0]["attributes"]["POSITION"]
+    if _aparte(doc, indice):
+        return None
+    acc = doc["accessors"][indice]
     vista = doc["bufferViews"][acc["bufferView"]]
     off = vista.get("byteOffset", 0) + acc.get("byteOffset", 0)
-    return hashlib.sha256(binario[off:off + acc["count"] * 12]).hexdigest()
+    # De una a la siguiente hay mas de 12 bytes si van mezcladas con las normales.
+    salto = vista.get("byteStride", 12)
+    posiciones = np.ndarray((acc["count"], 3), "<f4", binario, off, (salto, 4))
+    return hashlib.sha256(posiciones.tobytes()).hexdigest()
 
 
 def _valida_uid_del_sidecar(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
@@ -1253,6 +1286,45 @@ def _raiz_canonica(doc: dict) -> bool:
         return False
 
 
+def _mueve(nodo: dict) -> Any:
+    """Lo que mueve un nodo de glTF, por filas: su `matrix`, o su traslacion, giro y escala."""
+    import numpy as np
+
+    if "matrix" in nodo:
+        return np.asarray(nodo["matrix"], dtype=np.float64).reshape(4, 4).T
+    x, y, z, w = map(float, nodo.get("rotation", _QUIETO["rotation"]))
+    t = np.eye(4)
+    t[:3, :3] = np.array([
+        [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+        [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+        [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+    ]) * np.asarray(nodo.get("scale", _QUIETO["scale"]), dtype=np.float64)
+    t[:3, 3] = nodo.get("translation", _QUIETO["translation"])
+    return t
+
+
+def _lo_de_encima(doc: dict) -> dict[int, Any]:
+    """Lo que mueven a cada nodo de un glTF los que hay entre la raiz y el.
+
+    Lo que mueva a la raiz no cuenta: la raiz es el marco canonico, y que se mueva lo avisa la 17w.
+    """
+    import numpy as np
+
+    nodos = doc.get("nodes", [])
+    hijos = {h for n in nodos for h in n.get("children", [])}
+    encima: dict[int, Any] = {}
+    pila = [(i, np.eye(4), True) for i in range(len(nodos)) if i not in hijos]
+    while pila:
+        i, mueve, es_raiz = pila.pop()
+        if i in encima:
+            continue
+        encima[i] = mueve
+        if (suyos := nodos[i].get("children", [])) and not es_raiz:
+            mueve = mueve @ _mueve(nodos[i])
+        pila += [(h, mueve, False) for h in suyos]
+    return encima
+
+
 def _valida_capas_descritas(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
     """Que lo que se dice de una capa sea de esa capa, y que no falte nada (17w). No invalida.
 
@@ -1281,21 +1353,32 @@ def _valida_capas_descritas(z: zipfile.ZipFile, m: Manifest, inf: Report) -> Non
             if faltan:
                 avisa(a, "es una medida y su `subsampling` no dice " + ", ni ".join(faltan))
 
-    colgadas: set[Any] = set()
+    nombradas: set[str] = set()
+    colgadas: set[str] = set()
     solo_gaussianas: set[str] = set()
+    hay_malla = False
     for a in m.assets:
         if not a.uri.endswith(".glb") or a.external:
             continue
         try:
             doc, _ = _glb(z, a.uri)
-            colgadas |= {str(_extras(n).get("uos_gs_uri")) for n in doc.get("nodes", [])}
+            suyas = [str(_extras(n).get("uos_gs_uri")) for n in doc.get("nodes", [])]
+            mal_raiz = a.uri == ESCENA and not _raiz_canonica(doc)
+            nombradas.update(suyas)
+            # Solo cuentan los hijos de la raiz. Si la que esta mal es ella, ya se avisa.
+            if a.uri == ESCENA and not mal_raiz:
+                [raiz] = doc["scenes"][0]["nodes"]
+                suyas = [suyas[i] for i in doc["nodes"][raiz].get("children", [])]
+            colgadas.update(suyas)
             como = [(p.get("mode"), _dicc(_dicc(p.get("extensions")).get("KHR_gaussian_splatting")))
                     for p in _splats(doc)]
             if como and len(como) == len(_primitivas(doc)) and a.uri != ESCENA:
                 solo_gaussianas.add(a.uri)
+            elif a.regulatory.layer != 3:
+                hay_malla = True
         except _ILEGIBLE:
             continue
-        if a.uri == ESCENA and not _raiz_canonica(doc):
+        if mal_raiz:
             avisa(a, "la escena no empieza en un solo nodo con la malla, sin mover: quien cuelgue "
                      "de el una capa no sabe si la deja en el marco canonico")
         if any(modo != 0 or ext.get("kernel") != "ellipse" or ext.get("colorSpace") not in
@@ -1303,13 +1386,34 @@ def _valida_capas_descritas(z: zipfile.ZipFile, m: Manifest, inf: Report) -> Non
             avisa(a, "a sus gaussianas les falta algo de lo que dice como se pintan: `mode` 0, "
                      "`kernel` y `colorSpace`")
     for a in m.assets:
-        if a.uri in colgadas and a.regulatory.layer == 3:
+        if a.uri in nombradas and a.regulatory.layer == 3:
             avisa(a, "es de la capa 3 y cuelga de la escena, que la nombraria despues de quitarla")
-        if (a.kind is AssetKind.MESH_GS_SCENE and a.regulatory.layer != 3 and not a.external
-                and (a.uri.endswith(".ply") or a.uri in solo_gaussianas)
+        # Sin malla no hay escena de la que colgar: la capa se coloca por su `frame`.
+        if (hay_malla and a.kind is AssetKind.MESH_GS_SCENE and a.regulatory.layer != 3
+                and not a.external and (a.uri.endswith(".ply") or a.uri in solo_gaussianas)
                 and a.uri not in colgadas):
-            avisa(a, "es una capa de gaussianas y ningun nodo de la escena la nombra, asi que un "
-                     "visor que siga la escena no la enseña")
+            avisa(a, "es una capa de gaussianas y no cuelga del nodo de la malla: un visor que "
+                     "siga la escena no la enseña, o la pone en otro sitio")
+
+
+def _valida_unidades(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
+    """Que una escena vaya en la unidad de su marco, si dice en cuál va (20).
+
+    glTF manda metros y aqui son milimetros (§5.1): una escena en metros sale mil veces mas pequeña
+    que lo que se cuelga de ella.
+    """
+    unidades = {f.id: f.units for f in (*m.frames, m.canonical_frame)}
+    for a in m.assets:
+        if not a.uri.endswith(".glb") or a.external:
+            continue
+        try:
+            dice = _extras(_glb(z, a.uri)[0]).get("uos_units")
+        except _ILEGIBLE:  # ya lo dice otra
+            continue
+        if dice is not None and dice != unidades.get(a.frame, dice):
+            inf.error("20", f"asset {a.id}: su `extras.uos_units` no es la unidad de su marco, "
+                      f"{unidades[a.frame]}. Va a otra escala que el resto del caso",
+                      path=f"assets[{a.id}]")
 
 
 def _valida_matrices_gs(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
@@ -1322,7 +1426,8 @@ def _valida_matrices_gs(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
     registracion que lleva su frame alli, y hasta ahora esa afirmacion vivia solo en el
     codigo del escritor.
 
-    Se compara con tolerancia: son `float32` en el GLB y `float64` en el manifiesto.
+    Se compara con tolerancia: son `float32` en el GLB y `float64` en el manifiesto. Y cuenta lo que
+    mueva a los nodos que haya entre la capa y la raiz.
     """
     import numpy as np
 
@@ -1335,7 +1440,8 @@ def _valida_matrices_gs(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
             doc, _ = _glb(z, a.uri)
         except KeyError:
             continue
-        for nodo in doc.get("nodes", []):
+        encima = _lo_de_encima(doc)
+        for i, nodo in enumerate(doc.get("nodes", [])):
             uri_gs = _extras(nodo).get("uos_gs_uri")
             if uri_gs is None:
                 continue
@@ -1346,20 +1452,17 @@ def _valida_matrices_gs(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
                 , path=f"assets[{a.id}]")
                 continue
             pose = resuelve_al_canonico(m, capa.frame)
-            # Si no hay camino ya da error la 15. Las otras tres claves tambien colocan un nodo.
-            if pose is None or nodo.keys() & {"translation", "rotation", "scale"}:
+            # Si no hay camino ya da error la 15, y un nodo que se cuelga de si mismo no se dibuja.
+            if pose is None or i not in encima:
                 continue
-            # Sin `matrix`, el nodo no mueve nada.
-            enel = np.asarray(nodo.get("matrix", np.eye(4)), dtype=np.float64).reshape(4, 4)
-            esperada = np.asarray(pose, dtype=np.float64).reshape(4, 4)
-            # glTF por COLUMNAS, manifiesto por FILAS: la del nodo es la traspuesta.
-            if not np.allclose(enel, esperada.T, atol=1e-4):
+            queda = encima[i] @ _mueve(nodo)
+            if not np.allclose(queda, np.asarray(pose).reshape(4, 4), atol=1e-4):
                 inf.error(
                     "17m",
-                    f"asset {a.id}: la `matrix` del nodo de {capa.id} no es la traspuesta de la "
-                    "que lleva su frame al canonico. glTF guarda por columnas y el manifiesto "
-                    "por filas: confundirlas coloca la nube girada y espejada sin que nada "
-                    "falle",
+                    f"asset {a.id}: el nodo de {capa.id} no queda donde lo pone el manifiesto. Su "
+                    "`matrix` es la traspuesta de la que lleva su frame al canonico, porque glTF "
+                    "guarda por columnas y el manifiesto por filas. Y cuenta lo que mueva a los "
+                    "nodos de los que cuelga",
                     path=f"assets[{a.id}]",
                 )
 
@@ -1387,10 +1490,13 @@ def _valida_union_segmentacion(z: zipfile.ZipFile, m: Manifest, inf: Report) -> 
                        if x.id == de and x.uri.endswith((".glb", ".ply"))), None)
         # T-4 · el hash del array de posiciones del asset fuente, si el sidecar lo declara.
         esperado = codificacion.get("source_positions_sha256")
-        if esperado:
-            real = (None if fuente is None or not fuente.uri.endswith(".glb")
-                    else _hash_posiciones(z, fuente))
-            if real is not None and real != esperado:
+        if esperado and fuente is not None and fuente.uri.endswith(".glb"):
+            real = _hash_posiciones(z, fuente)
+            if real is None:
+                inf.warn("17j", f"asset {a.id}: las posiciones de {fuente.id} van comprimidas, o "
+                         "fuera del GLB, y no se comprueba que sus vertices sigan en orden",
+                         path=f"assets[{a.id}]")
+            elif real != esperado:
                 inf.error("17j", f"asset {a.id}: su sidecar acredita el orden de vertices con "
                     f"{esperado[:12]}… y el asset fuente da {real[:12]}…. La union es "
                     "posicional: con el orden cambiado, las etiquetas se pintan sobre las "
@@ -1513,9 +1619,10 @@ def _valida_capas_clinicas(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None
        `derived/`, que es lo unico que hace cierto que borrar ese directorio quita la inferencia.
     2. Uno de capa 2 dice de que sale, en `derived_from`.
 
-    Y dos de todo lo clinico, tambien lo de `derived/`: el codigo del diente es un texto, porque
-    quien busque el "24" no encontrara un 24 y dira que de ese diente no consta nada; y es de un
-    diente que existe, que solo se avisa.
+    Y de todo lo clinico, tambien lo de `derived/`: el codigo del diente es un texto, porque quien
+    busque el "24" no encontrara un 24 y dira que de ese diente no consta nada; es de un diente que
+    existe, que solo se avisa; y la confianza va de 0 a 1. Bajo `derived/`, ademas, ningun valor es
+    de la capa 1 ni de la 2: un lector lo daria por firmado.
     """
     doc = json.loads(z.read(OBSERVATIONS)) if OBSERVATIONS in z.namelist() else {}
     del_fichero = (doc.get("regulatory") or {}).get("layer")
@@ -1532,17 +1639,26 @@ def _valida_capas_clinicas(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None
             inf.error("17d", f"{OBSERVATIONS}: `{de}` es layer 2 y no dice `derived_from`; sin sus "
                       "fuentes no se puede reproducir", path=OBSERVATIONS)
 
-    for pieza in doc.get("teeth", []):
-        for campo, valor in pieza.items():
-            if campo in ("fdi", "body_site"):
-                continue
-            de = f"{pieza.get('fdi', '?')}.{campo}"
-            if isinstance(valor, dict) and valor.get("alternatives"):
-                inf.warn("21", f"{de}: several observations; selection not reviewed")
-            mira(de, _valores(valor))
-    for i, medida in enumerate(doc.get("measurements", [])):
-        mira(f"measurements/{i}", [medida.get("provenance") or {}])
-    for uri, suyo in _capas_clinicas(z, m):
+    for de, valor in _campos(doc):
+        if isinstance(valor, dict) and valor.get("alternatives"):
+            inf.warn("21", f"{de}: several observations; selection not reviewed")
+        mira(de, _valores(valor))
+    for uri, suyo, conocida in _capas_clinicas(z, m):
+        if not conocida:
+            inf.warn("17d", f"{uri}: no es de la version que conoce este validador "
+                     f"(`{ESQUEMA_CLINICAL}`), y no se comprueban sus dientes ni sus medidas",
+                     path=uri)
+            continue
+        por_defecto = (suyo.get("regulatory") or {}).get("layer")
+        for de, valor in _campos(suyo):
+            valores = list(_valores(valor))
+            if any(not _confianza(x.get("confidence")) for x in valores):
+                inf.error("17d", f"{uri}: la `confidence` de `{de}` no es un numero de 0 a 1",
+                          path=uri)
+            if uri.startswith("derived/") and {(x.get("regulatory") or {}).get(
+                    "layer", por_defecto) for x in valores} - {3, None}:
+                inf.error("17d", f"{uri}: `{de}` dice que no es layer 3, y todo lo que va bajo "
+                          "derived/ lo es. Un lector lo daria por medido o firmado", path=uri)
         codigos = [diente.get("fdi") for diente in suyo.get("teeth", [])]
         if mal := [str(i) for i, c in enumerate(codigos) if not isinstance(c, str)]:
             inf.error("17d", f"{uri}: en `teeth/{', '.join(mal)}` el `fdi` no esta, o no es un "
@@ -1552,6 +1668,21 @@ def _valida_capas_clinicas(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None
                      if isinstance(c, str) and c not in _FDI - {"0"}]:
             inf.warn("17d", f"{uri}: el `fdi` de `teeth/{', '.join(raros)}` no es un codigo de ISO "
                      "3950", path=uri)
+
+
+def _campos(doc: dict[str, Any]) -> Iterator[tuple[str, Any]]:
+    """Cada campo de cada diente, y de cada medida lo que dice de sí misma, con cómo nombrarlo."""
+    for pieza in doc.get("teeth", []):
+        for campo, valor in pieza.items():
+            if campo not in ("fdi", "body_site"):
+                yield f"{pieza.get('fdi', '?')}.{campo}", valor
+    for i, medida in enumerate(doc.get("measurements", [])):
+        yield f"measurements/{i}", medida.get("provenance") or {}
+
+
+def _confianza(x: Any) -> bool:
+    """Si vale como `confidence`: un número de 0 a 1, o nada, que es no declarada."""
+    return x is None or (type(x) in (int, float) and 0 <= x <= 1)
 
 
 def _valores(nodo: Any, lo_es: bool = True) -> Iterator[dict[str, Any]]:
@@ -1567,16 +1698,20 @@ def _valores(nodo: Any, lo_es: bool = True) -> Iterator[dict[str, Any]]:
         yield from _valores(otro)
 
 
-def _capas_clinicas(z: zipfile.ZipFile, m: Manifest) -> Iterator[tuple[str, dict[str, Any]]]:
+def _capas_clinicas(
+    z: zipfile.ZipFile, m: Manifest,
+) -> Iterator[tuple[str, dict[str, Any], bool]]:
     """Lo clínico que viaja, fichero a fichero: lo que transcribe los informes y lo que depende de
-    un modelo."""
-    capas = [OBSERVATIONS] if OBSERVATIONS in z.namelist() else []
-    capas += [a.uri for a, meta in _sidecars(z, m)
-              if canonico(meta.get("schema"), m.uos_version) == ESQUEMA_CLINICAL_INFERENCE]
-    for uri in capas:
+    un modelo. Con cada uno, si es de la versión que sabe mirar este validador."""
+    capas = [(OBSERVATIONS, True)] if OBSERVATIONS in z.namelist() else []
+    for a, meta in _sidecars(z, m):
+        suya = str(canonico(meta.get("schema"), m.uos_version))
+        if suya.partition("/")[0] == ESQUEMA_CLINICAL_INFERENCE.partition("/")[0]:
+            capas.append((a.uri, suya == ESQUEMA_CLINICAL_INFERENCE))
+    for uri, conocida in capas:
         doc = json.loads(z.read(uri))
-        if canonico(doc.get("schema"), m.uos_version) == ESQUEMA_CLINICAL:
-            yield uri, doc
+        yield uri, doc, conocida and canonico(
+            doc.get("schema"), m.uos_version) == ESQUEMA_CLINICAL
 
 
 def _valida_errores(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
@@ -1585,8 +1720,8 @@ def _valida_errores(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
     Una medida sin `error` no es un fallo: nadie lo declaró. Una con `error: null` sí, porque no
     se sabe si alguien lo intentó.
     """
-    for uri, doc in _capas_clinicas(z, m):
-        for i, medida in enumerate(doc.get("measurements", [])):
+    for uri, doc, conocida in _capas_clinicas(z, m):
+        for i, medida in enumerate(doc.get("measurements", []) if conocida else []):
             if "error" in medida and (fallo := _no_encaja(MeasurementError, medida["error"])):
                 inf.error("17r", f"{uri}: el `error` de `measurements/{i}` no es un error de "
                           f"medida: {fallo}", path=uri)

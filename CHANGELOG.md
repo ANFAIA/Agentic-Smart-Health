@@ -271,7 +271,7 @@ human-readable and linked to the relevant pull request or issue where applicable
 - **The specification is maintained by its editor.** The draft of 0.4 named Histora, which stays in the credits of the
   clinical case. No identifier changes, because none carried the name of whoever maintains the format, and anyone may
   still implement it without asking.
-- **The specification is shorter, and no rule is lost.** It has 90 pages and had 108. It says what to do and why, and no
+- **The specification is shorter, and no rule is lost.** It has 92 pages and had 108. It says what to do and why, and no
   longer tells what earlier drafts got wrong. What is different in the containers written while 0.4 was a draft is now in
   one table.
 
@@ -296,6 +296,33 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **The specification was read again before publishing it.** Another session of the same language model, which had not
+  seen the first list, read it whole and then checked the list. All 23 were solved. It found 27 more, all of them so, and
+  one would have stopped the publication: a grade of the dental record is text, `"2"`, and only the validator said so.
+  - *New errors*: a CBCT that does not travel and does not agree with the list of its own slices; a value under `derived/`
+    that says it was acquired or computed; something of layer 2 made from what a model produced; a scene in metres; and a
+    `confidence` that is not a number from 0 to 1.
+  - *New warnings*: something that travels and does not say its layer, because then it counts as acquired; a layer that
+    does not hang from the mesh; and a clinical layer in a version that the validator does not know. A case with a CBCT
+    and no scan gave one that nobody could avoid, and no longer does.
+  - *A dental record without `notices` is not ready to be sent.* Nobody has looked at what it lacks, which is not the same as
+    lacking nothing.
+  - *The validator was wrong twice.* It rejected a scene that keeps its positions mixed with its normals, which glTF allows,
+    and it did not see that a layer was out of place when what had moved was the node above it.
+  - *The writer* says why a case has to be reviewed also when there is no report, and says it next to the volume when its
+    orientation was assumed. The grey range of a CBCT uses the rescale of each slice.
+  - *It says now*: where each voxel is, what to do when a case has no mesh or a frame is not in millimetres, how to tell
+    whether the dates were shifted, and that a day with no time is written as midnight UTC.
+  - *The conformance bench* has four containers more, 50 in all.
+
+  The published schemas and the format version do not change.
+- **A CBCT that does not say where its slices are, or how big a pixel is, is refused.** The missing number was taken as
+  1 mm. With a slice every 0.6 mm, a density field 11 mm high came out at 19 and was declared as measured, and whatever
+  was made from it was wrong too. Now the ingestion says which tag is missing, and a container leaves out the series and
+  what was made from it.
+- **A case can come out without its CBCT.** If it could not be loaded nothing came out, and the scan, the photographs and
+  the reports were fine. With `--seguir-igual`, `caso_completo.py` writes the case without it, and the review gate says so.
+  In the contract (1.11.0) `gaussian_field_ref` may be `None`, and has to be written.
 - **A CBCT that ends halfway through the crowns no longer fools the registration.** It looks for the place where the grey
   drops the most, on average over the points that fall inside the CBCT, and that average also rises by pushing outside the
   ones that are seen worst. The scan drifted, sometimes several millimetres, and in part of the cases the program trusted
