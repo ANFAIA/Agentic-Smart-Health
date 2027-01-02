@@ -1638,7 +1638,7 @@ dimensions over the model and per-case framing.
 | Field | Value |
 |---|---|
 | **Location** | `packages/uos/` (`agente.py` · `manifiesto.py` · `contenedor.py` · `validador.py` · `vistas.py` · `procedencia.py` · `volumen.py` · `escena.py` · `derivados.py` · `clinico.py` · `identificadores.py` · `ficha/` · `contradicciones/`) |
-| **Version** | `0.26.0` |
+| **Version** | `0.28.0` |
 | **Status** | `active` |
 | **Pipeline phase** | 6 · Export (the contract → file boundary) |
 | **Common contract** | `ExportOutput` + `BaseExportAgent` |
@@ -1803,10 +1803,10 @@ wrote.
   need a full DICOM parser just to know what it is getting, and it declares the frame and
   **nothing else about alignment**: the transform to the canonical frame lives in
   `registrations` and is not duplicated. Orientation is read from
-  `ImageOrientationPatient`; if it is absent, the identity is declared **as a warning**,
-  because a volume whose orientation is assumed renders just as well and mirrored.
-  `value_range` is measured over every slice: the DICOM tags with the smallest and the largest value
-  describe one image. It is null only when the pixels cannot be read.
+  `ImageOrientationPatient`; if it is absent, the identity is declared and both the gate and the `note` of
+  the sidecar say that it is assumed, because such a volume renders just as well and mirrored.
+  `value_range` is measured over every slice, each with its own rescale: the DICOM tags with the smallest
+  and the largest value describe one image. It is null only when the pixels cannot be read.
 - ⚠️ **A series with identifiable data in its headers is not even declared.** The manifest asserts
   `phi_state: pseudonymized`, and that speaks for the originals too. A case that says it is
   pseudonymised and points at a series with
@@ -1873,7 +1873,8 @@ wrote.
 - **A gap never stops the writer.** The container is also the clinic's own record. Every gap travels
   as a `notice` that says whether it blocks or warns, and what blocks, or could not be checked, also
   goes to the review gate. While a notice blocks, or free text is unreviewed, the container is not
-  `UOS-Distributable`; sending it is a person's decision. An answer that does not fit the catalogue,
+  `UOS-Distributable`; sending it is a person's decision. A record with no `purpose` carries no
+  `notices`, because nobody has looked at what it lacks, and it is not either. An answer that does not fit the catalogue,
   or that names a file that is not in the case, does stop it, and the error names the field and never
   the value: it is written to quarantine. File names do not travel: a file is named by the `uri` of
   its asset. A record written under other sign conventions is rejected, not relabelled. An
@@ -1923,6 +1924,7 @@ wrote.
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-02 | 0.28.0 | **A second reading of the specification.** Another 27 findings by a language model, all of them so; the 23 of the first were solved. The writer always puts in `clinical/observations.json` why the case has to be reviewed, also when there is no report, and the note of the volume says it when the orientation was assumed. `value_range` uses the rescale of each slice. A record with no `purpose` does not carry an empty `notices`, which would say that nothing is missing. The validator looks at more: a CBCT that is only referenced agrees with its slices (7); what is under `derived/` does not say layer 1 or 2, and a `confidence` goes from 0 to 1 (17d); what is made from layer 3 is layer 3 (17c); a scene is in the unit of its frame (20). It follows what moves each layer of the scene down from the root (17m), and it no longer rejects a scene whose positions are mixed with its normals (17j). It warns when something that travels does not say its layer (17n), when a layer does not hang from the mesh (17w), and when the clinical layer is in a version it does not know (17d). A record without `notices` is not `UOS-Distributable`. Four more containers in the conformance bench, 50 in all. The example patient and the other 46 give the same result. Format version and published schemas unchanged. |
 | 2027-01-02 | 0.26.0 | **What a reading of the specification found.** A language model that knew nothing of the project read it whole: 23 findings, all of them so. The sidecar of every layer-3 asset now has `model.version`, `model.weights_sha256`, `regulatory` and `generated`, with `null` for what is not known. The `side` of a measurement is `left`, `right` or `both`; the `A` of an occlusion report stays `null`, because it can mean "both" or "anterior". The record of losses is layer 2. `remove_inference` also sets the `confidence` of each tooth to `null`, because the model that numbers them sets it, and the chain says so; that of a measurement stays. The writer refuses an entry name that is absolute, has `..` or is not ASCII. The validator looks at all of it: names of entries (17g), the first byte of the file (1), dates, times and versions (4), a model's value in `clinical/` that does not say its layer (17d), a registration without `operator` (16, 17c) and a sidecar that leaves something out (17f, a warning). Four more containers in the conformance bench, 46 in all. The example patient and the other 42 give the same result. Format version and published schemas unchanged. |
 | 2027-01-02 | 0.26.0 | **The container says more about itself.** The saved views name the appearance (`gs`) when there is one: they asked for an id it no longer has. The manifest gives the Series and Study UIDs of the CBCT, which were only in its sidecar, and `deidentification` says that they are the original ones (`RetainUIDs`). The tooth codes of the appearance name the version of their model, and not only its hash. Older containers are read as before. Format version and published schemas unchanged. |
 | 2027-01-02 | 0.25.0 | **The grey range of a CBCT is the one of the whole series.** When the slices declared their smallest and largest value, the volume sidecar took those of the first slice, which may be nothing but air. Now it is always measured over every slice. And the validator always says that it read a newer minor version as its own, not only when it found fields it did not know. And the next version of a case says when it was written and with what, which it copied from the one before. No contract change. |

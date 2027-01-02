@@ -261,7 +261,7 @@ human-readable and linked to the relevant pull request or issue where applicable
 - **The specification is maintained by its editor.** The draft of 0.4 named Histora, which stays in the credits of the
   clinical case. No identifier changes, because none carried the name of whoever maintains the format, and anyone may
   still implement it without asking.
-- **The specification is shorter, and no rule is lost.** It has 90 pages and had 108. It says what to do and why, and no
+- **The specification is shorter, and no rule is lost.** It has 92 pages and had 108. It says what to do and why, and no
   longer tells what earlier drafts got wrong. What is different in the containers written while 0.4 was a draft is now in
   one table.
 
@@ -286,6 +286,26 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **The specification was read again before publishing it.** Another session of the same language model, which had not
+  seen the first list, read it whole and then checked the list. All 23 were solved. It found 27 more, all of them so, and
+  one would have stopped the publication: a grade of the dental record is text, `"2"`, and only the validator said so.
+  - *New errors*: a CBCT that does not travel and does not agree with the list of its own slices; a value under `derived/`
+    that says it was acquired or computed; something of layer 2 made from what a model produced; a scene in metres; and a
+    `confidence` that is not a number from 0 to 1.
+  - *New warnings*: something that travels and does not say its layer, because then it counts as acquired; a layer that
+    does not hang from the mesh; and a clinical layer in a version that the validator does not know. A case with a CBCT
+    and no scan gave one that nobody could avoid, and no longer does.
+  - *A dental record without `notices` is not ready to be sent.* Nobody has looked at what it lacks, which is not the same as
+    lacking nothing.
+  - *The validator was wrong twice.* It rejected a scene that keeps its positions mixed with its normals, which glTF allows,
+    and it did not see that a layer was out of place when what had moved was the node above it.
+  - *The writer* says why a case has to be reviewed also when there is no report, and says it next to the volume when its
+    orientation was assumed. The grey range of a CBCT uses the rescale of each slice.
+  - *It says now*: where each voxel is, what to do when a case has no mesh or a frame is not in millimetres, how to tell
+    whether the dates were shifted, and that a day with no time is written as midnight UTC.
+  - *The conformance bench* has four containers more, 50 in all.
+
+  The published schemas and the format version do not change.
 - **A reader with fresh eyes went through the specification before publishing it.** It was a language model that knew
   nothing of the project. It found 23 things, and all of them were so:
   - *New errors*: a name inside the ZIP that is absolute, has `..` or is not plain ASCII, because whoever extracts the
