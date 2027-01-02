@@ -71,7 +71,7 @@ Each one was run once and written down whatever came out.
 | [Overbite](research/mordida.md) | it says more than the clinician; the program does not give it |
 | [The pixels of the photographs on the scan](research/fotos-sobre-el-escaneo.md) | 3 of 5 criteria, in 120 patients: 90 % of the photos give colour, but 2 of 539 coloured teeth that were not theirs. Off by default |
 | [Numbering teeth](research/modelo-fdi-abierto.md) with a model trained only on open data | 5 of 6 criteria. Given the patient's tooth list it gets 480 of 506 teeth right, and 481 were needed. It passes the eleven that compare it with the model the program uses, which cannot be shared |
-| [Reading reports in prose](research/informes-en-prosa-local.md) with a local model | 5 of 7 criteria; it is an option, off by default |
+| [Reading reports in prose](research/informes-en-prosa-local.md) with a local model, tried twice | First, 5 of 7 criteria. Then, corrected and with new texts, 6 of 7: in CBCT reports 92.9 % of what it reads is right, when 95 was needed. Most of it is one abbreviation for "tooth", which makes it call missing the teeth a report says are there. An option, off by default |
 | [Checking a CBCT before using it](research/control-cbct.md) | it finds every fault, but warns about 2 of 10 good series |
 | [The boundary between two teeth](research/dientes-partidos.md) | it failed one criterion; once corrected it passes, but on the same scans |
 | [Moving the gum edge](research/segmentacion-fdi-escaner.md) | it passes on public scans; on a clinic's scan it leaves three teeth where they were. Off by default |
