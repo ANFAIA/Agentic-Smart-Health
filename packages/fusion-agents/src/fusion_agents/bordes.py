@@ -527,8 +527,9 @@ def prepara_bordes(
         veto = (f"otra pose a {rival[0]:.1f} mm encaja casi igual ({rival[1]:.0%}): los datos no "
                 "dicen cuál es la buena")
     elif lado is not None and lado[1] >= DOS_BOCAS:
-        veto = (f"en el CBCT la boca sale dos veces, a {lado[0]:.1f} mm una de otra: lo más "
-                "probable es que el paciente se moviera durante la toma, y no se sabe cuál vale")
+        veto = (f"en el CBCT la boca sale dos veces, a {lado[0]:.1f} mm una de otra, y no se sabe "
+                "cuál vale: lo más probable es que el paciente se moviera durante la toma, o que "
+                "parte de los dientes se hayan movido desde entonces")
     else:
         # Con las coronas a medias no se puede saber el tamaño.
         k, p_k, n_k = (1.0, p, n) if cortado else mide_escala(rejilla, p, n)
@@ -584,8 +585,8 @@ def motivos(informe: Mapping[str, Any]) -> list[str]:
         salida.append(
             "registro escáner↔CBCT por el borde de cada diente: las coronas pueden quedar hasta a "
             f"{u:.1f} mm de su sitio, porque ahí también encajan. Puede que el paciente se moviera "
-            "durante la toma: antes de planificar con este CBCT hay que mirar si los dientes salen "
-            "con el contorno doble")
+            "durante la toma, o que parte de los dientes se hayan movido desde entonces. Antes de "
+            "planificar con este CBCT hay que mirar si los dientes salen con el contorno doble")
     else:
         salida.append(
             "registro escáner↔CBCT por el borde de cada diente: se estima que las coronas quedan a "

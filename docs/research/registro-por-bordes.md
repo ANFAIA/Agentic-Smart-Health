@@ -12,7 +12,8 @@
 > en el commit `0146eba08b5c95d280fb585d42d2269d148c507c`.
 >
 > **2027-01-02:** un CBCT que se acaba a media corona ya no lo engaña. Medido aparte, una vez, con cinco criterios, y
-> los cumple ([§7](#7--si-el-cbct-se-acaba-a-media-corona)).
+> los cumple ([§7](#7--si-el-cbct-se-acaba-a-media-corona)). Y dice si el paciente se movió a media toma: lo nota en los 24
+> escaneos movidos, y no avisa en ninguno de los 24 quietos ([§8](#8--si-el-paciente-se-mueve-a-media-toma)).
 >
 > **No es más exacto que otros.** En los mismos 24 escaneos, un ICP corriente bien hecho queda igual de cerca. Este
 > no necesita que nadie le dé el arranque ni un umbral de gris ([la comparación](registro-comparado.md)).
@@ -342,6 +343,8 @@ cada fila, 24 escaneos:
   0,73.
 - **El precio es vetar más.** Con siete de cada diez fuera rechaza 26 de los 33 que quedaban en su sitio. Con tan poca corona no hay
   manera de saber cuáles son.
+- **Visto después en una persona.** En el CBCT de la 088, que casi no trae dientes, ahora acepta con 0,56 uno de los dos escaneos de
+  otra persona que se probaron. Antes lo vetaba. Sigue pidiendo que alguien lo mire, porque no llega a 0,7.
 
 ## 8 · Si el paciente se mueve a media toma
 
@@ -355,8 +358,8 @@ alrededor, a entre 1,5 y 3,9 mm, y se queda con el mejor:
 - Si ahí encaja tres cuartas partes o más de lo que en su sitio, **veta**: no se sabe cuál de las dos copias vale.
 - Si encaja un 42 % o más, **avisa** de que el paciente pudo moverse, dice que hay que mirar si los dientes salen con el
   contorno doble, y declara como error esa distancia.
-- Si faltan cortes, solo veta, porque al subir o bajar el escaneo encaja casi igual aunque nadie se mueva. Y con las coronas a
-  medias (§7) no lo mira.
+- Si a más de una décima parte de las coronas le faltan cortes, solo veta, porque al subir o bajar el escaneo encaja casi igual
+  aunque nadie se mueva. Y con las coronas a medias (§7) no lo mira.
 
 **Lo que se vio al hacerlo.** No decide. «Movidos» son los seis pacientes de diseño con la cabeza desplazada de golpe, a
 media vuelta y hacia un lado cualquiera. «Quietos», los mismos sin moverse y los doce de `apartados-1`:
@@ -373,6 +376,9 @@ media vuelta y hacia un lado cualquiera. «Quietos», los mismos sin moverse y l
 - **En personas también señala a alguien.** En las 112 [abiertas](registro-en-personas-2.md) avisa en tres escaneos, de la 024, la 249 y
   la 004. De la 024 y la 249 son tres de los cuatro escaneos en los que menos cuadran los dos registros de esa nota. No se sabe
   si se movieron: nadie lo apuntó.
+- **También salta si se han movido dientes**, como en una ortodoncia. Con los seis de delante echados 3 mm hacia atrás, o los de
+  detrás abiertos 1,5 mm, el escaneo encaja de verdad en dos sitios, en cada uno con unos dientes: salta en los 22 escaneos de
+  diseño que se probaron. Por eso el aviso nombra las dos cosas. Todavía no las distingue.
 
 **Qué lo decide**, y se fija antes de medir. Los doce pacientes de `apartados-2` con un salto de 2 mm, 24 escaneos que no se han
 usado para hacer esto, y los mismos doce sin moverse. Una sola ejecución, desde el commit que trae estos criterios.
@@ -384,6 +390,27 @@ usado para hacer esto, y los mismos doce sin moverse. Una sola ejecución, desde
 | **M3** | Lo que declara es honesto | en los movidos que no veta, lo declarado cubre el error mediano con las dos copias |
 
 **El aviso entra si se cumplen M1 y M2.** Con huecos se cuenta lo mismo y no decide.
+
+**Resultado: se cumplen los tres, y el aviso entra.** Una sola vez, desde `d3fd51b`:
+
+| | Qué ha salido | ¿Se cumple? |
+|---|---|---|
+| **M1** | lo nota en los 24: veta 23 y avisa en el otro | Sí |
+| **M2** | de los 24 quietos no veta ninguno, ni avisa en ninguno | Sí |
+| **M3** | solo uno no se veta. Declara 1,5 mm, y queda a 0,7 de una copia y a 1,3 de la otra | Sí |
+
+| | Serie | Encaja al lado, de mediana | Veta | Avisa |
+|---|---|---|---|---|
+| Quietos | completa | 26 % (20–37) | 0 | 0 |
+| Quietos | con huecos | 34 % (23–50) | 0 | 0 |
+| Movidos 2 mm | completa | 90 % (70–97) | 23 | 1 |
+| Movidos 2 mm | con huecos | 90 % (71–98) | 22 | 1 |
+
+- **En 8 de los 24 se había quedado con la segunda copia**, a 2 mm de donde la boca empezó la toma. Seis de los 24 ya los vetaba la
+  comprobación de antes, que solo mira a más de 2 mm.
+- **Con huecos se le escapa uno**, que queda a 0,6 mm de una copia y a 1,8 de la otra. Pide que alguien lo mire, porque su confianza es
+  0,64, pero no dice por qué.
+- Los 48 escaneos de otra persona que se probaron con estos CBCT, todos vetados.
 
 ## 9 · Lo que no se podrá afirmar
 
