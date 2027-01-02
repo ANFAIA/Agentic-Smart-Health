@@ -31,12 +31,13 @@ El código está en `gaussian_engine`: `dientes_foto`, `camara_foto`, `foto_real
    las dos, también juntas. El borde con la encía manda poco, y nada en los dientes en los que el escaneo no enseña el surco:
    ahí por dónde va es una suposición.
 3. **Decidir si la foto vale.** Vale si cumple todo esto. Si no, no da color y se dice por qué.
-   - Los dientes caen en su sitio: el borde de los que mejor caen, la mitad, no se aparta de media más de
-     0,22 mm <!--const:JUNTAS_MAXIMO_MM--> con las dos arcadas juntas,
-     0,19 mm <!--const:MASTICAR_MAXIMO_MM--> si es la foto de una cara de masticar y
-     0,135 mm <!--const:CADA_UNA_MAXIMO_MM--> si de frente o de lado solo encaja una. Aquí el borde con la encía sí cuenta: es
-     lo que menos se parece a otra boca.
-   - Con la foto en espejo caen al menos 1,2 veces peor. <!--const:VENTAJA_ESPEJO-->
+   - Los dientes caen en su sitio. De cada uno se mira cuánto se aparta su borde, en milímetros, y qué parte no se tapa con el de
+     la foto. De cada cosa se hace la media de la mitad que mejor sale, y la nota de la foto es la raíz de su producto: 0 es
+     perfecto. Tiene que quedar por debajo de 0,15 <!--const:NOTA_MAXIMA--> con las dos arcadas juntas, y de
+     0,10 <!--const:NOTA_MAXIMA_DE_UNA--> con una sola, que se confunde más. En la boca de otra persona los bordes pueden caer
+     cerca, o los contornos taparse, pero casi nunca las dos cosas a la vez. Aquí el borde con la encía sí cuenta: es lo que
+     menos se parece a otra boca.
+   - En espejo, la nota es al menos 1,2 veces peor. <!--const:VENTAJA_ESPEJO-->
    - Hay al menos 5 dientes <!--const:MINIMO_FIRMES--> en su sitio y con el mismo número en la foto y en el escaneo.
    - No está girada más de 45 grados.
 4. **Decidir qué dientes se pintan.** Solo los que llevan el mismo número en la foto y en el escaneo y cuyo borde no se aparta
@@ -75,21 +76,27 @@ cero y los demás corrigiendo a un modelo, pero los autores no dicen cuáles. Po
 
 ## 4 · Cómo se mide
 
-**De quién es cada píxel.** De cada diente pintado se mira dónde se cogió cada uno de sus píxeles y qué diente puso ahí el
-ortodoncista. Está mal si menos de la mitad son suyos. Una foto está mal puesta si lo están más de la mitad de sus dientes.
+**En qué diente cae cada color.** De cada diente pintado se mira de dónde se cogió cada uno de sus píxeles y qué diente puso ahí
+el ortodoncista. Está mal si menos de la mitad son de un mismo diente, o si ese diente es otro. Una foto está mal puesta si más
+de la mitad de sus dientes caen en uno con otro número.
+
+**El mismo diente con otro número.** Donde falta una muela, el escaneo puede llamar 16 a la que el ortodoncista llama 17. Si la
+foto está bien puesta y el contorno de la muela del escaneo cae sobre el de la suya, a menos de
+0,5 mm, son la misma muela. El color está en su sitio y lo que está mal es el número del escaneo,
+que no lo pone la foto. No cuenta como color en otro diente, pero se dice cuántos hay.
 
 **Las que no deben dar color.** Cada foto se lee además en espejo, del revés y con el escaneo de otro paciente. Y todo ello
 tres veces: con las dos arcadas y con una sola, que es lo normal en un caso.
 
-**Si cae en su sitio.** Lo que se aparta el borde del diente del escaneo del borde que dibujó el ortodoncista. Dentro va
-también lo que se equivoca él.
+**Si cae en su sitio.** Lo que se aparta el borde del diente del escaneo del que dibujó el ortodoncista. Dentro va también lo
+que se equivoca él.
 
 **Cuando quien se equivoca es la respuesta.** Los autores voltearon algunas fotos que creyeron en espejo, y tres de las del
 diseño estaban bien. En esas, los números del ortodoncista son los del otro lado. Lo decide una regla: la voltearon ellos y, con
-los contornos del ortodoncista, la foto como la entregó la clínica encaja en el escaneo y volteada encaja al menos una vez y
-media peor. En el diseño voltearon 14, y en 13 no hay duda: una de las dos maneras encaja entre 1,9 y 3,3 veces mejor que la
-otra. En la que falta no encaja ninguna. De las mal volteadas no se cuenta de quién es cada píxel. Se dirá cuáles son y qué sale
-si se cuentan.
+los contornos del ortodoncista, la foto encaja en el escaneo como la entregó la clínica, y volteada encaja al menos una vez y
+media peor. En el diseño voltearon 14, y en 13 no hay duda: una de las dos maneras encaja entre 1,8
+y 3,0 veces mejor que la otra. En la que falta no encaja ninguna. De las mal volteadas no se cuenta en qué diente cae cada
+color. Se dirá cuáles son y qué sale si se cuentan.
 
 **Si se parece a la foto.** Se pinta la arcada con todas las fotos menos una, y se mira desde la cámara de la que falta. Se
 compara con esa foto, píxel a píxel, y se hace lo mismo con tres tonos por diente sacados de las mismas fotos, que es lo que
@@ -105,6 +112,7 @@ Nada de esto decide: son los pacientes con los que se ha elegido todo.
 | Pacientes que se quedan sin ninguna | {C3b} |
 | Fotos enteras mal puestas | {C1} |
 | Dientes pintados con píxeles de otro | {C1b} |
+| Dientes bien puestos, pero con otro número en el escaneo | {otro_numero} |
 | Lecturas con color de las que no deben darlo | {C2} |
 | Lo que se aparta el borde de cada diente: la mitad, 99 de cada 100 y el peor | {C4} |
 | Comparaciones en que se parece más a la foto que tres tonos | {C5} |
