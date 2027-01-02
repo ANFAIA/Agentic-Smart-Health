@@ -26,6 +26,8 @@ import argparse
 import re
 import subprocess
 import sys
+import traceback
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -90,11 +92,12 @@ def revision_de_codigo(raiz: Path = RAIZ) -> dict:
     if head is None:
         return {"git_head": None, "git_dirty": None, "git_diff_sha256": None,
                 "untracked_code": None}
-    diff = _git("diff", "HEAD", "--", *CARPETAS_DE_CODIGO, raiz=raiz) or ""
+    diff = _git("diff", "HEAD", "--", *CARPETAS_DE_CODIGO, raiz=raiz)
     sueltos = _git("ls-files", "--others", "--exclude-standard", "--",
-                   *CARPETAS_DE_CODIGO, raiz=raiz) or ""
-    untracked = sorted(x for x in sueltos.splitlines() if x)
-    dirty = bool(diff) or bool(untracked)
+                   *CARPETAS_DE_CODIGO, raiz=raiz)
+    untracked = sorted(x for x in (sueltos or "").splitlines() if x)
+    # Si git no ha contestado a una de las dos, no se sabe si está limpio.
+    dirty = bool(diff) or bool(untracked) or (None if None in (diff, sueltos) else False)
     return {
         "git_head": head.strip(),
         "git_dirty": dirty,
@@ -275,7 +278,7 @@ def fotos_sobre_el_escaneo(
     """`(gaussianas, lo que se ha sacado de las fotos, por qué no)`.
 
     Con los píxeles de las fotos puestos sobre los dientes. Sin la red que las lee, sin los números
-    del escaneo o si no vale ninguna foto, las gaussianas son `None`.
+    del escaneo, si no vale ninguna foto o si algo falla, las gaussianas son `None`.
     """
     import numpy as np
 
@@ -283,16 +286,52 @@ def fotos_sobre_el_escaneo(
         return None, None, "el escaneo no trae el número de cada diente (`--fdi`)"
     if not red.is_file():
         return None, None, f"no está la red que lee las fotos ({red.name}, `--red-fotos`)"
-    from gaussian_engine.apariencia_foto import proyecta_apariencia
-    from gaussian_engine.dientes_foto import carga
+    try:
+        from gaussian_engine.apariencia_foto import proyecta_apariencia
+        from gaussian_engine.dientes_foto import carga
 
-    otra = None
-    if antagonista is not None:
-        with np.load(antagonista) as z:
-            otra = z["V"], z["F"], z["limpias"]
-    params, color = proyecta_apariencia(*malla, etiquetas, fotos, carga(red), otra=otra,
-                                        destino=destino)
+        otra = None
+        if antagonista is not None:
+            with np.load(antagonista) as z:
+                otra = z["V"], z["F"], z["limpias"]
+        params, color = proyecta_apariencia(*malla, etiquetas, fotos, carga(red), otra=otra,
+                                            destino=destino)
+    except Exception as e:  # noqa: BLE001 - se hace lo de antes, y se dice
+        return None, None, _fallo(e)
     return params, color, "" if params is not None else "ninguna foto encaja en el escaneo"
+
+
+def _fallo(e: Exception) -> str:
+    """Un fallo, para la compuerta. El texto entero sale solo por pantalla, porque puede llevar una
+    ruta con el nombre del paciente."""
+    traceback.print_exception(e)
+    return f"ha fallado el programa ({type(e).__name__})"
+
+
+def color_de_las_fotos(
+    red: Path, antagonista: Path | None, malla: tuple, etiquetas: Any, fotos: list[Path],
+    destino: Path, un_tono: Callable[[], tuple[dict, Any]],
+) -> tuple[dict | None, Any, list[str]]:
+    """`(gaussianas, lo que se ha sacado de las fotos, lo que hay que decir en la compuerta)`.
+
+    Si las fotos no se pueden poner sobre los dientes, `un_tono` saca de ellas un tono por diente.
+    Si eso también falla, el caso va sin su color.
+    """
+    params, color, por_que_no = fotos_sobre_el_escaneo(
+        red, antagonista, malla, etiquetas, fotos, destino)
+    if params is not None:
+        return params, color, list(color.motivos)
+    avisos = list(color.motivos) if color else []
+    aviso = f"las fotos no se ponen sobre los dientes: {por_que_no}. "
+    try:
+        params, suyo = un_tono()
+    except Exception as e:  # noqa: BLE001 - el caso sale sin color, y se dice
+        return None, None, [*avisos, aviso + "Sacar de ellas un tono por diente tampoco se ha "
+                            f"podido: {_fallo(e)}. El caso va sin el color de las fotos"]
+    aviso += "Cada diente lleva un tono sacado de ellas"
+    if color:
+        aviso += ": si no son de este paciente, ese tono tampoco es el suyo"
+    return params, suyo, [*avisos, aviso, *suyo.motivos]
 
 
 def lee_mordida(fichero: Path, malla: Path | None) -> tuple[list[Medida], list[str]]:
@@ -1401,13 +1440,7 @@ def main() -> int:
             motivos_color: list = []
             try:
                 import numpy as np
-                import torch
-                from gaussian_engine.apariencia import (
-                    ITERACIONES,
-                    N_VISTAS,
-                    RESOLUCION,
-                    entrena_apariencia,
-                )
+
                 # Cargar la malla del almacén
                 mesh_data = pipe.store.load(fus.snapshot.surface_ref)
                 posiciones = np.asarray(mesh_data["positions"], dtype=np.float32)
@@ -1428,45 +1461,51 @@ def main() -> int:
                     for ext in ("*.jpg", "*.jpeg", "*.png", "*.heic"):
                         fotos_paths.extend(sorted(dir_caso.glob(ext)))
 
+                destino_ap = args.salida / "apariencia"
+
+                def un_tono() -> tuple[dict, Any]:
+                    import torch
+                    from gaussian_engine.apariencia import (
+                        ITERACIONES,
+                        N_VISTAS,
+                        RESOLUCION,
+                        entrena_apariencia,
+                    )
+
+                    params, metricas = entrena_apariencia(
+                        posiciones, caras, fotos_paths,
+                        destino=destino_ap,
+                        n_vistas=N_VISTAS,
+                        resolucion=RESOLUCION,
+                        iteraciones=ITERACIONES,
+                        # Con esto cada gaussiana sale con su FDI: el visor puede
+                        # encender una pieza sin malla delante, que es lo que
+                        # necesita un contenedor de solo gaussianas.
+                        etiquetas=etq_ios,
+                        # Qué diente se ve en cada foto lo dice una persona, y se comprueba
+                        # con el escaneo. Ver `--lado-foto` y `gaussian_engine.tira_foto`.
+                        lado_fotos=lado_fotos,
+                        dispositivo="cuda" if torch.cuda.is_available() else "cpu",
+                        traza=True,
+                    )
+                    print(f"  → apariencia entrenada: PSNR {metricas.psnr_db:.2f} dB, "
+                          f"SSIM {metricas.ssim:.3f}")
+                    return params, metricas
+
                 if not fotos_paths:
                     print("  ⚠ No se encontraron fotos intraorales para entrenar")
+                    params_ap = None
                 else:
-                    destino_ap = args.salida / "apariencia"
-                    params_ap, metricas, por_que_no = fotos_sobre_el_escaneo(
+                    params_ap, metricas, motivos_color = color_de_las_fotos(
                         args.red_fotos, args.antagonista, (posiciones, caras), etq_ios,
-                        fotos_paths, destino_ap)
-                    avisos_fotos = list(metricas.motivos) if metricas else []
-                    if params_ap is None:
-                        # Cada diente lleva entonces un tono, no su foto. Se dice en la compuerta.
-                        avisos_fotos.append(
-                            f"las fotos no se ponen sobre los dientes: {por_que_no}. Cada diente "
-                            "lleva un tono")
-                        print(f"  ⚠ {avisos_fotos[-1]}")
-                        params_ap, metricas = entrena_apariencia(
-                            posiciones, caras, fotos_paths,
-                            destino=destino_ap,
-                            n_vistas=N_VISTAS,
-                            resolucion=RESOLUCION,
-                            iteraciones=ITERACIONES,
-                            # Con esto cada gaussiana sale con su FDI: el visor puede
-                            # encender una pieza sin malla delante, que es lo que
-                            # necesita un contenedor de solo gaussianas.
-                            etiquetas=etq_ios,
-                            # Qué diente se ve en cada foto lo dice una persona, y se comprueba
-                            # con el escaneo. Ver `--lado-foto` y `gaussian_engine.tira_foto`.
-                            lado_fotos=lado_fotos,
-                            dispositivo="cuda" if torch.cuda.is_available() else "cpu",
-                            traza=True,
-                        )
-                        print(f"  → apariencia entrenada: PSNR {metricas.psnr_db:.2f} dB, "
-                              f"SSIM {metricas.ssim:.3f}")
-                        avisos_fotos += metricas.motivos
-                    else:
+                        fotos_paths, destino_ap, un_tono)
+                    for m in motivos_color:
+                        print(f"  ⚠ {m}")
+                if params_ap is not None:
+                    if "fotos_proyectadas" in params_ap:
                         print(f"  → {metricas.situadas} de {metricas.fotos} fotos puestas sobre "
                               f"el escaneo: el {100 * metricas.de_foto:.0f} % de la superficie de "
                               "los dientes lleva su propio píxel")
-                        for m in avisos_fotos:
-                            print(f"  ⚠ {m}")
                     if etq_ios is not None:
                         params_ap = con_pesos_de_etiquetas(params_ap, args.fdi)
 
@@ -1490,11 +1529,10 @@ def main() -> int:
                               f"{metricas.n_gaussianas:,} gaussianas: apariencia INFERIDA "
                               "· viaja como `asset.appearance` en el `.uos`")
                     tonos = list(metricas.tonos)
-                    motivos_color = avisos_fotos
-            except Exception as e:
-                print(f"  ⚠ Error entrenando apariencia: {e}")
-                import traceback
-                traceback.print_exc()
+            except Exception as e:  # noqa: BLE001 - el caso sale sin color, y se dice
+                motivos_color = [*motivos_color,
+                                 f"el caso va sin el color de las fotos: {_fallo(e)}"]
+                print(f"  ⚠ {motivos_color[-1]}")
 
             # ⚠️ **El color medido entra en el CONTRATO, no solo en los píxeles.**
             # Una `RegionalObservation` por corona con soporte REGIONAL: eso es lo que hace

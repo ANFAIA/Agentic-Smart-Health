@@ -546,6 +546,9 @@ class UOSExportAgent(BaseExportAgent):
         splats_khr = None
         descripcion_ap: dict[str, Any] = {}
         proceso_ap: Process | None = None
+        # La red que leyo las fotos, si se han puesto sobre el escaneo: dice que pixeles son de
+        # que diente.
+        red_fotos: dict[str, Any] | None = None
         if (snapshot.apariencia_ref is not None and self.store is not None):
             try:
                 from gaussian_engine.agente_apariencia import esquema_apariencia
@@ -558,6 +561,11 @@ class UOSExportAgent(BaseExportAgent):
                     proceso_ap = Process.model_validate_json(
                         np.asarray(datos_ap["processing_json"], dtype=np.uint8).tobytes(),
                     )
+                if "fotos_proyectadas" in datos_ap:
+                    from gaussian_engine.dientes_foto import MODELO
+
+                    red_fotos = {"name": MODELO, "weights_sha256": (
+                        None if proceso_ap is None else proceso_ap.weights_sha256)}
                 # ⚠️ **El PLY se escribe y NO viaja: es un paso intermedio.** La capa de
                 # apariencia va separada en `derived/appearance.glb` como primitiva
                 # `KHR_gaussian_splatting`, y llevarla ademas como `.ply` suelto eran 12,5
@@ -991,15 +999,9 @@ class UOSExportAgent(BaseExportAgent):
                           or a.id == "asset.seg_teeth"]
             fuentes_ap += [f"asset.img_{i:03d}" for i, image in enumerate(imagenes or [])
                            if image.exists()]
-            modelo_ap, red_ap = "gaussian-engine.apariencia", None
-            if "fotos_proyectadas" in datos_ap:
-                # Que pixeles son de que diente lo dice la red que lee las fotos.
-                from gaussian_engine.dientes_foto import MODELO
-
-                modelo_ap = MODELO
-                red_ap = proceso_ap.weights_sha256 if proceso_ap is not None else None
+            modelo_ap = red_fotos or {"name": "gaussian-engine.apariencia", "weights_sha256": None}
             descripcion_ap.update({
-                "model": {"name": modelo_ap, "weights_sha256": red_ap},
+                "model": dict(modelo_ap),
                 "source_assets": fuentes_ap,
                 "source_status": (
                     "resolved" if "uses_inferred_labels" in datos_ap
@@ -1048,7 +1050,7 @@ class UOSExportAgent(BaseExportAgent):
                     derived_from=["asset.appearance"],
                 ))
             if proceso_ap is not None:
-                proceso_ap.model = modelo_ap
+                proceso_ap.model = modelo_ap["name"]
                 process_records = {**(process_records or {}), "asset.appearance": proceso_ap}
 
         if not any(a.kind is AssetKind.MESH_GS_SCENE for a in assets):
@@ -1202,15 +1204,17 @@ class UOSExportAgent(BaseExportAgent):
             fuentes = sorted(fotos[c] for c in citadas & fotos.keys())
             if numeros is not None:
                 fuentes.append(numeros)
-            id_ = mete_inferido(
-                len(valores), colores,
-                {"name": SEGMENTADOR, "version": version_segmentador,
-                 "weights_sha256": pesos_segmentador},
-                fuentes, numeros is not None and citadas <= fotos.keys())
+            # Si una red leyo las fotos, el modelo es ella. Al que puso los numeros del escaneo lo
+            # nombra la ficha de `numeros`, que es una de las fuentes.
+            modelo_color = red_fotos or {"name": SEGMENTADOR, "version": version_segmentador,
+                                         "weights_sha256": pesos_segmentador}
+            id_ = mete_inferido(len(valores), colores, modelo_color, fuentes,
+                                numeros is not None and citadas <= fotos.keys())
             process_records = {**(process_records or {}), id_: Process(
-                operation="median-colour-per-tooth", agent="gaussian-engine.tono_foto",
-                reproducibility="deterministic", model=SEGMENTADOR,
-                weights_sha256=pesos_segmentador)}
+                operation="median-colour-per-tooth",
+                agent="gaussian-engine." + ("apariencia_foto" if red_fotos else "tono_foto"),
+                reproducibility="deterministic", model=modelo_color["name"],
+                weights_sha256=modelo_color["weights_sha256"])}
 
         registros = self._registros(snapshot, registrador, metodo_registro)
         frame_cbct = Frame(id=FRAME_CBCT,

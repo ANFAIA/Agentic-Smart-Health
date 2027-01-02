@@ -105,8 +105,9 @@ def proyecta_apariencia(
         huella = _sha256(ruta)
         try:
             rgb = abre_foto(ruta)
-        except OSError:
-            motivos.append(f"foto sha256:{huella[:16]}: no da color: no se puede abrir")
+        except Exception as e:  # noqa: BLE001 - una foto rota no deja al caso sin las demás
+            motivos.append(f"foto sha256:{huella[:16]}: no da color: no se puede abrir "
+                           f"({type(e).__name__})")
             continue
         foto = Foto(rgb, [] if _en_gris(rgb) else lector.lee(rgb))
         situada = situa_foto(boca, foto.dientes, foto.tam)

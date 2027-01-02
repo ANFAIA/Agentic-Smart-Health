@@ -701,6 +701,50 @@ def test_las_fotos_se_situan_con_la_otra_arcada_si_se_da(
     assert visto["otra"] is None
 
 
+def _con_las_fotos(tmp_path: Path, un_tono: Any) -> tuple[Any, Any, list[str]]:
+    (red := tmp_path / "red.pt").write_bytes(b"pesos")
+    return cc.color_de_las_fotos(red, None, ("v", "f"), [11], ["una.jpg"], tmp_path, un_tono)
+
+
+def _un_tono() -> tuple[dict, Any]:
+    return {"means": 1}, SimpleNamespace(motivos=["tono sin corregir"])
+
+
+def _falla(texto: str) -> Any:
+    def hace(*_: Any, **__: Any) -> Any:
+        raise RuntimeError(texto)
+    return hace
+
+
+def test_si_falla_la_red_cada_diente_lleva_un_tono_y_se_dice(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("gaussian_engine.dientes_foto.carga",
+                        _falla("CUDA out of memory: /casos/ana-perez/red.pt"))
+    params, color, avisos = _con_las_fotos(tmp_path, _un_tono)
+    assert params == {"means": 1} and len(avisos) == 2 and avisos[1] == "tono sin corregir"
+    assert "ha fallado el programa (RuntimeError)" in avisos[0]
+    assert "Cada diente lleva un tono" in avisos[0] and "ana-perez" not in avisos[0]
+    # Y si tampoco se puede sacar un tono, que el caso va sin color.
+    params, color, avisos = _con_las_fotos(tmp_path, _falla("sin Blender"))
+    assert params is None and color is None
+    assert len(avisos) == 1 and "El caso va sin el color de las fotos" in avisos[0]
+
+
+def test_el_tono_de_unas_fotos_que_no_encajan_puede_ser_de_otro_y_se_dice(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("gaussian_engine.dientes_foto.carga", lambda ruta: ruta)
+    salida: list[Any] = [None, SimpleNamespace(motivos=["foto sha256:ab: no da color"])]
+    monkeypatch.setattr("gaussian_engine.apariencia_foto.proyecta_apariencia",
+                        lambda *_, **__: tuple(salida))
+    _, _, avisos = _con_las_fotos(tmp_path, _un_tono)
+    assert avisos[0] == "foto sha256:ab: no da color"
+    assert "si no son de este paciente, ese tono tampoco es el suyo" in avisos[1]
+    # Si alguna encaja, no se saca ningún tono.
+    salida[0] = {"fotos_proyectadas": 1}
+    params, _, avisos = _con_las_fotos(tmp_path, _falla("no se llama"))
+    assert params == salida[0] and avisos == ["foto sha256:ab: no da color"]
+
+
 def test_una_antagonista_que_no_es_se_dice_antes_de_empezar(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture[str]) -> None:

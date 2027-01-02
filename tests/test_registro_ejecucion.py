@@ -13,6 +13,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 RAIZ = Path(__file__).resolve().parents[1]
 
 
@@ -67,6 +69,17 @@ def test_cambios_fuera_del_codigo_no_cuentan(tmp_path: Path) -> None:
 def test_sin_git_se_declara_desconocido(tmp_path: Path) -> None:
     rev = cc.revision_de_codigo(tmp_path)
     assert rev["git_head"] is None and rev["git_dirty"] is None
+
+
+@pytest.mark.parametrize("sucio, dice", [(False, None), (True, True)])
+def test_si_git_contesta_a_medias_no_se_da_el_arbol_por_limpio(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sucio: bool, dice: bool | None) -> None:
+    raiz, _git = _repo(tmp_path), cc._git
+    if sucio:
+        (raiz / "scripts" / "nuevo.py").write_text("y = 1\n")
+    monkeypatch.setattr(cc, "_git", lambda *que, raiz: (
+        None if que[0] == "diff" else _git(*que, raiz=raiz)))
+    assert cc.revision_de_codigo(raiz)["git_dirty"] is dice
 
 
 def test_el_registro_lleva_lo_que_identifica_la_ejecucion(tmp_path: Path) -> None:

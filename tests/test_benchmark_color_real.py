@@ -138,8 +138,10 @@ def _fila(caso: str, **cambia: Any) -> dict[str, Any]:
             "marks_flipped": False,
             "numbers": [[11, 11, 11], [12, 12, 12], [24, 25, 25]]} | cambia
     pieza = {"points": 100, "whose": 11, "share": 1.0, "other": 0.0, "contour_mm": 0.1}
-    comparada = {"photos": {"delta_e": 2.0, "detail": 0.5},
-                 "three_tones": {"delta_e": 4.0, "detail": 0.1}}
+    comparada = {"pixels": 300, "photos": {"delta_e": 2.0, "detail": 0.5},
+                 "three_tones": {"delta_e": 4.0, "detail": 0.1},
+                 "everything_seen": {"pixels": 400, "photos": {"delta_e": 5.0},
+                                     "three_tones": {"delta_e": 4.0}}}
     pintada = {} if foto["rejected"]["las dos"] else {
         "Center": {"11": pieza, "12": pieza | {"whose": 12}}}
     return {"case": caso, "photos": {"Center": foto}, "somebody_else": {"Center": dict(no)},
@@ -156,6 +158,11 @@ def test_si_todo_va_bien_se_cumple_todo() -> None:
     r = b.resume([_fila("A", numbers=[[16, 16, 17], [11, 11, 0]]), _fila("B")])
     assert r["numbers"]["patients_where_both_are_wrong"] == 1
     assert r["criteria"]["C5_colour_error_ratio"]["value"] == 0.5
+    # Lo que va relleno no cuenta en C5: se da al lado.
+    assert r["colour_on_everything_seen"] == {"better": 0, "of": 2, "error_ratio": 1.25,
+                                              "pixels_in_C5": 0.75}
+    # Cinco vistas marcó el experto de cada uno, y de la clínica solo se ha encontrado una.
+    assert r["views_without_a_photo"] == 8 and r["failed"] == {"patients": [], "photos": []}
 
 
 @pytest.mark.parametrize("cae, mal", [
@@ -173,6 +180,7 @@ def test_un_diente_con_los_pixeles_de_otro_se_cuenta_y_se_dice_cual(
     assert r["criteria"]["C1_teeth_with_somebody_elses_pixels"]["pass"] is not mal
     assert [x[:3] for x in r["wrong_teeth"]] == [["A", "Center", 12]] * mal
     assert r["other_number"]["teeth"] == (cae["whose"] != 12) and r["misplaced"] == []
+    assert r["other_number"]["right_in_another_photo"] == 0
     # Si ni la mitad de los dientes lleva su número, la foto está mal puesta: nada la salva.
     fila["jaws"]["arriba"]["painted"]["Center"]["11"] |= {"whose": 12}
     fila["jaws"]["arriba"]["painted"]["Center"]["12"] |= {"whose": 13, "contour_mm": 0.1}
@@ -189,6 +197,45 @@ def test_una_foto_que_no_debe_y_da_color_no_pasa(cambia: dict[str, Any]) -> None
     """También si solo se cuela teniendo una arcada, o si era la clínica quien la dio en espejo."""
     r = b.resume([_fila("A", **cambia)])
     assert not r["criteria"]["C2_photos_that_must_not_give_colour"]["pass"]
+
+
+def test_si_quien_cambia_el_numero_es_el_experto_se_dice() -> None:
+    """La misma muela del escaneo: 12 en una foto y 13 en otra, según él."""
+    fila = _fila("A", numbers=[[12, 12, 13]])
+    fila["photos"]["PatientLeft"] = fila["photos"]["Center"] | {"numbers": [[12, 12, 12]]}
+    suyas = fila["jaws"]["arriba"]["painted"]
+    suyas["PatientLeft"] = {p: dict(x) for p, x in suyas["Center"].items()}
+    suyas["Center"]["12"] |= {"whose": 13}
+    r = b.resume([fila])
+    assert (r["other_number"]["teeth"], r["other_number"]["right_in_another_photo"]) == (1, 1)
+    assert r["numbers"]["patients_where_both_are_wrong"] == 0
+
+
+def test_las_que_no_deben_dar_color_se_cuentan_por_tipos() -> None:
+    en_espejo = {"mirrored_by_clinic": True, "rejected": dict.fromkeys(b.CON, b.fr.EN_ESPEJO),
+                 "mirrored_rejected": dict.fromkeys(b.CON, "")}
+    tumbada = {"quarter_turns_by_clinic": 2, "mirrored_rejected": {
+        "las dos": b.fr.EN_ESPEJO, "arriba": "", "abajo": b.fr.NO_ENCAJA}}
+    r = b.resume([_fila("A"), _fila("B", **en_espejo), _fila("C", **tumbada)])
+    assert r["must_not_give_colour"] == {
+        # A y C volteadas, que tal cual ya valen; y B, que la dio en espejo la clínica.
+        "mirrored": {"attempts": 9, "could_not_anyway": 6, "let_through": 1},
+        # C la entregaron del revés: dada la vuelta está derecha.
+        "upside down": {"attempts": 6, "could_not_anyway": 0, "let_through": 0},
+        "somebody else": {"attempts": 9, "could_not_anyway": 0, "let_through": 0}}
+    assert r["criteria"]["C2_photos_that_must_not_give_colour"]["of"] == 24
+
+
+def test_una_foto_que_falla_no_da_color_y_se_dice_por_que() -> None:
+    fila = _fila("A")
+    fila["photos"]["Upper"] = {"error": "OSError: cortada"}
+    entero = {"case": "B", "error": "ValueError: raro", "jaws": {}, "somebody_else": {},
+              "photos": {"Center": {"error": "ValueError: raro"}}, "seconds": 1.0}
+    r = b.resume([fila, entero])
+    assert r["criteria"]["C3_photos_with_colour"] == {"value": 1, "of": 3, "pass": False}
+    assert r["criteria"]["C3_patients_without_any"] == {"value": 1, "of": 2, "pass": False}
+    assert r["failed"] == {"patients": [("B", "ValueError: raro")], "photos": [
+        ("A", "Upper", "OSError: cortada"), ("B", "Center", "ValueError: raro")]}
 
 
 def test_los_pacientes_sin_ninguna_foto_cuentan() -> None:
@@ -215,24 +262,40 @@ def test_si_la_marca_esta_del_reves_el_fallo_no_es_de_la_foto() -> None:
     assert b.resume(filas)["let_through"] == [("A", "Center", "mirrored", "las dos")]
 
 
-@pytest.mark.parametrize("espejo, arriba, abajo, juntas, mal", [
-    (True, (0.09, 0.20), (0.11, 0.15), (0.08, 0.21), True),   # mejor sin voltear, aunque abajo dude
-    (True, (0.29, 0.13), None, None, False),                  # bien volteada
-    (True, None, (0.11, 0.15), None, False),                  # no está claro
-    (True, (0.20, 0.60), None, None, False),                  # ninguna encaja de verdad
-    (True, None, None, None, False),
-    (False, (0.09, 0.20), None, None, False),                 # no la tocaron
+def test_si_la_clinica_la_dio_en_espejo_y_nadie_lo_vio_acertar_no_es_un_fallo() -> None:
+    una = _fila("A", mirrored_by_clinic=False, marks_flipped=True,
+                rejected=dict.fromkeys(b.CON, b.fr.EN_ESPEJO),
+                mirrored_rejected=dict.fromkeys(b.CON, ""))
+    r = b.resume([una, _fila("B")])
+    assert r["criteria"]["C2_photos_that_must_not_give_colour"]["pass"]
+    assert r["marks_flipped"] == [("A", "Center", "left mirrored by the authors")]
+    assert not b.resume([una | {"photos": {"Center": una["photos"]["Center"] | {
+        "marks_flipped": False}}}, _fila("B")])["criteria"][
+            "C2_photos_that_must_not_give_colour"]["pass"]
+
+
+@pytest.mark.parametrize("espejo, vale, arriba, abajo, juntas, mal", [
+    # mejor sin voltear, aunque abajo dude
+    (True, False, (0.09, 0.20), (0.11, 0.15), (0.08, 0.21), True),
+    (True, False, (0.29, 0.13), None, None, False),                  # bien volteada
+    (True, False, None, (0.11, 0.15), None, False),                  # no está claro
+    (True, False, (0.20, 0.60), None, None, False),                  # ninguna encaja de verdad
+    (True, False, None, None, None, False),
+    (False, False, (0.20, 0.09), None, None, False),                 # volteada tampoco vale
+    (False, True, (0.20, 0.09), None, None, True),                   # la dejaron en espejo
+    (False, True, (0.12, 0.09), None, None, False),
+    (False, True, (0.09, 0.20), None, None, False),
 ])
-def test_que_la_voltearon_mal_lo_dice_el_escaneo(
-        monkeypatch: pytest.MonkeyPatch, espejo: bool, arriba: Any, abajo: Any, juntas: Any,
-        mal: bool) -> None:
+def test_que_se_equivocaron_de_lado_lo_dice_el_escaneo(
+        monkeypatch: pytest.MonkeyPatch, espejo: bool, vale: bool, arriba: Any, abajo: Any,
+        juntas: Any, mal: bool) -> None:
     lados = iter(b.Postura(*([] if x is None else [Encaje(CAMARA, x[k], x[k], {})]
                              for x in (arriba, abajo, juntas))) for k in (0, 1))
     monkeypatch.setattr(b, "situa", lambda *_: next(lados))
     monkeypatch.setattr(b, "lectura_del_experto", lambda _: {"fotos": {"Center": {
         "tal_cual": [], "tam": [10, 10]}}})
-    assert b._la_voltearon_mal(None, "A", "Center", {"espejo": espejo}) is mal
-    assert b._la_voltearon_mal(None, "A", "Center", None) is False
+    assert b._marcas_del_otro_lado(None, "A", "Center", {"espejo": espejo}, vale) is mal
+    assert b._marcas_del_otro_lado(None, "A", "Center", None, True) is False
 
 
 def test_de_una_foto_sin_marcas_solo_se_sabe_si_da_color() -> None:
@@ -246,6 +309,8 @@ def test_de_una_foto_sin_marcas_solo_se_sabe_si_da_color() -> None:
 
 @pytest.mark.parametrize("codigo, antes, para", [
     ({"git_dirty": True, "git_head": "a"}, None, "commit limpio"),
+    ({"git_dirty": None, "git_head": "a"}, None, "git no lo dice"),
+    ({"git_dirty": None, "git_head": None}, None, "git no lo dice"),
     ({"git_dirty": False, "git_head": "b"}, {"git_dirty": False, "git_head": "a"}, "otro código"),
     ({"git_dirty": False, "git_head": "a"}, {"git_dirty": False, "git_head": "a"}, None),
 ])
@@ -276,6 +341,97 @@ def test_el_examen_no_se_lee_con_otros_pesos(
     monkeypatch.setattr(b, "PESOS_SHA256", "los buenos")
     with pytest.raises(SystemExit, match="PESOS_SHA256"):
         b.lee("examen", tmp_path / "red.pt")
+
+
+def _con_dos_fotos(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Dos pacientes, con dos fotos cada uno, y lo que se escriba, en una carpeta de prueba."""
+    monkeypatch.setattr(b, "carpeta", lambda parte, que: tmp_path / que)
+    monkeypatch.setattr(b.iop, "reparto", lambda: {"diseno": ["A", "B"]})
+    monkeypatch.setattr(b.iop, "foto_de_la_clinica", lambda caso, vista: (
+        Path(f"{caso}-{vista}.jpg") if vista in ("Center", "Upper") else None))
+
+
+def test_una_foto_que_no_se_puede_leer_no_para_la_lectura(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    import json
+
+    _con_dos_fotos(monkeypatch, tmp_path)
+    fallo: list[Exception] = [ValueError("sin contorno")]
+
+    class Lector:
+        sha256 = "los buenos"
+
+        def lee(self, rgb: np.ndarray) -> list[Any]:
+            if rgb.shape[0] == 7:
+                raise fallo[0]
+            return []
+
+    def abre(ruta: Path) -> np.ndarray:
+        if ruta.stem == "A-Upper":
+            raise SyntaxError("broken PNG file")
+        return np.zeros((7 if ruta.stem == "B-Center" else 4, 6, 3), np.uint8)
+
+    monkeypatch.setattr("gaussian_engine.dientes_foto.carga", lambda _: Lector())
+    monkeypatch.setattr(b.fr, "abre_foto", abre)
+    # Si lo que falla es la tarjeta, se para y de ese paciente no se escribe nada.
+    fallo[0] = RuntimeError("CUDA out of memory")
+    with pytest.raises(RuntimeError, match="CUDA"):
+        b.lee("diseno", tmp_path)
+    assert {p.name for p in (tmp_path / "lecturas").glob("[AB].*")} == {"A.json"}
+    fallo[0] = ValueError("sin contorno")
+    b.lee("diseno", tmp_path)
+    a, b_ = (json.loads((tmp_path / f"lecturas/{c}.json").read_text())["fotos"] for c in "AB")
+    assert a["Upper"] == {"error": "SyntaxError: broken PNG file"} and a["Center"]["tam"] == [6, 4]
+    assert b_["Center"] == {"error": "ValueError: sin contorno"} and b_["Upper"]["tam"] == [6, 4]
+
+
+def test_un_paciente_o_una_foto_que_fallan_no_paran_a_los_demas(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    import json
+
+    _con_dos_fotos(monkeypatch, tmp_path)
+    (tmp_path / "lecturas").mkdir()
+    buena = {"tam": [6, 4], "tal_cual": [], "del_reves": []}
+    for caso in "AB":
+        (tmp_path / f"lecturas/{caso}.json").write_text(json.dumps({"fotos": {
+            "Center": buena, "Upper": {"error": "SyntaxError: rota"}}}))
+    monkeypatch.setattr(b, "boca_de", lambda caso: (None, {}))
+    monkeypatch.setattr(b, "_no_debe", lambda *_: ({"las dos": "no"}, {}))
+    foto: list[Any] = [lambda *_: ({"rejected": {"las dos": ""}}, "foto", "situada", None)]
+    monkeypatch.setattr(b, "_mide_foto", lambda *que: foto[0](*que))
+
+    bien = b.mide_caso(("diseno", "A", "B", False))
+    assert bien["photos"] == {"Center": {"rejected": {"las dos": ""}},
+                              "Upper": {"error": "SyntaxError: rota"}}
+    assert bien["somebody_else"] == {"Center": {"las dos": "no"}} and "error" not in bien
+    # Falla al situar una: solo esa.
+    foto[0] = lambda *_: 1 / 0
+    una = b.mide_caso(("diseno", "A", "B", False))
+    assert una["photos"]["Center"] == {"error": "ZeroDivisionError: division by zero"}
+    # Falla lo de todo el paciente: ninguna da color.
+    monkeypatch.setattr(b, "boca_de", lambda caso: {}[caso])
+    entero = b.mide_caso(("diseno", "A", "B", False))
+    assert entero["error"] == "KeyError: 'A'"
+    assert entero["photos"] == dict.fromkeys(("Center", "Upper"), {"error": "KeyError: 'A'"})
+    # Sin memoria no se apunta nada: al volver a lanzarlo puede salir.
+    def sin_memoria(caso: str) -> Any:
+        raise MemoryError
+
+    monkeypatch.setattr(b, "boca_de", sin_memoria)
+    with pytest.raises(MemoryError):
+        b.mide_caso(("diseno", "A", "B", False))
+
+
+def test_lo_que_se_corta_a_medias_no_se_da_por_hecho(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    def se_corta(self: Path, otro: Path) -> Any:
+        raise KeyboardInterrupt
+
+    b._escribe(tmp_path / "A.json", {"case": "A"})
+    monkeypatch.setattr(Path, "replace", se_corta)
+    with pytest.raises(KeyboardInterrupt):
+        b._escribe(tmp_path / "B.json", {"case": "B"})
+    assert [p.name for p in tmp_path.glob("*.json")] == ["A.json"]
 
 
 def test_el_examen_se_mide_y_se_resume_entero(
