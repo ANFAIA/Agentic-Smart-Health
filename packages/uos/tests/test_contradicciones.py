@@ -105,7 +105,8 @@ def caso(carpeta: Path, *, informe: Iterable[dict[str, Any]] = (),
          cbct: dict[str, int] | None = None, cbct_el: str | None = None,
          visitas: tuple[str, ...] = ("2026-12-20",),
          ficha_en: str = "v1", informe_en: str = "v1", destino: PurposeOfUse | None = None,
-         foto: bool = False, esquema: str = "uos-clinical/2.0", **manifiesto: Any) -> Path:
+         foto: bool = False, esquema: str = "uos-clinical/2.0", valido: bool = True,
+         **manifiesto: Any) -> Path:
     """Un `.uos` con lo que dice cada fuente. De un escaneo bastan sus `{código: vértices}`."""
     extras: dict[str, str | bytes] = {}
     assets: list[Asset] = []
@@ -185,7 +186,7 @@ def caso(carpeta: Path, *, informe: Iterable[dict[str, Any]] = (),
         **manifiesto})
     ruta = write_uos(carpeta / "caso.uos", m, [], extras=extras)
     informe_uos = validate(ruta)
-    assert informe_uos.valid, informe_uos.errors
+    assert informe_uos.valid is valido, informe_uos.errors
     return ruta
 
 
@@ -308,10 +309,6 @@ SIN_36 = {c: n for c, n in ABAJO.items() if c != "36"}
      {"ficha": [dato("tooth_status", "unerupted", tooth="36")], "escaneos": [ABAJO]}),
     ("presence-seen", "warn", {"report": "SÍ", "scan": "NO"},
      {"informe": [dice("36", "restauracion")], "escaneos": [SIN_36]}),
-    # Lo que se dedujo es de un modelo, aunque venga en el fichero del informe.
-    ("presence-seen", "warn", {"model": "NO", "record": "SÍ"},
-     {"informe": [dice("36", "ausente", modelo=True, sin_capa=True)],
-      "ficha": [dato("tooth_status", "present", tooth="36")]}),
     # El implante que se quitó ya no explica que se vea algo.
     ("presence-seen", "warn", {"record": "NO", "scan": "SÍ"},
      {"escaneos": [ABAJO], "ficha": [dato("implant_diameter", 4.1, tooth="36"),
@@ -822,6 +819,13 @@ def test_si_la_comparacion_falla_el_contenedor_no_se_pierde(
     assert "KeyError" in motivo and "Garcia" not in motivo
 
 
+def test_lo_que_se_dedujo_es_de_un_modelo_aunque_venga_con_lo_del_informe(tmp_path: Path) -> None:
+    """Ese contenedor no es válido, y aun así no se le atribuye a quien firmó el informe."""
+    [hallada] = halla(tmp_path, informe=[dice("36", "ausente", modelo=True, sin_capa=True)],
+                      ficha=[dato("tooth_status", "present", tooth="36")], valido=False)
+    assert quien(hallada) == {"model": "NO", "record": "SÍ"}
+
+
 SIN_CAPA = dice("36", "ausente")
 SIN_CAPA["findings"]["value"][0]["provenance"]["regulatory"] = {"layer": "Garcia"}
 
@@ -830,8 +834,6 @@ SIN_CAPA["findings"]["value"][0]["provenance"]["regulatory"] = {"layer": "Garcia
     pytest.param(1, {"informe": [SIN_CAPA], "escaneos": [ABAJO]}, id="la capa"),
     pytest.param(0, {"escaneos": [ABAJO], "denticion": lista(
         pGarcia="absent", conflicts=[("Garcia", "absent_but_found")])}, id="una pieza de la lista"),
-    pytest.param(0, {"visitas": ("1600 Garcia",), "ficha": [dato("birth_year", 2000)]},
-                 id="la fecha de una visita"),
     pytest.param(0, {"informe": [dice("Garcia", "ausente")], "modelo": [
         dice("Garcia", "caries", modelo=True)]}, id="una pieza del informe"),
 ])

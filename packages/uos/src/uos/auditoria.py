@@ -119,8 +119,10 @@ def write_successor(
 def remove_inference(source: Path, destination: Path) -> Path:
     """Create a successor without inferred payloads, preserving lineage and integrity.
 
-    Saved views are cleared because their framing may have used inferred tooth labels. Registrations
-    stay, since without them the CBCT has no place, and the chain note names those that used them.
+    Saved views are cleared because their framing may have used inferred tooth labels, and the
+    `confidence` of each tooth because the model that numbered them set it. Registrations stay:
+    without them the CBCT has no place, and the chain note names those that used the labels. So do
+    the reasons for review, which are text for a person.
     This operates on one container; it makes no claim about deleting older copies.
     """
     from uos.vistas import VIEWS
@@ -145,15 +147,14 @@ def remove_inference(source: Path, destination: Path) -> Path:
     manifest.extensions_required = [key for key in manifest.extensions_required
                                     if key in manifest.extensions]
     note = "inference removed; label-dependent saved views cleared"
-    clinical = _drop_tooth_colours(manifest, content)
-    if clinical is not None:
-        note += f"; tooth colours removed from {OBSERVATIONS}"
+    removed_there, recoloured = _drop_numbering(manifest, content)
+    note += "".join(f"; {what}" for what in removed_there)
     if EXTENSION in manifest.extensions:
         audit = read_fidelity(source)
         audit.assets = {key: record for key, record in audit.assets.items() if key in ids}
-        if clinical is not None:
-            record = audit.assets[clinical.id]
-            record.sources = list(clinical.derived_from)
+        if recoloured is not None:
+            record = audit.assets[recoloured.id]
+            record.sources = list(recoloured.derived_from)
             if not record.sources:
                 record.source_status, record.prior_history_unknown = "unresolved", True
             if record.process is not None:
@@ -167,17 +168,51 @@ def remove_inference(source: Path, destination: Path) -> Path:
     return write_successor(source, destination, manifest, content, note=note)
 
 
-def _drop_tooth_colours(manifest: Manifest, content: dict[str, bytes]) -> Asset | None:
-    """Take the colour of each tooth out of the clinical layer, where it was until 2027-01-01.
+def _drop_numbering(
+    manifest: Manifest, content: dict[str, bytes],
+) -> tuple[list[str], Asset | None]:
+    """Take out of the clinical layer what depends on the model that numbered the teeth.
 
-    It was layer 2, but a model's tooth codes say which pixels belong to which tooth. Returns the
-    asset it rewrote.
+    Returns what the chain says of it, and the asset when its sources are no longer the same.
     """
     asset = next((a for a in manifest.assets if a.uri == OBSERVATIONS and a.uri in content), None)
-    document = json.loads(content[OBSERVATIONS]) if asset else {}
+    if asset is None:
+        return [], None
+    document = json.loads(content[OBSERVATIONS])
+    removed = []
+    if coloured := _drop_tooth_colours(document, asset, manifest):
+        removed.append(f"tooth colours removed from {OBSERVATIONS}")
+    if _drop_confidence(document.get("teeth")):
+        removed.append(f"the confidence of each tooth in {OBSERVATIONS} set to null, because it "
+                       "depends on the model that numbered them")
+    if removed:
+        content[OBSERVATIONS] = raw = json_de(document).encode()
+        asset.sha256, asset.bytes = hashlib.sha256(raw).hexdigest(), len(raw)
+    return removed, asset if coloured else None
+
+
+def _drop_confidence(node: Any) -> bool:
+    """Set every `confidence` under `teeth` to `null`, "not declared". Returns if there was any.
+
+    It is the weakest link up to the tooth, and the segmenter usually is that link. The one of a
+    measurement says how well it was read, and no model that numbers teeth sets it, so it stays.
+    """
+    found = isinstance(node, dict) and node.get("confidence") is not None
+    if found:
+        node["confidence"] = None
+    children = node.values() if isinstance(node, dict) else node if isinstance(node, list) else ()
+    return any([_drop_confidence(child) for child in children]) or found
+
+
+def _drop_tooth_colours(document: dict[str, Any], asset: Asset, manifest: Manifest) -> bool:
+    """Take the colour of each tooth out of the clinical layer, where it was until 2027-01-01.
+
+    It was layer 2, but a model's tooth codes say which pixels belong to which tooth. Returns if
+    there was any.
+    """
     teeth = document.get("teeth", [])
-    if asset is None or not any("color" in tooth for tooth in teeth):
-        return None
+    if not any("color" in tooth for tooth in teeth):
+        return False
     cited = set(_citations(document))
     for tooth in teeth:
         tooth.pop("color", None)
@@ -188,9 +223,7 @@ def _drop_tooth_colours(manifest: Manifest, content: dict[str, bytes]) -> Asset 
     gone = cited - set(_citations(document))
     uris = {a.id: a.uri for a in manifest.assets}
     asset.derived_from = [id_ for id_ in asset.derived_from if uris.get(id_) not in gone]
-    content[OBSERVATIONS] = raw = json_de(document).encode()
-    asset.sha256, asset.bytes = hashlib.sha256(raw).hexdigest(), len(raw)
-    return asset
+    return True
 
 
 def _citations(node: Any) -> Iterator[str | None]:
@@ -228,6 +261,7 @@ def append_audit(
     assets.append(asset_de_bytes(
         crudo.encode(), URI, id_=ASSET_ID, kind=AssetKind.DOCUMENT,
         visit=reference.visit, frame=reference.frame, media_type="application/json",
+        regulatory=Regulatory(layer=2),  # a program worked it out: nobody acquired or signed it
     ))
     extensions[EXTENSION] = Extension(
         name=EXTENSION, version="1.0", uri=URI, schema_id=SCHEMA,

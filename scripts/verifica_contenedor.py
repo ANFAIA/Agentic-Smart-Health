@@ -203,7 +203,7 @@ def _capa(id_: str, d: dict, perfil: str | None, crudo: bytes) -> list[str]:
             f"{id_}: el fichero dice unidades {u!r} y el sidecar {d.get('units')!r}"
         )
 
-    # ⚠️ **Un campo MEDIDO dice con que paso y que umbral se eligio cada gaussiana** (§5.3 del
+    # ⚠️ **Un campo MEDIDO dice con que paso y que umbral se eligio cada gaussiana** (§5.6 del
     # formato). Subir el umbral borra dentina antes que esmalte, asi que callarlo afirma que
     # el campo es la medida cuando es la medida por encima de un corte. En el compuesto, el
     # bloque habla solo de las del CBCT, y por eso alli no tienen que ser todas.

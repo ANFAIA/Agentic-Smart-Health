@@ -56,7 +56,7 @@ from pydantic import (
     model_serializer,
 )
 
-from uos.clinico import OBSERVATIONS
+from uos.clinico import LADOS, OBSERVATIONS
 from uos.contenedor import MANIFIESTO, read_manifest_from
 from uos.derivados import LabelCorrection
 from uos.ficha import RECORD, Notice, Record, free_text, mismo_sitio, problems, sitio_entero
@@ -439,9 +439,10 @@ def _el_dia(fecha: str) -> str:
 
 
 def _medida(v: dict[str, Any]) -> dict[str, Any]:
-    """El valor y su rango. La unidad y el lado, si son tan cortos que no caben órdenes, y junto al
-    valor: al final, un modelo dio unos milímetros como tanto por ciento."""
-    cortas = {k: v[k] for k in ("unit", "side") if isinstance(v.get(k), str) and len(v[k]) <= 3}
+    """El valor y su rango. La unidad y el lado, si son los del formato o tan cortos que no caben
+    órdenes, y junto al valor: al final, un modelo dio unos milímetros como tanto por ciento."""
+    cortas = {k: v[k] for k in ("unit", "side") if isinstance(v.get(k), str)
+              and (len(v[k]) <= 3 or v[k] in LADOS.values())}
     error = ({"error": _del_modelo(MeasurementError, "value", "kind")(v["error"])}
              if "error" in v else {})
     return (_cifras("value")(v) | cortas | error

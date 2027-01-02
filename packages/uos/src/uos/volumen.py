@@ -1,14 +1,13 @@
-"""§5.2 — el sidecar `<id>.volume.json` de una serie DICOM.
+"""§6.1 — el sidecar `<id>.volume.json` de una serie DICOM.
 
-**Para que existe.** El DICOM va intacto dentro del `.uos`, que es el punto del formato:
-la fuente de verdad no se transcodifica. Pero un visor web no deberia necesitar un parser
-DICOM completo —397 ficheros, sintaxis de transferencia, rescale por corte— solo para
-saber que dimensiones tiene el volumen y en que rango estan sus valores. El sidecar es esa
-descripcion, y **se lee de los mismos bytes que viajan**, no de una copia derivada que
-alguien calculo antes en otro sitio.
+**Para que existe.** La serie no viaja en el `.uos`, que la nombra por su hash: hasta que la
+encuentra, un lector solo tiene el sidecar. Dice que dimensiones tiene el volumen y en que
+rango estan sus valores sin un parser DICOM completo —397 ficheros, sintaxis de
+transferencia, rescale por corte—, y **se lee de los mismos bytes que se declaran**, no de
+una copia derivada que alguien calculo antes en otro sitio.
 
 ⚠️ **El sidecar declara el frame, y NADA MAS sobre la alineacion.** La transformada del
-CBCT al canonico vive en `registrations` (§6) y no se duplica aqui. Un sistema con dos
+CBCT al canonico vive en `registrations` (§4.4) y no se duplica aqui. Un sistema con dos
 sitios donde vive la misma transformada acaba teniendo dos transformadas distintas, y la
 que se aplique dependera de a quien le toque leer.
 
@@ -67,7 +66,7 @@ _DE_LA_MAQUINA = re.compile(
 # Un DNI o un NIE. `20240510T101010` es una hora.
 _DNI = re.compile(r"(?<![^\W_])(?:\d{8}|[XYZ]\d{7})-?[A-Z](?![^\W_])", re.IGNORECASE)
 
-# Presets de funcion de transferencia que el spec nombra (§5.2). Se declaran porque el
+# Presets de funcion de transferencia que la norma nombra (§6.1). Se declaran porque el
 # visor los ofrece, no porque este fichero los traiga: son nombres, no datos.
 PRESETS = ("cbct_bone", "cbct_soft", "cbct_metal_suppress")
 
@@ -246,9 +245,8 @@ def _codificacion(cabecera: object) -> str:
     """
     bits = int(getattr(cabecera, "BitsAllocated", 16))
     signo = "int" if int(getattr(cabecera, "PixelRepresentation", 1)) == 1 else "uint"
-    meta = getattr(cabecera, "file_meta", None)
-    sintaxis = str(getattr(meta, "TransferSyntaxUID", "") or "")
-    orden = "be" if "Big Endian" in sintaxis else "le"
+    sintaxis = getattr(getattr(cabecera, "file_meta", None), "TransferSyntaxUID", None)
+    orden = "be" if sintaxis == "1.2.840.10008.1.2.2" else "le"  # Explicit VR Big Endian
     return f"{signo}{bits}-{orden}"
 
 

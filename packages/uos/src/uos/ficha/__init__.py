@@ -15,7 +15,6 @@ import json
 import re
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from datetime import date
 from itertools import count
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -43,7 +42,7 @@ from uos.ficha.catalogo import (
     Codigo,
 )
 from uos.identificadores import ESQUEMA_RECORD
-from uos.manifiesto import PurposeOfUse
+from uos.manifiesto import PurposeOfUse, es_dia
 
 RECORD = "clinical/record.json"
 
@@ -62,7 +61,6 @@ CONVENTIONS = {
 
 _CODIGO = re.compile(r"([a-z0-9]+)(?:\|\d[\w.-]{0,19})?\|([^|\s]+)", re.ASCII)
 FDI = re.compile(r"[1-4][1-8]|[5-8][1-5]")
-_FECHA = re.compile(r"\d{4}(-\d{2}){0,2}", re.ASCII)
 #: Una nota de una escala que no está en el catálogo: corta, sin espacios, y con cifras, en
 #: números romanos o con tres mayúsculas como mucho. Un nombre no cabe.
 _NOTA = re.compile(r"(?=.{1,10}$)(\S*[0-9]\S*|[IVX]+|[A-Z]{1,3})")
@@ -442,11 +440,7 @@ def cuadra_snomed(codigo: str) -> bool:
 
 
 def _es_fecha(v: str) -> bool:
-    try:
-        return bool(_FECHA.fullmatch(v)) and (
-            date.fromisoformat(v + "-01-01"[len(v) - 4:]).year in _ANOS)
-    except ValueError:
-        return False
+    return es_dia(v) and int(v[:4]) in _ANOS
 
 
 def _mala_unidad(c: Campo, e: RecordEntry) -> str | None:

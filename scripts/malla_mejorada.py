@@ -66,7 +66,8 @@ def lee_stl(datos: bytes) -> tuple[np.ndarray, np.ndarray]:
 
 
 def lee_apariencia_glb(datos: bytes, descriptor: dict) -> dict[str, np.ndarray]:
-    """Read appearance coefficients from the carried glTF, in its declared linear units.
+    """Read appearance coefficients from the carried glTF, in its declared linear units and with the
+    column names of the PLY, whose quaternion is `(w, x, y, z)`.
 
     The writer divides the colour by `color_gain` so that any program shows it right. Here it is
     undone: `f_dc_*` is the colour each Gaussian was given. Older containers have no such key.
@@ -90,11 +91,13 @@ def lee_apariencia_glb(datos: bytes, descriptor: dict) -> dict[str, np.ndarray]:
 
     centers = read("POSITION", 3)
     scales = read("KHR_gaussian_splatting:SCALE", 3)
+    rotations = read("KHR_gaussian_splatting:ROTATION", 4)[:, [3, 0, 1, 2]]
     sh0 = escala_color(read("KHR_gaussian_splatting:SH_DEGREE_0_COEF_0", 3),
                        descriptor.get("color_gain", 1.0))
     return {
         **{name: centers[:, i] for i, name in enumerate(("x", "y", "z"))},
         **{f"scale_{i}": scales[:, i] for i in range(3)},
+        **{f"rot_{i}": rotations[:, i] for i in range(4)},
         **{f"f_dc_{i}": sh0[:, i] for i in range(3)},
         "opacity": read("KHR_gaussian_splatting:OPACITY", 1).ravel(),
     }
@@ -107,8 +110,7 @@ def lee_glb(datos: bytes) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     «regenerar ficheros STL e imagenes a partir del Digital Twin»: regenerar, no
     transportar. Un contenedor de perfil ligero NO lleva el escaner original —se declara
     por su `sha256` y se queda fuera— y aun asi tiene que poder devolver la malla mejorada,
-    porque `scene.glb` **es** la escena del gemelo (§5.1 del borrador: el mesh convertido y
-    las gaussianas en un unico glTF binario), no una copia del fichero de entrada.
+    que sale de `scene.glb` (§14.8).
 
     ⚠️ **El FDI NO viene aqui dentro, y es deliberado.** La escena se emitia partida en un
     *primitive* por diente con `extras.uos_fdi`; eso es salida de un segmentador —Layer 3—
@@ -303,14 +305,9 @@ def main() -> int:
 
     centros = np.stack([ap_col["x"], ap_col["y"], ap_col["z"]], 1)
     f_dc = np.stack([ap_col["f_dc_0"], ap_col["f_dc_1"], ap_col["f_dc_2"]], 1)
-    # ⚠️ **La media de los tres ejes, y es una aproximación declarada.** Las gaussianas son
-    # anisótropas: el elipsoide se aplasta contra la superficie. Para pesar la mezcla hace
-    # falta un radio, y usar el del eje que apunta al vértice exigiría rotar cada elipsoide
-    # por su cuaternión. La media basta porque el peso sólo ordena vecinos que ya están a
-    # menos de 3 mm — y el color resultante se contrasta contra el tono declarado por pieza,
-    # que es una medida independiente.
-    escalas = np.stack([ap_col["scale_0"], ap_col["scale_1"], ap_col["scale_2"]], 1).mean(1)
-    rgb, medido = color_desde_gaussianas(pos, centros, f_dc, ap_col["opacity"], escalas)
+    escalas = np.stack([ap_col[f"scale_{i}"] for i in range(3)], 1)
+    giros = np.stack([ap_col[f"rot_{i}"] for i in range(4)], 1)
+    rgb, medido = color_desde_gaussianas(pos, centros, f_dc, ap_col["opacity"], escalas, giros)
 
     # ⚠️ El FDI SIEMPRE se cruza desde `derived/`: ninguna geometria lo trae ya consigo
     # (B-1). `fdi_glb` se conserva como `None` explicito para que el aviso de abajo siga
@@ -342,7 +339,7 @@ def main() -> int:
         f"arcada del escaner con el color del campo de apariencia de {manifiesto['case_id']}",
         f"{len(pos)} vertices, {100 * medido.mean():.1f} % con soporte del campo de apariencia",
         f"{len(con_color)} corona(s) con color declarado en el contenedor",
-        "`medido` indica cobertura del campo; no acredita calibracion ni medicion independiente",
+        "`measured` indica cobertura del campo; no acredita calibracion ni medicion independiente",
         (f"la columna `fdi` lleva {int((fdi > 0).sum())} vertices etiquetados por"
          " derived/seg_teeth, con el orden comprobado contra la malla"
          if fdi is not None else
@@ -356,7 +353,7 @@ def main() -> int:
     antes = int((~medido).sum())
     rgb = rellena_huecos(caras, rgb, medido, codigos)
     print(f"  {antes - int((~medido & (rgb == NEUTRO).all(1)).sum()):,} hueco(s) suelto(s) "
-          "rellenados desde sus vecinos medidos de la misma pieza (siguen con `medido` a 0)")
+          "rellenados desde sus vecinos medidos de la misma pieza (siguen con `measured` a 0)")
 
     escribe_ply(salida / "arcada-color.ply", pos, caras, rgb,
                 codigos, comentarios, medido)

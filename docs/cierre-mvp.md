@@ -29,8 +29,8 @@ graphics card, so training the Gaussians and running the networks is only checke
 
 ## 2 · What is finished
 
-- **The format.** A [specification](spec/uos-format-spec-v0.4.tex), its schemas, a validator and 42 test containers,
-  26 of them broken on purpose.
+- **The format.** A [specification](spec/uos-format-spec-v0.4.tex), its schemas, a validator and 46 test containers,
+  29 of them broken on purpose.
 - **The program** that turns a clinic's files into a container: it reads them, places the CBCT on the scan, numbers the
   teeth, and says where each value comes from and what a person has to check.
 - **The [viewer](https://github.com/lgarbayo/uos-viewer)**, which opens a container in the browser without sending it

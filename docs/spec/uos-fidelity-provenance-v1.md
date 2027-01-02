@@ -132,8 +132,9 @@ la selección no revisada; ya no se pierde silenciosamente el valor anterior.
 `remove_inference(source, destination)` crea un sucesor separado, comprueba el
 contenedor de origen, retira assets/sidecars inferidos, actualiza el registro de
 fidelidad y el mapeo FHIR, y encadena el nuevo manifiesto. Vacía las vistas guardadas
-porque su encuadre podía depender de etiquetas. Comprueba el resultado antes de
-publicar el archivo de destino. Conserva la escena base y no promete borrar
+porque su encuadre podía depender de etiquetas, y deja a `null` la confianza de lo que los
+informes dicen de cada diente, porque la marca el modelo que los numera. Comprueba el resultado
+antes de publicar el archivo de destino. Conserva la escena base y no promete borrar
 otras versiones o copias. Las firmas/revisiones no están autenticadas.
 
 Los STL compuestos conservan el mapa por intervalos de caras implementado en la

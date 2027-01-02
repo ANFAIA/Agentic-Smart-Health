@@ -1234,9 +1234,8 @@ def escribe_inria(
     f_dc = (col - 0.5) / C0
 
     # ⚠️ **El FDI por gaussiana, si se sabe.** Sin el, seleccionar una pieza obliga a tener
-    # la malla delante —el picking del §11.3 esta definido sobre `extras.uos_fdi` de un
-    # primitive— y un contenedor de solo gaussianas no la lleva. Con el, encender una pieza
-    # es filtrar por codigo: no hace falta ninguna superficie.
+    # la malla delante, con un codigo por vertice. Con el, encender una pieza es filtrar por
+    # codigo: no hace falta ninguna superficie.
     #
     # NO sale del optimizador: sale de preguntar, por cada gaussiana, la etiqueta del
     # vertice de corona MAS CERCANO. El optimizador movio, dividio y podo, asi que no hay

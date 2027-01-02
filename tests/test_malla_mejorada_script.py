@@ -28,7 +28,7 @@ def test_lector_de_apariencia_glb_conserva_unidades_y_coeficientes():
 
     gs = SplatsKHR(
         posiciones=np.array([[1, 2, 3], [4, 5, 6]], dtype=np.float32),
-        rotacion=np.array([[0, 0, 0, 1]] * 2, dtype=np.float32),
+        rotacion=np.array([[0, 0.6, 0, 0.8]] * 2, dtype=np.float32),
         escala=np.array([[0.1, 0.2, 0.3]] * 2, dtype=np.float32),
         opacidad=np.array([0.25, 0.75], dtype=np.float32),
         sh0=np.array([[0.05, 0.1, 0.15]] * 2, dtype=np.float32),
@@ -40,6 +40,8 @@ def test_lector_de_apariencia_glb_conserva_unidades_y_coeficientes():
     assert np.allclose(result["scale_0"], gs.escala[:, 0])
     assert np.allclose(result["opacity"], gs.opacidad)
     assert np.allclose(result["f_dc_2"], gs.sh0[:, 2])
+    # En glTF el cuaternión va `(x, y, z, w)`, y en el PLY `(w, x, y, z)`.
+    assert np.allclose([result[f"rot_{i}"][0] for i in range(4)], [0.8, 0, 0.6, 0])
 
     # Con `color_gain`, lo que va en el fichero es el color dividido por él.
     c0 = 0.28209479177387814
@@ -228,6 +230,18 @@ def test_el_descriptor_dice_de_que_fichero_del_caso_sale_el_color(tmp_path, monk
                    if a["uri"] == color["derived_from"]]
     assert (asset["id"], asset["uri"]) == ("asset.appearance", "derived/appearance.glb")
     assert meta["provenance"]["source_asset"] == asset["id"]
+
+
+def test_las_mallas_de_antes_se_leen_igual(tmp_path, monkeypatch) -> None:
+    """La columna que la norma llama `measured` se llamaba `medido`."""
+    from ingestion_agents.ply import lee_malla
+
+    _, mejorado = _mejora(tmp_path, monkeypatch, "caso")
+    nueva = (mejorado / "arcada-color.ply").read_bytes()
+    assert nueva.count(b"property uchar measured\n") == 1
+    vieja = nueva.replace(b"property uchar measured\n", b"property uchar medido\n")
+    for a, b in zip(lee_malla(nueva), lee_malla(vieja), strict=True):
+        assert np.array_equal(a, b)
 
 
 def _malla_de_dos_dientes(n: int = 16) -> tuple[np.ndarray, np.ndarray]:

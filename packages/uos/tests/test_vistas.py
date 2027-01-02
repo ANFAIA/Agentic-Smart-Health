@@ -1,4 +1,4 @@
-"""Las vistas (§7). Lo que se prueba es que los NOMBRES anatomicos sean ciertos.
+"""Las vistas (§10). Lo que se prueba es que los NOMBRES anatomicos sean ciertos.
 
 Una vista que se llama «vestibular derecha» y encuadra la izquierda es el fallo caro: no
 revienta, se ve bien, y quien la abra no tiene forma de notarlo. Por eso los tests se

@@ -1,10 +1,10 @@
-"""UOS-Vol: la serie DICOM viaja ENTERA y sin tocar, con su sidecar (§5.2).
+"""UOS-Vol: la serie DICOM viaja ENTERA y sin tocar, con su sidecar (§6).
 
 ⚠️ **El exportador ya NO puede emitir una serie dentro, y estos tests siguen aquí a
 propósito.** Ningún original adquirido viaja en nuestro `.uos` —sólo su dirección de
 contenido—, así que la bandera que lo permitía se ha eliminado. Pero el VALIDADOR sí tiene
 que saber verificar una serie que viaje: un validador corre sobre ficheros que escribió
-otro, y el §5.2 del borrador sigue siendo parte del formato aunque nosotros no lo emitamos.
+otro, y el §6 admite que una serie viaje aunque nosotros no la emitamos así.
 
 Por eso los tests que necesitan la serie dentro **construyen el contenedor ellos mismos**
 con `write_uos`, en vez de pedirle al exportador que produzca algo que el producto no
@@ -100,6 +100,20 @@ def test_el_sidecar_describe_la_serie_sin_abrir_un_solo_pixel(serie):
     assert sidecar["origin_mm"] is not None
     assert "registrations" in sidecar["note"]
     assert isinstance(avisos, list)
+
+
+def test_el_orden_de_los_bytes_es_el_de_la_sintaxis_de_transferencia():
+    """Salía siempre `le`, también en una serie big endian."""
+    from pydicom.dataset import Dataset, FileMetaDataset
+    from pydicom.uid import ExplicitVRBigEndian, ExplicitVRLittleEndian
+    from uos.volumen import _codificacion
+
+    for sintaxis, orden in ((ExplicitVRLittleEndian, "le"), (ExplicitVRBigEndian, "be")):
+        ds = Dataset()
+        ds.BitsAllocated, ds.PixelRepresentation = 16, 0
+        ds.file_meta = FileMetaDataset()
+        ds.file_meta.TransferSyntaxUID = sintaxis
+        assert _codificacion(ds) == f"uint16-{orden}"
 
 
 def _declara_extremos(ds, bajo: int, alto: int) -> None:
@@ -300,7 +314,7 @@ def _uos_con_la_serie_dentro(destino: Path, serie: Path) -> Path:
         assets=[volumen],
         registrations=[Registration(
             id="reg.ct_to_ios", source_frame="frame.ct_001",
-            target_frame="frame.ios_master", method="icp_surface",
+            target_frame="frame.ios_master", method="manual", operator="user:prueba",
             transform_4x4_row_major=[1.0, 0, 0, 0, 0, 1.0, 0, 0,
                                      0, 0, 1.0, 0, 0, 0, 0, 1.0],
         )],
@@ -453,6 +467,28 @@ def test_el_sidecar_del_volumen_viaja_y_el_manifiesto_lo_declara(serie, malla, t
         sidecar = json.loads(z.read(SIDECAR.format(id="ct_001")))
     assert sidecar["dimensions"][2] == len(list(serie.glob("*.dcm")))
     assert sidecar["frame"] == "frame.ct_001"
+
+
+def test_el_manifiesto_dice_los_UID_de_la_serie_y_que_son_los_originales(serie, malla, tmp_path):
+    """Solo iban en su ficha. Y el perfil de anonimización que se declara los cambia por otros."""
+    import pydicom
+
+    corte = pydicom.dcmread(next(serie.glob("*.dcm")), stop_before_pixels=True)
+    opciones = {}
+    for nombre, cbct in (("con", serie), ("sin", None)):
+        salida = UOSExportAgent(None).export(
+            _snapshot(), tmp_path / nombre, malla=malla, cbct=cbct, pseudonimo="P-1")
+        assert salida.ok, salida.detail
+        m = read_manifest(salida.path)
+        opciones[nombre] = m.deidentification.options
+        if cbct is not None:
+            suyo = next(a for a in m.assets if a.id == "asset.ct_001")
+            with zipfile.ZipFile(salida.path) as z:
+                ficha = json.loads(z.read(suyo.sidecar_uri))
+            assert (suyo.series_instance_uid, suyo.study_instance_uid) == (
+                corte.SeriesInstanceUID, corte.StudyInstanceUID) == (
+                ficha["series_instance_uid"], ficha["study_instance_uid"])
+    assert "RetainUIDs" in opciones["con"] and "RetainUIDs" not in opciones["sin"]
 
 
 def test_el_volumen_esta_en_el_fhir_map_como_ImagingStudy(serie, malla, tmp_path):

@@ -297,16 +297,19 @@ def version_de_etiquetas(fdi: Path) -> str | None:
 
 
 def con_pesos_de_etiquetas(params: dict, fdi: Path | None) -> dict:
-    """La apariencia copia los códigos FDI del escáner: con ellos va la huella de quien los puso.
+    """La apariencia copia los códigos FDI del escáner: con ellos van la huella y la versión del
+    modelo que los puso.
 
-    Se guarda con la apariencia y no al exportar, porque puede reutilizarse en otra ejecución que
-    numere con otro modelo. Sin ese dato no queda ninguna, tampoco la que trajera de antes.
+    Se guardan con la apariencia y no al exportar, porque puede reutilizarse en otra ejecución que
+    numere con otro modelo. Sin ese dato no queda ninguno, tampoco el que trajera de antes.
     """
     import numpy as np
 
-    params = {k: v for k, v in params.items() if k != "labels_weights_sha256"}
-    if pesos := pesos_de_etiquetas(fdi) if fdi else None:
-        params["labels_weights_sha256"] = np.frombuffer(pesos.encode(), dtype=np.uint8)
+    params = {k: v for k, v in params.items()
+              if k not in ("labels_weights_sha256", "labels_version")}
+    if fdi and (pesos := pesos_de_etiquetas(fdi)):
+        suyo = {"labels_weights_sha256": pesos, "labels_version": version_de_etiquetas(fdi)}
+        params |= {k: np.frombuffer(v.encode(), dtype=np.uint8) for k, v in suyo.items() if v}
     return params
 
 

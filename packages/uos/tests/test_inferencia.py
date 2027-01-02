@@ -1,7 +1,8 @@
 """Lo que depende de los números de diente que puso un modelo.
 
-El color de cada pieza va en `derived/` y se va con la inferencia. Algunos registros los usaron y se
-quedan, así que el contenedor sin inferencia lo dice.
+El color de cada pieza va en `derived/` y se va con la inferencia, y la confianza de lo que dice el
+informe de cada una se queda sin declarar. Algunos registros los usaron y se quedan, así que el
+contenedor sin inferencia lo dice.
 """
 
 from __future__ import annotations
@@ -9,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import zipfile
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -19,6 +21,8 @@ from core_schemas import (
     ClinicalAttributes,
     ColorCorona,
     Derivation,
+    Hallazgo,
+    Medida,
     Modality,
     Provenance,
     RegionalObservation,
@@ -47,7 +51,8 @@ class _Almacen:
 
 
 def _exporta(carpeta: Path, *, con_informe: bool = True, con_foto: bool = True,
-             metodo: str = "crown_edge", **mas: Any) -> Any:
+             metodo: str = "crown_edge", otras: Sequence[RegionalObservation] = (),
+             medidas: Sequence[Medida] = (), **mas: Any) -> Any:
     """Un caso con el pH de la 16 en un informe, y el color de la 16 y de la 17 en una foto."""
     (malla := carpeta / "scan.stl").write_bytes(b"solid sintetico")
     (informe := carpeta / "informe.txt").write_text("Diente 16: pH 5,4")
@@ -68,7 +73,8 @@ def _exporta(carpeta: Path, *, con_informe: bool = True, con_foto: bool = True,
         TwinSnapshot(
             acquisition_id="a1", timestamp=datetime(2026, 12, 1, tzinfo=UTC),
             gaussian_field_ref="sha256:0", surface_ref="sha256:1",
-            regional=[obs("16", **({"ph": 5.4} if con_informe else {})), obs("17")],
+            regional=[obs("16", **({"ph": 5.4} if con_informe else {})), obs("17"), *otras],
+            medidas=list(medidas),
             provenance=Provenance(
                 source_file="x", modality=Modality.MESH, agent="a@0", transform=RigidTransform(
                     rotation=(1, 0, 0, 0), translation=(1.0, 2.0, 3.0), rms_mm=0.45))),
@@ -177,6 +183,54 @@ def test_al_quitar_la_inferencia_no_queda_ningun_color(
     assert asset.derived_from == ["asset.doc_000"] == read_fidelity(sin).assets[asset.id].sources
     nota = _lee(sin, CHAIN)["links"][-1]["note"]
     assert ("tooth colours removed" in nota) is (cual == "caso_viejo")
+
+
+def test_al_quitar_la_inferencia_la_confianza_de_cada_diente_queda_sin_declarar(
+    tmp_path: Path
+) -> None:
+    """La marca el modelo que numera. La de una medida es la de su lectura y los motivos son texto
+    para una persona, así que esos se quedan."""
+    def del_informe(confianza: float) -> Provenance:
+        return Provenance(source_file="x", modality=Modality.REPORT, agent="a@1",
+                          confidence=confianza, derivation=Derivation.DETERMINISTIC)
+
+    salida = _exporta(
+        tmp_path, motivos=["algo que mirar"],
+        otras=[RegionalObservation(region_id="16", attributes=ClinicalAttributes(**datos),
+                                   timestamp=None, provenance=del_informe(0.745))
+               for datos in ({"ph": 6.1}, {"hallazgos": [Hallazgo.CARIES]})],
+        medidas=[Medida(nombre="TORS", valor=89, provenance=del_informe(0.9))])
+    assert salida.ok, salida.detail
+    sin = remove_inference(salida.path, tmp_path / "sin.uos")
+    assert validate(sin).errors == []
+    antes, despues = (_lee(ruta, OBSERVATIONS) for ruta in (salida.path, sin))
+
+    def callada(nodo: Any) -> Any:
+        if isinstance(nodo, dict):
+            return {k: None if k == "confidence" else callada(v) for k, v in nodo.items()}
+        return [callada(x) for x in nodo] if isinstance(nodo, list) else nodo
+
+    [dieciseis] = antes["teeth"]
+    assert dieciseis["ph"]["alternatives"] and dieciseis["findings"]["value"][0]["provenance"]
+    assert despues == {**antes, "teeth": callada(antes["teeth"])}  # y nada más cambia
+    assert despues["measurements"][0]["provenance"]["confidence"] == 0.9
+    assert "algo que mirar" in despues["review"]["reasons"]
+    assert "confidence of each tooth" in _lee(sin, CHAIN)["links"][-1]["note"]
+    [dato, *_] = Caso(sin).pieza("16").bloques["informe"].datos
+    assert dato.firmeza_de_la_atribucion is None
+    assert "firmeza_de_la_atribucion" in dato.no_declarado
+
+
+def test_cada_sidecar_de_derived_lleva_lo_que_pide_la_norma(caso: Path) -> None:
+    """Lo que no se sabe, a `null`. El de un color no decía su capa ni cuándo se escribió."""
+    de_modelo = [a for a in read_manifest(caso).assets if a.regulatory.layer == 3]
+    assert {a.uri for a in de_modelo} == {DEL_COLOR, "derived/seg_teeth.bin"}
+    for a in de_modelo:
+        meta = _lee(caso, a.sidecar_uri)
+        assert {"name", "version", "weights_sha256"} <= meta["model"].keys()
+        assert meta["regulatory"] == a.regulatory.model_dump(mode="json")
+        assert datetime.fromisoformat(meta["generated"]).tzinfo is not None
+    assert not [w for w in validate(caso).warnings if w.check == "17f"]
 
 
 def test_la_consulta_encuentra_el_color_en_los_dos_sitios(caso: Path, caso_viejo: Path) -> None:

@@ -1,4 +1,4 @@
-"""§15, «Reading a 0.3 container»: los nombres 0.3 se leen, y solo en una 0.3.
+"""§15.3, «Reading a 0.3 container»: los nombres 0.3 se leen, y solo en una 0.3.
 
 La 0.4 renombra `histora_*` a `uos_*` sin cambiar ningun significado. Lo que estos tests
 fijan es la frontera: la traduccion existe para los contenedores que ya se escribieron, va

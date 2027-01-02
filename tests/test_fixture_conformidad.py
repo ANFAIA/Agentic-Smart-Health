@@ -50,7 +50,7 @@ def test_cada_caso_del_banco_produce_lo_que_anuncia(banco) -> None:
     """Y cada uno falla por SU motivo, no por otro que arrastre.
 
     Los casos que parchean el manifiesto sueltan la cadena de procedencia a propósito: el
-    §8 encadena el `sha256` de los bytes del manifiesto, así que tocarlo la invalida
+    §11.1 encadena el `sha256` de los bytes del manifiesto, así que tocarlo la invalida
     también. Un caso que quiere probar una regla y falla por dos no prueba ninguna — quien
     corra el banco no sabría cuál de las dos rechazó su lector.
     """
