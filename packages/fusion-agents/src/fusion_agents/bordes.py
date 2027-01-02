@@ -26,6 +26,10 @@ mira de lejos; al final cuenta lo que cae en un corte y nada más. Emparejar cad
 borde, que es lo que hace un ICP, ahí no sirve: con pocos cortes la altura casi no se ve, y desde la
 pose correcta el ajuste se iba hasta 4 mm hacia la raíz.
 
+**Si el CBCT se acaba a media corona**, el paso 2 hace trampa: lo que baja el gris es la media de lo
+que cae dentro, y sube empujando fuera lo que peor se ve. La pose se iba hasta 2 mm. Ahí, al final,
+cada punto tira hacia su borde, se marque mucho o poco, y nadie gana nada porque otro salga.
+
 **Lo que supone.** Que la cabeza está más o menos derecha en el equipo: hasta 30 grados de cabeceo y
 unos 15 de ladeo o de giro. Y que hay etiquetas FDI del escáner: dicen qué es corona y hacia dónde
 mira el paciente. Que incluyan algo de encía no importa, porque ahí no hay borde.
@@ -85,6 +89,16 @@ PASO_MM = 0.15
 MEDIA_PENDIENTE = 2  # pasos a cada lado: la pendiente se mide sobre 0,6 mm
 # En gris por mm. Un borde de esmalte da unos 1500, y uno de dentina, 1000.
 PENDIENTE_MINIMA = 400.0
+
+# --- si el CBCT se acaba a media corona ------------------------------------- #
+# Si queda fuera más parte de las coronas que `CORTADA`, el último ajuste lo hace `pega_al_borde`:
+# con menos no se nota, y con la boca abierta las puntas de las cúspides también se salen. Si es más
+# que `SIN_CORONAS`, con lo que queda no se sabe a qué altura van, y el registro se veta.
+CORTADA, SIN_CORONAS = 0.1, 0.6
+# Cada punto busca su borde a `BUSCA_MM` como mucho, y a más de `LEJOS_MM` cuenta cada vez menos. A
+# menos de `FINAL_MM` del final no se mira: ahí el borde puede ser el del volumen.
+BUSCA_MM, LEJOS_MM, FINAL_MM = 1.0, 0.15, 0.5
+VUELTAS, QUIETO_MM = 60, 0.05
 
 # --- la escala -------------------------------------------------------------- #
 # A partir de aquí se avisa de que las dos pruebas no miden lo mismo. En los treinta pacientes del
@@ -161,7 +175,15 @@ class Rejilla:
 
     def contiene(self, q: np.ndarray) -> np.ndarray:
         """Qué puntos caen dentro del volumen, aunque sea donde falta un corte."""
-        return self.abarca(q) & (q[..., 2] >= self.z[0]) & (q[..., 2] <= self.z[-1])
+        return self.abarca(q) & self.entre_cortes(q)
+
+    def entre_cortes(self, q: np.ndarray, margen: float = 0.0) -> np.ndarray:
+        """Qué puntos quedan entre el primer corte y el último, a más de `margen` mm de ellos."""
+        return (q[..., 2] >= self.z[0] + margen) & (q[..., 2] <= self.z[-1] - margen)
+
+    def corta(self, corona: np.ndarray) -> float:
+        """Qué parte de la corona queda más allá del último corte, o del primero."""
+        return float(1 - self.entre_cortes(corona).mean())
 
     def abarca(self, q: np.ndarray) -> np.ndarray:
         """Qué puntos caen, en planta, dentro de lo que el CBCT tiene."""
@@ -308,6 +330,34 @@ def busca_borde(
     return (i - k + fino) * PASO_MM, baja[filas, i] >= PENDIENTE_MINIMA, medido
 
 
+def pega_al_borde(
+    rejilla: Rejilla, p: np.ndarray, n: np.ndarray, alcance: float, gira: bool = True
+) -> tuple[np.ndarray, np.ndarray, bool]:
+    """`(giro, desplazamiento, si ha parado)` que llevan cada punto de `p` a su borde, a `alcance`
+    mm como mucho. Sin `gira`, solo se desplaza, y únicamente hacia donde algún borde tira."""
+    rot, tras, paso = np.eye(3), np.zeros(3), np.inf
+    for _ in range(VUELTAS):
+        q, m = p @ rot.T + tras, n @ rot.T
+        r, hay, _ = busca_borde(rejilla, q, m, alcance)
+        # En el tope no hay un borde: el gris todavía bajaba más allá.
+        vale = hay & (np.abs(r) < 0.98 * alcance) & rejilla.entre_cortes(q, FINAL_MM)
+        if vale.sum() < (MINIMO_VERTICES if gira else MINIMO_VERTICES_DIENTE):
+            return rot, tras, False
+        q, m, r = q[vale], m[vale], r[vale]
+        centro = q.mean(axis=0)
+        J = np.hstack([np.cross(q - centro, m) / BRAZO_MM, m]) if gira else m
+        pesada = J / ((1 + (r / LEJOS_MM) ** 2) ** 2)[:, None]
+        H = pesada.T @ J
+        x = np.linalg.solve(H + np.eye(len(H)) * np.trace(H) * (1e-6 if gira else 0.02),
+                            pesada.T @ r)
+        giro = rotacion_de_vector(x[:3] / BRAZO_MM) if gira else np.eye(3)
+        rot, tras = giro @ rot, giro @ (tras - centro) + centro + x[-3:]
+        paso = float(np.linalg.norm(x))
+        if paso < TOL_MM / 3:
+            break
+    return rot, tras, paso < QUIETO_MM
+
+
 def suelta_cada_diente(
     rejilla: Rejilla, P: np.ndarray, N: np.ndarray, fdi: np.ndarray
 ) -> dict[int, float | None]:
@@ -315,6 +365,7 @@ def suelta_cada_diente(
     encuentra a menos de `DIENTE_ALCANCE_MM`, y `None` si cae donde no hay imagen que mirar. `P` y
     `N`, ya en el CBCT."""
     salto, _ = SALTOS[-1]
+    cortado = rejilla.corta(P) > CORTADA
 
     def sube(d: np.ndarray, p: np.ndarray, n: np.ndarray) -> float:
         return -caida(rejilla, p + d, n, salto)[0]
@@ -322,11 +373,15 @@ def suelta_cada_diente(
     salida: dict[int, float | None] = {}
     for diente in np.unique(fdi):
         suyos = np.flatnonzero(fdi == diente)
-        suyos = suyos[:: max(1, len(suyos) // 400)]
+        suyos = suyos[:: max(1, len(suyos) // (1600 if cortado else 400))]
         p, n = P[suyos], N[suyos]
         medidos = caida(rejilla, p, n, salto)[1] * rejilla.abarca(p).sum()
         if medidos < MINIMO_VERTICES_DIENTE:
             salida[int(diente)] = None
+            continue
+        if cortado:
+            _, d, para = pega_al_borde(rejilla, p, n, DIENTE_ALCANCE_MM, gira=False)
+            salida[int(diente)] = float(np.linalg.norm(d)) if para else np.inf
             continue
         r = minimize(sube, np.zeros(3), args=(p, n), method="Powell",
                      bounds=[(-DIENTE_ALCANCE_MM, DIENTE_ALCANCE_MM)] * 3,
@@ -412,6 +467,14 @@ def prepara_bordes(
     if mejor.caida <= 0:  # con uno o dos cortes en las coronas, ninguna pose llega al mínimo
         raise ValueError("casi nada de la corona cae en algún corte del CBCT")
     final = afina(rejilla, P, N, mejor.rot, mejor.tras, SALTOS[-1:])
+    cortado = rejilla.corta(final.lleva(P)) > CORTADA
+    if cortado:
+        cada = slice(None, None, max(1, len(P) // VERTICES_ESCALA))
+        giro, mueve, para = pega_al_borde(
+            rejilla, final.lleva(P[cada]), N[cada] @ final.rot.T, BUSCA_MM)
+        rot, tras = giro @ final.rot, giro @ final.tras + mueve
+        baja, _ = caida(rejilla, P @ rot.T + tras, N @ rot.T, SALTOS[-1][0])
+        final = Pose(rot, tras, baja, final.evaluaciones, para)
     p, n = final.lleva(P), N @ final.rot.T
     r, hay, medido = busca_borde(rejilla, p, n)
     if hay.sum() < MINIMO_VERTICES:
@@ -426,24 +489,28 @@ def prepara_bordes(
     con_borde = [s for s in sueltos.values() if s is not None and np.isfinite(s)]
     if not con_borde:
         raise ValueError("no se ve el borde de ningún diente en el CBCT")
-    veto, escala, dentro = None, None, float(rejilla.contiene(p).mean())
+    veto, escala, dentro, fuera = None, None, rejilla.contiene(p).mean(), rejilla.corta(p)
     if dentro < DENTRO_MINIMO:
         veto = (f"solo el {dentro:.0%} de las coronas del escaneo cae dentro del CBCT: con tan "
                 "poco no se sabe dónde va")
+    elif fuera > SIN_CORONAS:
+        veto = (f"el CBCT se acaba a media corona y deja fuera el {fuera:.0%} de las coronas del "
+                "escaneo: con lo que queda no se sabe a qué altura van")
     elif rival is not None and rival[1] >= EMPATE:
         veto = (f"otra pose a {rival[0]:.1f} mm encaja casi igual ({rival[1]:.0%}): los datos no "
                 "dicen cuál es la buena")
     else:
-        k, p_k, n_k = mide_escala(rejilla, p, n)
+        # Con las coronas a medias no se puede saber el tamaño.
+        k, p_k, n_k = (1.0, p, n) if cortado else mide_escala(rejilla, p, n)
         centro = p.mean(axis=0)
         lejos, ultimo = max((float(np.linalg.norm(p[fdi == d].mean(axis=0) - centro)), int(d))
                             for d in np.unique(fdi))
-        escala = {"cbct_over_scan": k, "farthest_tooth": str(ultimo),
-                  "farthest_tooth_mm": abs(k - 1) * lejos}
+        escala = None if cortado else {"cbct_over_scan": k, "farthest_tooth": str(ultimo),
+                                       "farthest_tooth_mm": abs(k - 1) * lejos}
         if no_encajan >= NO_ENCAJAN * con_cortes:
             veto = f"{no_encajan} de {con_cortes} dientes no encajan donde los pone el registro"
-            fuera, de = _no_encajan(suelta_cada_diente(rejilla, p_k, n_k, fdi))
-            if abs(k - 1) > ESCALA_MAXIMA and fuera < NO_ENCAJAN * de:
+            tampoco, de = _no_encajan(suelta_cada_diente(rejilla, p_k, n_k, fdi))
+            if abs(k - 1) > ESCALA_MAXIMA and tampoco < NO_ENCAJAN * de:
                 veto += (f", pero con el escaneo un {abs(k - 1):.1%} más "
                          f"{'grande' if k > 1 else 'pequeño'} sí: puede que una de las dos pruebas "
                          "tenga mal el tamaño, o que no sean de la misma boca o de la misma época")
@@ -464,7 +531,7 @@ def prepara_bordes(
     informe = {
         "method": "fusion_agents.bordes",
         "edge_slope": final.caida, "edges": int(hay.sum()), "crown_vertices": len(P),
-        "measured_fraction": float(medido.mean()), "veto": veto,
+        "measured_fraction": float(medido.mean()), "crowns_cut_off": fuera, "veto": veto,
         "runner_up": None if rival is None else {"apart_mm": rival[0], "relative_fit": rival[1]},
         "tooth_shift_mm": {str(d): s for d, s in sueltos.items()}, "scale": escala,
         "uncertainty": {"U_median_mm": float(np.hypot(np.median(con_borde), SISTEMATICO_MM)),
@@ -483,6 +550,11 @@ def motivos(informe: Mapping[str, Any]) -> list[str]:
         f"{u:.2f} mm de su sitio, de mediana. Es una estimación hecha con un simulador, no el "
         "error medido en este paciente"
     ]
+    fuera = informe.get("crowns_cut_off", 0.0)
+    if fuera > CORTADA and not informe.get("veto"):
+        salida.append(
+            f"el CBCT se acaba a media corona y deja fuera el {fuera:.0%} de las coronas del "
+            "escaneo: a qué altura quedan es menos seguro, y el tamaño no se ha podido comprobar")
     escala = informe.get("scale")
     k = escala["cbct_over_scan"] if escala else 1.0
     no_miden_lo_mismo = abs(k - 1) > ESCALA_MAXIMA

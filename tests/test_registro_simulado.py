@@ -41,6 +41,18 @@ def test_cada_paciente_de_cada_grupo_pierde_sus_cortes():
     assert not np.array_equal(unos[0], unos[1]) and not np.array_equal(unos[1], unos[2])
 
 
+@pytest.mark.parametrize("arriba", [True, False])
+def test_cortada_deja_fuera_esa_parte_de_la_corona_por_el_lado_de_las_cuspides(arriba):
+    entera = serie()
+    corona = np.column_stack([np.zeros((101, 2)), np.linspace(entera.z[30], entera.z[70], 101)])
+    raiz = np.array([0.0, 0.1, 1.0 if arriba else -1.0])
+    corta = rs.cortada(entera, corona, 0.25, raiz)
+    dentro = (corona[:, 2] >= corta.z[0]) & (corona[:, 2] <= corta.z[-1])
+    assert dentro.mean() == pytest.approx(0.75, abs=0.02)
+    assert corta.z[-1 if arriba else 0] == entera.z[-1 if arriba else 0]
+    assert corta.volume.shape[0] == len(corta.z) < len(entera.z)
+
+
 def test_el_error_vertical_es_positivo_hacia_la_raiz():
     sitio = np.random.default_rng(0).normal(size=(500, 3)) * 20
     raiz = np.array([0.0, 0.0, 1.0])
@@ -153,6 +165,19 @@ def test_s7_registra_el_escaneo_del_siguiente_con_sus_etiquetas_y_no_mide_error(
     assert "error" not in de_otro and de_otro["vetoed"] is False and de_otro["confidence"] == 0.9
 
 
+def test_antes_es_auto_sin_mirar_si_el_cbct_se_acaba_a_media_corona(medida, tmp_path, monkeypatch):
+    vistos = []
+    fuse = rs.IngestionPipeline.fuse
+    monkeypatch.setattr(rs.IngestionPipeline, "fuse", lambda self, r, **kw: (
+        vistos.append((kw["registro"], rs.bordes.CORTADA < 1, rs.bordes.SIN_CORONAS < 1)),
+        fuse(self, r, **kw))[1])
+    salida = tmp_path / "comparado"
+    salida.mkdir()
+    rs.mide_escaneo(tmp_path / "diseno" / "0", "superior", salida, "abc123", ("auto", rs.ANTES))
+    assert vistos == [("auto", True, True), ("auto", False, False)] * 2
+    assert (salida / "diseno-0-superior-antes-completa.json").is_file()
+
+
 def test_un_registro_que_lanza_una_excepcion_se_anota_y_cuenta_como_sin_pose(medida):
     f = json.loads((medida[0] / "diseno-0-superior-clasico-completa.json").read_text())
     assert f["exception"] == "RuntimeError: se ha roto" and "error" not in f
@@ -222,6 +247,13 @@ def test_el_resultado_no_vale_si_el_simulador_no_se_parece():
         rs.resume(filas, parecido(True, pacientes=6))
 
 
+def test_cada_corte_va_aparte_y_el_informe_dice_cual():
+    filas = [fila() | {"cut_off": 0.5} for _ in range(24)]
+    assert "deja fuera el 50% de las coronas" in rs.informe_md(rs.resume(filas))
+    with pytest.raises(ValueError, match="distintas alturas"):
+        rs.resume([*filas, fila()])
+
+
 def test_el_informe_dice_cada_criterio_con_que_metodo_y_con_que_codigo():
     filas = [fila(4.0, confianza=0.8, declara=1.0, k=k) for k in range(20)] \
         + [fila(3.0, confianza=0.6, metodo="ICP clásico", declara=1.0, k=k) for k in range(3)] \
@@ -248,8 +280,12 @@ def test_s6_y_s7_cuentan_los_buenos_vetados_y_los_de_otro_sin_vetar():
                                  lambda k: fila(None, vetado=k < de_otro_vetados)))["completa"]
 
     assert completa(2, 22) == {"S6": {"met": True, "count": 2, "of": 24},
-                               "S7": {"met": True, "count": 22, "of": 24}}
+                               "S7": {"met": True, "count": 22, "of": 24, "trusted": 0}}
     assert completa(3, 21)["S6"]["met"] is False and completa(3, 21)["S7"]["met"] is False
+    # Uno de otro puede no vetarse y aun así quedar por debajo del umbral: se cuenta aparte.
+    r = rs.vetos(un_grupo(lambda k: fila(),
+                          lambda k: fila(None) | {"confidence": 0.9 if k == 0 else 0.5}))
+    assert r["completa"]["S7"] == {"met": False, "count": 0, "of": 24, "trusted": 1}
     # Vetar uno que está mal es lo que tiene que hacer: no cuenta en contra.
     r = rs.vetos(un_grupo(lambda k: fila(6.0, vetado=True)))
     assert r["con huecos"]["S6"] == {"met": True, "count": 0, "of": 0}
