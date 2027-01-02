@@ -22,15 +22,18 @@ from export_agents.malla_mejorada import (
 )
 
 
+def _redondas(n: int, sigma: float) -> tuple[np.ndarray, np.ndarray]:
+    """Las escalas y los giros de `n` gaussianas esféricas."""
+    return np.full((n, 3), sigma), np.tile([1.0, 0, 0, 0], (n, 1))
+
+
 def _dc(rgb: tuple[float, float, float]) -> np.ndarray:
     """El `f_dc` que produce ese color: `color = C0 * f_dc + 0,5`."""
     return (np.asarray(rgb, float) - 0.5) / C0
 
 
 def test_una_gaussiana_rara_y_cercana_no_pinta_una_mota() -> None:
-    """⚠️ **El fallo que motivó `VECINOS_COLOR`.**
-
-    El campo de apariencia tiene opacidad mediana 0,026: cada píxel del render es la suma
+    """El campo de apariencia tiene opacidad mediana 0,026: cada píxel del render es la suma
     de decenas de gaussianas, así que una con color extremo aporta su 2,6 % y no se ve.
     Muestreando la MÁS CERCANA, esa misma gaussiana sale al 100 % y aparece como una mota
     azul sobre una corona. Aquí la rara es además la más próxima, que es el caso peor.
@@ -43,10 +46,10 @@ def test_una_gaussiana_rara_y_cercana_no_pinta_una_mota() -> None:
     f_dc = np.concatenate([_dc((0.0, 0.0, 1.0))[None],
                            np.tile(_dc((0.9, 0.85, 0.8)), (len(plano), 1))])
     opac = np.full(len(centros), 0.026)
-    esc = np.full(len(centros), 0.2)
     vertice = np.zeros((1, 3))
 
-    rgb, medido = color_desde_gaussianas(vertice, centros, f_dc, opac, esc)
+    rgb, medido = color_desde_gaussianas(vertice, centros, f_dc, opac,
+                                         *_redondas(len(centros), 0.2))
     assert medido[0]
 
     # Lo que habría dado muestrear la MÁS CERCANA, que es lo que se hacía: azul puro.
@@ -68,8 +71,8 @@ def test_lo_que_ninguna_gaussiana_alcanza_sale_neutro_y_marcado() -> None:
     f_dc = np.tile(_dc((0.9, 0.85, 0.8)), (4, 1))
     pos = np.array([[0.0, 0.0, 0.0], [0.0, 0.0, ALCANCE_SIGMAS * sigma * 3]])
 
-    rgb, medido = color_desde_gaussianas(pos, centros, f_dc,
-                                         np.full(4, 0.5), np.full(4, sigma))
+    rgb, medido = color_desde_gaussianas(pos, centros, f_dc, np.full(4, 0.5),
+                                         *_redondas(4, sigma))
     assert medido.tolist() == [True, False]
     assert np.array_equal(rgb[1], NEUTRO)
 
@@ -88,12 +91,39 @@ def test_una_gaussiana_grande_SI_cubre_un_punto_lejano() -> None:
     f_dc = np.tile(_dc((0.9, 0.85, 0.8)), (4, 1))
     punto = np.array([[0.0, 0.0, 1.1]])          # a 1,1 mm: fuera del viejo corte de 1 mm
 
-    _, con_grande = color_desde_gaussianas(punto, np.zeros((4, 3)), f_dc,
-                                           np.full(4, 0.5), np.full(4, grande))
-    _, con_pequena = color_desde_gaussianas(punto, np.zeros((4, 3)), f_dc,
-                                            np.full(4, 0.5), np.full(4, pequena))
+    _, con_grande = color_desde_gaussianas(punto, np.zeros((4, 3)), f_dc, np.full(4, 0.5),
+                                           *_redondas(4, grande))
+    _, con_pequena = color_desde_gaussianas(punto, np.zeros((4, 3)), f_dc, np.full(4, 0.5),
+                                            *_redondas(4, pequena))
     assert con_grande[0], "una gaussiana de sigma 0,6 mm sí cubre un punto a 1,1 mm"
     assert not con_pequena[0], "una de sigma 0,05 mm no, y eso sí es superficie sin color"
+
+
+def test_una_gaussiana_plana_cubre_a_lo_largo_y_no_a_lo_alto() -> None:
+    """Se usaba la media de las tres escalas: una plana de 0,6 mm pintaba lo que tenía a 1 mm por
+    encima. Hacen falta las tres y el giro."""
+    pos = np.array([[1.5, 0, 0], [0, 0, 1.5]])
+    plana, medio = np.array([[0.6, 0.6, 0.01]]), np.sqrt(0.5)
+    for giro, cubre in (([1, 0, 0, 0], [True, False]),
+                        ([medio, 0, medio, 0], [False, True]),  # 90° alrededor de Y
+                        ([0, 0, 0, 0], [True, False])):
+        rgb, medido = color_desde_gaussianas(
+            pos, np.zeros((1, 3)), _dc((0.9, 0.8, 0.7))[None], np.ones(1), plana,
+            np.array([giro], float))
+        assert medido.tolist() == cubre
+        assert np.allclose(rgb[medido][0], [229, 204, 178], atol=1)
+
+
+def test_el_reparto_en_lotes_no_cambia_el_resultado(monkeypatch) -> None:
+    azar = np.random.default_rng(0)
+    pos, centros = azar.normal(size=(200, 3)), azar.normal(size=(50, 3))
+    campo = (azar.normal(size=(50, 3)), azar.random(50), azar.uniform(0.05, 0.6, (50, 3)),
+             azar.normal(size=(50, 4)))
+    de_una = color_desde_gaussianas(pos, centros, *campo)
+    monkeypatch.setattr("export_agents.malla_mejorada.LOTE", 7)
+    por_partes = color_desde_gaussianas(pos, centros, *campo)
+    assert 0 < de_una[1].sum() < len(pos)
+    assert all(np.array_equal(a, b) for a, b in zip(de_una, por_partes, strict=True))
 
 
 def test_el_ply_declara_donde_el_color_es_del_paciente(tmp_path) -> None:

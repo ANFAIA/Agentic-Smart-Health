@@ -28,7 +28,7 @@ def test_lector_de_apariencia_glb_conserva_unidades_y_coeficientes():
 
     gs = SplatsKHR(
         posiciones=np.array([[1, 2, 3], [4, 5, 6]], dtype=np.float32),
-        rotacion=np.array([[0, 0, 0, 1]] * 2, dtype=np.float32),
+        rotacion=np.array([[0, 0.6, 0, 0.8]] * 2, dtype=np.float32),
         escala=np.array([[0.1, 0.2, 0.3]] * 2, dtype=np.float32),
         opacidad=np.array([0.25, 0.75], dtype=np.float32),
         sh0=np.array([[0.05, 0.1, 0.15]] * 2, dtype=np.float32),
@@ -40,6 +40,8 @@ def test_lector_de_apariencia_glb_conserva_unidades_y_coeficientes():
     assert np.allclose(result["scale_0"], gs.escala[:, 0])
     assert np.allclose(result["opacity"], gs.opacidad)
     assert np.allclose(result["f_dc_2"], gs.sh0[:, 2])
+    # En glTF el cuaternión va `(x, y, z, w)`, y en el PLY `(w, x, y, z)`.
+    assert np.allclose([result[f"rot_{i}"][0] for i in range(4)], [0.8, 0, 0.6, 0])
 
     # Con `color_gain`, lo que va en el fichero es el color dividido por él.
     c0 = 0.28209479177387814
