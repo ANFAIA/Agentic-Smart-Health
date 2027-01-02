@@ -256,7 +256,7 @@ def predice(args: argparse.Namespace) -> int:
                              "Se ejecuta una sola vez y desde un solo commit.")
     seg = _carga("segmentar_fdi")
     dev = "cuda" if torch.cuda.is_available() else "cpu"
-    checkpoint = seg.CHECKPOINT_POR_DEFECTO
+    checkpoint = seg.CHECKPOINT_C3  # con el que se midió todo esto
     modelo, codigos, n_clases, meta = seg.carga_modelo(checkpoint, dev)
     sha = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
     print(f"modelo {meta['name']} · sha256 {sha[:12]} · {dev} · commit {head[:12]}", flush=True)

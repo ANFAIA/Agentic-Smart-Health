@@ -10,50 +10,52 @@ deliberada: `packages/tooth-aggregation` está escrito **sin depender de torch**
 la agregación punto→diente se instale y se testee en el workspace normal, y el *forward*
 del modelo sea cosa del llamante. Este script es ese llamante.
 
-Por defecto usa `data/processed/a3-checkpoints/fdi-8k-rot15-s0-gastadas.pt` (C3) desde el
-2026-11-25. ⚠️ **Es una desviación declarada, no un criterio cumplido** (§6.21-6.22 de
-`docs/research/segmentacion-fdi-escaner.md`). C3 es la receta de C2 entrenada además con los
-180 pacientes de las reservas gastadas. En `reserva-4` numera bien 1.595 de 1.635 piezas
-frente a 1.551, pierde 2 en vez de 28 y desplaza 52 en vez de 77. Pero falló N2: deja 126
-fantasmas frente a 103, todos con código de tercer molar sobre la encía retromolar. Un 8 de
-más al fondo de la arcada se ve y se descarta; un número desplazado lleva un hallazgo al
-diente equivocado sin avisar. En el caso clínico numera las 14 piezas anotadas como la línea
-a ciegas, sin perder ninguna.
+Por defecto usa `data/processed/a3-checkpoints/fdi-abierto-2.pt`, **el modelo abierto**, desde el
+2027-01-02. Se descarga de https://huggingface.co/lgarbayo/fdi-abierto-2 y se deja ahí. Aprendió
+solo de Poseidon3D, que es CC BY 4.0, y los pesos llevan la misma licencia. No necesita arcadas
+de referencia: las posturas desde las que mira y el tamaño de los dientes viajan con los
+pesos, así que con él `--referencia`, `--referencias-entrenamiento` y `--marco-canonico` no
+hacen nada.
 
-Desde el mismo día, cada 18, 28, 38 o 48 de menos de 69 mm² vuelve a la encía antes de
-guardar (`identidad.quita_terceros_molares_pequenos`, §6.23). En `reserva-5`, el último
-conjunto sin ver de Teeth3DS+, eso deja los fantasmas de C3 en 43 frente a 92 sin perder
-ningún tercer molar real, y C3 con el filtro cumple frente a C2 los cinco criterios de §6.21.
-`--sin-filtro-terceros` lo desactiva.
-
-C2 (`fdi-8k-rot15-s0.pt`) sigue disponible con `--checkpoint`. Fue el de por defecto del
-2026-11-22 al 2026-11-25, también por decisión del responsable del proyecto: en la reserva de
-120 arcadas numeró
-bien 1.531 de 1.657 piezas frente a 1.365 del checkpoint de agosto, pero falló una cláusula
-pre-registrada: 10 piezas pasan a conservar menos del 85 % de su corona, con un límite de 8
-(§6.10 de `docs/research/segmentacion-fdi-escaner.md`). Esas cifras son con
-`--referencias-entrenamiento 18`; sin referencias no se canoniza la pose y no valen.
-
-El checkpoint de agosto, `normales-ce-baseline.pt`, sigue disponible con `--checkpoint`
-y es la base contra la que se midieron todos los métodos hasta §6.10. No se usa el otro
-checkpoint de A3: está medido que `normales-ce-boundary-centroid` está **degenerado en
-mandibular** (0,193 de acierto; mapea sistemáticamente códigos inferiores a superiores).
-
-## El modelo abierto
-
-Aprendió solo de Poseidon3D, que es CC BY 4.0, y se usa con `--checkpoint`. No necesita arcadas
-de referencia: las posturas desde las que mira y el tamaño de los dientes viajan con los pesos,
-así que con él `--referencia` y `--referencias-entrenamiento` no hacen nada.
-
-`fdi-abierto-1.pt` cumple los once criterios que lo comparan con C3, pero se quedó a un diente
-del que hacía falta para publicarlo, y por eso no es el de por defecto. `fdi-abierto-2.pt`
-aprendió de más arcadas, sin las que el experto numeró mal, y son dos entrenamientos que opinan
-juntos. Además dice cuándo no está seguro: con eso `--denticion` cambia menos números que estaban
-bien, y los dientes de los que duda salen en `doubts`. Cumple los criterios para publicarlo y para
-sustituir a C3, medidos una vez; mientras no se decida, el de por defecto es C3. Ver
+Lo decidió el responsable del proyecto después de que cumpliera los dieciocho criterios fijados
+antes, medidos una vez en 201 arcadas que no había visto: acierta 2.623 de 2.698 dientes, y 2.683
+con la lista de los que tiene el paciente. C3, 2.504 y 2.652. Ver
 `docs/research/modelo-fdi-abierto.md`.
 
+⚠️ **Si al paciente le falta algún diente, dale la lista** con `--denticion`. Sin ella, en
+ortodoncia se equivoca en más de la mitad de los cuadrantes con hueco y casi nunca avisa. Y su borde
+con la encía queda más lejos del experto que el de C3: 0,91 mm frente a 0,65.
+
+Dice cuándo no está seguro: los dientes de los que duda salen en `doubts`, y con eso `--denticion`
+cambia menos números que estaban bien.
+
+## Los modelos de antes
+
+Siguen con `--checkpoint`, para repetir cifras. Aprendieron de Teeth3DS+, que es CC BY-NC-ND, así
+que sus pesos no se pueden compartir. Necesitan `--referencias-entrenamiento 18`: sin referencias
+no se les pone la arcada en su postura y lo que sale no vale. Todos están contados en
+`docs/research/segmentacion-fdi-escaner.md`.
+
+- **C3**, `fdi-8k-rot15-s0-gastadas.pt`. El de por defecto del 2026-11-25 al 2027-01-02, por una
+  desviación declarada (§6.21-6.22). Su ficha: `docs/research/modelo-fdi-escaner-c3.md`.
+- **C2**, `fdi-8k-rot15-s0.pt`. El de antes, desde el 2026-11-22 (§6.10).
+- **El de agosto**, `normales-ce-baseline.pt`, contra el que se midió todo hasta §6.10. El otro de
+  entonces, `normales-ce-boundary-centroid`, no se usa: en mandíbulas acierta 0,193, porque les pone
+  números de arriba.
+
+`fdi-abierto-1.pt` es el primer intento del abierto, y se quedó a un diente del criterio para
+publicarlo.
+
+## Los terceros molares pequeños
+
+Cada 18, 28, 38 o 48 que mide menos que la corona de uno de verdad vuelve a la encía antes de
+guardar (`identidad.quita_terceros_molares_pequenos`, §6.23). El límite lo trae el modelo: 83 mm² en
+el abierto y 69 en C3. `--sin-filtro-terceros` lo desactiva.
+
 ## La pose, que es lo que hacía falta y no estaba
+
+Lo que sigue es de los modelos de antes; el abierto se pone la arcada de frente él solo
+(`analysis_agents.orientacion.marco_de_frente`).
 
 El modelo se entrenó sobre Teeth3DS+ con `NormalizeScale`, que centra y escala pero
 **no rota**. Así que depende de la orientación absoluta con la que cada escáner escribe
@@ -173,8 +175,11 @@ CHUNK, PASADAS = 2048, 3   # trozos del TAMAÑO DE ENTRENAMIENTO: misma distribu
 DIM_MODELO = (32, 64, 128, 256, 512)
 KNN_INST, MIN_INST, MERGE_MULT = 8, 30, 12.0
 RAZON_DUDOSA = 0.6
-# C2 por decisión del responsable (2026-11-22), pese a fallar K5 en la reserva: §6.10.
-CHECKPOINT_POR_DEFECTO = RAIZ / "data/processed/a3-checkpoints/fdi-8k-rot15-s0-gastadas.pt"
+PESOS = RAIZ / "data/processed/a3-checkpoints"
+# El abierto, por decisión del responsable (2027-01-02), tras cumplir sus dieciocho criterios.
+CHECKPOINT_POR_DEFECTO = PESOS / "fdi-abierto-2.pt"
+# El de antes. Lo nombran los bancos cuyas cifras se midieron con él.
+CHECKPOINT_C3 = PESOS / "fdi-8k-rot15-s0-gastadas.pt"
 FDI_INFERIOR = list(range(48, 40, -1)) + list(range(31, 39))
 FDI_SUPERIOR = list(range(18, 10, -1)) + list(range(21, 29))
 
@@ -595,23 +600,26 @@ def main() -> int:
     ap.add_argument("--arcada", choices=("lower", "upper"), required=True)
     ap.add_argument("--salida", type=Path, required=True)
     ap.add_argument("--checkpoint", type=Path, default=CHECKPOINT_POR_DEFECTO,
-                    help="Por defecto C3 (fdi-8k-rot15-s0-gastadas.pt). C2: "
-                         "data/processed/a3-checkpoints/fdi-8k-rot15-s0.pt. El de agosto: "
-                         "data/processed/a3-checkpoints/normales-ce-baseline.pt")
+                    help="Por defecto el modelo abierto (fdi-abierto-2.pt). En la misma carpeta, "
+                         "data/processed/a3-checkpoints: C3 (fdi-8k-rot15-s0-gastadas.pt), C2 "
+                         "(fdi-8k-rot15-s0.pt) y el de agosto (normales-ce-baseline.pt).")
     ap.add_argument("--referencia", type=Path, action="append", default=None,
-                    help="OBJ de Teeth3DS+ que define la pose esperada por el modelo. "
-                         "Sin él no se canoniza, que es lo que rompe la inferencia. "
+                    help="Solo para los modelos de antes. OBJ de Teeth3DS+ que define la pose "
+                         "esperada por el modelo. Sin él no se canoniza, que es lo que rompe la "
+                         "inferencia. "
                          "Repetible: con varias, se vota entre las más confiadas.")
     ap.add_argument("--referencias-entrenamiento", type=int, default=0, metavar="N",
-                    help="Usa como referencias los N primeros pacientes de entrenamiento de "
+                    help="Solo para los modelos de antes. "
+                         "Usa como referencias los N primeros pacientes de entrenamiento de "
                          "Teeth3DS+ (data/raw/teeth3ds). Recomendado: 18.")
     ap.add_argument("--marco-canonico", action="store_true",
-                    help="Sentido oclusal por `marco_canonico`, como antes del 2026-11-24, "
+                    help="Solo para los modelos de antes. "
+                         "Sentido oclusal por `marco_canonico`, como antes del 2026-11-24, "
                          "en vez de por el borde abierto del escaneo (§6.19). Solo para "
                          "reproducir cifras anteriores.")
     ap.add_argument("--sin-filtro-terceros", action="store_true",
-                    help="No devolver a la encía los terceros molares de menos de 69 mm² "
-                         "(§6.23). Solo para reproducir cifras anteriores.")
+                    help="No devolver a la encía los terceros molares demasiado "
+                         "pequeños (§6.23). Solo para reproducir cifras anteriores.")
     ap.add_argument("--denticion", type=Path, default=None, metavar="LISTA",
                     help="JSON de `core_schemas.Denticion`: qué piezas tiene el paciente y "
                          "cuáles le faltan. Numera con ella los cuadrantes que no cuadran y "
@@ -625,6 +633,9 @@ def main() -> int:
     args = ap.parse_args()
     if args.solo_avisa and not args.denticion:
         ap.error("--solo-avisa necesita --denticion")
+    if not args.checkpoint.is_file():
+        ap.error(f"no están los pesos, {args.checkpoint}. Los de por defecto se descargan de "
+                 "https://huggingface.co/lgarbayo/fdi-abierto-2")
     args.salida.mkdir(parents=True, exist_ok=True)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     # Antes de cargar el modelo: una lista mal escrita tiene que fallar en el acto.

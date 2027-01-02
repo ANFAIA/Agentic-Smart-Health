@@ -58,7 +58,7 @@ esperados, se miden los que haya y se declara: no se elige ninguno.
 usó el registro tras la limpieza y el margen. En el caso B el registro no usa etiquetas: aquí
 solo definen las coronas y el diente X. No se recalculan: volver a ejecutar `caso_completo.py`
 hoy daría otras (desde el 2026-11-24 `--margen-gingival aplica` calcula `M10`, y la segmentación
-por defecto es C3).
+por defecto era C3 cuando se escribió esto).
 
 **Los datos del caso no se reingieren.** Se cargan del almacén de artefactos de la ejecución de
 referencia: el campo semilla del CBCT (con `origin` y `hu_range`) y la superficie del escáner en

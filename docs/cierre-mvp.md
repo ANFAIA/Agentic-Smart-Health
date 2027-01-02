@@ -39,7 +39,7 @@ graphics card, so training the Gaussians and running the networks is only checke
 - **A [server](../apps/uos-query-server/README.md)** so that an assistant can answer about a case. The code gives the
   values, never the model.
 - **A [model that numbers teeth](research/modelo-fdi-abierto.md)** trained only on open data, so anyone can train it
-  again. Its second version meets every criterion for publishing its weights (§3). Whether they are published is not decided yet.
+  again. Its second version meets every criterion for publishing its weights (§3). They are [published](https://huggingface.co/lgarbayo/fdi-abierto-2), and it is the one the program uses.
 
 ---
 

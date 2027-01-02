@@ -402,9 +402,12 @@ patient's tooth list, taken from the reports
 the line between two teeth across a crown, that line is moved to the crease between them when there is one
 ([`docs/research/dientes-partidos.md`](docs/research/dientes-partidos.md)).
 
-There is also a **model trained only on openly licensed scans**. Measured once on 201 arches no model had seen, it
-gets 99.4 % of the teeth right with the patient's tooth list and 97.2 % without it, better than the default one, and
-meets every criterion set for publishing it and for replacing the default. Neither has been decided yet
+The **model is trained only on openly licensed scans**. Measured once on 201 arches no model had seen, it
+gets 99.4 % of the teeth right with the patient's tooth list and 97.2 % without it, better than the one before, and
+meets every criterion set for publishing it and for being the default. It is the default since 2 January 2027. Where
+teeth are missing it needs that list: without it, it still gets many gaps wrong and hardly ever says so.
+Its weights are on [Hugging Face](https://huggingface.co/lgarbayo/fdi-abierto-2), under CC BY 4.0, and go in
+`data/processed/a3-checkpoints/`
 ([`docs/research/modelo-fdi-abierto.md`](docs/research/modelo-fdi-abierto.md)).
 
 It also **measures the overjet**, in millimetres and with its error, from the two arches scanned in
