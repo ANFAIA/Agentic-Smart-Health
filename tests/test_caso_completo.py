@@ -262,6 +262,19 @@ def test_donde_el_escaner_y_la_lista_no_cuadran_el_numero_no_es_seguro() -> None
     assert cc.piezas_en_duda([*PUESTAS, 28], _lista({"28": "absent"})) == {28}
 
 
+def test_donde_el_modelo_dudaba_el_numero_no_es_seguro_aunque_cuadre(tmp_path: Path) -> None:
+    (tmp_path / "fdi_upper.json").write_text(
+        '{"doubts": [{"fdi": 25, "kind": "uncertain_number", "value": 0.4}]}')
+    dudas = cc.dudas_de_etiquetas(tmp_path / "etiquetas_upper.npy")
+    assert cc.piezas_en_duda(PUESTAS, _lista({}), dudas) == IZQUIERDA
+    valen, motivos = cc.colores_con_numero([SimpleNamespace(fdi=f) for f in (11, 21)], PUESTAS,
+                                           _lista({}), dudas)
+    assert [t.fdi for t in valen] == [11] and "el modelo duda" in motivos[0]
+    # Con C3, que no dice de qué duda, todo sigue como estaba.
+    (tmp_path / "fdi_upper.json").write_text('{"modelo": "c3"}')
+    assert cc.dudas_de_etiquetas(tmp_path / "etiquetas_upper.npy") == []
+
+
 @pytest.mark.parametrize("aplicada", [True, False])
 def test_que_el_escaner_siga_la_lista_no_comprueba_los_numeros(aplicada: bool) -> None:
     """⚠️ La 22 se sacó y la lista aún la da por presente. Al numerar con ella, la 23 pasa a ser la

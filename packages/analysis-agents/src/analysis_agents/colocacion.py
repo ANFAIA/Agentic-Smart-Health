@@ -17,6 +17,10 @@ unos dientes conocidos a lo largo de un arco.
 - **Las etiquetas del modelo.** Sirve sobre todo dónde acaba una y empieza otra, aunque el
   número esté mal. El número pesa poco, y pesa donde el modelo empieza a contar: en la línea
   media. Un corrimiento se paga una vez, donde empieza, y casi nada si empieza en un hueco.
+- **Lo seguro que está el modelo**, si lo dice (`denticion.Seguridad`). Lo que él mismo cree que
+  es encía no cuenta como diente, por alto que esté. Y cambiarle el número a un diente cuesta más
+  cuanto más cree el modelo en otro. Así, antes de correr cinco dientes de los que está seguro,
+  quita el trozo de encía del que dudaba. C3 no lo dice, y con él esto no cuenta.
 
 **Qué no se toca.** Un cuadrante se deja como lo ve el modelo:
 
@@ -33,15 +37,17 @@ Un número que falta, pintado sobre el reborde, se borra; y si con eso ya cuadra
 la encía. Y si la lista confunde qué pieza falta, las cuentas salen igual y el número saldrá
 mal. Por eso el aviso de `denticion.compara` mira la salida de antes de colocar.
 
-Método y pesos se eligieron en 53 arcadas de Poseidon3D y se midieron una vez en otras 106: los
-cuadrantes con hueco bien numerados pasan de 33 a 56 de 68 y no se estropea ninguno de los que ya lo
-estaban (`docs/research/numeracion-con-huecos.md` §6 y §7). ⚠️ Cambiar algo aquí deja esa cifra sin
-valor, y esas arcadas ya no sirven para volver a medir. Todo es numpy y scipy, sin torch.
+Método y pesos se eligieron en 53 arcadas de Poseidon3D y se midieron una vez en otras 106, con
+C3: los cuadrantes con hueco bien numerados pasan de 33 a 56 de 68 y no se estropea ninguno de los
+que ya lo estaban (`docs/research/numeracion-con-huecos.md` §6 y §7). ⚠️ Cambiar lo que se hace sin
+`seguridad` deja esa cifra sin valor, y esas arcadas ya no sirven para volver a medir. Lo de la
+seguridad se eligió con arcadas ya usadas (`docs/research/modelo-fdi-abierto.md`). Todo es numpy y
+scipy, sin torch.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
@@ -54,6 +60,7 @@ from analysis_agents.dental import ancho_admitido
 from analysis_agents.denticion import (
     CUADRANTES,
     TALLAS_TEETH3DS,
+    Seguridad,
     Tallas,
     area_minima,
     codigos_de_arcada,
@@ -85,6 +92,8 @@ DIENTE_TIPICO_MM = 7.0
 # Lo que mide la corona de un premolar. Si al seguir la lista se queda sin nombre algo así de
 # grande que llega a la mordida, sobra un diente: el escaneo contradice a la lista.
 UN_DIENTE_MM2 = 110.0
+# En cuánta probabilidad de encía se pasa de creerse un diente a no creérselo.
+DUDA_ENCIA = 0.02
 
 
 @dataclass(frozen=True)
@@ -106,6 +115,10 @@ class Pesos:
     corrimiento: float = 0.75      # que el número del modelo se corra entre dos dientes seguidos
     corrimiento_en_hueco: float = 0.1  # … o donde la lista dice que falta uno, que es lo normal
     linea_media: float = 1.0       # que ya venga corrido en el incisivo central
+    # Con un modelo que dice lo seguro que está, además:
+    otro_numero: float = 0.15      # por diente: cuánto más cree en otro número, en logaritmos
+    otro_numero_maximo: float = 4.0    # … y desde aquí da igual: a veces se equivoca muy seguro
+    detras_seguro: float = 1.0     # en vez de `sin_nombre_detras`: ya se sabe lo que es encía
 
 
 @dataclass(frozen=True)
@@ -275,17 +288,22 @@ class _Perfil:
     diente: np.ndarray     # cuánto parece diente cada tramo, por altura, de 0 a 1
     codigos: list[int]     # los códigos posibles, en el orden en que se recorre el arco
     area: np.ndarray       # área acumulada de cada código hasta cada tramo
+    creida: np.ndarray | None = None   # lo mismo, repartida según lo que el modelo cree
 
 
 def _perfil(etiquetas: np.ndarray, s: np.ndarray, area: np.ndarray, codigos: list[int],
-            diente: np.ndarray) -> _Perfil:
+            diente: np.ndarray, seguridad: Seguridad | None = None) -> _Perfil:
     n = len(diente)
     b = np.clip((s / TRAMO_MM).astype(int), 0, n - 1)
-    acumulada = np.zeros((n + 1, len(codigos)))
-    for i, c in enumerate(codigos):
-        v = etiquetas == c
-        acumulada[1:, i] = np.cumsum(np.bincount(b[v], weights=area[v], minlength=n))
-    return _Perfil(b, diente, codigos, acumulada)
+
+    def acumula(v: np.ndarray, peso: np.ndarray) -> np.ndarray:
+        return np.r_[0.0, np.cumsum(np.bincount(b[v], weights=peso[v], minlength=n))]
+
+    suyas = np.isin(etiquetas, codigos)
+    return _Perfil(
+        b, diente, codigos, np.stack([acumula(etiquetas == c, area) for c in codigos], axis=1),
+        None if seguridad is None else np.stack(
+            [acumula(suyas, area * seguridad.de(c)) for c in codigos], axis=1))
 
 
 def _coloca(nombres: list[tuple[int, bool]], p: _Perfil, talla: float, pesos: Pesos,
@@ -331,6 +349,10 @@ def _coloca(nombres: list[tuple[int, bool]], p: _Perfil, talla: float, pesos: Pe
                      + ((a * TRAMO_MM / ancho - 1) / pesos.anchura) ** 2 / 2
                      + pesos.sin_altura * (a - (alto[j] - alto[i])) * TRAMO_MM / ancho
                      + pesos.mezcla * (1 - pureza) + media * np.abs(d))
+            if p.creida is not None:
+                cree = p.creida[j] - p.creida[i] + 1e-9
+                coste += pesos.otro_numero * np.minimum(
+                    np.log(cree.max(axis=1) / cree[:, lugar[c]]), pesos.otro_numero_maximo)
             d = d + CORRIMIENTO_MAXIMO
             mejor = coste < puesto[k][d, j]
             d, j, i = d[mejor], j[mejor], i[mejor]
@@ -396,14 +418,15 @@ def _reetiqueta(etiquetas: np.ndarray, tramos: dict[int, tuple[int, int]], p: _P
 
 def _sigue_la_lista(antes: np.ndarray, quietas: np.ndarray, cuadrantes: set[int], arco: Arco,
                     diente: np.ndarray, area: np.ndarray, denticion: Denticion, arcada: str,
-                    talla: float, pesos: Pesos, tallas: Tallas) -> np.ndarray:
+                    talla: float, pesos: Pesos, tallas: Tallas, seguridad: Seguridad | None
+                    ) -> np.ndarray:
     """Las etiquetas con los dientes de la lista en `cuadrantes`; el resto, de `quietas`."""
     derecha, izquierda = CUADRANTES[arcada]
     codigos = codigos_de_arcada(arcada)
     nombres = [(c, denticion.estado(c) is EstadoPieza.PRESENTE) for c in codigos
                if denticion.estado(c) is not EstadoPieza.AUSENTE]
     if len(cuadrantes) == 2:
-        p = _perfil(antes, arco.s, area, codigos, diente)
+        p = _perfil(antes, arco.s, area, codigos, diente, seguridad)
         return _reetiqueta(
             antes, _coloca(nombres, p, talla, pesos, pesos.sin_nombre_detras), p, area)
     # Un solo lado. El otro no se mueve: se trabaja desde donde acaba hacia atrás.
@@ -425,10 +448,28 @@ def _sigue_la_lista(antes: np.ndarray, quietas: np.ndarray, cuadrantes: set[int]
     if q == derecha:
         suyos, mios = suyos[::-1], mios[::-1]        # siempre de la línea media hacia atrás
     propias = np.where(antes // 10 == q, antes, 0)
-    p = _perfil(propias, s, area, suyos, lado)
+    p = _perfil(propias, s, area, suyos, lado, seguridad)
     # Junto a la línea media, algo sin nombre se paga como entre dos dientes.
     puestos = _coloca(mios, p, talla, pesos, pesos.sin_nombre)
     return np.where(otro, quietas, _reetiqueta(propias, puestos, p, area))
+
+
+def _se_lo_cree(etiquetas: np.ndarray, s: np.ndarray, area: np.ndarray, n: int,
+                seguridad: Seguridad) -> np.ndarray:
+    """Por tramo, de 0 a 1: cuánto se cree el modelo que lo que pinta ahí es un diente y no encía.
+
+    Se decide por diente y no por vértice: cerca del margen duda siempre.
+    """
+    b = np.clip((s / TRAMO_MM).astype(int), 0, n - 1)
+    encia, cree = seguridad.de(0), np.ones(len(s))
+    for c in np.unique(etiquetas[etiquetas > 0]):
+        v = etiquetas == c
+        duda = np.average(encia[v], weights=area[v])
+        cree[v] = 1 / (1 + np.exp((duda - seguridad.limites.encia) / DUDA_ENCIA))
+    peso = np.where(etiquetas > 0, area, 0.0)
+    suma = np.bincount(b, weights=peso, minlength=n)
+    return np.where(suma > 0, np.bincount(b, weights=peso * cree, minlength=n)
+                    / np.maximum(suma, 1e-9), 1.0)
 
 
 def _hay_un_diente(tri: np.ndarray, area: np.ndarray, suelto: np.ndarray) -> bool:
@@ -441,14 +482,16 @@ def _hay_un_diente(tri: np.ndarray, area: np.ndarray, suelto: np.ndarray) -> boo
 
 
 def coloca(pos: np.ndarray, tri: np.ndarray, etiquetas: np.ndarray, denticion: Denticion,
-           arcada: str, pesos: Pesos | None = None, tallas: Tallas = TALLAS_TEETH3DS
-           ) -> Colocacion:
+           arcada: str, pesos: Pesos | None = None, tallas: Tallas = TALLAS_TEETH3DS,
+           seguridad: Seguridad | None = None) -> Colocacion:
     """Las etiquetas del modelo, con los números de la lista.
 
     `etiquetas` son las de siempre, sin prohibir nada, ya limpias. Lo que devuelve necesita otra
     pasada de limpieza: puede dejar un agujero donde había un trocito con un número que falta.
     """
     pesos = pesos or Pesos()
+    if seguridad is not None:
+        pesos = replace(pesos, sin_nombre_detras=pesos.detras_seguro)
     pos, tri = np.asarray(pos, dtype=np.float64), np.asarray(tri, dtype=np.int64)
     antes = np.array(etiquetas, dtype=np.int64)
     area = area_por_vertice(pos, tri)
@@ -462,6 +505,8 @@ def coloca(pos: np.ndarray, tri: np.ndarray, etiquetas: np.ndarray, denticion: D
     if arco is not None:
         diente = np.nan_to_num(1 / (1 + np.exp(-(arco.altura - ALTURA_DE_DIENTE_MM)
                                                / DUDA_ALTURA_MM)), nan=0.0)
+        if seguridad is not None:
+            diente = diente * _se_lo_cree(antes, arco.s, area, len(diente), seguridad)
         alto = diente[np.clip((arco.s / TRAMO_MM).astype(int), 0, len(diente) - 1)]
         # Un número que falta, pintado sobre el reborde, se borra. A veces basta con eso.
         for c in prohibidos:
@@ -483,7 +528,7 @@ def coloca(pos: np.ndarray, tri: np.ndarray, etiquetas: np.ndarray, denticion: D
         talla = _talla(antes, arco.s, area, presentes, tallas)
         while seguidos:
             fuera = _sigue_la_lista(antes, quietas, seguidos, arco, diente, area, denticion,
-                                    arcada, talla, pesos, tallas)
+                                    arcada, talla, pesos, tallas, seguridad)
             sobra = {q for q in seguidos if _hay_un_diente(
                 tri, area, (antes // 10 == q) & (fuera == 0) & (alto > 0.5))}
             if not sobra:
