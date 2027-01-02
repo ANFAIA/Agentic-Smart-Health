@@ -17,6 +17,7 @@ import platform
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 import numpy as np
@@ -214,12 +215,18 @@ def _de_donde_sale(pintura: Pintura, fotos: int, tonos: int,
     """Lo que dice de sí misma la capa: viaja con ella y de ahí salen su cabecera y su ficha."""
     de = pintura.de
     diente = pintura.muestras.pieza > 0
+    programas = {"python": platform.python_version(), "numpy": np.__version__}
+    try:
+        programas["torch"] = version("torch")
+    except PackageNotFoundError:
+        programas["torch"] = "unknown"
     proceso = {
         "operation": "photo-projection", "agent": "gaussian-engine.apariencia_foto",
         "reproducibility": "deterministic", "weights_sha256": lector.sha256,
-        "software": {"python": platform.python_version(), "numpy": np.__version__},
+        "software": programas,
+        # Con tarjeta y sin ella la red no dibuja exactamente lo mismo.
         "parameters": {"photographs": fotos, "photographs_used": len(pintura.miradas),
-                       "gaussians": len(de)},
+                       "gaussians": len(de), "device": lector.dispositivo},
     }
     return {
         "fotos_proyectadas": np.asarray(len(pintura.miradas), dtype=np.int64),

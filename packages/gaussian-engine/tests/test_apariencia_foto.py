@@ -17,7 +17,7 @@ from PIL import Image
 class LectorDePrueba:
     """Hace de red: devuelve lo que se le ha dicho, foto a foto."""
 
-    sha256 = "f" * 64
+    sha256, dispositivo = "f" * 64, "cpu"
 
     def __init__(self, lecturas) -> None:
         self.lecturas = iter(lecturas)
@@ -90,6 +90,7 @@ def test_el_proceso_lleva_la_huella_de_la_red(caso) -> None:
     proceso = json.loads(caso[0]["processing_json"].tobytes())
     assert proceso["weights_sha256"] == "f" * 64
     assert proceso["parameters"]["photographs_used"] == 1
+    assert proceso["parameters"]["device"] == "cpu" and "torch" in proceso["software"]
     assert bool(caso[0]["uses_inferred_labels"])
 
 
