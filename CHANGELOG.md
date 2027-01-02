@@ -150,11 +150,12 @@ human-readable and linked to the relevant pull request or issue where applicable
   which teeth each sentence names and a local model answers about each one from a closed list, so it
   cannot invent a tooth or a quote. It is asked in three ways, and a value enters if two agree. What the
   model understands from a sentence is inferred and goes to review; `denticion.py` waits for a person to
-  decide. The first version read 95–100 % of what translated real reports say and was right 98 % of the
-  time, but failed two of its seven pre-registered criteria: trick sentences, and tables with a word it
-  did not know. That is fixed, and a second test with new texts is written and not run yet. Until then it
-  stays an option and the rules remain the default. `run-record.json` says which model read the reports.
-  See [the research note](docs/research/informes-en-prosa-local.md#10-la-segunda-prueba).
+  decide. It is an option, and the rules remain the default. It has been tested twice on translated real
+  reports, each time with new texts and the same seven criteria, fixed beforehand: it met five, and once
+  corrected, six. It reads 95–99 % of what those reports say, and whole tables. In CBCT reports 92.9 % of
+  what it reads is right, and 95 was required: most of the errors come from "e.d.", an abbreviation for
+  tooth, and it calls missing the teeth a report says are there. `run-record.json` says which model read
+  the reports. See [the research note](docs/research/informes-en-prosa-local.md#11-qué-ha-salido-en-la-segunda-prueba).
 - **Overjet, measured from the scan** ([`scripts/mordida.py`](scripts/mordida.py)). How far the upper
   incisors stick out in front of the lower ones, in millimetres, from a patient's two arches scanned
   in occlusion and numbered by `segmentar_fdi.py`. It comes with its error, what each central incisor
