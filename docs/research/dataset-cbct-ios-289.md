@@ -1,7 +1,7 @@
 # Dataset — CBCT y escaneos de la misma boca (figshare 26965903)
 
-> **Estado (2027-01-01):** 112 personas abiertas: doce para diseñar y cien para medir una vez, ya medidas
-> ([`registro-en-personas.md`](registro-en-personas.md)). Las 139 que quedan, en reserva para
+> **Estado (2027-01-02):** gastado. Doce personas para diseñar, cien para medir una vez
+> ([`registro-en-personas.md`](registro-en-personas.md)) y otras 139 para medir
 > [el segundo intento](registro-en-personas-2.md). Nada de él está versionado.
 
 ## 1. Identidad

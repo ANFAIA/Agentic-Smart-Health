@@ -622,7 +622,7 @@ ZIP preparation preserves same-named instances in separate series directories. T
 | Field | Value |
 |---|---|
 | **Location** | `packages/fusion-agents/` (`geometric.py` · `semantic.py` · `registration.py` · `twin.py`) |
-| **Version** | `geometric-fusion-agent` **0.8.0** · `semantic-fusion-agent` `0.1.0` |
+| **Version** | `geometric-fusion-agent` **0.9.0** · `semantic-fusion-agent` `0.1.0` |
 | **Status** | `active` |
 | **Pipeline phase** | 2 · Geometric fusion **and** 4 · Semantic fusion (separated by segmentation) |
 | **Common contract** | `FusionOutput` + `BaseFusionAgent` in `fusion_agents/base.py` |
@@ -766,7 +766,7 @@ FusionOutput
   point at 0.76 mm, none vetoed, and 24 of 24 scans of somebody else vetoed. It vetoes itself
   (confidence 0) when another pose more than 2 mm away fits almost as well, when less than a fifth of the
   crowns falls inside the CBCT, or when a third of the teeth do not fit: usually somebody else's scan, but
-  **also a mouth whose teeth have moved, where the pose may be right**. In a `.uos`, a vetoed registration
+  **also a mouth where more than half of the teeth have moved, and there the pose may be right**. In a `.uos`, a vetoed registration
   leaves `fit_for` empty and the chain note says it is not taken as good, so it does not look like any other
   when there is no report to carry the reasons. What it declares is 0.25 mm of simulator constant plus
   little else, so it falls short when something is wrong; it does not notice FDI codes shifted by one. See [the note](docs/research/registro-por-bordes.md).
@@ -786,7 +786,11 @@ FusionOutput
   asks somebody to look for double outlines before planning with that CBCT, and declares that distance as its
   uncertainty. From 75 % it vetoes itself. With slices missing over more than a tenth of the crowns it only
   vetoes. A shift of 1 mm goes unnoticed. Several teeth moved together since then, as with braces, also fit in two
-  places, and it cannot tell one thing from the other.
+  places: it tells one thing from the other only when half of the teeth or more are still in place.
+- ⚠️ `geometric-fusion-agent` — **when teeth have moved between the two tests, it relies on the ones still in
+  place**, if they are half or more and fit in one spot only: with a patient who moved, every tooth fits in both. The
+  gate names them and says that the rest cannot be planned on by joining the two tests. Which ones moved in
+  the bone it cannot know, and with the back teeth moved outwards it can name the wrong ones with a confidence above 0.7.
 - ⚠️ `geometric-fusion-agent` — **if the CBCT and the scan do not measure the same, it says so and corrects nothing.**
   With the scan already in place it looks for the size at which it would fit best. When they differ by more than 1 %
   the gate says by how much, and how far from its place that leaves the last molar. Which of the two is wrong cannot be
@@ -810,6 +814,12 @@ FusionOutput
   refuses 196 of 200 of somebody else's, and none goes through without a warning. Four of the twelve it refused were our
   fault, scans in PLY and a lead collar, and both are fixed since. See
   [the note](docs/research/registro-en-personas.md).
+- ⚠️ `geometric-fusion-agent` — **two very different registrations put the scan in the same place**
+  (`scripts/registro_dos_metodos.py`, since 2027-01-02). In 139 other people of that dataset, this one with the odd teeth and a
+  plain ICP with the even ones differ by a median of 0.07 mm. Run once, it meets the five criteria fixed beforehand: it
+  accepts 267 of 274 of their own scans and refuses 272 of 278 of somebody else's, and the other six stay below 0.7. What goes
+  wrong in both at once, such as a distorted image, is not seen: it is not the error. See
+  [the note](docs/research/registro-en-personas-2.md).
 - `semantic-fusion-agent` — confidence is the **weakest link**,
   `min(observation_confidence, FDI_confidence)`: anchoring a pH to a tooth cannot be more
   reliable than knowing which tooth it is.
@@ -830,7 +840,9 @@ FusionOutput
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-02 | 0.9.0 (geometric) | **With braces between the CBCT and the scan, it relies on the teeth still in place.** It used to refuse a right pose because the moved teeth did not fit. If half of the teeth or more fit within 0.5 mm and do not fit in another spot too, it adjusts only with them (`supported_by` in its report) and the gate names them. Run once from `7ec947b7` on 24 held-out simulated scans, with teeth moved in three ways and [the criteria fixed beforehand](docs/research/registro-por-bordes.md#9--si-se-han-movido-dientes-entre-las-dos-pruebas). **The four are met**: it accepts 28 of 48 with the front teeth moved, every accepted one stays within 1.5 mm <!--const:EPSILON_IOS_CBCT_MM-->, 7 of the 257 teeth it relies on had moved, and the 48 scans of somebody else are still vetoed. With the back teeth moved outwards it accepts 5 of 24, and 5 of the 16 it relied on had moved. Untouched scans give the same pose bit for bit. No contract change. |
 | 2027-01-02 | 0.8.0 (geometric) | **It says when the patient seems to have moved during the CBCT.** A patient who moves leaves every tooth twice, so with the scan in place it looks for another spot, 1.5 to 3.9 mm away, where it fits almost as well. From 42 % of the fit it warns and declares that distance; from 75 % it vetoes itself. Run once from `d3fd51b` on 12 held-out simulated patients, with a 2 mm jump halfway round and without it, and [the criteria fixed beforehand](docs/research/registro-por-bordes.md#8--si-el-paciente-se-mueve-a-media-toma). **The three are met**: of the 24 scans of a patient who moved it vetoes 23 and warns on the other, and of the 24 of one who did not it vetoes none and warns on none. With missing slices it misses one of 24, whose confidence stays below 0.7. Teeth that moved together, as with braces, set it off too, and the warning names both. A jump of 1 mm goes unnoticed. No contract change. |
+| 2027-01-02 | 0.8.0 (geometric) | **Checked in 139 more people: the five criteria.** Each scan placed twice, by two methods that see different teeth. Run once from `442ff4e2`, before the last two changes to the program, with [the criteria fixed beforehand](docs/research/registro-en-personas-2.md). It is not the error. The registration is unchanged. No contract change. |
 | 2027-01-02 | 0.7.0 (geometric) | **A CBCT that ends halfway through the crowns no longer fools it.** With more than 10 % of the crowns beyond the first or the last slice, each point ends by pulling towards its own edge, and above 60 % it vetoes itself. Run once from `adb1784` on 24 held-out simulated scans, with the CBCT cut three ways, full and with gaps, and [the criteria fixed beforehand](docs/research/registro-por-bordes.md#7--si-el-cbct-se-acaba-a-media-corona). **All five pass**: 127 of 144 registrations within 1.5 mm <!--const:EPSILON_IOS_CBCT_MM--> on every crown against 111, and 1 bad one trusted against 9. None of somebody else's reaches 0.7. The cost: with 70 % of the crowns out it vetoes 26 of the 33 good ones. With less than 10 % out the pose is the same bit for bit. No contract change. |
 | 2027-01-02 | 0.6.0 (geometric) | **It says when the CBCT and the scan do not measure the same, and no longer rounds the voxel.** One of 0.249 mm passed for 0.25 and shifted the image by up to half a voxel. On simulated patients with that voxel the median error goes from 0.120 to 0.097 mm; with 0.3 mm nothing changes. In the 112 people opened so far a tooth let loose moves 0.12 mm instead of 0.22. With their CBCT as it comes, 2.8 % larger, it refuses 59 of 224 scans instead of 17: the rounding hid part of the difference, and now 51 of those vetoes name it. A CBCT with less than a fifth of the crowns inside is vetoed too. No contract change. |
 | 2027-01-01 | 0.5.0 (geometric) | **Checked in 100 people of a public dataset: two of the four criteria.** Each arch registered on its own, and compared with how the scanner says they bite. Run once from `de6297f`, with [the criteria fixed beforehand](docs/research/registro-en-personas.md). It is not the error, which nobody knows there. The registration is unchanged. No contract change. |
@@ -1874,8 +1886,8 @@ wrote.
   and the labels as its source. In older containers it is in `clinical/observations.json`, as layer 2:
   `uos.clinico.tooth_colours` reads both places and `remove_inference` removes it from both. The shape
   of the scan says which tooth each pixel is of, and something else has to agree: the number that a
-  network reads in the photo ([note](docs/research/fotos-sobre-el-escaneo.md)), which the sidecar then
-  names, or, without it, the tooth that a person says the photo starts with
+  network reads in the photo ([note](docs/research/fotos-sobre-el-escaneo.md); it did not pass its test and is off unless
+  `--red-fotos` is given), which the sidecar then names, or, without it, the tooth that a person says the photo starts with
   ([note](docs/research/color-de-las-fotos.md)). The number of that tooth comes from a model, so a
   colour is stored only when the scan was numbered with the patient's tooth list, the two agree on that
   side and the gate does not ask to check its numbers; otherwise the model is painted with it and the
@@ -1953,6 +1965,7 @@ wrote.
 | Date | Version | Change |
 |---|---|---|
 | 2027-01-02 | 0.28.0 | **A second reading of the specification.** Another 27 findings by a language model, all of them so; the 23 of the first were solved. The writer always puts in `clinical/observations.json` why the case has to be reviewed, also when there is no report, and the note of the volume says it when the orientation was assumed. `value_range` uses the rescale of each slice. A CBCT that does not say where its slices are, or how big a pixel is, stays out, and so do its density field and its registration: 1 mm was taken instead. A record with no `purpose` does not carry an empty `notices`, which would say that nothing is missing. The validator looks at more: a CBCT that is only referenced agrees with its slices (7); what is under `derived/` does not say layer 1 or 2, and a `confidence` goes from 0 to 1 (17d); what is made from layer 3 is layer 3 (17c); a scene is in the unit of its frame (20). It follows what moves each layer of the scene down from the root (17m), and it no longer rejects a scene whose positions are mixed with its normals (17j). It warns when something that travels does not say its layer (17n), when a layer does not hang from the mesh (17w), and when the clinical layer is in a version it does not know (17d). A record without `notices` is not `UOS-Distributable`. Four more containers in the conformance bench, 50 in all. The example patient and the other 46 give the same result. Format version and published schemas unchanged. |
+| 2027-01-02 | 0.28.0 | **The pixels of the photographs are off by default.** Measured once in 120 patients from `78ddaf75`, with [the criteria fixed beforehand](docs/research/fotos-sobre-el-escaneo.md): it meets three of five. 539 of 599 photographs give colour and the edges fall where they should, but 2 of them coloured teeth that were not theirs, one probably mirrored in an almost symmetric arch and one where the scan is numbered differently. `caso_completo.py` only does it with `--red-fotos`, and then the gate asks to check each photo. This agent does not change, nor the contract or the format. |
 | 2027-01-02 | 0.27.0 | **The appearance layer can carry the pixels of the photographs**, and not one tone per third of a tooth (`gaussian_engine.apariencia_foto`). A network that learned from [IOP-Compass](docs/research/dataset-iop-compass.md) outlines the teeth of each photo, and their shape says where it was taken from. Its descriptor names that network with its hash and says that nothing was trained, and the PLY header counts the photographs used. The sidecar of each tooth's colour names it too. Without the network, whose weights are not published, or if it fails, everything is as before and the gate says so. How it will be measured is [written beforehand](docs/research/fotos-sobre-el-escaneo.md). No contract or format change. |
 | 2027-01-02 | 0.26.0 | **What a reading of the specification found.** A language model that knew nothing of the project read it whole: 23 findings, all of them so. The sidecar of every layer-3 asset now has `model.version`, `model.weights_sha256`, `regulatory` and `generated`, with `null` for what is not known. The `side` of a measurement is `left`, `right` or `both`; the `A` of an occlusion report stays `null`, because it can mean "both" or "anterior". The record of losses is layer 2. `remove_inference` also sets the `confidence` of each tooth to `null`, because the model that numbers them sets it, and the chain says so; that of a measurement stays. The writer refuses an entry name that is absolute, has `..` or is not ASCII. The validator looks at all of it: names of entries (17g), the first byte of the file (1), dates, times and versions (4), a model's value in `clinical/` that does not say its layer (17d), a registration without `operator` (16, 17c) and a sidecar that leaves something out (17f, a warning). Four more containers in the conformance bench, 46 in all. The example patient and the other 42 give the same result. Format version and published schemas unchanged. |
 | 2027-01-02 | 0.26.0 | **The container says more about itself.** The saved views name the appearance (`gs`) when there is one: they asked for an id it no longer has. The manifest gives the Series and Study UIDs of the CBCT, which were only in its sidecar, and `deidentification` says that they are the original ones (`RetainUIDs`). The tooth codes of the appearance name the version of their model, and not only its hash. Older containers are read as before. Format version and published schemas unchanged. |

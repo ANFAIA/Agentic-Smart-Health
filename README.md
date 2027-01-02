@@ -164,6 +164,7 @@ What is **measured**, every number obtained by re-reading what was produced rath
 | Mesh reversibility | **3.8 × 10⁻⁶ mm** maximum deviation, against a budget of **0.1 mm** | real scan, 110,804 vertices | <!--const:REVERSIBILITY_BUDGET_MM-->
 | CBCT ↔ intraoral registration, error | **0.14 mm** median, with the full series and with missing slices; the worst crown point is 0.76 mm off, and it has to be under 1.5 mm <!--const:EPSILON_IOS_CBCT_MM--> | 24 held-out [simulated scans](docs/research/registro-por-bordes.md), where the answer is known. Not measured on a living patient. On the same scans a careful plain ICP ends as close, and a published method ends closer (0.04 mm) if it is given perfect teeth from the CBCT. Ours needs neither those teeth nor a grey threshold ([comparison](docs/research/registro-comparado.md)) |
 | CBCT ↔ intraoral registration, in people | The two arches, each placed on its own, disagree by **0.27 mm** (median of the 21 people who were biting during the CBCT; 0.13 mm in simulation). It is not the error, which nobody knows there. **Two of the four criteria** fixed beforehand are met: in 3 of the 21 some point is more than 1.5 mm apart, and it accepts 188 of 200 of their own scans, when 190 were needed. It refuses 196 of 200 of somebody else's | [100 people](docs/research/registro-en-personas.md) of a public dataset |
+| CBCT ↔ intraoral registration, two methods in people | In 139 other people, the program with the odd teeth and a plain ICP with the even ones put the scan **0.07 mm** apart (median). It is not the error. **The five criteria** fixed beforehand are met: it accepts 267 of 274 of their own scans and refuses 272 of 278 of somebody else's | [139 people](docs/research/registro-en-personas-2.md) of the same dataset |
 | CBCT ↔ intraoral registration, residual | 0.452 mm over the overlapping population. It does not say how far off the pose is | real patient |
 | Render from the field | **PSNR 102 dB · SSIM 0.99999999**, byte-for-byte reproducible | twin → PLY → render cycle |
 | Printable arch | **0.372 mm (p95) · bias −0.02 mm** — *this is not reversibility*: it measures the root reconstructor against the scanned crown | the only band with two measurements of the same tissue |
@@ -174,9 +175,9 @@ agents are deterministic and *fail-loud*: they never raise, they return status a
 confidence, and there is a **human-in-the-loop gate** on a threshold (0.7). The <!--const:DEFAULT_HITL_THRESHOLD-->
 orchestrator honours a budget of <60 s. <!--const:LATENCY_BUDGET_S-->
 
-**It does not do**: the `pathology-agent`. Colour pixel by pixel needs a network whose weights cannot be
-published, and [it has not been measured yet](docs/research/fotos-sobre-el-escaneo.md): without it each crown
-carries one tone per third. `3dgs-engine` is an empty placeholder: the Gaussians are trained in
+**It does not do**: the `pathology-agent`. Colour pixel by pixel is off by default: it needs a network whose
+weights cannot be published, and [in its test](docs/research/fotos-sobre-el-escaneo.md) 2 of 539 photos coloured teeth that
+were not theirs. Without it each crown carries one tone per third. `3dgs-engine` is an empty placeholder: the Gaussians are trained in
 [`gaussian-engine`](packages/gaussian-engine/).
 
 > 📋 **The closing inventory** — what was measured, what met its criterion and what did not, what is not solved
@@ -386,8 +387,9 @@ only, and no dentist has reviewed the tables. See
 `rms_error_mm` and whether anyone has verified it, and anchors the report's findings to FDI codes,
 with the **conflict** flagged when report and geometry disagree. How far from their place it leaves the
 crowns has been measured on simulated patients, not on a living one
-([`docs/research/registro-por-bordes.md`](docs/research/registro-por-bordes.md)). In 100 people it was
-only checked that the two arches agree ([note](docs/research/registro-en-personas.md)).
+([`docs/research/registro-por-bordes.md`](docs/research/registro-por-bordes.md)). In people it was
+only checked that the two arches agree, in 100 ([note](docs/research/registro-en-personas.md)), and that two very
+different methods do, in another 139 ([note](docs/research/registro-en-personas-2.md)).
 
 ### `analysis-agents`
 
@@ -423,7 +425,8 @@ CUDA.
 **Photographs on the scan** (`apariencia_foto`): each point of a scanned tooth takes the pixel of the
 photograph that sees it best. A network outlines the teeth in each photo, and the camera is the one that
 puts the scanned teeth on those outlines
-([`docs/research/fotos-sobre-el-escaneo.md`](docs/research/fotos-sobre-el-escaneo.md)).
+([`docs/research/fotos-sobre-el-escaneo.md`](docs/research/fotos-sobre-el-escaneo.md)). It did not pass its test, so it is
+off unless `--red-fotos` is given.
 
 ### `tooth-aggregation`
 
@@ -619,7 +622,7 @@ Technical documentation aimed at developers and contributors stays in this READM
 | [`docs/research/frontera-encia-desde-foto.md`](docs/research/frontera-encia-desde-foto.md) | where the tooth-gum boundary actually is, and what is missing to use it |
 | [`docs/research/color-por-pieza-desde-foto.md`](docs/research/color-por-pieza-desde-foto.md) | the shade of each crown, and how the flash falloff is discounted without inverting it |
 | [`docs/research/color-de-las-fotos.md`](docs/research/color-de-las-fotos.md) | which tooth the colour of a photo belongs to, and when no tooth gets it |
-| [`docs/research/fotos-sobre-el-escaneo.md`](docs/research/fotos-sobre-el-escaneo.md) | how the pixels of a photo reach the right tooth of the scan, and how it will be measured |
+| [`docs/research/fotos-sobre-el-escaneo.md`](docs/research/fotos-sobre-el-escaneo.md) | how the pixels of a photo reach the right tooth of the scan, and how its test went |
 | [`docs/research/segmentacion-diente-cbct.md`](docs/research/segmentacion-diente-cbct.md) | how far a classifier gets on the CBCT, and where it stops getting there |
 | [`docs/research/mordida.md`](docs/research/mordida.md) | whether measured overjet and overbite agree with two clinicians, and why only the overjet is given |
 | [`docs/spec/uos-uso-previsto-v0.1.md`](docs/spec/uos-uso-previsto-v0.1.md) | the intended use the system is evaluated against, with acceptance criteria fixed before evaluating |

@@ -178,6 +178,61 @@ def test_si_el_paciente_se_movio_se_mide_el_error_con_cada_copia(medida, tmp_pat
     assert "error_other_copy" not in sin_salto
 
 
+@pytest.mark.parametrize("como, cuales", [
+    ("alinear", {13, 12, 11, 21, 22, 23}), ("retraer", {13, 12, 11, 21, 22, 23}),
+    ("ensanchar", {15, 14, 24, 25})])
+def test_una_ortodoncia_mueve_coronas_enteras_y_dice_cuales(como, cuales):
+    fdi = np.repeat([0, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25], 20)
+    arco = np.linspace(-1.2, 1.2, 10)
+    sitio = np.vstack([[0.0, 0.0, 0.0], np.c_[-30 * np.sin(arco), 30 * np.cos(arco), 0 * arco]])
+    V = np.repeat(sitio, 20, axis=0) + np.random.default_rng(0).normal(0, 1, (220, 3))
+
+    nuevo, movidos = rs.mueve_dientes(V, fdi, como, "0/superior")
+
+    assert set(movidos) == cuales
+    cuanto = nuevo - V
+    assert np.allclose(cuanto[~np.isin(fdi, movidos)], 0)
+    for d in movidos:
+        suyo = cuanto[fdi == d]
+        assert np.allclose(suyo, suyo[0])
+        assert np.linalg.norm(suyo[0]) == pytest.approx(3.0 if como == "retraer" else 1.5)
+    if como == "retraer":  # el frente de esta arcada mira hacia +y
+        assert (cuanto[fdi == 11][:, 1] < -2.9).all()
+    if como == "ensanchar":  # la derecha del paciente cae en +x
+        assert (cuanto[fdi == 15][:, 0] > 1.4).all() and (cuanto[fdi == 25][:, 0] < -1.4).all()
+
+
+def test_con_ortodoncia_el_error_es_de_los_que_no_se_han_movido(medida, tmp_path, monkeypatch):
+    """La 11, 3 mm más allá en el escaneo. Al guardarlo y volver a leerlo cambia el orden de los
+    vértices, y cada uno tiene que llevarse su etiqueta y su sitio."""
+    monkeypatch.setattr(rs, "mueve_dientes", lambda V, fdi, como, semilla: (
+        V + (fdi == 11)[:, None] * (0.0, 0.0, -3.0), [11]))
+    salida = tmp_path / "retraer"
+    salida.mkdir()
+    rs.mide_escaneo(tmp_path / "diseno" / "0", "superior", salida, "abc123", ortodoncia="retraer")
+
+    [ruta] = salida.glob("*.json")  # solo la serie completa, y sin el escaneo de otra persona
+    f = json.loads(ruta.read_text())
+    assert f["orthodontics"] == "retraer" and f["moved_teeth"] == [11]
+    assert f["error"]["max_mm"] == pytest.approx(0.8, abs=1e-3)
+    assert set(f["per_tooth"]) == {"16"}
+
+
+def test_con_ortodoncia_cuenta_los_que_acepta_y_en_que_dientes_se_apoya():
+    def fila(veto=False, peor=0.5, apoyo=None, confianza=0.8):
+        return {"orthodontics": "alinear", "vetoed": veto, "error": {"max_mm": peor},
+                "moved_teeth": [11, 21], "confidence": 0.0 if veto else confianza,
+                "report": {"supported_by": apoyo}}
+
+    r = rs.con_ortodoncia([fila(apoyo=["16", "26"]), fila(apoyo=["16", "11"], confianza=0.6),
+                           fila(peor=2.0), fila(veto=True)])
+
+    assert r == {"how": "alinear", "of": 4, "accepted": 3, "only_on_some_teeth": 2,
+                 "accepted_inside": 2, "trusted": 2, "supporting_teeth": 4,
+                 "supporting_but_moved": 1}
+    assert rs.con_ortodoncia([{"orthodontics": None}]) is None
+
+
 def test_antes_es_auto_sin_mirar_si_el_cbct_se_acaba_a_media_corona(medida, tmp_path, monkeypatch):
     vistos = []
     fuse = rs.IngestionPipeline.fuse

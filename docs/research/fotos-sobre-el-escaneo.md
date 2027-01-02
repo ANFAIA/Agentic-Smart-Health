@@ -1,10 +1,10 @@
 # Las fotos del paciente, sobre los dientes de su escaneo
 
 > **En una frase:** cada foto se coloca sobre el escaneo por la forma de los dientes, y el modelo lleva sus píxeles en vez
-> de tres tonos por diente.
+> de tres tonos por diente. Casi siempre acierta, pero no siempre, y por eso viene apagado.
 >
-> **Estado (2027-01-02):** hecho, probado con 120 pacientes de diseño (§5) y con los criterios fijados (§6). Falta medirlo con
-> los 120 del examen, cuyas fotos no ha mirado nadie.
+> **Estado (2027-01-02):** medido una sola vez con 120 pacientes (§7). Cumple tres de los cinco criterios. Da color al 90 % de las
+> fotos, pero dos de 539 acaban en dientes que no son, y se pedía ninguna. Solo se enciende con `--red-fotos`.
 >
 > **Qué es esto y qué no.** Se mide si cada color cae en su diente y si lo pintado se parece a la foto. No sirve para decidir
 > un tono en la clínica: ninguna foto trae con qué comparar la luz. No es ninguna validación clínica.
@@ -17,7 +17,14 @@ Hasta ahora ([nota](color-de-las-fotos.md)), con fotos de pacientes:
   arcada de abajo, nada.
 - **Lo que llegaba al modelo no era la foto**, sino un tono por cada tercio del diente. Ni manchas, ni empastes, ni encía.
 
-Ahora el programa busca desde dónde se hizo cada foto. Cada punto del escaneo lleva el color del píxel que se ve desde él.
+Con `--red-fotos`, el programa busca desde dónde se hizo cada foto. Cada punto del escaneo lleva el color del píxel que se ve desde él.
+
+![La arcada de arriba del paciente de ejemplo, con tres tonos por diente y con los píxeles de sus fotos](../assets/fotos-sobre-el-escaneo.jpg)
+
+*El [paciente de ejemplo](paciente-de-ejemplo.md), que no existe, en el visor. Sus coronas salen de
+[Poseidon3D](dataset-poseidon3d.md) (CC BY 4.0) y sus fotos son dibujos hechos por ordenador. La de la cara de masticar estaba en
+espejo: el programa lo dice y no la usa, y aquí se volteó a mano. Los cercos de los dientes de delante son de los brillos de la
+foto: el brillo no se coge, pero su borde sí se nota.*
 
 ## 2 · Cómo se hace
 
@@ -204,14 +211,53 @@ de cada doce veces.
 | falla C4 | Los bordes no caen como en el diseño. Cuánto |
 | falla C5 | Llegan los píxeles, pero no se nota frente a tres tonos |
 
-## 7 · Lo que no se podrá afirmar
+## 7 · Resultado
+
+Una sola vez, desde `78ddaf75`, con los 120 pacientes de `examen` y 599 fotos.
+
+| | Se pedía | Ha salido | ¿Cumple? |
+|---|---|---:|---|
+| **C1** | ninguna foto entera mal puesta | 2 de 539 | **No** |
+| | dientes con píxeles de otro: como mucho 1 de cada 200 | 47 de 7.678 (1 de cada 163) | **No** |
+| **C2** | ninguna foto en espejo, del revés o de otra persona da color | 2 de 5.391 | **No** |
+| **C3** | dan color 8 de cada 10 fotos | 539 de 599 (90 %) | Sí |
+| | como mucho 1 de cada 10 pacientes, sin ninguna | 1 de 120 | Sí |
+| **C4** | el borde de la mitad de los dientes, a 0,15 mm o menos | 0,105 mm | Sí |
+| | el de 99 de cada 100, a 0,60 mm o menos | 0,430 mm | Sí |
+| **C5** | mejor que tres tonos en 8 de cada 10 comparaciones | 683 de 808 (85 %) | Sí |
+| | error de color, 0,90 veces el de tres tonos o menos | 0,82 veces | Sí |
+
+**Qué se hace.** Lo que estaba escrito en §6: el programa no pinta con las fotos mientras esto no se arregle. Sin `--red-fotos`, cada
+diente lleva un tono por tercio, como antes. Con ella, la compuerta pide que alguien mire que cada foto esté en su sitio.
+
+**Las dos fotos mal puestas**, miradas después:
+
+- **La de abajo de F5496.** La clínica la entregó en espejo, según los autores del conjunto, y el programa la dio por buena como
+  venía. La arcada es casi igual por los dos lados: encaja con 0,061 tal como vino y con 0,085 volteada. Es también la de los dos
+  fallos de C2, con las dos arcadas y con una sola. No sabemos si se equivoca el programa o quien la volteó: cuenta en contra.
+- **La de arriba de F4915.** La foto cae sobre los dientes que tocan, y lo que no cuadra es el número. Faltan dientes, el modelo
+  numeró el escaneo de una manera y el ortodoncista de otra, y donde el ortodoncista ve el 22 y el 23 el escaneo trae un solo diente.
+
+**De los 47 dientes**, 12 son de esas dos fotos. Los otros 35 están repartidos en 28 fotos, y en 21 el ortodoncista no marcó ningún
+diente donde se pintó.
+
+**Lo demás:**
+
+- Por vistas: de frente dan color 109 de 120; de lado, 225 de 240; las caras de masticar, 205 de 239.
+- Con una sola arcada, 384 de 478 fotos con la de arriba y 344 de 477 con la de abajo.
+- Otras 13 fotos venían en espejo y el programa lo dice. Ninguna foto del revés o de otra persona da color, en 1.797 intentos cada una.
+- Contando todas las marcas como vienen, sin la regla de las volteadas por error (§4), C2 serían 7.
+
+Para volver a medirlo queda sin abrir la parte `reserva`.
+
+## 8 · Lo que no se puede afirmar
 
 - **Que valga para otras fotos.** Son de un solo conjunto, todas hechas con las mismas cinco vistas.
 - **Que el color sea el del diente.** Es el de la foto, con la luz igualada entre fotos y sin referencia de blanco.
 - **Que la respuesta esté siempre bien.** La dio una sola persona, y en parte corrigiendo a un modelo.
 - **Que a un dentista le sirva.** Nadie lo ha mirado.
 
-## 8 · Lo que se propone
+## 9 · Lo que se propone
 
 Nada de esto está hecho.
 
@@ -222,9 +268,11 @@ Nada de esto está hecho.
 - **Que la lista de dientes salga de las fotos.** Los dientes que la red ve en dos fotos o más son los mismos que vio el
   ortodoncista en 96 de los 192 pacientes del diseño. De 5.145 le faltan 137, y pone 96 de más. No basta sola, pero puede
   proponer la lista para que una persona la repase.
+- **Que una arcada casi simétrica no dé color.** Es lo que falló en F5496: si volteada encaja casi igual, no se sabe de qué lado es cada
+  diente. El programa ya lo mira, pero ahí no saltó.
 - **Que una foto en espejo se voltee sola.** El programa ya sabe que lo está. Hoy la rechaza y lo dice.
 
-## 9 · Cómo se repite
+## 10 · Cómo se repite
 
 Hacen falta Bite2Text y IOP-Compass, que se piden a sus autores, y los pesos de la red, que se entrenan en algo más de una hora
 con una RTX 5070:

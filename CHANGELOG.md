@@ -29,16 +29,26 @@ human-readable and linked to the relevant pull request or issue where applicable
   learned from [IOP-Compass](docs/research/dataset-iop-compass.md) outlines the teeth in each photo, the shape of the scan
   says where the photo was taken from, and each point of a tooth takes the pixel seen from it. A photo that is mirrored,
   turned or somebody else's does not fit, so it gives no colour and the gate says why. In 120 of the patients used to
-  design it, 552 of 599 photographs give colour. **It has not been measured yet**: the 120 patients of the test, the
-  criteria and the single run are [fixed beforehand](docs/research/fotos-sobre-el-escaneo.md). The weights of the network are
-  not published, because of the licence of its data; without them the program does what it did. It is not for choosing a
-  shade in the clinic.
-- **A second check of the registration in people, planned and not run yet**
+  design it, 552 of 599 photographs give colour. **Measured once in another 120, it meets three of the five criteria, so it is
+  off by default**: 90 % of the photographs give colour and it falls where it should, but 2 of 539 coloured teeth that were
+  not theirs, when none was allowed ([the note](docs/research/fotos-sobre-el-escaneo.md)). `--red-fotos` turns it on, and the
+  gate then asks somebody to check each photo. The weights of the network are not published, because of the licence of its
+  data. It is not for choosing a shade in the clinic.
+- **The registration, checked again in 139 other people: the five criteria**
   ([`scripts/registro_dos_metodos.py`](scripts/registro_dos_metodos.py)). The first one only said something about the
   people who were biting during the CBCT, one in five. This one places each scan twice: the program sees the odd teeth, and
   a plain ICP that finds its own way sees the even ones. If both are right they agree, biting or not. What it cannot see is
-  what goes wrong in both at once. The 139 people left, the five criteria and what is expected of each are
-  [written down](docs/research/registro-en-personas-2.md) before downloading anyone.
+  what goes wrong in both at once. Run once, with the criteria [fixed before downloading
+  anyone](docs/research/registro-en-personas-2.md): the two differ by a median of 0.07 mm, and by 0.5 mm or less at every
+  point in 261 of 267 scans. It accepts 267 of 274 of their own scans and refuses 272 of 278 of somebody else's; the other
+  six ask for review. It is not the error, which nobody knows in people.
+- **The registration no longer refuses a mouth just because some teeth have moved.** With braces between the CBCT and the
+  scan, the position was right but it was refused, as if the scan were somebody else's. Now, if at least half of the teeth are
+  still in place, it relies only on them, says which ones, and says that the rest cannot be planned on by joining the two
+  tests. Measured once on simulated patients, with the criteria fixed beforehand: with the six front teeth moved it accepts
+  28 of 48 scans, and it still refuses the 48 of somebody else. When it is the back teeth
+  that have moved outwards it accepts 5 of 24, and then it can be wrong about which ones moved. See
+  [the note](docs/research/registro-por-bordes.md#9--si-se-han-movido-dientes-entre-las-dos-pruebas).
 - **The registration says when the patient seems to have moved during the CBCT.** If the head shifts halfway round, every
   tooth comes out twice, and the program kept one of the two copies without a word. Now, with the scan in place, it looks
   next to it for another spot where it fits almost as well. If there is one, it refuses or warns: the review gate asks

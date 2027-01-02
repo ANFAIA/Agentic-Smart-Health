@@ -180,15 +180,41 @@ def test_si_al_lado_encaja_a_medias_se_avisa_y_se_declara_esa_distancia(
     assert f"hasta a {lado['apart_mm']:.1f} mm de su sitio" in aviso
 
 
-def test_unos_dientes_que_no_encuentran_su_sitio_tambien_cuentan_para_vetar(cbct, escaneo):
-    """Cinco de delante, 3 mm atrás: a menos de 2 mm no encuentran su borde."""
+def hacia_atras(W, fdi, dientes, mm):
+    return W + np.isin(fdi, dientes)[:, None] * (0.0, mm, 0.0)
+
+
+DE_DELANTE = [12, 11, 21, 22, 23]
+
+
+@pytest.mark.parametrize("mm", [1.6, 3.0])
+def test_si_se_han_movido_unos_dientes_se_apoya_en_los_demas(cbct, escaneo, mm):
+    """Como al cerrar huecos con una ortodoncia. Se vetaba, con los demás en su sitio. A más de 2 mm
+    los de delante ni siquiera encuentran su borde."""
     W, F, fdi = escaneo
-    delante = np.isin(fdi, [12, 11, 21, 22, 23])[:, None]
-    _, r, informe = registra(*cbct, W + delante * (0.0, 3.0, 0.0), F, fdi)
-    assert "5 de 14 dientes no encajan" in r.veto
-    assert [d for d, s in informe["tooth_shift_mm"].items() if s is None] == [
-        "11", "12", "21", "22", "23"]
+    donde, r, informe = registra(*cbct, hacia_atras(W, fdi, DE_DELANTE, mm), F, fdi)
+    assert r.veto is None and informe["veto"] is None
+    quietos = [int(d) for d in informe["supported_by"]]
+    assert not set(quietos) & set(DE_DELANTE) and len(quietos) >= 7
+    suyos = np.isin(fdi, quietos)
+    assert np.median(np.linalg.norm(donde - W, axis=1)[suyos]) < 0.3
+    assert r.rms_overlap_mm < 0.45  # solo cuentan los que siguen en su sitio
+    [aviso] = [m for m in motivos(informe) if "ortodoncia" in m]
+    assert f"se apoya solo en {len(quietos)} de los 14 dientes" in aviso
+    assert not any("se moviera" in m for m in motivos(informe))
+
+
+def test_si_ningun_grupo_llega_a_la_mitad_se_veta(cbct, escaneo):
+    """Los de delante hacia atrás y los de un lado hacia fuera: quedan cinco, cuatro y cinco."""
+    W, F, fdi = escaneo
+    un_lado = np.isin(fdi, [24, 25, 26, 27])[:, None] * (3.0, 0.0, 0.0)
+    _, r, informe = registra(*cbct, hacia_atras(W, fdi, DE_DELANTE, 3.0) + un_lado, F, fdi)
+    assert r.veto is not None and informe["supported_by"] is None
     assert not any("de mediana" in m for m in motivos(informe))  # vetado, no hay estimación
+
+
+def test_con_todo_en_su_sitio_no_se_apoya_en_unos_pocos(registrado):
+    assert registrado[2]["supported_by"] is None
 
 
 def test_un_escaneo_que_no_es_de_esa_boca_se_veta(cbct, escaneo):

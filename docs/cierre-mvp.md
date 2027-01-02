@@ -54,6 +54,7 @@ Each one was run once and written down whatever came out.
 | [Placing the CBCT on the scan](research/registro-por-bordes.md) | 0.14 mm of median error in 24 simulated scans |
 | [The same, when the CBCT ends halfway through the crowns](research/registro-por-bordes.md#7--si-el-cbct-se-acaba-a-media-corona) | the five criteria, on those simulated scans: 127 of 144 registrations stay within 1.5 mm, against 111 before, and it trusts one bad result instead of nine |
 | [Noticing that the patient moved during the CBCT](research/registro-por-bordes.md#8--si-el-paciente-se-mueve-a-media-toma) | the three criteria, on simulated patients: with a 2 mm jump halfway through it notices in the 24 scans, and without it, in none of the 24 |
+| [Teeth moved between the two tests, as with braces](research/registro-por-bordes.md#9--si-se-han-movido-dientes-entre-las-dos-pruebas) | the four criteria, on simulated patients: it accepts 28 of 48 scans with the front teeth moved, and still refuses the 48 of somebody else. With the back teeth moved it can be wrong about which ones |
 | [Numbering when teeth are missing](research/numeracion-con-huecos.md), with the patient's tooth list | 56 of 68 quadrants right, against 33 without the list |
 | [Which tooth each CBCT point belongs to](research/numero-de-cada-punto.md) | points taken from the opposite arch fall from 21 % to 0.6 % |
 | [Colour of each tooth from the photographs](research/color-de-las-fotos.md) | the three criteria |
@@ -66,7 +67,9 @@ Each one was run once and written down whatever came out.
 | What | What happened |
 |---|---|
 | [Placing the CBCT on the scan, in people](research/registro-en-personas.md) | 2 of 4 criteria, in 100 people of a public dataset. Nobody knows there where each scan goes, so the two arches were placed apart and compared: 0.27 mm of disagreement, the median of the 21 who were biting, which is not the error. In 3 of them some point is more than 1.5 mm apart, and it accepts 188 of 200 of their own scans, when 190 were needed |
+| [The same, by two methods that see different teeth](research/registro-en-personas-2.md) | the five criteria, in 139 other people: 0.07 mm apart, the median, which is not the error. It accepts 267 of 274 of their own scans and refuses 272 of 278 of somebody else's |
 | [Overbite](research/mordida.md) | it says more than the clinician; the program does not give it |
+| [The pixels of the photographs on the scan](research/fotos-sobre-el-escaneo.md) | 3 of 5 criteria, in 120 patients: 90 % of the photos give colour, but 2 of 539 coloured teeth that were not theirs. Off by default |
 | [Numbering teeth](research/modelo-fdi-abierto.md) with a model trained only on open data | 5 of 6 criteria. Given the patient's tooth list it gets 480 of 506 teeth right, and 481 were needed. It passes the eleven that compare it with the model the program uses, which cannot be shared |
 | [Reading reports in prose](research/informes-en-prosa-local.md) with a local model, tried twice | First, 5 of 7 criteria. Then, corrected and with new texts, 6 of 7: in CBCT reports 92.9 % of what it reads is right, when 95 was needed. Most of it is one abbreviation for "tooth", which makes it call missing the teeth a report says are there. An option, off by default |
 | [Checking a CBCT before using it](research/control-cbct.md) | it finds every fault, but warns about 2 of 10 good series |
@@ -83,8 +86,8 @@ needs less from whoever uses it.
 ## 4 · What is not solved
 
 - **Nobody knows how far off the registration is in a living patient.** Its error is known only where the patient is
-  simulated. There are two real cases and nobody has marked the right answer on them, and in the 100 people we have only
-  looked at whether the two arches agree (§3).
+  simulated. There are two real cases and nobody has marked the right answer on them, and in the 239 people we have only
+  looked at whether two registrations agree (§3).
 - **No dentist has reviewed the tables**: the fields of the record, the rules that say what is missing and the ones that
   find contradictions. They come from published guidelines and are a proposal.
 - **Nobody outside the project has written a reader or a container yet.** The two readers of §3 were written by language
