@@ -86,6 +86,47 @@ def test_el_reparto_no_comparte_arcadas_y_deja_fuera_las_del_ejemplo() -> None:
     assert abs(len(con_hueco & set(p["elegir"])) - len(con_hueco) / 4) <= 1
 
 
+def test_las_del_primer_examen_solo_entran_en_la_parte_que_las_nombra(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    abiertas, test = _filas(20), [{**f, "case": f"9{f['case']}"} for f in _filas(4)]
+    monkeypatch.setattr(ea.bh, "arcadas_abiertas", lambda: abiertas)
+    monkeypatch.setattr(ea.bh, "arcadas_de_indice", lambda carpeta: test)
+    suyas = {ea.bh.nombre(f) for f in test}
+    assert set(ea.arcadas_de("test")) == suyas and not set(ea.arcadas_de("todas")) & suyas
+    assert ea.arcadas_de("con-test") == sorted({*ea.arcadas_de("todas"), *suyas}
+                                               - set(ea.CORRIDAS))
+    # Y cada una se busca donde está.
+    monkeypatch.setattr(ea.fp, "NPZ", tmp_path)
+    monkeypatch.setattr(ea.bh, "ABIERTAS", tmp_path / "abiertas")
+    (tmp_path / "abiertas").mkdir()
+    (tmp_path / "abiertas/uno.npz").touch()
+    assert ea.ruta_de("uno") == tmp_path / "abiertas/uno.npz"
+    assert ea.ruta_de("otro") == tmp_path / "test/otro.npz"
+
+
+def _pesos(semilla: int, arcadas: int = 157, **cambia) -> dict:  # type: ignore[no-untyped-def]
+    return {"state_dict": {"w": semilla}, "name": f"con {arcadas}", "epochs": 600, "seed": semilla,
+            "part": "todas", "train_arches": arcadas, "train_ids_sha256": f"{arcadas}",
+            "tooth_sizes": {"de": arcadas}, "history": [semilla], "run_record": {},
+            "version": None, **cambia}
+
+
+def test_un_entrenamiento_sale_como_estaba_y_varios_juntos() -> None:
+    assert ea.reune([_pesos(3)], "v2") == {**_pesos(3), "version": "v2", "limits": ea.LIMITES}
+    tres = ea.reune([_pesos(0), _pesos(1), _pesos(0, 196)], "v2")
+    assert tres["state_dicts"] == [{"w": 0}, {"w": 1}, {"w": 0}] and "state_dict" not in tres
+    assert tres["seed"] == [0, 1, 0] and tres["train_arches"] == [157, 157, 196]
+    # Las tallas, del que ha visto más arcadas.
+    assert tres["tooth_sizes"] == {"de": 196} and tres["name"] == "con 196 · 3 juntos"
+    assert tres["epochs"] == 600 and tres["version"] == "v2"
+
+
+@pytest.mark.parametrize("otro", [_pesos(0), _pesos(1, epochs=300)])
+def test_no_se_juntan_dos_recetas_ni_dos_veces_el_mismo(otro: dict) -> None:
+    with pytest.raises(ValueError, match="receta|iguales"):
+        ea.reune([_pesos(0), otro], "v2")
+
+
 def test_cada_codigo_tiene_su_salida() -> None:
     assert ea.a_clase(np.array(ea.CODIGOS)).tolist() == list(range(33))
 

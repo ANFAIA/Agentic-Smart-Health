@@ -81,6 +81,11 @@ SENO_VERTICAL = 0.03
 AREA_MINIMA_BASE_MM2 = 20.0
 GROSOR_BASE_MM = 0.2
 BISEL_MM = 1.0
+# Lo que ocupa un diente visto desde la mordida, comparado con otro de su boca. Un premolar ocupa
+# algo más de la mitad que el 6; una muela de leche, hasta 0,87; y un 6, lo mismo que su 7.
+COMO_UN_MOLAR = 0.9
+MENOS_QUE_UN_MOLAR = 0.75
+CORONA_MM = 5.0          # lo que se mira de cada diente, desde su punto más alto: la encía no entra
 
 
 class CargadorSeguro(pickle.Unpickler):
@@ -202,6 +207,40 @@ def cambia_de_lado(codigos: np.ndarray) -> np.ndarray:
     return np.where(codigos > 0, 10 * tabla[cuadrante] + pieza, 0).astype(codigos.dtype)
 
 
+def planta(pos: np.ndarray, tri: np.ndarray, labels: np.ndarray) -> dict[int, float]:
+    """Cuánto ocupa cada diente visto desde la mordida, en mm²: el contorno de su corona."""
+    from analysis_agents.orientacion import marco_de_frente
+    from scipy.spatial import ConvexHull
+
+    centro, R, _, _ = marco_de_frente(pos, tri)
+    Q = (pos - centro) @ R.T
+    if np.median(Q[labels > 0, 2]) < np.median(Q[labels == 0, 2]):
+        Q[:, 2] *= -1
+    ocupa = {}
+    for c in (int(c) for c in np.unique(labels) if c > 0):
+        P = Q[labels == c]
+        P = P[P[:, 2] > np.percentile(P[:, 2], 98) - CORONA_MM, :2]
+        if len(P) > 3:
+            ocupa[c] = float(ConvexHull(P, qhull_options="QJ").volume)    # en plano es el área
+    return ocupa
+
+
+def numeros_imposibles(ocupa: dict[int, float]) -> list[int]:
+    """Los dientes que, por su tamaño, no pueden ser lo que dice su número.
+
+    Pasa donde falta un premolar y los demás han cerrado el hueco: quien numera cuenta dientes, y el
+    primer molar se queda con el 5. O al revés: una muela de leche en el sitio del 5 se lleva el 6,
+    y el primer molar, el 7.
+    """
+    seis = [mm2 for c, mm2 in ocupa.items() if c % 10 == 6]
+    el_de_la_boca = float(np.median(seis)) if seis else np.inf
+    return sorted(c for c, mm2 in ocupa.items() if (
+        c % 10 in (4, 5) and mm2 >= COMO_UN_MOLAR * el_de_la_boca
+        or c % 10 == 5 and mm2 >= COMO_UN_MOLAR * ocupa.get(c + 1, np.inf)     # el 6 de su lado
+        or c % 10 == 6 and c - 1 not in ocupa
+        and mm2 < MENOS_QUE_UN_MOLAR * ocupa.get(c + 1, 0.0)))
+
+
 def _componentes(n_vertices: int, tri: np.ndarray, caras: np.ndarray) -> np.ndarray:
     """La componente de cada una de `caras`, unidas por vértices compartidos."""
     from scipy.sparse import coo_matrix
@@ -272,16 +311,22 @@ def zocalo(pos: np.ndarray, tri: np.ndarray) -> np.ndarray:
     return fuera
 
 
+def sin_zocalo(pos: np.ndarray, tri: np.ndarray, cara: np.ndarray, fuera: np.ndarray
+               ) -> dict[str, np.ndarray]:
+    """Lo que queda de una arcada al quitar las caras `fuera`, con sus vértices renumerados."""
+    usados, nuevas = np.unique(tri[~fuera], return_inverse=True)
+    nuevas = nuevas.reshape(-1, 3).astype(np.int32)
+    return {"pos": pos[usados], "tri": nuevas, "cara": cara[~fuera],
+            "labels": fdi_por_vertice(len(usados), nuevas, cara[~fuera])}
+
+
 def carga(ruta: Path, con_zocalo: bool = False) -> dict[str, np.ndarray]:
     """`pos`, `tri`, `labels` y `cara` de una arcada, sin el zócalo salvo que se pida."""
     with np.load(ruta) as z:
         pos, tri, cara, labels, fuera = (z[k] for k in ("pos", "tri", "cara", "labels", "zocalo"))
     if con_zocalo or not fuera.any():
         return {"pos": pos, "tri": tri, "cara": cara, "labels": labels}
-    usados, nuevas = np.unique(tri[~fuera], return_inverse=True)
-    nuevas = nuevas.reshape(-1, 3).astype(np.int32)
-    return {"pos": pos[usados], "tri": nuevas, "cara": cara[~fuera],
-            "labels": fdi_por_vertice(len(usados), nuevas, cara[~fuera])}
+    return sin_zocalo(pos, tri, cara, fuera)
 
 
 def convierte(zip_: Path, caso: str, conjunto: str, destino: Path) -> dict[str, Any]:

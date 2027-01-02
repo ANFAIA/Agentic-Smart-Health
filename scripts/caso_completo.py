@@ -135,6 +135,11 @@ def denticion_de_etiquetas(fdi: Path) -> dict | None:
     return bloque if isinstance(bloque, dict) else None
 
 
+def dudas_de_etiquetas(fdi: Path) -> list[dict]:
+    """De qué dientes del escáner dudaba el modelo que los numeró. C3 no lo dice."""
+    return list(registro_de(fdi).get("doubts") or [])
+
+
 def revisa_correcciones(fdi: Path) -> None:
     """Que lo que alguien declaró haber corregido en las etiquetas tenga la forma del formato.
 
@@ -200,16 +205,18 @@ def avisos_de_piezas(parejas: list[dict]) -> list[str]:
     ) if cuales]
 
 
-def piezas_en_duda(etiquetas: list[int], denticion: dict | None) -> set[int]:
+def piezas_en_duda(etiquetas: list[int], denticion: dict | None, dudas: list[dict] | None = None
+                   ) -> set[int]:
     """Las piezas del escáner cuyo número no está comprobado.
 
     ⚠️ **Sin lista de dientes son todas.** El modelo que numera cuenta posiciones, y cuando se
     equivoca corre un lado entero sin que nada lo note (`docs/research/color-de-las-fotos.md`).
 
     Con lista se duda de un lado entero si el escáner no trae ahí las piezas que ella dice, si ella
-    no las dice todas, o si la compuerta ya pide comprobar los números de ese lado. De dos se duda
-    sin arrastrar a las demás: un diente de leche, que lleva el código del que le sucede, y una
-    muela del juicio que no está, porque el modelo pone a menudo un 8 en la encía de detrás.
+    no las dice todas, si la compuerta ya pide comprobar los números de ese lado o si el modelo
+    dudaba de alguno (`dudas`). De dos se duda sin arrastrar a las demás: un diente de leche, que
+    lleva el código del que le sucede, y una muela del juicio que no está, porque el modelo pone a
+    menudo un 8 en la encía de detrás.
 
     ⚠️ **Lo de la compuerta es lo único que de verdad compara.** Un escáner numerado con la lista
     dice lo mismo que ella, también si la lista está mal: con un diente sacado que ella aún da por
@@ -231,19 +238,20 @@ def piezas_en_duda(etiquetas: list[int], denticion: dict | None) -> set[int]:
         if any(p // 10 == c // 10 and p % 10 > c % 10 for p in puestas)}
     a_medias = {c for q in {p // 10 for p in puestas} for c in range(10 * q + 1, 10 * q + 8)
                 if estados.get(c, "not_examined") == "not_examined"}
-    lados = {c // 10 for c in chocan | a_medias} | set(avisos(denticion))
+    lados = {c // 10 for c in chocan | a_medias} | set(avisos(denticion)) | {
+        int(d["fdi"]) // 10 for d in dudas or []}
     return {c for c in puestas if c // 10 in lados} | (puestas & (de_leche | faltan))
 
 
-def colores_con_numero(tonos: list, etiquetas: list[int],
-                       denticion: dict | None) -> tuple[list, list[str]]:
+def colores_con_numero(tonos: list, etiquetas: list[int], denticion: dict | None,
+                       dudas: list[dict] | None = None) -> tuple[list, list[str]]:
     """Los colores que se pueden guardar con el número de su diente, y por qué no los demás.
 
     En el modelo cada color está en su diente aunque el número esté mal, porque la foto se casa con
     la forma del escaneo. Entre los datos de cada pieza solo queda el número: si el 15 del escaneo
     es en realidad el 16, ahí el color acaba en otro diente.
     """
-    duda = piezas_en_duda(etiquetas, denticion)
+    duda = piezas_en_duda(etiquetas, denticion, dudas)
     valen = [t for t in tonos if denticion is not None and t.fdi not in duda]
     fuera = ", ".join(str(t.fdi) for t in tonos if t not in valen)
     if not fuera:
@@ -255,8 +263,8 @@ def colores_con_numero(tonos: list, etiquetas: list[int],
                    "haber un lado entero con los números corridos. La lista se hace con "
                    "`scripts/denticion.py` y la usa `segmentar_fdi.py --denticion`")
     else:
-        motivo += ("En ese lado la lista de dientes no dice lo mismo que el escaneo, o no los dice "
-                   "todos, y no se sabe si los números son esos")
+        motivo += ("En ese lado la lista de dientes no dice lo mismo que el escaneo, no los dice "
+                   "todos o el modelo duda, y no se sabe si los números son esos")
     return valen, [motivo]
 
 
@@ -1338,6 +1346,7 @@ def main() -> int:
 
     # La lista de dientes con la que se numeró el escáner, si la hubo.
     denticion = denticion_de_etiquetas(args.fdi) if args.fdi else None
+    dudas = dudas_de_etiquetas(args.fdi) if args.fdi else []
     puestas = [] if etq_ios is None else sorted({int(c) for c in etq_ios if c > 0})
 
     # ── Entrenamiento de apariencia (gsplat contra fotos) ───────────────────
@@ -1356,7 +1365,8 @@ def main() -> int:
             caso.mesh, list(caso.images),
             etiquetas=None if etq_ios is None else (_V, etq_ios),
         )
-        tonos_previos, sin_numero = colores_con_numero(tonos_previos, puestas, denticion)
+        tonos_previos, sin_numero = colores_con_numero(tonos_previos, puestas, denticion,
+                                                       dudas)
         motivos_previos += sin_numero
         if etq_ios is not None:
             import json as _json
@@ -1497,7 +1507,7 @@ def main() -> int:
             # —con el entrenamiento ya terminado y su PSNR impreso— y el contenedor se
             # exportaba entero y mudo. Lo que el `except` puede tragarse es que el
             # entrenamiento falle; que el color no llegue al snapshot, no.
-            tonos, sin_numero = colores_con_numero(tonos, puestas, denticion)
+            tonos, sin_numero = colores_con_numero(tonos, puestas, denticion, dudas)
             fus = replace(fus, snapshot=_con_color(fus.snapshot, tonos))
             # Y los motivos del color al gate: una foto que no se pudo lateralizar y una
             # pieza que ninguna foto ve son exactamente lo que una persona tiene que mirar.
@@ -1520,6 +1530,9 @@ def main() -> int:
             [o.region_id for o in fus.snapshot.regional
              if Hallazgo.AUSENTE in o.attributes.hallazgos], puestas)
         motivos_numeracion = [_aviso_lista] if _aviso_lista else []
+    from analysis_agents.denticion import avisos, avisos_de_duda
+
+    motivos_numeracion += avisos_de_duda(dudas, set(avisos(denticion or {}))).values()
     if motivos_numeracion:
         fus = replace(fus, hitl_reasons=[*fus.hitl_reasons, *motivos_numeracion])
     if motivos_cbct:

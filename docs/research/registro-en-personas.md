@@ -271,8 +271,10 @@ pasaba por 0,25, y la imagen quedaba corrida hasta medio vóxel. En las 112 pers
 
 Nada de esto cambia lo medido en §7, que se hizo con el programa de entonces.
 
-**Para otro intento** quedan las 139 de reserva. El 2 de enero se arreglaron también los otros dos fallos nuestros: el programa abre
-los PLY y el recorte ya no se va al plomo. Falta arreglar la regla de quién mordía.
+**Para [otro intento](registro-en-personas-2.md)** quedan las 139 de reserva. El 2 de enero se arreglaron también los otros dos
+fallos nuestros: el programa abre los PLY y el recorte ya no se va al plomo. Y la regla de quién mordía, que tampoco se va al
+plomo y ya no toma por cerrada la boca de la 206. En las 112 dice que mordían 24, que 86 no, y que en la 083 y en la 088, las que
+traen el CBCT cortado, no se sabe.
 
 ## 9 · Lo que no se puede afirmar
 

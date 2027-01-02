@@ -1,8 +1,8 @@
 # Dataset — CBCT y escaneos de la misma boca (figshare 26965903)
 
 > **Estado (2027-01-01):** 112 personas abiertas: doce para diseñar y cien para medir una vez, ya medidas
-> ([`registro-en-personas.md`](registro-en-personas.md)). Las 139 que quedan, en reserva. Nada de él está
-> versionado.
+> ([`registro-en-personas.md`](registro-en-personas.md)). Las 139 que quedan, en reserva para
+> [el segundo intento](registro-en-personas-2.md). Nada de él está versionado.
 
 ## 1. Identidad
 
@@ -58,6 +58,8 @@ mirando solo el índice, cuando no se había abierto más que a la 265.
 - 2 llevan un escaneo que también lleva otro caso.
 - 1 mezcla los ficheros de dos.
 - Ninguno de esos entra en el sorteo. Quedan 251.
+- Los dos CBCT que vienen cortados ocupan 31 y 102 MB. Los demás de los 251, de 179 a 193, así que entre los de reserva no se
+  espera ninguno.
 
 **De las 112 abiertas:**
 
