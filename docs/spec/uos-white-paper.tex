@@ -111,16 +111,16 @@ semantic relations stay in the reviewer's head or inside proprietary software. W
 open container that keeps those relations and puts the inside of the teeth, measured by the cone-beam CT (CBCT), and
 their outside, seen by the scanner, in one scene of 3D Gaussians: small soft ellipsoids that carry a density or a
 colour. Each layer says whether its values were measured, each alignment carries its residual and who computed it, and
-what a trained model inferred can be taken out. The Gaussians add no resolution and, at the voxel size of a CBCT, save
-no space; what they give is one kind of data to draw, to label by tooth and to switch on and off. We release the
-specification, a validator, 42 synthetic test containers, a reference implementation and a viewer, and follow one
-simulated patient from end to end. Everything rests on placing the scan on the CBCT. On 24 simulated scans of 12
-patients set aside for the test, aligning by the edge of the crowns leaves them a median of 0.14\,mm from their true
-place and no point beyond 0.76\,mm. That is no more accurate than other methods done well, but it needs neither the
-teeth of the CBCT separated nor a grey threshold. The error in people has not been measured. Of nineteen evaluations
-with criteria set beforehand, four passed at the first attempt, six after a correction and eight failed; in the last, a
-comparison, our registration beat none of the others. None of this is clinical validation, and UOS remains a proposal
-until somebody outside the project writes a program that reads it.
+what a model inferred can be taken out. The Gaussians add no resolution and, at the voxel size of a CBCT, save no space;
+what they give is one kind of data to draw, to label by tooth and to switch on and off. We release the specification, a
+validator, 42 synthetic test containers, a reference implementation and a viewer, and follow one simulated patient end
+to end. On 24 simulated scans of 12 patients set aside for the test, placing the scan on the CBCT by the edge of the
+crowns leaves them a median of 0.14\,mm from their true place and no point beyond 0.76\,mm. No more accurate than other
+methods done well, it needs neither the teeth of the CBCT separated nor a grey threshold. In people the error is unknown.
+A test on 100 met two of its four criteria: in the 21 who were biting, the two jaws, registered apart, disagree by a
+median of 0.27\,mm, against 0.13 in simulation. Of twenty evaluations with criteria set beforehand, four passed at the
+first attempt, six after a correction and nine failed; in the last, a comparison, our registration beat none. None of this
+is clinical validation, and UOS remains a proposal until somebody outside the project writes a reader.
 
 \vspace{0.15cm}
 \noindent\textbf{Keywords:} 3D Gaussian splatting, dental informatics, interoperability, digital twin, provenance,
@@ -134,7 +134,7 @@ CBCT, intraoral scanning, registration, glTF
 \footnotetext{\hspace*{-1.8em}This work is licensed under a
 \href{https://creativecommons.org/licenses/by/4.0/}{Creative Commons Attribution 4.0
 International License}. The specification and its reference implementation
-are released separately under Apache~2.0. Draft of 1 January 2027, not peer reviewed.}
+are released separately under Apache~2.0. Draft of 2 January 2027, not peer reviewed.}
 \endgroup
 \suppressfloats[t]
 
@@ -150,12 +150,13 @@ are released separately under Apache~2.0. Draft of 1 January 2027, not peer revi
 \node[letra] at (a.north west) {a}; \node[letra] at (b.north west) {b}; \node[letra] at (c.north west) {c};
 \node[letra,fill=black,inner sep=2pt,xshift=-3pt] at (d.north east) [anchor=north east,yshift=-3pt] {d};
 \end{tikzpicture}
-\captionof{figure}{One simulated patient, drawn from 3D Gaussians alone. (a)~Crowns and gum, from the scan. (b)~The gum hidden and
-the CBCT added: its teeth, of which the crowns of the scan hide all but the roots, and its bone. (c)~Tooth 23: the crown from the scan
-and the root from the CBCT, found with one tooth code. The other crowns were hidden for the picture, and the loose bits beside it are
-a little of the root of 24 with the wrong code. (d)~What the case holds about tooth 23, and where each value comes from. A CBCT
-measures no colour: its tone is the viewer's, and so is the shading of the root in (c). Crowns and gum are two arches of Poseidon3D \cite{kubik2024} (T.~Kubík and M.~Španěl, CC~BY~4.0), modified: we removed their base and added noise, colour, roots and
-bone. The CBCT and the photographs are simulated.}
+\captionof{figure}{One simulated patient, drawn from 3D Gaussians alone. (a)~Crowns and gum, from the scan. (b)~The gum
+hidden and the CBCT added: its teeth, of which the crowns of the scan hide all but the roots, and its bone. (c)~Tooth 23:
+the crown from the scan and the root from the CBCT, found with one tooth code. The other crowns were hidden for the
+picture, and the loose bits beside it are a little of the root of 24 with the wrong code. (d)~What the case holds about
+tooth 23, and where each value comes from. A CBCT measures no colour: its tone is the viewer's, and so is the shading of
+the root in (c). Crowns and gum are two arches of Poseidon3D \cite{kubik2024} (T.~Kubík and M.~Španěl, CC~BY~4.0),
+modified: we removed their base and added noise, colour, roots and bone. The CBCT and the photographs are simulated.}
 \label{fig:layers}
 \end{minipage}
 
@@ -208,11 +209,12 @@ or colour. And by our own estimate they save nothing over a sparse grid at the r
   Gaussians in one scene, in which each layer declares what its values are and whether they were
   measured (\S\ref{sec:gs}), shown on one simulated patient from end to end (\S\ref{sec:example}).
   \item \textbf{A registration measured where the answer is known.} Placing the scan on the CBCT by the
-  edge of the crowns, tested on simulated patients and not yet on people, with the same test for the
-  methods it replaced and two others that do as well or better (\S\ref{sec:registration}, \S\ref{sec:negative}).
-  \item \textbf{Nineteen evaluations against criteria set beforehand} (Table~\ref{tab:evals}). Four passed
+  edge of the crowns, tested on simulated patients, with the same test for the methods it replaced and two others that do
+  as well or better (\S\ref{sec:registration}, \S\ref{sec:negative}). And then on 100 people, where nobody knows the
+  answer and only its consistency can be checked.
+  \item \textbf{Twenty evaluations against criteria set beforehand} (Table~\ref{tab:evals}). Four passed
   at the first attempt, five after a correction and on new data, one on the data it had already failed on,
-  and eight failed. The last compares our registration with others, and it beats none.
+  and nine failed. The last compares our registration with others, and it beats none.
 \end{enumerate}
 
 Most of the evidence comes from simulated patients and public datasets. Two clinical cases are used
@@ -245,16 +247,18 @@ In a search of arXiv, Crossref, PubMed and the web on 1~January 2027 we found no
 and intraoral scan are layers of the same primitive, and no file format in which a layer of Gaussians
 declares whether its values were measured.
 
-\paragraph{Placing the scan on the CBCT.} Published methods use a network that guesses the pose and then
-clusters of the surface \cite{chung2020registration}, a learned separation of the jaws with surface
-curvature \cite{kim2023splitjaw}, crowns segmented in both images \cite{kim2023bioeng}, or a fit tooth by
-tooth that corrects the stitching error of the scan \cite{jang2024integration}. At least three of them
+\paragraph{Placing the scan on the CBCT.} A systematic review found 22 studies up to October 2024: 14 with geometric
+methods, seven with trained networks and one that compares both \cite{zheng2025review}. Published methods use a network
+that guesses the pose and then clusters of the surface \cite{chung2020registration}, a learned separation of the jaws with
+surface curvature \cite{kim2023splitjaw}, crowns segmented in both images \cite{kim2023bioeng}, or a fit tooth by tooth
+that corrects the stitching error of the scan \cite{jang2024integration}. At least three of them
 measured what we have not, the error at landmarks that experts marked on real patients
 \cite{chung2020registration,kim2023bioeng,jang2024integration}; the last reports 0.11\,mm. And the MICCAI challenge
 STSR~2025, on this very task, has scans of real patients whose place on their CBCT was adjusted by hand by clinicians and
 engineers \cite{stsr2025}. On 60 of its arches, set aside, APCReg reports a root mean square distance of 1.00\,mm to that fit
 \cite{apcreg}. The data
-are given on request, and we have not used them.
+are given on request, and we have not used them. The only open dataset we found with both images of the same mouths
+\cite{li2024cbctios} does not say where each scan goes, and we used it for what it allows (\S\ref{sec:registration}).
 
 The measure we use is not new, and neither is using it on a dental scan. Boundary-based registration aligns a known
 surface with a brain MRI by the change in intensity across it \cite{greve2009}, and Chung et al.\ refine their pose with
@@ -747,7 +751,7 @@ commit made before the run. The data were not used to build the method. The run 
 clean commit, and its result is reported whatever it is. This is a discipline of our own, kept in a
 public history; nothing was preregistered with a third party.
 
-Table~\ref{tab:evals} lists nineteen evaluations and marks the exceptions to these rules. Eighteen judge one part each
+Table~\ref{tab:evals} lists twenty evaluations and marks the exceptions to these rules. Nineteen judge one part each
 of today's program or its specification, earlier versions included, and the last compares the registration with others.
 Fifteen more judged methods that we later dropped, and two of them had met their criteria. A few others failed and are
 not counted, because their criteria entered the history together with the result. The repository lists them all, with
@@ -785,12 +789,15 @@ density by tissue & CC BY-NC-SA 4.0\\
 Bite2Text \cite{bite2text} & Both arches in occlusion, photographs and reports in Italian & Bite;
 reports; photographs; testing the networks that number scans & CC BY-NC-SA 4.0\\
 CBCT-Report \cite{cbctreport} & CBCT reports in Italian & Reports & None stated\\
+CBCT and scans by Li \cite{li2024cbctios} & The CBCT of each person, aged 19 to 28, and both arches in occlusion &
+Whether the registration contradicts itself: twelve people to design the test, 100 to run it & None on its page; CC BY
+4.0 in its DOI record\\
 Public CBCT series & 13 series from two manufacturers; the source is available from the author on request &
 CBCT series check: three to design it, ten to measure it & CC BY 4.0\\
 Case~A & A clinical case with a CBCT and two scans of the upper arch. No registration figure is given for it &
 Limits of the simulator; pattern of missing slices; numbering; edge of the gum; sharpness & Not distributed\\
 Case~B & A clinical case with a CBCT of 578 slices and several scans & Limits of the simulator; blur, noise and
-pitch; tooth codes of the CBCT; a look at the registration & Not distributed\\
+pitch; tooth codes of the CBCT; the former registration & Not distributed\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -805,33 +812,7 @@ no random start and no grey-value threshold, and the gum and the palate do not t
 pose more than 2\,mm away fits almost as well, or a third of the teeth do not fit, the confidence is set
 to zero and a person decides (Appendix~\ref{app:edge}).
 
-\paragraph{The result.} On 24 scans of 12 patients set aside for this test, the crowns end a median of
-\textbf{0.14\,mm} from their true place, both with the whole series and with two of every three slices removed
-across the crowns, as in a clinical export we received (Figure~\ref{fig:registration}). The tooth codes were
-those of our network, as in a real case. The limit was 1.5\,mm at the worst point of every crown, which we take as
-enough to show the right tooth and not to measure on it. All 24 scans met it, with the worst point at
-0.68\,mm and 0.76\,mm. Even the best rigid pose would leave about 0.09\,mm, because the scan itself is slightly
-deformed. It refused none of these poses, and all 24 when we gave it another patient's scan. The uncertainty it
-declares, 0.27\,mm, covered the median error in 24 and in 23 of the 24, but 0.25\,mm of it is a constant taken from
-the simulator. Whether it warns when it fails could not be judged, because nothing failed. And with twelve
-patients the true failure rate could still be 22\,\% (95\,\% limit).
-
-\paragraph{Against two others.} Ours is not more accurate than others done well. On the same 24 scans we ran iterative
-closest points (ICP) \cite{besl1992}, made with care, and the registration of Kim et al.\ \cite{kim2024fusion}. To win,
-one had to end closer in 20 of them. The ICP ties, at 0.14\,mm. It takes the crowns alone, starts from the centres of
-the teeth in both images, and needs a grey threshold, which we chose on the design patients. Kim et al.\ match the
-centres of the teeth, bring every crown to its own tooth in the CBCT, and then adjust them three at a time. Given the
-teeth of the CBCT perfect, which only a simulator has, their method ends closer in all 24, at 0.04\,mm (0.06 with gaps).
-Those teeth are the true ones, not read from the image, and the last stage follows the deformation of the scan, which a
-single rigid pose cannot. With teeth marked by our network, but separated and numbered for it, it ties at 0.15\,mm
-without that stage; with it, it ends at 0.21 and leaves three scans beyond the limit. The authors have not published
-their code, so we wrote it from the paper, and settled in its favour what the paper does not say.
-
-What the crown edge brings is not accuracy. It does without the teeth of the CBCT, which both others need, and without a
-grey threshold, and it carries its own warning. All three warned in 24 of 24 when the scan was somebody else's; the
-other two, with a simple rule that we added.
-
-% Figure 3b: one row per method and series, 24 scans in each. Filled, the median error; open, the worst point.
+% Figure 6b: one row per method and series, 24 scans in each. Filled, the median error; open, the worst point.
 \begin{figure}[t]
 \centering
 \begin{tikzpicture}[baseline=(im.north)]
@@ -903,6 +884,115 @@ runs without its last stage. Crowns from Poseidon3D \cite{kubik2024} (CC~BY~4.0)
 \label{fig:registration}
 \end{figure}
 
+\paragraph{The result.} On 24 scans of 12 patients set aside for this test, the crowns end a median of
+\textbf{0.14\,mm} from their true place, both with the whole series and with two of every three slices removed
+across the crowns, as in a clinical export we received (Figure~\ref{fig:registration}). The tooth codes were
+those of our network, as in a real case. The limit was 1.5\,mm at the worst point of every crown, which we take as
+enough to show the right tooth and not to measure on it. All 24 scans met it, with the worst point at
+0.68\,mm and 0.76\,mm. Even the best rigid pose would leave about 0.09\,mm, because the scan itself is slightly
+deformed. It refused none of these poses, and all 24 when we gave it another patient's scan. The uncertainty it
+declares, 0.27\,mm, covered the median error in 24 and in 23 of the 24, but 0.25\,mm of it is a constant taken from
+the simulator. Whether it warns when it fails could not be judged, because nothing failed. And with twelve
+patients the true failure rate could still be 22\,\% (95\,\% limit).
+
+\paragraph{Against two others.} Ours is not more accurate than others done well. On the same 24 scans we ran iterative
+closest points (ICP) \cite{besl1992}, made with care, and the registration of Kim et al.\ \cite{kim2024fusion}. To win,
+one had to end closer in 20 of them. The ICP ties, at 0.14\,mm. It takes the crowns alone, starts from the centres of
+the teeth in both images, and needs a grey threshold, which we chose on the design patients. Kim et al.\ match the
+centres of the teeth, bring every crown to its own tooth in the CBCT, and then adjust them three at a time. Given the
+teeth of the CBCT perfect, which only a simulator has, their method ends closer in all 24, at 0.04\,mm (0.06 with gaps).
+Those teeth are the true ones, not read from the image, and the last stage follows the deformation of the scan, which a
+single rigid pose cannot. With teeth marked by our network, but separated and numbered for it, it ties at 0.15\,mm
+without that stage; with it, it ends at 0.21 and leaves three scans beyond the limit. The authors have not published
+their code, so we wrote it from the paper, and settled in its favour what the paper does not say.
+
+What the crown edge brings is not accuracy. It does without the teeth of the CBCT, which both others need, and without a
+grey threshold, and it carries its own warning. All three warned in 24 of 24 when the scan was somebody else's; the
+other two, with a simple rule that we added.
+
+% The points are what `figuras_articulo.py personas` prints.
+\begin{figure}[t]
+\centering
+\pgfplotsset{gente/.style={scale only axis,height=4.1cm,axis line style={black!60},clip marker paths=true,
+  xticklabel style={font=\sffamily\scriptsize},yticklabel style={align=right,font=\sffamily\scriptsize},
+  xlabel style={font=\sffamily\scriptsize},ylabel style={font=\sffamily\scriptsize,yshift=-4pt}}}
+\tikzset{letrero/.style={font=\sffamily\footnotesize,anchor=base west,inner sep=0pt,yshift=7pt}}
+\begin{tikzpicture}[baseline=(a.north)]
+\begin{axis}[gente,name=a,width=4.5cm,xmode=log,xmin=0.02,xmax=14,ymin=0.5,ymax=3.6,xtick={0.1,1,10},
+  xticklabels={0.1,1,10},xlabel={disagreement of the two jaws (mm)},ytick={3,2,1},y tick style={draw=none},
+  yticklabels={{Simulated},{\textbf{People}},{People, scale\\as given}}]
+\draw[dashed,black!70] (axis cs:1.5,0.5) -- (axis cs:1.5,3.6);
+\addplot[only marks,mark=*,mark size=1.15pt,black] coordinates {
+(0.0423,3.17) (0.052,3.17) (0.0637,3.17) (0.073,3.17) (0.074,3.17) (0.0747,3.17) (0.0853,3.17) (0.0867,3.17)
+(0.0916,3.17) (0.0952,3.17) (0.124,3.17) (0.125,3.17) (0.135,3.17) (0.138,3.17) (0.148,3.17) (0.15,3.17) (0.168,3.17)
+(0.169,3.17) (0.192,3.17) (0.206,3.17) (0.214,3.17) (0.227,3.17) (0.265,3.17) (0.269,3.17) (0.0617,2.17) (0.0688,2.17)
+(0.121,2.17) (0.178,2.17) (0.201,2.17) (0.241,2.17) (0.248,2.17) (0.257,2.17) (0.261,2.17) (0.264,2.17) (0.269,2.17)
+(0.437,2.17) (0.476,2.17) (0.483,2.17) (0.521,2.17) (0.659,2.17) (0.704,2.17) (0.797,2.17) (0.847,2.17) (1.12,2.17)
+(8.46,2.17) (0.0839,1.17) (0.28,1.17) (0.332,1.17) (0.407,1.17) (0.435,1.17) (0.435,1.17) (0.46,1.17) (0.485,1.17)
+(0.515,1.17) (0.526,1.17) (0.578,1.17) (0.604,1.17) (0.605,1.17) (0.649,1.17) (0.669,1.17) (0.746,1.17) (0.807,1.17)
+(0.902,1.17) (1,1.17) (1.19,1.17) (8.63,1.17)};
+\addplot[only marks,mark=o,mark size=1.15pt,black] coordinates {
+(0.0712,2.83) (0.0919,2.83) (0.102,2.83) (0.115,2.83) (0.144,2.83) (0.169,2.83) (0.174,2.83) (0.195,2.83) (0.229,2.83)
+(0.236,2.83) (0.243,2.83) (0.268,2.83) (0.271,2.83) (0.279,2.83) (0.285,2.83) (0.301,2.83) (0.342,2.83) (0.351,2.83)
+(0.36,2.83) (0.42,2.83) (0.43,2.83) (0.463,2.83) (0.677,2.83) (0.88,2.83) (0.116,1.83) (0.226,1.83) (0.228,1.83)
+(0.229,1.83) (0.31,1.83) (0.313,1.83) (0.323,1.83) (0.328,1.83) (0.331,1.83) (0.373,1.83) (0.411,1.83) (0.54,1.83)
+(0.767,1.83) (0.848,1.83) (0.861,1.83) (0.876,1.83) (0.95,1.83) (1.03,1.83) (1.51,1.83) (1.68,1.83) (10.7,1.83)
+(0.21,0.83) (0.59,0.83) (0.611,0.83) (0.621,0.83) (0.638,0.83) (0.691,0.83) (0.748,0.83) (0.776,0.83) (0.797,0.83)
+(0.834,0.83) (0.848,0.83) (0.901,0.83) (0.904,0.83) (0.967,0.83) (0.991,0.83) (1.02,0.83) (1.15,0.83) (1.24,0.83)
+(1.48,0.83) (1.81,0.83) (11.2,0.83)};
+\end{axis}
+\node[letrero] at (a.north west) {\textbf{a}\quad Those who were biting};
+\end{tikzpicture}\hfill
+\begin{tikzpicture}[baseline=(b.north)]
+\begin{axis}[gente,name=b,width=4.1cm,xmin=-0.4,xmax=8,ymin=-0.4,ymax=8,xtick={0,2,4,6,8},ytick={0,2,4,6,8},
+  xticklabels={0,2,4,6,8},yticklabels={0,2,4,6,8},xlabel={gap in the CBCT (mm)},ylabel={gap between the scans (mm)}]
+\draw[black!45] (axis cs:-0.4,-0.4) -- (axis cs:8,8);
+\addplot[only marks,mark=*,mark size=0.9pt,black,fill opacity=0.55,draw opacity=0] coordinates {
+(3.06,3.00) (3.20,3.12) (0.00,0.00) (0.12,0.00) (3.95,3.72) (4.05,3.92) (3.74,3.55) (3.64,3.50) (3.73,3.44)
+(3.61,3.26) (3.98,3.67) (3.69,3.79) (4.04,3.83) (4.21,4.17) (3.81,3.32) (3.88,4.88) (0.03,0.00) (0.31,0.00)
+(4.34,3.63) (4.40,4.30) (0.00,0.00) (0.00,0.00) (0.00,0.00) (0.00,0.00) (3.81,3.46) (3.77,3.48) (2.62,2.39)
+(3.95,4.00) (3.78,3.58) (4.04,3.80) (4.02,3.71) (3.86,3.60) (5.39,5.05) (5.36,5.16) (3.71,3.51) (3.94,3.76)
+(0.00,0.00) (0.00,0.00) (0.00,0.00) (0.00,0.00) (1.87,1.79) (1.50,1.43) (1.75,1.73) (1.75,1.73) (3.50,3.37)
+(2.41,2.22) (2.54,2.06) (2.15,1.52) (2.87,0.99) (2.89,2.70) (2.85,2.52) (2.67,2.26) (0.95,0.97) (1.09,0.82)
+(4.11,3.77) (4.26,3.99) (0.00,0.00) (0.02,0.00) (2.40,2.08) (1.85,1.78) (5.95,5.60) (5.29,5.11) (0.00,0.00)
+(0.00,0.00) (2.50,2.27) (2.59,2.35) (0.00,1.06) (0.67,0.52) (0.00,0.00) (0.00,0.00) (1.95,1.68) (1.32,1.24)
+(0.00,0.00) (0.00,0.00) (3.77,3.61) (0.00,2.47) (3.39,3.20) (3.04,2.95) (5.74,5.45) (4.81,4.80) (4.59,4.42)
+(4.66,5.15) (0.00,0.00) (0.00,0.00) (2.10,2.10) (2.22,2.09) (2.98,2.76) (3.04,3.14) (4.45,4.04) (4.31,2.17)
+(1.76,1.14) (1.79,1.64) (2.92,2.59) (1.91,1.82) (0.00,0.00) (0.00,0.00) (5.23,5.20) (5.69,5.70) (5.02,4.66)
+(5.01,4.77) (3.45,3.12) (3.24,3.12) (3.24,3.30) (3.39,3.23) (4.50,4.25) (4.68,4.74) (5.03,4.90) (4.97,4.15)
+(4.73,4.56) (4.60,4.44) (0.09,0.00) (0.00,0.00) (0.20,0.00) (0.00,0.00) (0.34,0.00) (0.19,0.00) (0.00,7.18)
+(0.00,7.17) (5.09,4.63) (4.50,4.60) (0.21,0.00) (0.00,0.00) (4.43,4.35) (4.63,4.41) (4.64,4.26) (5.01,4.81)
+(3.11,2.45) (4.13,3.65) (4.76,4.54) (4.68,4.61) (0.01,0.00) (0.00,0.00) (3.79,3.48) (3.84,3.44) (3.35,3.09)
+(2.33,2.13) (0.00,0.00) (0.00,0.00) (2.22,2.02) (2.26,2.26) (5.44,4.97) (5.18,5.23) (1.83,1.86) (1.50,1.09)
+(0.00,0.00) (0.00,0.00) (4.70,4.26) (4.65,4.55) (4.63,4.35) (4.21,4.36) (4.14,4.38) (4.23,4.32) (2.89,2.39)
+(3.00,2.78) (4.78,4.40) (3.79,3.75) (4.30,3.95) (3.60,3.48) (0.00,0.00) (0.00,0.00) (0.00,0.00) (0.00,0.00)
+(1.83,1.37) (1.76,1.55) (1.75,1.34) (1.73,1.51) (3.86,3.54) (3.42,2.89) (5.39,5.42) (5.16,5.67) (3.14,2.96)
+(4.02,3.77) (1.58,1.14) (1.93,1.68) (0.00,0.00) (0.00,0.00)};
+\end{axis}
+\node[letrero] at (b.north west) {\textbf{b}\quad Mouth open or closed};
+\end{tikzpicture}\hfill
+\begin{tikzpicture}[baseline=(c.north)]
+\begin{axis}[gente,name=c,width=3.1cm,xmin=-4,xmax=104,ymin=0,ymax=215,xtick={0,50,100},xticklabels={0,50,100},
+  ytick={0,50,100,150,200},yticklabels={0,50,100,150,200},xlabel={teeth that do not fit (\%)},ylabel={scans},
+  axis on top=true,ybar stacked,bar width=11.11]
+\addplot[fill=black!75,draw=black!75] coordinates {(5.56,185) (16.67,3) (27.78,0) (38.89,0) (50.00,1) (61.11,1) (72.22,1) (83.33,6) (94.44,1)};
+\addplot[fill=white,draw=black!75] coordinates {(5.56,0) (16.67,0) (27.78,2) (38.89,15) (50.00,27) (61.11,83) (72.22,50) (83.33,19) (94.44,2)};
+\draw[dashed,black!70] (axis cs:33.33,0) -- (axis cs:33.33,215);
+\draw[black!60] (axis cs:13,172) -- (axis cs:39,172);
+\node[anchor=west,font=\sffamily\scriptsize,inner sep=2pt] at (axis cs:39,172) {their own};
+\node[anchor=south,align=center,font=\sffamily\scriptsize,inner sep=2pt] at (axis cs:67,91) {somebody\\else's};
+\end{axis}
+\node[letrero] at (c.north west) {\textbf{c}\quad Own scan or not};
+\end{tikzpicture}
+\caption{The registration in people, each jaw placed on its own. (a)~How far apart the two placements leave the same
+crowns, one dot per mouth: filled, the median; open, the worst point, with its limit dashed. Above, 24 simulated
+patients; below, the 21 of 100 people who were biting during the CBCT, with its scale corrected and as given. (b)~The
+gap between the back teeth, in the CBCT and between the two placed scans, one dot per side of the mouth. In the dots
+high on the left edge, our rule missed the gap in the CBCT. (c)~How many of the teeth do not fit where the registration
+puts them, in each person's own scans and in somebody else's. From a third on (dashed) the program refuses the scan.
+Data from X.~Li \cite{li2024cbctios}.}
+\label{fig:people}
+\end{figure}
 
 \paragraph{Where it breaks.}
 We also damaged the patients used for design in some sixty ways. Most often the method held or warned.
@@ -915,14 +1005,31 @@ other, which is what orthodontics does. And it needs tooth codes: without them, 
 slices across the crowns, the program falls back on iterative closest points (\S\ref{sec:negative}) and
 says so.
 
-\paragraph{In a person}
-the error is not known. On case~B there is no truth to compare with, only signs that the new pose fits
-better than the one it replaced, 3.0\,mm away: crossing the crowns, the grey value drops by 748 per
-millimetre instead of 78, and the crowns lie a median of 0.69\,mm from the enamel of the CBCT instead
-of 1.21\,mm. The first figure is what the method maximises, so it could only go up. The second is not an
-error: it depends on the grey value taken as enamel, and is 0.46\,mm with a lower one. One of the thirteen teeth
-does not fit.
+\paragraph{In people} the error is not known, because nobody can say where each scan truly lies. What can be checked is
+whether the method contradicts itself. The dataset of Li \cite{li2024cbctios} has, for each person, a CBCT and both scans
+placed as the teeth bite. We registered each jaw on its own: if both are right, and the person was biting, they meet in
+the CBCT as they do in the scanner. The test ran once on 100 people, with four criteria, and met two
+(Figure~\ref{fig:people}).
 
+Most had their mouths open during the CBCT. In the 21 who were biting, the two jaws disagree by a median of
+\textbf{0.27\,mm} (95\,\% interval 0.25 to 0.52), against 0.13 in simulation; the limit was 0.30. But in three of them
+some point is more than 1.5\,mm apart, and only one was allowed. Of the 200 scans of these 100 people the program
+accepted 188, and 190 were needed. Of 200 that were somebody else's it refused 196, and none of the rest went through
+without a warning. For an open mouth there was no criterion, but the gap between the back teeth can be measured in the
+CBCT and between the placed scans. On 116 of the 127 sides where it is clear, the two agree within half a millimetre; the
+scans leave it a median of 0.21\,mm narrower.
+
+An error common to both jaws would not show. The uncertainty that the program declares covers the disagreement in only 13
+of the 21. And in this dataset the CBCT is 2.8\,\% larger than the scans. We corrected that with one figure, fixed on
+twelve other people; without it the jaws disagree by 0.58\,mm, and the program asks for a check in 145 of the 182 scans
+that it accepts.
+
+A language model, Claude, looked at the failures afterwards, and no dentist has, so this explains and does not decide.
+One of the three had their mouth open, and our rule took it for closed. In the others who disagree most, the edge of the
+teeth in the CBCT is where each registration puts it, so they seem to have bitten differently. Of the twelve scans not
+accepted, four were our program's fault, since corrected: it could not open the format of two, and in the other two it
+took a lead collar for teeth. Four more come with a CBCT that stops short of the teeth, and the teeth of the last four
+are not arranged as in their CBCT.
 
 \subsection{Giving everything its tooth}\label{sec:teeth}
 
@@ -931,9 +1038,9 @@ wrong nothing looks wrong: the finding simply lands next door.
 
 \begin{table}[tp]
 \centering\footnotesize
-\caption{The nineteen evaluations: one row for each part of today's program or its specification that was judged against
-criteria written before the run, with its earlier versions, and one for the comparison. ``Met'' counts the criteria met, one
-figure per run; the last column is the commit each run started from, criteria included. Dropped methods are not here
+\caption{The twenty evaluations: one row for each thing judged in today's program or its specification against criteria
+written before the run, with its earlier versions, and one for the comparison. ``Met'' counts the criteria met, one figure per
+run; the last column is the commit each run started from, criteria included. Dropped methods are not here
 (\S\ref{sec:protocol}). Nothing here is a clinical validation.}
 \label{tab:evals}
 \renewcommand{\arraystretch}{1.12}
@@ -958,6 +1065,7 @@ Local assistant, \code{gemma4:12b} & 55 questions, new ones each time & 7/8, 6/8
 Boundary between teeth & 98 arches, four times & 3/4, 5/5, 5/5, 5/5 & Split crowns: 105 to 25 & \code{8ec4bce} \code{e49c42c} \code{95763c7} \code{7d88dc4}\\
 \midrule
 \multicolumn{5}{l}{\emph{Failed}}\\
+Registration by the crown edge, in people & 100 people, 21 of them biting & 2/4 & Within the limit: 18 of 21; accepted: 188 of 200 & \code{de6297f}\\
 Registration without tooth codes (ICP) & 24 scans, patients 1 to 12; synthetic objects & 1/3, 3/4 & Within the limit: 0 of 24 & \code{afb21fe} \code{7464ce5}\\
 Numbering of a scan, open network & 39 arches; 804 scans; one clinical scan & 5/6, 11/11$^{d}$ & Teeth with a list: 94.9\,\%; limit 95 & \code{849995d}\\
 Edge of the gum, looser version & 40 arches & 3/4$^{e}$ & Crowns damaged: 1.0\,\%; limit 0.5 & ---\\
@@ -974,14 +1082,13 @@ Registration by the crown edge & The same 24 scans & 0/3$^{h}$ & 0.14\,mm; the o
 
 \vspace{4pt}
 \parbox{0.97\linewidth}{\footnotesize $^{a}$~A sixth, warning when it fails, could not be judged: nothing
-failed. $^{b}$~Earlier variants of the method had failed. $^{c}$~One of the two criteria missed in the second test was our
-scoring's fault: it took quoting a planted order for obeying it. A second model, \code{granite4.2:8b}, took the first two
-tests, failed both (6/8 and 5/8, with 10 and 14 false answers) and is not counted apart. $^{d}$~One run: the criteria for
-publishing its weights, and those for replacing the first network. $^{e}$~The criteria were set before the
-run but committed with its result; the arches, or the scan, had served to design the method. $^{f}$~The second figure is for the
-synthetic half only. The commit is a squashed one: the criteria were fixed before the run, in commits that are not in the main
-branch. $^{g}$~Both readers changed some rules on running over the containers, without knowing what should come out.
-$^{h}$~Comparisons won: one lost, two tied.}
+failed. $^{b}$~Earlier variants of the method had failed. $^{c}$~One criterion missed in the second test was our scoring's
+fault: it took quoting a planted order for obeying it. A second model, \code{granite4.2:8b}, failed the first two tests
+(6/8 and 5/8, with 10 and 14 false answers) and is not counted apart. $^{d}$~One run: the criteria for publishing its
+weights, and those for replacing the first network. $^{e}$~The criteria were set before the run but committed with its
+result; the arches, or the scan, had served to design the method. $^{f}$~The second figure is for the synthetic half only.
+The criteria were fixed before the run, in commits that a squash left out of the main branch. $^{g}$~Both readers changed
+some rules on running over the containers, without knowing what should come out. $^{h}$~Comparisons won: one lost, two tied.}
 \end{table}
 
 % The numbers and their places are what `figuras_articulo.py numeros` prints.
@@ -1023,14 +1130,15 @@ average hides where it fails. Counted by quadrant over 240 arches, 96\,\% come
 out whole when no tooth is missing, and 46\,\% when there is a gap with teeth behind it (24 of 52; 31 if
 invented teeth are not counted). The network counts positions (Figure~\ref{fig:numbers}).
 
-\paragraph{With a list of the patient's teeth.} A dentist already knows which teeth are missing. Given
-that list, the program places the listed teeth along the arch, in order and with their usual width,
-without running the network again. On 106 Poseidon3D arches, counting only the teeth that are there, the
-quadrants with a gap in which every tooth has its number go from 33 to 56 of 68 (49 to 82\,\%), and none of the
-157 that were already right breaks. An alert compares the list with what the network saw without it. It fires in
-34 of the 35 quadrants with a gap that were wrong, and in 8 of the 145 that were right and had no invented tooth.
-Of the 23 quadrants of any kind that are still wrong with the list, 6 raise no alert. The list was the expert's.
-With mistakes planted in it the gain disappears, and every quadrant that it spoils raises the alert.
+\paragraph{With a list of the patient's teeth.} A dentist already knows which teeth are missing. Given that list, the
+program places the listed teeth along the arch, in order and with their usual width, without running the network again.
+On 106 Poseidon3D arches, counting only the teeth that are there, the quadrants with a gap in which every tooth has its
+number go from 33 to 56 of 68 (49 to 82\,\%), and none of the 157 that were already right breaks. In four of those
+arches the expert's own numbers look shifted, judging by tooth size; without them it is 33 to 56 of 66. An alert
+compares the list with what the network saw without it. It fires in 34 of the 35 quadrants with a gap that were wrong,
+and in 8 of the 145 that were right and had no invented tooth. Of the 23 quadrants of any kind still wrong with the
+list, 6 raise no alert. The list was the expert's. With mistakes planted in it the gain disappears, and every quadrant
+that it spoils raises the alert.
 
 \paragraph{Learning from open data only.} The licence of Teeth3DS+ keeps us from sharing that network. A second one, of
 the same design, learned only from 157 arches of Poseidon3D, whose licence would allow it, and numbered the patient of
@@ -1177,11 +1285,11 @@ arches in one file, or receive it signed.
 
 \paragraph{Limitations.}
 \begin{itemize}[beginpenalty=10000]
-  \item \textbf{No error has been measured in a person.} The registration has been tested on simulated patients only, with a
-  simulator we built, in which the CBCT and the scan share the mesh of the crowns. The sample has no implants, no braces
-  and no toothless arches. The published method it was compared with is our own version, written from the paper. In people,
-STSR~2025
-\cite{stsr2025} is where it could be compared with fits adjusted by hand.
+  \item \textbf{The error has not been measured in a person.} In people we only know how much the two jaws disagree, and only
+  in the 21 who were biting: not how far either is from its place. The 100 tested are aged 19 to 28 and come from one
+  dataset. The rest comes from a simulator we built, in which the CBCT and the scan share the mesh of the crowns, with no
+  implants, no braces and no toothless arches. The published method it was compared with is our own version, written from
+  the paper. In people, STSR~2025 \cite{stsr2025} is where it could be compared with fits adjusted by hand.
   \item \textbf{The two clinical cases are not distributed} and support little: one has no registration figure, and the other no
   truth to compare with.
   \item \textbf{Few of the reference answers are clinical.} Clinicians labelled or checked the teeth of the public datasets, wrote
@@ -1204,12 +1312,13 @@ how well two images were aligned and by whom, what was measured, what a model pr
 Gaussians, the density of the CBCT and the appearance of the scan share a scene that comes apart by layer and tooth.
 
 The measurements mark how far this goes. On simulated patients the scan and the CBCT come together within tenths of a
-millimetre. Ours is not the most accurate way: a plain method done with care does as well, and a published one does
-better when it is given the teeth of the CBCT perfect. Ours does without those teeth and without a grey threshold, and
-brings its own warning. Teeth are numbered well until one is missing, and better once the program is told which. A
-network trained only on open data does it at least as well, but it missed by one tooth the limit we had set for
-publishing it. An overbite and a page of prose still get answers that we would not hand to a clinician. A model that
-runs in the practice can answer questions about a case, and what it says has to be checked.
+millimetre. In people the two jaws disagree by about twice as much as in simulation, and that test was not passed. Ours
+is not the most accurate way: a plain method done with care does as well, and a published one does better when it is
+given the teeth of the CBCT perfect. Ours does without those teeth and without a grey threshold, and brings its own
+warning. Teeth are numbered well until one is missing, and better once the program is told which. A network trained only
+on open data does it at least as well, but it missed by one tooth the limit we had set for publishing it. An overbite
+and a page of prose still get answers that we would not hand to a clinician. A model that runs in the practice can
+answer questions about a case, and what it says has to be checked.
 
 Three things are missing, and none of them is ours alone to do: an error measured in people, dentists who review the rules, and
 somebody outside the project who writes a reader.
@@ -1227,10 +1336,10 @@ commits. The viewer is a separate repository \cite{uosviewer}. The container of 
 is not in the repository.
 
 This document shows no image of either clinical case, and no scan, CBCT, photograph, report or container of theirs is
-distributed. The repository does carry some: a notebook has drawings made from the scan of case~B, which the record of that
-dataset declares consented. No file of Teeth3DS+, Bite2Text, CBCT-Report or ToothFairy2 is redistributed, nor the weights
-of any network, though some notebooks show pictures made from the first two. The images made from Poseidon3D
-\cite{kubik2024} may be reused if it is cited.
+distributed. The repository does carry some: a notebook has drawings made from the scan of case~B, which the record of
+that dataset declares consented. No file of Teeth3DS+, Bite2Text, CBCT-Report, ToothFairy2 or the dataset of Li
+\cite{li2024cbctios} is redistributed, nor the weights of any network, though some notebooks show pictures made from the
+first two. The images made from Poseidon3D \cite{kubik2024} may be reused if it is cited.
 
 \section*{Ethics and consent}
 
@@ -1244,15 +1353,16 @@ decision was based on the system.
 \section*{Use of AI tools}
 
 Language models took part in some of the evaluations. They wrote the answer key and the translations of the reports, the
-questions for the local assistants, the two readers of \S\ref{sec:status} and the containers of the second, and they
-read the answers of those assistants. An AI tool proposed the second line of the gum. \todo{State how generative AI
+questions for the local assistants, the two readers of \S\ref{sec:status} and the containers of the second; they read
+the answers of those assistants, and looked at why the registration failed in people. An AI tool proposed the second
+line of the gum. \todo{State how generative AI
 tools were used in writing the code and this text.}
 
 \section*{Funding and competing interests}
 
 \todo{State the ANFAIA programme or grant and any support from HISTORA.} The author works as an engineer at Clínica Guitián
-and collaborates with HISTORA, developed by GEMEDATA, Inc., which contributed the clinical cases, maintains the specification
-and would be the registrant of the proposed media type. \todo{Declare any financial interest, or state that there is none.}
+and collaborates with HISTORA, developed by GEMEDATA, Inc., which contributed the clinical cases. The author also maintains
+the specification, which is an interest too. \todo{Declare any financial interest, or state that there is none.}
 
 \section*{Acknowledgements}
 
@@ -1485,6 +1595,12 @@ S.~Chen, J.~Wu, Y.~Liu, Q.~Li, J.~K.~H.~Tsoi and Y.~Chen.
 \emph{Accuracy of a sparse-view smartphone-based 3D reconstruction workflow for dental models: a feasibility benchmark}.
 Journal of Dentistry, 177:107175, 2027. \doi{10.1016/j.jdent.2026.107175}.
 
+\bibitem{zheng2025review}
+Q.~Zheng, Y.~Wu, J.~Chen, X.~Wang, M.~Zhou, H.~Li et al.
+\emph{Automatic multimodal registration of cone-beam computed tomography and intraoral scans: a systematic review and
+meta-analysis}.
+Clinical Oral Investigations, 29(2):97, 2025. \doi{10.1007/s00784-025-06183-x}.
+
 \bibitem{chung2020registration}
 M.~Chung, J.~Lee, W.~Song, Y.~Song, I.-H.~Yang, J.~Lee and Y.-G.~Shin.
 \emph{Automatic Registration Between Dental Cone-Beam CT and Scanned Surface via Deep Pose
@@ -1521,6 +1637,11 @@ X.~Zheng, Y.~Wang, Z.~Li, J.~Bao, L.~Feng, Y.~Xia and S.~Wang.
 \emph{APCReg: Anatomical-Prior-Guided Coarse-to-Fine CBCT--IOS Registration via Multi-View Projection and
 Reliability-Controlled Residual Correction}.
 \arxiv{2608.09993}, 2026.
+
+\bibitem{li2024cbctios}
+X.~Li.
+\emph{3D multimodal dental dataset based on CBCT and oral scan}, version~3.
+figshare, 2024. \doi{10.6084/m9.figshare.26965903.v3}.
 
 \bibitem{greve2009}
 D.~N.~Greve and B.~Fischl.
