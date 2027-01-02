@@ -69,7 +69,7 @@ from fusion_agents.registration import (  # noqa: E402
     kabsch,
     rotacion_de_vector,
 )
-from ingestion_agents import ArtifactStore, cbct_agent  # noqa: E402
+from ingestion_agents import ArtifactStore, IngestionOutput, cbct_agent  # noqa: E402
 from ingestion_agents.mesh_agent import read_mesh  # noqa: E402
 
 RESUMEN_EN = "Measures the registration on real people, from how their two arches bite."
@@ -95,7 +95,8 @@ CASI_TODOS = 0.95  # …en 95 de cada 100. Lo mismo para P3 y P4, los vetos
 PERSONAS_MINIMAS = 10  # con menos bocas cerradas, P1 y P2 no se juzgan
 
 # --- dónde se mira si mordía ------------------------------------------------ #
-DENTADURA_MM = (82, 66, 56)  # lo que mide como mucho una dentadura: ancho, fondo y alto
+DENTADURA_MM = (82, 70, 56)  # lo que mide como mucho una dentadura: ancho, fondo y alto
+OTRA_ARCADA = 0.5  # cuánto tiene que tener una masa, al lado de la mayor, para ser la otra arcada
 MUELAS_MM = (18, 48)  # cuánto quedan por detrás del diente más adelantado
 MAXIMO_HUECO_MM, ESMALTE_MM = 10.0, 1.25
 COLUMNAS_MINIMAS = 300
@@ -171,10 +172,17 @@ class Escaneo:
         return self.V[self.fdi > 0]
 
 
+def fichero_del_escaneo(datos: Path, caso: str, arcada: str) -> Path:
+    """Casi todos vienen en STL, y alguno en PLY."""
+    stl = datos / caso / f"{caso}_{arcada.capitalize()}JawScan.stl"
+    ply = stl.with_suffix(".ply")
+    return ply if ply.is_file() and not stl.is_file() else stl
+
+
 def lee_escaneo(datos: Path, etiquetas: Path, caso: str, arcada: str) -> Escaneo:
     """El escaneo con sus etiquetas limpias, como en un caso real. Si no se pudo numerar, sin
     ninguna: el registro lo dirá."""
-    stl = datos / caso / f"{caso}_{arcada.capitalize()}JawScan.stl"
+    stl = fichero_del_escaneo(datos, caso, arcada)
     malla = read_mesh(stl)
     V = malla["positions"].astype(np.float64)
     numeros = etiquetas / caso / f"etiquetas_{arcada}.npy"
@@ -199,26 +207,50 @@ def en_mordida(arriba: Escaneo, abajo: Escaneo) -> bool:
 # --------------------------------------------------------------------------- #
 # ¿Mordía en el CBCT?
 # --------------------------------------------------------------------------- #
+class SinArcadas(ValueError):
+    """En ese CBCT no salen las dos arcadas."""
+
+
+def en_masas(p: np.ndarray, lado: float) -> tuple[np.ndarray, np.ndarray]:
+    """`(de qué masa contigua es cada punto, cuántos tiene cada una)`, con cubos de `lado` mm. La 0
+    son los puntos sueltos."""
+    cubo = tuple(((p - p.min(0)) / lado).astype(int).T)
+    cuantos = np.zeros([c.max() + 1 for c in cubo], np.int32)
+    np.add.at(cuantos, cubo, 1)
+    masa, n = ndi.label(cuantos >= 3)
+    de_cual = masa[cubo]
+    return de_cual, np.bincount(de_cual, minlength=n + 1)
+
+
 def dentadura(v: np.ndarray, ejes: tuple[np.ndarray, ...]) -> tuple[int, np.ndarray]:
     """`(umbral, puntos (x, y, z) en mm)` de los dientes. El umbral sube hasta que la masa más
-    grande mide lo que una dentadura: por debajo arrastra hueso."""
+    grande mide lo que una dentadura: por debajo arrastra hueso.
+
+    El metal que entra por abajo o por arriba, como un protector de plomo, no cuenta: se aparta con
+    la regla del recorte del `cbct-agent`. Y si la boca está tan abierta que las dos arcadas son dos
+    masas, se cogen las dos.
+    """
     z, y, x = ejes
+    k, j, i = np.nonzero(v >= cbct_agent.HU_ESMALTE)
+    if not len(k):
+        raise SinArcadas("no se encuentra la dentadura")
+    p, gris = np.c_[x[i], y[j], z[k]], v[k, j, i]
+    masa, cuantos = en_masas(p, cbct_agent.PASO_AGRUPACION_MM)
+    for m in np.flatnonzero(cuantos[1:] >= cbct_agent.VOXELES_MINIMOS) + 1:
+        if cbct_agent._metal_del_borde(p[masa == m], gris[masa == m], z):
+            p, gris, masa = (q[masa != m] for q in (p, gris, masa))
     for umbral in range(2000, 4001, 200):
-        k, j, i = np.nonzero(v >= umbral)
-        if len(k) < 1000:
+        q = p[gris >= umbral]
+        if len(q) < 1000:
             break
-        p = np.c_[x[i], y[j], z[k]]
-        celda = tuple(((p - p.min(0)) / 3.0).astype(int).T)
-        cuantos = np.zeros([c.max() + 1 for c in celda], np.int32)
-        np.add.at(cuantos, celda, 1)
-        masa, n = ndi.label(cuantos >= 3)
-        if n == 0:
+        masa, cuantos = en_masas(q, 3.0)
+        if len(cuantos) < 2:
             break
-        mayor = 1 + int(np.argmax(ndi.sum(cuantos, masa, range(1, n + 1))))
-        p = p[masa[celda] == mayor]
-        if (np.ptp(p, axis=0) < DENTADURA_MM).all():
-            return umbral, p
-    raise ValueError("no se encuentra la dentadura")
+        mayor = 1 + int(np.argmax(cuantos[1:]))
+        if (np.ptp(q[masa == mayor], axis=0) < DENTADURA_MM).all():
+            suyas = 1 + np.flatnonzero(cuantos[1:] >= OTRA_ARCADA * cuantos[mayor])
+            return umbral, q[np.isin(masa, suyas)]
+    raise SinArcadas("no se encuentra la dentadura")
 
 
 def superficie_de_mordida(v: np.ndarray, ejes: tuple[np.ndarray, ...], esmalte: float
@@ -240,7 +272,7 @@ def superficie_de_mordida(v: np.ndarray, ejes: tuple[np.ndarray, ...], esmalte: 
                       for ks in ((a - 1 - q for q in cerca), (b + q for q in cerca)))
     con = np.minimum(debajo, encima) >= 0.85 * esmalte
     if con.sum() < COLUMNAS_MINIMAS:
-        raise ValueError("no se ven las dos arcadas enfrentadas")
+        raise SinArcadas("no se ven las dos arcadas enfrentadas")
     X, Y, Z = x[i[con]], y[j[con]], z[a[con]] + (b - a - 1)[con] / 2 * dz
     cx, cy = X.mean(), Y.mean()
 
@@ -259,15 +291,18 @@ def superficie_de_mordida(v: np.ndarray, ejes: tuple[np.ndarray, ...], esmalte: 
         if np.hypot(*plano[1:]) < 0.6 and cerca_de.sum() > suyos.sum():
             suyos = cerca_de
     if suyos.sum() < COLUMNAS_MINIMAS:
-        raise ValueError("no se ven las dos arcadas enfrentadas")
+        raise SinArcadas("no se ven las dos arcadas enfrentadas")
     for tolerancia in (1.5, 1.2, 1.0, 1.0):
         c = np.linalg.lstsq(B[suyos], Z[suyos], rcond=None)[0]
         suyos = np.abs(B @ c - Z) < tolerancia
     return lambda px, py: base(px, py) @ c
 
 
-def entre_muelas(serie: cbct_agent.Serie) -> dict:
+def entre_muelas(serie: cbct_agent.Serie, sigue_mm: float = 0.0) -> dict:
     """Cuánto se separan las muelas de arriba de las de abajo, y si eso es morder.
+
+    El CBCT tiene que seguir `sigue_mm` hacia arriba y hacia abajo desde donde se juntan las dos
+    arcadas. Si no, es que se acaba por medio de los dientes.
 
     En cada columna con diente arriba y abajo, el hueco va desde donde el gris baja de la mitad de
     lo que tiene una pared hasta donde vuelve a subir a la mitad de lo que tiene la otra. De cada
@@ -281,6 +316,9 @@ def entre_muelas(serie: cbct_agent.Serie) -> dict:
     v, (z, y, x) = serie.volume[caja], (e[c] for e, c in zip(ejes, caja, strict=True))
     esmalte = float(np.median(v[v >= umbral]))
     altura = superficie_de_mordida(v, (z, y, x), esmalte)
+    medio = np.median(altura(p[::20, 0], p[::20, 1]))
+    if min(medio - ejes[0][0], ejes[0][-1] - medio) < sigue_mm:
+        raise SinArcadas("se acaba por medio de los dientes")
 
     j, i = np.nonzero(np.broadcast_to(((y > lo[1] + MUELAS_MM[0]) & (y < lo[1] + MUELAS_MM[1])
                                        )[:, None], v.shape[1:]))
@@ -323,28 +361,38 @@ def entre_muelas(serie: cbct_agent.Serie) -> dict:
 # --------------------------------------------------------------------------- #
 # Registrar, y comparar
 # --------------------------------------------------------------------------- #
-def registra(serie: cbct_agent.Serie, escaneos: dict[str, Escaneo], tmp: Path) -> dict[str, dict]:
-    """Lo que dice el programa de cada escaneo en ese CBCT, con los valores por defecto de
-    `caso_completo.py`. El CBCT se ingiere una sola vez."""
-    salida = {}
-    with TemporaryDirectory(dir=tmp) as carpeta, \
-            patch.object(cbct_agent, "_read_series", lambda _: serie):
-        pipe = IngestionPipeline(
-            ArtifactStore(Path(carpeta) / "a"), quarantine_dir=Path(carpeta) / "q",
-            cbct_recorte_dental=True, cbct_max_primitivas=2_500_000)
-        agente = pipe.agents[Modality.CBCT]
-        ingerido = agente.ingest(Path(carpeta))
-        with patch.object(agente, "ingest", lambda _: ingerido):
-            for nombre, e in escaneos.items():
-                inicio = time.perf_counter()
-                try:
-                    r = pipe.run(CaseInput(acquisition_id=nombre, mesh=e.stl, cbct=Path(carpeta)))
-                    dice = _lo_que_dice(pipe.fuse(r, malla=e.stl, dos_arcadas=True,
-                                                  etiquetas_origen=e.fdi))
-                except Exception as x:  # cuenta como un escaneo sin registrar, y se dice por qué
-                    dice = {"exception": f"{type(x).__name__}: {x}"}
-                salida[nombre] = dice | {"seconds": round(time.perf_counter() - inicio, 1)}
+def tuberia(carpeta: Path) -> IngestionPipeline:
+    """El programa, con los valores por defecto de `caso_completo.py`."""
+    return IngestionPipeline(ArtifactStore(carpeta / "a"), quarantine_dir=carpeta / "q",
+                             cbct_recorte_dental=True, cbct_max_primitivas=2_500_000)
+
+
+def ingiere(serie: cbct_agent.Serie, carpeta: Path) -> IngestionOutput:
+    with patch.object(cbct_agent, "_read_series", lambda _: serie):
+        return tuberia(carpeta).agents[Modality.CBCT].ingest(carpeta)
+
+
+def coloca(ingerido: IngestionOutput, escaneos: dict[str, Escaneo], carpeta: Path
+           ) -> dict[str, dict]:
+    """Lo que dice el programa de cada escaneo, con el CBCT que `ingiere` dejó en esa carpeta."""
+    salida, pipe = {}, tuberia(carpeta)
+    with patch.object(pipe.agents[Modality.CBCT], "ingest", lambda _: ingerido):
+        for nombre, e in escaneos.items():
+            inicio = time.perf_counter()
+            try:
+                r = pipe.run(CaseInput(acquisition_id=nombre, mesh=e.stl, cbct=carpeta))
+                dice = _lo_que_dice(pipe.fuse(r, malla=e.stl, dos_arcadas=True,
+                                              etiquetas_origen=e.fdi))
+            except Exception as x:  # cuenta como un escaneo sin registrar, y se dice por qué
+                dice = {"exception": f"{type(x).__name__}: {x}"}
+            salida[nombre] = dice | {"seconds": round(time.perf_counter() - inicio, 1)}
     return salida
+
+
+def registra(serie: cbct_agent.Serie, escaneos: dict[str, Escaneo], tmp: Path) -> dict[str, dict]:
+    """Lo que dice el programa de cada escaneo en ese CBCT, que se ingiere una sola vez."""
+    with TemporaryDirectory(dir=tmp) as carpeta:
+        return coloca(ingiere(serie, Path(carpeta)), escaneos, Path(carpeta))
 
 
 def vale(dice: dict) -> bool:
@@ -404,13 +452,15 @@ def escala_de(serie: cbct_agent.Serie, e: Escaneo, dice: dict) -> float:
 
 def que_falta(casos: list[str], datos: Path, etiquetas: Path) -> tuple[list[str], list[str]]:
     """Los ficheros que no están, y los escaneos sin numerar. Si se empezara sin ellos, contarían
-    como fallos del registro."""
-    ficheros = [datos / c / f"{c}_{n}" for c in casos
-                for n in ("cbct.nii.gz", *(f"{a.capitalize()}JawScan.stl" for a in ARCADAS))]
-    numeros = [etiquetas / c / f"etiquetas_{a}.npy" for c in casos for a in ARCADAS]
-    sin_fichero, sin_numero = ([str(Path(r.parent.name) / r.name) for r in rutas if not r.is_file()]
-                               for rutas in (ficheros, numeros))
-    return sin_fichero, sin_numero
+    como fallos del registro. Uno que se ha intentado numerar y no se ha podido no falta: ese sí es
+    un fallo, y `mide_personas.sh` deja dicho cuál es."""
+    sin_fichero = [f for c in casos for f in (datos / c / f"{c}_cbct.nii.gz", *(
+        fichero_del_escaneo(datos, c, a) for a in ARCADAS)) if not f.is_file()]
+    sin_numero = [etiquetas / c / f"etiquetas_{a}.npy" for c in casos for a in ARCADAS
+                  if not any((etiquetas / c / n).is_file()
+                             for n in (f"etiquetas_{a}.npy", f"sin_numerar_{a}"))]
+    return ([f"{r.parent.name}/{r.name}" for r in sin_fichero],
+            [f"{r.parent.name}/{r.name}" for r in sin_numero])
 
 
 def mide_persona(caso: str, otro: str, datos: Path, etiquetas: Path, destino: Path, commit: str
