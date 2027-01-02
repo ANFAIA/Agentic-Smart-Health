@@ -342,7 +342,7 @@ def main() -> int:
         f"arcada del escaner con el color del campo de apariencia de {manifiesto['case_id']}",
         f"{len(pos)} vertices, {100 * medido.mean():.1f} % con soporte del campo de apariencia",
         f"{len(con_color)} corona(s) con color declarado en el contenedor",
-        "`medido` indica cobertura del campo; no acredita calibracion ni medicion independiente",
+        "`measured` indica cobertura del campo; no acredita calibracion ni medicion independiente",
         (f"la columna `fdi` lleva {int((fdi > 0).sum())} vertices etiquetados por"
          " derived/seg_teeth, con el orden comprobado contra la malla"
          if fdi is not None else
@@ -356,7 +356,7 @@ def main() -> int:
     antes = int((~medido).sum())
     rgb = rellena_huecos(caras, rgb, medido, codigos)
     print(f"  {antes - int((~medido & (rgb == NEUTRO).all(1)).sum()):,} hueco(s) suelto(s) "
-          "rellenados desde sus vecinos medidos de la misma pieza (siguen con `medido` a 0)")
+          "rellenados desde sus vecinos medidos de la misma pieza (siguen con `measured` a 0)")
 
     escribe_ply(salida / "arcada-color.ply", pos, caras, rgb,
                 codigos, comentarios, medido)

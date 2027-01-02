@@ -230,6 +230,18 @@ def test_el_descriptor_dice_de_que_fichero_del_caso_sale_el_color(tmp_path, monk
     assert meta["provenance"]["source_asset"] == asset["id"]
 
 
+def test_las_mallas_de_antes_se_leen_igual(tmp_path, monkeypatch) -> None:
+    """La columna que la norma llama `measured` se llamaba `medido`."""
+    from ingestion_agents.ply import lee_malla
+
+    _, mejorado = _mejora(tmp_path, monkeypatch, "caso")
+    nueva = (mejorado / "arcada-color.ply").read_bytes()
+    assert nueva.count(b"property uchar measured\n") == 1
+    vieja = nueva.replace(b"property uchar measured\n", b"property uchar medido\n")
+    for a, b in zip(lee_malla(nueva), lee_malla(vieja), strict=True):
+        assert np.array_equal(a, b)
+
+
 def _malla_de_dos_dientes(n: int = 16) -> tuple[np.ndarray, np.ndarray]:
     """Una rejilla `n x n` partida por la MITAD, como dos piezas vecinas.
 

@@ -97,7 +97,7 @@ def test_una_gaussiana_grande_SI_cubre_un_punto_lejano() -> None:
 
 
 def test_el_ply_declara_donde_el_color_es_del_paciente(tmp_path) -> None:
-    """La columna `medido` viaja y se lee sin abrir el `.uos`."""
+    """La columna `measured` de la norma viaja y se lee sin abrir el `.uos`."""
     pos = np.array([[0.0, 0, 0], [1, 0, 0], [0, 1, 0]], np.float32)
     caras = np.array([[0, 1, 2]], np.int32)
     rgb = np.array([[10, 20, 30], [40, 50, 60], [160, 160, 160]], np.uint8)
@@ -109,7 +109,7 @@ def test_el_ply_declara_donde_el_color_es_del_paciente(tmp_path) -> None:
     crudo = ruta.read_bytes()
     fin = crudo.index(b"end_header\n") + len(b"end_header\n")
     cab = crudo[:fin].decode("ascii")
-    assert "property uchar medido" in cab
+    assert "property uchar measured" in cab
     assert "element face 1" in cab
 
     dt = np.dtype([("x", "<f4"), ("y", "<f4"), ("z", "<f4"), ("r", "u1"), ("g", "u1"),
@@ -239,7 +239,7 @@ def test_un_hueco_suelto_se_rellena_de_sus_vecinos() -> None:
 
     Sobre el caso real eran 112 vértices de 112.067 que ninguna gaussiana llegaba a cubrir,
     y en pantalla eran una mota gris azulada sobre un incisivo. Se les da el color de sus
-    vecinos medidos y `medido` **sigue a 0**: lo que se rellena es la visualización, no la
+    vecinos medidos y `measured` **sigue a 0**: lo que se rellena es la visualización, no la
     afirmación.
     """
     from export_agents.malla_mejorada import rellena_huecos
@@ -305,7 +305,7 @@ def test_el_descriptor_sale_de_los_datos_y_no_del_teclado() -> None:
     # El 17 tiene etiqueta pero nadie declaró su color: tiene que salir nombrado.
     assert meta["pieces_without_measured_colour"] == [17]
     col = {c["name"]: c for c in meta["columns"]}
-    assert "80.0 %" in col["medido"]["meaning"]
+    assert "80.0 %" in col["measured"]["meaning"]
     assert "8" not in col["fdi"]["meaning"].split(";")[0]  # el recuento va tras el `;`
     assert col["fdi"]["meaning"].startswith("codigo ISO-3950")
     assert "8 etiquetados" in col["fdi"]["meaning"]
@@ -316,7 +316,7 @@ def test_el_descriptor_sale_de_los_datos_y_no_del_teclado() -> None:
 def test_el_descriptor_dice_lo_que_el_3MF_y_el_STL_PIERDEN() -> None:
     """⚠️ **El STL es el que más se abre en un laboratorio y el que menos afirma.**
 
-    Sólo el PLY conserva `fdi` y `medido`. Callarlo haría que la pérdida pasara por
+    Sólo el PLY conserva `fdi` y `measured`. Callarlo haría que la pérdida pasara por
     ausencia: quien abre el STL ve color y no puede saber qué parte es del paciente.
     """
     from export_agents.malla_mejorada import descriptor
@@ -326,6 +326,6 @@ def test_el_descriptor_dice_lo_que_el_3MF_y_el_STL_PIERDEN() -> None:
                       np.zeros(3, np.int16), origen="c.uos", sha256_malla=None,
                       apariencia="derived/appearance.glb", piezas_con_color=[])
     assert set(meta["files"]["arcada-color.ply"]) > set(meta["files"]["arcada-color.stl"])
-    assert meta["lost_outside_ply"]["columns"] == ["fdi", "medido"]
+    assert meta["lost_outside_ply"]["columns"] == ["fdi", "measured"]
     for f in ("arcada-color.3mf", "arcada-color.stl"):
-        assert "fdi" not in meta["files"][f] and "medido" not in meta["files"][f]
+        assert "fdi" not in meta["files"][f] and "measured" not in meta["files"][f]

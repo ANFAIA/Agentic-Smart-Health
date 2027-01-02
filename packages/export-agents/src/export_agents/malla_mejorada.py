@@ -196,7 +196,7 @@ def descriptor(pos: np.ndarray, caras: np.ndarray, rgb: np.ndarray, medido: np.n
     que un programa no puede consultar y que el 3MF y el STL pierden enteros.
 
     ⚠️ **Y dice lo que cada formato NO lleva.** De los tres ficheros sólo el PLY conserva
-    `fdi` y `medido`. El STL es el que más se abre en un laboratorio y es el que menos
+    `fdi` y `measured`. El STL es el que más se abre en un laboratorio y es el que menos
     afirma: color por cara y nada más. Callarlo haría que la pérdida pasara por ausencia.
 
     Los números salen de los arrays, no del teclado: es la misma regla que ya se incumplió
@@ -205,7 +205,7 @@ def descriptor(pos: np.ndarray, caras: np.ndarray, rgb: np.ndarray, medido: np.n
     etiquetadas = sorted({int(f) for f in np.unique(fdi) if f > 0})
     sin_color = [f for f in etiquetadas if f not in set(piezas_con_color)]
     return {
-        "schema": "ash-malla-mejorada/1.0",
+        "schema": "ash-malla-mejorada/2.0",  # en la 1.0, `measured` se llamaba `medido`
         "role": "la malla del escaner con las capas que el gemelo mide encima",
         "source": origen,
         "n_vertices": int(len(pos)),
@@ -226,19 +226,19 @@ def descriptor(pos: np.ndarray, caras: np.ndarray, rgb: np.ndarray, medido: np.n
              "meaning": f"codigo ISO-3950 por vertice; {int((fdi > 0).sum())} etiquetados, "
                         f"0 = sin asignar. Salida de un modelo (layer 3), con el orden "
                         f"comprobado contra esta malla"},
-            {"name": "medido", "unit": "", "measured": True,
+            {"name": "measured", "unit": "", "measured": True,
              "derived_from": None,
              "meaning": f"1 donde el color es del paciente ({100 * float(medido.mean()):.1f} "
                         "% de los vertices), 0 donde NO se midio. Los vertices a 0 llevan "
                         "gris neutro o el color de sus vecinos: en ningun caso son dato"},
         ],
         "files": {
-            "arcada-color.ply": ["x,y,z", "red,green,blue", "fdi", "medido"],
+            "arcada-color.ply": ["x,y,z", "red,green,blue", "fdi", "measured"],
             "arcada-color.3mf": ["x,y,z", "red,green,blue"],
             "arcada-color.stl": ["x,y,z", "red,green,blue"],
         },
         "lost_outside_ply": {
-            "columns": ["fdi", "medido"],
+            "columns": ["fdi", "measured"],
             "note": "3MF y STL no tienen donde llevarlas. Quien abra uno de esos dos ve "
                     "color y no puede saber que parte es del paciente ni que diente es "
                     "cada superficie",
@@ -251,9 +251,9 @@ def descriptor(pos: np.ndarray, caras: np.ndarray, rgb: np.ndarray, medido: np.n
 def escribe_ply(ruta: Path, pos: np.ndarray, caras: np.ndarray, rgb: np.ndarray,
                 fdi: np.ndarray, comentarios: list[str],
                 medido: np.ndarray | None = None) -> None:
-    """Malla con color por vértice, su código FDI y la bandera `medido`.
+    """Malla con color por vértice, su código FDI y la bandera `measured`, la de la norma (§14.8).
 
-    ⚠️ **Sin `medido`, «no sé el color» y «lo sé mal» se ven igual.** Es una columna de un
+    ⚠️ **Sin ella, «no sé el color» y «lo sé mal» se ven igual.** Es una columna de un
     byte que convierte una duda en una pregunta contestable sin abrir el `.uos`.
 
     ⚠️ La cabecera va en ASCII estricto: el formato PLY no define otra cosa, y un carácter
@@ -267,7 +267,7 @@ def escribe_ply(ruta: Path, pos: np.ndarray, caras: np.ndarray, rgb: np.ndarray,
            "property float x", "property float y", "property float z",
            "property uchar red", "property uchar green", "property uchar blue",
            "property short fdi",
-           "property uchar medido",
+           "property uchar measured",
            f"element face {len(caras)}",
            "property list uchar int vertex_indices", "end_header"]
     texto = "\n".join(cab) + "\n"
