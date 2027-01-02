@@ -467,7 +467,7 @@ series, a scanner mesh, a photograph; the pH someone measured and wrote down.\\
 model: automatic registrations, format conversions, subsampling. The sources have to stay
 traceable, and one that is not known has to be said.\\
 \textbf{3} & \textbf{Model output, or a value that depends on one.} The colour of a tooth is a
-median of pixels, and which pixels are of that tooth comes from the codes a model gave. Lives
+median of pixels, and which pixels are of that tooth depends on a model (\S\ref{sec:colour}). Lives
 only under \code{derived/} (\S\ref{sec:derived}).\\
 \bottomrule
 \end{longtable}
@@ -2483,9 +2483,10 @@ absent & Nobody checked. \code{null} is an error.\\
 \subsection{The colour of each tooth}\label{sec:colour}
 
 A program measures it on the photographs: the median of the pixels of each third of the crown. No model
-does that, but which pixels are of which tooth comes from the codes a model gave, so without the
-model the value belongs to no tooth. It is layer 3, and it goes when the inference does. All the teeth
-travel in one \code{derived/clinical\_NNN.json}, with the payload \code{uos-clinical/2.0}:
+does that, but which pixels are of which tooth depends on the codes that a model gave to the scan and, if
+another one looked for the teeth in the photographs, on that one too. Without the codes the value belongs to
+no tooth. It is layer 3, and it goes when the inference does. All the teeth travel in one
+\code{derived/clinical\_NNN.json}, with the payload \code{uos-clinical/2.0}:
 
 \begin{lstlisting}[style=js]
 // derived/clinical_032.json
@@ -2517,8 +2518,10 @@ travel in one \code{derived/clinical\_NNN.json}, with the payload \code{uos-clin
 
 \begin{itemize}
   \item \code{CIELAB} is computed from sRGB with the D65 white, $(0.95047,\,1,\,1.08883)$.
-  \item \code{model} is the one that gave the codes. \code{derivation} is \code{deterministic} because no
-  model proposed the value.
+  \item \code{model} is the one that looked for the teeth in the photographs, if there was one, and
+  otherwise the one that gave the codes. The sidecar of \code{asset.seg\_teeth}, which is among the sources,
+  names this last one in both cases. \code{derivation} is \code{deterministic} because no model proposed the
+  value.
   \item \code{note} says what the measurement is good for: comparing the teeth of one patient with each
   other. The absolute shade is not, because the photograph carries no grey reference.
   \item It carries \textbf{no} \code{confidence}. What backs it is \code{n\_pixels},
