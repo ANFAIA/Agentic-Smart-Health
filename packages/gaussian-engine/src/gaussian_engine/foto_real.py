@@ -218,12 +218,12 @@ def _prueba(boca: Boca, dientes: Sequence[DienteFoto], tam: tuple[int, int], cua
         return Situada(NO_ENCAJA)
     if al_reves < VENTAJA_ESPEJO * error:
         return Situada(IGUAL_EN_ESPEJO)
-    suyas: dict[str, Encaje] = {}
-    for nombre in ("arriba", "abajo") if cual == "juntas" else (cual,):
-        e = _la_de_esta_arcada(getattr(boca, nombre), nombre, dientes, tam,
-                               getattr(derecha, nombre), bien[0].camara)
-        if e is not None:
-            suyas[nombre] = e
+    suyas = {cual: bien[0]}
+    if cual == "juntas":
+        suyas = {nombre: _la_de_esta_arcada(
+            getattr(boca, nombre), nombre, dientes, tam, getattr(derecha, nombre), bien[0],
+            _prueba(boca, dientes, tam, nombre, derecha, espejo, CADA_UNA_MAXIMO_MM))
+            for nombre in ("arriba", "abajo")}
     firmes = {p: i for e in suyas.values() for p, i in _firmes(e, dientes).items()}
     iguales = [c.pieza == dientes[i].fdi for e in suyas.values() for i, c in e.caidas.items()]
     if len(firmes) < MINIMO_FIRMES or np.mean(iguales) < MISMO_NUMERO:
@@ -234,21 +234,24 @@ def _prueba(boca: Boca, dientes: Sequence[DienteFoto], tam: tuple[int, int], cua
 
 
 def _la_de_esta_arcada(arcada: Arcada, nombre: str, dientes: Sequence[DienteFoto],
-                       tam: tuple[int, int], propias: Sequence[Encaje],
-                       camara: Camara) -> Encaje | None:
-    """La cámara ajustada a una sola arcada: la boca no está cerrada igual en la foto y al escanear.
+                       tam: tuple[int, int], propias: Sequence[Encaje], juntas: Encaje,
+                       sola: Situada) -> Encaje:
+    """La cámara con la que se pinta una arcada cuando las dos juntas encajan.
 
-    Solo vale si da casi lo mismo que la otra.
+    La boca no está cerrada igual en la foto y al escanear, así que se ajusta a esa arcada. Si se va
+    a otro sitio, solo vale cuando encaja por su lado (`sola`); si no, es que sus dientes no bastan
+    para saberla, y vale la de las dos.
     """
     for e in propias:
-        if separacion(camara, e.camara) < 1.5:
+        if separacion(juntas.camara, e.camara) < 1.5:
             return e
     suyos = [i for i, d in enumerate(dientes) if (d.fdi < 30) == (nombre == "arriba")]
     otros = [dientes[i] for i in range(len(dientes)) if i not in suyos]
-    for e in afina(arcada, [dientes[i] for i in suyos], tam, otros, [camara]):
-        if separacion(camara, e.camara) < 1.5:
+    for e in afina(arcada, [dientes[i] for i in suyos], tam, otros, [juntas.camara]):
+        if separacion(juntas.camara, e.camara) < 1.5:
             return Encaje(e.camara, e.error, {suyos[i]: c for i, c in e.caidas.items()})
-    return None
+    suya: Encaje | None = getattr(sola, nombre)
+    return suya or replace(juntas, caidas={i: c for i, c in juntas.caidas.items() if i in suyos})
 
 
 def _firmes(encaje: Encaje, dientes: Sequence[DienteFoto]) -> dict[int, int]:

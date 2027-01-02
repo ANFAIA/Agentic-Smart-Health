@@ -41,6 +41,10 @@ ENCIA_MM = 5.0
 PESO_CUELLO = 0.35
 #: Dientes que tienen que casar para buscar una cámara.
 MINIMO_DIENTES = 4
+#: Cámaras por las que se empieza: las que mejor casan, y las que además respetan los números. Solo
+#: con las primeras a veces no se da con la buena: de lado, una arcada se parece a ella misma vista
+#: desde el otro lado.
+ARRANQUES, ARRANQUES_CON_NUMERO = 6, 12
 #: Lo que cuenta un diente de la foto al que no le cae ninguno encima, en mm.
 SIN_PAREJA_MM = 2.0
 #: Parte de los dientes de la foto con los que se juzga una cámara: los que mejor caen. Los demás
@@ -494,7 +498,7 @@ def _parejas(arcada: Arcada, foto: _Foto) -> np.ndarray:
     return np.unique(np.stack(todas), axis=0) if todas else np.zeros((0, m), dtype=np.int64)
 
 
-def _arranques(arcada: Arcada, foto: _Foto, cuantos: int) -> list[tuple[Camara, dict[int, int]]]:
+def _arranques(arcada: Arcada, foto: _Foto) -> list[tuple[Camara, dict[int, int]]]:
     """Las cámaras que, a bulto, ponen el centro de cada diente en su sitio.
 
     Prueba todas las direcciones con todas las maneras de casar. Para cada una, la escala, el giro
@@ -549,9 +553,16 @@ def _arranques(arcada: Arcada, foto: _Foto, cuantos: int) -> list[tuple[Camara, 
             salida.append((camara, {int(nombres[i]): int(arcada.piezas[j]) for i, j in
                                     zip(*linear_sum_assignment(costes), strict=True)
                                     if costes[i, j] < 25.0}))
-            if len(salida) == cuantos:
+            if len(salida) == 60:
                 break
-    return salida
+    con_numero = [k for k, (_, parejas) in enumerate(salida) if _respeta(foto, parejas)]
+    return [x for k, x in enumerate(salida)
+            if k < ARRANQUES or k in con_numero[:ARRANQUES_CON_NUMERO]]
+
+
+def _respeta(foto: _Foto, parejas: dict[int, int]) -> bool:
+    """Si al menos la mitad de los dientes lleva el mismo número en la foto y en el escaneo."""
+    return 2 * sum(foto.dientes[i].fdi == pieza for i, pieza in parejas.items()) >= len(parejas) > 0
 
 
 def _semejanza(a: np.ndarray, escala: np.ndarray, vuelta: np.ndarray) -> np.ndarray:
@@ -763,8 +774,7 @@ def _media(r: np.ndarray, cuello: np.ndarray) -> float:
 
 
 def busca(arcada: Arcada, dientes: Sequence[DienteFoto], tam: tuple[int, int],
-          tapan: Sequence[DienteFoto] = (), *, arranques: int = 10,
-          cuantas: int = 2) -> list[Encaje]:
+          tapan: Sequence[DienteFoto] = ()) -> list[Encaje]:
     """Las cámaras que mejor encajan, la primera la mejor.
 
     `dientes` son los de esta arcada en la foto, `tapan` los de la otra, que pueden estar delante, y
@@ -773,9 +783,9 @@ def busca(arcada: Arcada, dientes: Sequence[DienteFoto], tam: tuple[int, int],
     foto = _foto(dientes, tapan, tam)
     if len(foto.dientes) < MINIMO_DIENTES or len(arcada.piezas) < MINIMO_DIENTES:
         return []
-    vivas: list[tuple[Camara, dict[int, int] | None]] = list(_arranques(arcada, foto, arranques))
+    vivas: list[tuple[Camara, dict[int, int] | None]] = list(_arranques(arcada, foto))
     # Primero todas a bulto; las que van peor no llegan a la segunda vuelta.
-    for blandos, quedan in (((2.0, 1.2), 2 * cuantas), ((0.8, 0.6, 0.6), cuantas)):
+    for blandos, quedan in (((2.0, 1.2), 3), ((0.8, 0.6, 0.6), 1)):
         encajes = []
         for camara, parejas in vivas:
             try:
@@ -786,7 +796,12 @@ def busca(arcada: Arcada, dientes: Sequence[DienteFoto], tam: tuple[int, int],
             except _Absurda:
                 continue
         encajes.sort(key=lambda e: e.error)
-        vivas = [(c, None) for c in _distintas(encajes, 1.5)[:quedan]]
+        buenas = _distintas(encajes, 1.5)[:quedan]
+        con_numero = [e for e in encajes
+                      if _respeta(foto, {i: c.pieza for i, c in e.caidas.items()})]
+        buenas += [c for c in _distintas(con_numero, 1.5)[:quedan]
+                   if all(c is not otra for otra in buenas)]
+        vivas = [(c, None) for c in buenas]
     return afina(arcada, dientes, tam, tapan, [c for c, _ in vivas])
 
 

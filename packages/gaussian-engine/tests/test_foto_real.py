@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 from gaussian_engine import foto_real as fr
 from gaussian_engine.camara_foto import (
+    ARRANQUES,
     CELDA_FINA_MM,
     Arcada,
     Boca,
@@ -20,6 +21,7 @@ from gaussian_engine.camara_foto import (
     Camara,
     Encaje,
     Postura,
+    _arranques,
     _el_de_delante,
     _foto,
     _juzga,
@@ -73,6 +75,16 @@ def test_los_numeros_solo_proponen(mallas, masticar) -> None:
     assert _aparta(e.camara, camara, v[q > 0]) < 0.25
     pares = {dientes[i].fdi: c.pieza for i, c in e.caidas.items()}
     assert all(b == (a + 1 if a > 20 else a) for a, b in pares.items()) and len(pares) >= 12
+
+
+def test_de_lado_no_se_confunde_con_la_arcada_vista_desde_el_otro(mallas, boca) -> None:
+    """Las cámaras que mejor casan a bulto son de otro sitio: la buena sale por los números."""
+    camara = bp.camara(bp.DERECHA)
+    dientes = bp.foto(list(mallas), camara)[0]
+    suyos, otros = ([d for d in dientes if (d.fdi < 30) == arriba] for arriba in (True, False))
+    lejos = [separacion(camara, c) for c, _ in _arranques(boca.arriba, _foto(suyos, otros, TAM))]
+    assert min(lejos) < 1.5 < min(lejos[:ARRANQUES])
+    assert separacion(camara, busca(boca.arriba, suyos, TAM, otros)[0].camara) < 0.5
 
 
 def test_donde_no_se_sabe_por_donde_va_el_cuello_no_se_mira(boca, frente) -> None:
@@ -154,6 +166,26 @@ def test_si_una_arcada_no_encaja_vale_la_otra_salvo_que_diga_lo_contrario(
     for errores in ({"arriba": 0.1, "juntas": 0.5}, {"arriba": 0.5, "juntas": 0.1}):
         s = fr.decide(boca, frente[0], TAM, derecha, con(espejo, abajo=0.3, **errores))
         assert not s.vale and not s.firmes
+
+
+def test_una_arcada_que_sola_se_va_a_otro_sitio_lleva_la_camara_de_las_dos(
+        boca, frente, posturas, monkeypatch) -> None:
+    derecha, espejo = posturas
+    c = derecha.abajo[0].camara
+    monkeypatch.setattr(fr, "afina", lambda *_: [])
+
+    def abajo(error: float) -> fr.Situada:
+        otra = replace(derecha.abajo[0], error=error,
+                       camara=replace(c, sitio=c.sitio + 3 * c.escala))
+        return fr.decide(boca, frente[0], TAM, replace(derecha, abajo=[otra]), espejo)
+
+    s = abajo(0.3)
+    assert s.vale and s.abajo is not None and s.abajo.camara is derecha.juntas[0].camara
+    assert sum(pieza > 30 for pieza in s.firmes) >= 5
+    # Si encaja muy bien por su lado, la boca no está cerrada igual en la foto: vale la suya.
+    s = abajo(0.05)
+    assert s.vale and s.abajo is not None and np.allclose(s.abajo.camara.sitio - c.sitio,
+                                                          3 * c.escala)
 
 
 def test_en_espejo_no_vale_y_lo_dice(boca, frente, posturas) -> None:
