@@ -229,12 +229,17 @@ def test_un_modelo_igual_que_c3_cumple_todo() -> None:
     ({"danadas": 11}, {}, {}, "P4"),
     ({"borde": 0.26}, {}, {}, "P5"),
     ({}, {}, {"nada": 764}, "P6"),
-    ({}, {"donde_falta": 189}, {}, "P7"),
 ])
 def test_cada_criterio_de_publicar_puede_fallar_solo(libre: dict, lista: dict, clinica: dict,
                                                     falla: str) -> None:
     a = {"libre": _resumen(**{"bien": 480, **libre}), "lista": _resumen(**{"bien": 495, **lista})}
     assert _claves(ba.para_publicar(a, _clinica(**clinica))) == {falla}
+
+
+def test_acertar_poco_donde_faltan_dientes_no_impide_publicarlo_y_si_sustituir_a_c3() -> None:
+    a = {"libre": _resumen(480), "lista": _resumen(495, donde_falta=189)}
+    assert not _claves(ba.para_publicar(a, _clinica()))
+    assert _claves(ba.para_sustituir(a, a, _clinica(), _clinica())) == {"P7"}
 
 
 @pytest.mark.parametrize(("libre", "lista", "clinica", "falla"), [

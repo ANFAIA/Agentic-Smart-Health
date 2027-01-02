@@ -122,7 +122,7 @@ IOP = RAIZ / "data/raw/iop-compass"
 # anteriores. Lo que cada uno usa por dentro es suyo (`tallas_de`).
 VARA = TALLAS_TEETH3DS
 
-# Los límites de `para_publicar` y `para_sustituir`, fijados en el commit que fija los pesos.
+# Los límites de `para_publicar` y `para_sustituir`, fijados antes de abrir `examen`.
 # Ninguno es más fácil que los que se pidieron a `abierto-1`.
 MINIMO_LIBRE = 0.90
 MINIMO_LISTA = 0.95       # también contando solo las arcadas a las que les falta algún diente
@@ -550,7 +550,10 @@ class Criterio:
 
 
 def para_publicar(a: dict[str, dict[str, Any]], clinica: dict[str, Any]) -> list[Criterio]:
-    """¿Es bastante bueno para publicarlo? `a` es el resumen de `examen`, `libre` y `lista`."""
+    """¿Es bastante bueno para publicarlo? `a` es el resumen de `examen`, `libre` y `lista`.
+
+    Lo mismo que se le pidió a `abierto-1`: P7, donde falta algún diente, solo es para sustituir.
+    """
     libre, lista = a["libre"], a["lista"]
     nada = clinica["nothing_missing"]
     return [
@@ -566,15 +569,13 @@ def para_publicar(a: dict[str, dict[str, Any]], clinica: dict[str, Any]) -> list
                     MAXIMO_BORDE_MM),
         _al_menos("P6", "Escaneos de la clínica: cuadrantes sin nada ausente, posibles",
                   nada["possible"], nada["quadrants"], MINIMO_CLINICA),
-        _al_menos("P7", "Dientes con su número, con lista, donde falta alguno",
-                  lista["missing"]["right"], lista["missing"]["teeth"], MINIMO_LISTA),
     ]
 
 
 def para_sustituir(a: dict[str, dict[str, Any]], c3: dict[str, dict[str, Any]],
                    clinica: dict[str, Any], clinica_c3: dict[str, Any]) -> list[Criterio]:
     """¿Puede ir por defecto en lugar de C3? Además de esto, todo lo de publicar y S11."""
-    dientes = a["libre"]["teeth"]
+    dientes, donde_falta = a["libre"]["teeth"], a["lista"]["missing"]
 
     def no_menos(clave: str, que: str, suyo: int, el_de_c3: int, margen: float) -> Criterio:
         return Criterio(clave, que, f"≥ {el_de_c3 - margen:.1f} (C3, {el_de_c3})", str(suyo),
@@ -582,6 +583,8 @@ def para_sustituir(a: dict[str, dict[str, Any]], c3: dict[str, dict[str, Any]],
 
     nada, nada_c3 = clinica["nothing_missing"], clinica_c3["nothing_missing"]
     return [
+        _al_menos("P7", "Dientes con su número, con lista, donde falta alguno",
+                  donde_falta["right"], donde_falta["teeth"], MINIMO_LISTA),
         no_menos("S1", "Dientes con su número, sin lista", a["libre"]["right"],
                  c3["libre"]["right"], MARGEN * dientes),
         no_menos("S2", "Dientes con su número, con lista", a["lista"]["right"],

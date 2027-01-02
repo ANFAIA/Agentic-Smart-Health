@@ -466,8 +466,7 @@ es que iba bien. Faltan las dos de `F4748`: sus dos ficheros están cambiados, e
 en la cuarta versión. Quince de las 802 son de pacientes reservados para medir el solapamiento de la
 [mordida](mordida.md). Aquí solo se numeran, y son una sola arcada de cada uno, de la que no sale ninguna mordida.
 
-**¿Es bastante bueno para publicarlo?** Los mismos seis criterios, y uno más para que las arcadas fáciles no tapen a las
-difíciles:
+**¿Es bastante bueno para publicarlo?** Los mismos seis criterios que la primera vez, con los mismos límites:
 
 | | Criterio | Límite |
 |---|---|---|
@@ -477,16 +476,26 @@ difíciles:
 | P4 | Coronas que pierden más del 15 % de su área | ≤ 2 % |
 | P5 | Distancia del borde entre vecinos al del experto, mediana | ≤ 0,25 mm |
 | P6 | `clinica`, cuadrantes sin nada ausente: números posibles | ≥ 85 % |
+
+**¿Puede sustituir a C3 por defecto?** Tiene que cumplir los seis de arriba, los mismos once de la §6, con C3 medido en el mismo
+examen, y uno nuevo, para que las arcadas fáciles no tapen a las difíciles:
+
+| | Criterio | Límite |
+|---|---|---|
 | **P7** | Dientes con su número, con lista, solo en las arcadas a las que les falta alguno | ≥ 95 %: 1.281 de 1.348 |
 
-`abierto-1` no habría pasado P7: 172 de 198, un 87 %.
+`abierto-1` no habría pasado P7: 172 de 198, un 87 %. De los once cambia uno, S3, que pedía «no menos que C3 − 1» de 51
+cuadrantes completos: ahora son 227, y se pide no menos que C3 − 1 %.
 
-**¿Puede sustituir a C3 por defecto?** Tiene que cumplir los siete de arriba y los mismos once de la §6, con C3 medido en el
-mismo examen. Cambia uno, S3, que pedía «no menos que C3 − 1» de 51 cuadrantes completos: ahora son 227, y se pide no menos
-que C3 − 1 %.
+**P7 se propuso como requisito para publicar, y antes de abrir el examen se dejó solo para sustituir a C3.** Los dos intentos se
+tienen que medir con la misma vara: pedir más al segundo sería cambiarla. Y donde hace falta más seguridad es al ponerlo a numerar
+los casos en lugar de C3. Publicarlo queda así más fácil de lo que se había propuesto, e igual de difícil que la primera vez. A
+cambio, si P7 no llega al 95 %, la ficha del modelo lo dirá en lo primero: cuánto acierta en bocas a las que les falta algún
+diente.
 
-Si cumple los P y falla algún S, se propone publicarlo y C3 sigue por defecto. Si falla un P, no se propone. Salga lo que salga, se
-escribe. Y **si falla, no hay tercer intento** sin que lo decida antes el responsable del proyecto.
+Si cumple los seis primeros y falla algo de lo demás, se propone publicarlo y C3 sigue por defecto. Si falla uno de los seis, no se
+propone. Salga lo que salga, se escribe. Y **si falla, no hay tercer intento** sin que lo decida antes el responsable del
+proyecto.
 
 **Se informa sin que decida** lo mismo que la primera vez, y dos cosas más de `clinica`. En cuántos cuadrantes salta el aviso. Y
 si los números son los que puso un ortodoncista sobre las fotos de esos mismos pacientes (§9). Tampoco ellas se usan más que para
@@ -506,14 +515,16 @@ mejores, pero salen otra vez de arcadas ya usadas, del mismo conjunto del que ap
 | P1 · sin lista | 93 %, entre 90 y 96 | 90 % |
 | P2 · con lista | 97 %, entre 95 y 98,5 | 95 % |
 | P3 · arcadas con menos de la mitad bien | 3, entre 1 y 7 | 5 |
-| P7 · con lista, donde falta algún diente | 95,5 %, entre 92 y 98 | 95 % |
+| P7 · con lista, donde falta algún diente; solo para sustituir a C3 | 95,5 %, entre 92 y 98 | 95 % |
 
-- **Donde se juega es en P7.** En las 33 arcadas bien numeradas del primer examen sale un 98 %, pero ahí solo son once bocas con
-  dientes que faltan. Ahora son 107, de otro escáner.
-- **P1 también puede fallar.** Uno de cada tres cuadrantes tiene un hueco, casi el doble que entonces, y sin la lista es donde el
-  modelo cuenta en vez de reconocer.
+- **Publicarlo se juega sin la lista, en P1 y en P3.** Uno de cada tres cuadrantes tiene un hueco, casi el doble que entonces, y sin
+  la lista es donde el modelo cuenta en vez de reconocer.
+- **Con la lista, P2 tendría que pasar,** aunque es el que falló la otra vez, y por un diente.
 - **P4, P5 y P6, sin sustos:** a `abierto-1` le sobraba margen en los tres.
-- **¿Se podrá publicar?** La mitad de posibilidades, más o menos. **¿Y sustituir a C3?** Una entre tres.
+- **Sustituir a C3 se juega en P7.** En las 33 arcadas bien numeradas del primer examen sale un 98 %, pero ahí solo son once bocas
+  con dientes que faltan. Ahora son 107, de otro escáner.
+- **¿Se podrá publicar?** Dos posibilidades de cada tres, más o menos. Cuando P7 también contaba para eso, puse la mitad.
+  **¿Y sustituir a C3?** Una de cada tres, como antes.
 
 ## 13 · Cómo repetirlo
 
