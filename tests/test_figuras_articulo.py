@@ -99,6 +99,11 @@ def test_las_normales_de_un_plano() -> None:
     assert np.allclose(fa.normales(V, np.array([[0, 1, 2], [1, 3, 2]])), [0, 0, 1])
 
 
+def test_un_tercio_de_los_dientes_cae_donde_se_rechaza() -> None:
+    # La raya de la figura está en un tercio, y el programa rechaza desde un tercio justo.
+    assert fa.en_novenos([0, 1 / 9, 2 / 6, 3 / 9, 5 / 14, 1]) == [1, 1, 0, 3, 0, 0, 0, 0, 1]
+
+
 def test_no_recorta_una_captura_pequena(tmp_path: Path) -> None:
     for nombre in ("entero", "sin-inferencia"):
         Image.new("RGB", (900, 558)).save(tmp_path / f"{nombre}.png")

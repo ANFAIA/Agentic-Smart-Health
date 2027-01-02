@@ -6,6 +6,7 @@
     uv run python scripts/figuras_articulo.py inferencia --capturas CARPETA
     uv run python scripts/figuras_articulo.py corte --datos data/processed/registro-simulado
     uv run python scripts/figuras_articulo.py numeros --poseidon CARPETA --medida CARPETA
+    uv run python scripts/figuras_articulo.py personas --examen CARPETA --simulados FICHERO
     uv run python scripts/figuras_articulo.py cifras --uos CASO.uos --paciente CARPETA
 
 Las demás figuras son vectoriales y están escritas en el propio `.tex`.
@@ -23,6 +24,10 @@ un programa que la confundiera con un splat.
 `numeros` dibuja una arcada de Poseidon3D con los números que le puso el modelo sin la lista de
 dientes y con ella. Lee las predicciones de la medida de `numeracion-con-huecos.md`, comprueba que
 dan lo que se publicó e imprime dónde va cada número en la figura.
+
+`personas` no dibuja: escribe los puntos de la figura del registro en personas, de la medida de
+`registro-en-personas.md`. Los pacientes simulados salen de `registro_en_personas.py comprueba
+simulador`. Del conjunto de personas no se enseña nada más que esas cifras.
 
 `portada` e `inferencia` recortan paneles de capturas de `uos-viewer` con el caso de ejemplo, tema
 oscuro e interfaz en inglés. Solo recortan, y se niegan si a alguno no le llegan los puntos para
@@ -101,6 +106,8 @@ ALTO_MM = {"densidad": 27.0, "apariencia": 18.0}
 ARCADA = "000047_lower"
 BIEN, MAL, ENCIA = (0.96, 0.95, 0.90), (0.78, 0.34, 0.02), (0.80, 0.74, 0.73)
 PUNTO_ARCADA_MM, MARGEN_MM = 0.055, 1.0
+
+NO_SE_ABRIA = "244"     # sus dos escaneos estaban en un formato que el programa no abría
 
 
 def escaneo_del_medio(medida: Path) -> tuple[str, str]:
@@ -450,6 +457,36 @@ def numeros(poseidon: Path, medida: Path, destino: Path) -> None:
         guarda(imagen, destino / f"numeros-{letra}-{cual}.png")
 
 
+def en_novenos(partes: list[float]) -> list[int]:
+    """Cuántos hay en cada noveno. El que cae justo en un límite va al de arriba, menos el 1."""
+    donde = np.minimum((np.array(partes) * 9 + 1e-9).astype(int), 8)
+    return np.bincount(donde, minlength=9).tolist()
+
+
+def personas(examen: Path, simulados: Path) -> None:
+    sys.path.insert(0, str(RAIZ / "scripts"))
+    import registro_en_personas as rp
+
+    filas = rp.sin_abrir([json.loads(p.read_text()) for p in sorted(examen.glob(rp.PERSONA_JSON))],
+                         [NO_SE_ABRIA])
+    mordian = [x for x in filas if rp.se_juzga(x)]
+    alturas = {3: [x["D"] for x in json.loads(simulados.read_text())],
+               2: [x["D_own"] for x in mordian], 1: [x["D_own_uncorrected"] for x in mordian]}
+    for cual, sube in (("median_mm", 0.17), ("max_mm", -0.17)):
+        print(f"(a) {cual}:", " ".join(f"({v:.3g},{y + sube:.2f})" for y, d in alturas.items()
+                                       for v in sorted(x[cual] for x in d)))
+    huecos = json.loads((examen / "huecos.json").read_text())
+    lados = [v for k, x in huecos.items() if k != NO_SE_ABRIA and "why" not in x
+             for v in x.values()]
+    print("(b)", " ".join(f"({a:.2f},{b:.2f})" for a, b in lados))
+    for de_quien in ("own", "other_scan"):
+        sueltos = [list(x[de_quien][a]["report"]["tooth_shift_mm"].values())
+                   for x in filas for a in rp.ARCADAS if "report" in x[de_quien][a]]
+        print(f"(c) {de_quien}:", en_novenos(
+            [sum(v is None or v > 1 for v in d) / len(d) for d in sueltos]))
+    print(f"{len(mordian)} personas, {len(lados)} lados")
+
+
 def eje_mayor_mediano_um(glb: bytes) -> float:
     """La mediana, entre las gaussianas de la apariencia, de su eje más largo (una sigma)."""
     return float(np.median(accesor(glb, "KHR_gaussian_splatting:SCALE").max(axis=1))) * 1000
@@ -520,6 +557,9 @@ def main() -> None:
     arcada = sub.add_parser("numeros")
     arcada.add_argument("--poseidon", type=Path, required=True, help="la carpeta `abiertas`")
     arcada.add_argument("--medida", type=Path, required=True, help="`benchmark-huecos`")
+    gente = sub.add_parser("personas")
+    gente.add_argument("--examen", type=Path, required=True)
+    gente.add_argument("--simulados", type=Path, required=True)
     ejemplo = sub.add_parser("cifras")
     ejemplo.add_argument("--uos", type=Path, required=True)
     ejemplo.add_argument("--paciente", type=Path, required=True)
@@ -532,6 +572,8 @@ def main() -> None:
         fisicas(args.uos, args.destino)
     elif args.figura == "numeros":
         numeros(args.poseidon, args.medida, args.destino)
+    elif args.figura == "personas":
+        personas(args.examen, args.simulados)
     else:
         print(json.dumps(cifras(args.uos, args.paciente), indent=1, ensure_ascii=False))
 
