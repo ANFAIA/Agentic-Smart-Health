@@ -54,6 +54,7 @@ Each one was run once and written down whatever came out.
 | [Placing the CBCT on the scan](research/registro-por-bordes.md) | 0.14 mm of median error in 24 simulated scans |
 | [The same, when the CBCT ends halfway through the crowns](research/registro-por-bordes.md#7--si-el-cbct-se-acaba-a-media-corona) | the five criteria, on those simulated scans: 127 of 144 registrations stay within 1.5 mm, against 111 before, and it trusts one bad result instead of nine |
 | [Noticing that the patient moved during the CBCT](research/registro-por-bordes.md#8--si-el-paciente-se-mueve-a-media-toma) | the three criteria, on simulated patients: with a 2 mm jump halfway through it notices in the 24 scans, and without it, in none of the 24 |
+| [Teeth moved between the two tests, as with braces](research/registro-por-bordes.md#9--si-se-han-movido-dientes-entre-las-dos-pruebas) | the four criteria, on simulated patients: it accepts 28 of 48 scans with the front teeth moved, and still refuses the 48 of somebody else. With the back teeth moved it can be wrong about which ones |
 | [Numbering when teeth are missing](research/numeracion-con-huecos.md), with the patient's tooth list | 56 of 68 quadrants right, against 33 without the list |
 | [Which tooth each CBCT point belongs to](research/numero-de-cada-punto.md) | points taken from the opposite arch fall from 21 % to 0.6 % |
 | [Colour of each tooth from the photographs](research/color-de-las-fotos.md) | the three criteria |

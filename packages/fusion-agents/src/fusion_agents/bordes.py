@@ -130,6 +130,16 @@ NO_ENCAJAN = 1 / 3
 # cortado solo se veía la punta de cinco dientes, y bastaba.
 DENTRO_MINIMO = 0.2
 
+# --- si se han movido dientes entre las dos pruebas --------------------------- #
+# Un diente está en su sitio si él solo no se iría a más de `EN_SU_SITIO_MM`. Con `LA_MITAD` o más
+# en su sitio el registro se apoya en ellos, y los demás se han movido respecto a ellos: cuáles se
+# han movido en el hueso no se puede saber. Con el escaneo de otra persona nunca llegan: en 223
+# parejas del conjunto público encajan como mucho 6 de 14.
+EN_SU_SITIO_MM, LA_MITAD = 0.5, 0.5
+# Los que están en su sitio no encajan en otro. Si encajan, se movió el paciente, o no se sabe.
+TAMPOCO_EN_OTRO = 0.6
+VUELTAS_APOYO = 5
+
 
 def _paso(q: np.ndarray) -> float:
     """Cuántos mm hay de una fila de vóxeles a la siguiente, aunque falten algunas.
@@ -422,6 +432,62 @@ def _no_encajan(sueltos: Mapping[int, float | None]) -> tuple[int, int]:
     return sum(s > DIENTE_SUELTO_MM for s in con_cortes), len(con_cortes)
 
 
+@dataclass(frozen=True)
+class Apoyo:
+    """El registro cuando parte de los dientes se han movido: apoyado solo en los demás."""
+    pose: Pose
+    quietos: tuple[int, ...]
+    sueltos: dict[int, float | None]
+
+
+def apoya_en_los_quietos(
+    rejilla: Rejilla, P: np.ndarray, N: np.ndarray, fdi: np.ndarray, pose: Pose,
+    sueltos: dict[int, float | None],
+) -> Apoyo | None:
+    """La pose que dan los dientes que siguen en su sitio, o `None` si no basta con ellos o si no
+    se ha movido ninguno.
+
+    Distingue una ortodoncia de un paciente que se movió a media toma. En los dos casos el escaneo
+    encaja en dos sitios, pero con la ortodoncia cada diente encaja solo en uno.
+    """
+    def en_su_sitio(sueltos: Mapping[int, float | None]) -> tuple[int, ...]:
+        return tuple(d for d, s in sueltos.items() if s is not None and s <= EN_SU_SITIO_MM)
+
+    quietos = en_su_sitio(sueltos)
+    for _ in range(VUELTAS_APOYO):
+        ninguno_se_ha_movido = all(s is None or s <= EN_SU_SITIO_MM for s in sueltos.values())
+        if ninguno_se_ha_movido or len(quietos) < LA_MITAD * len(sueltos):
+            return None
+        suyos = np.isin(fdi, quietos)
+        pose = afina(rejilla, P[suyos], N[suyos], pose.rot, pose.tras, SALTOS[-1:])
+        sueltos = suelta_cada_diente(rejilla, pose.lleva(P), N @ pose.rot.T, fdi)
+        antes, quietos = quietos, en_su_sitio(sueltos)
+        if quietos == antes:
+            break
+    else:
+        return None  # los de un grupo y los del otro se reparten la pose
+    P, N = P[suyos], N[suyos]
+    if al_lado(rejilla, pose.lleva(P), N @ pose.rot.T)[1] >= SE_MOVIO:
+        return None
+    pocos = slice(None, None, max(1, len(P) // VERTICES_BUSQUEDA))
+    otro = otro_sitio(rejilla, P[pocos], N[pocos], pose)
+    # Desde el otro sitio puede haber vuelto a este.
+    lejos = float(np.linalg.norm(otro.lleva(P) - pose.lleva(P), axis=1).mean()) > OTRA_POSE_MM
+    if lejos and otro.caida >= TAMPOCO_EN_OTRO * pose.caida:
+        return None
+    return Apoyo(pose, quietos, sueltos)
+
+
+def _encaja_con_otro_tamano(
+    rejilla: Rejilla, k: float, p: np.ndarray, n: np.ndarray, fdi: np.ndarray
+) -> bool:
+    """Si los dientes encajan al cambiar de tamaño el escaneo: `k`, `p` y `n`, de `mide_escala`."""
+    if abs(k - 1) <= ESCALA_MAXIMA:
+        return False
+    no_encajan, de = _no_encajan(suelta_cada_diente(rejilla, p, n, fdi))
+    return no_encajan < NO_ENCAJAN * de
+
+
 def mide_escala(
     rejilla: Rejilla, p: np.ndarray, n: np.ndarray
 ) -> tuple[float, np.ndarray, np.ndarray]:
@@ -517,7 +583,10 @@ def prepara_bordes(
     if not con_borde:
         raise ValueError("no se ve el borde de ningún diente en el CBCT")
     veto, escala, dentro, fuera = None, None, rejilla.contiene(p).mean(), rejilla.corta(p)
+    # Que se hayan movido dientes explica que no encajen, y que el escaneo encaje en dos sitios.
+    puede_ser_ortodoncia = not cortado
     if dentro < DENTRO_MINIMO:
+        puede_ser_ortodoncia = False
         veto = (f"solo el {dentro:.0%} de las coronas del escaneo cae dentro del CBCT: con tan "
                 "poco no se sabe dónde va")
     elif fuera > SIN_CORONAS:
@@ -540,8 +609,8 @@ def prepara_bordes(
                                        "farthest_tooth_mm": abs(k - 1) * lejos}
         if no_encajan >= NO_ENCAJAN * con_cortes:
             veto = f"{no_encajan} de {con_cortes} dientes no encajan donde los pone el registro"
-            tampoco, de = _no_encajan(suelta_cada_diente(rejilla, p_k, n_k, fdi))
-            if abs(k - 1) > ESCALA_MAXIMA and tampoco < NO_ENCAJAN * de:
+            if _encaja_con_otro_tamano(rejilla, k, p_k, n_k, fdi):
+                puede_ser_ortodoncia = False
                 veto += (f", pero con el escaneo un {abs(k - 1):.1%} más "
                          f"{'grande' if k > 1 else 'pequeño'} sí: puede que una de las dos pruebas "
                          "tenga mal el tamaño, o que no sean de la misma boca o de la misma época")
@@ -549,6 +618,19 @@ def prepara_bordes(
                 veto += (": puede que el escaneo y el CBCT no sean de la misma boca o de la misma "
                          "época")
                 escala = None  # de una pose que no vale no sale ningún tamaño
+    apoyo = (apoya_en_los_quietos(rejilla, P, N, fdi, final, sueltos)
+             if puede_ser_ortodoncia and (veto or se_movio) else None)
+    # Si el veto era por los dos sitios, el tamaño está sin mirar.
+    if apoyo and (escala or not _encaja_con_otro_tamano(
+            rejilla, *mide_escala(rejilla, p, n), fdi)):
+        final, sueltos, veto, escala, se_movio = apoyo.pose, apoyo.sueltos, None, None, False
+        p, n = final.lleva(P), N @ final.rot.T
+        r, hay, medido = busca_borde(rejilla, p, n)
+        suyos = np.isin(fdi, apoyo.quietos)
+        hay, medido = hay & suyos, medido & suyos
+        con_borde = [s for d in apoyo.quietos if (s := sueltos[d]) is not None]
+    else:
+        apoyo = None
     rms = float(np.sqrt(np.mean(r[hay] ** 2)))
     resultado = RegistrationResult(
         rotation=matrix_to_quaternion(final.rot),
@@ -568,6 +650,7 @@ def prepara_bordes(
         "second_image": None if lado is None else {
             "apart_mm": lado[0], "relative_fit": lado[1], "moved": se_movio},
         "tooth_shift_mm": {str(d): s for d, s in sueltos.items()}, "scale": escala,
+        "supported_by": None if apoyo is None else [str(d) for d in apoyo.quietos],
         "uncertainty": {"U_median_mm": max(u, lado[0]) if lado and se_movio else u,
                         "systematic_mm": SISTEMATICO_MM,
                         "per_tooth": {str(d): u for d, u in declara.items()}},
@@ -592,6 +675,12 @@ def motivos(informe: Mapping[str, Any]) -> list[str]:
             "registro escáner↔CBCT por el borde de cada diente: se estima que las coronas quedan a "
             f"{u:.2f} mm de su sitio, de mediana. Es una estimación hecha con un simulador, no el "
             "error medido en este paciente")
+    if apoyo := informe.get("supported_by"):
+        salida.append(
+            f"el registro se apoya solo en {len(apoyo)} de los {len(informe['tooth_shift_mm'])} "
+            f"dientes del escaneo ({', '.join(apoyo)}), que encajan juntos en el CBCT. Los demás "
+            "se han movido respecto a ellos entre las dos pruebas, como con una ortodoncia: sobre "
+            "esos no se puede planificar juntando las dos")
     fuera = informe.get("crowns_cut_off", 0.0)
     if fuera > CORTADA and not informe.get("veto"):
         salida.append(
