@@ -168,8 +168,9 @@ class Fotos:
         clase = cv2.warpAffine(np.ascontiguousarray(clase), m, (W, H), flags=cv2.INTER_NEAREST)
         x = _otra_luz(rgb.astype(np.float32) / 255.0, clase, azar, cv2)
         x = (x - np.array(MEDIA, np.float32)) / np.array(DESVIACION, np.float32)
-        return (torch.from_numpy(np.ascontiguousarray(x.transpose(2, 0, 1))),
-                torch.from_numpy(clase.astype(np.int64)))
+        # En la mitad de sitio: las fotos que esperan turno ocupan memoria.
+        return (torch.from_numpy(np.ascontiguousarray(x.transpose(2, 0, 1), dtype=np.float16)),
+                torch.from_numpy(np.ascontiguousarray(clase)))
 
 
 def _otra_luz(x: np.ndarray, clase: np.ndarray, azar: np.random.Generator, cv2) -> np.ndarray:  # type: ignore[no-untyped-def]
@@ -248,7 +249,7 @@ def entrena(args: argparse.Namespace) -> int:
     estado = PESOS.with_suffix(".estado.pt")
     vuelta = 0
     if args.reanuda and estado.is_file():
-        d = torch.load(estado, map_location="cpu", weights_only=False)
+        d = torch.load(estado, map_location="cpu", weights_only=False, mmap=True)
         if d["firma"] != firma:
             raise SystemExit(f"⚠ el estado es de otro entrenamiento:\n{d['firma']}\n{firma}")
         modelo.load_state_dict(d["modelo"])
@@ -279,7 +280,7 @@ def entrena(args: argparse.Namespace) -> int:
     datos = Fotos(nombres, args.vueltas * args.lote, SEMILLA)
     carga = DataLoader(Subset(datos, range(vuelta * args.lote, len(datos))), args.lote,
                        num_workers=args.procesos, pin_memory=donde == "cuda", drop_last=True,
-                       persistent_workers=False, prefetch_factor=4 if args.procesos else None)
+                       persistent_workers=False, prefetch_factor=2 if args.procesos else None)
     modelo.train()
     # Lo que aprendió en ImageNet de cada capa se queda: con seis fotos no se mide mejor.
     for nombre, m in modelo.named_modules():
@@ -292,8 +293,8 @@ def entrena(args: argparse.Namespace) -> int:
             1 + math.cos(math.pi * avance)))
         for g, base in zip(opt.param_groups, bases, strict=True):
             g["lr"] = base * factor
-        x = x.to(donde, non_blocking=True, memory_format=torch.channels_last)
-        clase = clase.to(donde, non_blocking=True)
+        x = x.to(donde, non_blocking=True).float().to(memory_format=torch.channels_last)
+        clase = clase.to(donde, non_blocking=True).long()
         with torch.autocast(donde, dtype=torch.bfloat16, enabled=donde == "cuda"):
             salida = modelo(x)
         perdida, ce = _perdida(salida, clase)

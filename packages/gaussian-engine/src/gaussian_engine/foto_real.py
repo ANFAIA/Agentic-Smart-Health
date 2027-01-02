@@ -116,8 +116,6 @@ TONO_COLOR, LUZ_COLOR = 0.20, 0.15
 RUIDO = 0.06
 #: La claridad y los dos ejes de color, sobre el logaritmo de rojo, verde y azul.
 EJES_DE_COLOR = np.array([[1, 1, 1], [1, 0, -1], [1, -2, 1]]) / np.sqrt([[3], [2], [6]])
-#: Lo que puede oscurecerse la superficie al ponerse de canto, como potencia del coseno.
-DE_CANTO = 0.3
 #: Con qué fuerza manda la foto que mejor ve un punto.
 MANDA = 4.0
 #: De un diente del que se ve esta parte, lo que falta va a medias entre su tono y el de los demás.
