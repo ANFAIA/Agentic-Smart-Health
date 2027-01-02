@@ -277,6 +277,10 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **The saved views name the appearance when there is one.** They asked for an id that layer no longer has, so none did.
+- **The manifest gives the UIDs of the CBCT.** The ones of the series and of the study were only in the sidecar of the
+  volume. And it says that they are the original ones, because the de-identification profile it declares changes them.
+- **The tooth codes of the appearance name the version of the model that gave them**, and not only its hash.
 - **The grey range of a CBCT is the one of the whole series.** When the slices declared their smallest and largest value,
   the volume sidecar took those of the first slice, which may be nothing but air, and a viewer sets its window with them.
   The specification gave both rules. Now it has one: the range is measured over every slice.

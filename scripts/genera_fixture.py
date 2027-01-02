@@ -358,6 +358,7 @@ def _apariencia(malla: dict, codigos, tonos: dict, pesos: str) -> dict:
         "n_vertices_por_pieza": np.array(len(vertices)), "tonos_contra_escaneo": np.array(1),
         "uses_inferred_labels": np.array(1),
         "labels_weights_sha256": np.frombuffer(pesos.encode(), np.uint8),
+        "labels_version": np.frombuffer(b"1.0", np.uint8),
         "processing_json": np.frombuffer(Process(
             operation="synthetic-appearance", agent="fixture", reproducibility="deterministic",
         ).model_dump_json().encode(), np.uint8),

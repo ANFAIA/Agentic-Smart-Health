@@ -502,6 +502,34 @@ def test_el_agente_escribe_vistas_y_solo_de_las_piezas_ANOTADAS(tmp_path, malla)
     assert all(v["visit"] == "v1" for v in vistas)
 
 
+@pytest.mark.parametrize("lleva", ["asset.appearance", "asset.gs", None])
+def test_las_vistas_nombran_la_apariencia_solo_si_viaja(tmp_path, malla, lleva):
+    """Preguntaban por el nombre que tenía antes, y no la nombraba ninguna."""
+    import numpy as np
+    from gaussian_engine.apariencia import escribe_inria
+    from uos import UOSExportAgent
+    from uos.vistas import VIEWS
+
+    pos, etq = _arcada_de_juguete()
+    en_mm = _apariencia(scan_scale=np.array(1.0), scan_offset=np.zeros(3))
+
+    class Almacen(_Almacen):
+        def load(self, ref):
+            return en_mm if ref == "sha256:apariencia" else super().load(ref)
+
+    escribe_inria(ply := tmp_path / "gs.ply", en_mm)
+    salida = UOSExportAgent(Almacen(pos)).export(
+        _snapshot(surface_ref="sha256:malla",
+                  apariencia_ref="sha256:apariencia" if lleva == "asset.appearance" else None),
+        tmp_path / "caso", pseudonimo="P-1", malla=malla, etiquetas_ios=etq,
+        escena_gs=ply if lleva == "asset.gs" else None)
+    assert salida.ok, salida.detail
+    assert lleva is None or lleva in {a.id for a in read_manifest(salida.path).assets}
+    with zipfile.ZipFile(salida.path) as z:
+        vistas = json.loads(z.read(VIEWS))["views"]
+    assert vistas and all(("gs" in v["layers"]) is (lleva is not None) for v in vistas)
+
+
 def test_sin_etiquetas_el_agente_no_inventa_vistas_y_lo_dice_en_los_motivos(tmp_path, malla):
     """El aviso llega al gate, no se queda en el fichero: es un hueco que alguien decide."""
     from uos import UOSExportAgent
@@ -2118,18 +2146,20 @@ def test_apariencia_separada_no_contamina_la_escena_base(tmp_path, malla):
         assert labels.uri not in z.namelist()
 
 
-@pytest.mark.parametrize(("lleva", "modelo"), [
-    ("c" * 64, "ash-seg-teeth"), (None, "gaussian-engine.apariencia")])
+@pytest.mark.parametrize(("lleva", "version", "modelo"), [
+    ("c" * 64, "abierto-1", "ash-seg-teeth"), ("c" * 64, None, "ash-seg-teeth"),
+    (None, None, "gaussian-engine.apariencia")])
 def test_la_numeracion_de_los_colores_dice_de_que_modelo_sale_si_consta(
-        tmp_path, malla, lleva, modelo):
+        tmp_path, malla, lleva, version, modelo):
     """Es la que enseña el visor al elegir una pieza, y salía siempre con «pesos no declarado»."""
     import numpy as np
     from uos import UOSExportAgent
 
     params = _apariencia(region_id=np.array([11, 12], dtype=np.int16),
                          scan_scale=np.array(1.), scan_offset=np.zeros(3))
-    if lleva:
-        params["labels_weights_sha256"] = np.frombuffer(lleva.encode(), dtype=np.uint8)
+    for clave, valor in (("labels_weights_sha256", lleva), ("labels_version", version)):
+        if valor:
+            params[clave] = np.frombuffer(valor.encode(), dtype=np.uint8)
 
     class Store:
         def load(self, ref):
@@ -2140,7 +2170,7 @@ def test_la_numeracion_de_los_colores_dice_de_que_modelo_sale_si_consta(
     assert outcome.ok, outcome.detail
     with zipfile.ZipFile(outcome.path) as z:
         meta = json.loads(z.read("derived/seg_gaussians.appearance.meta.json"))
-    assert (meta["model"]["name"], meta["model"]["weights_sha256"]) == (modelo, lleva)
+    assert meta["model"] == {"name": modelo, "version": version, "weights_sha256": lleva}
 
 
 def _apariencia(**mas) -> dict:

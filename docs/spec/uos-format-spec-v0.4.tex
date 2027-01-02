@@ -1111,6 +1111,8 @@ implant's (\S\ref{sec:record}), declares \code{phi\_state: identified}.\\
 Dates in general & Every \code{date-time} in the manifest is subject to the policy declared
 in \code{deidentification}. Safe Harbor keeps only the year of a date relative to an
 individual.\\
+The UIDs of a series & The basic profile changes them for others. A case that gives the original ones, in
+its asset or in the sidecar of the volume, \SHOULD{} say so with \code{RetainUIDs} in \code{options}.\\
 \bottomrule
 \end{longtable}
 
@@ -1809,9 +1811,8 @@ computed somewhere else, and it \MUST{} travel even though the series does not.
 there.\\
 \code{dicom\_frame\_of\_reference\_uid} & string & \code{(0020,0052)} of the series, the same one
 its \code{Frame} carries (\S\ref{sec:frameid}).\\
-\code{series\_instance\_uid}, \code{study\_instance\_uid} & string\,|\,null & Those of the series, so that
-whoever holds it can tell it is this one. The reference writer gives them here, and leaves those of the
-asset at \code{null}.\\
+\code{series\_instance\_uid}, \code{study\_instance\_uid} & string\,|\,null & Those of the series, the
+same as in its asset, so that whoever holds it can tell it is this one.\\
 \code{anatomical} & string & \code{LPS}, the axes of DICOM (\S\ref{sec:frameid}).\\
 \code{dimensions} & int[3] & Columns, rows, slice count.\\
 \code{spacing\_mm} & number[3] & $(x, y, z)$; $z$ is the median distance between slices, which
@@ -3482,6 +3483,9 @@ the report.
 \textbf{In containers written before} & \textbf{What is different}\\
 \midrule
 \endhead
+Writer 0.26.0 & The UIDs of the CBCT are only in the sidecar of the volume, and not in its asset. No
+view names the appearance, \code{gs}, although there is one. Its tooth codes do not say the version of
+the model that gave them.\\
 2027-01-01 & The colour of each tooth is in \code{clinical/observations.json}, as layer 2, and not under
 \code{derived/} (\S\ref{sec:colour}). A reader \MUST{} look in both places, and whoever
 removes the inference \MUST{} remove it from there too.\\

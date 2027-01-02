@@ -281,6 +281,8 @@ class Deidentification(BaseModel):
     LIMPIA_RASGOS: ClassVar[str] = "CleanRecognizableVisualFeatures"
     #: La de no tocar las fechas. El perfil basico las quita, asi que dejarlas hay que decirlo.
     FECHAS_EXACTAS: ClassVar[str] = "RetainLongitudinalTemporalInformationFullDates"
+    #: Y la de dejar los UID de la serie, que el perfil basico cambia por otros.
+    UID_ORIGINALES: ClassVar[str] = "RetainUIDs"
 
 
 class Device(BaseModel):

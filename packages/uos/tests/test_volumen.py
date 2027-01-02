@@ -455,6 +455,28 @@ def test_el_sidecar_del_volumen_viaja_y_el_manifiesto_lo_declara(serie, malla, t
     assert sidecar["frame"] == "frame.ct_001"
 
 
+def test_el_manifiesto_dice_los_UID_de_la_serie_y_que_son_los_originales(serie, malla, tmp_path):
+    """Solo iban en su ficha. Y el perfil de anonimización que se declara los cambia por otros."""
+    import pydicom
+
+    corte = pydicom.dcmread(next(serie.glob("*.dcm")), stop_before_pixels=True)
+    opciones = {}
+    for nombre, cbct in (("con", serie), ("sin", None)):
+        salida = UOSExportAgent(None).export(
+            _snapshot(), tmp_path / nombre, malla=malla, cbct=cbct, pseudonimo="P-1")
+        assert salida.ok, salida.detail
+        m = read_manifest(salida.path)
+        opciones[nombre] = m.deidentification.options
+        if cbct is not None:
+            suyo = next(a for a in m.assets if a.id == "asset.ct_001")
+            with zipfile.ZipFile(salida.path) as z:
+                ficha = json.loads(z.read(suyo.sidecar_uri))
+            assert (suyo.series_instance_uid, suyo.study_instance_uid) == (
+                corte.SeriesInstanceUID, corte.StudyInstanceUID) == (
+                ficha["series_instance_uid"], ficha["study_instance_uid"])
+    assert "RetainUIDs" in opciones["con"] and "RetainUIDs" not in opciones["sin"]
+
+
 def test_el_volumen_esta_en_el_fhir_map_como_ImagingStudy(serie, malla, tmp_path):
     salida = UOSExportAgent(None).export(
         _snapshot(), tmp_path / "caso", pseudonimo="P-1", malla=malla, cbct=serie,

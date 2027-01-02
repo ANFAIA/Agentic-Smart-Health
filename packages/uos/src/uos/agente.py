@@ -283,6 +283,12 @@ def _splats_khr(ruta_ply: Path, columnas: Any, ganancia: float = 1.0) -> Any:
     )
 
 
+def _texto(artefacto: Any, clave: str) -> str | None:
+    """Un texto que va en el artefacto de la apariencia, donde todo son arrays."""
+    valor = artefacto.get(clave)
+    return None if valor is None else np.asarray(valor, dtype=np.uint8).tobytes().decode()
+
+
 def _en_otras_unidades(unidades: str | None) -> str:
     """Por que no entra una capa que no esta en milimetros. Convertirla exigiria una escala
     que el fichero no trae; meterla tal cual la pinta como una mota en el origen."""
@@ -317,7 +323,7 @@ class UOSExportAgent(BaseExportAgent):
     """
 
     name = "uos-export-agent"
-    version = "0.25.0"
+    version = "0.26.0"
 
     def __init__(self, store: Any, **kwargs: Any) -> None:
         super().__init__(**kwargs)
@@ -1012,15 +1018,14 @@ class UOSExportAgent(BaseExportAgent):
                 raw_etq = codifica_etiquetas(etiquetas_apariencia)
                 extras_escena[uri_etq] = raw_etq
                 # ⚠️ La apariencia no numera: copia el codigo de la corona mas cercana. Si con ella
-                # viaja la huella del modelo que numero el escaner, se dice ese y no este.
-                pesos_ap = datos_ap.get("labels_weights_sha256")
+                # viajan la huella y la version del modelo que numero el escaner, se dice ese y no
+                # este.
+                pesos_ap = _texto(datos_ap, "labels_weights_sha256")
                 extras_escena[meta_etq] = json_de(meta_segmentacion(
                     etiquetas_apariencia, asset_origen="asset.appearance",
-                    modelo=("gaussian-engine.apariencia" if pesos_ap is None
-                            else SEGMENTADOR),
-                    version=None, unidad="gaussian",
-                    pesos_sha256=(None if pesos_ap is None
-                                  else np.asarray(pesos_ap, dtype=np.uint8).tobytes().decode()),
+                    modelo="gaussian-engine.apariencia" if pesos_ap is None else SEGMENTADOR,
+                    version=_texto(datos_ap, "labels_version"), unidad="gaussian",
+                    pesos_sha256=pesos_ap,
                 ))
                 assets.append(asset_de_bytes(
                     raw_etq, uri_etq, id_="asset.seg_appearance", kind=AssetKind.DERIVED_SEG,
@@ -1268,6 +1273,8 @@ class UOSExportAgent(BaseExportAgent):
                 acquisition=Acquisition(time=None if estudio is None else datetime(
                     estudio.year, estudio.month, estudio.day, tzinfo=UTC)),
                 sidecar_uri=sidecar_uri,
+                series_instance_uid=sidecar["series_instance_uid"],
+                study_instance_uid=sidecar["study_instance_uid"],
                 external=True,
             ))
 
@@ -1340,7 +1347,7 @@ class UOSExportAgent(BaseExportAgent):
         ids_assets = {a.id for a in assets}
         vistas, aviso_vistas = self._vistas(
             snapshot, visita, etiquetas_ios,
-            con_apariencia="asset.gs" in ids_assets,
+            con_apariencia=bool(ids_assets & {"asset.appearance", "asset.gs"}),
             # Los controles de volumen del §7 —`mpr`, `clip_planes`, la capa `volume`—
             # solo se escriben si el volumen VIAJA. En un contenedor sin el darian a
             # entender que hay un plano que cortar.
@@ -1353,12 +1360,14 @@ class UOSExportAgent(BaseExportAgent):
         # ── PHI: que se hizo, y que se puede afirmar con eso (B-3, B-4) ──────
         # `applied_to` es la lista de assets sobre los que se ejecuto de verdad. No estar
         # en ella significa «no se le aplico nada», no «no hacia falta».
+        con_serie = any(a.kind is AssetKind.VOLUME for a in assets)
         desident = Deidentification(
             profile="DICOM PS3.15 E.1 Basic Application Level Confidentiality Profile",
             # ⚠️ Lo que este pipeline hace HOY, y nada mas. Anadir aqui una opcion que no
             # se ejecuta seria la peor clase de mentira: la que un auditor lee como
             # garantia. El defacing NO esta implementado.
-            options=[Deidentification.FECHAS_EXACTAS],
+            options=[Deidentification.FECHAS_EXACTAS,
+                     *([Deidentification.UID_ORIGINALES] if con_serie else [])],
             applied_to=[a.id for a in assets
                         if a.kind in (AssetKind.VOLUME, AssetKind.IMAGE2D)],
             tool=Tool(name="agentic-smart-health", version=self.version),
@@ -1368,7 +1377,8 @@ class UOSExportAgent(BaseExportAgent):
                      "with a salt of the issuer (`ASH_PSEUDONYM_SALT`), stable across "
                      "acquisitions and not invertible without that salt")
                   + ". Descriptors and recognisable visual features are NOT cleaned, and dates "
-                  "are exact, not shifted"),
+                  "are exact, not shifted"
+                  + (". The UIDs of the series are the original ones" if con_serie else "")),
         )
         if sal_publica:
             motivos = list(motivos or []) + [
