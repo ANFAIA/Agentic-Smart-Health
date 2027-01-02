@@ -96,20 +96,19 @@ salía antes. A los dos se les da la misma luz que a la foto, suave, para que no
 
 ## 5 · Lo visto en el diseño
 
-Nada de esto decide: son los pacientes con los que se ha elegido todo. La columna de la derecha es hasta dónde se llegaría si la
-red leyera como el ortodoncista.
+Nada de esto decide: son los pacientes con los que se ha elegido todo.
 
-| | Con la red | Con las marcas del ortodoncista |
-|---|---:|---:|
-| Fotos que dan color | {C3} | {C3e} |
-| Pacientes que se quedan sin ninguna | {C3b} | {C3be} |
-| Fotos enteras mal puestas | {C1} | {C1e} |
-| Dientes pintados con píxeles de otro | {C1b} | {C1be} |
-| Lecturas con color de las que no deben darlo | {C2} | {C2e} |
-| Lo que se aparta el borde de cada diente (mm): la mitad, 99 de cada 100 y el peor | {C4} | {C4e} |
-| Comparaciones en que se parece más a la foto que tres tonos | {C5} | {C5e} |
-| Error de color, frente al de tres tonos | {C5b} | {C5be} |
-| Superficie de los dientes con su propio píxel (mediana) | {propio} | {propioe} |
+| | |
+|---|---:|
+| Fotos que dan color | {C3} |
+| Pacientes que se quedan sin ninguna | {C3b} |
+| Fotos enteras mal puestas | {C1} |
+| Dientes pintados con píxeles de otro | {C1b} |
+| Lecturas con color de las que no deben darlo | {C2} |
+| Lo que se aparta el borde de cada diente: la mitad, 99 de cada 100 y el peor | {C4} |
+| Comparaciones en que se parece más a la foto que tres tonos | {C5} |
+| Error de color, frente al de tres tonos | {C5b} |
+| Superficie de los dientes con su propio píxel (mediana) | {propio} |
 
 **La red.** {red}
 
@@ -120,7 +119,7 @@ red leyera como el ortodoncista.
 **Lo que no entra.** {fuera}
 
 **En bocas simuladas** la cámara se sabe. Con los contornos exactos, el programa deja cada diente a 0,05 mm de su sitio de
-mediana, en 72 fotos de 24 bocas. El diente peor puesto de cada foto queda a 0,08 mm de mediana, y el peor de todos, a 1,03.
+mediana, en 72 fotos de 24 bocas. El diente peor puesto de cada foto queda a 0,08 mm de mediana, y el peor de todos, a 0,91.
 
 **Lo que se probó y no ayuda.** Corregir la deformación de la lente no mejora el encaje de las fotos que no entran: los dientes
 no están igual en la foto y en el escaneo, o el escaneo está mal numerado.

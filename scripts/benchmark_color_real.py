@@ -64,8 +64,8 @@ def _carga(nombre: str):  # type: ignore[no-untyped-def]
 
 iop = _carga("fotos_iop")
 PESOS = iop.SALIDA / "red/dientes-foto-1.pt"
-#: Con qué pesos se mide el examen. Vacío, aún no se ha dicho.
-PESOS_SHA256 = ""
+#: Con qué pesos se mide el examen.
+PESOS_SHA256 = "c4ada4eb372d60d1bd13b56593c07310f42e2fa804a090a512a244f31e3b02b9"
 ESCANEOS = RAIZ / "data/processed/benchmark-mordida"
 PARTES = ("diseno", "examen")
 UNA_VEZ = ("examen",)
