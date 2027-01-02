@@ -776,8 +776,8 @@ FusionOutput
   The grey drop is the mean over the points that fall inside, so it also rises by pushing outside the ones that are
   seen worst, and the pose drifted, sometimes several millimetres and with confidence to spare. If more than 10 % of
   the crowns lies beyond the first or the last slice, each point ends by pulling towards its own edge, clear or faint,
-  and nobody gains from another one leaving. The gate says how much of the crowns is missing, and the size is not
-  checked because it cannot be seen there.
+  and nobody gains from another one leaving. Above 60 % it vetoes itself. The gate says how much of the crowns is
+  missing, and the size is not checked because it cannot be seen there.
 - ⚠️ `geometric-fusion-agent` — **if the CBCT and the scan do not measure the same, it says so and corrects nothing.**
   With the scan already in place it looks for the size at which it would fit best. When they differ by more than 1 %
   the gate says by how much, and how far from its place that leaves the last molar. Which of the two is wrong cannot be
@@ -821,6 +821,7 @@ FusionOutput
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-02 | 0.7.0 (geometric) | **A CBCT that ends halfway through the crowns no longer fools it.** With more than 10 % of the crowns beyond the first or the last slice, each point ends by pulling towards its own edge, and above 60 % it vetoes itself. Run once from `adb1784` on 24 held-out simulated scans, with the CBCT cut three ways, full and with gaps, and [the criteria fixed beforehand](docs/research/registro-por-bordes.md#7--si-el-cbct-se-acaba-a-media-corona). **All five pass**: 127 of 144 registrations within 1.5 mm <!--const:EPSILON_IOS_CBCT_MM--> on every crown against 111, and 1 bad one trusted against 9. None of somebody else's reaches 0.7. The cost: with 70 % of the crowns out it vetoes 26 of the 33 good ones. With less than 10 % out the pose is the same bit for bit. No contract change. |
 | 2027-01-02 | 0.6.0 (geometric) | **It says when the CBCT and the scan do not measure the same, and no longer rounds the voxel.** One of 0.249 mm passed for 0.25 and shifted the image by up to half a voxel. On simulated patients with that voxel the median error goes from 0.120 to 0.097 mm; with 0.3 mm nothing changes. In the 112 people opened so far a tooth let loose moves 0.12 mm instead of 0.22. With their CBCT as it comes, 2.8 % larger, it refuses 59 of 224 scans instead of 17: the rounding hid part of the difference, and now 51 of those vetoes name it. A CBCT with less than a fifth of the crowns inside is vetoed too. No contract change. |
 | 2027-01-01 | 0.5.0 (geometric) | **Checked in 100 people of a public dataset: two of the four criteria.** Each arch registered on its own, and compared with how the scanner says they bite. Run once from `de6297f`, with [the criteria fixed beforehand](docs/research/registro-en-personas.md). It is not the error, which nobody knows there. The registration is unchanged. No contract change. |
 | 2027-01-01 | 0.5.0 (geometric) | **Registration by slices (`cortes`) and anatomical registration (`anatomico`) removed.** By the edge of each tooth, the default, and the classic ICP, which runs without FDI labels, stay and give the same pose bit for bit: 48 registrations of simulated patients and the tests' synthetic case. `--registro cortes` or `anatomico` is now an error that says where the code is: commit `0146eba08b5c95d280fb585d42d2269d148c507c`. Containers that declare `icp_slices` or `icp_anatomical` are read and validated as before. No contract change. |
