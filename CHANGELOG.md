@@ -23,6 +23,11 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Added
 
+- **The registration says when the CBCT and the scan do not measure the same.** In a public dataset the CBCT measures
+  2.8 % more than the scans. The program sent most of them to review, and refused some as if they were somebody
+  else's, without saying why. Now, with the scan in place, it looks for the size at which it would fit best. If they
+  differ by more than 1 %, the review gate says by how much and how far that leaves the last molar from its place. It
+  corrects nothing, because which of the two is wrong cannot be known from there.
 - **The program opens scans in PLY.** Many intraoral scanners save them that way, with the colour of each point, and it
   only opened STL and OBJ. It reads them as text or binary, joins repeated vertices as it does with an STL, and splits
   faces with more than three sides. A file that is cut short or does not add up is refused with its reason.
@@ -295,6 +300,12 @@ human-readable and linked to the relevant pull request or issue where applicable
 - **The validator always says that it read a newer minor version as its own.** It only did when the container had fields
   it did not know, and otherwise it also compared it with the schema of another version. The specification already asked
   for both things.
+- **The registration no longer rounds the size of a voxel.** It was rounded to a hundredth of a millimetre, so a voxel of
+  0.249 mm shifted the image by up to half a voxel. On simulated patients with that voxel the median error goes from 0.120
+  to 0.097 mm; with one of 0.3 mm nothing changes. In the 112 people opened so far, a tooth let loose now moves
+  0.12 mm, and it moved 0.22.
+- **A CBCT that hardly shows the crowns is no longer taken as good.** When it is cut and less than a fifth of the crowns falls
+  inside, almost any place fits. One with only the tips of five teeth reached a confidence of 0.7.
 - **The crop that looks for the teeth in a CBCT no longer goes to a lead collar.** It kept the largest dense mass, and a
   collar can be larger than the teeth: in one of 112 people it was, so the teeth were cut out and both of their scans were
   refused. Metal that comes in through the bottom or the top of the volume no longer counts. A mouth full of metal crowns is
