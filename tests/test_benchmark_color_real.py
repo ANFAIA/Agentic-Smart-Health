@@ -151,7 +151,10 @@ def _fila(caso: str, **cambia: Any) -> dict[str, Any]:
 def test_si_todo_va_bien_se_cumple_todo() -> None:
     r = b.resume([_fila("A"), _fila("B")])
     assert all(c["pass"] for c in r["criteria"].values())
-    assert r["numbers"] == {"teeth": 6, "scan_right": 4, "both_agree": 4, "both_agree_and_right": 4}
+    assert r["numbers"] == {"teeth": 6, "scan_right": 4, "both_agree": 4, "both_agree_and_right": 4,
+                            "patients_where_both_are_wrong": 0}
+    r = b.resume([_fila("A", numbers=[[16, 16, 17], [11, 11, 0]]), _fila("B")])
+    assert r["numbers"]["patients_where_both_are_wrong"] == 1
     assert r["criteria"]["C5_colour_error_ratio"]["value"] == 0.5
 
 

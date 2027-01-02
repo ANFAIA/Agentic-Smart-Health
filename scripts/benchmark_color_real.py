@@ -693,6 +693,9 @@ def resume(filas: list[dict[str, Any]], fiarse: bool = False) -> dict[str, Any]:
     de, antes = (np.array([z[k]["delta_e"] for z in comparadas]) for k in ("photos", "three_tones"))
     numeros = np.array([n for cv, x, _ in fotos if cv not in del_reves
                         for n in x["numbers"] if n[2]]).reshape(-1, 3)
+    los_dos_mal = {cv[0] for cv, x, _ in fotos if cv not in del_reves
+                   for del_escaneo, de_la_red, suyo in x["numbers"]
+                   if suyo and del_escaneo == de_la_red != suyo}
     iguales = numeros[:, 0] == numeros[:, 1]
     bien = numeros[:, 0] == numeros[:, 2]
     puntos = sum(y["points"] for *_, y in piezas)
@@ -742,7 +745,8 @@ def resume(filas: list[dict[str, Any]], fiarse: bool = False) -> dict[str, Any]:
         # Si vale más que los dos números coincidan que fiarse del que trae el escaneo.
         "numbers": {"teeth": len(numeros), "scan_right": int(bien.sum()),
                     "both_agree": int(iguales.sum()),
-                    "both_agree_and_right": int((iguales & bien).sum())},
+                    "both_agree_and_right": int((iguales & bien).sum()),
+                    "patients_where_both_are_wrong": len(los_dos_mal)},
         "seconds_per_patient": round(float(np.mean([f["seconds"] for f in filas])), 1)}
 
 
