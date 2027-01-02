@@ -67,6 +67,39 @@ def test_cambiar_de_pieza_no_cruza_la_frontera_diente_encia() -> None:
     assert cruzan == 0
 
 
+def test_las_fotos_puestas_sobre_el_escaneo_conservan_su_numero() -> None:
+    """Ninguna gaussiana se ha movido de la superficie: con las mismas etiquetas no cambia nada.
+
+    Por votos, la que está en la esquina de un diente pasaría a ser encía y no se podría reutilizar.
+    """
+    from gaussian_engine.apariencia_foto import numeros
+
+    x, y = np.meshgrid(np.arange(20.0), np.arange(20.0))
+    vertices = np.column_stack([x.ravel(), y.ravel(), np.zeros(400)]) * 0.2
+    etiquetas = np.where((vertices[:, 0] < 1) & (vertices[:, 1] < 1), 11, 0)
+    centros = (vertices + [0.02, 0.01, 0.0]).astype(np.float32)
+    params = {"means": centros, "scan_scale": np.asarray(1.0), "scan_offset": np.zeros(3),
+              "region_id": numeros(centros, vertices, etiquetas)}
+    assert ra.reetiqueta({**params, "fotos_proyectadas": np.asarray(3)}, vertices,
+                         etiquetas) == (0, 0)
+    assert ra.reetiqueta(dict(params), vertices, etiquetas)[1] > 0
+
+
+def test_al_reutilizarla_sigue_diciendo_que_red_leyo_las_fotos(tmp_path: Path) -> None:
+    caso = _caso(tmp_path)
+    proceso = {"operation": "photo-projection", "agent": "x", "weights_sha256": "ab" * 32}
+    caso.apariencia |= {
+        "fotos_proyectadas": np.array(1), "fotos_leidas": np.array(2),
+        "uses_inferred_labels": np.array(True),
+        "processing_json": np.frombuffer(json.dumps(proceso).encode(), dtype=np.uint8)}
+    np.savez(caso.artefacto, **caso.apariencia)
+    params, *_ = ra.restaura(caso.exporta("antes", caso.apariencia), caso.artefacto, caso.malla,
+                             [caso.foto])
+    meta = _apariencia_de(caso.exporta("otra", params))[1]
+    assert meta["model"] == {"name": "ash-photo-teeth", "version": None,
+                             "weights_sha256": "ab" * 32}
+
+
 def _caso(tmp_path: Path) -> SimpleNamespace:
     """Una apariencia entrenada de dos gaussianas, con su relieve, y cómo se exporta su caso."""
     from core_schemas import (

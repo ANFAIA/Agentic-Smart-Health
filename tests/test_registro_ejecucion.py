@@ -13,6 +13,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 RAIZ = Path(__file__).resolve().parents[1]
 
 
@@ -69,12 +71,23 @@ def test_sin_git_se_declara_desconocido(tmp_path: Path) -> None:
     assert rev["git_head"] is None and rev["git_dirty"] is None
 
 
+@pytest.mark.parametrize("sucio, dice", [(False, None), (True, True)])
+def test_si_git_contesta_a_medias_no_se_da_el_arbol_por_limpio(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sucio: bool, dice: bool | None) -> None:
+    raiz, _git = _repo(tmp_path), cc._git
+    if sucio:
+        (raiz / "scripts" / "nuevo.py").write_text("y = 1\n")
+    monkeypatch.setattr(cc, "_git", lambda *que, raiz: (
+        None if que[0] == "diff" else _git(*que, raiz=raiz)))
+    assert cc.revision_de_codigo(raiz)["git_dirty"] is dice
+
+
 def test_el_registro_lleva_lo_que_identifica_la_ejecucion(tmp_path: Path) -> None:
     registro = cc.registro_ejecucion(["caso_completo.py", "--semilla", "7"], 7)
     assert registro["seed"] == 7
     assert registro["argv"][-1] == "7"
     assert registro["agents"] == {"cbct-agent": "0.3.0", "report-agent": "0.4.0",
-                                  "geometric-fusion-agent": "0.7.0", "uos-export-agent": "0.26.0"}
+                                  "geometric-fusion-agent": "0.7.0", "uos-export-agent": "0.27.0"}
     assert registro["uos_format"] == "0.4"
     assert {"python", "numpy", "scipy", "torch"} <= registro["environment"].keys()
     assert set(registro["code"]) == {"git_head", "git_dirty", "git_diff_sha256",
