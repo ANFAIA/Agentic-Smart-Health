@@ -1860,11 +1860,12 @@ wrote.
   and the labels as its source. In older containers it is in `clinical/observations.json`, as layer 2:
   `uos.clinico.tooth_colours` reads both places and `remove_inference` removes it from both. The shape
   of the scan says which tooth each pixel is of, and something else has to agree: the number that a
-  network reads in the photo ([note](docs/research/fotos-sobre-el-escaneo.md)) or, without it, the
-  tooth that a person says the photo starts with ([note](docs/research/color-de-las-fotos.md)). The
-  number of that tooth comes from a model, so a colour is stored only when the scan was numbered with
-  the patient's tooth list, the two agree on that side and the gate does not ask to check its numbers;
-  otherwise the model is painted with it and the gate says why.
+  network reads in the photo ([note](docs/research/fotos-sobre-el-escaneo.md)), which the sidecar then
+  names, or, without it, the tooth that a person says the photo starts with
+  ([note](docs/research/color-de-las-fotos.md)). The number of that tooth comes from a model, so a
+  colour is stored only when the scan was numbered with the patient's tooth list, the two agree on that
+  side and the gate does not ask to check its numbers; otherwise the model is painted with it and the
+  gate says why.
 - **A measurement carries its error, and of which kind it is.** `measurements[].error`
   (`core_schemas.MeasurementError`) is `precision`, how much the value changes when measured another way,
   or `accuracy`, how far it is from an independent reference. With `value: null` it was tried and is not
@@ -1936,7 +1937,7 @@ wrote.
 
 | Date | Version | Change |
 |---|---|---|
-| 2027-01-02 | 0.27.0 | **The appearance layer can carry the pixels of the photographs**, and not one tone per third of a tooth (`gaussian_engine.apariencia_foto`). A network that learned from [IOP-Compass](docs/research/dataset-iop-compass.md) outlines the teeth of each photo, and their shape says where it was taken from. Its descriptor names that network with its hash and says that nothing was trained, and the PLY header counts the photographs used. Without the network, whose weights are not published, everything is as before. How it will be measured is [written beforehand](docs/research/fotos-sobre-el-escaneo.md). No contract or format change. |
+| 2027-01-02 | 0.27.0 | **The appearance layer can carry the pixels of the photographs**, and not one tone per third of a tooth (`gaussian_engine.apariencia_foto`). A network that learned from [IOP-Compass](docs/research/dataset-iop-compass.md) outlines the teeth of each photo, and their shape says where it was taken from. Its descriptor names that network with its hash and says that nothing was trained, and the PLY header counts the photographs used. The sidecar of each tooth's colour names it too. Without the network, whose weights are not published, or if it fails, everything is as before and the gate says so. How it will be measured is [written beforehand](docs/research/fotos-sobre-el-escaneo.md). No contract or format change. |
 | 2027-01-02 | 0.26.0 | **What a reading of the specification found.** A language model that knew nothing of the project read it whole: 23 findings, all of them so. The sidecar of every layer-3 asset now has `model.version`, `model.weights_sha256`, `regulatory` and `generated`, with `null` for what is not known. The `side` of a measurement is `left`, `right` or `both`; the `A` of an occlusion report stays `null`, because it can mean "both" or "anterior". The record of losses is layer 2. `remove_inference` also sets the `confidence` of each tooth to `null`, because the model that numbers them sets it, and the chain says so; that of a measurement stays. The writer refuses an entry name that is absolute, has `..` or is not ASCII. The validator looks at all of it: names of entries (17g), the first byte of the file (1), dates, times and versions (4), a model's value in `clinical/` that does not say its layer (17d), a registration without `operator` (16, 17c) and a sidecar that leaves something out (17f, a warning). Four more containers in the conformance bench, 46 in all. The example patient and the other 42 give the same result. Format version and published schemas unchanged. |
 | 2027-01-02 | 0.26.0 | **The container says more about itself.** The saved views name the appearance (`gs`) when there is one: they asked for an id it no longer has. The manifest gives the Series and Study UIDs of the CBCT, which were only in its sidecar, and `deidentification` says that they are the original ones (`RetainUIDs`). The tooth codes of the appearance name the version of their model, and not only its hash. Older containers are read as before. Format version and published schemas unchanged. |
 | 2027-01-02 | 0.25.0 | **The grey range of a CBCT is the one of the whole series.** When the slices declared their smallest and largest value, the volume sidecar took those of the first slice, which may be nothing but air. Now it is always measured over every slice. And the validator always says that it read a newer minor version as its own, not only when it found fields it did not know. And the next version of a case says when it was written and with what, which it copied from the one before. No contract change. |
