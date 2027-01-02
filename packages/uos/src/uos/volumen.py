@@ -77,10 +77,9 @@ def describe_series(
 ) -> tuple[dict[str, Any], list[str]]:
     """`(sidecar, avisos)` de la serie en `carpeta`, leyendo sus cabeceras.
 
-    No carga los pixeles de los 397 cortes: para las dimensiones y la geometria basta la
-    cabecera de cada uno, y el rango de valores sale del que el propio DICOM declara
-    cuando lo declara. Cuando no, se dice que no se sabe en vez de barrer 259 MB o —peor—
-    inventar un rango plausible.
+    Para las dimensiones y la geometria basta la cabecera de cada corte. El rango de valores se
+    mide en los pixeles de toda la serie: `rango_pixeles` es el que ya midio `partes_y_rango`, y
+    sin el se leen aqui. Si no se pueden leer queda nulo y se avisa.
     """
     import pydicom
 
@@ -143,35 +142,17 @@ def describe_series(
         )
     origen = None if ipp is None else [float(v) for v in ipp]
 
-    bajo = getattr(primera, "SmallestImagePixelValue", None)
-    alto = getattr(primera, "LargestImagePixelValue", None)
     pendiente = float(getattr(primera, "RescaleSlope", 1.0))
     corte = float(getattr(primera, "RescaleIntercept", 0.0))
-    if bajo is None or alto is None:
-        # ⚠️ **Se MIDE, y antes se dejaba nulo «porque barrer la serie es caro» (T-2).**
-        # El argumento no se sostenia: el escritor ya lee cada byte de cada corte para
-        # calcular su `sha256`, asi que sacar el minimo y el maximo en la misma pasada es
-        # gratis. Y la consecuencia de dejarlo nulo era real —un visor sin ventana de
-        # visualizacion—, o sea que se pagaba un coste que no existia con un defecto que si.
-        #
-        # `null` queda reservado para el caso legitimo: un contenedor de otro emisor que no
-        # tuvo acceso a los pixeles. Nosotros los tenemos, siempre.
-        # ⚠️ **Del pase del hash, si el llamante lo trae (T-2).** El escritor ya leyo cada
-        # byte de cada corte para `sha256` y para el hash de `PixelData`, asi que el minimo
-        # y el maximo ya estan calculados: pedirselos evita una tercera lectura del volumen
-        # entero. `_rango_medido` se queda como camino para quien llame a esta funcion sola
-        # —describir una serie que no se va a empaquetar es un uso legitimo—, y entonces
-        # si paga la pasada.
-        rango = ([rango_pixeles[0] * pendiente + corte, rango_pixeles[1] * pendiente + corte]
-                 if rango_pixeles else _rango_medido(ficheros, pendiente, corte))
-        if rango is None:
-            avisos.append(
-                f"la serie de {frame} no declara `Smallest/LargestImagePixelValue` y sus "
-                "pixeles no se han podido leer: `value_range` se queda nulo y un visor "
-                "tendra que calcular su ventana"
-            )
-    else:
-        rango = [float(bajo) * pendiente + corte, float(alto) * pendiente + corte]
+    # ⚠️ `Smallest/LargestImagePixelValue` no valen: son de UNA imagen, y los del primer corte
+    # dejan fuera casi todo lo que hay en la serie.
+    rango = ([rango_pixeles[0] * pendiente + corte, rango_pixeles[1] * pendiente + corte]
+             if rango_pixeles else _rango_medido(ficheros, pendiente, corte))
+    if rango is None:
+        avisos.append(
+            f"los pixeles de la serie de {frame} no se han podido leer: `value_range` se queda "
+            "nulo y un visor tendra que calcular su ventana"
+        )
 
     # D-1 · el identificador que DICOM ya define para este sistema de coordenadas. Se LEE,
     # nunca se inventa: es lo unico que permite a un lector que reciba la serie por otro
@@ -234,16 +215,10 @@ def describe_series(
 
 
 def _rango_medido(ficheros: list, pendiente: float, corte: float) -> list[float] | None:
-    """El minimo y el maximo REALES de la serie, midiendo los pixeles (T-2).
+    """El minimo y el maximo de la serie, midiendo los pixeles. `None` si no se pueden leer.
 
-    ⚠️ **La justificacion para dejarlo nulo era el coste, y el coste no es el que decia.**
-    El escritor ya lee cada byte de cada corte —para el `sha256` del fichero y, desde D-3,
-    para el hash de `PixelData`—, asi que los pixeles ya pasan por memoria. Y la
-    consecuencia de dejarlo nulo es concreta: un visor sin ventana de visualizacion, que
-    tiene que barrer la serie el mismo o inventarse un rango.
-
-    Devuelve `None` solo cuando los pixeles no se pueden leer, que es el unico caso en el
-    que `value_range: null` es una afirmacion honesta y no una excusa.
+    Para quien describe una serie sin empaquetarla: el escritor ya trae el rango de
+    `partes_y_rango`, que lo saca de la lectura que hace para los hashes.
     """
     import numpy as np
     import pydicom

@@ -217,7 +217,7 @@ agentic-smart-health/          ← workspace root
 ├── data/
 │   └── research-agent/        ← knowledge base of the research agent
 ├── fixtures/                  ← conformance bench: 42 synthetic .uos and what each must classify as
-├── schemas/                   ← published JSON Schema of the UOS manifest, per version (§12)
+├── schemas/                   ← published JSON Schema of the UOS manifest, per version (§1.5)
 ├── docs/                      ← documentation (see the note below)
 ├── notebooks/                 ← experimentation and exploration (01–09)
 ├── tests/                     ← global test suite

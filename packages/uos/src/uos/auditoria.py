@@ -8,6 +8,7 @@ import platform
 import zipfile
 from collections import Counter
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -77,13 +78,19 @@ def open_for_rewrite(source: Path) -> tuple[Manifest, dict[str, bytes]]:
 def write_successor(
     source: Path, destination: Path, manifest: Manifest, content: dict[str, bytes], *, note: str,
 ) -> Path:
-    """Write the version that follows `source`, chained to it. It is validated before it exists."""
+    """Write the version that follows `source`, chained to it. It is validated before it exists.
+
+    Its manifest says when and with what this version was written, not the one before.
+    """
+    from uos.agente import UOSExportAgent
     from uos.procedencia import CHAIN, encadena, lee_version_previa
     from uos.validador import validate
 
     old_hash, chain, warning = lee_version_previa(source)
     if warning:
         raise ValueError(warning)
+    manifest.created = datetime.now(UTC)
+    manifest.generator = {"name": "agentic-smart-health", "version": UOSExportAgent.version}
     manifest.provenance.prev_manifest_sha256 = old_hash
     manifest.provenance.chain = CHAIN
     raw_manifest = manifest.json_canonico()
