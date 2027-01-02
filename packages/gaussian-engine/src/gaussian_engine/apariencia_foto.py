@@ -93,6 +93,8 @@ def proyecta_apariencia(
     tri = np.asarray(caras, dtype=np.int64)
     etq = np.asarray(etiquetas, dtype=np.int64).reshape(-1)
     nombre = "arriba" if np.median(etq[etq > 0]) < 30 else "abajo"
+    if otra is not None and not (np.asarray(otra[2]) > 0).any():
+        otra = None
     suya, sin_cuello = para_el_contorno((pos, tri, etq))
     enfrente, sin_el_otro = (None, set()) if otra is None else para_el_contorno(otra)
     arriba, abajo = (suya, enfrente) if nombre == "arriba" else (enfrente, suya)

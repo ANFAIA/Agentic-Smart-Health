@@ -269,11 +269,12 @@ def fotos_sobre_el_escaneo(
     Con los píxeles de las fotos puestos sobre los dientes. Sin la red que las lee, sin los números
     del escaneo o si no vale ninguna foto, las gaussianas son `None`.
     """
-    if etiquetas is None:
+    import numpy as np
+
+    if etiquetas is None or not (np.asarray(etiquetas) > 0).any():
         return None, None, "el escaneo no trae el número de cada diente (`--fdi`)"
     if not red.is_file():
         return None, None, f"no está la red que lee las fotos ({red.name}, `--red-fotos`)"
-    import numpy as np
     from gaussian_engine.apariencia_foto import proyecta_apariencia
     from gaussian_engine.dientes_foto import carga
 

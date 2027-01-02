@@ -132,11 +132,15 @@ def test_si_no_vale_ninguna_foto_no_hay_capa(mallas, boca, frente, tmp_path, mon
     dientes, mapa, _ = frente
     ruta = tmp_path / "una.png"
     Image.fromarray(bp.pinta_foto(mapa, dientes).rgb).save(ruta)
-    monkeypatch.setattr(af, "prepara_boca", lambda *_: boca)
+    visto = []
+    monkeypatch.setattr(af, "prepara_boca", lambda *que: visto.append(que) or boca)
     monkeypatch.setattr(af, "situa_foto", lambda *_: fr.Situada(fr.EN_ESPEJO))
     monkeypatch.setattr(af, "para_el_contorno", lambda malla: (malla, set()))
+    # La arcada de enfrente no tiene ningún diente con número: como si no estuviera.
+    v, f, q = mallas[1]
     params, color = af.proyecta_apariencia(*mallas[0], [ruta], LectorDePrueba([dientes]),
-                                           destino=tmp_path / "sale")
+                                           otra=(v, f, 0 * q), destino=tmp_path / "sale")
+    assert visto[0][1] is None
     assert params is None and color.situadas == 0
     assert any("en espejo" in m for m in color.motivos)
     assert not (tmp_path / "sale").exists()

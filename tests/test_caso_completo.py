@@ -652,7 +652,8 @@ def test_el_segmentador_lee_cada_punto_en_su_corte(tmp_path, monkeypatch):
     assert segmentador.escaneo is not None, "y mira el escaneo, encía incluida"
 
 
-@pytest.mark.parametrize("etiquetas, dice", [(None, "--fdi"), ([11], "--red-fotos")])
+@pytest.mark.parametrize("etiquetas, dice", [
+    (None, "--fdi"), ([0, 0], "--fdi"), ([11], "--red-fotos")])
 def test_sin_numeros_o_sin_la_red_las_fotos_no_se_ponen_y_se_dice(
         tmp_path: Path, etiquetas: Any, dice: str) -> None:
     salida = cc.fotos_sobre_el_escaneo(tmp_path / "no-esta.pt", None, ([], []), etiquetas, [],
