@@ -30,7 +30,8 @@ Teeth3DS+ lo permitía, y no es así: es CC BY-NC-ND 4.0, no CC BY
 autores del dataset, y usar C3 en un producto, una licencia comercial suya. El entrenamiento no
 ha visto ningún dato clínico propio. Un modelo publicable se entrena con datos de licencia
 abierta. Ya hay uno, [el modelo abierto](modelo-fdi-abierto.md), cuya segunda versión cumple los criterios
-para publicarlo y para sustituir a este. Falta decidirlo.
+para publicarlo y para sustituir a este. **Desde el 2027-01-02 es el de por defecto**, y C3 queda para repetir
+lo que se midió con él.
 
 ## 2 · El pipeline completo, tal como se mide
 
@@ -44,9 +45,10 @@ para publicarlo y para sustituir a este. Falta decidirlo.
 5. **Margen gingival**, solo si se pide (`--margen-gingival propone|aplica`). Es `M10`
    (§6.19-6.20); por defecto, apagado.
 
-`scripts/segmentar_fdi.py --referencias-entrenamiento 18` hace los pasos 1 a 3 por defecto.
+`scripts/segmentar_fdi.py --checkpoint data/processed/a3-checkpoints/fdi-8k-rot15-s0-gastadas.pt
+--referencias-entrenamiento 18` hace los pasos 1 a 3.
 Lo que no es por defecto se desactiva así: `--marco-canonico` quita `O`,
-`--sin-filtro-terceros` quita el filtro y `--checkpoint` cambia el modelo.
+y `--sin-filtro-terceros` quita el filtro.
 
 ## 3 · Los datos
 

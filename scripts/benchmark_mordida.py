@@ -71,6 +71,7 @@ MEDIDAS = tuple(NORMAL_MM)
 CLINICOS = DOCE, DIECIOCHO = ("12", "18")
 NO_MEDIDO = "sin medida"
 # Los pesos con los que se numera: C3, `fdi-8k-rot15-s0-gastadas.pt`.
+CHECKPOINT = RAIZ / "data/processed/a3-checkpoints/fdi-8k-rot15-s0-gastadas.pt"
 PESOS = "b0a280644590e2dc7861d3f448b8321115d459d1f38b9158d74089a3f37006ea"
 SIN_ACABAR = 75   # código de salida: quedan arcadas por numerar
 # Lo que falla por la máquina y no por el escaneo se vuelve a numerar: no es «sin medida».
@@ -326,7 +327,7 @@ def _registro(parte: str) -> dict[str, Any]:
 
 
 def numera(args: argparse.Namespace) -> int:
-    """Pasa `segmentar_fdi.py`, tal cual y con sus valores por defecto, por cada arcada.
+    """Pasa `segmentar_fdi.py`, con C3 y lo demás por defecto, por cada arcada.
 
     Si una no se puede numerar deja escrito por qué y sigue. Al relanzar se vuelve a intentar.
     Con `--minutos` suelta la gráfica al pasar ese tiempo y sale con el código 75: repitiendo la
@@ -350,6 +351,7 @@ def numera(args: argparse.Namespace) -> int:
                 return SIN_ACABAR
             sys.argv = ["segmentar_fdi.py", "--arcada", arcada, "--salida", str(destino),
                         "--escaneo", str(BITE2TEXT / caso / f"ios/ios_{arcada}.stl"),
+                        "--checkpoint", str(CHECKPOINT),
                         "--referencias-entrenamiento", str(N_REFERENCIAS)]
             error = destino / f"error_{arcada}.txt"
             error.unlink(missing_ok=True)

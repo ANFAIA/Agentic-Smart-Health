@@ -6,8 +6,8 @@
 > **Estado (2027-01-02):** la segunda versión, `abierto-2`, **cumple los seis criterios para publicarla y los doce para
 > sustituir a C3** (§13), fijados antes y medidos una vez en 201 arcadas que no había visto ningún modelo. Con la lista de
 > dientes del paciente acierta 2.683 de 2.698 (99,4 %), y sin ella, 2.623 (97,2 %). Sin la lista se sigue equivocando a menudo
-> donde falta un diente, y casi nunca avisa. Falta que el responsable del proyecto decida si se publica y si pasa a ser el de por
-> defecto. Mientras tanto, los pesos no están publicados y C3 sigue por defecto.
+> donde falta un diente, y casi nunca avisa. Con ese resultado, el responsable del proyecto decidió el mismo día publicarlo y
+> ponerlo por defecto. **Ya es el de por defecto**; los pesos se están preparando para subirlos.
 >
 > La primera, `abierto-1`, se quedó a un diente del criterio para publicarla (§9). La segunda no aprende de quince arcadas que el
 > experto había numerado mal, usa mejor la lista y avisa cuando duda (§10).
@@ -16,7 +16,7 @@ De la §2 a la §9, todo es de `abierto-1`.
 
 ## 1 · Por qué
 
-[C3](modelo-fdi-escaner-c3.md), el modelo de hoy, aprendió de Teeth3DS+, que es CC BY-NC-ND. Sus pesos no se
+[C3](modelo-fdi-escaner-c3.md), el modelo que había por defecto, aprendió de Teeth3DS+, que es CC BY-NC-ND. Sus pesos no se
 pueden publicar ni usar en un producto, y por eso tampoco se puede ofrecer para descargar el caso de ejemplo.
 Poseidon3D permite las dos cosas si se cita a sus autores. El precio son los datos: 157 arcadas en vez de
 1.440.
@@ -562,8 +562,9 @@ puntuaron todas a la vez, al final y sin mirar nada antes.
 | S10 | `clinica`, el resalte: límite inferior | −0,047 | −0,028 | > −0,10 |
 | S11 | Escaneo clínico, dientes marcados a ciegas | 14 de 14 | — | los 14 |
 
-**La medida no cambia nada por sí sola.** Publicar los pesos y ponerlo por defecto los decide el responsable del proyecto. Hasta
-entonces sigue C3.
+**La medida no cambiaba nada por sí sola.** Lo decidió el responsable del proyecto ese mismo día, con las dos cosas: se publica y
+pasa a ser el de por defecto de `segmentar_fdi.py`. Lo que se midió antes con C3 se queda como está, y los programas que lo
+midieron lo nombran a él.
 
 ### Dónde falla
 

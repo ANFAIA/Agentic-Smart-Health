@@ -117,7 +117,7 @@ coinciden ellos, lo daría por bueno 5 veces de cada 100.
 - **El resalte y el solapamiento se deciden por separado.** El que no cumpla se queda desactivado.
 - **Un caso que el sistema no mide cuenta como desacuerdo con los dos.** Así no gana quien solo mide
   los fáciles.
-- La numeración es la de `segmentar_fdi.py` por defecto, con 18 referencias y **sin** lista de
+- La numeración es la de `segmentar_fdi.py` con C3, el de por defecto entonces, con 18 referencias y **sin** lista de
   piezas. Una arcada que no se pueda numerar se intenta otra vez; si vuelve a fallar, el caso cuenta
   como no medido.
 - Si no cumple, no se retoca el método para volver a probarlo sobre `medida`.
@@ -339,7 +339,7 @@ límite es el percentil 5 de 10.000 remuestreos, y como son casos distintos cada
 su lado. κ(`18`, `12`) ya se conoce, 0,75, así que el programa tendrá que llegar a 0,72 más o menos.
 
 - Un caso que no se mide cuenta como desacuerdo.
-- Se numera como la primera vez: `segmentar_fdi.py` por defecto, con 18 referencias y sin lista de
+- Se numera como la primera vez: `segmentar_fdi.py` con C3, el de por defecto entonces, con 18 referencias y sin lista de
   piezas. Una arcada que falle se intenta otra vez.
 - El resalte se vuelve a medir y se informa. No decide nada.
 - **Una sola evaluación.** Si no cumple, el solapamiento sigue desactivado y los límites no se mueven.

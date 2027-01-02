@@ -425,11 +425,12 @@ def test_numera_sigue_si_falla_una_arcada_y_al_relanzar_repite_solo_esa(
     monkeypatch.setattr(sys, "argv", [])
     args = SimpleNamespace(parte="medida", trozo="1/2", minutos=0)
     assert bm.numera(args) == 0
-    # La mitad que le toca, las dos arcadas de cada caso y con la configuración por defecto.
+    # La mitad que le toca, las dos arcadas de cada caso y con C3, que es con el que se midió.
     assert [(Path(p["--salida"]).name, p["--arcada"]) for p in pedidas] == [
         (c, a) for c in ("F2", "F4", "F6") for a in ("upper", "lower")]
     assert pedidas[0] == {"--arcada": "upper", "--salida": str(salida / "medida/F2"),
                           "--escaneo": str(bm.BITE2TEXT / "F2/ios/ios_upper.stl"),
+                          "--checkpoint": str(bm.CHECKPOINT),
                           "--referencias-entrenamiento": "18"}
     f2 = salida / "medida/F2"
     assert sorted(p.name for p in f2.iterdir()) == ["error_upper.txt", "fdi_lower.json"]

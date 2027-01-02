@@ -47,6 +47,7 @@ for k in $(seq 0 $((hasta - 1))); do
     if [ ! -f "$f/etiquetas_${arcada#*:}.npy" ]; then
       CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=1 "${con_tope[@]}" ~/.venvs/dental-gpu/bin/python \
         scripts/segmentar_fdi.py --escaneo "$d/escaneo-${arcada%:*}.stl" \
+        --checkpoint data/processed/a3-checkpoints/fdi-8k-rot15-s0-gastadas.pt \
         --arcada "${arcada#*:}" --referencias-entrenamiento 18 --salida "$f" > "$f.log" 2>&1 &
     fi
   done

@@ -278,7 +278,7 @@ uv run python scripts/denticion.py CASO/*.pdf --salida CASO/denticion.json
 
 # 2. Numerar el escaneo con ella.
 ~/.venvs/dental-gpu/bin/python scripts/segmentar_fdi.py --escaneo CASO/escaneo.stl --arcada upper \
-    --referencias-entrenamiento 18 --denticion CASO/denticion.json --salida SALIDA
+    --denticion CASO/denticion.json --salida SALIDA
 ```
 
 Con `--solo-avisa` la numeración según la lista se deja aparte y las etiquetas no cambian.

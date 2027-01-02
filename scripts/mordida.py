@@ -3,7 +3,7 @@
 
     for a in upper lower; do
         ~/.venvs/dental-gpu/bin/python scripts/segmentar_fdi.py --escaneo CASO/$a.stl --arcada $a \\
-            --referencias-entrenamiento 18 --salida SALIDA
+            --salida SALIDA
     done
     uv run python scripts/mordida.py --superior CASO/upper.stl --inferior CASO/lower.stl \\
         --numeracion SALIDA
