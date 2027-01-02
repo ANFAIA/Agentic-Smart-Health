@@ -72,13 +72,13 @@ PRESETS = ("cbct_bone", "cbct_soft", "cbct_metal_suppress")
 
 
 def describe_series(
-    carpeta: Path, *, frame: str, rango_pixeles: list | None = None,
+    carpeta: Path, *, frame: str, rango: list[float] | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """`(sidecar, avisos)` de la serie en `carpeta`, leyendo sus cabeceras.
 
     Para las dimensiones y la geometria basta la cabecera de cada corte. El rango de valores se
-    mide en los pixeles de toda la serie: `rango_pixeles` es el que ya midio `partes_y_rango`, y
-    sin el se leen aqui. Si no se pueden leer queda nulo y se avisa.
+    mide en los pixeles de toda la serie: `rango` es el que ya midio `partes_y_rango`, y sin el se
+    leen aqui. Si no se pueden leer queda nulo y se avisa.
     """
     import pydicom
 
@@ -141,12 +141,9 @@ def describe_series(
         )
     origen = None if ipp is None else [float(v) for v in ipp]
 
-    pendiente = float(getattr(primera, "RescaleSlope", 1.0))
-    corte = float(getattr(primera, "RescaleIntercept", 0.0))
     # ⚠️ `Smallest/LargestImagePixelValue` no valen: son de UNA imagen, y los del primer corte
     # dejan fuera casi todo lo que hay en la serie.
-    rango = ([rango_pixeles[0] * pendiente + corte, rango_pixeles[1] * pendiente + corte]
-             if rango_pixeles else _rango_medido(ficheros, pendiente, corte))
+    rango = rango or _rango_medido(ficheros)
     if rango is None:
         avisos.append(
             f"los pixeles de la serie de {frame} no se han podido leer: `value_range` se queda "
@@ -188,7 +185,8 @@ def describe_series(
         "slice_positions_mm": posiciones,
         "orientation": [[round(float(x), 9) for x in fila] for fila in orientacion],
         "origin_mm": origen,
-        "rescale": {"slope": pendiente, "intercept": corte},
+        "rescale": {"slope": float(getattr(primera, "RescaleSlope", 1.0)),
+                    "intercept": float(getattr(primera, "RescaleIntercept", 0.0))},
         # ⚠️ **Que `rescale` exista NO significa que el resultado sean HU (D-7).** Un CBCT
         # trae las etiquetas y sus grises **no estan calibrados**: dependen del equipo, del
         # campo de vision y de la posicion dentro del volumen, y no son comparables entre
@@ -203,7 +201,10 @@ def describe_series(
         "modality": str(getattr(primera, "Modality", "") or ""),
         "transfer_function_presets": list(PRESETS),
         "note": (
-            "read from the headers of the series this container declares. The transform to the "
+            "read from the headers of the series this container declares. "
+            + ("EXCEPT `orientation`: the series does not give `ImageOrientationPatient`, and the "
+               "identity written here is ASSUMED, not read. " if iop is None else "")
+            + "The transform to the "
             "canonical frame is NOT here: it lives in `registrations`. `calibrated_hu: false` "
             "means that this writer has NOT established the calibration; `calibration_status: "
             "unknown` does not say that the scanner lacks one. Neither Modality=CT nor rescale is "
@@ -213,27 +214,23 @@ def describe_series(
 
 
 
-def _rango_medido(ficheros: list, pendiente: float, corte: float) -> list[float] | None:
+def _rango_medido(ficheros: list) -> list[float] | None:
     """El minimo y el maximo de la serie, midiendo los pixeles. `None` si no se pueden leer.
 
     Para quien describe una serie sin empaquetarla: el escritor ya trae el rango de
     `partes_y_rango`, que lo saca de la lectura que hace para los hashes.
     """
-    import numpy as np
     import pydicom
 
-    bajo = alto = None
+    from uos.contenedor import valores_de
+
+    extremos: list[float] = []
     for f in ficheros:
         try:
-            px = pydicom.dcmread(str(f)).pixel_array
+            extremos += valores_de(pydicom.dcmread(str(f)))
         except Exception:  # noqa: BLE001 - un fichero ilegible no es un corte
             continue
-        b, a = float(np.min(px)), float(np.max(px))
-        bajo = b if bajo is None else min(bajo, b)
-        alto = a if alto is None else max(alto, a)
-    if bajo is None or alto is None:
-        return None
-    return [bajo * pendiente + corte, alto * pendiente + corte]
+    return [min(extremos), max(extremos)] if extremos else None
 
 
 def _codificacion(cabecera: object) -> str:

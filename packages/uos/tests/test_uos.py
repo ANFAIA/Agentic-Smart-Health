@@ -763,8 +763,7 @@ def test_un_contenedor_de_un_registro_que_ya_no_existe_se_lee_y_valida_igual(tmp
 
 
 def test_un_registro_vetado_no_se_declara_apto_y_se_dice_aunque_no_haya_informe(tmp_path, malla):
-    """El motivo del veto va en la capa clinica, y sin informe no hay capa clinica: el contenedor
-    salia igual que el de un registro bueno, y declarado apto para mirar."""
+    """El contenedor salia igual que el de un registro bueno, y declarado apto para mirar."""
     import numpy as np
     from uos.agente import UOSExportAgent
 
@@ -1995,7 +1994,10 @@ def test_exporta_inferencia_en_derived_y_conserva_cada_modelo(tmp_path, malla, c
     assert len(inferidos) == 2
     assert all(a.regulatory.layer == 3 and a.uri.startswith("derived/") for a in inferidos)
     with zipfile.ZipFile(salida.path) as z:
-        assert "clinical/observations.json" not in z.namelist()
+        # Lo inferido no entra ahí. Sin fuente hay algo que revisar, y es lo único que lleva.
+        assert ("clinical/observations.json" in z.namelist()) == (not con_fuente)
+        if not con_fuente:
+            assert json.loads(z.read("clinical/observations.json"))["teeth"] == []
         for asset, modelo in zip(inferidos, ["test:uno", "test:dos"], strict=True):
             payload = json.loads(z.read(asset.uri))
             meta = json.loads(z.read(asset.sidecar_uri))

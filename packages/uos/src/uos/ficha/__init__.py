@@ -620,14 +620,18 @@ def ready(record: Record, case_id: str) -> Record:
         "entries": entradas, "consent": None, "conventions": CONVENTIONS})
 
 
-def to_json(record: Record, notices: list[Notice]) -> str:
-    """El contenido de `clinical/record.json`. Lo que no se declara no se escribe."""
+def to_json(record: Record, notices: list[Notice] | None) -> str:
+    """El contenido de `clinical/record.json`. Lo que no se declara no se escribe.
+
+    `notices` a `None` es que no se ha mirado qué falta, y vacía, que no falta nada.
+    """
     return json.dumps({
         "schema": ESQUEMA_RECORD,
         **({"purpose": record.purpose.value} if record.purpose else {}),
         "conventions": record.conventions,
         "vocabulary": _vocabulario(record.entries),
-        "notices": [n.model_dump(mode="json", exclude_defaults=True) for n in notices],
+        **({} if notices is None else {
+            "notices": [n.model_dump(mode="json", exclude_defaults=True) for n in notices]}),
         "entries": [e.model_dump(mode="json", exclude_defaults=True) for e in record.entries],
     }, indent=1, ensure_ascii=False)
 

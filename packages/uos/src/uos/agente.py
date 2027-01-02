@@ -322,7 +322,7 @@ class UOSExportAgent(BaseExportAgent):
     """
 
     name = "uos-export-agent"
-    version = "0.26.0"
+    version = "0.28.0"
 
     def __init__(self, store: Any, **kwargs: Any) -> None:
         super().__init__(**kwargs)
@@ -499,8 +499,7 @@ class UOSExportAgent(BaseExportAgent):
         # no sabria donde ponerlo. La serie ya se quedaba fuera (mas abajo) y el campo no, asi
         # que un caso con escaner y CBCT sin registrar no escribia ningun `.uos` y se perdian
         # la malla, las fotos y la capa clinica, que estaban bien.
-        # Lo que se queda sin viajar, en dos palabras cada cosa: va en la nota de la cadena, que
-        # es lo unico que lo dice dentro de un caso sin informe.
+        # Lo que se queda sin viajar, en dos palabras cada cosa: va en la nota de la cadena.
         fuera: list[str] = []
         if not registros:
             sin_sitio = {que: en for que, en, hay in (
@@ -1234,11 +1233,9 @@ class UOSExportAgent(BaseExportAgent):
             uri = "volume/ct_001/"
             sidecar_uri = SIDECAR.format(id="ct_001")
             # Una sola pasada sobre la serie: de ella salen las partes con su identidad
-            # DICOM (D-3) y el rango de pixeles (T-2), y las dos cosas se reparten.
+            # DICOM (D-3) y el rango de valores (T-2), y las dos cosas se reparten.
             partes_cbct, rango_cbct = partes_y_rango(cbct)
-            sidecar, aviso_volumen = describe_series(
-                cbct, frame=FRAME_CBCT, rango_pixeles=rango_cbct,
-            )
+            sidecar, aviso_volumen = describe_series(cbct, frame=FRAME_CBCT, rango=rango_cbct)
             if n := nombres_con_palabras(cbct):
                 aviso_volumen.append(
                     f"{n} de los {len(partes_cbct)} ficheros de la carpeta del CBCT llevan "
@@ -1280,8 +1277,9 @@ class UOSExportAgent(BaseExportAgent):
         # llama como el paciente: su nombre entraba en un contenedor que dice no llevarlo.
         clinico = clinical_layer(snapshot, [
             sin_rutas(m, rutas) for m in (*(motivos or []), *aviso_volumen, *aviso_derivados)])
-        # Con colores y sin informe sale sin dientes: es lo único que lleva los motivos de revisión.
-        if clinico["teeth"] or clinico["measurements"] or colores["teeth"]:
+        # Sin informe sale sin dientes, y es lo único que lleva los motivos de revisión.
+        if any((clinico["teeth"], clinico["measurements"], colores["teeth"],
+                clinico["review"]["reasons"])):
             crudo_clinico = json_de(clinico)
             extras_escena[OBSERVATIONS] = crudo_clinico
             assets.append(asset_de_bytes(
@@ -1463,7 +1461,6 @@ class UOSExportAgent(BaseExportAgent):
             cadena_previa=cadena_previa,
             generator=manifiesto.generator,
             assets=len(assets),
-            # Tambien aqui: la capa clinica, que lleva los motivos, solo existe si hay informe.
             note=f"{len(vistas)} view(s), {len(registros)} registration(s)"
                  + ("; the registration is not taken as good (confidence 0)"
                     if registros and not registros[0].fit_for else "")
@@ -1594,7 +1591,8 @@ class UOSExportAgent(BaseExportAgent):
         if avisos:
             motivos.append(f"la ficha viaja con {len(avisos)} aviso(s) de lo que falta para "
                            f"`{destino}` (`notices` en {RECORD})")
-        return (to_json(ficha, avisos), destino if destino in permiso else None,
+        return (to_json(ficha, None if destino is None else avisos),
+                destino if destino in permiso else None,
                 Consent(scope=permiso) if permiso else None, motivos, sin_comparar)
 
     def _escribe_ply(self, destino: Path, datos: dict) -> Path:

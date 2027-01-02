@@ -148,8 +148,30 @@ def test_el_rango_de_grises_es_el_de_TODA_la_serie(serie, tmp_path):
     assert not any("value_range" in a for a in avisos)
     # Y con el que ya midió quien calcula los hashes, lo mismo.
     con_partes, _ = describe_series(
-        copia, frame="frame.ct_001", rango_pixeles=partes_y_rango(copia)[1])
+        copia, frame="frame.ct_001", rango=partes_y_rango(copia)[1])
     np.testing.assert_allclose(con_partes["value_range"], esperado)
+
+
+def test_el_rango_de_grises_usa_el_rescale_de_CADA_corte(serie, tmp_path):
+    """Con el del corte más bajo para todos, un rango de −1000 a 200 salía de −1000 a −700."""
+    import numpy as np
+    import pydicom
+    from uos.contenedor import partes_y_rango
+
+    copia = tmp_path / "cada-uno-el-suyo"
+    copia.mkdir()
+    grises = []
+    for i, f in enumerate(sorted(serie.glob("*.dcm"))[:4]):
+        ds = pydicom.dcmread(str(f))
+        ds.RescaleSlope, ds.RescaleIntercept = (1, -2)[i % 2], 100 * i - 1000
+        px = ds.pixel_array.astype(float) * float(ds.RescaleSlope) + float(ds.RescaleIntercept)
+        grises += [px.min(), px.max()]
+        ds.save_as(copia / f.name)
+
+    solo, _ = describe_series(copia, frame="frame.ct_001")
+    con_partes, _ = describe_series(copia, frame="frame.ct_001", rango=partes_y_rango(copia)[1])
+    for sidecar in (solo, con_partes):
+        np.testing.assert_allclose(sidecar["value_range"], [min(grises), max(grises)])
 
 
 def test_sin_pixeles_legibles_el_rango_queda_nulo_y_se_dice(serie, tmp_path):
@@ -205,8 +227,11 @@ def test_la_fecha_del_estudio_se_LEE_y_la_del_escaneo_no_se_inventa(serie, malla
     assert not m["registrations"][0]["computed"].startswith("2025")
 
 
-def test_la_orientacion_se_LEE_y_suponerla_se_declara_como_aviso(serie, tmp_path):
-    """Un volumen al que se le supone la orientación se renderiza igual de bien y espejado."""
+def test_la_orientacion_se_LEE_y_suponerla_se_dice_DENTRO_del_caso(serie, malla, tmp_path):
+    """Un volumen al que se le supone la orientación se renderiza igual de bien y espejado. Sin
+    informe lo decía la consola, y quien recibía el caso leía que venía de las cabeceras."""
+    import json
+
     import pydicom
 
     copia = tmp_path / "sin-iop"
@@ -216,9 +241,25 @@ def test_la_orientacion_se_LEE_y_suponerla_se_declara_como_aviso(serie, tmp_path
         del ds.ImageOrientationPatient
         ds.save_as(copia / f.name)
 
-    _, avisos = describe_series(copia, frame="frame.ct_001")
-
-    assert any("SUPOSICION" in a for a in avisos)
+    for cbct, supuesta in ((serie, False), (copia, True)):
+        salida = UOSExportAgent(None).export(
+            _snapshot(), tmp_path / f"caso-{supuesta}", pseudonimo="P-1", malla=malla, cbct=cbct)
+        assert salida.ok, salida.detail
+        with zipfile.ZipFile(salida.path) as z:
+            sidecar = json.loads(z.read(SIDECAR.format(id="ct_001")))
+            # Sin nada que revisar y sin informe, ese fichero no va.
+            hay = "clinical/observations.json" in z.namelist()
+            motivos = json.loads(z.read("clinical/observations.json"))["review"]["reasons"] if (
+                hay) else []
+            m = json.loads(z.read("manifest.json"))
+        assert hay == supuesta == any("SUPOSICION" in m for m in motivos)
+        assert ("ASSUMED" in sidecar["note"]) == supuesta
+        # Los motivos salen de mirar los originales, y no de «fuentes sin resolver».
+        assert [a["derived_from"] for a in m["assets"] if a["id"] == "asset.clinical"] == [
+            ["asset.ct_001", "asset.ios"]] * supuesta
+        informe = validate(salida.path)
+        assert informe.valid
+        assert not [w for w in informe.warnings if "unresolved sources" in w]
 
 
 def test_el_sidecar_NO_duplica_la_transformada_al_canonico(serie):
