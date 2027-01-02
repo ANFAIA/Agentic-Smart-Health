@@ -1,6 +1,6 @@
 # Dataset — CBCT-Report (informes de CBCT en prosa)
 
-> **Estado (2027-01-01):** descargado de GitHub, fuera del repositorio. Se usa solo para medir el
+> **Estado (2027-01-02):** descargado de GitHub, fuera del repositorio. Se usa solo para medir el
 > lector de informes en prosa ([`informes-en-prosa-local.md`](informes-en-prosa-local.md)).
 >
 > **Sin licencia escrita.** Mientras sus autores no digan otra cosa, no se publica nada suyo: ni
@@ -24,7 +24,7 @@ textos para medir y se publican solo cifras agregadas.
 ## 3. Cómo se usa
 
 - **Los textos**, para el lector: los 168 pacientes con un solo informe se gastaron en diseñarlo (32)
-  y en la primera prueba (136). De los 361 que tienen dos o tres, 136 son para la segunda, con un
+  y en la primera prueba (136). De los 361 que tienen dos o tres, 136 se gastaron en la segunda, con un
   informe de cada uno. Quedan 225 pacientes sin usar.
 - **Las etiquetas no se usan como verdad**, porque no responden a la misma pregunta: dan por hecho lo
   que el informe duda («verosimile»), marcan como ausentes piezas que el texto no nombra y ponen

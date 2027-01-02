@@ -1,10 +1,11 @@
 # Leer informes en prosa con un modelo que no sale de la máquina
 
-> **Estado (2027-01-01): probado una vez. Cumplió cinco de los siete criterios, así que se queda como
-> opción y no se recomienda.** En informes de verdad, traducidos al español, leyó entre el 95 y el
-> 100 % de lo que dicen y acertó el 98 % de las veces. Falló en las frases escritas con trampa y en
-> las tablas largas (§7). Eso está arreglado, y hay una segunda prueba preparada y sin hacer, con
-> textos nuevos y los mismos criterios (§10).
+> **Estado (2027-01-02): probado dos veces. Se queda como opción y no se recomienda.** La primera cumplió
+> cinco de los siete criterios (§7). Se arregló lo que falló y se repitió con textos nuevos: cumple seis
+> (§11). De los informes de verdad, traducidos al español, lee entre el 95 y el 99 % de lo que dicen, y
+> las tablas, enteras. Falla en los de CBCT: acierta el 92,9 % de lo que da por hecho, y se pedía el 95.
+> Casi todo viene de una abreviatura, «e.d.» («elemento dentale», un diente): si el informe dice que
+> están, los da por ausentes.
 
 ## 1. El problema
 
@@ -518,3 +519,90 @@ uv run python scripts/eval_informes.py --backend local
 $B repite escaneos-prueba2 cbct-prueba2 --idioma es
 $B repite frases-prueba2 tablas-prueba2
 ~~~
+
+## 11. Qué ha salido en la segunda prueba
+
+Una sola ejecución, la noche del 1 al 2 de enero de 2027, desde el commit `3aeb179`, sin cambios sin
+guardar y con las huellas del §10. Ningún informe falló por una causa técnica.
+
+| | Criterio | La primera vez | Ahora | |
+|---|---|---|---|---|
+| **L1** | Cobertura ≥ 95 %, en cada uno | 100 · 95,3 % | `escaneos` 99,5 % (366 de 368) · `cbct` 95,5 % (471 de 493) | cumple |
+| **L2** | Precisión ≥ 95 %, en cada uno | 98,1 · 98,1 % | `escaneos` 98,1 % (366 de 373) · `cbct` **92,9 %** (471 de 507) | **no cumple** |
+| **L3** | Dudas dadas por hechos ≤ 10 % | 3,7 % | 3,1 % (2 de 65) | cumple |
+| **L4** | Lee algo donde no hay nada ≤ 5 % | 4,8 % | 4,4 % (5 de 113) | cumple |
+| **L5** | Corpus sintético: ningún valor falso, y en tabla ≥ 97,8 % | 0 · 97,8 % | 0 falsos y 97,8 % | cumple |
+| **L6** | `frases`: precisión y cobertura ≥ 90 % | 88,1 · 87,4 % | 93,3 % (97 de 104) y 91,5 % (97 de 106) | cumple |
+| **L7** | `tablas`: precisión ≥ 99 % y cobertura ≥ 97 % | 99,8 · 93,1 % | 100 y 100 % (579 de 579) | cumple |
+
+Como falla uno, `--informes-en-prosa` **se queda como opción**, que es lo que estaba escrito. No se ha
+tocado el lector después de ver esto.
+
+Lo que se arregló funciona con textos nuevos: pasan las frases con trampa y las tablas, que son los dos
+criterios que fallaron la primera vez. L1 y L6 pasan por poco. Remuestreando los informes, la cobertura
+de `cbct` va del 92,0 al 98,2 % y la de `frases`, del 75 al 100 %. La precisión de `cbct` va del 85,4 al
+98,0 %, porque los fallos están en muy pocos informes: 117 de los 136 se leen sin ningún fallo.
+
+### En qué falla
+
+**Casi todo son abreviaturas.**
+
+- **«e.d.»** es «elemento dentale», un diente. El modelo lo toma por una ausencia y entiende lo contrario de lo que
+  pone: si el informe dice que están los e.d. del 38 al 48, da por ausentes los dieciséis. Son 24 de los
+  36 valores falsos de `cbct`, en tres informes.
+- **«p.d.»**, «pieza dental», es como la pasó a veces al español quien tradujo. El código no conoce esa
+  abreviatura, toma su punto por el final de la frase, y el número se queda sin lo que se decía de él.
+  Así se pierden 11 de los 22 hallazgos que faltan y salen 3 de los falsos.
+- Lo mismo pasa en una de las `frases`: «Aus. 16, 26. Obt. 36 OD, 46 MOD. Car. 37 D.». A cada pieza le
+  toca lo de la siguiente. Ella sola da 5 de los 7 falsos y los 9 perdidos.
+
+En los 168 informes de `cbct` con los que se diseñó, «e.d.» sale en 2. En los 136 nuevos, en 37. Al
+traducirlos se quedó así en 18, y en 19 es «p.d.»:
+
+| `cbct` en español | Informes | Precisión | Cobertura |
+|---|---:|---:|---:|
+| Con «e.d.» | 18 | 69,1 % (56 de 81) | 90,3 % (56 de 62) |
+| Con «p.d.» | 19 | 96,2 % (76 de 79) | 85,4 % (76 de 89) |
+| Sin ninguna de las dos | 99 | 97,7 % (339 de 347) | 99,1 % (339 de 342) |
+
+Esta tabla se ha hecho después de ver los fallos: explica el resultado y no lo cambia. Cada clínica
+abrevia a su manera, y los informes de otra traerán otras.
+
+**No es cosa de la traducción.** En los originales en italiano salen 98,7 y 99,5 % en `escaneos`, y 88,2 y
+98,4 % en `cbct`. Ahí todo son «e.d.», y 53 de los 65 valores falsos son dientes que están y da por
+ausentes.
+
+**La culpa es, al menos en parte, de un ejemplo de las instrucciones.** Dice «Assenza di e.d. 46-47», y es
+la primera vez que el modelo ve la abreviatura. Se ha comprobado después de puntuar, volviendo a leer los
+ocho informes en los que más falla por esto, tres en español y cinco en italiano:
+
+| | Valores falsos | Aciertos, de 12 |
+|---|---:|---:|
+| Como está | 77 | 5 |
+| Sin «e.d.» en el ejemplo | 24 | 8 |
+| Con «elemento» en vez de «e.d.» en el informe | **0** | **12** |
+
+Son informes elegidos porque fallaban: la tabla dice de dónde viene el fallo, no cuánto acertaría.
+
+**Lo demás** son casos sueltos. Los que más se repiten:
+
+- Un diente que aún no ha salido, dado por ausente: 3 valores en `escaneos`.
+- Hueso perdido en la punta de la raíz, que no es el que sujeta el diente: 3 en `cbct`.
+- «52-62», que eran dos dientes, leído como un tramo: 2 en `escaneos`. Desmineralizaciones leídas como
+  caries: otros 2.
+- Tres piezas que el código no ve, por un número pegado a la coma de antes («oclusal,35») o escrito
+  «3-6».
+
+**Las palabras de las tablas que no habían salido en el diseño** son cuatro: «aparatología fija de
+ortodoncia», «bracket de autoligado», «incrustación de cerámica» y «reconstrucción con resina
+compuesta». Lee los 69 hallazgos que se dicen con ellas.
+
+**Al preguntar todo otra vez**, en el orden contrario, cambian 46 de 8.427
+casillas, todas en `cbct`. En los otros tres, ninguna.
+
+### Qué haría falta
+
+- **Que el código escriba entera la abreviatura antes de preguntar**, «e.d.» y «p.d.», y que no tome su
+  punto por el final de la frase. Cambiar solo el ejemplo no basta.
+- **Una tercera prueba, con textos nuevos**, porque estos ya se han visto. Hasta entonces sigue como
+  opción. No está hecho ni empezado.

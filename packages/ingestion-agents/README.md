@@ -328,7 +328,9 @@ finds which teeth each piece of the report names, and the model fills in one box
 from a closed list: missing, restored, caries, pulp calcification, bone loss, fixed
 appliance, or nothing. It cannot mention a tooth the report does not name, or skip one it
 does. It is asked in three ways, and a finding counts as read if two agree; what only one
-sees goes to a person. How it was chosen and measured:
+sees goes to a person. It is an option, not a recommendation: on reports nobody had used, it
+met six of its seven criteria, and in those of a CBCT 92.9% of what it reads is right, when 95%
+was needed. How it was chosen and measured:
 [`informes-en-prosa-local.md`](../../docs/research/informes-en-prosa-local.md).
 
 | What the report says | With `rules` | With `local` |
@@ -433,9 +435,9 @@ Measured over the corpus (22 reports · 19 pH values · 47 clinical · 5 indices
 | family | `rules` coverage | false values | `local` coverage | false values |
 |---|---|---|---|---|
 | tabular (8 reports) | **97.8%** | 0 | 97.8% | 0 |
-| prose (7 reports) | **43.5%** | 0 | **78.3%** | 0 |
+| prose (7 reports) | **43.5%** | 0 | **82.6%** | 0 |
 | abstention (7 reports) | 100% | 0 | 100% | 0 |
-| **total** | **80.3%** | **0** | **91.5%** | **0** |
+| **total** | **80.3%** | **0** | **93.0%** | **0** |
 
 `local` was tuned with this corpus in sight, so its column is a regression check, not a
 proof. The proof is on reports nobody here wrote:
