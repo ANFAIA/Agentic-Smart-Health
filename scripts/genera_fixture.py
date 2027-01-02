@@ -39,7 +39,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ / "packages" / "uos" / "src"))
 
 RESUMEN_EN = (
-    "Generates 22 of the 42 containers of the format's conformance fixture; the other 20 are fixed."
+    "Generates 26 of the 46 containers of the format's conformance fixture; the other 20 are fixed."
 )
 
 PUBLICADO = RAIZ / "fixtures" / "uos-0.4"
@@ -47,8 +47,9 @@ PUBLICADO = RAIZ / "fixtures" / "uos-0.4"
 FIJOS = RAIZ / "docs" / "research" / "lector-independiente-2" / "respuestas.json"
 
 
-def _reescribe(origen: Path, destino: Path, cambia) -> None:
-    """Copia un `.uos` aplicando `cambia(nombre, bytes) -> bytes | None`.
+def _reescribe(origen: Path, destino: Path, cambia, nombres: dict[str, str] | None = None) -> None:
+    """Copia un `.uos` aplicando `cambia(nombre, bytes) -> bytes | None`, y con otro nombre las
+    entradas que diga `nombres`.
 
     Devolver `None` borra la entrada. Se conserva STORE y el orden, que es lo que hace que
     `manifest.json` siga siendo la primera entrada fisica.
@@ -59,6 +60,7 @@ def _reescribe(origen: Path, destino: Path, cambia) -> None:
         for info, crudo in entradas:
             nuevo = cambia(info.filename, crudo)
             if nuevo is not None:
+                info.filename = (nombres or {}).get(info.filename, info.filename)
                 z.writestr(info, nuevo)
 
 
@@ -200,8 +202,8 @@ def _rompe_hash_interno(doc: dict) -> None:
     raise SystemExit("el contenedor base no lleva ningun asset interno que romper")
 
 
-def _registro_sin_revisar(doc: dict) -> None:
-    """El CBCT alineado al escaner por un programa, sin que nadie lo haya comprobado."""
+def _registro_sin_revisar(doc: dict, operator: str | None = "auto:fixture") -> None:
+    """El CBCT alineado al escaner por `operator`, sin que nadie lo haya comprobado."""
     from uos.manifiesto import (
         AnatomicalConvention,
         Frame,
@@ -215,7 +217,7 @@ def _registro_sin_revisar(doc: dict) -> None:
     doc["registrations"] = [Registration(
         id="reg.ct_to_ios", source_frame="frame.ct_001",
         target_frame=doc["canonical_frame"]["id"], method="icp_surface",
-        operator="auto:fixture", rms_error_mm=0.45, regulatory=Regulatory(layer=2),
+        operator=operator, rms_error_mm=0.45, regulatory=Regulatory(layer=2),
         fit_for=[RegistrationFitness.VISUALIZACION],
         transform_4x4_row_major=[1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0],
     ).model_dump(mode="json")]
@@ -463,7 +465,7 @@ def genera(destino: Path) -> list[dict]:
     from agent_orchestrator import CaseInput, IngestionPipeline
     from ingestion_agents import ArtifactStore, synthetic
     from uos import UOSExportAgent
-    from uos.manifiesto import UOS_VERSION
+    from uos.manifiesto import UOS_VERSION, Part, digesto_de_partes
 
     destino.mkdir(parents=True, exist_ok=True)
     trabajo = destino / "_trabajo"
@@ -499,8 +501,8 @@ def genera(destino: Path) -> list[dict]:
     }]
 
     def caso_roto(nombre: str, espera: str, codigo: str, seccion: str, porque: str, cambia,
-                  origen: Path = valido) -> None:
-        _reescribe(origen, destino / nombre, cambia)
+                  origen: Path = valido, nombres: dict[str, str] | None = None) -> None:
+        _reescribe(origen, destino / nombre, cambia, nombres)
         indice.append({"file": nombre, "expects": espera, "code": codigo, "section": seccion,
                        "why": porque})
 
@@ -755,6 +757,54 @@ def genera(destino: Path) -> list[dict]:
         "profile says it is a `sample`. Added up, its Gaussians give about twice the density",
         _suma_lo_medido, origen=con_gaussianas,
     )
+
+    # ── lo que se puede callar, y lo que un lector se cree ────────────────────
+    def _inferido_sin_decir_su_capa(doc: dict) -> None:
+        valor = next(d["ph"] for d in doc["teeth"] if "ph" in d)
+        valor.update(derivation="inferred", model="fixture-model")
+        del valor["regulatory"]
+
+    caso_roto(
+        "inferred-value-with-no-layer.uos", "error", "UOS-E-017d", "§8",
+        "a pH that a model proposed, in `clinical/`, and it does not say its layer. That of the "
+        "file counts then, which is 1, so it would pass as transcribed from a signed report",
+        _otro_json(valido, "clinical/observations.json", _inferido_sin_decir_su_capa),
+    )
+    caso_roto(
+        "registration-without-operator.uos", "warning", "UOS-W-016", "§4.4",
+        "a registration that does not say who computed it and that nobody checked. It is as "
+        "provisional as one that says `auto:`: leaving `operator` out does not make it better",
+        lambda n, c: _sin_cadena(n, c, lambda d: _registro_sin_revisar(d, operator=None)),
+    )
+
+    fuera = "../../../" + cortes[0].rsplit("/", 1)[1]
+
+    def _sale_de_su_carpeta(doc: dict) -> None:
+        serie = next(a for a in doc["assets"] if a["id"] == "asset.ct_001")
+        parte = next(p for p in serie["parts"] if cortes[0].endswith("/" + p["name"]))
+        parte["name"] = fuera
+        serie["parts"].sort(key=lambda p: p["name"])
+        serie["sha256"] = digesto_de_partes([Part(**p) for p in serie["parts"]])
+
+    caso_roto(
+        "entry-outside-the-folder.uos", "error", "UOS-E-017g", "§2.1",
+        f"a slice is called `volume/ct_001/{fuera}`. Whoever extracts the ZIP by its names would "
+        "write it outside the folder. The manifest declares it and its hash is right",
+        lambda n, c: _sin_cadena(n, c, _sale_de_su_carpeta),
+        origen=con_serie, nombres={cortes[0]: "volume/ct_001/" + fuera},
+    )
+    caso_roto(
+        "manifest-first-in-index-only.uos", "error", "UOS-E-001", "§2.1",
+        "the index at the end of the ZIP gives `manifest.json` first, and it is the last thing in "
+        "the file. Whoever reads the first bytes to know what this is does not find it",
+        lambda n, c: None,
+    )
+    with zipfile.ZipFile(valido) as z:
+        (suyo, *resto) = [(i, z.read(i.filename)) for i in z.infolist()]
+    with zipfile.ZipFile(destino / "manifest-first-in-index-only.uos", "w") as z:
+        for info, crudo in (*resto, suyo):
+            z.writestr(info, crudo)
+        z.filelist.insert(0, z.filelist.pop())
 
     for caso in json.loads(FIJOS.read_text(encoding="utf-8"))["cases"]:
         if destino.resolve() != PUBLICADO:

@@ -24,7 +24,12 @@ from core_schemas import MeasurementError
 from pydantic import BaseModel, ValidationError
 
 from uos.clinico import OBSERVATIONS
-from uos.contenedor import MANIFIESTO, identidad_dicom_de, read_manifest_from
+from uos.contenedor import (
+    MANIFIESTO,
+    empieza_por_el_manifiesto,
+    identidad_dicom_de,
+    read_manifest_from,
+)
 from uos.derivados import LabelCorrection, ModelOutput
 from uos.escena import DensityReading, lleva_densidad
 from uos.ficha import RECORD, Record, identifying, problems, shape_errors
@@ -50,6 +55,7 @@ from uos.manifiesto import (
     Registration,
     RegistrationFitness,
     digesto_de_partes,
+    mal_nombrada,
 )
 from uos.procedencia import CHAIN, SIGNATURES, Chain, desorden, revisa_cadena
 from uos.version import Lectura, como_leer
@@ -250,9 +256,14 @@ def _sidecars(z: zipfile.ZipFile, m: Manifest) -> Iterator[tuple[Asset, dict[str
             yield a, meta
 
 
+#: Lo que dice `not_distributable_because` de un contenedor que no es válido.
+NO_VALIDA = "no valida contra su propio manifiesto"
+
+
 def validate(ruta: Path) -> Report:
     """Estructura, hashes, cadena de procedencia, vistas, frames y reglas regulatorias."""
-    inf = Report()
+    # Si se corta antes de mirar el perfil, lo que falta es que sea válido.
+    inf = Report(not_distributable_because=[NO_VALIDA])
     try:
         z = _Contenedor(ruta)
     except (zipfile.BadZipFile, NotImplementedError, UnicodeDecodeError):
@@ -263,14 +274,13 @@ def validate(ruta: Path) -> Report:
         if any(i.header_offset < 0 for i in z.infolist()):
             inf.error("1", "no es un ZIP, o está cortado: no se puede leer ninguna entrada")
             return inf
-        nombres = z.namelist()
-        if not nombres or nombres[0] != MANIFIESTO:
+        if not empieza_por_el_manifiesto(z):
             # Sin decir cual es: si alguien comprime la carpeta a mano, se llama como el paciente.
             inf.error("1", f"la primera entrada del ZIP no es {MANIFIESTO!r}, y el spec lo exige")
             return inf
         if comprimidas := sum(i.compress_type != zipfile.ZIP_STORED for i in z.infolist()):
-            inf.error("2", f"{comprimidas} de {len(nombres)} entradas van comprimidas; el spec "
-                      "exige STORE para que el acceso aleatorio por rangos funcione")
+            inf.error("2", f"{comprimidas} de {len(z.infolist())} entradas van comprimidas; el "
+                      "spec exige STORE para que el acceso aleatorio por rangos funcione")
             # Y se para: una entrada comprimida puede ocupar en memoria mil veces lo que
             # ocupa en disco, y lo que sigue las lee enteras.
             return inf
@@ -395,7 +405,7 @@ def _perfil_distribuible(m: Manifest, inf: Report, ficha: Record | None = None) 
     # Los errores del propio validador cuentan: un contenedor que no cuadra consigo mismo
     # no se manda a nadie, por muy declarado que este todo lo demas.
     if inf.errors:
-        faltan.append("no valida contra su propio manifiesto")
+        faltan.append(NO_VALIDA)
     # ⚠️ **Un locator identificante es una fuga de salida.** El contenedor puede estar
     # impecablemente de-identificado y aun asi llevar escrito el camino de vuelta.
     con_ruta = [a.id for a in m.assets for loc in a.locators if loc.identifying]
@@ -671,7 +681,8 @@ def _valida_derivados(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
                 path=f"assets[{a.id}]",
             )
             continue
-        if not (meta.get("model") or {}).get("name"):
+        modelo = meta.get("model") or {}
+        if not modelo.get("name"):
             inf.error(
                 "17f",
                 f"asset {a.id}: su sidecar no dice `model.name`. «Lo produjo un modelo» "
@@ -699,6 +710,11 @@ def _valida_derivados(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
                 "decir que indexa es un monton de numeros",
                 path=f"assets[{a.id}]",
             )
+        # No invalida: el escritor de referencia no lo puso todo hasta su 0.26.0.
+        if calla := [f"model.{k}" for k in ("version", "weights_sha256") if k not in modelo] + [
+                k for k in ("regulatory", "generated") if k not in meta]:
+            inf.warn("17f", f"asset {a.id}: su sidecar no lleva {', '.join(calla)}. Lo que no se "
+                     "sabe se escribe `null`", path=f"assets[{a.id}]", routine=True)
         # T-3 · las etiquetas tienen que ser codigos FDI de verdad, no enteros cualesquiera.
         vocabulario = (meta.get("labels") or {}).get("present")
         if vocabulario is not None:
@@ -720,7 +736,8 @@ def _valida_derivados(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
 
 
 def _valida_entradas_declaradas(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
-    """Que no viaje nada que el manifiesto no nombre (§14.6, T-3).
+    """Que no viaje nada que el manifiesto no nombre (§14.6, T-3), ni con un nombre que al
+    extraerlo saque el fichero de su carpeta (§2.1).
 
     ⚠️ **Es la direccion que faltaba.** Se comprobaba que todo lo declarado estuviera; no
     que todo lo que esta estuviera declarado. Un fichero de mas en el ZIP viaja sin que
@@ -750,6 +767,11 @@ def _valida_entradas_declaradas(z: zipfile.ZipFile, m: Manifest, inf: Report) ->
             + ", ".join(sorted(sobran))
             + ". Todo lo que viaja tiene que estar declarado (§14.6)"
         )
+    # `orig_filename` es el que trae el fichero: `filename` ya lo ha cambiado `zipfile`.
+    if malas := sorted(i.orig_filename for i in z.infolist() if mal_nombrada(i.orig_filename)):
+        inf.error("17g", f"{', '.join(map(ascii, malas))}: el nombre de una entrada es relativo, "
+                  "va con `/`, en ASCII y sin `..`. Quien la extraiga por su nombre puede escribir "
+                  "fuera de su carpeta")
     # Por nombre solo se lee la ultima, y otro lector puede leer la primera.
     if repetidas := sorted(n for n, k in Counter(z.namelist()).items() if k > 1):
         inf.error("17g", f"hay mas de una entrada llamada {', '.join(repetidas)}: solo se "
@@ -797,9 +819,9 @@ def _valida_frames(m: Manifest, inf: Report) -> None:
     manos = {f.id: f.handedness for f in (*m.frames, m.canonical_frame)}
     for r in m.registrations:
         if r.provisional:
-            inf.warn("16", f"registro {r.id}: automatico y sin `verified_by` — el visor debe "
-                "presentarlo como PROVISIONAL"
-            , path=f"registrations[{r.id}]")
+            inf.warn("16", f"registro {r.id}: automatico, o sin decir quien lo calculo, y sin "
+                     "`verified_by` — el visor debe presentarlo como PROVISIONAL",
+                     path=f"registrations[{r.id}]")
         t = np.asarray(r.transform_4x4_row_major, dtype=np.float64).reshape(4, 4)
         giro = t[:3, :3]
         lejos = max(np.abs(giro @ giro.T - np.eye(3)).max(), np.abs(t[3] - [0, 0, 0, 1]).max())
@@ -918,11 +940,13 @@ def _valida_regulatorio(m: Manifest, inf: Report) -> None:
         # que decirlo. Antes `regulatory` tenia defecto y toda registracion llegaba con
         # `layer: 1` puesto: la capa del calculo automatico era indistinguible de la de un
         # dato medido, y nadie podia ver la diferencia porque no habia diferencia escrita.
-        if r.operator and r.operator.startswith(r.AUTO) and r.regulatory is None:
+        if r.automatico and r.regulatory is None:
             inf.error(
                 "17c",
-                f"registro {r.id}: lo calculo `{r.operator}` y no declara `regulatory`. "
-                "Un alineamiento automatico es computo (layer 2), no adquisicion",
+                f"registro {r.id}: " + (f"lo calculo `{r.operator}`" if r.operator else
+                                        "no dice quien lo calculo (`operator`)")
+                + " y no declara `regulatory`. Un alineamiento automatico es computo (layer 2), "
+                "no adquisicion",
                 path=f"registrations[{r.id}]",
             )
 
@@ -1477,71 +1501,70 @@ def _valida_correcciones(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
 
 
 def _valida_capas_clinicas(z: zipfile.ZipFile, m: Manifest, inf: Report) -> None:
-    """Que cada valor de `clinical/` declare una capa coherente con como se obtuvo (B-2).
+    """Que en `clinical/` no haya nada de un modelo, y que lo calculado diga de qué sale (B-2).
 
-    ⚠️ **La capa del fichero es un defecto, no una afirmacion sobre cada dato.** El grueso
-    es la transcripcion de un informe firmado —capa 1—, pero puede llevar valores que
-    calculo un programa: en los contenedores anteriores a la 0.23.0 del escritor, el `color`
-    de cada diente. Sin la capa de cada valor nadie sabria *quien responde* por el.
+    ⚠️ **La capa de un valor es la suya y, si no la dice, la del fichero.** El grueso es la
+    transcripcion de un informe firmado —capa 1—, pero puede llevar valores que calculo un
+    programa: en los contenedores anteriores a la 0.23.0 del escritor, el `color` de cada diente.
 
-    Dos reglas, la del §8 y la del §9 llevada al interior del fichero:
+    Dos reglas del §8:
 
-    1. Un valor `inferred` no puede ser capa 1. Si lo propuso un modelo, no es ni
-       adquisicion ni transcripcion, por mucho que acabe siendo correcto.
-    2. LayerState 3 dentro de `clinical/` es un error. La capa 3 vive SOLO bajo `derived/`,
-       porque es lo unico que hace cierto que borrar ese directorio quita la inferencia.
+    1. Ninguno es capa 3 ni `inferred`, diga la capa que diga: lo de un modelo vive SOLO bajo
+       `derived/`, que es lo unico que hace cierto que borrar ese directorio quita la inferencia.
+    2. Uno de capa 2 dice de que sale, en `derived_from`.
 
-    Y una de todo lo clinico, tambien lo de `derived/`: el codigo del diente es un texto. Quien
-    busque el "24" no encontrara un 24, y dira que de ese diente no consta nada.
+    Y dos de todo lo clinico, tambien lo de `derived/`: el codigo del diente es un texto, porque
+    quien busque el "24" no encontrara un 24 y dira que de ese diente no consta nada; y es de un
+    diente que existe, que solo se avisa.
     """
     doc = json.loads(z.read(OBSERVATIONS)) if OBSERVATIONS in z.namelist() else {}
+    del_fichero = (doc.get("regulatory") or {}).get("layer")
+
+    def mira(de: str, valores: Iterable[dict[str, Any]]) -> None:
+        dicen = {((x.get("regulatory") or {}).get("layer", del_fichero), x.get("derivation"),
+                  bool(x.get("derived_from"))) for x in valores}
+        inferido = any(como == "inferred" for _, como, _ in dicen)
+        if inferido or any(capa == 3 for capa, _, _ in dicen):
+            que = "inferred" if inferido else "layer 3"
+            inf.error("17d", f"{OBSERVATIONS}: `{de}` es {que}, y lo que sale de un modelo vive "
+                      "solo bajo derived/. Aqui no se puede desmontar", path=OBSERVATIONS)
+        if any(capa == 2 and not fuentes for capa, _, fuentes in dicen):
+            inf.error("17d", f"{OBSERVATIONS}: `{de}` es layer 2 y no dice `derived_from`; sin sus "
+                      "fuentes no se puede reproducir", path=OBSERVATIONS)
+
     for pieza in doc.get("teeth", []):
-        fdi = pieza.get("fdi", "?")
         for campo, valor in pieza.items():
+            if campo in ("fdi", "body_site"):
+                continue
+            de = f"{pieza.get('fdi', '?')}.{campo}"
             if isinstance(valor, dict) and valor.get("alternatives"):
-                inf.warn("21", f"{fdi}.{campo}: several observations; selection not reviewed")
-            dicen = {(x["regulatory"].get("layer"), x.get("derivation"),
-                      bool(x.get("derived_from"))) for x in _con_capa(valor)}
-            if any(capa == 3 for capa, _, _ in dicen):
-                inf.error(
-                    "17d",
-                    f"clinical/observations.json: `{fdi}.{campo}` declara layer 3 y la "
-                    "capa 3 vive solo bajo derived/. Aqui no se puede desmontar",
-                )
-            if any(capa == 1 and como == "inferred" for capa, como, _ in dicen):
-                inf.error(
-                    "17d",
-                    f"clinical/observations.json: `{fdi}.{campo}` es `inferred` y declara "
-                    "layer 1. Lo que propuso un modelo no es adquisicion ni transcripcion",
-                )
-            if any(capa == 2 and not fuentes for capa, _, fuentes in dicen):
-                inf.error(
-                    "17d",
-                    f"clinical/observations.json: `{fdi}.{campo}` declara layer 2 y no "
-                    "dice `derived_from`; sin sus fuentes no se puede reproducir",
-                )
-    for measurement in doc.get("measurements", []):
-        provenance = measurement.get("provenance") or {}
-        if (provenance.get("derivation") == "inferred"
-                or provenance.get("regulatory", {}).get("layer") == 3):
-            inf.error("17d", "inferred global measurement outside derived/")
+                inf.warn("21", f"{de}: several observations; selection not reviewed")
+            mira(de, _valores(valor))
+    for i, medida in enumerate(doc.get("measurements", [])):
+        mira(f"measurements/{i}", [medida.get("provenance") or {}])
     for uri, suyo in _capas_clinicas(z, m):
-        if mal := [str(i) for i, diente in enumerate(suyo.get("teeth", []))
-                   if not isinstance(diente.get("fdi"), str)]:
+        codigos = [diente.get("fdi") for diente in suyo.get("teeth", [])]
+        if mal := [str(i) for i, c in enumerate(codigos) if not isinstance(c, str)]:
             inf.error("17d", f"{uri}: en `teeth/{', '.join(mal)}` el `fdi` no esta, o no es un "
                       'texto ("24", no 24), y quien busque ese diente no lo encontrara', path=uri)
+        # Sin citarlo: puede ser cualquier cosa.
+        if raros := [str(i) for i, c in enumerate(codigos)
+                     if isinstance(c, str) and c not in _FDI - {"0"}]:
+            inf.warn("17d", f"{uri}: el `fdi` de `teeth/{', '.join(raros)}` no es un codigo de ISO "
+                     "3950", path=uri)
 
 
-def _con_capa(nodo: Any) -> Iterator[dict[str, Any]]:
-    """Lo que declara su capa dentro de un valor clínico: él, cada hallazgo suyo y cada una de sus
-    `alternatives`."""
-    if isinstance(nodo, dict):
-        if "regulatory" in nodo:
-            yield nodo
-        nodo = list(nodo.values())
-    if isinstance(nodo, list):
-        for hijo in nodo:
-            yield from _con_capa(hijo)
+def _valores(nodo: Any, lo_es: bool = True) -> Iterator[dict[str, Any]]:
+    """Un valor clínico, y lo que dentro de él también lo es: cada hallazgo suyo y cada una de sus
+    `alternatives`. El que no dice nada de sí mismo sale vacío."""
+    dic = nodo if isinstance(nodo, dict) else {}
+    if lo_es or dic.keys() & {"regulatory", "derivation"}:
+        yield dic
+    for hijo in nodo if isinstance(nodo, list) else [v for k, v in dic.items()
+                                                     if k != "alternatives"]:
+        yield from _valores(hijo, False)
+    for otro in dic.get("alternatives") or []:
+        yield from _valores(otro)
 
 
 def _capas_clinicas(z: zipfile.ZipFile, m: Manifest) -> Iterator[tuple[str, dict[str, Any]]]:

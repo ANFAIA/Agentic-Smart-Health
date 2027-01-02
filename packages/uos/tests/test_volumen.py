@@ -102,6 +102,20 @@ def test_el_sidecar_describe_la_serie_sin_abrir_un_solo_pixel(serie):
     assert isinstance(avisos, list)
 
 
+def test_el_orden_de_los_bytes_es_el_de_la_sintaxis_de_transferencia():
+    """Salía siempre `le`, también en una serie big endian."""
+    from pydicom.dataset import Dataset, FileMetaDataset
+    from pydicom.uid import ExplicitVRBigEndian, ExplicitVRLittleEndian
+    from uos.volumen import _codificacion
+
+    for sintaxis, orden in ((ExplicitVRLittleEndian, "le"), (ExplicitVRBigEndian, "be")):
+        ds = Dataset()
+        ds.BitsAllocated, ds.PixelRepresentation = 16, 0
+        ds.file_meta = FileMetaDataset()
+        ds.file_meta.TransferSyntaxUID = sintaxis
+        assert _codificacion(ds) == f"uint16-{orden}"
+
+
 def _declara_extremos(ds, bajo: int, alto: int) -> None:
     vr = "SS" if ds.PixelRepresentation else "US"
     ds.add_new("SmallestImagePixelValue", vr, bajo)
@@ -300,7 +314,7 @@ def _uos_con_la_serie_dentro(destino: Path, serie: Path) -> Path:
         assets=[volumen],
         registrations=[Registration(
             id="reg.ct_to_ios", source_frame="frame.ct_001",
-            target_frame="frame.ios_master", method="icp_surface",
+            target_frame="frame.ios_master", method="manual", operator="user:prueba",
             transform_4x4_row_major=[1.0, 0, 0, 0, 0, 1.0, 0, 0,
                                      0, 0, 1.0, 0, 0, 0, 0, 1.0],
         )],

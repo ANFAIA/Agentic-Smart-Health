@@ -18,7 +18,14 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, BinaryIO
 
-from uos.manifiesto import UOS_VERSION, Asset, Manifest, Part, digesto_de_partes
+from uos.manifiesto import (
+    UOS_VERSION,
+    Asset,
+    Manifest,
+    Part,
+    digesto_de_partes,
+    mal_nombrada,
+)
 
 MANIFIESTO = "manifest.json"
 
@@ -39,6 +46,16 @@ def ruta_uos(destino: Path) -> Path:
     fichero, y el segundo seguiría la cadena de versiones del primero, que es otro paciente.
     """
     return destino.with_name(destino.name.removesuffix(".uos") + ".uos")
+
+
+def empieza_por_el_manifiesto(z: zipfile.ZipFile) -> bool:
+    """Si lo que hay en el primer byte del fichero es el manifiesto (§2.1).
+
+    ⚠️ No es el primero del índice: el índice va al final del ZIP, y puede ir en otro orden.
+    """
+    primera = min(z.infolist(), key=lambda i: i.header_offset, default=None)
+    return (primera is not None and primera.header_offset == 0
+            and primera.filename == MANIFIESTO)
 
 
 def write_uos(
@@ -93,6 +110,14 @@ def write_uos(
             + ", ".join(sorted(sobran)[:3])
         )
 
+    hijos = [(prefijo + hijo.relative_to(carpeta).as_posix(), hijo)
+             for prefijo, carpeta in sorted(dirs.items())
+             for hijo in sorted(p for p in carpeta.rglob("*") if p.is_file())]
+    if malas := sum(map(mal_nombrada, (*aportadas, *(uri for uri, _ in hijos)))):
+        # Sin decir cuales: el nombre de un fichero de la clinica puede ser el del paciente.
+        raise ValueError(f"{malas} entrada(s) tendrian un nombre que el §2.1 no admite: tiene que "
+                         "ser relativo, con `/`, en ASCII y sin `..`")
+
     destino.parent.mkdir(parents=True, exist_ok=True)
     tmp = destino.with_suffix(destino.suffix + ".tmp")
     with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_STORED) as z:
@@ -100,9 +125,8 @@ def write_uos(
         z.writestr(MANIFIESTO, json_manifiesto or manifiesto.json_canonico())
         for uri, ruta in sorted(mapa.items()):
             z.write(ruta, uri)
-        for prefijo, carpeta in sorted(dirs.items()):
-            for hijo in sorted(p for p in carpeta.rglob("*") if p.is_file()):
-                z.write(hijo, prefijo + hijo.relative_to(carpeta).as_posix())
+        for uri, hijo in hijos:
+            z.write(hijo, uri)
         for uri, texto in (extras or {}).items():
             z.writestr(uri, texto)
     tmp.replace(destino)
@@ -119,11 +143,10 @@ def read_manifest(ruta: Path) -> Manifest:
     menor tiene permitido anadir— no daba un aviso, reventaba el parseo. Ver `uos.version`.
     """
     with zipfile.ZipFile(ruta) as z:
-        nombres = z.namelist()
-        if not nombres or nombres[0] != MANIFIESTO:
+        if not empieza_por_el_manifiesto(z):
             raise ValueError(
-                f"{ruta.name}: la primera entrada es {nombres[0] if nombres else 'ninguna'!r} "
-                f"y el spec exige {MANIFIESTO!r} — sin eso no hay identificacion positiva."
+                f"{ruta.name}: lo primero del fichero no es {MANIFIESTO!r} — sin eso no hay "
+                "identificacion positiva."
             )
         return read_manifest_from(z.read(MANIFIESTO), nombre=ruta.name)[0]
 

@@ -23,6 +23,7 @@ lector decide soportarla, no que tenga que hacerlo.
 
 from __future__ import annotations
 
+import re
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
@@ -47,13 +48,12 @@ def partes(version: str) -> tuple[int, int]:
     fichero que no sabemos que dice ser, y tratarlo como la version mas antigua lo leeria
     estricto y en silencio — que es exactamente adivinar.
     """
-    try:
-        mayor, menor, *_ = (*version.split("."), "0")
-        return int(mayor), int(menor)
-    except ValueError as e:
+    m = re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)", version, re.ASCII)
+    if m is None:
         raise ValueError(
             f"uos_version {version!r} no es <mayor>.<menor>: no se puede decidir como leerlo"
-        ) from e
+        )
+    return int(m[1]), int(m[2])
 
 
 def como_leer(version: str, *, implementada: str = UOS_VERSION) -> Lectura:

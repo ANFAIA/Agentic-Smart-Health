@@ -245,9 +245,8 @@ def _codificacion(cabecera: object) -> str:
     """
     bits = int(getattr(cabecera, "BitsAllocated", 16))
     signo = "int" if int(getattr(cabecera, "PixelRepresentation", 1)) == 1 else "uint"
-    meta = getattr(cabecera, "file_meta", None)
-    sintaxis = str(getattr(meta, "TransferSyntaxUID", "") or "")
-    orden = "be" if "Big Endian" in sintaxis else "le"
+    sintaxis = getattr(getattr(cabecera, "file_meta", None), "TransferSyntaxUID", None)
+    orden = "be" if sintaxis == "1.2.840.10008.1.2.2" else "le"  # Explicit VR Big Endian
     return f"{signo}{bits}-{orden}"
 
 

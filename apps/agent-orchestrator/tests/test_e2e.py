@@ -718,6 +718,8 @@ def test_el_campo_ajustado_declara_TODAS_las_columnas_que_trae(
     assert [c["name"] for c in columnas] == [*conocidas, "region_id"]
     assert all(c["meaning"] == "FITTED" for c in columnas[:-1]), "lo que dijo quien llama"
     assert columnas[-1]["measured"] is False and columnas[-1]["vocabulary"] == "ISO-3950"
+    assert descriptor["generated"] and descriptor["regulatory"]["layer"] == 3
+    assert descriptor["model"]["version"] is None
 
 
 def test_el_uos_del_recorrido_no_lleva_el_FDI_dentro_de_ninguna_capa(recorrido) -> None:

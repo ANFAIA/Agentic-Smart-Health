@@ -7,11 +7,18 @@ Cada campo del spec v0.4 §4 con su tipo. Lo que NO se declara aqui no puede ent
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from enum import StrEnum
-from typing import ClassVar
+from typing import Annotated, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 UOS_VERSION = "0.4"
 
@@ -21,6 +28,41 @@ UOS_VERSION = "0.4"
 # identificacion positiva es que la PRIMERA entrada del ZIP sea `manifest.json` con un
 # `uos_version`.
 MEDIA_TYPE = "application/vnd.uos+zip"
+
+_RFC_3339 = re.compile(
+    r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})", re.ASCII | re.IGNORECASE)
+_DIA = re.compile(r"\d{4}(-\d{2}){0,2}", re.ASCII)
+
+
+def _con_zona(v: object) -> object:
+    """Una hora del formato es RFC 3339 con su zona (§4.1). Sin zona no dice qué momento es."""
+    if isinstance(v, datetime):
+        bien = v.tzinfo is not None
+    else:
+        bien = isinstance(v, str) and bool(_RFC_3339.fullmatch(v))
+    if not bien:
+        raise ValueError("no es una hora RFC 3339 con su zona, como 2027-01-02T10:00:00Z")
+    return v
+
+
+#: Una hora del formato. El esquema publicado la da igual que un `datetime`.
+Momento = Annotated[datetime, BeforeValidator(_con_zona)]
+
+
+def es_dia(v: str) -> bool:
+    """Si es un día que existe, o solo su mes o su año: `2027-01-02`, `2027-01`, `2027`."""
+    try:
+        return bool(_DIA.fullmatch(v) and date.fromisoformat(v + "-01-01"[len(v) - 4:]))
+    except ValueError:
+        return False
+
+
+def mal_nombrada(entrada: str) -> bool:
+    """Si una entrada del ZIP incumple el §2.1: es relativa, va con `/`, en ASCII y sin `..`.
+
+    No es purismo: quien extraiga por nombre sin mirarlo escribe fuera de su carpeta.
+    """
+    return bool(re.search(r"^/|^[A-Za-z]:|\\|(^|/)\.\.(/|$)|[^ -~]", entrada))
 
 
 class PHIState(StrEnum):
@@ -187,7 +229,7 @@ class Consent(BaseModel):
             "Purposes the subject consented to. An empty list is 'not declared'."
         ),
     )
-    obtained: datetime | None = Field(
+    obtained: Momento | None = Field(
         default=None,
         description=(
             "When consent was obtained, RFC 3339."
@@ -314,7 +356,7 @@ class Device(BaseModel):
 
 class Acquisition(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    time: datetime | None = Field(
+    time: Momento | None = Field(
         default=None,
         description=(
             "When the asset was captured, RFC 3339. `null` when the original did not record it."
@@ -554,10 +596,7 @@ class Asset(BaseModel):
     @field_validator("uri")
     @classmethod
     def _relativa_y_ascii(cls, v: str) -> str:
-        """Rutas internas relativas, ASCII y sin `..` (§2.1).
-
-        No es purismo: un `..` en una ruta de ZIP es la travesia de directorios clasica, y
-        un lector que la resuelva ingenuamente escribe fuera del destino.
+        """Como cualquier entrada del ZIP (`mal_nombrada`).
 
         La direccion de contenido (`sha256:<hex>`) se acepta aparte: no es una ruta, asi
         que las reglas de ruta no se le aplican. Que solo pueda usarla un asset externo lo
@@ -565,10 +604,8 @@ class Asset(BaseModel):
         """
         if DIRECCION.fullmatch(v):
             return v
-        if not v.isascii() or v.startswith("/") or ".." in v.split("/"):
-            raise ValueError(
-                "las rutas internas son relativas, ASCII y sin '..'"
-            )
+        if mal_nombrada(v):
+            raise ValueError("las rutas internas son relativas, con `/`, ASCII y sin '..'")
         return v
 
     @model_validator(mode="after")
@@ -883,7 +920,7 @@ class Registration(BaseModel):
             "residual. An empty list is 'not assessed'."
         ),
     )
-    computed: datetime | None = Field(
+    computed: Momento | None = Field(
         default=None,
         description=(
             "When the transform was computed, RFC 3339."
@@ -924,6 +961,11 @@ class Registration(BaseModel):
     OCLUSION: ClassVar[str] = "reg.mandible_to_maxilla"
 
     @property
+    def automatico(self) -> bool:
+        """Lo calculó un programa, o nadie dice quién lo hizo: callarlo no lo hace mejor."""
+        return not self.operator or self.operator.startswith(self.AUTO)
+
+    @property
     def provisional(self) -> bool:
         """Automatico y sin verificar por una persona.
 
@@ -937,9 +979,7 @@ class Registration(BaseModel):
         cuanto alguien usa otro, que es siempre. Lo que decide si una alineacion es
         provisional es si la miro una persona; `method` describe la tecnica y es otro dato.
         """
-        return bool(self.operator and self.operator.startswith(self.AUTO)) and not (
-            self.verified_by
-        )
+        return self.automatico and not self.verified_by
 
 
 class Visit(BaseModel):
@@ -951,6 +991,14 @@ class Visit(BaseModel):
         ),
     )
     label: str = Field(default="", description="Human-readable name for the encounter. Free text.")
+
+    @field_validator("date")
+    @classmethod
+    def _dia(cls, v: str) -> str:
+        """Un día, o solo su mes o su año: quien quita fechas para ceder el caso deja el año."""
+        if not es_dia(v):
+            raise ValueError("no es un día como 2027-01-02, ni un mes o un año")
+        return v
 
 
 class Subject(BaseModel):
@@ -1096,7 +1144,7 @@ class Manifest(BaseModel):
             "identity."
         ),
     )
-    created: datetime = Field(
+    created: Momento = Field(
         default_factory=lambda: datetime.now(UTC),
         description=(
             "When this manifest was written, RFC 3339 in UTC."

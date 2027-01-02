@@ -86,6 +86,23 @@ NOTA_DEL_COLOR = (
 )
 
 
+#: El lado de una medida (§8), de las palabras con que lo marca un informe a las del formato.
+LADOS = {
+    **dict.fromkeys(("i", "izq", "izquierdo", "izquierda", "l", "left"), "left"),
+    **dict.fromkeys(("d", "dcho", "dcha", "derecho", "derecha", "r", "right"), "right"),
+    **dict.fromkeys(("ambos", "ambas", "bilateral", "both"), "both"),
+}
+
+
+def _lado(del_informe: str | None) -> str | None:
+    """`left`, `right` o `both`. `None` si el informe no lo dice, o de una forma que no se reconoce.
+
+    ⚠️ La `A` de las tablas de oclusión se queda sin traducir: puede ser «ambos» y puede ser
+    «anterior». La línea del informe viaja entera en `text`.
+    """
+    return LADOS.get((del_informe or "").strip(" .").lower())
+
+
 def huellas(source_file: str) -> list[str]:
     """De qué ficheros salió un valor, por su hash. La mordida se mide sobre dos escaneos."""
     return re.findall(r"sha256:[0-9a-f]{64}", source_file)
@@ -188,7 +205,7 @@ def clinical_layer(
     # oclusion, cargas por lado. `RegionalObservation` exige un codigo FDI, y tres de
     # estas no lo tienen — antes DESAPARECIAN.
     medidas = [
-        {"name": m.nombre, "value": m.valor, "unit": m.unidad, "side": m.lado,
+        {"name": m.nombre, "value": m.valor, "unit": m.unidad, "side": _lado(m.lado),
          "normal_min": m.normal_min, "normal_max": m.normal_max,
          "out_of_range": m.fuera_de_rango, "text": m.texto,
          # Sin `error`, nadie lo declaró. Con `value` vacío, se intentó y no se conoce.

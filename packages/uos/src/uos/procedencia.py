@@ -219,13 +219,12 @@ def desorden(cadena: Chain) -> list[str]:
         "sucesion, no un conjunto"
         for i, e in enumerate(cadena.links, 1) if e.version != i
     ]
-    try:
-        retrocede = any(b.created < a.created for a, b in pairwise(cadena.links))
-    except TypeError:  # unas fechas con huso y otras sin el: no se sabe cual va antes
-        retrocede = True
-    if retrocede:
+    if any(e.created.tzinfo is None for e in cadena.links):
+        errores.append(f"{CHAIN}: hay un `created` sin su zona horaria. Sin ella no dice que "
+                       "momento es, ni se puede ordenar con los demas")
+    elif any(b.created < a.created for a, b in pairwise(cadena.links)):
         errores.append(
-            f"{CHAIN}: las fechas de `created` retroceden, o no se pueden ordenar. Un historial "
+            f"{CHAIN}: las fechas de `created` retroceden. Un historial "
             "solo-anexar no puede tener una version anterior escrita despues de la siguiente"
         )
     return errores

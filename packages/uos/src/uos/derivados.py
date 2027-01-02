@@ -23,12 +23,14 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
+import json
 from typing import Any, Literal
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 
-from uos.manifiesto import Clearance, ClearanceStatus, Regulatory
+from uos.contenedor import json_de
+from uos.manifiesto import Asset, Clearance, ClearanceStatus, Regulatory
 
 # Lo que dicen los reguladores de nuestra segmentación. El asset y su sidecar llevan el mismo.
 INVESTIGACIONAL = Regulatory(layer=3, clearances=[Clearance(
@@ -214,6 +216,19 @@ def meta_segmentacion(
             "n_total": int(etq.size),
         },
     }
+
+
+def completa_sidecars(assets: list[Asset], extras: dict[str, str | bytes]) -> None:
+    """Que el sidecar de cada asset de capa 3 lleve todo lo que pide el §9, aunque sea para decir
+    que no se sabe: la versión y los pesos del modelo, su capa y cuándo se escribió."""
+    ahora = dt.datetime.now(dt.UTC).isoformat()
+    for a in assets:
+        if a.regulatory.layer == 3 and a.sidecar_uri in extras:
+            meta = json.loads(extras[a.sidecar_uri])
+            modelo = {"name": None, "version": None, "weights_sha256": None}
+            extras[a.sidecar_uri] = json_de({
+                "regulatory": a.regulatory.model_dump(mode="json"), "generated": ahora,
+                **meta, "model": {**modelo, **(meta.get("model") or {})}})
 
 
 def sha256_de_fichero(ruta) -> str | None:

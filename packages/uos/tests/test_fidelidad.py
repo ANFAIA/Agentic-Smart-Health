@@ -88,6 +88,8 @@ def test_losses_and_unknown_history_survive_multiple_conversions(tmp_path):
     assets, records = lineage()
     path = container(tmp_path, assets, records)
     assert validate(path).valid
+    # A program wrote the record: nobody acquired it, and nobody signed it.
+    assert assets[-1].id == ASSET_ID and assets[-1].regulatory.layer == 2
     record = read_fidelity(path).assets["reconstructed"]
     assert record.prior_history_unknown
     assert [loss.id for loss in record.inherited_losses] == ["input:jpeg"]

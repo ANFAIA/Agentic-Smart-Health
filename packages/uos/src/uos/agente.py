@@ -54,6 +54,7 @@ from uos.derivados import (
     SEGMENTACION,
     SEGMENTACION_META,
     codifica_etiquetas,
+    completa_sidecars,
     meta_segmentacion,
     separa_region_id,
     sha256_de_fichero,
@@ -1323,6 +1324,7 @@ class UOSExportAgent(BaseExportAgent):
             ))
             motivos = [*(motivos or []), *_motivos_ficha]
 
+        completa_sidecars(assets, extras_escena)
         fhir = self._fhir(assets)
         extensiones = self._extensiones(assets)
         records = build_records(

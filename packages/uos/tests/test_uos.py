@@ -142,7 +142,7 @@ def test_una_registracion_lo_conecta(tmp_path, malla):
     m = _manifiesto([a], frames=[Frame(id="frame.ct_001")], registrations=[Registration(
         id="reg.ct_to_ios", source_frame="frame.ct_001", target_frame="frame.ios_master",
         transform_4x4_row_major=[1.0 if i % 5 == 0 else 0.0 for i in range(16)],
-        method="icp_surface", verified_by="user:pedro",
+        method="manual", operator="user:pedro",
     )])
     salida = write_uos(tmp_path / "caso.uos", m, [("scene/scan.stl", malla)])
 
@@ -274,7 +274,7 @@ def test_un_zip_sin_manifiesto_primero_se_rechaza(tmp_path):
         z.writestr("otra_cosa.txt", "x")
         z.writestr(MANIFIESTO, json.dumps({"uos_version": "0.2"}))
 
-    with pytest.raises(ValueError, match="primera entrada"):
+    with pytest.raises(ValueError, match="lo primero del fichero"):
         read_manifest(falso)
     assert not validate(falso).valid
 
@@ -2233,6 +2233,7 @@ def test_la_otra_apariencia_solo_entra_si_la_entrenada_no(tmp_path, malla, entra
     dentro = {a.id for a in read_manifest(salida.path).assets}
     assert dentro & {"asset.appearance", "asset.gs"} == {
         "asset.appearance" if entra else "asset.gs"}
+    assert not [w for w in validate(salida.path).warnings if "su sidecar no lleva" in w]
 
 
 def test_una_capa_que_no_esta_en_mm_se_queda_fuera_Y_EL_CONTENEDOR_LO_DICE(tmp_path, malla):
