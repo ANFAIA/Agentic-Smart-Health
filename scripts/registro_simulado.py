@@ -26,6 +26,9 @@ Con `--corte 0.5`, el CBCT se acaba a media corona y deja fuera la mitad de la q
 uno de un solo maxilar. Cada corte, en su carpeta. `--registros auto antes` lo compara con el
 programa que había hasta entonces, que no lo miraba.
 
+Si el paciente se movió a media toma (`SALTO=2 scripts/fabrica_simulados.sh GRUPO`), su boca sale
+dos veces, y se mide el error con cada copia. El resumen dice en cuántos lo nota el programa.
+
 `mide` escribe un JSON por escaneo y condición y se salta los que ya están: si se corta, se vuelve
 a lanzar igual. `resume` saca la tabla y dice si se cumple cada criterio de la nota. `--parecido` es
 lo que escribe `scripts/parecido_cbct.py` con esos pacientes, y dice si el simulador vale: se pasa
@@ -169,7 +172,7 @@ def mide_escaneo(carpeta: Path, nombre: str, destino: Path, commit: str,
     with np.load(carpeta / "verdad.npz") as z:
         sitio = z[f"{nombre}_sitio"].astype(np.float64)
         fdi, boca = z[f"{nombre}_fdi"].astype(int), z["boca_a_cbct"]
-    corona = fdi > 0
+    corona, salto = fdi > 0, salto_de(carpeta)
     raiz = boca[:, :3] @ np.array([0.0, 0.0, 1.0 if nombre == "superior" else -1.0])
     # Lo mejor que puede hacer un movimiento rígido: lo que queda es la deformación del escaneo.
     R, t = kabsch(V[corona], sitio[corona])
@@ -209,11 +212,21 @@ def mide_escaneo(carpeta: Path, nombre: str, destino: Path, commit: str,
                     salida |= _lo_que_dice(fus)
                     if registro != DE_OTRO and "rotation" in salida:
                         salida |= _en_que_se_equivoca(salida, V, sitio, fdi, raiz, R)
+                        if salto.any():
+                            otra = _en_que_se_equivoca(salida, V, sitio + salto, fdi, raiz, R)
+                            salida["error_other_copy"] = otra["error"]
                 salida["seconds"] = round(time.perf_counter() - inicio, 1)
                 ruta = destino / f"{_id(carpeta, nombre, registro, huecos)}.json"
                 ruta.with_suffix(".tmp").write_text(json.dumps(
                     _a_json(salida), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
                 ruta.with_suffix(".tmp").replace(ruta)
+
+
+def salto_de(carpeta: Path) -> np.ndarray:
+    """Cuánto se desplazó el paciente a media toma, en mm. Ceros si no se movió."""
+    ruta = carpeta / "cbct.json"
+    dice = json.loads(ruta.read_text(encoding="utf-8")) if ruta.is_file() else {}
+    return np.array(dice.get("jump_mm", [0.0] * 3))
 
 
 def _lo_que_dice(fus: PipelineResult) -> dict:
@@ -288,6 +301,24 @@ def vetos(filas: list[dict]) -> dict[str, dict]:
     return salida
 
 
+def nota_que_se_movio(filas: list[dict]) -> dict[str, dict[str, int]]:
+    """En cuántos escaneos suyos `auto` dice que el paciente se movió a media toma, porque la boca
+    sale dos veces. Y en cuántos de los que acepta lo declarado cubre el error con las dos copias.
+    """
+    salida = {}
+    for serie, huecos in SERIES.items():
+        suyos = [x for x in filas if (x["mode"], x["slices_removed"]) == ("auto", huecos)]
+        aceptados = [x for x in suyos if "error" in x and not x.get("vetoed")]
+        salida[serie] = {
+            "of": len(suyos), "vetoed": sum(x.get("vetoed", False) for x in suyos),
+            "warned": sum(bool((x.get("report", {}).get("second_image") or {}).get("moved"))
+                          for x in aceptados),
+            "covered": sum((x["declared_mm"] or 0) >= max(
+                x[e]["median_mm"] for e in ("error", "error_other_copy") if e in x)
+                for x in aceptados)}
+    return salida
+
+
 def resume(filas: list[dict], parecido: dict | None = None) -> dict:
     """Las cifras y los criterios de cada condición, los vetos y si el simulador vale (§3)."""
     modos = {x["mode"] for x in filas}
@@ -316,7 +347,8 @@ def resume(filas: list[dict], parecido: dict | None = None) -> dict:
         fuera = [k for k, v in parecido["comparison"].items() if not v["ok"]]
         vale = {"met": not fuera, "outside": fuera}
     resumen = {"commits": sorted({x["commit"] for x in filas}), "conditions": condiciones,
-               "validity": vale, "cut_off": max(cortes, default=0.0)}
+               "validity": vale, "cut_off": max(cortes, default=0.0),
+               "moved": nota_que_se_movio(filas)}
     if DE_OTRO in modos:
         resumen["vetoes"] = vetos(filas)
     return resumen
@@ -367,6 +399,11 @@ def informe_md(r: dict) -> str:
             f"cumple? {si[s6['met']]}) y {s7['count']} de los {s7['of']} escaneos de otra persona "
             f"(¿se cumple? {si[s7['met']]}); {s7['trusted']} de estos llegan a "
             f"{DEFAULT_HITL_THRESHOLD}.")
+    for serie, m in r["moved"].items():
+        lineas.append(
+            f"¿Se movió el paciente? Serie {serie}: de {m['of']}, `auto` veta {m['vetoed']} y "
+            f"avisa en otros {m['warned']}. De los {m['of'] - m['vetoed']} que no veta, lo que "
+            f"declara cubre el error en {m['covered']}.")
     vale = r["validity"]
     lineas += ["", "Validez · " + (
         "sin comprobar: falta `--parecido`." if vale is None else

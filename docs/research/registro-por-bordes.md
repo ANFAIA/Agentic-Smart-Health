@@ -12,7 +12,8 @@
 > en el commit `0146eba08b5c95d280fb585d42d2269d148c507c`.
 >
 > **2027-01-02:** un CBCT que se acaba a media corona ya no lo engaña. Medido aparte, una vez, con cinco criterios, y
-> los cumple ([§7](#7--si-el-cbct-se-acaba-a-media-corona)).
+> los cumple ([§7](#7--si-el-cbct-se-acaba-a-media-corona)). Y dice si el paciente se movió a media toma: lo nota en los 24
+> escaneos movidos, y no avisa en ninguno de los 24 quietos ([§8](#8--si-el-paciente-se-mueve-a-media-toma)).
 >
 > **No es más exacto que otros.** En los mismos 24 escaneos, un ICP corriente bien hecho queda igual de cerca. Este
 > no necesita que nadie le dé el arranque ni un umbral de gris ([la comparación](registro-comparado.md)).
@@ -75,10 +76,12 @@ la corona está en su sitio, su superficie es el borde de los dientes y el gris 
 Solo usa la corona. Con una serie incompleta es lo mismo: al final solo cuenta lo que cae en un corte. Si el
 CBCT se acaba a media corona, hay un paso más (§7).
 
-**Cuándo no se fía de sí mismo.** Pone la confianza a cero, y el caso va a revisión, en tres casos:
+**Cuándo no se fía de sí mismo.** Pone la confianza a cero, y el caso va a revisión, en estos casos:
 
 - Otra pose a más de 2 mm encaja casi igual: los datos no dicen cuál es la buena.
 - Menos de un 20 % de las coronas cae dentro del CBCT, porque está cortado (desde el 2 de enero de 2027).
+- El CBCT se acaba a media corona y deja fuera más de un 60 % de las coronas (§7).
+- La boca sale dos veces en el CBCT, porque el paciente se movió (§8).
 - Uno de cada tres dientes no encaja donde lo pone el registro, o no encuentra su sitio a menos de 2 mm.
   Es lo que pasa casi siempre cuando el escaneo es de otra persona. **También pasa si a esa persona le han
   movido los dientes**, aunque el registro esté bien.
@@ -163,14 +166,14 @@ el error en 9 de 12 con media arcada y en 3 de 12 con tres dientes.
 acierta o avisa. Encontró dos agujeros en el aviso, que se han arreglado (enmienda de §5), y esto, que
 **no nota**:
 
-- **El paciente se mueve a media toma.** Con media toma desplazada 2 mm, el error es de 0,11 mm en un
-  escaneo y de 1,99 en otro, y los dos salen con confianza de 0,70 o más y declarando 0,28 mm.
 - **Un CBCT de 4 × 4 cm.** Uno de tres queda a 0,42 mm, con el peor punto a 1,53, y confianza 0,82.
 - **Los códigos FDI corridos una pieza.** No cambian la pose, y el registro no dice nada.
 - **Que lo que declara se queda corto.** No cubre el error en 3 de 3 con mucho metal, ni en 3 de 4 con la
   superficie 0,3 mm distinta.
 
-Un CBCT que se acaba a media corona también lo engañaba, y se ha arreglado (§7).
+Tampoco notaba un CBCT que se acaba a media corona, y se ha arreglado (§7), ni que el paciente se mueva a media toma: con
+2 mm de salto, el error era de 0,11 mm en un escaneo y de 1,99 en otro, y los dos salían con confianza de 0,70 o más. Ahora lo
+dice (§8).
 
 Y al revés: **con ortodoncia veta aunque esté bien.** Con los seis dientes de delante movidos 1,5 mm veta 4
 de 4, y la pose está a 0,14–0,38 mm de su sitio. Con dientes de menos o coronas nuevas no veta.
@@ -340,8 +343,76 @@ cada fila, 24 escaneos:
   0,73.
 - **El precio es vetar más.** Con siete de cada diez fuera rechaza 26 de los 33 que quedaban en su sitio. Con tan poca corona no hay
   manera de saber cuáles son.
+- **Visto después en una persona.** En el CBCT de la 088, que casi no trae dientes, ahora acepta con 0,56 uno de los dos escaneos de
+  otra persona que se probaron. Antes lo vetaba. Sigue pidiendo que alguien lo mire, porque no llega a 0,7.
 
-## 8 · Lo que no se podrá afirmar
+## 8 · Si el paciente se mueve a media toma
+
+El equipo tarda unos segundos en dar la vuelta. Si la cabeza se desplaza a la mitad, en el CBCT cada diente sale dos veces,
+una al lado de la otra. El registro se quedaba con una de las dos copias, o entre las dos, y no lo decía.
+
+**Cómo se nota.** En un CBCT bueno, con el escaneo apartado 1,5 mm de su sitio el borde encaja un tercio de lo que
+encajaba. En uno movido encaja más de la mitad, porque al lado está la otra copia. Por eso, al acabar, mira los sitios de
+alrededor, a entre 1,5 y 3,9 mm, y se queda con el mejor:
+
+- Si ahí encaja tres cuartas partes o más de lo que en su sitio, **veta**: no se sabe cuál de las dos copias vale.
+- Si encaja un 42 % o más, **avisa** de que el paciente pudo moverse, dice que hay que mirar si los dientes salen con el
+  contorno doble, y declara como error esa distancia.
+- Si a más de una décima parte de las coronas le faltan cortes, solo veta, porque al subir o bajar el escaneo encaja casi igual
+  aunque nadie se mueva. Y con las coronas a medias (§7) no lo mira.
+
+**Lo que se vio al hacerlo.** No decide. «Movidos» son los seis pacientes de diseño con la cabeza desplazada de golpe, a
+media vuelta y hacia un lado cualquiera. «Quietos», los mismos sin moverse y los doce de `apartados-1`:
+
+| | Serie | Escaneos | Encaja al lado, de mediana | Veta | Avisa |
+|---|---|---|---|---|---|
+| Quietos | completa | 36 | 31 % (20–44) | 0 | 1 |
+| Quietos | con huecos | 36 | 38 % (26–60) | 0 | — |
+| Movidos 2 mm | completa | 12 | 84 % (58–97) | 9 | 3 |
+| Movidos 2 mm | con huecos | 12 | 88 % (58–97) | 10 | — |
+
+- **Un salto de 1 mm no lo nota.** En los cuatro escaneos que se probaron, la pose quedaba a 0,8 mm como mucho de las dos copias.
+- **Los de 3 mm los veta todos**, los cuatro que se probaron.
+- **En personas también señala a alguien.** En las 112 [abiertas](registro-en-personas-2.md) avisa en tres escaneos, de la 024, la 249 y
+  la 004. De la 024 y la 249 son tres de los cuatro escaneos en los que menos cuadran los dos registros de esa nota. No se sabe
+  si se movieron: nadie lo apuntó.
+- **También salta si se han movido dientes**, como en una ortodoncia. Con los seis de delante echados 3 mm hacia atrás, o los de
+  detrás abiertos 1,5 mm, el escaneo encaja de verdad en dos sitios, en cada uno con unos dientes: salta en los 22 escaneos de
+  diseño que se probaron. Por eso el aviso nombra las dos cosas. Todavía no las distingue.
+
+**Qué lo decide**, y se fija antes de medir. Los doce pacientes de `apartados-2` con un salto de 2 mm, 24 escaneos que no se han
+usado para hacer esto, y los mismos doce sin moverse. Una sola ejecución, desde el commit que trae estos criterios.
+
+| | Criterio | Se cumple si, con la serie completa |
+|---|---|---|
+| **M1** | Lo nota | de los 24 movidos, en 22 o más veta o avisa |
+| **M2** | No molesta a los quietos | de los 24 quietos no veta ninguno, y avisa en 2 como mucho |
+| **M3** | Lo que declara es honesto | en los movidos que no veta, lo declarado cubre el error mediano con las dos copias |
+
+**El aviso entra si se cumplen M1 y M2.** Con huecos se cuenta lo mismo y no decide.
+
+**Resultado: se cumplen los tres, y el aviso entra.** Una sola vez, desde `d3fd51b`:
+
+| | Qué ha salido | ¿Se cumple? |
+|---|---|---|
+| **M1** | lo nota en los 24: veta 23 y avisa en el otro | Sí |
+| **M2** | de los 24 quietos no veta ninguno, ni avisa en ninguno | Sí |
+| **M3** | solo uno no se veta. Declara 1,5 mm, y queda a 0,7 de una copia y a 1,3 de la otra | Sí |
+
+| | Serie | Encaja al lado, de mediana | Veta | Avisa |
+|---|---|---|---|---|
+| Quietos | completa | 26 % (20–37) | 0 | 0 |
+| Quietos | con huecos | 34 % (23–50) | 0 | 0 |
+| Movidos 2 mm | completa | 90 % (70–97) | 23 | 1 |
+| Movidos 2 mm | con huecos | 90 % (71–98) | 22 | 1 |
+
+- **En 8 de los 24 se había quedado con la segunda copia**, a 2 mm de donde la boca empezó la toma. Seis de los 24 ya los vetaba la
+  comprobación de antes, que solo mira a más de 2 mm.
+- **Con huecos se le escapa uno**, que queda a 0,6 mm de una copia y a 1,8 de la otra. Pide que alguien lo mire, porque su confianza es
+  0,64, pero no dice por qué.
+- Los 48 escaneos de otra persona que se probaron con estos CBCT, todos vetados.
+
+## 9 · Lo que no se podrá afirmar
 
 Lo mismo que en [`registro-simulado.md`](registro-simulado.md) §6. Y además:
 
@@ -351,7 +422,7 @@ Lo mismo que en [`registro-simulado.md`](registro-simulado.md) §6. Y además:
 - **Que lo declarado cubra el error en una persona.** Casi todo lo que declara es una constante sacada del
   simulador.
 
-## 9 · Cómo se repite
+## 10 · Cómo se repite
 
 La medida del §6, desde `345ee76`, que todavía tiene el `auto` de antes:
 
@@ -370,5 +441,14 @@ La del §7, con los mismos pacientes, desde el commit que dice ahí:
 for corte in 0.2 0.5 0.7; do
   uv run python scripts/registro_simulado.py mide $D/apartados-2/* --salida $D/cortado-$corte \
       --corte $corte --registros auto antes --parecido $D/parecido-2.json
+done
+```
+
+Y la del §8, también desde el suyo:
+
+```bash
+SALTO=2 scripts/fabrica_simulados.sh apartados-2
+for grupo in apartados-2 apartados-2-movidos; do
+  uv run python scripts/registro_simulado.py mide $D/$grupo/* --salida $D/$grupo-se-movio
 done
 ```

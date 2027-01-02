@@ -165,6 +165,19 @@ def test_s7_registra_el_escaneo_del_siguiente_con_sus_etiquetas_y_no_mide_error(
     assert "error" not in de_otro and de_otro["vetoed"] is False and de_otro["confidence"] == 0.9
 
 
+def test_si_el_paciente_se_movio_se_mide_el_error_con_cada_copia(medida, tmp_path):
+    """El registro del ejemplo falla 0,8 mm en altura, y la segunda copia está a 3 mm de lado."""
+    (tmp_path / "diseno" / "0" / "cbct.json").write_text(json.dumps({"jump_mm": [3.0, 0.0, 0.0]}))
+    salida = tmp_path / "movido"
+    salida.mkdir()
+    rs.mide_escaneo(tmp_path / "diseno" / "0", "superior", salida, "abc123")
+    f = json.loads((salida / "diseno-0-superior-auto-completa.json").read_text())
+    assert f["error"]["median_mm"] == pytest.approx(0.8, abs=1e-3)
+    assert f["error_other_copy"]["median_mm"] == pytest.approx(np.hypot(0.8, 3.0), abs=1e-3)
+    sin_salto = json.loads((medida[0] / "diseno-0-superior-auto-completa.json").read_text())
+    assert "error_other_copy" not in sin_salto
+
+
 def test_antes_es_auto_sin_mirar_si_el_cbct_se_acaba_a_media_corona(medida, tmp_path, monkeypatch):
     vistos = []
     fuse = rs.IngestionPipeline.fuse
@@ -289,6 +302,19 @@ def test_s6_y_s7_cuentan_los_buenos_vetados_y_los_de_otro_sin_vetar():
     # Vetar uno que está mal es lo que tiene que hacer: no cuenta en contra.
     r = rs.vetos(un_grupo(lambda k: fila(6.0, vetado=True)))
     assert r["con huecos"]["S6"] == {"met": True, "count": 0, "of": 0}
+
+
+def test_si_el_paciente_se_movio_cuenta_en_cuantos_se_nota_y_mira_las_dos_copias():
+    def movido(k):
+        """Diez se vetan, doce se avisan y dos pasan sin decir nada."""
+        return fila(vetado=k < 10, mediana=0.2, declara=1.8 if k < 22 else 0.3) | {
+            "error_other_copy": {"median_mm": 1.7, "max_mm": 2.0, "vertical_mm": 0.0},
+            "report": {"second_image": {"apart_mm": 1.8, "relative_fit": 0.6, "moved": k < 22}}}
+
+    r = rs.resume(un_grupo(movido))
+    assert r["moved"]["completa"] == {"of": 24, "vetoed": 10, "warned": 12, "covered": 12}
+    assert "de 24, `auto` veta 10 y avisa en otros 12" in rs.informe_md(r)
+    assert rs.resume(un_grupo(lambda k: fila()))["moved"]["con huecos"]["warned"] == 0
 
 
 def test_el_informe_dice_a_quien_veta_y_a_quien_no():

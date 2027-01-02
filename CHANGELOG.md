@@ -39,6 +39,14 @@ human-readable and linked to the relevant pull request or issue where applicable
   a plain ICP that finds its own way sees the even ones. If both are right they agree, biting or not. What it cannot see is
   what goes wrong in both at once. The 139 people left, the five criteria and what is expected of each are
   [written down](docs/research/registro-en-personas-2.md) before downloading anyone.
+- **The registration says when the patient seems to have moved during the CBCT.** If the head shifts halfway round, every
+  tooth comes out twice, and the program kept one of the two copies without a word. Now, with the scan in place, it looks
+  next to it for another spot where it fits almost as well. If there is one, it refuses or warns: the review gate asks
+  somebody to look for double outlines before planning on those images, and that distance is declared as the error.
+  Measured once on simulated patients, with the criteria fixed beforehand: with a 2 mm jump it notices in the 24 scans, and
+  without it, in none of the 24. Several teeth moved together between the CBCT and the scan, as with braces, set it off
+  too. A jump of 1 mm goes unnoticed. See
+  [the note](docs/research/registro-por-bordes.md#8--si-el-paciente-se-mueve-a-media-toma).
 - **The registration says when the CBCT and the scan do not measure the same.** In a public dataset the CBCT measures
   2.8 % more than the scans. The program sent most of them to review, and refused some as if they were somebody
   else's, without saying why. Now, with the scan in place, it looks for the size at which it would fit best. If they

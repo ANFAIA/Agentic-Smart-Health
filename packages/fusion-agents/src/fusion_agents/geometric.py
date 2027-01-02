@@ -62,7 +62,7 @@ class GeometricFusionAgent(BaseFusionAgent):
     """
 
     name = "geometric-fusion-agent"
-    version = "0.7.0"
+    version = "0.8.0"
 
     def __init__(
         self,
