@@ -408,6 +408,16 @@ def test_la_animacion_de_la_portada_dice_la_version_del_formato(monkeypatch):
     assert "9.9" in avisos[0] and "demo_pipeline_readme.py" in avisos[0]
 
 
+def test_la_portada_de_la_norma_y_el_tag_dicen_lo_mismo(monkeypatch):
+    """Publicar es cambiar la portada, el sufijo y la dirección impresa, y a medias no vale."""
+    assert not [p for p in ds.revisar_version_uos(set()) if "portada" in p or "direccion" in p]
+    real = ds._constante_str
+    hoy = real("packages/uos/src/uos/esquema.py", "PRELANZAMIENTO")
+    monkeypatch.setattr(ds, "_constante_str", lambda ruta, nombre: "" if hoy else "-draft")
+    avisos = [p for p in ds.revisar_version_uos(set()) if "portada" in p or "direccion" in p]
+    assert len(avisos) == 2 and all("uos-format-spec" in a for a in avisos)
+
+
 def test_si_la_animacion_no_esta_donde_se_busca_se_dice(tmp_path, monkeypatch):
     """Con otro nombre, y cambiado tambien en el README, ninguna otra comprobacion lo ve."""
     monkeypatch.setattr(ds, "REPO", tmp_path)

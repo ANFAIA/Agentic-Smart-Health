@@ -98,9 +98,9 @@ De si una pieza está se ocupa el [ADR 008](008-contradicciones.md), que sabe cu
 - **Una clase por campo.** Son más de cien, y cambiarán en cuanto los mire un dentista.
 - **Ampliar `observations.json`.** Mezclaría lo que dice un informe con lo que rellena una persona, y
   obligaría a cambiar su versión: un lector de hoy rechazaría el caso.
-- **Publicar ya el esquema JSON de la ficha.** El tag `uos-spec-v0.4-draft` sirve los publicados y no
-  se puede mover. Este lo genera `uos.esquema.esquema_de_la_ficha()` y saldrá con la próxima versión
-  del formato.
+- **Publicar ya el esquema JSON de la ficha.** La etiqueta que sirve los publicados no se mueve para
+  añadir otro. Este lo genera `uos.esquema.esquema_de_la_ficha()`, y mientras tanto la norma define la
+  ficha con sus tablas (apéndice D).
 
 ## 5. Lo que esto no resuelve
 

@@ -14,6 +14,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
+from uos import validate
 from uos.contenedor import MANIFIESTO, read_manifest, read_manifest_from
 from uos.version import Lectura, como_leer, partes, puede_reemitir
 
@@ -98,6 +99,21 @@ def test_una_version_ILEGIBLE_no_se_da_por_compatible():
 ])
 def test_las_tres_ramas(version, rama):
     assert como_leer(version) is rama
+
+
+@pytest.mark.parametrize("extra", [{}, {"campo_de_la_05": 1}])
+def test_el_validador_dice_siempre_que_lee_una_mas_nueva_como_la_suya(tmp_path, extra):
+    """Sin campos nuevos no decia nada, y la comparaba con un esquema que no es el suyo."""
+    caso = tmp_path / "mas-nueva.uos"
+    with zipfile.ZipFile(caso, "w", compression=zipfile.ZIP_STORED) as z:
+        z.writestr(MANIFIESTO, _manifiesto_crudo(uos_version="0.5", **extra))
+
+    avisos = [w for w in validate(caso).warnings if w.check in ("3", "4")]
+
+    assert [w.check for w in avisos] == ["4", "4"]
+    assert "'0.5'" in avisos[0] and "'0.4'" in avisos[0]
+    assert ("campo_de_la_05" in avisos[0]) is bool(extra)
+    assert "JSON Schema" in avisos[1]
 
 
 def test_el_lector_de_un_uos_real_tambien_comprueba_la_version(tmp_path):
