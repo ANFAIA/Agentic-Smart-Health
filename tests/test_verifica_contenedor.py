@@ -392,7 +392,7 @@ def _con_sidecar(caso: Path, destino: Path, **cambios: object) -> Path:
 
 
 def test_el_umbral_vale_tambien_fuera_del_bloque_de_submuestreo(tmp_path):
-    """El §5.3 se lee así: `occupancy` en el descriptor y `subsampling.method` en el suyo."""
+    """El §5.6 se lee así: `occupancy` en el descriptor y `subsampling.method` en el suyo."""
     caso = _con_sidecar(_caso(tmp_path), tmp_path / "otro.uos", subsampling={"method": "stride"},
                         occupancy={"threshold": 300.0, "unit": "grey_value"})
     assert vc.verifica(caso) == []

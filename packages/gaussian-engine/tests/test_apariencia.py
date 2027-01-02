@@ -99,9 +99,8 @@ def test_un_scan_scale_imposible_se_declara(tmp_path):
 def test_el_PLY_puede_llevar_el_FDI_por_gaussiana(tmp_path):
     """Sin `region_id` en el campo, seleccionar una pieza obliga a tener la malla delante.
 
-    El picking del §11.3 está definido sobre `extras.uos_fdi` de un *primitive* del glTF, y
-    un contenedor de solo gaussianas no lleva glTF. Con el código en el propio campo,
-    encender un diente es filtrar por número: ninguna superficie de por medio.
+    Con el código en el propio campo, encender un diente es filtrar por número: ninguna
+    superficie de por medio.
     """
     import struct
 

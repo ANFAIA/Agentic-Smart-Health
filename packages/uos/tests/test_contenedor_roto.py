@@ -11,12 +11,15 @@ import json
 import struct
 import warnings
 import zipfile
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
-from uos import validate
+from uos import read_manifest, validate, write_uos
 from uos.contenedor import MANIFIESTO
+from uos.manifiesto import Manifest
+from uos.validador import NO_VALIDA
 
 BANCO = Path(__file__).resolve().parents[3] / "fixtures" / "uos-0.4"
 VALIDO, SERIE = BANCO / "valid.uos", BANCO / "series-complete.uos"
@@ -84,6 +87,13 @@ def test_un_asset_danado_no_esconde_al_siguiente(tmp_path):
 def test_lo_que_no_es_un_zip_o_esta_cortado_es_un_error(crudo, tmp_path):
     (tmp_path / "x.uos").write_bytes(crudo)
     assert _codigos(tmp_path / "x.uos") == {"1"}
+
+
+@pytest.mark.parametrize("roto", ["compressed", "manifest-not-first", "repeated-key"])
+def test_lo_que_se_deja_de_mirar_tampoco_se_puede_mandar_y_se_dice_por_que(roto):
+    """Si se cortaba antes de mirar el perfil, salía «no» sin ninguna razón."""
+    informe = validate(BANCO / f"{roto}.uos")
+    assert not informe.distributable and informe.not_distributable_because == [NO_VALIDA]
 
 
 def test_una_entrada_cifrada_es_un_error(tmp_path):
@@ -250,10 +260,11 @@ def test_un_giro_con_tres_decimales_vale_y_un_espejo_solo_entre_manos_distintas(
 
 
 def _etiquetas(ruta: Path, escena: bytes, codigos: tuple[int, int] = (11, 12), de: str = "asset.e",
-               uri: str = "derived/seg.bin", **encoding: Any) -> Path:
+               uri: str = "derived/seg.bin", _meta: dict[str, Any] | None = None,
+               **encoding: Any) -> Path:
     crudo = struct.pack("<2h", *codigos)
     meta = json.dumps({"model": {"name": "m"}, "source_assets": [de],
-                       "encoding": {"dtype": "int16-le", **encoding}}).encode()
+                       "encoding": {"dtype": "int16-le", **encoding}, **(_meta or {})}).encode()
     seg = _asset("asset.s", uri, crudo, 3, sidecar_uri="derived/seg.meta.json", kind="derived_seg")
     return _caja(ruta, [_asset("asset.e", ESCENA, escena), seg],
                  [(ESCENA, escena), (uri, crudo), ("derived/seg.meta.json", meta)])
@@ -354,6 +365,50 @@ def test_no_se_cuela_nada_entre_los_nombres(tmp_path):
     a = [_asset("asset.e", ESCENA, e)]
     assert _codigos(_caja(tmp_path / "a.uos", a, [(ESCENA, b"otra"), (ESCENA, e)])) == {"17g"}
     assert _codigos(_caja(tmp_path / "b.uos", a, [(ESCENA, e), ("otra/", b"algo")])) == {"17g"}
+
+
+@pytest.mark.parametrize("nombre", [
+    "volume/a/../../malo.dcm", "../x.json", "/etc/x.json", "C:/x.json", "scene\\x.json",
+    "Peña.json", "x\ny.json"])
+def test_ninguna_entrada_lleva_un_nombre_que_la_saque_de_su_carpeta(nombre, tmp_path):
+    """Solo se miraba la `uri` de los assets, y quien extraiga lo demás escribe donde no debe."""
+    e = _nube()
+    ruta = _caja(tmp_path / "x.uos", [_asset("asset.e", ESCENA, e, sidecar_uri=nombre)],
+                 [(ESCENA, e), (nombre, b"{}")])
+    assert _codigos(ruta) == {"17g"}
+    # Y el escritor no lo escribe, venga de donde venga.
+    (serie := tmp_path / "serie").mkdir()
+    (serie / "Peña.dcm").write_bytes(b"x")
+    for mas in ({"extras": {nombre: "{}"}}, {"directorios": {"volume/a/": serie}}):
+        with pytest.raises(ValueError, match="§2.1") as e_info:
+            write_uos(tmp_path / "y.uos", read_manifest(VALIDO).model_copy(
+                update={"assets": []}), [], **mas)
+        assert "Peña" not in str(e_info.value) and not (tmp_path / "y.uos").exists()
+
+
+def _con_el_indice_en_otro_orden(ruta: Path, primero: str) -> Path:
+    """Las mismas entradas que `_escena`, con una delante en el fichero y el índice al revés."""
+    entradas = {MANIFIESTO: b"", ESCENA: b""}
+    with zipfile.ZipFile(_escena(ruta, _nube())) as z:
+        entradas = {n: z.read(n) for n in entradas}
+    with zipfile.ZipFile(ruta, "w") as z:
+        for n in sorted(entradas, key=lambda n: n != primero):
+            z.writestr(n, entradas[n])
+        z.filelist.reverse()
+    return ruta
+
+
+def test_lo_primero_es_el_manifiesto_en_el_fichero_y_no_en_el_indice(tmp_path):
+    """El índice va al final del ZIP y puede ir en otro orden. Quien lee los primeros bytes, no."""
+    bien = _con_el_indice_en_otro_orden(tmp_path / "bien.uos", MANIFIESTO)
+    mal = _con_el_indice_en_otro_orden(tmp_path / "mal.uos", ESCENA)
+    assert not _codigos(bien) and read_manifest(bien).case_id == "c"
+    assert _codigos(mal) == {"1"}
+    (tmp_path / "con_algo_delante.uos").write_bytes(b"#!/bin/sh\n" + bien.read_bytes())
+    assert _codigos(tmp_path / "con_algo_delante.uos") == {"1"}
+    for ruta in (mal, tmp_path / "con_algo_delante.uos"):
+        with pytest.raises(ValueError, match="lo primero del fichero"):
+            read_manifest(ruta)
 
 
 def test_una_firma_se_avisa_aunque_no_haya_cadena(tmp_path):
@@ -520,6 +575,23 @@ def test_todo_marco_que_se_nombra_esta_declarado(marco, declara, donde, tmp_path
     assert [(x.check, x.path) for x in validate(ruta).errors] == [("15", d) for d in donde]
 
 
+@pytest.mark.parametrize(("dice", "errores", "avisos"), [
+    ({"operator": None}, {"17c"}, 1),
+    ({"operator": None, "regulatory": {"layer": 2}}, set(), 1),
+    ({"operator": None, "regulatory": {"layer": 2}, "verified_by": "user:y"}, set(), 0),
+    ({"operator": ""}, {"17c"}, 1),
+    ({"operator": "user:x"}, set(), 0),
+])
+def test_de_un_registro_que_no_dice_quien_lo_hizo_no_se_supone_que_fue_una_persona(
+        dice, errores, avisos, tmp_path):
+    """Sin `operator`, sin capa y sin revisar salía válido y sin un aviso."""
+    e = _nube()
+    ruta = _caja(tmp_path / "x.uos", [_asset("asset.e", ESCENA, e, frame="g")], [(ESCENA, e)],
+                 frames=[{"id": "g"}], registrations=[{**REGISTRO, **dice}])
+    assert _codigos(ruta) == errores
+    assert sum(w.check == "16" for w in validate(ruta).warnings) == avisos
+
+
 @pytest.mark.parametrize("nombre", ["clinical/observations.json", "derived/seg_teeth.meta.json"])
 def test_lo_que_ningun_asset_declara_no_viaja(nombre, tmp_path):
     """La capa clínica pasaba por el sitio en el que está, y un `.meta.json`, por su vecino."""
@@ -563,6 +635,31 @@ def test_un_manifiesto_sin_version_o_con_algo_repetido_es_un_error(tmp_path):
             z.writestr(ESCENA, e)
         [error] = validate(x).errors
         assert error.check == "4" and "Ana Ejemplo" not in error
+
+
+@pytest.mark.parametrize(("mas", "vale"), [
+    ({"uos_version": "00.4"}, False), ({"uos_version": "0.4.0"}, False),
+    ({"uos_version": " 0.4"}, False), ({"uos_version": "0"}, False),
+    ({"visits": [{"id": "v1", "date": "2026-12"}]}, True),
+    ({"visits": [{"id": "v1", "date": "2026"}]}, True),
+    ({"visits": [{"id": "v1", "date": "01/12/2026"}]}, False),
+    ({"visits": [{"id": "v1", "date": "2026-02-30"}]}, False),
+    ({"visits": [{"id": "v1", "date": ""}]}, False),
+    ({"created": "2026-12-01T10:00:00.5+02:00"}, True),
+    ({"created": "2026-12-01T10:00:00"}, False), ({"created": "2026-12-01"}, False),
+    ({"created": "2026-12-01 10:00:00Z"}, False), ({"created": "1700000000"}, False),
+    ({"created": 1700000000}, False),
+    ({"frames": [{"id": "g"}], "registrations": [{**REGISTRO, "computed": "2026-12-01"}]}, False),
+])
+def test_la_version_el_dia_y_la_hora_van_de_una_sola_manera(mas, vale, tmp_path):
+    """Una fecha que cada uno lee a su modo es otra fecha: `01/12/2026` es enero o diciembre."""
+    assert _codigos(_escena(tmp_path / "x.uos", _nube(), **mas)) == (set() if vale else {"4"})
+
+
+def test_una_hora_sin_zona_tampoco_se_escribe():
+    with pytest.raises(ValueError, match="RFC 3339"):
+        Manifest.model_validate({**read_manifest(VALIDO).model_dump(),
+                                 "created": datetime(2026, 12, 1, 10)})
 
 
 @pytest.mark.parametrize("mas", [
@@ -720,6 +817,65 @@ def test_la_capa_de_un_valor_clinico_se_mira_este_donde_este(donde, otro, codigo
                  [(ESCENA, e), (uri, doc)])
     assert _codigos(ruta) == codigos
     assert len(validate(ruta).errors) == len(codigos)
+
+
+def _clinica(ruta: Path, del_fichero: int | None, **doc: Any) -> Path:
+    """Un caso con una capa clínica, que dice o no la capa de lo que no dice la suya."""
+    e, uri = _nube(), "clinical/observations.json"
+    crudo = json.dumps({"schema": "uos-clinical/2.0", **doc, **(
+        {} if del_fichero is None else {"regulatory": {"layer": del_fichero}})}).encode()
+    return _caja(ruta, [_asset("asset.e", ESCENA, e), _asset("asset.c", uri, crudo,
+                                                             kind="document")],
+                 [(ESCENA, e), (uri, crudo)])
+
+
+@pytest.mark.parametrize(("del_fichero", "suyo", "codigos"), [
+    (1, {"derivation": "inferred"}, {"17d"}),
+    (3, {"derivation": "deterministic"}, {"17d"}),
+    (3, {}, {"17d"}),
+    (2, {}, {"17d"}),
+    (1, {"regulatory": {"layer": 2}, "derivation": "inferred", "derived_from": ["asset.e"]},
+     {"17d"}),
+    (None, {"derivation": "inferred"}, {"17d"}),
+    (3, {"regulatory": {"layer": 1}}, set()),
+    (2, {"derived_from": ["asset.e"]}, set()),
+    (1, {"regulatory": {"layer": 2}, "derived_from": ["asset.e"]}, set()),
+    (1, {}, set()),
+])
+def test_lo_de_un_modelo_no_pasa_por_dato_clinico_callando_su_capa(
+        del_fichero, suyo, codigos, tmp_path):
+    """Un valor que no dice su capa tiene la del fichero. Solo se miraba la escrita en cada uno, y
+    una capa clínica entera de un modelo salía válida y sin avisos."""
+    x = tmp_path / "x.uos"
+    assert _codigos(_clinica(x, del_fichero, teeth=[
+        {"fdi": "24", "ph": {"value": 6.2, **suyo}}])) == codigos
+    assert _codigos(_clinica(x, del_fichero, measurements=[
+        {"name": "x", "value": 1, "provenance": suyo}])) == codigos
+
+
+def test_un_diente_que_no_existe_se_avisa(tmp_path):
+    for fdi, avisa in (("24", False), ("64", False), ("99", True), ("0", True), ("Ana", True)):
+        ruta = _clinica(tmp_path / "x.uos", 1, teeth=[{"fdi": "11"}, {"fdi": fdi}])
+        avisos = _avisos(ruta, "17d")
+        assert len(avisos) == avisa
+        assert not avisa or ("teeth/1" in avisos[0] and "Ana" not in avisos[0])
+
+
+def test_lo_que_calla_el_sidecar_de_una_inferencia_se_avisa_y_no_invalida(tmp_path):
+    """Los contenedores de antes del escritor 0.26.0 no lo llevan todo."""
+    def con(**meta: Any) -> list[str]:
+        ruta = _etiquetas(tmp_path / "x.uos", _nube(), count=2, _meta=meta)
+        avisos = [w for w in validate(ruta).warnings if w.check == "17f"]
+        assert not validate(ruta).errors and all(w.routine for w in avisos)
+        return avisos
+
+    entero = {"model": {"name": "m", "version": None, "weights_sha256": None},
+              "regulatory": {"layer": 3}, "generated": "2026-12-01T10:00:00Z"}
+    assert con(**entero) == []
+    [aviso] = con(**{**entero, "model": {"name": "m", "version": "1"}})
+    assert "model.weights_sha256" in aviso and "version" not in aviso
+    [aviso] = con()
+    assert all(x in aviso for x in ("model.version", "regulatory", "generated"))
 
 
 def _a(x: float, y: float, z: float) -> list[float]:

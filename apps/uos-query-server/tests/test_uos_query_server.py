@@ -765,7 +765,7 @@ def test_preguntas_con_respuesta_conocida(uos_sintetico: Path) -> None:
 
     [medida] = resumen["bloques"]["informe"]["datos"]
     assert medida["valor"] == {"value": 89.34, "normal_min": 90.0, "normal_max": 100.0,
-                               "out_of_range": True, "unit": "%", "side": "I"}
+                               "out_of_range": True, "unit": "%", "side": "left"}
     [registro] = resumen["bloques"]["registros"]["datos"]
     assert registro["valor"]["rms_error_mm"] == 0.45
     assert any("provisional" in a for a in registro["avisos"])

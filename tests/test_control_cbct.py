@@ -669,8 +669,9 @@ def test_la_norma_define_los_dos_ficheros_campo_a_campo():
             assert dice[campo] == list(valores)
         if "problems" in doc:
             codigo = (RAIZ / "packages/uos/src/uos/serie.py").read_text("utf-8")
+            # Los dos de la numeración salen de un bucle, y por eso faltaban en la norma.
             assert nombres(despues.split("is one of these:")[1].split("\n\n")[0]) == sorted(
-                set(re.findall(r'Problema\(\s*"(\w+)"', codigo)))
+                set(re.findall(r'(?:Problema\(\s*|^        \()"(\w+)"', codigo, re.M)))
 
 
 # ── La orden y el caso ────────────────────────────────────────────────────────────────────

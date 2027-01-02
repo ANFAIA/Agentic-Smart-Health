@@ -120,8 +120,12 @@ declara qué modelo lo produjo, con qué versión y con qué hash de pesos:
 
 ```json
 { "model": {"name": "ash-seg-teeth", "version": "0.4.0", "weights_sha256": "ec455883…"},
-  "regulatory": {"layer": 3, "status": "investigational", "jurisdictions": []} }
+  "regulatory": {"layer": 3, "clearances": []}, "generated": "…" }
 ```
+
+Lo poco que depende de un modelo y no va ahí está escrito en la norma (§9). Al quitar la inferencia se borran la
+confianza con que un dato del informe se pone en un diente y las vistas encuadradas con los números. Se quedan
+algunos motivos para revisar, que son texto, y el registro del CBCT.
 
 Y la regla dura: **un `.uos` sin `derived/` sigue siendo válido y completo.** Borrar el
 directorio y sus entradas del manifiesto es una operación soportada.

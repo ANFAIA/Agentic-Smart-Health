@@ -1,4 +1,4 @@
-"""§8 — `provenance/chain.json`: la cadena de hashes entre versiones del caso.
+"""§11.1 — `provenance/chain.json`: la cadena de hashes entre versiones del caso.
 
 **Un `.uos` es append-only logico.** Modificar no es editar: es escribir una version nueva
 del manifiesto que apunta al hash de la anterior. Los assets no se tocan nunca in place.
@@ -211,7 +211,7 @@ def revisa_cadena(cadena: Chain, *, case_id: str, manifiesto_sha256: str,
 def desorden(cadena: Chain) -> list[str]:
     """Por que la cadena no es una sucesion. Vacio si va numerada de una en una y no retrocede.
 
-    El §8 la define solo-anexar. Comprobar los hashes sin comprobar el orden deja pasar un
+    El §11.1 la define solo-anexar. Comprobar los hashes sin comprobar el orden deja pasar un
     historial cuyos eslabones cuadran uno a uno y cuentan otra historia.
     """
     errores = [
@@ -219,13 +219,12 @@ def desorden(cadena: Chain) -> list[str]:
         "sucesion, no un conjunto"
         for i, e in enumerate(cadena.links, 1) if e.version != i
     ]
-    try:
-        retrocede = any(b.created < a.created for a, b in pairwise(cadena.links))
-    except TypeError:  # unas fechas con huso y otras sin el: no se sabe cual va antes
-        retrocede = True
-    if retrocede:
+    if any(e.created.tzinfo is None for e in cadena.links):
+        errores.append(f"{CHAIN}: hay un `created` sin su zona horaria. Sin ella no dice que "
+                       "momento es, ni se puede ordenar con los demas")
+    elif any(b.created < a.created for a, b in pairwise(cadena.links)):
         errores.append(
-            f"{CHAIN}: las fechas de `created` retroceden, o no se pueden ordenar. Un historial "
+            f"{CHAIN}: las fechas de `created` retroceden. Un historial "
             "solo-anexar no puede tener una version anterior escrita despues de la siguiente"
         )
     return errores

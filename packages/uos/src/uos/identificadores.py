@@ -8,13 +8,12 @@ formato es suyo, y no lo es. La 0.4 los pasa al espacio del propio formato, `uos
 significado: solo de nombre.
 
 **Por que se siguen leyendo, y solo en una 0.3.** Antes de 1.0 una menor no promete
-compatibilidad (§15), y leer una version anterior no es obligatorio. Se lee igual porque ya
-hay contenedores 0.3 escritos y porque aqui el riesgo que justifica negarse no existe: §15
-rechaza la lectura entre versiones para no dar «una respuesta plausible y equivocada» cuando
-un campo cambia de significado, y estos no cambian. La tabla es CERRADA y va atada a
-`uos_version == "0.3"`: en un contenedor 0.4 un `histora_*` no es un alias, es la extension
-de un tercero, y se trata como cualquier otra. Nada de esto se escribe: el escritor solo
-emite los nombres nuevos.
+compatibilidad (§15.1), y leer una version anterior no es obligatorio. Se lee igual porque ya
+hay contenedores 0.3 escritos y porque aqui el riesgo que justifica negarse no existe: un
+campo que se reconoce y que ha cambiado de significado (§15.3). Estos no cambian. La tabla es
+CERRADA y va atada a `uos_version == "0.3"`: en un contenedor 0.4 un `histora_*` no es un
+alias, es la extension de un tercero, y se trata como cualquier otra. Nada de esto se escribe:
+el escritor solo emite los nombres nuevos.
 """
 
 from __future__ import annotations
@@ -49,7 +48,7 @@ LECTURA_DE_DENSIDAD: dict[str, Literal["sample", "sum"]] = {
 
 # ── La 0.3, nombre antiguo -> nombre 0.4 ───────────────────────────────────────────────
 #
-# ⚠️ El media type no esta: un lector identifica el contenedor por su primera entrada (§3), y
+# ⚠️ El media type no esta: un lector identifica el contenedor por su primera entrada (§2.2), y
 # dentro solo aparece en la nota de texto libre de `fhir_map.case`, que nadie interpreta, asi
 # que no hay nada que traducir. Tampoco el nombre del
 # modelo de segmentacion, `histora-seg-teeth` -> `ash-seg-teeth`: es un dato del emisor

@@ -1,4 +1,4 @@
-"""`derived/` — lo que sale de un modelo, con su etiqueta regulatoria (§5.5).
+"""`derived/` — lo que sale de un modelo, con su etiqueta regulatoria (§9).
 
 **La regla dura del spec:** vive SOLO bajo `derived/`, siempre con `regulatory.layer: 3` y
 un sidecar `meta.json` que declara qué modelo lo produjo, con qué pesos y sobre qué assets.
@@ -6,14 +6,13 @@ Y un `.uos` sin `derived/` sigue siendo válido y completo: borrar el directorio
 entradas del manifiesto es una operación soportada, para distribuir el caso en
 jurisdicciones donde el módulo de IA no está habilitado.
 
-⚠️ **Por eso las etiquetas FDI NO se hornean dentro de `scene.glb`.** El §11.3 sugiere el
-picking por `extras.uos_fdi` en la malla, pero nuestras etiquetas salen de un segmentador:
-son Layer 3. Metidas en la escena, quitar `derived/` dejaría de quitar la inferencia y la
-regla de arriba se rompería en silencio. Van aquí, indexadas por vértice, y quien quiera
-pintarlas las cruza por índice — que es exacto porque la escena conserva el orden.
+⚠️ **Por eso las etiquetas FDI NO se hornean dentro de `scene.glb`** (§5.3). Salen de un
+segmentador: son Layer 3. Metidas en la escena, quitar `derived/` dejaría de quitar la
+inferencia y la regla de arriba se rompería en silencio. Van aquí, indexadas por vértice, y
+quien quiera pintarlas las cruza por índice — que es exacto porque la escena conserva el orden.
 
-**Formato.** El spec nombra DICOM SEG y labelmap NRRD, los dos pensados para segmentación
-sobre una rejilla. La nuestra no es sobre rejilla: es una etiqueta **por primitiva**, que
+**Formato** (§9.1). DICOM SEG y el labelmap NRRD están pensados para segmentación sobre una
+rejilla. La nuestra no es sobre rejilla: es una etiqueta **por primitiva**, que
 es una tercera forma legítima y la única que no pierde nada de lo que tenemos. Se escribe
 como `int16` little-endian y el `meta.json` declara qué indexa, cuántos hay y en qué orden.
 Inventar una rejilla para caber en un formato conocido sería re-muestrear el dato para que
@@ -24,12 +23,14 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
+import json
 from typing import Any, Literal
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 
-from uos.manifiesto import Clearance, ClearanceStatus, Regulatory
+from uos.contenedor import json_de
+from uos.manifiesto import Asset, Clearance, ClearanceStatus, Regulatory
 
 # Lo que dicen los reguladores de nuestra segmentación. El asset y su sidecar llevan el mismo.
 INVESTIGACIONAL = Regulatory(layer=3, clearances=[Clearance(
@@ -154,7 +155,7 @@ def meta_segmentacion(
     estado: str | None = None,
     correcciones: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """El sidecar del §5.5. Todo lo que hace falta para saber **de dónde salió esto**.
+    """El sidecar del §9.1. Todo lo que hace falta para saber **de dónde salió esto**.
 
     ⚠️ `weights_sha256` va a `null` cuando no se conoce, y NO se rellena con el hash de
     otra cosa. El campo existe para poder reproducir la inferencia; un hash que no es el de
@@ -215,6 +216,19 @@ def meta_segmentacion(
             "n_total": int(etq.size),
         },
     }
+
+
+def completa_sidecars(assets: list[Asset], extras: dict[str, str | bytes]) -> None:
+    """Que el sidecar de cada asset de capa 3 lleve todo lo que pide el §9, aunque sea para decir
+    que no se sabe: la versión y los pesos del modelo, su capa y cuándo se escribió."""
+    ahora = dt.datetime.now(dt.UTC).isoformat()
+    for a in assets:
+        if a.regulatory.layer == 3 and a.sidecar_uri in extras:
+            meta = json.loads(extras[a.sidecar_uri])
+            modelo = {"name": None, "version": None, "weights_sha256": None}
+            extras[a.sidecar_uri] = json_de({
+                "regulatory": a.regulatory.model_dump(mode="json"), "generated": ahora,
+                **meta, "model": {**modelo, **(meta.get("model") or {})}})
 
 
 def sha256_de_fichero(ruta) -> str | None:

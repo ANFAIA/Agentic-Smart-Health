@@ -831,7 +831,7 @@ class IngestionPipeline:
         # llevarlos es una decisión de quien exporta y no un valor por defecto.
         cbct: Any | None = None,
         # Los pesos del segmentador, sólo para declarar su `sha256` en el `meta.json`
-        # de `derived/` (§5.5). Sin ellos el campo va a `null`, que es la verdad.
+        # de `derived/` (§9.1). Sin ellos el campo va a `null`, que es la verdad.
         modelo_segmentacion: Any | None = None,
         # O directamente su sha256, cuando el llamante tiene el hash y no el fichero
         # (las etiquetas del escáner llegan ya hechas). Gana sobre `modelo_segmentacion`.
@@ -980,7 +980,7 @@ class IngestionPipeline:
                 destino / nombre,
                 pseudonimo=result.patient_pseudonym,
                 sal_publica=sal_publica(),
-                # Quién calculó la ICP, para el `operator` de §6. Sale de la salida de la
+                # Quién calculó la ICP, para su `operator` (§4.4). Sale de la salida de la
                 # FUSIÓN GEOMÉTRICA y no del snapshot: la procedencia del snapshot nombra
                 # al último agente que la tocó —la fusión semántica—, así que deducirlo de
                 # ahí acreditaba la medida a quien no la hizo.

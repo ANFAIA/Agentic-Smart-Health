@@ -96,7 +96,8 @@ def test_al_reutilizarla_sigue_diciendo_que_red_leyo_las_fotos(tmp_path: Path) -
     params, *_ = ra.restaura(caso.exporta("antes", caso.apariencia), caso.artefacto, caso.malla,
                              [caso.foto])
     meta = _apariencia_de(caso.exporta("otra", params))[1]
-    assert meta["model"] == {"name": "ash-photo-teeth", "weights_sha256": "ab" * 32}
+    assert meta["model"] == {"name": "ash-photo-teeth", "version": None,
+                             "weights_sha256": "ab" * 32}
 
 
 def _caso(tmp_path: Path) -> SimpleNamespace:

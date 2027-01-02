@@ -1,4 +1,4 @@
-"""El **JSON Schema publicado** del manifiesto, que es lo que §12 pide del validador.
+"""El **JSON Schema publicado** del manifiesto (§1.5), contra el que contrasta el validador.
 
 Hasta ahora validábamos con Pydantic, que es correcto y es **nuestro**: alguien ajeno no
 tenía contra qué comprobar un `.uos`, ni el suyo ni el nuestro. Un formato cuya única
@@ -12,7 +12,7 @@ mientan a la vez es que el contrato ya estuviera mal.
 
 ⚠️ **Lo que este esquema NO comprueba.** Un JSON Schema valida forma, no verdad: no sabe
 si un `sha256` coincide con su asset, si el grafo de frames llega al canónico, ni si un
-`derived/` trae su `meta.json`. Eso lo sigue haciendo `validador.py`, y por eso el §12
+`derived/` trae su `meta.json`. Eso lo sigue haciendo `validador.py`, y por eso el §13
 pide las dos cosas y no una. Publicar el esquema añade un lector externo; no sustituye al
 validador.
 """
@@ -28,9 +28,9 @@ from uos.ficha.catalogo import CATALOG
 from uos.identificadores import ESQUEMA_RECORD
 from uos.manifiesto import UOS_VERSION, Manifest
 
-# Dónde se publica dentro del repositorio. Va versionado por `uos_version` porque el §12
-# lo pide así —«JSON Schema publicado por versión»— y porque un esquema sin versión no
-# sirve para validar un contenedor antiguo, que es justo cuando hace falta.
+# Dónde se publica dentro del repositorio. Va versionado por `uos_version` porque cada
+# versión publica el suyo (§15.2), y porque un esquema sin versión no sirve para validar un
+# contenedor antiguo, que es justo cuando hace falta.
 RUTA = Path("schemas") / f"uos-manifest-{UOS_VERSION}.schema.json"
 
 # ⚠️ **El sufijo de pre-publicación, y por qué existe.** Mientras la portada de la
