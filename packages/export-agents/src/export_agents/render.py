@@ -341,6 +341,8 @@ class RenderExportAgent(BaseExportAgent):
     def _export(  # type: ignore[override]
         self, snapshot: TwinSnapshot, destination: Path, *, ply: Path | None = None
     ) -> ExportOutput:
+        if snapshot.gaussian_field_ref is None:
+            return self._sin_campo()
         arrays = self.store.load(snapshot.gaussian_field_ref)
         faltan = [k for k in _CLAVES_MINIMAS if k not in arrays]
         if faltan:

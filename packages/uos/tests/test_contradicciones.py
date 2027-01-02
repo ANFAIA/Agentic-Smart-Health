@@ -140,7 +140,8 @@ def caso(carpeta: Path, *, informe: Iterable[dict[str, Any]] = (),
         dentro("clinical/observations.json", json_de({**doc, "teeth": informe}), "asset.clinical",
                informe_en, kind=AssetKind.DOCUMENT)
     for i, x in enumerate(modelo):
-        dentro(f"derived/clinical_{i:03d}.json", json_de({**doc, "teeth": [x]}),
+        suyo = json_de({**doc, "regulatory": {"layer": 3}, "teeth": [x]})
+        dentro(f"derived/clinical_{i:03d}.json", suyo,
                f"asset.inf_{i}", kind=AssetKind.DOCUMENT, regulatory=Regulatory(layer=3),
                derived_from=["asset.doc_000"], meta={
                    "schema": "uos-clinical-inference/1.0", "model": {"name": "m"},

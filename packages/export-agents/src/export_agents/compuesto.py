@@ -96,6 +96,8 @@ class CompositeExportAgent(BaseExportAgent):
                 ),
             )
 
+        if snapshot.gaussian_field_ref is None:
+            return self._sin_campo()
         campo = self.store.load(snapshot.gaussian_field_ref)
         vertices = np.asarray(
             self.store.load(snapshot.surface_ref)["positions"], dtype=np.float64

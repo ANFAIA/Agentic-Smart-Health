@@ -310,6 +310,9 @@ def build_records(
             resolved: dict[str | None, str] = {a.uri: a.id for a in assets}
             asset.derived_from = sorted({resolved[ref] for ref in references if ref in resolved})
             clinical_unresolved = bool(references - resolved.keys())
+            # With no report it only holds why to review the case, worked out from the originals.
+            if asset.id == "asset.clinical" and not references:
+                asset.derived_from = sorted(a.id for a in assets if a.external)
         record = record_for(asset, agent=agent)
         records[asset.id] = record
         if clinical_unresolved:

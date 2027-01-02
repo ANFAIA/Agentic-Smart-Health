@@ -268,6 +268,11 @@ class BaseExportAgent(ABC):
     def _outcome(self, status: ModalityStatus, **kwargs: Any) -> ExportOutput:
         return ExportOutput(agent=self.qualified, status=status, **kwargs)
 
+    def _sin_campo(self) -> ExportOutput:
+        """Un caso puede no traer un CBCT que se pueda cargar. Es lo que falta, no un fallo."""
+        return self._outcome(ModalityStatus.MISSING, detail=(
+            "El snapshot no trae campo de densidad: no hay CBCT, o no se ha podido cargar."))
+
     def _partial_reasons(self, snapshot: TwinSnapshot) -> list[str]:
         """Motivos que salen del propio snapshot, antes de mirar la geometría.
 

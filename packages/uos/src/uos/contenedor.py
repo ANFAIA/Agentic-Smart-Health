@@ -216,10 +216,21 @@ def identidad_dicom_de(crudo: bytes) -> tuple[str | None, str | None, float | No
     return _identidad_dicom(io.BytesIO(crudo))
 
 
+def valores_de(ds: Any) -> tuple[float, float]:
+    """El menor y el mayor gris de un corte, con SU `rescale`: cada uno puede traer el suyo."""
+    import numpy as np
+
+    px = ds.pixel_array
+    pendiente = float(getattr(ds, "RescaleSlope", 1.0))
+    corte = float(getattr(ds, "RescaleIntercept", 0.0))
+    uno, otro = (float(x) * pendiente + corte for x in (np.min(px), np.max(px)))
+    return min(uno, otro), max(uno, otro)
+
+
 def _identidad_dicom(
     ruta: Path | BinaryIO,
 ) -> tuple[str | None, str | None, float | None, float | None]:
-    """`(sop_instance_uid, sha256 de PixelData)` de un corte, o `(None, None)` (D-3).
+    """`(sop_instance_uid, sha256 de PixelData)` de un corte, o `(None, None)` (D-3), y sus valores.
 
     ⚠️ **Se hashea el VALOR de `(7FE0,0010)`, no el fichero.** Es la unica parte que la
     de-identificacion no toca salvo que se limpie a proposito, asi que sobrevive al paso
@@ -228,7 +239,6 @@ def _identidad_dicom(
     es un anadido, no un requisito para empaquetar.
     """
     try:
-        import numpy as np
         import pydicom
 
         ds = pydicom.dcmread(ruta, stop_before_pixels=False, force=True)
@@ -244,8 +254,7 @@ def _identidad_dicom(
         bajo: float | None
         alto: float | None
         try:
-            arr = ds.pixel_array
-            bajo, alto = float(np.min(arr)), float(np.max(arr))
+            bajo, alto = valores_de(ds)
         except Exception:  # noqa: BLE001 - hay cortes con pixeles ilegibles
             bajo = alto = None
         return str(uid), hashlib.sha256(bytes(px.value)).hexdigest(), bajo, alto
@@ -254,15 +263,14 @@ def _identidad_dicom(
 
 
 def partes_y_rango(carpeta: Path) -> tuple[list[Part], list[float] | None]:
-    """Las partes de la serie **y el rango de sus pixeles, en la misma pasada** (T-2).
+    """Las partes de la serie **y el rango de sus valores, en la misma pasada** (T-2).
 
     ⚠️ **Por que van juntos.** El §6.1 pide medir `value_range` sobre todos los cortes, y sin
     el un visor no tiene ventana de visualizacion. El escritor **ya lee cada byte de cada
     corte** aqui —para el `sha256` del fichero y para el hash de `PixelData`— asi que el
     minimo y el maximo salen de una lectura que ya estaba pagada.
 
-    El rango va SIN reescalar: `slope`/`intercept` los aplica quien describe la serie,
-    que es quien ha leido esas etiquetas.
+    El rango va ya reescalado, con el `slope` y el `intercept` de cada corte.
     """
     partes: list[Part] = []
     bajo = alto = None

@@ -1402,6 +1402,25 @@ def test_el_esquema_generado_acepta_lo_que_escribimos(
         jsonschema.validate(doc, esquema)
 
 
+def test_callar_los_avisos_no_es_decir_que_no_falta_nada(
+        tmp_path: Path, caso: dict[str, Any]) -> None:
+    """Un encargo sin receta firmada y sin `notices` salía listo para enviar."""
+    encargo = ficha(dato("work_type", "crown", order=1), purpose=LABORATORIO,
+                    consent=[LABORATORIO])
+    bueno = _exporta(tmp_path / "caso", caso, encargo).path
+    callada = validate(_cambia(bueno, tmp_path / "a.uos", registro=lambda d: d.pop("notices")))
+    assert callada.valid and not callada.distributable
+    assert any("nadie ha mirado qué le falta" in x for x in callada.not_distributable_because)
+    # Con la lista vacía, quien la escribió dice que lo miró. Ningún control lo vuelve a mirar.
+    vacia = validate(_cambia(bueno, tmp_path / "b.uos",
+                             registro=lambda d: d.update(notices=[])))
+    assert vacia.valid and vacia.distributable
+    # Sin saber para qué es el envío no se mira, y el escritor no dice que no falte nada.
+    sin_destino = _exporta(tmp_path / "c", caso, ficha(dato("sex", "female")))
+    assert "notices" not in _lee(sin_destino.path)
+    assert any("no se ha comprobado qué le falta" in x for x in sin_destino.hitl_reasons)
+
+
 # ── El fichero que se rellena a mano ───────────────────────────────────────────────────
 def test_una_ficha_a_mano_ignora_la_ayuda_y_los_huecos(tmp_path: Path) -> None:
     ruta = tmp_path / "ficha.json"

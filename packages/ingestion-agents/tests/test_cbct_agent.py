@@ -98,6 +98,55 @@ def test_origen_xy_dicom_se_conserva(cbct_dir, store, tmp_path):
     np.testing.assert_allclose(actual["centers"], original["centers"])
 
 
+def _sin(cbct_dir: Path, destino: Path, etiqueta: str, cuales=None, valor=...) -> Path:
+    """Una copia de la serie sin esa etiqueta, o con otro valor. `cuales`: en qué cortes."""
+    import shutil
+
+    import pydicom
+
+    shutil.copytree(cbct_dir, destino)
+    for k, fichero in enumerate(sorted(destino.glob("*.dcm"))):
+        if cuales is not None and k not in cuales:
+            continue
+        ds = pydicom.dcmread(fichero)
+        if valor is ...:
+            delattr(ds, etiqueta)
+        else:
+            setattr(ds, etiqueta, valor)
+        ds.save_as(fichero)
+    return destino
+
+
+@pytest.mark.parametrize("etiqueta, cuales, valor, dice", [
+    ("ImagePositionPatient", None, ..., "falta la posición de {n} de sus {n} cortes"),
+    ("ImagePositionPatient", [3], ..., "falta la posición de 1 de sus {n} cortes"),
+    ("ImagePositionPatient", [3], None, "falta la posición de 1 de sus {n} cortes"),
+    ("ImagePositionPatient", [3], [1, 2], "falta la posición de 1 de sus {n} cortes"),
+    ("PixelSpacing", None, ..., "no dice cuánto mide un píxel"),
+    ("PixelSpacing", None, None, "no dice cuánto mide un píxel"),
+    ("PixelSpacing", None, [0, 0], "no dice cuánto mide un píxel"),
+])
+def test_no_se_supone_ni_donde_esta_un_corte_ni_cuanto_mide_un_pixel(
+    cbct_dir: Path, store: ArtifactStore, tmp_path: Path, etiqueta, cuales, valor, dice
+) -> None:
+    """Se suponía 1 mm. Una serie con cortes cada 0,6 mm entraba estirada, y el campo, el registro y
+    todo lo que se exporta salían deformados con buen aspecto."""
+    outcome = CBCTAgent(store).ingest(_sin(cbct_dir, tmp_path / "s", etiqueta, cuales, valor))
+    assert outcome.status is ModalityStatus.FAILED and outcome.artifact_ref is None
+    n = len(list(cbct_dir.glob("*.dcm")))
+    assert dice.format(n=n) in outcome.detail and f"`{etiqueta}`" in outcome.detail
+
+
+@pytest.mark.parametrize("cual", [0, 3])
+def test_el_tamano_del_pixel_vale_aunque_algun_corte_no_lo_diga(
+    cbct_dir: Path, tmp_path: Path, cual: int
+) -> None:
+    """Si era el más bajo el que no lo decía, también se ponía 1 mm."""
+    buena = _read_series(cbct_dir)
+    serie = _read_series(_sin(cbct_dir, tmp_path / "s", "PixelSpacing", [cual]))
+    assert serie.spacing == buena.spacing and buena.spacing[0] != 1.0
+
+
 def test_espaciado_no_lo_define_un_hueco_inicial(cbct_dir, tmp_path):
     import shutil
 
