@@ -1948,11 +1948,12 @@ is $(0, 0, -1)$ while the slices go up: whoever follows it draws the volume upsi
 as good. This holds for axial slices, which are the ones that the sidecar describes. In a tilted series the
 position of each one is in its own DICOM header.
 
-\paragraph{When a slice does not say where it is.} Every slice of a volume \MUST{} give its
-\code{ImagePositionPatient}. Its number, \code{InstanceNumber}, only gives the order, and a writer
-\MUSTNOT{} make up a height from it. If one is missing the series is not declared, and neither is anything
-worked out from its heights, such as the density field. The rest of the case is written, and
-\code{review.reasons} and the \code{note} of the chain say what is not there and why.
+\paragraph{When the series does not say where a voxel is.} Every slice of a volume \MUST{} give its
+\code{ImagePositionPatient}, and at least one of them its \code{PixelSpacing}. The number of a slice,
+\code{InstanceNumber}, only gives the order: a writer \MUSTNOT{} make up a height from it, nor suppose how
+big a pixel is. If any of this is missing the series is not declared, and neither is anything measured with
+it, such as the density field. The rest of the case is written, and \code{review.reasons} and the
+\code{note} of the chain say what is not there and why.
 
 % =============================================================================
 \section{2D imaging and documents}\label{sec:image2d}
@@ -3238,7 +3239,8 @@ up to the writer, and a reader cannot take it for granted:
   \item that the scene keeps the order of the vertices of the scan, and that the tooth codes of a second
   scene under \code{derived/} are text (\S\ref{sec:picking});
   \item that a referenced series brings its \code{parts} (\S\ref{sec:dirasset}), and that its sidecar
-  leaves nothing at \code{null} and gives the heights that the slices say (\S\ref{sec:volume});
+  leaves nothing at \code{null} and gives the heights and the pixel size that the slices say
+  (\S\ref{sec:volume});
   \item in the clinical layer, that no tooth is there twice, that \code{side} and \code{selection} are one
   of their words, and that \code{observations.json} comes with its extension (\S\ref{sec:clinical});
   \item that a \code{code} given as one of SNOMED CT is not the issuer's own term (\S\ref{sec:vocab});
@@ -3692,8 +3694,9 @@ was assumed: one that is exactly the identity may be read or assumed (\S\ref{sec
 Writer 0.28.0 & The \code{value\_range} of a volume was worked out with the rescale of the lowest slice,
 and is wrong if each slice had its own (\S\ref{sec:volume}).\\
 Writer 0.28.0 & If the slices of the CBCT did not give their position, \code{origin\_mm} is \code{null} and
-\code{slice\_positions\_mm} are their numbers, 1, 2, 3\ldots: they are not heights. The density field and the
-registration were worked out with them, and are wrong too (\S\ref{sec:volume}).\\
+\code{slice\_positions\_mm} are their numbers, 1, 2, 3\ldots: they are not heights. If they did not give the
+size of a pixel, \code{spacing\_mm} begins with 1, 1, which nobody measured. The density field and the
+registration were worked out with that, and are wrong too (\S\ref{sec:volume}).\\
 Writer 0.28.0 & A dental record with no \code{purpose} has an empty \code{notices}, and nobody had applied
 the rules (\S\ref{sec:record}).\\
 Writer 0.26.0 & The UIDs of the CBCT are only in the sidecar of the volume, and not in its asset. No

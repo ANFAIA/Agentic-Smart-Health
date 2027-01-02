@@ -119,7 +119,7 @@ from uos.volumen import (
     identificables_en,
     marco_de_referencia,
     nombres_con_palabras,
-    sin_posicion,
+    sin_geometria,
 )
 
 # A que recurso FHIR R4 corresponde cada clase de asset (§4.24). El conector con el PMS
@@ -494,10 +494,11 @@ class UOSExportAgent(BaseExportAgent):
         # nodo de gaussianas colgado bajo el de la malla. Sin la transformada no se puede
         # construir la escena, solo un `.glb` con la malla suelta.
         registros = self._registros(snapshot, registrador, metodo_registro)
-        # Si falta la posición de algún corte, la ingesta los coloca por su número, a 1 mm unos de
-        # otros. Con esas alturas se hacen el campo y el registro, así que tampoco valen.
-        perdidos, cortes = sin_posicion(cbct) if cbct is not None and cbct.is_dir() else (0, 0)
-        if perdidos:
+        # Sin la posición de sus cortes o sin el tamaño del píxel, la ingesta ya no carga la serie.
+        # Antes los suponía, a 1 mm, y con eso se hacían el campo y el registro: los de entonces
+        # tampoco valen.
+        falta = sin_geometria(cbct) if cbct is not None and cbct.is_dir() else None
+        if falta:
             registros = []
         al_canonico = registros[0].transform_4x4_row_major if registros else None
         # ⚠️ **Sin registracion, del CBCT no entra NADA: ni la serie ni el campo.** Un asset
@@ -517,19 +518,20 @@ class UOSExportAgent(BaseExportAgent):
             process_records = {k: v for k, v in (process_records or {}).items()
                                if k not in ASSETS_DEL_CBCT}
             if sin_sitio:
-                por_que = "no `ImagePositionPatient`" if perdidos else "not registered"
+                por_que = "not registered"
+                dicho = ("el snapshot no trae la transformada de la fusion, asi que su frame no "
+                         "conecta con el canonico y un visor lo colocaria en cualquier sitio. "
+                         "Registrar el escaner contra el CBCT lo desbloquea.")
+                if falta:
+                    por_que = f"no `{falta[0]}`"
+                    dicho = f"{falta[1]}. Volver a exportar la serie en DICOM puede arreglarlo."
+                if snapshot.gaussian_field_ref is None:
+                    por_que = por_que if falta else "it could not be read"
+                    # El motivo ya lo da la ingesta, y dicho dos veces parecerían dos problemas.
+                    dicho = "la ingesta no lo ha podido cargar."
                 fuera += [f"{en} ({por_que})" for en in sin_sitio.values()]
                 aviso_derivados.append(
-                    f"el CBCT NO viaja (se queda fuera: {' y '.join(sin_sitio)}): " + (
-                        f"falta la posición de {perdidos} de sus {cortes} cortes "
-                        "(`ImagePositionPatient`, 0020,0032), así que no se sabe a qué altura está "
-                        "cada uno. Por su número irían a 1 mm unos de otros y todo saldría "
-                        "deformado. Volver a exportar la serie en DICOM puede arreglarlo."
-                        if perdidos else
-                        "el snapshot no trae la transformada de la fusion, asi que su frame no "
-                        "conecta con el canonico y un visor lo colocaria en cualquier sitio. "
-                        "Registrar el escaner contra el CBCT lo desbloquea.")
-                )
+                    f"el CBCT NO viaja (se queda fuera: {' y '.join(sin_sitio)}): {dicho}")
         marco_campo = FRAME_CBCT
         if len(registros) > 1 and registros[1].id == "reg.ct_centered_to_ios":
             marco_campo = registros[1].source_frame
@@ -1211,7 +1213,7 @@ class UOSExportAgent(BaseExportAgent):
         directorios: dict[str, Path] = {}
         extras: dict[str, str] = {}
         aviso_volumen: list[str] = []
-        # Sin registracion, o sin la posicion de sus cortes, `cbct` ya es `None`: se decidio arriba.
+        # Sin registracion o sin su geometria, `cbct` ya es `None`: se decidio arriba.
         if cbct is not None and cbct.is_dir() and (
             identificables := identificables_en(cbct)
         ):

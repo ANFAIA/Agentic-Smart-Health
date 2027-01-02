@@ -356,6 +356,30 @@ def test_sin_snapshot_no_se_exporta_y_se_dice(pipeline, case_dir: Path, tmp_path
     assert any("no hay snapshot" in m for m in fuera.hitl_reasons)
 
 
+def test_sin_cbct_el_caso_sale_con_lo_demas_si_se_pide(tmp_path: Path, case_dir: Path) -> None:
+    """Un CBCT que no se podía cargar se llevaba por delante el escaneo, las fotos y el informe, que
+    estaban bien. Ningún canal se rompe por no tener campo, y la compuerta dice que falta."""
+    tubo = IngestionPipeline(
+        ArtifactStore(tmp_path / "artifacts"), admite_sin_cbct=True,
+        segmenter_factory=lambda _: pytest.fail("no hay campo que segmentar"))
+    malla = case_dir / "scan_upper.obj"
+    (roto := tmp_path / "roto").mkdir()
+    (roto / "corte.dcm").write_bytes(b"a medias")
+    for cbct, porque in ((None, "no lo trae"), (roto, "no se ha podido cargar")):
+        r = tubo.run(CaseInput(acquisition_id="acq-1", patient_id="P-1", mesh=malla, cbct=cbct,
+                               reports=[case_dir / "informe.txt"]))
+        assert r.snapshot.gaussian_field_ref is None and r.snapshot.regional
+        assert f"El caso sale sin CBCT, porque {porque}: no lleva densidad ni raíces." in (
+            r.hitl_reasons)
+        fin = tubo.exportar(tubo.fuse(r, malla=malla), tmp_path / porque, malla=malla, cbct=cbct)
+        salen = {e.agent.split("@")[0] for e in fin.exports if e.ok}
+        assert salen == {"export-agent", "uos-export-agent"} and fin.reversible
+        assert {e.status for e in fin.exports if not e.ok} == {ModalityStatus.MISSING}
+        assert read_manifest(fin.export("uos-export-agent").path).frames == []
+    # Sin escaneo tampoco hay caso que sacar.
+    assert tubo.run(CaseInput(acquisition_id="acq-1")).snapshot is None
+
+
 def test_un_caso_sin_malla_exporta_el_campo_igualmente(
     pipeline, case_dir: Path, tmp_path: Path
 ) -> None:

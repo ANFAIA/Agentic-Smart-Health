@@ -93,6 +93,15 @@ def test_retrocompatibilidad_forma_notebook():
     assert snap.schema_version == SCHEMA_VERSION
 
 
+def test_un_caso_puede_ir_sin_campo_pero_hay_que_decirlo():
+    """Sin un CBCT que se pueda cargar se pone `None`. Callarlo es un error."""
+    sin = _snap().model_copy(update={"gaussian_field_ref": None})
+    assert TwinSnapshot.model_validate_json(sin.model_dump_json()) == sin
+    callado = sin.model_dump(exclude={"gaussian_field_ref"})
+    with pytest.raises(ValidationError, match="gaussian_field_ref"):
+        TwinSnapshot.model_validate(callado)
+
+
 # --- validación de formato ISO-FDI (regresión) ------------------------------ #
 @pytest.mark.parametrize("code", ["16", "48", "51", "85"])
 def test_fdi_valido(code):

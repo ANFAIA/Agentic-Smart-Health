@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from ingestion_agents.cbct_agent import que_falta, tamano_del_pixel
 
 SIDECAR = "volume/{id}.volume.json"
 
@@ -81,8 +82,8 @@ def describe_series(
     mide en los pixeles de toda la serie: `rango` es el que ya midio `partes_y_rango`, y sin el se
     leen aqui. Si no se pueden leer queda nulo y se avisa.
 
-    Si algun corte no dice donde esta (`sin_posicion`) no hay volumen que describir, y es un
-    `ValueError`: su numero solo da el orden.
+    Si falta la posicion de algun corte o el tamano del pixel (`sin_geometria`) no hay volumen que
+    describir, y es un `ValueError`.
     """
     ficheros = sorted(p for p in carpeta.rglob("*") if p.is_file())
     cabeceras = _cabeceras(ficheros)
@@ -90,15 +91,15 @@ def describe_series(
         raise ValueError(f"{carpeta} no contiene ninguna cabecera DICOM legible.")
 
     avisos: list[str] = []
-    colocados = [(p, ds) for ds in cabeceras if (p := _posicion(ds))]
-    if faltan := len(cabeceras) - len(colocados):
-        raise ValueError(f"falta la posición de {faltan} de los {len(cabeceras)} cortes "
-                         "(`ImagePositionPatient`): no se sabe a qué altura está cada uno")
-    colocados.sort(key=lambda x: x[0][2])
-    cabeceras, posiciones = [ds for _, ds in colocados], [p[2] for p, _ in colocados]
-    primera, origen = cabeceras[0], colocados[0][0]
+    if falta := que_falta(cabeceras):
+        raise ValueError(falta[1])
+    cabeceras.sort(key=lambda ds: float(ds.ImagePositionPatient[2]))
+    posiciones = [float(ds.ImagePositionPatient[2]) for ds in cabeceras]
+    primera = cabeceras[0]
+    origen = [float(v) for v in primera.ImagePositionPatient]
 
-    px = [float(v) for v in getattr(primera, "PixelSpacing", [1.0, 1.0])]
+    px = tamano_del_pixel(cabeceras)
+    assert px is not None  # lo ha mirado `que_falta`
     dz = float(getattr(primera, "SliceThickness", 1.0) or 1.0)
     if len(cabeceras) > 1:
         medido = float(np.median(np.diff(posiciones)))
@@ -264,19 +265,10 @@ def identificables_en(carpeta: Path, *, muestra: int = 8) -> list[str]:
     return sorted(poblados)
 
 
-def _posicion(ds: Any) -> list[float] | None:
-    """Donde esta un corte (`ImagePositionPatient`), o `None` si no lo dice."""
-    try:
-        x, y, z = (float(v) for v in ds.ImagePositionPatient)
-    except (AttributeError, TypeError, ValueError):
-        return None
-    return [x, y, z] if np.isfinite([x, y, z]).all() else None
-
-
-def sin_posicion(carpeta: Path) -> tuple[int, int]:
-    """Cuantos cortes de la serie no dicen donde estan, y cuantos hay."""
-    cabeceras = _cabeceras(p for p in carpeta.rglob("*") if p.is_file())
-    return sum(_posicion(ds) is None for ds in cabeceras), len(cabeceras)
+def sin_geometria(carpeta: Path) -> tuple[str, str] | None:
+    """La etiqueta que le falta a la serie para saber donde esta cada voxel, y por que. Es la misma
+    regla con la que el `cbct-agent` la rechaza (`que_falta`)."""
+    return que_falta(_cabeceras(p for p in carpeta.rglob("*") if p.is_file()))
 
 
 def _cabeceras(ficheros: Iterable[Path]) -> list[Any]:

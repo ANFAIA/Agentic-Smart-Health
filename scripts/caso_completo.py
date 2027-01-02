@@ -704,8 +704,9 @@ def main() -> int:
                     help="Cuándo fue la visita. Sin esto se usa la fecha del estudio del CBCT; si "
                          "no la trae, la de hoy, y queda dicho en la revisión humana.")
     ap.add_argument("--seguir-igual", action="store_true",
-                    help="Sigue aunque el control del CBCT diga que la serie no sirve. Queda "
-                         "escrito en la revisión humana.")
+                    help="Sigue aunque el control del CBCT diga que la serie no sirve. Si no se "
+                         "puede cargar, o no hay CBCT, el caso sale sin él. Queda escrito en la "
+                         "revisión humana.")
     ap.add_argument("--semilla", type=int, default=0,
                     help="Semilla de NumPy/PyTorch; no acredita repetibilidad medida.")
     ap.add_argument("--salida", type=Path, default=RAIZ / "data/processed/caso-completo")
@@ -947,6 +948,7 @@ def main() -> int:
     # daría medidas falsas, solo se sigue si alguien lo pide, y queda escrito en la compuerta.
     revision, lectura, encajes = None, {}, {}
     motivos_cbct: list[str] = []
+    se_carga = True
     if caso.cbct:
         from uos import control
         from uos.serie import revisa
@@ -961,9 +963,14 @@ def main() -> int:
         # Media serie copiada, si sus cortes van seguidos, parece entera. Solo se nota en la altura.
         print(control.texto_campo(revision) + "\n")
         if revision.sirve == "no":
+            se_carga = not any("load" in p.stops for p in revision.problemas)
             if not args.seguir_igual:
                 print("✗ Con este CBCT el recorrido no sigue. Para seguir a sabiendas, repite con "
                       "`--seguir-igual`: quedará escrito en la revisión humana.")
+                if not se_carga:
+                    print("  Como no se puede cargar, el caso saldrá sin él."
+                          + ("" if args.paciente else " Di también de qué paciente es, con "
+                             "`--paciente ID`: eso se lee del CBCT."))
                 return 1
             motivos_cbct.append("CBCT: el control dice que la serie no sirve, y se ha seguido a "
                                 "sabiendas con `--seguir-igual`.")
@@ -1143,7 +1150,7 @@ def main() -> int:
             print(f"  ⚠ {_m}")
 
     fabrica = None
-    if args.modelo and args.fdi and caso.mesh and caso.cbct:
+    if args.modelo and args.fdi and caso.mesh and caso.cbct and se_carga:
         try:
             fabrica = _fabrica_segmentador(caso, args, almacen, etq_ios, motivos_cbct)
         except ValueError as exc:
@@ -1156,7 +1163,8 @@ def main() -> int:
                             cbct_max_primitivas=args.max_primitivas,
                             report_backend="local" if args.informes_en_prosa else "rules",
                             report_model=args.modelo_informes if args.informes_en_prosa else None,
-                            segmenter_factory=fabrica)
+                            segmenter_factory=fabrica,
+                            admite_sin_cbct=args.seguir_igual)
 
     print("\n--- 1 · INGESTA ---")
     r = pipe.run(caso)
@@ -1170,15 +1178,19 @@ def main() -> int:
         print("\n✗ Sin campo gaussiano no hay TwinSnapshot. El recorrido para aquí.")
         for m in r.hitl_reasons:
             print(f"    · {m}")
+        if caso.mesh and not args.seguir_igual:
+            print("  Para sacar el caso sin CBCT, repite con `--seguir-igual`.")
         return 1
+    con_campo = r.snapshot.gaussian_field_ref is not None
     if not r.patient_pseudonym:
-        print("\n✗ No se sabe de qué paciente es: el CBCT no trae su identificador, o lo trae "
-              "borrado. Repetir con `--paciente ID`.")
+        print("\n✗ No se sabe de qué paciente es: " + (
+            "el CBCT no trae su identificador, o lo trae borrado." if con_campo else
+            "se lee del CBCT, y el caso va sin él.") + " Repetir con `--paciente ID`.")
         return 1
     if motivo := de_otro_paciente(anterior, r.patient_pseudonym):
         print(f"\n✗ En {anterior}: {motivo}.")
         return 1
-    print(f"  → {r.snapshot.n_primitives:,} primitivas · "
+    print(f"  → {f'{r.snapshot.n_primitives:,} primitivas' if con_campo else 'sin CBCT'} · "
           f"{len(r.snapshot.regional)} observación(es) regional(es) · "
           f"{len(r.snapshot.medidas)} medida(s) no regional(es)")
     for m in r.snapshot.medidas:
@@ -1189,6 +1201,9 @@ def main() -> int:
     print("\n--- 2 · FUSIÓN (registro malla ↔ campo) ---")
     if caso.mesh is None or r.snapshot.surface_ref is None:
         print("  sin malla: no hay nada que registrar")
+        fus = r
+    elif not con_campo:
+        print("  sin CBCT: no hay nada que registrar")
         fus = r
     else:
         # Las dos nubes las elige el ORQUESTADOR, no este script.
@@ -1235,7 +1250,7 @@ def main() -> int:
     ajuste_info = None
     descriptor_ajustado = None
 
-    if args.ajusta_campo:
+    if args.ajusta_campo and con_campo:
         print("\n--- 3 · AJUSTE DEL CAMPO (elipsoides contra la densidad medida) ---")
         # Se ajusta contra la densidad de las propias semillas, sin renderizador de por
         # medio. El residual usa la escala de grises de entrada; no acredita HU.

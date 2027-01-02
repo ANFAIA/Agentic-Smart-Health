@@ -629,6 +629,69 @@ def test_un_escaneo_en_ply_hace_el_recorrido_entero(
     assert numeros["encoding"]["count"] == len(leida)
 
 
+@pytest.mark.parametrize("falta", ["ImagePositionPatient", "PixelSpacing", None])
+def test_un_cbct_que_no_se_puede_cargar_se_queda_fuera_y_el_caso_sale(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+        falta: str | None
+) -> None:
+    """Con `--seguir-igual` se cargaba igual y todo salía deformado. Ahora la ingesta no lo carga, y
+    sin él no salía nada. Con `None`, el caso no trae ningún CBCT."""
+    import struct
+    import zipfile
+
+    import numpy as np
+    import pydicom
+    from ingestion_agents.mesh_agent import read_mesh
+    from uos import validate
+
+    caso = tmp_path / "caso"
+    synthetic.write_case(caso, spacing=1.2, with_dicom=falta is not None)
+    if falta:
+        (caso / "cbct").rename(caso / "cbct_files")
+        for corte in (caso / "cbct_files").iterdir():
+            ds = pydicom.dcmread(corte)
+            delattr(ds, falta)
+            ds.save_as(corte)
+    obj = read_mesh(next(caso.glob("*.obj")))
+    t = np.zeros(len(obj["faces"]), dtype=[("n", "<3f4"), ("v", "<3,3f4"), ("a", "<u2")])
+    t["v"] = obj["positions"][obj["faces"]]
+    (stl := caso / "Pérez UpperJawScan.stl").write_bytes(
+        bytes(80) + struct.pack("<I", len(t)) + t.tobytes())
+    V = read_mesh(stl)["positions"]
+    np.save(tmp_path / "fdi.npy", np.where(V[:, 2] > np.median(V[:, 2]), 11, 0))
+
+    def corre(*extra: str) -> tuple[int, str]:
+        monkeypatch.setattr(sys, "argv", [
+            "caso_completo.py", "--caso", str(caso), "--salida", str(tmp_path / "s"), "--fdi",
+            str(tmp_path / "fdi.npy"), "--modelo", "no-hay.pt", "--ajusta-campo", *extra])
+        return cc.main(), " ".join(capsys.readouterr().out.split())
+
+    # Se para, y dice de una vez todo lo que hace falta para seguir.
+    termina, dicho = corre()
+    assert termina == 1 and "repite con `--seguir-igual`" in dicho
+    if falta:
+        assert "el caso saldrá sin él. Di también de qué paciente es" in dicho
+    termina, dicho = corre("--seguir-igual")
+    assert termina == 1 and "Repetir con `--paciente ID`" in dicho
+    assert not (tmp_path / "s/export").exists()
+
+    termina, dicho = corre("--seguir-igual", "--paciente", "P-1")
+    _, _, compuerta = dicho.partition("GATE DE REVISIÓN HUMANA")
+    porque = "no se ha podido cargar" if falta else "no lo trae"
+    assert termina == 0 and f"· El caso sale sin CBCT, porque {porque}:" in compuerta
+    uos = next((tmp_path / "s/export").glob("*.uos"))
+    informe = validate(uos)
+    assert informe.valid and [n.value for n in informe.levels] == ["UOS-Core"]
+    with zipfile.ZipFile(uos) as z:
+        dentro = {a["id"] for a in json.loads(z.read("manifest.json"))["assets"]}
+        motivos = json.loads(z.read("clinical/observations.json"))["review"]["reasons"]
+        nota = json.loads(z.read("provenance/chain.json"))["links"][-1]["note"]
+    assert {"asset.scene", "asset.seg_teeth"} <= dentro
+    assert not dentro & {"asset.ct_001", "asset.field"}
+    assert any("El caso sale sin CBCT" in m for m in motivos)
+    assert (f"the DICOM series (no `{falta}`)" in nota) is bool(falta)
+
+
 def test_el_segmentador_lee_cada_punto_en_su_corte(tmp_path, monkeypatch):
     """La probabilidad se leía en el corte de arriba la mitad de las veces: los puntos se guardan
     con 32 bits y el redondeo los deja a un lado o al otro de su corte."""

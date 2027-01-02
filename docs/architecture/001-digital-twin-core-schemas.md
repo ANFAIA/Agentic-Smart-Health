@@ -166,6 +166,11 @@ serializar conjuntos pequeños, no para almacenar el campo completo.
 > política de ciclo de vida del blob (retención, GC) queda pendiente, pero el
 > chequeo de existencia es obligatorio desde ya.
 
+> **Enmienda 2027-01-02.** Puede ser `None`, y hay que escribirlo: el caso no trae un CBCT que se pueda
+> cargar. Sin CBCT sigue sin haber snapshot, salvo que lo pida quien llama
+> (`IngestionPipeline(admite_sin_cbct=True)`). Antes no se podía pedir, y por un CBCT mal exportado se
+> perdían el escaneo, las fotos y los informes.
+
 ### 4.3 Enfoque snapshot-céntrico (reversibilidad)
 
 Cada `TwinSnapshot` es autocontenido: su propio `gaussian_field_ref`, sus

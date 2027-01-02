@@ -176,6 +176,9 @@ class SegmentationAgent(BaseAnalysisAgent[SegmentationOutput]):
 
     # --- análisis --------------------------------------------------------- #
     def _analyze(self, snapshot: TwinSnapshot, **inputs: Any) -> SegmentationOutput:
+        if snapshot.gaussian_field_ref is None:
+            return self._outcome(ModalityStatus.MISSING, detail=(
+                "El snapshot no trae campo de densidad: no hay CBCT, o no se ha podido cargar."))
         campo = self.store.load(snapshot.gaussian_field_ref)
         if "centers" not in campo:
             raise ValueError(

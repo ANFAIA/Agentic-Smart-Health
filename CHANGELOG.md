@@ -306,9 +306,13 @@ human-readable and linked to the relevant pull request or issue where applicable
   - *The conformance bench* has four containers more, 50 in all.
 
   The published schemas and the format version do not change.
-- **A CBCT that does not say where its slices are no longer travels.** Their numbers were taken for heights, 1 mm apart. With
-  a slice every 0.6 mm, a density field 11 mm high came out at 19 and was declared as measured. Now the series, that field
-  and the registration made with it stay out, the review gate says why, and the rest of the case is written.
+- **A CBCT that does not say where its slices are, or how big a pixel is, is refused.** The missing number was taken as
+  1 mm. With a slice every 0.6 mm, a density field 11 mm high came out at 19 and was declared as measured, and whatever
+  was made from it was wrong too. Now the ingestion says which tag is missing, and a container leaves out the series and
+  what was made from it.
+- **A case can come out without its CBCT.** If it could not be loaded nothing came out, and the scan, the photographs and
+  the reports were fine. With `--seguir-igual`, `caso_completo.py` writes the case without it, and the review gate says so.
+  In the contract (1.11.0) `gaussian_field_ref` may be `None`, and has to be written.
 - **A reader with fresh eyes went through the specification before publishing it.** It was a language model that knew
   nothing of the project. It found 23 things, and all of them were so:
   - *New errors*: a name inside the ZIP that is absolute, has `..` or is not plain ASCII, because whoever extracts the
