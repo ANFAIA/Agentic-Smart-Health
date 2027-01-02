@@ -242,6 +242,8 @@ class ViewerExportAgent(BaseExportAgent):
         gs_apariencia: Path | None = None,
         semilla: int = 0,
     ) -> ExportOutput:
+        if snapshot.gaussian_field_ref is None:
+            return self._sin_campo()
         campo = self.store.load(snapshot.gaussian_field_ref)
         centros = np.asarray(campo["centers"], dtype=np.float64)
         region = np.asarray(

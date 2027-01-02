@@ -22,8 +22,10 @@ from __future__ import annotations
 import hashlib
 import hmac
 import os
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from core_schemas import Modality, Support
@@ -168,6 +170,39 @@ def cortes_de(directory: Path) -> tuple[list[Path], list[Path]]:
     return dicom, otros
 
 
+def vector(ds: Any, etiqueta: str, n: int) -> tuple[float, ...] | None:
+    """Los `n` números de un campo de la cabecera, o `None` si falta o no son `n` números."""
+    try:
+        v = np.atleast_1d(np.asarray(getattr(ds, etiqueta, None), dtype=np.float64))
+    except (TypeError, ValueError):
+        return None
+    return tuple(v.tolist()) if len(v) == n and np.isfinite(v).all() else None
+
+
+def tamano_del_pixel(cabeceras: Sequence[Any]) -> tuple[float, float] | None:
+    """Alto y ancho de un píxel en mm, los del primer corte que los diga. `None` si no los dice
+    ninguno: cero o negativo es no decirlo."""
+    return next(((p[0], p[1]) for ds in cabeceras
+                 if (p := vector(ds, "PixelSpacing", 2)) and min(p) > 0), None)
+
+
+def que_falta(cabeceras: Sequence[Any]) -> tuple[str, str] | None:
+    """La etiqueta sin la que no se sabe dónde está cada vóxel, y por qué. `None` si están las dos.
+
+    ⚠️ **No se supone ninguna.** Sin la posición, los cortes se colocaban por su número, a 1 mm unos
+    de otros, y sin el tamaño del píxel también se ponía 1 mm. La serie entraba deformada y con buen
+    aspecto.
+    """
+    if sin := sum(vector(ds, "ImagePositionPatient", 3) is None for ds in cabeceras):
+        return "ImagePositionPatient", (
+            f"falta la posición de {sin} de sus {len(cabeceras)} cortes "
+            "(`ImagePositionPatient`, 0020,0032), así que no se sabe a qué altura está cada uno")
+    if cabeceras and tamano_del_pixel(cabeceras) is None:
+        return "PixelSpacing", ("no dice cuánto mide un píxel (`PixelSpacing`, 0028,0030), así que "
+                                "no se puede medir nada")
+    return None
+
+
 @dataclass(frozen=True)
 class Serie:
     """Una serie DICOM ya leída y ordenada."""
@@ -189,9 +224,7 @@ class Serie:
     craneal), así que el equipo resuelve la orientación al escribirlo y `PatientPosition`
     no la cambia. Con esto `z` alta es **maxilar** y `z` baja **mandíbula**, sin adivinar.
 
-    Es `False` cuando la serie no trae `IPP` y hubo que ordenar por `InstanceNumber`: ahí
-    el sentido del eje es **desconocido** y quien separe arcadas por altura no puede
-    nombrarlas. Se expone precisamente para que no se dé por supuesto lo que no consta.
+    Desde la 0.4.0 es siempre `True`: una serie sin `IPP` no se carga (`que_falta`).
     """
     origin_xy: tuple[float, float] = (0.0, 0.0)
     """Origen LPS del plano axial; no se omite al convertir índices a milímetros."""
@@ -331,27 +364,18 @@ def _read_series(directory: Path) -> Serie:
                 f"CBCT heterogéneo: {len(values)} valores de {keyword}. "
                 "Separar las series de origen; no se mezclan marcos ni adquisiciones."
             )
-    # Orden por posición física si está; si no, por número de instancia. Un orden
-    # equivocado deforma el volumen en silencio, así que no se deja al azar.
-    def _z(ds: object) -> float:
-        ipp = getattr(ds, "ImagePositionPatient", None)
-        if ipp is not None:
-            return float(ipp[2])
-        return float(getattr(ds, "InstanceNumber", 0))
-
-    # Que la altura salga de `IPP` o de `InstanceNumber` cambia lo que se puede afirmar:
-    # solo en el primer caso el eje tiene sentido anatómico. Se registra, no se supone.
-    z_es_superior = all(
-        getattr(ds, "ImagePositionPatient", None) is not None for ds in slices
-    )
-
-    slices.sort(key=_z)
+    if falta := que_falta(slices):
+        raise ValueError(f"La serie no se puede cargar: {falta[1]}. Volver a exportarla en DICOM "
+                         "puede arreglarlo.")
+    # Por su posición, y nunca por el nombre del fichero ni por su número: un orden equivocado
+    # deforma el volumen en silencio.
+    slices.sort(key=lambda ds: float(ds.ImagePositionPatient[2]))
 
     # Cuántos cortes faltan, deducido del espaciado. No es fatal —una exportación
     # clínica real puede perder alguno— pero sí tiene que constar: baja la confianza
     # y el orquestador decide. Lo que no se hace es fingir que la serie está
     # completa, que es lo que pasaría si nadie mirase.
-    posiciones = np.asarray([_z(ds) for ds in slices], dtype=np.float64)
+    posiciones = np.asarray([ds.ImagePositionPatient[2] for ds in slices], dtype=np.float64)
     huecos = cuenta_huecos(posiciones)
 
     first = slices[0]
@@ -359,7 +383,7 @@ def _read_series(directory: Path) -> Serie:
                     for ds in slices]
     if any(not np.allclose(v, [1, 0, 0, 0, 1, 0], atol=1e-6) for v in orientations):
         raise ValueError("Orientación CBCT no axial: este lector no la puede transformar")
-    origins = [getattr(ds, "ImagePositionPatient", [0, 0, 0])[:2] for ds in slices]
+    origins = [ds.ImagePositionPatient[:2] for ds in slices]
     if not np.allclose(origins, origins[0], atol=1e-5):
         raise ValueError("Origen XY variable entre cortes: rejilla axial no soportada")
     origin_xy = tuple(float(v) for v in origins[0])
@@ -397,13 +421,14 @@ def _read_series(directory: Path) -> Serie:
             f"{'/'.join(sorted(ACCEPTED_MODALITIES))}. Sus valores no son unidades Hounsfield."
         )
 
-    px = getattr(first, "PixelSpacing", [1.0, 1.0])
+    px = tamano_del_pixel(slices)
+    assert px is not None  # lo ha mirado `que_falta`
     dz = float(getattr(first, "SliceThickness", 1.0) or 1.0)
     if len(slices) > 1:
         measured = float(np.median(np.diff(posiciones)))
         if measured > 0:
             dz = measured  # el espaciado real manda sobre el declarado
-    spacing = (float(px[1]), float(px[0]), dz)  # (x, y, z) en mm
+    spacing = (px[1], px[0], dz)  # (x, y, z) en mm
 
     # Un vóxel de tamaño cero no tiene coordenadas en mm (el campo saldría
     # colapsado en un punto) y uno negativo **espeja el volumen**: intercambia
@@ -420,7 +445,7 @@ def _read_series(directory: Path) -> Serie:
         patient_id=str(getattr(first, "PatientID", "") or ""),
         z=posiciones,
         huecos=huecos,
-        z_es_superior=z_es_superior,
+        z_es_superior=True,
         origin_xy=(origin_xy[0], origin_xy[1]),
     )
 
@@ -429,7 +454,7 @@ class CBCTAgent(BaseIngestionAgent):
     """Ingiere una serie DICOM y siembra el campo gaussiano de densidad."""
 
     name = "cbct-agent"
-    version = "0.3.0"
+    version = "0.4.0"
     modality = Modality.CBCT
     support = Support.VOLUMETRIC
 

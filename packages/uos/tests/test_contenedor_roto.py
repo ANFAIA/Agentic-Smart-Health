@@ -898,6 +898,13 @@ EN_SU_SITIO = {"matrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5, 6, 7, 1]}
     ({"matrix": _a(5, 6, 7)}, "g", [("g", "f", _a(5, 6, 7))], {"17m"}),
     ({}, "g", [("g", "f", _a(5, 6, 7))], {"17m"}),
     ({"translation": [5, 6, 7]}, "g", [("g", "f", _a(5, 6, 7))], set()),
+    ({"translation": [5, 6, 8]}, "g", [("g", "f", _a(5, 6, 7))], {"17m"}),
+    # Un cuarto de vuelta alrededor de z: el eje x del nodo apunta al y de la malla.
+    ({"rotation": [0, 0, .5 ** .5, .5 ** .5], "translation": [5, 6, 7]}, "g",
+     [("g", "f", [0, -1, 0, 5, 1, 0, 0, 6, 0, 0, 1, 7, 0, 0, 0, 1])], set()),
+    ({"rotation": [0, 0, -(.5 ** .5), .5 ** .5], "translation": [5, 6, 7]}, "g",
+     [("g", "f", [0, -1, 0, 5, 1, 0, 0, 6, 0, 0, 1, 7, 0, 0, 0, 1])], {"17m"}),
+    ({"scale": [2, 2, 2]}, "f", [], {"17m"}),
     ({}, "f", [], set()),
     (EN_SU_SITIO, "f", [], {"17m"}),
     ({"extras": {"uos_gs_uri": "scene/otra.ply"}}, "f", [], {"17m"}),
@@ -913,6 +920,34 @@ def test_cada_capa_cuelga_donde_dice_el_manifiesto(nodo, marco, saltos, codigos,
     ruta = _caja(tmp_path / "x.uos", assets, [(ESCENA, e), (uri, ply)],
                  frames=[{"id": "g"}, {"id": "h"}], registrations=[_salto(*s) for s in saltos])
     assert _codigos(ruta) == codigos
+
+
+@pytest.mark.parametrize(("encima", "suyo", "codigos"), [
+    ({}, {}, set()),
+    ({"translation": [0, 0, 100]}, {}, {"17m"}),
+    ({"translation": [0, 0, 100]}, {"translation": [0, 0, -100]}, set()),
+    ({"translation": [0, 0, 100]}, {"translation": [0, 0, -100], "rotation": [1, 0, 0, 0]},
+     {"17m"}),
+])
+def test_lo_que_mueve_a_un_nodo_mueve_a_la_capa_que_lleva_debajo(encima, suyo, codigos, tmp_path):
+    """Solo se miraba el nodo de la capa, y colgado de otro movido 100 mm no se decía nada.
+
+    Aunque quede en su sitio se avisa: la norma manda que sea hijo del de la malla.
+    """
+    def cuelga(doc: dict) -> None:
+        doc["nodes"] = [{"mesh": 1, "children": [1]}, {**encima, "children": [2]},
+                        {"extras": {"uos_gs_uri": "scene/campo.ply"}, **suyo}]
+
+    caso = _dos_capas(tmp_path / "x.uos", escena=cuelga)
+    assert _codigos(caso) == codigos
+    assert any("no cuelga del nodo de la malla" in w for w in validate(caso).warnings)
+
+
+def test_un_nodo_suelto_no_esta_en_la_escena(tmp_path):
+    """Un visor no lo dibuja, y bastaba con que nombrara la capa."""
+    suelta = _dos_capas(tmp_path / "x.uos", escena=lambda doc: doc["nodes"][0].pop("children"))
+    [aviso] = _avisos(suelta, "17w")
+    assert "no cuelga del nodo de la malla" in aviso
 
 
 @pytest.mark.parametrize("cita", ["asset.x", "Ana Ejemplo"])
@@ -952,3 +987,166 @@ def test_un_volumen_sin_sidecar_se_avisa(tmp_path):
 
     assert not _avisos(SERIE, "17w")
     assert len(_avisos(_con(SERIE, tmp_path / "x.uos", {SIDECAR: None}, se_lo_quita), "17w")) == 1
+
+
+def test_sin_escaneo_no_hay_escena_y_una_capa_no_tiene_de_donde_colgar(tmp_path):
+    """Un CBCT solo no podía cumplir la regla, y avisaba siempre."""
+    uri = "scene/campo.ply"
+    ply = b"ply\nformat ascii 1.0\nelement vertex 1\nproperty float x\nend_header\n0\n"
+    capa = _asset("asset.c", uri, ply, frame="g")
+    colocada = {"frames": [{"id": "g"}], "registrations": [REGISTRO]}
+    assert not _avisos(_caja(tmp_path / "x.uos", [capa], [(uri, ply)], **colocada), "17w")
+
+    def sin_malla(doc: dict) -> None:
+        doc.update(meshes=[], scenes=[{"nodes": [0]}],
+                   nodes=[{"children": [1]}, {"extras": {"uos_gs_uri": uri}}])
+
+    # Con una malla en el caso sí hay de dónde. Y una escena sin ella no es una escena.
+    con_malla = _nube(toca=lambda doc: doc["meshes"][0]["primitives"][0].update(
+        attributes={"POSITION": 0}))
+    for donde, glb, dice in (("scene/escaneo.glb", con_malla, "no cuelga"),
+                             (ESCENA, _nube(toca=sin_malla), "no empieza")):
+        [aviso] = _avisos(_caja(
+            tmp_path / "x.uos", [capa, _asset("asset.e", donde, glb)],
+            [(uri, ply), (donde, glb)], **colocada), "17w")
+        assert dice in aviso
+
+
+def test_lo_que_viaja_sin_decir_su_capa_se_avisa(tmp_path):
+    """Callarla es decir que es de la 1, o sea algo que alguien midió o firmó."""
+    def con(**cambia: Any) -> list[str]:
+        e = _nube()
+        suyo = {k: v for k, v in {**_asset("asset.e", ESCENA, e), **cambia}.items()
+                if v is not None}
+        dentro = [] if suyo.get("external") else [(ESCENA, e)]
+        return [w for w in _avisos(_caja(tmp_path / "x.uos", [suyo], dentro), "17n")
+                if "no dice su capa" in w]
+
+    assert not con()
+    assert len(con(regulatory=None)) == len(con(regulatory={"clearances": []})) == 1
+    huella = hashlib.sha256(_nube()).hexdigest()
+    assert not con(regulatory=None, external=True, uri=f"sha256:{huella}")
+
+
+@pytest.mark.parametrize("cambia", [
+    lambda partes: partes.pop(),
+    lambda partes: partes[3].update(sha256="0" * 64, pixel_data_sha256="0" * 64),
+    lambda partes: partes[3].update(bytes=partes[3]["bytes"] + 1),
+])
+def test_una_serie_que_no_viaja_cuadra_con_sus_partes(cambia, tmp_path):
+    """Para verlo basta el manifiesto, y con un corte de menos salía válida."""
+    def toca(doc: dict) -> None:
+        cambia(next(a for a in doc["assets"] if a.get("parts"))["parts"])
+
+    fuera = BANCO / "registration-in-two-steps.uos"
+    assert not _codigos(_con(fuera, tmp_path / "bien.uos", {}))
+    assert _codigos(_con(fuera, tmp_path / "mal.uos", {}, toca)) == {"7"}
+
+
+@pytest.mark.parametrize(("dice", "va_en", "codigos"), [
+    ("mm", "mm", set()), ("m", "mm", {"20"}), ("cm", "cm", set()), ("mm", "cm", {"20"}),
+])
+def test_una_escena_va_en_la_unidad_de_su_marco(dice, va_en, codigos, tmp_path):
+    """glTF manda metros, y con una en metros lo que cuelga de ella sale mil veces más grande."""
+    e = _nube(toca=lambda doc: doc.update(extras={"uos_units": dice}))
+    assert _codigos(_caja(
+        tmp_path / "x.uos", [_asset("asset.e", ESCENA, e, frame="g")], [(ESCENA, e)],
+        frames=[{"id": "g", "units": va_en}], registrations=[REGISTRO])) == codigos
+
+
+def test_lo_hecho_con_algo_de_un_modelo_es_de_la_capa_3(tmp_path):
+    """Solo lo miraba la extensión de pérdidas. Sin ella, se quedaba al quitar la inferencia."""
+    e, seg = _nube(), struct.pack("<2h", 11, 12)
+    meta = json.dumps({"model": {"name": "m"}, "source_assets": ["asset.e"],
+                       "encoding": {"dtype": "int16-le", "count": 2}}).encode()
+    suyo = json.dumps({"model": {"name": "m"}, "source_assets": ["asset.e", "asset.s"],
+                       "encoding": {"format": "glTF"}}).encode()
+    for capa, uri, codigos in ((1, "scene/b.glb", {"17c"}), (2, "scene/b.glb", {"17c"}),
+                               (3, "derived/b.glb", set())):
+        assert _codigos(_caja(tmp_path / "x.uos", [
+            _asset("asset.e", ESCENA, e),
+            _asset("asset.h", uri, e, capa, derived_from=["asset.e", "asset.s"],
+                   sidecar_uri="derived/b.meta.json"),
+            _asset("asset.s", "derived/seg_teeth.bin", seg, 3, kind="derived_seg",
+                   sidecar_uri="derived/seg.meta.json")],
+            [(ESCENA, e), (uri, e), ("derived/b.meta.json", suyo), ("derived/seg_teeth.bin", seg),
+             ("derived/seg.meta.json", meta)])) == codigos
+
+
+def _de_un_modelo(ruta: Path, **doc: Any) -> Path:
+    """Un caso con valores clínicos bajo `derived/`."""
+    e, uri, gs = _nube(), "derived/clinical_000.json", "derived/clinical_000.meta.json"
+    crudo = json.dumps({"schema": "uos-clinical/2.0", **doc}).encode()
+    meta = json.dumps({"schema": "uos-clinical-inference/1.0", "model": {"name": "m"},
+                       "source_assets": ["asset.e"], "encoding": {"format": "json"}}).encode()
+    return _caja(ruta, [_asset("asset.e", ESCENA, e), _asset(
+        "asset.c", uri, crudo, 3, kind="document", sidecar_uri=gs)],
+        [(ESCENA, e), (uri, crudo), (gs, meta)])
+
+
+@pytest.mark.parametrize(("del_fichero", "suyo", "codigos"), [
+    (None, {}, set()), (3, {}, set()), (1, {"regulatory": {"layer": 3}}, set()),
+    (3, {"regulatory": {"layer": 1}}, {"17d"}), (3, {"regulatory": {"layer": 2}}, {"17d"}),
+    (1, {}, {"17d"}),
+])
+def test_nada_de_lo_de_un_modelo_dice_ser_de_otra_capa(del_fichero, suyo, codigos, tmp_path):
+    """Cuenta la capa del valor, y un lector daba por firmado uno que decía ser de la 1."""
+    x = tmp_path / "x.uos"
+    capa = {} if del_fichero is None else {"regulatory": {"layer": del_fichero}}
+    assert _codigos(_de_un_modelo(x, teeth=[
+        {"fdi": "24", "ph": {"value": 6.2, **suyo}}], **capa)) == codigos
+    assert _codigos(_de_un_modelo(x, measurements=[
+        {"name": "x", "value": 1, "provenance": suyo}], **capa)) == codigos
+
+
+@pytest.mark.parametrize(("confianza", "codigos"), [
+    (0, set()), (0.745, set()), (1, set()), (None, set()),
+    (7.5, {"17d"}), (-0.1, {"17d"}), ("0.9", {"17d"}), (True, {"17d"}),
+])
+def test_una_confianza_va_de_0_a_1(confianza, codigos, tmp_path):
+    x, suya = tmp_path / "x.uos", {"derivation": "deterministic", "confidence": confianza}
+    diente = {"fdi": "24", "ph": {"value": 6.2, "alternatives": [{"value": 6.1, **suya}]}}
+    for caso in (_clinica(x, 1, teeth=[diente]),
+                 _clinica(x, 1, measurements=[{"name": "x", "value": 1, "provenance": suya}]),
+                 _de_un_modelo(x, teeth=[{"fdi": "24", "findings": {
+                     "value": [{"display": "caries", "provenance": suya}]}}])):
+        assert _codigos(caso) == codigos
+
+
+def test_de_lo_clinico_de_otra_version_se_dice_que_no_se_ha_mirado(tmp_path):
+    """Un error negativo pasaba sin que nadie dijera que no se había comprobado."""
+    malo = {"measurements": [{"name": "x", "value": 1, "error": {
+        "kind": "precision", "value": -1, "method": "m"}}]}
+    for caso in (_clinica, lambda ruta, _, **doc: _de_un_modelo(ruta, **doc)):
+        assert _codigos(caso(tmp_path / "x.uos", None, **malo)) == {"17r"}
+        [aviso] = _avisos(caso(tmp_path / "y.uos", None, schema="uos-clinical/2.1", **malo), "17d")
+        assert "no se comprueban" in aviso
+
+
+@pytest.mark.parametrize("como", ["seguidas", "mezcladas", "comprimidas"])
+def test_la_huella_de_los_vertices_es_la_de_sus_posiciones(como, tmp_path):
+    """Mezcladas con las normales, que en glTF es correcto, salía otra y se rechazaba la escena."""
+    posiciones = struct.pack("<6f", 0, 0, 0, 1, 1, 1)
+
+    def toca(doc: dict) -> None:
+        if como == "mezcladas":  # cada una, seguida de otros 12 bytes
+            doc["accessors"][0]["bufferView"] = len(doc["bufferViews"])
+            doc["bufferViews"].append({"buffer": 0, "byteOffset": doc["buffers"][0]["byteLength"],
+                                       "byteLength": 48, "byteStride": 24})
+            doc["buffers"][0]["byteLength"] += 48
+        elif como == "comprimidas":
+            del doc["accessors"][0]["bufferView"]
+
+    e = _nube(toca=toca)
+    if como == "mezcladas":
+        cola = posiciones[:12] + b"\1" * 12 + posiciones[12:] + b"\1" * 12
+        largo = int.from_bytes(e[12:16], "little")
+        del_bin = len(e) - (20 + largo + 8)
+        e = (e[:8] + struct.pack("<I", len(e) + 48) + e[12:20 + largo]
+             + struct.pack("<I", del_bin + 48) + e[20 + largo + 4:] + cola)
+    huella = hashlib.sha256(posiciones).hexdigest()
+    ruta = _etiquetas(tmp_path / "x.uos", e, count=2, source_positions_sha256=huella)
+    assert _codigos(ruta) == set()
+    assert len(_avisos(ruta, "17j")) == (como == "comprimidas")
+    otra = _etiquetas(tmp_path / "y.uos", e, count=2, source_positions_sha256="0" * 64)
+    assert _codigos(otra) == (set() if como == "comprimidas" else {"17j"})

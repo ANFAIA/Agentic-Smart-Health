@@ -242,6 +242,8 @@ class CompositeMeshExportAgent(BaseExportAgent):
                     "componer la raíz, y el campo del CBCT solo no es una malla."
                 ),
             )
+        if snapshot.gaussian_field_ref is None:
+            return self._sin_campo()
         transform = snapshot.provenance.transform
         if transform is None:
             return self._outcome(

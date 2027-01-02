@@ -442,7 +442,7 @@ this sentence, CI says so with the file and the line. There are 13 marked number
 | Field | Value |
 |---|---|
 | **Location** | `packages/ingestion-agents/` (`mesh_agent.py` · `cbct_agent.py` · `report_agent.py`) |
-| **Version** | `mesh-agent` **0.2.0** · `cbct-agent` **0.3.0** · `report-agent` **0.4.0** · `image-agent` **0.1.0** |
+| **Version** | `mesh-agent` **0.2.0** · `cbct-agent` **0.4.0** · `report-agent` **0.4.0** · `image-agent` **0.1.0** |
 | **Status** | `active` |
 | **Pipeline phase** | 1 · Ingestion (the raw → contract boundary) |
 | **Common contract** | `IngestionOutput` + `BaseIngestionAgent` in `ingestion_agents/base.py` |
@@ -510,9 +510,9 @@ IngestionOutput
 
 **CBCT identity (2026-10-07):** ingestion checks study, series and frame identifiers before decoding pixels and rejects mixed acquisitions. It does not select a series automatically or rewrite source identifiers. Rescaled intensity and header spacing do not establish independent calibration. The complete-case runner passes its ingested CBCT directory to the UOS writer for external source hashes.
 
-ZIP preparation preserves same-named instances in separate series directories. The runner accepts an explicit `--cbct` directory and records a random seed. Since 2026-12-31 it also takes `--escaneo`, the scan to use: without it, the first by name is used and, when another one could be the case's, the review gate says nobody chose. The scanner program's closed model (`…DigitalModelUnsectioned_18-28`) is no longer skipped: it is made from a scan, not from the CBCT. Since 2026-10-10 it also writes `run-record.json` with argv, git HEAD, a dirty-tree diff hash, software versions and agent versions; a dirty tree is declared, not blocked, and run comparison requires the same recorded code revision; irregular source slices are not interpolated. Since 2026-11-10 the volumetric model runs on the longest run of contiguous slices (`cbct_agent.tramo_regular`) when the series has gaps, provided that run covers the registered crowns ±25 mm; otherwise segmentation is skipped. Both the crop and a skip reach the review gate. A read-only inventory (`uos.inventario`, `scripts/inventario_series_cbct.py`, 2026-10-10) describes series for clinic review without identifiers: UIDs as `sha256[:12]`, identifying tags by name only and checked in every header, dates cut to the month, vendor free text only when no identifying tag is populated, no pixels. It refuses to write when identifying tags are present unless explicitly allowed. Ingestion preserves axial DICOM XY origins and uses median slice separation for nominal sampling; unsupported non-axial orientations fail explicitly.
+ZIP preparation preserves same-named instances in separate series directories. The runner accepts an explicit `--cbct` directory and records a random seed. Since 2026-12-31 it also takes `--escaneo`, the scan to use: without it, the first by name is used and, when another one could be the case's, the review gate says nobody chose. The scanner program's closed model (`…DigitalModelUnsectioned_18-28`) is no longer skipped: it is made from a scan, not from the CBCT. Since 2026-10-10 it also writes `run-record.json` with argv, git HEAD, a dirty-tree diff hash, software versions and agent versions; a dirty tree is declared, not blocked, and run comparison requires the same recorded code revision; irregular source slices are not interpolated. Since 2026-11-10 the volumetric model runs on the longest run of contiguous slices (`cbct_agent.tramo_regular`) when the series has gaps, provided that run covers the registered crowns ±25 mm; otherwise segmentation is skipped. Both the crop and a skip reach the review gate. A read-only inventory (`uos.inventario`, `scripts/inventario_series_cbct.py`, 2026-10-10) describes series for clinic review without identifiers: UIDs as `sha256[:12]`, identifying tags by name only and checked in every header, dates cut to the month, vendor free text only when no identifying tag is populated, no pixels. It refuses to write when identifying tags are present unless explicitly allowed. Ingestion preserves axial DICOM XY origins and uses median slice separation for nominal sampling; unsupported non-axial orientations fail explicitly. Since 2027-01-02 so does a series in which some slice does not give its `ImagePositionPatient`, or none gives its `PixelSpacing`: 1 mm was taken instead, and everything came out deformed.
 
-**CBCT check (2026-12-31):** `scripts/control_cbct.py` looks at a series before anyone works with it, and `caso_completo.py` runs it first and stops if the series cannot be used; `--seguir-igual` goes on, and the gate says so. It says what is wrong and which parts of the pipeline it breaks, what the field covers and which regions, from a published guideline, a person still has to read. It is not an agent: no model, no writes to the series, and it reads with the `cbct-agent`'s own rules. It describes the file. Only a person marks a region, by role and never by name, there is no field for a finding, and a mark holds only for the images it was made on. It says which teeth fit in the field only if a person checked that the scan fits (`--encaja si`, written to `verified_by`) or a landmark error says so: the residual the registration stores stays under 1 mm even 33 mm off. In a `.uos` it leaves two extensions no reader has to understand: `uos_volume_check` (layer 2) and `uos_volume_reading` (layer 1). Tooth coverage stays out of the container because it depends on model labels. Pre-registered in `65924cc` and run once from it: all 735 seeded faults found and no false consequence; the criterion on extra warnings fails, because 2 of 10 good public series get a true note about three blank edge slices. An independent review then found faults that test could not see: every slice at one height passed as good, and apices inside a gap as visible. Once fixed, the synthetic half was measured again, pre-registered and run once from `ca3c3ba`: 0 of 462 faults missed, no false verdict, and no false claim about 2,513 apices. The public half was not measured again ([research note](docs/research/control-cbct.md)).
+**CBCT check (2026-12-31):** `scripts/control_cbct.py` looks at a series before anyone works with it, and `caso_completo.py` runs it first and stops if the series cannot be used; `--seguir-igual` goes on, and the gate says so. If the series cannot be loaded, or there is none, the case then comes out without a CBCT. It says what is wrong and which parts of the pipeline it breaks, what the field covers and which regions, from a published guideline, a person still has to read. It is not an agent: no model, no writes to the series, and it reads with the `cbct-agent`'s own rules. It describes the file. Only a person marks a region, by role and never by name, there is no field for a finding, and a mark holds only for the images it was made on. It says which teeth fit in the field only if a person checked that the scan fits (`--encaja si`, written to `verified_by`) or a landmark error says so: the residual the registration stores stays under 1 mm even 33 mm off. In a `.uos` it leaves two extensions no reader has to understand: `uos_volume_check` (layer 2) and `uos_volume_reading` (layer 1). Tooth coverage stays out of the container because it depends on model labels. Pre-registered in `65924cc` and run once from it: all 735 seeded faults found and no false consequence; the criterion on extra warnings fails, because 2 of 10 good public series get a true note about three blank edge slices. An independent review then found faults that test could not see: every slice at one height passed as good, and apices inside a gap as visible. Once fixed, the synthetic half was measured again, pre-registered and run once from `ca3c3ba`: 0 of 462 faults missed, no false verdict, and no false claim about 2,513 apices. The public half was not measured again ([research note](docs/research/control-cbct.md)).
 
 **Per-modality rules**
 
@@ -600,6 +600,7 @@ ZIP preparation preserves same-named instances in separate series directories. T
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-02 | cbct-agent 0.4.0 | **It refuses a series that does not say where its slices are, or how big a pixel is.** The missing number was taken as 1 mm: with a slice every 0.6 mm, a field 11 mm high came out at 19. The pixel size may come from any slice; the position has to be in all of them. The CBCT check and the UOS writer use the same rule. Without a CBCT nothing came out of the case, and the scan, the photographs and the reports were fine: now `caso_completo.py --seguir-igual` writes it without one, and the gate says so. Contract 1.10.0 → 1.11.0: `TwinSnapshot.gaussian_field_ref` may be `None`, and has to be written. None of the 68 real series at hand is refused, and all of them are read as before. |
 | 2027-01-02 | cbct-agent 0.3.0 | **The dental crop no longer goes to a lead collar.** Of 112 people in a public dataset at least eleven wear one, and in one of them it was larger than the teeth, so the crop kept the neck and both scans were refused. Metal that comes in through the bottom or the top of the volume no longer counts. If it is not clear which mass is the dentition it does not crop, and the gate says so when the teeth lose detail; before, it kept quiet. `IngestionOutput` gains `hitl_reasons`, as in the other families. No contract change. |
 | 2027-01-02 | mesh-agent 0.2.0 | **It opens scans in PLY**, text or binary in both byte orders, with their colour. A patient in the public dataset brings them that way and the program did not open them. Converted to STL by hand they gave the same mesh and the same tooth numbers, vertex by vertex. `caso_completo.py` also finds them, `segmentar_fdi.py` says why when it cannot read one, and the `.uos` declares the original as `model/ply`. When a folder has the same scan in both formats, the STL is used, as before. A single colour on the whole mesh is no longer taken for colour, whatever it is. No contract change. |
 | 2027-01-01 | report-agent 0.4.0 | **What failed in reading prose is fixed, and its second test is ready to run.** With `local`, the model gets one box per tooth instead of one per list, the whole report when it does not fit in one question, and definitions that say what each finding is. It is asked in three ways and a value enters if two agree; what only one sees goes to a person with its sentence. The code also joined two rows of a table when the empty ones had a dash, took row number 11 for tooth 11, and lost what came under a heading such as "Pieza 16". On the texts already used, trick sentences go from 88 to 97 % right and from 87 to 100 % read, and CBCT reports from 95 to 98 % read. That proves nothing, because it was designed with them. The new texts were written, translated and annotated by others who knew nothing of this, whoever changed the reader has not read them, and the seven criteria are the same ([note](docs/research/informes-en-prosa-local.md#10-la-segunda-prueba)). It takes about three times longer. The rules read the same values; three of 904 texts get a few more warnings, of the teeth between two joined by a hyphen ("45-48"). No contract change. |
@@ -1657,7 +1658,7 @@ dimensions over the model and per-case framing.
 | Field | Value |
 |---|---|
 | **Location** | `packages/uos/` (`agente.py` · `manifiesto.py` · `contenedor.py` · `validador.py` · `vistas.py` · `procedencia.py` · `volumen.py` · `escena.py` · `derivados.py` · `clinico.py` · `identificadores.py` · `ficha/` · `contradicciones/`) |
-| **Version** | `0.26.0` |
+| **Version** | `0.28.0` |
 | **Status** | `active` |
 | **Pipeline phase** | 6 · Export (the contract → file boundary) |
 | **Common contract** | `ExportOutput` + `BaseExportAgent` |
@@ -1759,7 +1760,8 @@ wrote.
   and in the mesh, with their tooth codes.
 - ⚠️ **Three Gaussian layers share a `kind`, so each carries a descriptor.** The field is
   density **measured** by the CBCT; the fitted one approximates it with fewer Gaussians; the
-  appearance is a reconstruction against renders. Without the
+  appearance carries the pixels of the photographs or, without the network that reads them, one
+  tone per third of each tooth, learned from renders. Without the
   `.gs.json` a consumer sees three `mesh_gs_scene` and cannot tell which one it may measure
   with. ⚠️ The first two have the same `density` column and it is not read the same way: in the field,
   the value of a voxel is that of its Gaussian, and adding its neighbours gives almost twice as much;
@@ -1817,15 +1819,19 @@ wrote.
 - ⚠️ **A series without `FrameOfReferenceUID` stays out, and the rest of the case ships.** It is
   how DICOM names a coordinate system, and a volume without it does not validate. Until
   2026-12-31 that one missing tag left the whole case without a container.
+- ⚠️ **If some slice does not say where it is, or none says how big a pixel is, nothing from the CBCT
+  travels**: neither the series nor a density field or a registration made from it. The gate and the
+  note of the chain say which tag is missing, and the rest of the case ships. It is the rule with which
+  the `cbct-agent` refuses the series (`cbct_agent.que_falta`), and `describe_series` refuses it too.
 - **The volume's sidecar (§6.1) is read from the same bytes that are declared**, not from a
   derived copy computed earlier somewhere else. It exists so that a web viewer does not
   need a full DICOM parser just to know what it is getting, and it declares the frame and
   **nothing else about alignment**: the transform to the canonical frame lives in
   `registrations` and is not duplicated. Orientation is read from
-  `ImageOrientationPatient`; if it is absent, the identity is declared **as a warning**,
-  because a volume whose orientation is assumed renders just as well and mirrored.
-  `value_range` is measured over every slice: the DICOM tags with the smallest and the largest value
-  describe one image. It is null only when the pixels cannot be read.
+  `ImageOrientationPatient`; if it is absent, the identity is declared and both the gate and the `note` of
+  the sidecar say that it is assumed, because such a volume renders just as well and mirrored.
+  `value_range` is measured over every slice, each with its own rescale: the DICOM tags with the smallest
+  and the largest value describe one image. It is null only when the pixels cannot be read.
 - ⚠️ **A series with identifiable data in its headers is not even declared.** The manifest asserts
   `phi_state: pseudonymized`, and that speaks for the originals too. A case that says it is
   pseudonymised and points at a series with
@@ -1865,12 +1871,14 @@ wrote.
   which pixels are of which tooth comes from the codes a model gave: it is layer 3 and travels in a
   `derived/clinical_NNN.json`, the same `color` block as before, without `confidence`, with the photograph
   and the labels as its source. In older containers it is in `clinical/observations.json`, as layer 2:
-  `uos.clinico.tooth_colours` reads both places and `remove_inference` removes it from both. A person
-  says which tooth each photo starts with and the shape of the scan has to confirm it. The number of
-  that tooth comes from a model, so a colour is stored only when the scan was numbered with the
-  patient's tooth list, the two agree on that side and the gate does not ask to check its numbers;
-  otherwise the model is painted with it and the gate says why
-  ([note](docs/research/color-de-las-fotos.md)).
+  `uos.clinico.tooth_colours` reads both places and `remove_inference` removes it from both. The shape
+  of the scan says which tooth each pixel is of, and something else has to agree: the number that a
+  network reads in the photo ([note](docs/research/fotos-sobre-el-escaneo.md)), which the sidecar then
+  names, or, without it, the tooth that a person says the photo starts with
+  ([note](docs/research/color-de-las-fotos.md)). The number of that tooth comes from a model, so a
+  colour is stored only when the scan was numbered with the patient's tooth list, the two agree on that
+  side and the gate does not ask to check its numbers; otherwise the model is painted with it and the
+  gate says why.
 - **A measurement carries its error, and of which kind it is.** `measurements[].error`
   (`core_schemas.MeasurementError`) is `precision`, how much the value changes when measured another way,
   or `accuracy`, how far it is from an independent reference. With `value: null` it was tried and is not
@@ -1892,7 +1900,8 @@ wrote.
 - **A gap never stops the writer.** The container is also the clinic's own record. Every gap travels
   as a `notice` that says whether it blocks or warns, and what blocks, or could not be checked, also
   goes to the review gate. While a notice blocks, or free text is unreviewed, the container is not
-  `UOS-Distributable`; sending it is a person's decision. An answer that does not fit the catalogue,
+  `UOS-Distributable`; sending it is a person's decision. A record with no `purpose` carries no
+  `notices`, because nobody has looked at what it lacks, and it is not either. An answer that does not fit the catalogue,
   or that names a file that is not in the case, does stop it, and the error names the field and never
   the value: it is written to quarantine. File names do not travel: a file is named by the `uri` of
   its asset. A record written under other sign conventions is rejected, not relabelled. An
@@ -1942,6 +1951,8 @@ wrote.
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-02 | 0.28.0 | **A second reading of the specification.** Another 27 findings by a language model, all of them so; the 23 of the first were solved. The writer always puts in `clinical/observations.json` why the case has to be reviewed, also when there is no report, and the note of the volume says it when the orientation was assumed. `value_range` uses the rescale of each slice. A CBCT that does not say where its slices are, or how big a pixel is, stays out, and so do its density field and its registration: 1 mm was taken instead. A record with no `purpose` does not carry an empty `notices`, which would say that nothing is missing. The validator looks at more: a CBCT that is only referenced agrees with its slices (7); what is under `derived/` does not say layer 1 or 2, and a `confidence` goes from 0 to 1 (17d); what is made from layer 3 is layer 3 (17c); a scene is in the unit of its frame (20). It follows what moves each layer of the scene down from the root (17m), and it no longer rejects a scene whose positions are mixed with its normals (17j). It warns when something that travels does not say its layer (17n), when a layer does not hang from the mesh (17w), and when the clinical layer is in a version it does not know (17d). A record without `notices` is not `UOS-Distributable`. Four more containers in the conformance bench, 50 in all. The example patient and the other 46 give the same result. Format version and published schemas unchanged. |
+| 2027-01-02 | 0.27.0 | **The appearance layer can carry the pixels of the photographs**, and not one tone per third of a tooth (`gaussian_engine.apariencia_foto`). A network that learned from [IOP-Compass](docs/research/dataset-iop-compass.md) outlines the teeth of each photo, and their shape says where it was taken from. Its descriptor names that network with its hash and says that nothing was trained, and the PLY header counts the photographs used. The sidecar of each tooth's colour names it too. Without the network, whose weights are not published, or if it fails, everything is as before and the gate says so. How it will be measured is [written beforehand](docs/research/fotos-sobre-el-escaneo.md). No contract or format change. |
 | 2027-01-02 | 0.26.0 | **What a reading of the specification found.** A language model that knew nothing of the project read it whole: 23 findings, all of them so. The sidecar of every layer-3 asset now has `model.version`, `model.weights_sha256`, `regulatory` and `generated`, with `null` for what is not known. The `side` of a measurement is `left`, `right` or `both`; the `A` of an occlusion report stays `null`, because it can mean "both" or "anterior". The record of losses is layer 2. `remove_inference` also sets the `confidence` of each tooth to `null`, because the model that numbers them sets it, and the chain says so; that of a measurement stays. The writer refuses an entry name that is absolute, has `..` or is not ASCII. The validator looks at all of it: names of entries (17g), the first byte of the file (1), dates, times and versions (4), a model's value in `clinical/` that does not say its layer (17d), a registration without `operator` (16, 17c) and a sidecar that leaves something out (17f, a warning). Four more containers in the conformance bench, 46 in all. The example patient and the other 42 give the same result. Format version and published schemas unchanged. |
 | 2027-01-02 | 0.26.0 | **The container says more about itself.** The saved views name the appearance (`gs`) when there is one: they asked for an id it no longer has. The manifest gives the Series and Study UIDs of the CBCT, which were only in its sidecar, and `deidentification` says that they are the original ones (`RetainUIDs`). The tooth codes of the appearance name the version of their model, and not only its hash. Older containers are read as before. Format version and published schemas unchanged. |
 | 2027-01-02 | 0.25.0 | **The grey range of a CBCT is the one of the whole series.** When the slices declared their smallest and largest value, the volume sidecar took those of the first slice, which may be nothing but air. Now it is always measured over every slice. And the validator always says that it read a newer minor version as its own, not only when it found fields it did not know. And the next version of a case says when it was written and with what, which it copied from the one before. No contract change. |
@@ -2003,7 +2014,10 @@ and `run`/`fuse` are pure with respect to disk except for the artifact store.
 Three rules worth keeping to hand:
 
 - **The channels are independent.** No mesh does not prevent exporting the field, and a
-  failing render does not delete the STL already written.
+  failing render does not delete the STL already written. Without a CBCT that can be loaded there
+  is no snapshot, unless whoever runs it asks for the case without one
+  (`IngestionPipeline(admite_sin_cbct=True)`): then the scan and the `.uos` come out, and each
+  channel that needs the field says it is missing.
 - **`PipelineResult.reversible`** requires every channel that ran to be within *its* budget
   — millimetres for geometry, PSNR/SSIM for images — that none is `FAILED`, and that
   something was exported. With no run there is no reversibility to assert.

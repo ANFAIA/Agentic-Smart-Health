@@ -148,8 +148,30 @@ def test_el_rango_de_grises_es_el_de_TODA_la_serie(serie, tmp_path):
     assert not any("value_range" in a for a in avisos)
     # Y con el que ya midió quien calcula los hashes, lo mismo.
     con_partes, _ = describe_series(
-        copia, frame="frame.ct_001", rango_pixeles=partes_y_rango(copia)[1])
+        copia, frame="frame.ct_001", rango=partes_y_rango(copia)[1])
     np.testing.assert_allclose(con_partes["value_range"], esperado)
+
+
+def test_el_rango_de_grises_usa_el_rescale_de_CADA_corte(serie, tmp_path):
+    """Con el del corte más bajo para todos, un rango de −1000 a 200 salía de −1000 a −700."""
+    import numpy as np
+    import pydicom
+    from uos.contenedor import partes_y_rango
+
+    copia = tmp_path / "cada-uno-el-suyo"
+    copia.mkdir()
+    grises = []
+    for i, f in enumerate(sorted(serie.glob("*.dcm"))[:4]):
+        ds = pydicom.dcmread(str(f))
+        ds.RescaleSlope, ds.RescaleIntercept = (1, -2)[i % 2], 100 * i - 1000
+        px = ds.pixel_array.astype(float) * float(ds.RescaleSlope) + float(ds.RescaleIntercept)
+        grises += [px.min(), px.max()]
+        ds.save_as(copia / f.name)
+
+    solo, _ = describe_series(copia, frame="frame.ct_001")
+    con_partes, _ = describe_series(copia, frame="frame.ct_001", rango=partes_y_rango(copia)[1])
+    for sidecar in (solo, con_partes):
+        np.testing.assert_allclose(sidecar["value_range"], [min(grises), max(grises)])
 
 
 def test_sin_pixeles_legibles_el_rango_queda_nulo_y_se_dice(serie, tmp_path):
@@ -205,8 +227,11 @@ def test_la_fecha_del_estudio_se_LEE_y_la_del_escaneo_no_se_inventa(serie, malla
     assert not m["registrations"][0]["computed"].startswith("2025")
 
 
-def test_la_orientacion_se_LEE_y_suponerla_se_declara_como_aviso(serie, tmp_path):
-    """Un volumen al que se le supone la orientación se renderiza igual de bien y espejado."""
+def test_la_orientacion_se_LEE_y_suponerla_se_dice_DENTRO_del_caso(serie, malla, tmp_path):
+    """Un volumen al que se le supone la orientación se renderiza igual de bien y espejado. Sin
+    informe lo decía la consola, y quien recibía el caso leía que venía de las cabeceras."""
+    import json
+
     import pydicom
 
     copia = tmp_path / "sin-iop"
@@ -216,9 +241,25 @@ def test_la_orientacion_se_LEE_y_suponerla_se_declara_como_aviso(serie, tmp_path
         del ds.ImageOrientationPatient
         ds.save_as(copia / f.name)
 
-    _, avisos = describe_series(copia, frame="frame.ct_001")
-
-    assert any("SUPOSICION" in a for a in avisos)
+    for cbct, supuesta in ((serie, False), (copia, True)):
+        salida = UOSExportAgent(None).export(
+            _snapshot(), tmp_path / f"caso-{supuesta}", pseudonimo="P-1", malla=malla, cbct=cbct)
+        assert salida.ok, salida.detail
+        with zipfile.ZipFile(salida.path) as z:
+            sidecar = json.loads(z.read(SIDECAR.format(id="ct_001")))
+            # Sin nada que revisar y sin informe, ese fichero no va.
+            hay = "clinical/observations.json" in z.namelist()
+            motivos = json.loads(z.read("clinical/observations.json"))["review"]["reasons"] if (
+                hay) else []
+            m = json.loads(z.read("manifest.json"))
+        assert hay == supuesta == any("SUPOSICION" in m for m in motivos)
+        assert ("ASSUMED" in sidecar["note"]) == supuesta
+        # Los motivos salen de mirar los originales, y no de «fuentes sin resolver».
+        assert [a["derived_from"] for a in m["assets"] if a["id"] == "asset.clinical"] == [
+            ["asset.ct_001", "asset.ios"]] * supuesta
+        informe = validate(salida.path)
+        assert informe.valid
+        assert not [w for w in informe.warnings if "unresolved sources" in w]
 
 
 def test_el_sidecar_NO_duplica_la_transformada_al_canonico(serie):
@@ -556,11 +597,9 @@ def test_una_serie_SIN_marco_de_referencia_no_tumba_el_caso(serie, malla, tmp_pa
         else:
             del ds.FrameOfReferenceUID
         ds.save_as(sin / f.name)
-    campo = tmp_path / "campo.ply"
-    campo.write_bytes(b"ply\nformat binary_little_endian 1.0\nelement vertex 1\n"
-                      b"property double x\nend_header\n" + bytes(8))
     salida = UOSExportAgent(None).export(
-        _snapshot(), tmp_path / "caso", pseudonimo="P-1", malla=malla, cbct=sin, campo=campo)
+        _snapshot(), tmp_path / "caso", pseudonimo="P-1", malla=malla, cbct=sin,
+        campo=_campo(tmp_path))
 
     assert salida.ok, salida.detail
     assert validate(salida.path).valid
@@ -569,6 +608,87 @@ def test_una_serie_SIN_marco_de_referencia_no_tumba_el_caso(serie, malla, tmp_pa
     assert any("FrameOfReferenceUID" in m and "NO viaja" in m for m in salida.hitl_reasons)
     with zipfile.ZipFile(salida.path) as z:
         assert "FrameOfReferenceUID" in z.read("provenance/chain.json").decode()
+
+
+def _campo(carpeta: Path) -> Path:
+    """Un campo de densidad de una sola gaussiana."""
+    (ply := carpeta / "campo.ply").write_bytes(
+        b"ply\nformat binary_little_endian 1.0\nelement vertex 1\n"
+        b"property double x\nend_header\n" + bytes(8))
+    return ply
+
+
+def _sin(serie: Path, destino: Path, etiqueta: str, cuales=None, valor=...) -> Path:
+    """Una copia de la serie sin esa etiqueta, o con otro valor. `cuales`: en qué cortes."""
+    import pydicom
+
+    destino.mkdir()
+    for i, f in enumerate(sorted(serie.glob("*.dcm"))):
+        ds = pydicom.dcmread(f)
+        if cuales is None or i in cuales:
+            if valor is ...:
+                delattr(ds, etiqueta)
+            else:
+                setattr(ds, etiqueta, valor)
+        ds.save_as(destino / f.name)
+    return destino
+
+
+@pytest.mark.parametrize("etiqueta, cuales, valor, dice", [
+    ("ImagePositionPatient", None, ..., "falta la posición de {n} de sus {n} cortes"),
+    ("ImagePositionPatient", [3], ..., "falta la posición de 1 de sus {n} cortes"),
+    ("ImagePositionPatient", None, None, "falta la posición de {n} de sus {n} cortes"),
+    ("PixelSpacing", None, ..., "no dice cuánto mide un píxel"),
+    ("PixelSpacing", None, None, "no dice cuánto mide un píxel"),
+])
+def test_sin_la_geometria_de_la_serie_no_viaja_ni_ella_ni_lo_que_sale_de_ella(
+    serie, malla, tmp_path, etiqueta, cuales, valor, dice
+):
+    """Se daba por altura el número del corte. Con cortes cada 0,6 mm, un campo de 11 mm de alto
+    salía de 19 y viajaba como medido, y el sidecar decía que lo había leído de las cabeceras.
+    Con el tamaño del píxel pasaba lo mismo."""
+    sin = _sin(serie, tmp_path / "sin-eso", etiqueta, cuales, valor)
+    salida = UOSExportAgent(None).export(
+        _snapshot(), tmp_path / "caso", pseudonimo="P-1", malla=malla, cbct=sin,
+        campo=_campo(tmp_path))
+
+    assert salida.ok, salida.detail
+    assert validate(salida.path).levels == [Conformance.CORE]
+    m = read_manifest(salida.path)
+    dentro = {a.id for a in m.assets}
+    assert "asset.scene" in dentro and not dentro & {"asset.ct_001", "asset.field"}
+    # El registro se hizo con esa geometría.
+    assert m.registrations == [] and m.frames == []
+    [motivo] = [x for x in salida.hitl_reasons if "el CBCT NO viaja" in x]
+    assert dice.format(n=len(list(serie.glob("*.dcm")))) in motivo
+    with zipfile.ZipFile(salida.path) as z:
+        assert motivo in json.loads(z.read("clinical/observations.json"))["review"]["reasons"]
+        nota = json.loads(z.read("provenance/chain.json"))["links"][-1]["note"]
+    assert nota.endswith(f"left out: the DICOM series (no `{etiqueta}`), "
+                         f"the density field (no `{etiqueta}`)")
+    with pytest.raises(ValueError, match=etiqueta):
+        describe_series(sin, frame="x")
+
+
+def test_el_tamano_del_pixel_vale_aunque_un_corte_no_lo_diga(serie, tmp_path):
+    """Como en la ingesta: si el sidecar leyera otro, el volumen no casaría con el campo."""
+    buena, _ = describe_series(serie, frame="x")
+    sin, _ = describe_series(_sin(serie, tmp_path / "s", "PixelSpacing", [0]), frame="x")
+    assert sin["spacing_mm"] == buena["spacing_mm"] and buena["spacing_mm"][0] != 1.0
+
+
+def test_si_la_ingesta_no_ha_podido_cargar_el_cbct_se_dice_sin_repetir_el_motivo(
+        serie, malla, tmp_path):
+    """No es que falte registrarlo, que es lo que decía."""
+    salida = UOSExportAgent(None).export(
+        _snapshot(con_registro=False).model_copy(update={"gaussian_field_ref": None}),
+        tmp_path / "caso", pseudonimo="P-1", malla=malla, cbct=serie)
+    assert salida.ok and validate(salida.path).levels == [Conformance.CORE]
+    [motivo] = [x for x in salida.hitl_reasons if "el CBCT NO viaja" in x]
+    assert motivo.endswith("la ingesta no lo ha podido cargar.")
+    with zipfile.ZipFile(salida.path) as z:
+        nota = json.loads(z.read("provenance/chain.json"))["links"][-1]["note"]
+    assert nota.endswith("left out: the DICOM series (it could not be read)")
 
 
 def test_el_marco_de_referencia_vale_aunque_solo_lo_traiga_un_corte(serie, tmp_path):

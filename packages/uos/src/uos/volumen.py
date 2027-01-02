@@ -20,11 +20,13 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Iterable
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+from ingestion_agents.cbct_agent import que_falta, tamano_del_pixel
 
 SIDECAR = "volume/{id}.volume.json"
 
@@ -72,46 +74,38 @@ PRESETS = ("cbct_bone", "cbct_soft", "cbct_metal_suppress")
 
 
 def describe_series(
-    carpeta: Path, *, frame: str, rango_pixeles: list | None = None,
+    carpeta: Path, *, frame: str, rango: list[float] | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """`(sidecar, avisos)` de la serie en `carpeta`, leyendo sus cabeceras.
 
     Para las dimensiones y la geometria basta la cabecera de cada corte. El rango de valores se
-    mide en los pixeles de toda la serie: `rango_pixeles` es el que ya midio `partes_y_rango`, y
-    sin el se leen aqui. Si no se pueden leer queda nulo y se avisa.
-    """
-    import pydicom
+    mide en los pixeles de toda la serie: `rango` es el que ya midio `partes_y_rango`, y sin el se
+    leen aqui. Si no se pueden leer queda nulo y se avisa.
 
+    Si falta la posicion de algun corte o el tamano del pixel (`sin_geometria`) no hay volumen que
+    describir, y es un `ValueError`.
+    """
     ficheros = sorted(p for p in carpeta.rglob("*") if p.is_file())
-    cabeceras = []
-    for f in ficheros:
-        try:
-            ds = pydicom.dcmread(str(f), stop_before_pixels=True)
-        except Exception:  # noqa: BLE001 — un fichero que no es DICOM no es un corte
-            continue
-        if "Rows" in ds:  # un `DICOMDIR` es DICOM y no es un corte
-            cabeceras.append(ds)
+    cabeceras = _cabeceras(ficheros)
     if not cabeceras:
         raise ValueError(f"{carpeta} no contiene ninguna cabecera DICOM legible.")
 
     avisos: list[str] = []
+    if falta := que_falta(cabeceras):
+        raise ValueError(falta[1])
+    cabeceras.sort(key=lambda ds: float(ds.ImagePositionPatient[2]))
+    posiciones = [float(ds.ImagePositionPatient[2]) for ds in cabeceras]
     primera = cabeceras[0]
+    origen = [float(v) for v in primera.ImagePositionPatient]
 
-    def _z(ds: object) -> float:
-        ipp = getattr(ds, "ImagePositionPatient", None)
-        return float(ipp[2]) if ipp is not None else float(getattr(ds, "InstanceNumber", 0))
-
-    cabeceras.sort(key=_z)
-    primera = cabeceras[0]
-
-    px = [float(v) for v in getattr(primera, "PixelSpacing", [1.0, 1.0])]
+    px = tamano_del_pixel(cabeceras)
+    assert px is not None  # lo ha mirado `que_falta`
     dz = float(getattr(primera, "SliceThickness", 1.0) or 1.0)
     if len(cabeceras) > 1:
-        medido = float(np.median(np.diff([_z(ds) for ds in cabeceras])))
+        medido = float(np.median(np.diff(posiciones)))
         if medido > 0:
             # El espaciado REAL manda sobre el declarado, igual que en el `cbct-agent`.
             dz = medido
-    posiciones = [_z(ds) for ds in cabeceras]
     uniforme = len(posiciones) < 2 or bool(
         np.allclose(np.diff(posiciones), dz, rtol=1e-4, atol=1e-5)
     )
@@ -133,20 +127,9 @@ def describe_series(
         columna = np.asarray([float(v) for v in iop[3:]], dtype=np.float64)
         orientacion = np.stack([fila, columna, np.cross(fila, columna)])
 
-    ipp = getattr(primera, "ImagePositionPatient", None)
-    if ipp is None:
-        avisos.append(
-            f"la serie de {frame} no trae `ImagePositionPatient`: sin el, el origen del "
-            "volumen en milimetros no se puede declarar y el sidecar lo deja nulo"
-        )
-    origen = None if ipp is None else [float(v) for v in ipp]
-
-    pendiente = float(getattr(primera, "RescaleSlope", 1.0))
-    corte = float(getattr(primera, "RescaleIntercept", 0.0))
     # ⚠️ `Smallest/LargestImagePixelValue` no valen: son de UNA imagen, y los del primer corte
     # dejan fuera casi todo lo que hay en la serie.
-    rango = ([rango_pixeles[0] * pendiente + corte, rango_pixeles[1] * pendiente + corte]
-             if rango_pixeles else _rango_medido(ficheros, pendiente, corte))
+    rango = rango or _rango_medido(ficheros)
     if rango is None:
         avisos.append(
             f"los pixeles de la serie de {frame} no se han podido leer: `value_range` se queda "
@@ -188,7 +171,8 @@ def describe_series(
         "slice_positions_mm": posiciones,
         "orientation": [[round(float(x), 9) for x in fila] for fila in orientacion],
         "origin_mm": origen,
-        "rescale": {"slope": pendiente, "intercept": corte},
+        "rescale": {"slope": float(getattr(primera, "RescaleSlope", 1.0)),
+                    "intercept": float(getattr(primera, "RescaleIntercept", 0.0))},
         # ⚠️ **Que `rescale` exista NO significa que el resultado sean HU (D-7).** Un CBCT
         # trae las etiquetas y sus grises **no estan calibrados**: dependen del equipo, del
         # campo de vision y de la posicion dentro del volumen, y no son comparables entre
@@ -203,7 +187,10 @@ def describe_series(
         "modality": str(getattr(primera, "Modality", "") or ""),
         "transfer_function_presets": list(PRESETS),
         "note": (
-            "read from the headers of the series this container declares. The transform to the "
+            "read from the headers of the series this container declares. "
+            + ("EXCEPT `orientation`: the series does not give `ImageOrientationPatient`, and the "
+               "identity written here is ASSUMED, not read. " if iop is None else "")
+            + "The transform to the "
             "canonical frame is NOT here: it lives in `registrations`. `calibrated_hu: false` "
             "means that this writer has NOT established the calibration; `calibration_status: "
             "unknown` does not say that the scanner lacks one. Neither Modality=CT nor rescale is "
@@ -213,27 +200,23 @@ def describe_series(
 
 
 
-def _rango_medido(ficheros: list, pendiente: float, corte: float) -> list[float] | None:
+def _rango_medido(ficheros: list) -> list[float] | None:
     """El minimo y el maximo de la serie, midiendo los pixeles. `None` si no se pueden leer.
 
     Para quien describe una serie sin empaquetarla: el escritor ya trae el rango de
     `partes_y_rango`, que lo saca de la lectura que hace para los hashes.
     """
-    import numpy as np
     import pydicom
 
-    bajo = alto = None
+    from uos.contenedor import valores_de
+
+    extremos: list[float] = []
     for f in ficheros:
         try:
-            px = pydicom.dcmread(str(f)).pixel_array
+            extremos += valores_de(pydicom.dcmread(str(f)))
         except Exception:  # noqa: BLE001 - un fichero ilegible no es un corte
             continue
-        b, a = float(np.min(px)), float(np.max(px))
-        bajo = b if bajo is None else min(bajo, b)
-        alto = a if alto is None else max(alto, a)
-    if bajo is None or alto is None:
-        return None
-    return [bajo * pendiente + corte, alto * pendiente + corte]
+    return [min(extremos), max(extremos)] if extremos else None
 
 
 def _codificacion(cabecera: object) -> str:
@@ -280,6 +263,27 @@ def identificables_en(carpeta: Path, *, muestra: int = 8) -> list[str]:
             continue
         poblados.update(tags_identificables_de(ds))
     return sorted(poblados)
+
+
+def sin_geometria(carpeta: Path) -> tuple[str, str] | None:
+    """La etiqueta que le falta a la serie para saber donde esta cada voxel, y por que. Es la misma
+    regla con la que el `cbct-agent` la rechaza (`que_falta`)."""
+    return que_falta(_cabeceras(p for p in carpeta.rglob("*") if p.is_file()))
+
+
+def _cabeceras(ficheros: Iterable[Path]) -> list[Any]:
+    """Las cabeceras de los que son un corte. Un `DICOMDIR` es DICOM y no lo es."""
+    import pydicom
+
+    cabeceras = []
+    for f in ficheros:
+        try:
+            ds = pydicom.dcmread(str(f), stop_before_pixels=True)
+        except Exception:  # noqa: BLE001 — un fichero que no es DICOM no es un corte
+            continue
+        if "Rows" in ds:
+            cabeceras.append(ds)
+    return cabeceras
 
 
 def marco_de_referencia(carpeta: Path) -> str | None:

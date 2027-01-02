@@ -299,6 +299,12 @@ def test_sin_dientes_se_declara_missing(store):
     assert out.hitl_required
 
 
+def test_sin_campo_no_hay_nada_que_segmentar_y_no_es_un_fallo(store):
+    out = SegmentationAgent(store, segmenter=_segmentador(np.zeros(1, dtype=int))).analyze(
+        _snap(None))
+    assert out.status is ModalityStatus.MISSING and "CBCT" in out.detail
+
+
 def test_los_logits_sin_normalizar_se_rechazan(store):
     """El fallo caro: las etiquetas saldrían bien y las confianzas serían falsas."""
     puntos, clases = _arcada()

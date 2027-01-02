@@ -205,6 +205,34 @@
       "why": "the index at the end of the ZIP gives `manifest.json` first, and it is the last thing in the file. Whoever reads the first bytes to know what this is does not find it"
     },
     {
+      "file": "referenced-slice-altered.uos",
+      "expects": "error",
+      "code": "UOS-E-007",
+      "section": "§3.4.2",
+      "why": "the CBCT does not travel, and one slice of its `parts[]` has the hashes of another. The hash of the whole series no longer comes out of its parts, and the manifest is enough to see it"
+    },
+    {
+      "file": "derived-value-as-layer-1.uos",
+      "expects": "error",
+      "code": "UOS-E-017d",
+      "section": "§8",
+      "why": "the overjet, which depends on the tooth codes of a model, is under `derived/` and says that it is layer 1. The layer of the value is the one that counts, so a reader would take it for something a person signed"
+    },
+    {
+      "file": "scene-in-metres.uos",
+      "expects": "error",
+      "code": "UOS-E-020",
+      "section": "§5.1, §5.2",
+      "why": "the scene is in metres, as glTF asks, and it says so in `uos_units`. Here everything is in millimetres, so whatever hangs from it comes out a thousand times larger"
+    },
+    {
+      "file": "layer-2-made-from-layer-3.uos",
+      "expects": "error",
+      "code": "UOS-E-017c",
+      "section": "§3.1",
+      "why": "how many vertices each tooth has, counted with the codes a model gave, and it declares layer 2. What depends on a model is layer 3: outside `derived/` it would stay when the inference goes. The container has no record of losses, which would say it too"
+    },
+    {
       "file": "three-layers-oblique.uos",
       "expects": "valid",
       "section": "§3.2, §5.4, §5.6",

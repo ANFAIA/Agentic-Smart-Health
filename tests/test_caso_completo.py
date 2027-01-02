@@ -629,6 +629,69 @@ def test_un_escaneo_en_ply_hace_el_recorrido_entero(
     assert numeros["encoding"]["count"] == len(leida)
 
 
+@pytest.mark.parametrize("falta", ["ImagePositionPatient", "PixelSpacing", None])
+def test_un_cbct_que_no_se_puede_cargar_se_queda_fuera_y_el_caso_sale(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+        falta: str | None
+) -> None:
+    """Con `--seguir-igual` se cargaba igual y todo salía deformado. Ahora la ingesta no lo carga, y
+    sin él no salía nada. Con `None`, el caso no trae ningún CBCT."""
+    import struct
+    import zipfile
+
+    import numpy as np
+    import pydicom
+    from ingestion_agents.mesh_agent import read_mesh
+    from uos import validate
+
+    caso = tmp_path / "caso"
+    synthetic.write_case(caso, spacing=1.2, with_dicom=falta is not None)
+    if falta:
+        (caso / "cbct").rename(caso / "cbct_files")
+        for corte in (caso / "cbct_files").iterdir():
+            ds = pydicom.dcmread(corte)
+            delattr(ds, falta)
+            ds.save_as(corte)
+    obj = read_mesh(next(caso.glob("*.obj")))
+    t = np.zeros(len(obj["faces"]), dtype=[("n", "<3f4"), ("v", "<3,3f4"), ("a", "<u2")])
+    t["v"] = obj["positions"][obj["faces"]]
+    (stl := caso / "Pérez UpperJawScan.stl").write_bytes(
+        bytes(80) + struct.pack("<I", len(t)) + t.tobytes())
+    V = read_mesh(stl)["positions"]
+    np.save(tmp_path / "fdi.npy", np.where(V[:, 2] > np.median(V[:, 2]), 11, 0))
+
+    def corre(*extra: str) -> tuple[int, str]:
+        monkeypatch.setattr(sys, "argv", [
+            "caso_completo.py", "--caso", str(caso), "--salida", str(tmp_path / "s"), "--fdi",
+            str(tmp_path / "fdi.npy"), "--modelo", "no-hay.pt", "--ajusta-campo", *extra])
+        return cc.main(), " ".join(capsys.readouterr().out.split())
+
+    # Se para, y dice de una vez todo lo que hace falta para seguir.
+    termina, dicho = corre()
+    assert termina == 1 and "repite con `--seguir-igual`" in dicho
+    if falta:
+        assert "el caso saldrá sin él. Di también de qué paciente es" in dicho
+    termina, dicho = corre("--seguir-igual")
+    assert termina == 1 and "Repetir con `--paciente ID`" in dicho
+    assert not (tmp_path / "s/export").exists()
+
+    termina, dicho = corre("--seguir-igual", "--paciente", "P-1")
+    _, _, compuerta = dicho.partition("GATE DE REVISIÓN HUMANA")
+    porque = "no se ha podido cargar" if falta else "no lo trae"
+    assert termina == 0 and f"· El caso sale sin CBCT, porque {porque}:" in compuerta
+    uos = next((tmp_path / "s/export").glob("*.uos"))
+    informe = validate(uos)
+    assert informe.valid and [n.value for n in informe.levels] == ["UOS-Core"]
+    with zipfile.ZipFile(uos) as z:
+        dentro = {a["id"] for a in json.loads(z.read("manifest.json"))["assets"]}
+        motivos = json.loads(z.read("clinical/observations.json"))["review"]["reasons"]
+        nota = json.loads(z.read("provenance/chain.json"))["links"][-1]["note"]
+    assert {"asset.scene", "asset.seg_teeth"} <= dentro
+    assert not dentro & {"asset.ct_001", "asset.field"}
+    assert any("El caso sale sin CBCT" in m for m in motivos)
+    assert (f"the DICOM series (no `{falta}`)" in nota) is bool(falta)
+
+
 def test_el_segmentador_lee_cada_punto_en_su_corte(tmp_path, monkeypatch):
     """La probabilidad se leía en el corte de arriba la mitad de las veces: los puntos se guardan
     con 32 bits y el redondeo los deja a un lado o al otro de su corte."""
@@ -670,3 +733,89 @@ def test_el_segmentador_lee_cada_punto_en_su_corte(tmp_path, monkeypatch):
     suyo = (campo["centers"][:, 2] + campo["origin"][2] - alturas[0]) / paso
     assert np.ptp(corte - suyo) < 0.01  # el mismo corte para todos, contando desde el primero
     assert segmentador.escaneo is not None, "y mira el escaneo, encía incluida"
+
+
+@pytest.mark.parametrize("etiquetas, dice", [
+    (None, "--fdi"), ([0, 0], "--fdi"), ([11], "--red-fotos")])
+def test_sin_numeros_o_sin_la_red_las_fotos_no_se_ponen_y_se_dice(
+        tmp_path: Path, etiquetas: Any, dice: str) -> None:
+    salida = cc.fotos_sobre_el_escaneo(tmp_path / "no-esta.pt", None, ([], []), etiquetas, [],
+                                       tmp_path)
+    assert salida[:2] == (None, None) and dice in salida[2]
+
+
+def test_las_fotos_se_situan_con_la_otra_arcada_si_se_da(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import numpy as np
+
+    (red := tmp_path / "red.pt").write_bytes(b"pesos")
+    np.savez(otra := tmp_path / "segmentacion_lower.npz", V=np.zeros((3, 3)), F=np.eye(3),
+             limpias=np.array([31, 31, 0]))
+    visto: dict[str, Any] = {}
+    monkeypatch.setattr("gaussian_engine.dientes_foto.carga", lambda ruta: ruta.read_bytes())
+    monkeypatch.setattr("gaussian_engine.apariencia_foto.proyecta_apariencia",
+                        lambda *que, **como: visto.update(como, que=que) or (None, "nada"))
+    salida = cc.fotos_sobre_el_escaneo(red, otra, ("v", "f"), [11], ["una.jpg"], tmp_path)
+    assert visto["que"] == ("v", "f", [11], ["una.jpg"], b"pesos")
+    assert visto["otra"][2].tolist() == [31, 31, 0] and visto["destino"] == tmp_path
+    # Si ninguna foto vale, lo que se sabe de ellas llega igual.
+    assert salida == (None, "nada", "ninguna foto encaja en el escaneo")
+    cc.fotos_sobre_el_escaneo(red, None, ("v", "f"), [11], ["una.jpg"], tmp_path)
+    assert visto["otra"] is None
+
+
+def _con_las_fotos(tmp_path: Path, un_tono: Any) -> tuple[Any, Any, list[str]]:
+    (red := tmp_path / "red.pt").write_bytes(b"pesos")
+    return cc.color_de_las_fotos(red, None, ("v", "f"), [11], ["una.jpg"], tmp_path, un_tono)
+
+
+def _un_tono() -> tuple[dict, Any]:
+    return {"means": 1}, SimpleNamespace(motivos=["tono sin corregir"])
+
+
+def _falla(texto: str) -> Any:
+    def hace(*_: Any, **__: Any) -> Any:
+        raise RuntimeError(texto)
+    return hace
+
+
+def test_si_falla_la_red_cada_diente_lleva_un_tono_y_se_dice(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("gaussian_engine.dientes_foto.carga",
+                        _falla("CUDA out of memory: /casos/ana-perez/red.pt"))
+    params, color, avisos = _con_las_fotos(tmp_path, _un_tono)
+    assert params == {"means": 1} and len(avisos) == 2 and avisos[1] == "tono sin corregir"
+    assert "ha fallado el programa (RuntimeError)" in avisos[0]
+    assert "Cada diente lleva un tono" in avisos[0] and "ana-perez" not in avisos[0]
+    # Y si tampoco se puede sacar un tono, que el caso va sin color.
+    params, color, avisos = _con_las_fotos(tmp_path, _falla("sin Blender"))
+    assert params is None and color is None
+    assert len(avisos) == 1 and "El caso va sin el color de las fotos" in avisos[0]
+
+
+def test_el_tono_de_unas_fotos_que_no_encajan_puede_ser_de_otro_y_se_dice(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("gaussian_engine.dientes_foto.carga", lambda ruta: ruta)
+    salida: list[Any] = [None, SimpleNamespace(motivos=["foto sha256:ab: no da color"])]
+    monkeypatch.setattr("gaussian_engine.apariencia_foto.proyecta_apariencia",
+                        lambda *_, **__: tuple(salida))
+    _, _, avisos = _con_las_fotos(tmp_path, _un_tono)
+    assert avisos[0] == "foto sha256:ab: no da color"
+    assert "si no son de este paciente, ese tono tampoco es el suyo" in avisos[1]
+    # Si alguna encaja, no se saca ningún tono.
+    salida[0] = {"fotos_proyectadas": 1}
+    params, _, avisos = _con_las_fotos(tmp_path, _falla("no se llama"))
+    assert params == salida[0] and avisos == ["foto sha256:ab: no da color"]
+
+
+def test_una_antagonista_que_no_es_se_dice_antes_de_empezar(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str]) -> None:
+    (mala := tmp_path / "lower.npz").write_bytes(b"no es un npz")
+    (tmp_path / "caso").mkdir()
+    monkeypatch.setattr(sys, "argv", [
+        "caso_completo.py", "--caso", str(tmp_path / "caso"), "--antagonista", str(mala),
+        "--salida", str(tmp_path / "salida")])
+    with pytest.raises(SystemExit) as fin:
+        cc.main()
+    assert fin.value.code == 2 and "--antagonista" in capsys.readouterr().err

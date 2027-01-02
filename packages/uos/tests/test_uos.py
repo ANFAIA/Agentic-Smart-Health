@@ -763,8 +763,7 @@ def test_un_contenedor_de_un_registro_que_ya_no_existe_se_lee_y_valida_igual(tmp
 
 
 def test_un_registro_vetado_no_se_declara_apto_y_se_dice_aunque_no_haya_informe(tmp_path, malla):
-    """El motivo del veto va en la capa clinica, y sin informe no hay capa clinica: el contenedor
-    salia igual que el de un registro bueno, y declarado apto para mirar."""
+    """El contenedor salia igual que el de un registro bueno, y declarado apto para mirar."""
     import numpy as np
     from uos.agente import UOSExportAgent
 
@@ -1995,7 +1994,10 @@ def test_exporta_inferencia_en_derived_y_conserva_cada_modelo(tmp_path, malla, c
     assert len(inferidos) == 2
     assert all(a.regulatory.layer == 3 and a.uri.startswith("derived/") for a in inferidos)
     with zipfile.ZipFile(salida.path) as z:
-        assert "clinical/observations.json" not in z.namelist()
+        # Lo inferido no entra ahí. Sin fuente hay algo que revisar, y es lo único que lleva.
+        assert ("clinical/observations.json" in z.namelist()) == (not con_fuente)
+        if not con_fuente:
+            assert json.loads(z.read("clinical/observations.json"))["teeth"] == []
         for asset, modelo in zip(inferidos, ["test:uno", "test:dos"], strict=True):
             payload = json.loads(z.read(asset.uri))
             meta = json.loads(z.read(asset.sidecar_uri))
@@ -2184,6 +2186,43 @@ def _apariencia(**mas) -> dict:
         "opacities": np.zeros(2, dtype=np.float32),
         "colors": np.full((2, 3), 0.5, dtype=np.float32), **mas,
     }
+
+
+def test_la_capa_con_los_pixeles_de_las_fotos_no_dice_que_se_ha_entrenado(tmp_path, malla):
+    """Qué píxel es de qué diente lo dijo una red: la ficha lleva su nombre y su huella."""
+    import numpy as np
+    from uos import UOSExportAgent, read_fidelity
+
+    proceso = {"operation": "photo-projection", "agent": "gaussian-engine.apariencia_foto",
+               "weights_sha256": "f" * 64}
+    params = _apariencia(
+        region_id=np.array([11, 12], dtype=np.int16), scan_scale=np.array(1.),
+        scan_offset=np.zeros(3), fotos_proyectadas=np.asarray(3), fotos_leidas=np.asarray(5),
+        n_diente=np.asarray(2), n_diente_de_foto=np.asarray(1),
+        uses_inferred_labels=np.asarray(True),
+        processing_json=np.frombuffer(json.dumps(proceso).encode(), dtype=np.uint8))
+
+    class Store:
+        def load(self, ref):
+            return params
+
+    outcome = UOSExportAgent(Store()).export(
+        _snapshot(apariencia_ref="sha256:test"), tmp_path / "case", malla=malla, pseudonimo="P-1")
+    assert outcome.ok, outcome.detail
+    report = validate(outcome.path)
+    assert report.valid, report.errors
+    capa = next(a for a in read_manifest(outcome.path).assets if a.id == "asset.appearance")
+    assert capa.regulatory.layer == 3
+    with zipfile.ZipFile(outcome.path) as z:
+        ficha = json.loads(z.read(capa.sidecar_uri))
+    assert ficha["model"] == {"name": "ash-photo-teeth", "version": None,
+                              "weights_sha256": "f" * 64}
+    assert "3 of 5 photographs are used" in ficha["note"]
+    columnas = {c["name"]: c for c in ficha["columns"]}
+    assert "photograph" in columnas["f_dc_0"]["meaning"]
+    todo = json.dumps(ficha)
+    assert not any(x in todo for x in ("trained against", "optimiser moved", "EEVEE"))
+    assert read_fidelity(outcome.path).assets[capa.id].process.weights_sha256 == "f" * 64
 
 
 def test_una_apariencia_que_no_esta_en_mm_NO_viaja(tmp_path, malla):

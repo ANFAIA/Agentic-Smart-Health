@@ -31,15 +31,17 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import struct
 import sys
 import zipfile
+from collections import Counter
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ / "packages" / "uos" / "src"))
 
 RESUMEN_EN = (
-    "Generates 26 of the 46 containers of the format's conformance fixture; the other 20 are fixed."
+    "Generates 30 of the 50 containers of the format's conformance fixture; the other 20 are fixed."
 )
 
 PUBLICADO = RAIZ / "fixtures" / "uos-0.4"
@@ -87,21 +89,46 @@ def _sin_cadena(nombre: str, crudo: bytes, toca) -> bytes | None:
 
 
 def _otro_json(origen: Path, uri: str, toca, del_manifiesto=lambda doc: None):
-    """El parche que cambia un JSON de dentro, con su huella al dia en el manifiesto.
-
-    Sin ponerla al dia, el caso fallaria ademas por el hash.
-    """
+    """El parche que cambia un JSON de dentro, con su huella al dia en el manifiesto."""
     with zipfile.ZipFile(origen) as z:
         doc = json.loads(z.read(uri))
     toca(doc)
-    crudo = json.dumps(doc, indent=1, ensure_ascii=False).encode()
+    return _otro_fichero(uri, json.dumps(doc, indent=1, ensure_ascii=False).encode(),
+                         del_manifiesto)
 
+
+def _otro_fichero(uri: str, crudo: bytes, del_manifiesto=lambda doc: None):
+    """El parche que cambia un fichero de dentro, con su huella al dia en el manifiesto.
+
+    Sin ponerla al dia, el caso fallaria ademas por el hash.
+    """
     def huella(m: dict) -> None:
         asset = next(a for a in m["assets"] if a["uri"] == uri)
         asset.update(sha256=hashlib.sha256(crudo).hexdigest(), bytes=len(crudo))
         del_manifiesto(m)
 
     return lambda n, c: crudo if n == uri else _sin_cadena(n, c, huella)
+
+
+def _en_metros(glb: bytes) -> bytes:
+    """La misma escena en metros, que es lo que manda glTF, y diciendolo en sus `extras`."""
+    import numpy as np
+
+    largo = int.from_bytes(glb[12:16], "little")
+    doc, binario = json.loads(glb[20:20 + largo]), bytearray(glb[28 + largo:])
+    for indice in {p["attributes"]["POSITION"] for m in doc["meshes"] for p in m["primitives"]}:
+        acc = doc["accessors"][indice]
+        desde = doc["bufferViews"][acc["bufferView"]].get("byteOffset", 0) + acc.get(
+            "byteOffset", 0)
+        posiciones = np.frombuffer(binario, "<f4", acc["count"] * 3, desde).reshape(-1, 3)
+        posiciones *= np.float32(0.001)
+        acc["min"], acc["max"] = posiciones.min(0).tolist(), posiciones.max(0).tolist()
+    doc["extras"]["uos_units"] = "m"
+    texto = json.dumps(doc, ensure_ascii=False).encode()
+    texto += b" " * (-len(texto) % 4)
+    return (glb[:8] + (28 + len(texto) + len(binario)).to_bytes(4, "little")
+            + len(texto).to_bytes(4, "little") + b"JSON" + texto
+            + glb[20 + largo:28 + largo] + bytes(binario))
 
 
 def _sin_nombre(serie: Path) -> Path:
@@ -142,7 +169,7 @@ def _con_la_serie_dentro(destino: Path, serie: Path) -> Path:
 
     sidecar_uri = SIDECAR.format(id="ct_001")
     partes, rango = partes_y_rango(_sin_nombre(serie))
-    sidecar, _ = describe_series(serie, frame="frame.ct_001", rango_pixeles=rango)
+    sidecar, _ = describe_series(serie, frame="frame.ct_001", rango=rango)
     # El registro es la identidad: el centro del volumen es el mismo en los dos marcos.
     centro = [n * paso / 2 for n, paso in
               zip(sidecar["dimensions"], sidecar["spacing_mm"], strict=True)]
@@ -805,6 +832,69 @@ def genera(destino: Path) -> list[dict]:
         for info, crudo in (*resto, suyo):
             z.writestr(info, crudo)
         z.filelist.insert(0, z.filelist.pop())
+
+    # ── lo que se ve con el manifiesto, o sin abrir nada grande ───────────────
+    def _otro_corte(doc: dict) -> None:
+        otra = hashlib.sha256(b"another slice").hexdigest()
+        serie = next(a for a in doc["assets"] if a["id"] == "asset.ct_001")
+        serie["parts"][3].update(sha256=otra, pixel_data_sha256=otra)
+
+    caso_roto(
+        "referenced-slice-altered.uos", "error", "UOS-E-007", "§3.4.2",
+        "the CBCT does not travel, and one slice of its `parts[]` has the hashes of another. The "
+        "hash of the whole series no longer comes out of its parts, and the manifest is enough to "
+        "see it",
+        lambda n, c: _sin_cadena(n, c, _otro_corte), origen=con_gaussianas,
+    )
+    with zipfile.ZipFile(con_error) as z:
+        mordida = next(n for n in z.namelist()
+                       if n.startswith("derived/clinical_") and not n.endswith(".meta.json"))
+        suyos = Counter(c for (c,) in struct.iter_unpack("<h", z.read("derived/seg_teeth.bin"))
+                        if c)
+    caso_roto(
+        "derived-value-as-layer-1.uos", "error", "UOS-E-017d", "§8",
+        "the overjet, which depends on the tooth codes of a model, is under `derived/` and says "
+        "that it is layer 1. The layer of the value is the one that counts, so a reader would "
+        "take it for something a person signed",
+        _otro_json(con_error, mordida, lambda doc: doc["measurements"][0]["provenance"].update(
+            regulatory={"layer": 1})),
+        origen=con_error,
+    )
+    with zipfile.ZipFile(valido) as z:
+        en_metros = _en_metros(z.read("scene/scene.glb"))
+    caso_roto(
+        "scene-in-metres.uos", "error", "UOS-E-020", "§5.1, §5.2",
+        "the scene is in metres, as glTF asks, and it says so in `uos_units`. Here everything is "
+        "in millimetres, so whatever hangs from it comes out a thousand times larger",
+        _otro_fichero("scene/scene.glb", en_metros),
+    )
+    medida = json.dumps({"vertices": {str(c): suyos[c] for c in sorted(suyos)}}).encode()
+
+    def _sin_perdidas(doc: dict) -> None:
+        suya = doc["extensions"].pop("uos_fidelity_provenance")
+        doc["extensions_used"].remove("uos_fidelity_provenance")
+        doc["assets"] = [a for a in doc["assets"] if a["uri"] != suya["uri"]]
+        doc["fhir_map"] = {k: v for k, v in doc["fhir_map"].items()
+                           if k in {"case", *(a["id"] for a in doc["assets"])}}
+        escena = next(a for a in doc["assets"] if a["id"] == "asset.scene")
+        doc["assets"].append({
+            "id": "asset.tooth_sizes", "kind": "document", "visit": escena["visit"],
+            "uri": "measures/tooth_sizes.json", "media_type": "application/json",
+            "sha256": hashlib.sha256(medida).hexdigest(), "bytes": len(medida),
+            "frame": escena["frame"], "regulatory": {"layer": 2, "clearances": []},
+            "derived_from": ["asset.scene", "asset.seg_teeth"]})
+
+    caso_roto(
+        "layer-2-made-from-layer-3.uos", "error", "UOS-E-017c", "§3.1",
+        "how many vertices each tooth has, counted with the codes a model gave, and it declares "
+        "layer 2. What depends on a model is layer 3: outside `derived/` it would stay when the "
+        "inference goes. The container has no record of losses, which would say it too",
+        lambda n, c: None if n == "metadata/fidelity-provenance.json"
+        else _sin_cadena(n, c, _sin_perdidas),
+        origen=con_error,
+    )
+    with zipfile.ZipFile(destino / "layer-2-made-from-layer-3.uos", "a", zipfile.ZIP_STORED) as z:
+        z.writestr("measures/tooth_sizes.json", medida)
 
     for caso in json.loads(FIJOS.read_text(encoding="utf-8"))["cases"]:
         if destino.resolve() != PUBLICADO:

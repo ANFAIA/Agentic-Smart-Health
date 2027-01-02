@@ -121,7 +121,8 @@ De si una pieza está se ocupa el [ADR 008](008-contradicciones.md), que sabe cu
 Y esto está visto y sin hacer:
 
 - **El validador se fía de `notices`.** No vuelve a calcular lo que falta, así que un programa que lo
-  escriba vacío pasa por completo. Tampoco comprueba que estén los avisos de las licencias.
+  escriba vacío pasa por completo. Solo si no lo escribe se sabe que nadie lo ha mirado, y entonces el caso no
+  es `UOS-Distributable`. Tampoco comprueba que estén los avisos de las licencias.
 - **Nadie compara lo que dice `enclosure` con las mallas que van en el caso.**
 - **Sin saber qué piezas hay, un solo punto de sondaje contesta por todo el sextante.** Los seis puntos
   se piden por pieza presente.
