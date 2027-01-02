@@ -49,7 +49,8 @@ así que con él `--referencia` y `--referencias-entrenamiento` no hacen nada.
 del que hacía falta para publicarlo, y por eso no es el de por defecto. `fdi-abierto-2.pt`
 aprendió de más arcadas, sin las que el experto numeró mal, y son dos entrenamientos que opinan
 juntos. Además dice cuándo no está seguro: con eso `--denticion` cambia menos números que estaban
-bien, y los dientes de los que duda salen en `doubts`. Todavía no se ha medido. Ver
+bien, y los dientes de los que duda salen en `doubts`. Cumple los criterios para publicarlo y para
+sustituir a C3, medidos una vez; mientras no se decida, el de por defecto es C3. Ver
 `docs/research/modelo-fdi-abierto.md`.
 
 ## La pose, que es lo que hacía falta y no estaba

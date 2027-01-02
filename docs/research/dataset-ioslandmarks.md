@@ -1,8 +1,8 @@
 # Dataset — IOSLandmarks-1k (1.214 arcadas numeradas, solo para examinar)
 
-> **Estado (2027-01-01):** descargado de Zenodo, revisado y repartido. Sirve para **medir** modelos que
-> numeran dientes, nunca para hacerlos (§2). Todavía no se ha pasado ningún modelo por él. Nada de él está
-> versionado.
+> **Estado (2027-01-02):** descargado de Zenodo, revisado y repartido. Sirve para **medir** modelos que
+> numeran dientes, nunca para hacerlos (§2). El `examen` ya está usado, con [el segundo modelo
+> abierto](modelo-fdi-abierto.md) y con C3; las reservas siguen cerradas. Nada de él está versionado.
 
 ## 1. Identidad
 
