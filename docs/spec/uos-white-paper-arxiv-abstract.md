@@ -1,20 +1,16 @@
-# Abstract for the arXiv submission form (provisional)
+# Abstract for the arXiv submission form
 
-**Status:** provisional draft of 20 November 2026, **not approved by the author**. It must not
-be submitted until the registration accuracy of both clinical cases (landmark TRE) and the
-results of the pending registration and segmentation work are in the paper; the sentences
-on registration will change then.
+**Status:** draft of 2 January 2027, **not approved by the author**. Nothing can be submitted until every red mark of
+[`uos-white-paper.tex`](uos-white-paper.tex) is settled. They are all decisions of the author.
 
-**Rules for this field:** plain text, no LaTeX, at most 1,920 characters (this draft:
-1912). Since 4 December 2026 the PDF opens with this same text in place of its former
-executive summary, so change both together. Every figure here must appear in
-`uos-white-paper.tex` with the same scope.
+**Title:** UOS: An Open Format That Puts CBCT and Intraoral Scan in One Scene of 3D Gaussians
 
-Source of each figure in the paper: mesh regeneration on Teeth3DS+ (section "What has been
-measured"); repeatability and source audit of case A (same section and "A case, end to
-end"); seed sensitivity of case B ("Every relation carries its error and its author") and the
-count of 7 of 20 seeds ("Precision without an annotator", in "What has been measured").
+**Rules for this field:** plain text, no LaTeX, at most 1,920 characters (this draft: 1,874). The PDF opens with this
+same text, so change both together. Every figure here must appear in the paper with the same scope.
+
+**Where the paper gives each figure:** 42 containers, §3.5; no resolution and no saving, §4.3; 24 scans, 12 patients,
+0.14 mm, 0.76 mm, how other methods do and the 100 people, §6.2; twenty evaluations, four, six, nine and one, Table 4.
 
 ---
 
-Dental cases arrive in pieces: intraoral scans, CBCT series, photographs and reports, each in its own format, with the spatial, temporal and semantic relations between them left inside the applications that produced them. We present UOS (Unified Oral Scene), an open container that composes a multimodal case without re-encoding its sources. Acquired originals are referenced by hash rather than copied. Converted geometry, derived representations, registrations with their residuals, views and a per-asset record of losses and provenance travel inside, and measured, computed and model-inferred content are kept in separate layers that a recipient can inspect or remove. We release a specification, JSON Schemas, a validator, synthetic conformance fixtures and a reference implementation, and report each result at the scope at which it was measured, on two clinical cases. Regenerating public intraoral meshes through the pipeline preserves coordinates to within 5 x 10^-6 mm, a numerical result rather than scanner accuracy. In the first case, three runs on each of its two CBCT series produced byte-identical binary payloads in one environment, and a source audit showed that the historical scan-to-CBCT registration had been computed on the two series mixed together; registered separately, neither reaches the overlap the review gate requires. In the second case, the production registration moved by 1-3 mm with its random seed and could converge rotated by about 180 degrees with an unchanged residual; in a later measurement, 7 of 20 seeds converged more than 5 mm from the reference pose. Experimental tooth labels, photograph-based regional colour and reconstructed roots remain prototypes. No registration has yet been measured against anatomical landmarks, no result is validated against clinical tasks, and UOS remains a proposal until a second implementation opens containers written by the first.
+A dental case arrives as loose files: an STL intraoral scan, hundreds of CBCT DICOM slices, photographs and PDF reports. Each opens in its own program, scan and CBCT in different coordinate frames, and the spatial, temporal and semantic relations stay in the reviewer's head or inside proprietary software. We present UOS (Unified Oral Scene), an open container that keeps those relations and puts the inside of the teeth, measured by the cone-beam CT (CBCT), and their outside, seen by the scanner, in one scene of 3D Gaussians: small soft ellipsoids that carry a density or a colour. Each layer says whether its values were measured, each alignment carries its residual and who computed it, and what a model inferred can be taken out. The Gaussians add no resolution and, at the voxel size of a CBCT, save no space; what they give is one kind of data to draw, to label by tooth and to switch on and off. We release the specification, a validator, 42 synthetic test containers, a reference implementation and a viewer, and follow one simulated patient end to end. On 24 simulated scans of 12 patients set aside for the test, placing the scan on the CBCT by the edge of the crowns leaves them a median of 0.14 mm from their true place and no point beyond 0.76 mm. No more accurate than other methods done well, it needs neither the teeth of the CBCT separated nor a grey threshold. In people the error is unknown. A test on 100 met two of its four criteria: in the 21 who were biting, the two jaws, registered apart, disagree by a median of 0.27 mm, against 0.13 in simulation. Of twenty evaluations with criteria set beforehand, four passed at the first attempt, six after a correction and nine failed; in the last, a comparison, our registration beat none. None of this is clinical validation, and UOS remains a proposal until somebody outside the project writes a reader.

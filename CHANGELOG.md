@@ -211,6 +211,19 @@ human-readable and linked to the relevant pull request or issue where applicable
   [ADR 008](docs/architecture/008-contradicciones.md) and
   [how it was checked](docs/research/contradicciones-entre-fuentes.md).
 
+### Changed — the white paper tells the project as it is now
+
+- **[`docs/spec/uos-white-paper.tex`](docs/spec/uos-white-paper.tex) has been rewritten**, title included. It was
+  from November, and some of what it reported had stopped being true. From the first page it shows the CBCT and the
+  scan as layers of 3D Gaussians, with what they give and what they do not. The example is now the simulated
+  patient, which can be shown whole ([its figures](docs/research/paciente-de-ejemplo.md)). One table lists twenty
+  evaluations with the commit each run started from: ten pass, six of them after failing first, nine fail, and
+  one compares our registration with two others and it beats neither.
+  [The complete list](docs/research/medidas-con-criterio.md) is new, and includes the fifteen of methods that were
+  dropped. It goes from 33 pages to 24, with nine figures: among them, the same Gaussians drawn by the right rule
+  and by the wrong one, a scan whose numbers look right and are not, the same case with and without what the models
+  inferred, and the registration checked in 100 people. ⚠️ It is a draft: what only the author can settle is in red.
+
 ### Security — whose case it is, without saying who
 
 - **Every container declared the same patient.** `CaseInput.patient_id` had a default,

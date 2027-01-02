@@ -601,7 +601,8 @@ Technical documentation aimed at developers and contributors stays in this READM
 |---|---|
 | [`docs/cierre-mvp.md`](docs/cierre-mvp.md) | what is measured, what is unresolved and what is left for later |
 | [`docs/spec/uos-format-spec-v0.4.tex`](docs/spec/uos-format-spec-v0.4.tex) | the format specification: what a `.uos` carries, how it is read, how it is extended |
-| [`docs/spec/uos-white-paper.tex`](docs/spec/uos-white-paper.tex) | why a new format is needed, which hypotheses were tested and with what results |
+| [`docs/spec/uos-white-paper.tex`](docs/spec/uos-white-paper.tex) | why a dental case needs a format, how the CBCT and the scan share one scene of 3D Gaussians, and what was measured |
+| [`docs/research/medidas-con-criterio.md`](docs/research/medidas-con-criterio.md) | every evaluation judged against criteria written before running it, passed or failed, and where the paper's figures come from |
 | [`docs/research/lector-independiente.md`](docs/research/lector-independiente.md) | whether the specification alone is enough to write another reader, tested twice |
 | [`docs/research/segmentacion-fdi-escaner.md`](docs/research/segmentacion-fdi-escaner.md) | why FDI segmentation is not solved, with the measurement |
 | [`docs/architecture/branching-and-release-workflow.md`](docs/architecture/branching-and-release-workflow.md) | how `develop`, `main`, pull requests, tags and releases are used |
@@ -630,8 +631,8 @@ Technical documentation aimed at developers and contributors stays in this READM
 
 [Apache License 2.0](LICENSE)
 
-**The images `docs/assets/visor/ejemplo-*` carry one more condition: their source has to be cited.** The
-crowns and the gum come from Poseidon3D, by Tibor Kubík and Michal Španěl, licensed under
+**The images `docs/assets/visor/ejemplo-*` and those in `docs/assets/articulo/` carry one more condition: their
+source has to be cited.** The crowns and the gum come from Poseidon3D, by Tibor Kubík and Michal Španěl, licensed under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/):
 
 > T. Kubík and M. Španěl, *LMVSegRNN and Poseidon3D: Addressing Challenging Teeth Segmentation Cases in
@@ -641,6 +642,8 @@ crowns and the gum come from Poseidon3D, by Tibor Kubík and Michal Španěl, li
 
 **They have been modified.** The model base of arches `000128` and `000101` was removed, they were closed
 together as if they were one mouth, and scanner noise, colour, roots and bone were added.
+`docs/assets/articulo/registro-corte.png` is a slice of another simulated patient, made the same way from two
+other arches. The two `docs/assets/articulo/numeros-*` show arch `000047` without its base.
 
 ---
 

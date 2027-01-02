@@ -1,9 +1,10 @@
 # El paciente de ejemplo
 
-> **Estado (2027-01-01):** de aquí salen las cifras del ejemplo que citan la
-> [especificación](../spec/uos-format-spec-v0.4.tex) y el [README](../../README.md). Describen **un** contenedor y no
-> prueban nada: es un paciente de diseño, de los que sirvieron para construir el registro. Lo que se ha medido con
-> un criterio puesto antes está en su propia nota.
+> **Estado (2027-01-01):** de aquí salen las cifras del ejemplo que citan el
+> [artículo](../spec/uos-white-paper.tex), la [especificación](../spec/uos-format-spec-v0.4.tex) y el
+> [README](../../README.md). Describen **un** contenedor y no prueban nada: es un paciente de diseño, de los que
+> sirvieron para construir el registro. Lo que se ha medido con un criterio puesto antes está en
+> [medidas-con-criterio](medidas-con-criterio.md).
 
 En el README está qué es real y qué inventado. Las coronas y la encía son de
 [Poseidon3D](dataset-poseidon3d.md), modificadas; lo demás lo ponen el [simulador](registro-simulado.md) y quien
@@ -13,10 +14,10 @@ escribió el informe y la ficha.
 |---|---|
 | Fichero | `example-patient.uos`, fuera del repositorio: pesa 126 MB |
 | SHA-256 | `db042fc454c27f28b52598a15b93e2e848044b33fa79fa2058d1ef5e5821a77c` |
-| Lo escribió | `caso_completo.py` desde `fb3c180`, con semilla 0. Tarda 16 minutos con una RTX 5070, 441 segundos de ellos en entrenar la apariencia, medidos en otra pasada con el ordenador libre. Numerar el escaneo va antes y aparte: minuto y medio sin tarjeta gráfica |
+| Lo escribió | `caso_completo.py` desde `fb3c180`, con semilla 0. Tarda 16 minutos con una RTX 5070, 441 segundos de ellos en entrenar la apariencia, medidos en otra pasada con el ordenador libre ([paso a paso](#cuánto-tarda-cada-paso)). Numerar el escaneo va antes y aparte: minuto y medio sin tarjeta gráfica |
 | Entradas | Un escaneo, un CBCT de 240 cortes, cinco fotos, un informe y una ficha |
 | Cómo se repiten las cifras | `uv run python scripts/figuras_articulo.py cifras --uos CASO.uos --paciente CARPETA` |
-| Las imágenes | Las del README y el visor son de la exportación anterior (`849995d`). Desde entonces solo cambian el campo ajustado, que el visor no dibuja, y la apariencia, que se entrenó otra vez |
+| Las imágenes | Las del README, el visor y la figura 1 del artículo son de la exportación anterior (`849995d`). Desde entonces solo cambian el campo ajustado, que el visor no dibuja, y la apariencia, que se entrenó otra vez. Las figuras 3 y 5 del artículo son de esta |
 
 ## Qué lleva
 
@@ -38,6 +39,11 @@ citan por su huella y no viajan. 19 vistas, 2 versiones en la cadena y 8 extensi
   ([563 µm](resolucion-apariencia.md)).
 - **Pesa** 125,9 MB, y comprimido serían 34,7. Casi todo es la densidad del CBCT, 93,0 MB, que bajaría al 12 %.
   Para enseñar los dientes en color y leer sus datos bastan 10 MB; las raíces y el hueso son otros 96.
+- **Como rejilla pesaría menos.** Los mismos vóxeles, 270 × 242 × 193 a 16 bits, son 25,2 MB. Las gaussianas no están
+  para ahorrar.
+- **Sin lo que puso un modelo** (`uos.remove_inference`) queda un contenedor válido de 97,2 MB. La malla, la densidad, los
+  datos y la ficha siguen igual, byte a byte. Se van los números de diente, los dientes en color, el color de cada uno, la capa
+  ajustada y las vistas. El registro se queda, y la nota de la cadena lo dice.
 
 ## Qué hizo el programa con el escaneo
 
@@ -48,6 +54,20 @@ citan por su huella y no viajan. 19 vistas, 2 versiones en la cadena y 8 extensi
 - **Dos bordes corregidos por una persona.** En la 17 y la 28 el programa no veía claro el surco. Se pusieron los que
   trae el conjunto de datos, dibujados por un clínico. El contenedor lo dice: qué dientes, cuántos puntos cambian y
   de dónde sale el borde.
+
+## Cuánto tarda cada paso
+
+En la pasada del cronómetro, por la hora de los ficheros que deja cada uno. Es lo que enseña la figura 4 del artículo.
+
+| Paso | Tiempo |
+|---|---:|
+| Arrancar, mirar si el CBCT sirve y leer los ficheros | 8 s |
+| Separar diente y hueso en el CBCT, colocarlo con el escaneo y poner número a sus puntos | 37 s |
+| Ajustar la densidad con menos gaussianas | 4 min 28 s |
+| Medir el color de cada diente | 10 s |
+| Pintar el escaneo y entrenar su apariencia | 9 min 49 s |
+| Escribir el contenedor y los demás ficheros, comparar las fuentes y validar | 52 s |
+| **Todo** | **16 min 6 s** |
 
 ## Qué dice el validador
 
