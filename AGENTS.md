@@ -1835,7 +1835,7 @@ wrote.
   chain that attached a value to *this* tooth, and the segmenter's confidence in the FDI
   code dominates it — which is why a `deterministic` value legitimately arrives at 0.745.
   The file says so in its own `regulatory` block, because every reader that does not know
-  reads it as a contradiction.
+  reads it as a contradiction. Since a model sets it, removing the inference leaves it at `null`.
 - ⚠️ **The colour of each tooth goes with the inference.** A program measures it on the photographs, but
   which pixels are of which tooth comes from the codes a model gave: it is layer 3 and travels in a
   `derived/clinical_NNN.json`, the same `color` block as before, without `confidence`, with the photograph
@@ -1917,6 +1917,7 @@ wrote.
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-02 | 0.26.0 | **What a reading of the specification found.** A language model that knew nothing of the project read it whole: 23 findings, all of them so. The sidecar of every layer-3 asset now has `model.version`, `model.weights_sha256`, `regulatory` and `generated`, with `null` for what is not known. The `side` of a measurement is `left`, `right` or `both`; the `A` of an occlusion report stays `null`, because it can mean "both" or "anterior". The record of losses is layer 2. `remove_inference` also sets the `confidence` of each tooth to `null`, because the model that numbers them sets it, and the chain says so; that of a measurement stays. The writer refuses an entry name that is absolute, has `..` or is not ASCII. The validator looks at all of it: names of entries (17g), the first byte of the file (1), dates, times and versions (4), a model's value in `clinical/` that does not say its layer (17d), a registration without `operator` (16, 17c) and a sidecar that leaves something out (17f, a warning). Four more containers in the conformance bench, 46 in all. The example patient and the other 42 give the same result. Format version and published schemas unchanged. |
 | 2027-01-02 | 0.26.0 | **The container says more about itself.** The saved views name the appearance (`gs`) when there is one: they asked for an id it no longer has. The manifest gives the Series and Study UIDs of the CBCT, which were only in its sidecar, and `deidentification` says that they are the original ones (`RetainUIDs`). The tooth codes of the appearance name the version of their model, and not only its hash. Older containers are read as before. Format version and published schemas unchanged. |
 | 2027-01-02 | 0.25.0 | **The grey range of a CBCT is the one of the whole series.** When the slices declared their smallest and largest value, the volume sidecar took those of the first slice, which may be nothing but air. Now it is always measured over every slice. And the validator always says that it read a newer minor version as its own, not only when it found fields it did not know. And the next version of a case says when it was written and with what, which it copied from the one before. No contract change. |
 | 2027-01-02 | 0.25.0 | **A scan in PLY says it is one.** The original does not travel and has no name, so its `media_type` is the only thing that says what it is, and for a PLY it said `application/octet-stream`. It is now `model/ply`; PLY has no registered type. Format version and published schemas unchanged. |
