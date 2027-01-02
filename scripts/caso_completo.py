@@ -56,6 +56,7 @@ from fusion_agents import arcada_del_nombre  # noqa: E402
 from ingestion_agents import ArtifactStore, lector_local  # noqa: E402
 
 FOTOS = ("*.jpg", "*.jpeg", "*.png")
+ESCANEOS = (".stl", ".ply")
 
 
 # ── Registro de ejecución ────────────────────────────────────────────────────────
@@ -409,12 +410,18 @@ def _escaneos(raiz: Path) -> list[Path]:
     ⚠️ Antes se apartaban las `*DigitalModelUnsectioned*` por «derivadas del CBCT», y no lo son: es
     el modelo cerrado que el programa del escáner saca de un escaneo. Puede ser el que toca, pero va
     detrás: por orden de nombre se adelantaba al escaneo de quien se llame Zapata.
+
+    Un PLY va detrás de los STL, y si se llama como uno de ellos es el mismo escaneo en otro
+    formato y no cuenta: se usa el STL, como siempre.
     """
     # `bite`, `BiteScan1`, `bite_reg`… y no «Bitencourt». Los que empiezan por punto los deja macOS.
     mordida = re.compile(r"bite(scan|reg|[^a-z]|$)|mordida")
-    return sorted((p for p in raiz.glob("*") if p.suffix.lower() == ".stl"
-                   and not p.name.startswith(".") and not mordida.search(p.stem.lower())),
-                  key=lambda p: ("unsectioned" in p.name.lower(), p.name))
+    suyos = sorted((p for p in raiz.glob("*") if p.suffix.lower() in ESCANEOS
+                    and not p.name.startswith(".") and not mordida.search(p.stem.lower())),
+                   key=lambda p: ("unsectioned" in p.name.lower(), p.suffix.lower() != ".stl",
+                                  p.name))
+    en_stl = {p.stem for p in suyos if p.suffix.lower() == ".stl"}
+    return [p for p in suyos if p.suffix.lower() == ".stl" or p.stem not in en_stl]
 
 
 def otros_escaneos(elegido: Path, raiz: Path) -> list[Path]:
@@ -435,7 +442,7 @@ def descubre(raiz: Path) -> CaseInput:
     """Las cuatro modalidades, localizadas por forma y no por nombre.
 
     El layout de una carpeta de clínica no es el de `synthetic.write_case`: el CBCT llega
-    en un subdirectorio con nombre de caso, la malla es STL y no OBJ, y los informes
+    en un subdirectorio con nombre de caso, la malla es STL o PLY y no OBJ, y los informes
     conviven con papeleo que no es clínico. `CaseInput.from_case_dir` no lo cubre, y
     forzarlo a cubrirlo metería en el contrato el layout de un proveedor concreto.
     """
@@ -477,12 +484,12 @@ def _fabrica_segmentador(caso, args, almacen, etq, motivos):
     from export_agents.anatomia import anatomical_frame
     from fusion_agents.registration import apply, quaternion_to_matrix
     from ingestion_agents.cbct_agent import _read_series, recorta_serie, tramo_regular
-    from ingestion_agents.mesh_agent import parse_stl
+    from ingestion_agents.mesh_agent import read_mesh
 
     sys.path.insert(0, str(RAIZ / "scripts"))
     from composicion_cbct_ios import probabilidad_por_modelo
 
-    malla = parse_stl(caso.mesh)
+    malla = read_mesh(caso.mesh)
     V = np.asarray(malla["positions"], dtype=np.float64)
 
     serie = _read_series(caso.cbct)
@@ -678,7 +685,7 @@ def main() -> int:
                     "se escribe en ningún sitio: solo su seudónimo.")
     ap.add_argument("--cbct", type=Path,
                     help="Directorio de una serie CBCT seleccionada explícitamente.")
-    ap.add_argument("--escaneo", type=Path, metavar="STL",
+    ap.add_argument("--escaneo", type=Path, metavar="STL|PLY",
                     help="Qué escaneo es el del caso. Sin esto se usa el primero de la carpeta por "
                          "orden de nombre y, si hay otro que podría serlo, queda dicho en la "
                          "revisión humana.")
@@ -848,8 +855,8 @@ def main() -> int:
             ap.error("--cbct debe ser un directorio de una sola serie DICOM")
         caso = replace(caso, cbct=args.cbct)
     if args.escaneo is not None:
-        if not args.escaneo.is_file() or args.escaneo.suffix.lower() != ".stl":
-            ap.error("--escaneo debe ser el fichero STL de un escaneo")
+        if not args.escaneo.is_file() or args.escaneo.suffix.lower() not in ESCANEOS:
+            ap.error("--escaneo debe ser el fichero STL o PLY de un escaneo")
         caso = replace(caso, mesh=args.escaneo)
     mordida = lee_mordida(args.mordida, caso.mesh) if args.mordida else None
     if args.fdi:
@@ -979,9 +986,9 @@ def main() -> int:
         from analysis_agents import rellena_etiquetas as _rellena
         from analysis_agents import rellena_huecos_interiores as _huecos
         from analysis_agents.separacion import separa_piezas as _separa
-        from ingestion_agents.mesh_agent import parse_stl as _stl
+        from ingestion_agents.mesh_agent import read_mesh as _lee
 
-        _malla_ios = _stl(caso.mesh)
+        _malla_ios = _lee(caso.mesh)
         _V = _np.asarray(_malla_ios["positions"], dtype=_np.float64)
         _Fc = _np.asarray(_malla_ios["faces"], dtype=_np.int64)
         _cruda = _np.load(args.fdi).astype(_np.int64)

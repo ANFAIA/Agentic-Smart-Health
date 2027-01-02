@@ -161,7 +161,7 @@ example container, and its patient does not exist (Appendix~\ref{app:figures}).
 \section{Introduction}\label{sec:intro}
 
 \subsection{What a \code{.uos} is}
-A dental case today is three unrelated things: one or two STL files from the intraoral
+A dental case today is three unrelated things: one or two meshes from the intraoral
 scanner, a directory of several hundred DICOM slices from the CBCT, and a PDF report.
 Each lives in its own coordinate system and opens in a different program. The
 \emph{relations} between them --- where this CBCT sits with respect to this scan, which
@@ -610,6 +610,10 @@ An asset that is declared but not carried sets \code{external} to \code{true}, a
   "bytes": 8255384, "media_type": "model/stl", "frame": "frame.ios_master" }
 \end{lstlisting}
 
+A referenced original has no file name, so its \code{media\_type} is the only thing that says what it
+is. PLY has no registered media type: the reference writer declares a scan in PLY as
+\code{model/ply}.
+
 \paragraph{Locators: where the original lives, as a hint.} A content address says
 \emph{which} file an asset is, not \emph{who} holds it. An asset
 \MAY{} therefore carry \code{locators}, each with a \code{kind} --- \code{dicomweb} for a
@@ -735,7 +739,7 @@ only the manifest and one asset. A writer \MAY{} override a single asset's value
 example container gives its two density layers 25, ahead of the volume they come from.
 
 \paragraph{On \code{derived\_from}.} \code{scene/scene.glb} is the scan converted to glTF, with the
-same triangles as the STL, and its \code{derived\_from} names \code{asset.ios}. So the manifest says,
+same triangles, and its \code{derived\_from} names \code{asset.ios}. So the manifest says,
 without anyone opening the GLB, that it is a conversion and not another source.
 
 \subsection{Locator}
@@ -1344,7 +1348,8 @@ it too, in \code{extras.uos\_source\_asset}.
 \paragraph{What the conversion loses.} glTF stores positions as \code{float32}. So does a binary STL,
 and from one nothing is lost: the 85{,}731 vertices of the example scene are those of the STL it was
 given, bit for bit. An OBJ is decimal text with some eight digits, and what does not fit in a
-\code{float32} is lost: less than 10\,nm within 100\,mm of the origin.
+\code{float32} is lost: less than 10\,nm within 100\,mm of the origin. A PLY is like the first when it
+stores its positions as \code{float}, and like the second when it is text or stores \code{double}.
 
 \subsection{The scene graph}\label{sec:graph}
 
@@ -1864,7 +1869,7 @@ There is no field for where the camera was. To know it, the photograph has to be
 which does not converge cheaply without calibration.
 
 \code{kind: document} covers PDFs, reports and any other file the case declares whose type
-has no better \code{kind} --- including the referenced scanner STL, which is a mesh but not
+has no better \code{kind} --- including the file of the scan, which is a mesh but not
 part of the renderable scene.
 
 % =============================================================================
@@ -3241,7 +3246,7 @@ in \code{uri}: it usually carries the patient's name.
 
 This is what \code{uos\_reversible} declares. What comes back is not the file that went in: it is
 that geometry with a per-vertex colour measured from the patient's own photographs and a
-per-vertex FDI code, neither of which the ingested STL ever had.
+per-vertex FDI code, neither of which was in it.
 
 \begin{enumerate}
   \item Read \code{scene/scene.glb}. Take \code{POSITION} and the index buffers of the

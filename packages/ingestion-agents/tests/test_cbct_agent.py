@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from core_schemas import Modality, ModalityStatus, Support
-from ingestion_agents import ArtifactStore, CBCTAgent, synthetic
+from ingestion_agents import ArtifactStore, CBCTAgent, IngestionOutput, synthetic
 from ingestion_agents.cbct_agent import (
     HU_SATURATION,
     _read_series,
@@ -412,13 +412,86 @@ def test_un_tramo_con_hueco_dentro_lo_sigue_declarando() -> None:
     assert cuenta_huecos(z) == 1
 
 
-def test_el_recorte_dental_deja_sitio_a_la_raiz_de_un_canino() -> None:
-    """Se localiza por el esmalte, y la raíz de un canino llega a medir 17 mm más."""
+# --- el recorte a los dientes ---------------------------------------------- #
+BOCA = np.s_[35:45, 15:45, 10:50]  # (z, y, x), con vóxeles de 1 mm
+
+
+def _cabeza(**bultos: tuple[tuple[slice, ...], float, float]) -> np.ndarray:
+    """Un volumen de 80 mm con bultos: `(dónde, qué parte es metal, de qué gris es el resto)`."""
+    v, azar = np.zeros((80, 80, 80), dtype=np.float32), np.random.default_rng(0)
+    for donde, metal, resto in bultos.values():
+        v[donde] = np.where(azar.random(v[donde].shape) < metal, 9000.0, resto)
+    return v
+
+
+def _caja(volumen: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     from ingestion_agents.cbct_agent import _caja_dental
 
-    volumen, z = np.zeros((60, 60, 60), dtype=np.float32), np.arange(60) * 1.0
-    volumen[25:35, 15:45, 10:50] = HU_SATURATION
-    caja = _caja_dental(volumen, (1.0, 1.0, 1.0), z)
-    assert caja is not None
-    np.testing.assert_allclose(caja[0], [10 - 8, 15 - 12, 25 - 20])
-    np.testing.assert_allclose(caja[1], [49 + 8, 44 + 12, 34 + 20])
+    return _caja_dental(volumen, (1.0, 1.0, 1.0), np.arange(80) * 1.0)
+
+
+COLLAR = np.s_[0:20, 40:80, 0:80]  # cinco veces más grande que la boca, por debajo y por detrás
+
+
+@pytest.mark.parametrize(("boca", "metal"), [
+    (BOCA, {}),
+    # La raíz de un canino llega a medir 17 mm más que su esmalte.
+    (BOCA, {"collar": (COLLAR, 0.2, 2500.0)}),
+    (BOCA, {"por arriba": (np.s_[62:80, 20:60, 5:75], 0.2, 2500.0)}),
+    # Más pequeño que la boca: ya no se iba a él, y sigue sin contar.
+    (BOCA, {"collar": (np.s_[0:8, 50:70, 20:60], 0.2, 2500.0)}),
+])
+def test_el_recorte_va_a_los_dientes_y_no_al_metal_de_fuera(boca, metal) -> None:
+    caja = _caja(_cabeza(boca=(boca, 0.0, HU_SATURATION), **metal))
+    np.testing.assert_allclose(caja[0], [10 - 8, 15 - 12, 35 - 20])
+    np.testing.assert_allclose(caja[1], [49 + 8, 44 + 12, 44 + 20])
+
+
+def test_una_boca_llena_de_metal_sigue_siendo_la_boca() -> None:
+    """En un caso real casi la mitad de lo que pasa de esmalte son coronas de metal. El brillo solo
+    no distingue un protector: hace falta que entre por el borde."""
+    con, sin = (_caja(_cabeza(boca=(BOCA, parte, HU_SATURATION))) for parte in (0.5, 0.0))
+    np.testing.assert_array_equal(con, sin)
+    # Y un CBCT que corta la boca por abajo, sin más metal que unos empastes.
+    abajo = _caja(_cabeza(boca=(np.s_[0:10, 15:45, 10:50], 0.03, HU_SATURATION)))
+    np.testing.assert_allclose(abajo[1], [49 + 8, 44 + 12, 9 + 20])
+
+
+@pytest.mark.parametrize(("bultos", "motivo"), [
+    ({}, "nada tan denso"),
+    ({"motas": (np.s_[40:41, 0:40, 0:20], 0.0, 2000.0)}, "nada tan denso"),
+    ({"collar": (COLLAR, 0.2, 2500.0)}, "protector de plomo"),
+    ({"boca": (BOCA, 0.0, 2000.0), "otra": (np.s_[60:70, 15:45, 10:50], 0.0, 2000.0)},
+     "2 zonas densas"),
+    # La boca y, fuera de ella, un metal casi igual de grande que no llega al borde.
+    ({"boca": (BOCA, 0.0, 2000.0), "casco": (np.s_[60:70, 15:45, 10:50], 1.0, 0.0)},
+     "2 zonas densas"),
+    ({"audífono": (np.s_[40:52, 40:52, 2:14], 0.8, 2500.0)}, "más pequeño que una dentadura"),
+])
+def test_si_no_esta_claro_cual_es_la_dentadura_no_elige(bultos, motivo: str) -> None:
+    with pytest.raises(ValueError, match=motivo):
+        _caja(_cabeza(**bultos))
+
+
+def test_sin_dentadura_clara_el_cbct_va_entero_y_lo_sabe_quien_revisa(
+        tmp_path: Path, store: ArtifactStore) -> None:
+    def ingiere(tope: int, **bultos) -> tuple[int, IngestionOutput]:
+        serie = synthetic.write_dicom_series(
+            tmp_path / "-".join(bultos), _cabeza(**bultos), (1.0, 1.0, 1.0))
+        salida = CBCTAgent(store, recorte_dental=True, max_primitives=tope).ingest(serie)
+        assert salida.ok
+        return salida.n_primitives or 0, salida
+
+    collar = (COLLAR, 0.2, 2500.0)
+    n, salida = ingiere(100_000, collar=collar)
+    assert n == 20 * 40 * 80 and not salida.hitl_reasons  # cabe todo: no se pierde nada
+    assert (salida.detail or "").startswith("sin recorte dental: no está claro")
+    n, salida = ingiere(50_000, collar=collar)
+    assert n < 50_000
+    [motivo] = salida.hitl_reasons
+    assert "no se ha recortado a los dientes" in motivo and "protector de plomo" in motivo
+
+    n, salida = ingiere(100_000, boca=(BOCA, 0.0, 2000.0),
+                        lejos=(np.s_[78:80, 78:80, 78:80], 0.0, 500.0))
+    assert n == 10 * 30 * 40 and not salida.hitl_reasons
+    assert (salida.detail or "").startswith("recorte dental: 12,000 de 12,008")

@@ -194,6 +194,17 @@ def _stl_truncado(tmp: Path) -> Path:
     return destino
 
 
+def _ply_imposible(tmp: Path) -> Path:
+    """Un PLY de doscientos bytes que anuncia cuatro mil millones de vértices."""
+    destino = tmp / "imposible.ply"
+    destino.write_bytes(
+        b"ply\nformat binary_little_endian 1.0\nelement vertex 4000000000\n"
+        b"property float x\nproperty float y\nproperty float z\nelement face 1\n"
+        b"property list uchar int vertex_indices\nend_header\n" + b"\0" * 49
+    )
+    return destino
+
+
 # --------------------------------------------------------------------------- #
 # Report
 # --------------------------------------------------------------------------- #
@@ -380,6 +391,14 @@ CASES: tuple[EdgeCase, ...] = (
         ModalityStatus.FAILED,
         "La cabecera anuncia mil triángulos y trae uno.",
         _stl_truncado,
+    ),
+    EdgeCase(
+        "ply-recuento-imposible",
+        "mesh",
+        ModalityStatus.FAILED,
+        "Reservar memoria para lo que dice la cabecera tumbaría la máquina: se mira antes si cabe "
+        "en el fichero.",
+        _ply_imposible,
     ),
     # --- Report ------------------------------------------------------------
     EdgeCase(

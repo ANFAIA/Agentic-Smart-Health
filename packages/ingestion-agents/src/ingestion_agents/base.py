@@ -95,6 +95,11 @@ class IngestionOutput(BaseModel):
         "Es para enseñarlo y no se guarda: la frase puede llevar el nombre del paciente.",
     )
 
+    hitl_reasons: list[str] = Field(
+        default_factory=list,
+        description="Lo que tiene que mirar una persona aunque la ingesta haya ido bien.",
+    )
+
     patient_pseudonym: str | None = Field(
         default=None,
         description="Seudónimo del paciente que declara el propio fichero, si declara uno. "
