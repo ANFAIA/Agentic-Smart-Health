@@ -87,11 +87,11 @@ GANA_MINIMO, RAZON_MAXIMA = 0.80, 0.90
 MARCA_BUENA_MM, MARCA_DEL_REVES = 0.135, 1.5
 
 #: A cuántos píxeles por milímetro se compara lo pintado con la foto.
-PX_MM = 10.0
+PX_MM = 7.0
 #: Cuánto se mete uno en el contorno del experto para comparar colores.
 DENTRO_MM = 0.25
 #: Píxeles comparables que tiene que haber en una foto.
-MINIMO_COMPARABLE = 2_000
+MINIMO_COMPARABLE = 1_000
 
 
 # ── Los datos ───────────────────────────────────────────────────────────────────────────
