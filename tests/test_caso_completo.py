@@ -233,6 +233,15 @@ def test_los_dientes_que_hay_que_mirar_van_en_un_renglon_por_motivo() -> None:
     assert cc.avisos_de_piezas([_pareja(11, 21)]) == []
 
 
+def test_dos_coronas_de_ancho_muy_distinto_se_avisan_una_sola_vez() -> None:
+    """Si la pareja ya lleva otro aviso, con ese basta."""
+    avisos = cc.avisos_de_piezas([_pareja(14, 15, "kept", narrow=True, review=True),
+                                  _pareja(45, 46)], [(15, 14), (46, 45), (23, 24)])
+
+    assert [a.split(":")[0] for a in avisos] == ["FDI 14 y 15", "FDI 46 y 45 · 23 y 24"]
+    assert "mucho más ancha" in avisos[1]
+
+
 # --- de qué colores se guarda el número -------------------------------------------------------- #
 PUESTAS = [17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27]
 IZQUIERDA = {21, 22, 23, 24, 25, 26, 27}

@@ -4,6 +4,8 @@
     uv run python scripts/benchmark_dientes_partidos.py diseno
     uv run python scripts/benchmark_dientes_partidos.py medida
     uv run python scripts/benchmark_dientes_partidos.py repaso
+    uv run python scripts/benchmark_dientes_partidos.py aviso-diseno
+    uv run python scripts/benchmark_dientes_partidos.py aviso --modelo c3
 
 **Los datos.** Las arcadas de Poseidon3D con el número que les puso el modelo sin ayuda, tal como
 las dejó guardadas `benchmark_huecos.py`, y la etiqueta del experto. Encima van el filtro de
@@ -15,6 +17,12 @@ terceros molares y las cinco limpiezas de `caso_completo.py`. No hace falta tarj
   versión no pasó P3.
 - `repaso`: las mismas 98 con una versión corregida, una vez por commit. Ya se habían visto, así que
   no confirma nada; por eso lleva un criterio más, P5.
+
+**El aviso de las que siguen partidas** (`separacion.desiguales`) se mide aparte, con V1-V3:
+
+- `aviso-diseno`: las 159 arcadas de arriba, con las que se eligió su umbral.
+- `aviso`: las 201 arcadas de IOSLandmarks-1k del examen del modelo abierto, con los números que
+  les puso allí cada modelo. Una sola vez, desde un commit limpio. Nadie las ha mirado para esto.
 
 Ver `docs/research/dientes-partidos.md`.
 """
@@ -38,7 +46,7 @@ sys.path.insert(0, str(RAIZ / "scripts"))
 import benchmark_huecos as bh  # noqa: E402
 from analysis_agents.identidad import quita_terceros_molares_pequenos  # noqa: E402
 from analysis_agents.margen_metricas import area_por_vertice  # noqa: E402
-from analysis_agents.separacion import separa_piezas  # noqa: E402
+from analysis_agents.separacion import desiguales, separa_piezas  # noqa: E402
 from benchmark_margen import limpieza_actual  # noqa: E402
 
 RESUMEN_EN = "Counts scanned crowns split between two tooth numbers, before and after separation."
@@ -62,6 +70,17 @@ PIERDE = 0.05
 MAXIMO_QUE_PIERDEN = 0.005
 #   P5  (solo `repaso`) como mucho ese mismo 0,5 % pierde el número que tenía bien puesto. P3 da el
 #       saldo, y con él doce que se pierden y nueve que se ganan parecen solo tres.
+
+# ── Criterios del aviso, fijados antes de mirar `aviso` ─────────────────────────────────
+#   V1  de las coronas que siguen partidas, un aviso nombra los dos números de 4 de cada 5 o más.
+#   V2  de las arcadas en las que solo avisa `desiguales`, 3 de cada 4 o más tienen algo mal.
+#   V3  de las arcadas sin nada mal, `desiguales` avisa en 1 de cada 10 como mucho.
+SENALADAS = 0.80
+ACIERTAN = 0.75
+EN_BALDE = 0.10
+# Un número está sobre la encía si el experto marca ahí encía en más de esta parte, y abarca dos
+# dientes si el segundo se lleva de él más de `PARTIDA`.
+SOBRE_ENCIA = 0.85
 
 
 def arcadas(parte: str) -> list[tuple[str, str]]:
@@ -147,12 +166,113 @@ def resume(filas: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+# ── El aviso de las que siguen partidas ─────────────────────────────────────────────────
+
+def que_esta_mal(etq: np.ndarray, experto: np.ndarray, area: np.ndarray) -> dict[str, Any]:
+    """Lo que hay mal en una arcada ya separada, según el experto.
+
+    `split` son las coronas partidas, con sus dos números. `wrong` dice si además hay alguna sin
+    número o con el de otra, un número sobre la encía o uno que abarca dos dientes.
+    """
+    por = reparto(etq, experto, area)
+    partidas = [[q, *sorted((r["main"], r["second"]))] for q, r in por.items()
+                if r["other"] > PARTIDA]
+    mal = bool(partidas) or any(r["main"] != q for q, r in por.items())
+    for n in np.unique(etq[etq > 0]):
+        suyos = experto[etq == n]
+        dientes = np.sort(np.unique(suyos[suyos > 0], return_counts=True)[1])[::-1]
+        mal |= bool((suyos == 0).mean() > SOBRE_ENCIA)
+        mal |= bool(len(dientes) > 1 and dientes[1] > PARTIDA * dientes.sum())
+    return {"split": partidas, "wrong": mal}
+
+
+def avisos_de(pos: np.ndarray, etq: np.ndarray, parejas: list[dict[str, Any]]
+              ) -> dict[str, list[list[int]]]:
+    """Las parejas que nombra cada aviso: los que ya había (`old`) y el del ancho (`new`)."""
+    return {"old": [sorted(p["pair"]) for p in parejas if p["review"]],
+            "new": [sorted(p) for p in desiguales(pos, etq)]}
+
+
+def una_con_aviso(caso: tuple[str, str]) -> dict[str, Any]:
+    """Una arcada de Poseidon3D (`parte`, `arcada`) o del examen (`modelo`, `arcada`)."""
+    de, nombre = caso
+    if de in PREDICHAS:
+        m = bh.fp.carga(bh.ABIERTAS / f"{nombre}.npz")
+        pos, tri = m["pos"].astype(np.float64), m["tri"].astype(np.int64)
+        experto = m["labels"].astype(np.int64)
+        with np.load(bh.SALIDA / de / PREDICHAS[de] / f"{nombre}.npz") as z:
+            cruda = z["libre"].astype(np.int64)
+        limpias = limpieza_actual(pos, quita_terceros_molares_pequenos(pos, tri, cruda)[0])
+    else:
+        import benchmark_modelo_abierto as bma
+
+        pos, tri, marcado = bma.malla_de("examen", nombre)
+        assert marcado is not None
+        experto = marcado
+        limpias = bma._limpias(pos, tri, bma.cruda_de(de, "examen", nombre),
+                               bma.tallas_de(de, "examen"))
+    etq, parejas = separa_piezas(pos, tri, limpias)
+    return {"arch": nombre, **que_esta_mal(etq, experto, area_por_vertice(pos, tri)),
+            **avisos_de(pos, etq, parejas)}
+
+
+def resume_aviso(filas: list[dict[str, Any]]) -> dict[str, Any]:
+    """V1-V3, y lo mismo sin el aviso nuevo."""
+    partidas = [(x, p[1:]) for x in filas for p in x["split"]]
+    antes = sum(p in x["old"] for x, p in partidas)
+    ahora = sum(p in x["old"] + x["new"] for x, p in partidas)
+    solas = [x for x in filas if x["new"] and not x["old"]]
+    bien = [x for x in filas if not x["wrong"]]
+    aciertan = sum(x["wrong"] for x in solas)
+    en_balde = sum(bool(x["new"]) for x in bien)
+    return {
+        "arches": len(filas), "arches_wrong": len(filas) - len(bien), "split": len(partidas),
+        "named_before": antes, "named_now": ahora,
+        "arches_flagged": {"old": sum(bool(x["old"]) for x in filas),
+                           "new": sum(bool(x["new"]) for x in filas),
+                           "either": sum(bool(x["old"] or x["new"]) for x in filas)},
+        "flagged_and_wrong": {k: sum(bool(x[k]) and x["wrong"] for x in filas)
+                              for k in ("old", "new")},
+        "only_new": len(solas), "only_new_and_wrong": aciertan,
+        "fine": len(bien), "fine_flagged": {k: sum(bool(x[k]) for x in bien)
+                                            for k in ("old", "new")},
+        "criteria": {"V1": ahora >= SENALADAS * len(partidas),
+                     "V2": aciertan >= ACIERTAN * len(solas),
+                     "V3": en_balde <= EN_BALDE * len(bien)},
+    }
+
+
+def mide_aviso(args: argparse.Namespace) -> int:
+    """`aviso-diseno`, o `aviso` con los números que puso un modelo en su examen."""
+    registro: dict[str, Any] = {}
+    if args.parte == "aviso":
+        import benchmark_modelo_abierto as bma
+
+        registro = bh._commit_limpio()[1]
+        casos = [(args.modelo, c) for c in bma.casos_de("examen")]
+    else:
+        casos = arcadas("diseno") + arcadas("medida")
+    salida = SALIDA / f"{args.parte}{f'-{args.modelo}' if args.parte == 'aviso' else ''}.json"
+    if args.parte == "aviso" and salida.exists():
+        raise SystemExit(f"⚠ esto ya se midió: {salida.name}. Es una sola vez.")
+    with ProcessPoolExecutor(args.procesos) as ex:
+        filas = list(ex.map(una_con_aviso, casos))
+    r = resume_aviso(filas)
+    print(json.dumps(r, indent=2, ensure_ascii=False))
+    SALIDA.mkdir(parents=True, exist_ok=True)
+    salida.write_text(json.dumps({"run": registro, "summary": r, "arches": filas}, indent=1) + "\n")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("parte", choices=("diseno", "medida", "repaso"))
+    ap.add_argument("parte", choices=("diseno", "medida", "repaso", "aviso-diseno", "aviso"))
     ap.add_argument("--procesos", type=int, default=4)
+    ap.add_argument("--modelo", default="c3", help="(solo `aviso`) de quién son los números")
     args = ap.parse_args()
+    if args.parte.startswith("aviso"):
+        return mide_aviso(args)
     registro: dict[str, Any] = {}
     if args.parte != "diseno":
         registro = bh._commit_limpio()[1]

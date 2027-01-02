@@ -71,6 +71,14 @@ CORRE_MUCHO_MM = 5.0
 # Mover una frontera cambia dónde empieza la siguiente, así que se repasa una vez.
 PASADAS = 2
 
+# Dos vecinos de verdad no se llevan más de esto en ancho, cada uno en veces el suyo de tabla y en
+# logaritmo: 1,57 veces. Se mide en los últimos mm de la corona, que es donde la etiqueta no se
+# desborda por la encía. Dos números más lejos de `VECINOS_MM` no son vecinos: falta algo en medio.
+DESIGUALES = 0.45
+PUNTA_MM = 3.5
+VECINOS_MM = 15.0
+MINIMO_DE_VERTICES = 100
+
 
 def separa_piezas(
     pos: np.ndarray, tri: np.ndarray, etq: np.ndarray,
@@ -109,6 +117,42 @@ def separa_piezas(
         hecho["narrow"], mala = _como_queda(pos, salida, aristas, dual, en_surco, a, b)
         hecho["review"] = hecho["action"] == "joined" or hecho["narrow"] or mala
     return salida, list(parejas.values())
+
+
+def desiguales(pos: np.ndarray, etq: np.ndarray) -> list[tuple[int, int]]:
+    """Las parejas de vecinos en las que una corona es mucho más ancha que la otra para lo que son.
+
+    Ve lo que el surco no puede ver. Si la frontera se ha ido a la fisura de una muela, los dos
+    trozos quedan separados por un surco y parecen dos dientes, pero uno mide de más y otro de
+    menos. Pasa igual con un número que abarca dos dientes, con uno puesto sobre la encía y donde
+    los números van corridos. No dice cuál de las cuatro cosas es.
+    """
+    pos, etq = np.asarray(pos, np.float64), np.asarray(etq, np.int64)
+    cuales, cuantos = np.unique(etq[etq > 0], return_counts=True)
+    # De la 18 a la 28, o de la 48 a la 38.
+    fila = sorted((int(q) for q, n in zip(cuales, cuantos, strict=True)
+                   if n > MINIMO_DE_VERTICES and ancho_admitido(q)),
+                  key=lambda q: 8 - q % 10 if q // 10 in (1, 4) else 7 + q % 10)
+    if len(fila) < 4 or not (etq == 0).any():
+        return []  # sin arco o sin encía no se sabe hacia dónde se muerde
+    centros = np.stack([pos[etq == q].mean(axis=0) for q in fila])
+    morder = np.linalg.svd(centros - centros.mean(axis=0))[2][2]
+    morder = morder * np.sign((pos[etq > 0].mean(axis=0) - pos[etq == 0].mean(axis=0)) @ morder)
+    puntas = []
+    for q in fila:
+        suyos = pos[etq == q]
+        alto = suyos @ morder
+        puntas.append(suyos[alto >= np.quantile(alto, 0.98) - PUNTA_MM])
+    centros = np.stack([p.mean(axis=0) for p in puntas])
+    anchos = []
+    for k, (q, p) in enumerate(zip(fila, puntas, strict=True)):
+        rumbo = centros[min(k + 1, len(fila) - 1)] - centros[max(k - 1, 0)]
+        rumbo = rumbo - (rumbo @ morder) * morder
+        x = p @ (rumbo / max(float(np.linalg.norm(rumbo)), 1e-12))
+        anchos.append(float(np.ptp(np.quantile(x, [0.01, 0.99]))) / (ancho_admitido(q) or 1.0))
+    distinto = np.abs(np.diff(np.log(np.maximum(anchos, 1e-3))))
+    cerca = np.linalg.norm(np.diff(centros, axis=0), axis=1) < VECINOS_MM
+    return [(fila[k], fila[k + 1]) for k in np.flatnonzero((distinto >= DESIGUALES) & cerca)]
 
 
 def _una_pareja(

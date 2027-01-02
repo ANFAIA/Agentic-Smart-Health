@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
-from analysis_agents.separacion import separa_piezas
+from analysis_agents.separacion import desiguales, separa_piezas
 
 PASO = 0.25
 
@@ -198,3 +198,57 @@ def test_un_escaneo_sin_dientes_o_con_uno_no_falla() -> None:
     for etq in (np.zeros(len(pos), dtype=np.int64), np.where(cual == 1, 11, 0)):
         salida, parejas = separa_piezas(pos, tri, etq)
         assert np.array_equal(salida, etq) and parejas == []
+
+
+def _fila() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Cinco coronas de 9 mm con sus números: cada una mide lo que su tabla, o casi."""
+    pos, _, cual = _arcada([0.0, 8.8, 17.6, 26.4, 35.2])
+    return pos, cual, np.array([0, 17, 16, 11, 21, 26])[cual]
+
+
+def test_una_fila_de_dientes_enteros_no_avisa() -> None:
+    pos, _, etq = _fila()
+
+    assert desiguales(pos, etq) == []
+
+
+def test_avisa_si_un_numero_se_lleva_media_corona_de_al_lado() -> None:
+    """La frontera entre la 17 y la 16 ha caído en mitad de la 16: las dos parecen un diente."""
+    pos, cual, etq = _fila()
+    mal = np.where((cual == 2) & (pos[:, 0] < 9.5), 17, etq)
+
+    assert (17, 16) in desiguales(pos, mal)
+
+
+def test_avisa_si_un_numero_abarca_dos_dientes() -> None:
+    pos, cual, etq = _fila()
+    mal = np.where(cual == 3, 16, etq)
+
+    assert desiguales(pos, mal) == [(17, 16), (16, 21)]
+
+
+def test_lo_que_se_desborda_por_la_encia_no_cuenta_como_ancho() -> None:
+    """La etiqueta de una muela baja 4 mm por la encía de detrás: la corona sigue midiendo igual."""
+    pos, cual, etq = _fila()
+    largas = pos * [1.0, 1.0, 1.5]  # coronas de 9 mm de alto: la encía queda lejos de la punta
+    mal = np.where((cual == 0) & (pos[:, 0] < -4.0), 17, etq)
+
+    assert desiguales(largas, mal) == []
+
+
+def test_el_escaneo_girado_da_lo_mismo() -> None:
+    pos, cual, etq = _fila()
+    mal = np.where(cual == 3, 16, etq)
+    giro = np.linalg.qr(np.random.default_rng(0).normal(size=(3, 3)))[0]
+    giro = giro * np.sign(np.linalg.det(giro))
+
+    assert desiguales(pos @ giro.T + 40.0, mal) == desiguales(pos, mal)
+
+
+def test_sin_arco_o_sin_encia_no_dice_nada() -> None:
+    pos, cual, etq = _fila()
+    mal = np.where(cual == 3, 16, etq)
+
+    assert desiguales(pos[cual > 0], mal[cual > 0]) == []
+    assert desiguales(pos, np.where(np.isin(mal, (17, 16)), mal, 0)) == []
+    assert desiguales(pos, np.zeros(len(pos), dtype=np.int64)) == []

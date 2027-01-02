@@ -177,13 +177,16 @@ def aviso_sin_lista(ausentes: list[str], etiquetas: list[int]) -> str | None:
             "`segmentar_fdi.py --denticion` la usa)")
 
 
-def avisos_de_piezas(parejas: list[dict]) -> list[str]:
+def avisos_de_piezas(parejas: list[dict], desiguales: list[tuple[int, int]] | None = None
+                     ) -> list[str]:
     """Las fronteras entre dientes que tiene que mirar una persona, en un renglón por motivo.
 
-    `parejas` es lo que devuelve `separa_piezas`. Con un renglón por pareja, una arcada difícil
-    llenaría ella sola la revisión.
+    `parejas` es lo que devuelve `separa_piezas`, y `desiguales`, lo que devuelve la función de ese
+    nombre. Con un renglón por pareja, una arcada difícil llenaría ella sola la revisión.
     """
     juntas, estrechas, raras = [], [], []
+    ya = {tuple(sorted(p["pair"])) for p in parejas if p["review"]}
+    distintas = ["{} y {}".format(*p) for p in desiguales or [] if tuple(sorted(p)) not in ya]
     for p in parejas:
         nombre = "{} y {}".format(*p["pair"])
         if p["action"] == "joined":
@@ -199,6 +202,9 @@ def avisos_de_piezas(parejas: list[dict]) -> list[str]:
                     "encía: comprobarlo en el escaneo"),
         (raras, "la frontera entre los dos es demasiado larga o corre a lo largo de la arcada. "
                 "Uno puede llevar un trozo del otro: comprobarlo en el escaneo"),
+        (distintas, "una corona sale mucho más ancha que la de al lado para lo que miden esos "
+                    "dientes. Puede abarcar dos, llevar un trozo de la otra o tener un número que "
+                    "no es el suyo: comprobarlo en el escaneo"),
     ) if cuales]
 
 
@@ -996,6 +1002,7 @@ def main() -> int:
         from analysis_agents import quita_motas as _motas
         from analysis_agents import rellena_etiquetas as _rellena
         from analysis_agents import rellena_huecos_interiores as _huecos
+        from analysis_agents.separacion import desiguales as _desiguales
         from analysis_agents.separacion import separa_piezas as _separa
         from ingestion_agents.mesh_agent import read_mesh as _lee
 
@@ -1057,7 +1064,7 @@ def main() -> int:
         if _movidos := sum(p["moved"] for p in _parejas if p["action"] == "cut"):
             print(f"  frontera entre dientes llevada a su surco: {_movidos:,} vértices "
                   "cambian de diente")
-        motivos_piezas = avisos_de_piezas(_parejas)
+        motivos_piezas = avisos_de_piezas(_parejas, _desiguales(_V, etq_ios))
         for _m in motivos_piezas:
             print(f"  ⚠ {_m}")
         # ⚠️ **El recorte al cuello (`recorta_al_cuello`) NO se aplica, y está medido.**

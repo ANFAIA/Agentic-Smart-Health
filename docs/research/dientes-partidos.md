@@ -156,7 +156,8 @@ Una vez por versión, desde un commit limpio (`e49c42c`, `95763c7` y `7d88dc4`):
 Ninguna de las 20 parejas que junta son dos dientes del experto.
 
 **El aviso no lo ve todo, y a veces sobra.** De las 25 coronas que siguen partidas señala 18; las otras 7 siguen
-partidas y **nadie lo dice**. Y avisa en 46 de las 98 arcadas, cuando solo 20 tienen alguna partida.
+partidas y **nadie lo dice** (§8 intenta arreglarlo). Y avisa en 46 de las 98 arcadas, cuando solo 20 tienen
+alguna partida.
 
 ## 7 · En escaneos de verdad
 
@@ -178,7 +179,49 @@ tenían los números del modelo:
 En el escaneo de la clínica que se ha probado no avisa de nada, lleva las doce fronteras a su surco y cambia el
 3 % de la superficie de los dientes.
 
-## 8 · Lo que no arregla
+## 8 · Las que seguían partidas sin aviso
+
+En casi todas, la frontera se ha ido a la fisura de una muela. Los dos trozos quedan separados por un surco, así que
+parecen dos dientes enteros, y mirando la frontera no se nota.
+
+**Lo que las delata es el ancho.** Un trozo mide de menos y el otro de más para el diente que dice ser. `desiguales`,
+en `analysis_agents.separacion`, mide cada corona a lo largo de la arcada, la compara con el ancho de tabla de su número
+y avisa si dos vecinas se llevan más de 1,57 veces. Solo mira los 3,5 mm de la punta: más abajo la etiqueta se desborda
+por la encía. No cambia ningún número.
+
+También salta si un número abarca dos dientes, si está puesto sobre la encía o si va corrido. Eso hay que mirarlo igual.
+
+**Con qué se ha construido.** Con las 159 arcadas de antes, diseño y medida juntas, así que no prueba nada. 113 tienen
+algo mal: una corona partida, un diente sin número o con el de otro, o un número que abarca dos o que está sobre la encía.
+
+| En las 159 de diseño | Los avisos de antes | Con este |
+|---|---:|---:|
+| Coronas partidas de las que se avisa, de 41 | 31 | 36 |
+| Arcadas con algún aviso | 80 | 108 |
+| De las 28 que avisan solo por este, las que tienen algo mal | – | 26 |
+| Arcadas sin nada mal en las que avisa, de 46 | 10 | 2, contando solo este |
+
+**Lo que se probó y se dejó:**
+
+- **Buscar otro surco dentro de cada número.** Casi no da falsas alarmas: con las etiquetas del experto salta en uno de
+  2.100 dientes. Pero de las calladas solo ve tres, y esas ya las ve el ancho.
+- **Avisar de las fronteras que se han movido mucho.** Se mueven igual las buenas que las malas.
+- **El ancho de la corona entera**, sin quitar lo de abajo. La encía que se lleva la etiqueta lo tapa todo.
+
+**Qué lo decide**, y se fija antes de medir. Las 201 arcadas de [IOSLandmarks-1k](dataset-ioslandmarks.md) con las que se
+examina [el modelo abierto](modelo-fdi-abierto.md): nadie las ha mirado para esto. Se usan los números que pone allí el
+modelo que quede por defecto, y se miden una sola vez, desde el commit que trae estos criterios.
+
+| | Qué | Se cumple si |
+|---|---|---|
+| **V1** | Ya no se callan | de las coronas que siguen partidas, un aviso nombra los dos números de 4 de cada 5 o más |
+| **V2** | Acierta | de las arcadas en las que solo avisa este, 3 de cada 4 o más tienen algo mal |
+| **V3** | No molesta | de las arcadas sin nada mal, avisa en 1 de cada 10 como mucho |
+
+**El aviso entra si se cumplen V2 y V3.** V1 dice si se puede dar por arreglado. Con el otro modelo se cuenta lo mismo y no
+decide.
+
+## 9 · Lo que no arregla
 
 - **No numera.** Un diente con el número del vecino, pero entero, se queda igual.
 - **No toca la encía.** Si la etiqueta se desborda por debajo del margen, sigue desbordada.
