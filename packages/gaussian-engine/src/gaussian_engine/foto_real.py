@@ -94,12 +94,12 @@ ENCIA_CLARA = 0.85
 #: Donde llega menos de esta luz (en logaritmo, frente a la de toda la foto), no se coge lo que
 #: queda por debajo de esta parte de la claridad de los dientes: parecería una caries.
 AL_BORDE, POCA_LUZ, SOMBRA = 0.75, -0.5, 0.7
-#: En las de la cara de masticar, la mejilla hace sombra solo por un lado, y es roja porque la luz
-#: pasa por ella: el rojo, frente al verde, es al menos estas veces el de los dientes.
-ROJIZA = 1.2
 #: Ahí, y en las fotos de la cara de masticar, tampoco se coge la encía que queda por debajo de esta
 #: parte de la claridad de toda la encía: es el hueco de la mejilla.
 ENCIA_OSCURA = 0.5
+#: En las de la cara de masticar, la mejilla hace sombra solo por un lado, y es roja porque la luz
+#: pasa por ella: el rojo, frente al verde, es al menos estas veces el de los dientes.
+ROJIZA = 1.2
 
 #: Separación de las gaussianas en los dientes, en la encía de alrededor y en lo demás.
 PASO_DIENTE_MM = 0.17
