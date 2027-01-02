@@ -115,6 +115,20 @@ def test_un_fichero_roto_no_se_queda_con_el_nombre_del_bueno(remoto: dict, tmp_p
     assert not (tmp_path / "001/001_cbct.nii.gz").exists()
 
 
+def test_si_no_queda_sitio_en_el_disco_se_para(tmp_path: Path, monkeypatch) -> None:
+    """Llenarlo dejaría a medias lo que estén haciendo los demás."""
+    bajados: list[str] = []
+    libre = iter([30e9, 9e9])
+    monkeypatch.setattr(fc, "indice", lambda: dict.fromkeys(
+        json.loads(fc.SORTEO.read_text(encoding="utf-8"))["diseno"], {}))
+    monkeypatch.setattr(fc, "baja", lambda caso, *resto: bajados.append(caso))
+    monkeypatch.setattr(fc.shutil, "disk_usage",
+                        lambda ruta: type("Disco", (), {"free": next(libre)}))
+    with pytest.raises(SystemExit, match="menos de 10 GB en el disco: me paro antes de 212"):
+        fc.main(["diseno", "--destino", str(tmp_path)])
+    assert bajados == ["265"]
+
+
 def test_hay_que_decir_que_grupo(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(fc, "indice", conjunto)
     with pytest.raises(SystemExit):
