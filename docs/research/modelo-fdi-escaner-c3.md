@@ -30,7 +30,7 @@ Teeth3DS+ lo permitía, y no es así: es CC BY-NC-ND 4.0, no CC BY
 autores del dataset, y usar C3 en un producto, una licencia comercial suya. El entrenamiento no
 ha visto ningún dato clínico propio. Un modelo publicable se entrena con datos de licencia
 abierta. Ya hay uno, [el modelo abierto](modelo-fdi-abierto.md), cuya segunda versión cumple los criterios
-para publicarlo y para sustituir a este. **Desde el 2027-01-02 es el de por defecto**, y C3 queda para repetir
+para publicarlo y para sustituir a este. **Desde el 2027-01-02 es el de por defecto y sus [pesos están publicados](https://huggingface.co/lgarbayo/fdi-abierto-2)**, y C3 queda para repetir
 lo que se midió con él.
 
 ## 2 · El pipeline completo, tal como se mide

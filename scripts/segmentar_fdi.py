@@ -11,9 +11,11 @@ la agregación punto→diente se instale y se testee en el workspace normal, y e
 del modelo sea cosa del llamante. Este script es ese llamante.
 
 Por defecto usa `data/processed/a3-checkpoints/fdi-abierto-2.pt`, **el modelo abierto**, desde el
-2027-01-02. Aprendió solo de Poseidon3D, que es CC BY 4.0. No necesita arcadas de referencia: las
-posturas desde las que mira y el tamaño de los dientes viajan con los pesos, así que con él
-`--referencia`, `--referencias-entrenamiento` y `--marco-canonico` no hacen nada.
+2027-01-02. Se descarga de https://huggingface.co/lgarbayo/fdi-abierto-2 y se deja ahí. Aprendió
+solo de Poseidon3D, que es CC BY 4.0, y los pesos llevan la misma licencia. No necesita arcadas
+de referencia: las posturas desde las que mira y el tamaño de los dientes viajan con los
+pesos, así que con él `--referencia`, `--referencias-entrenamiento` y `--marco-canonico` no
+hacen nada.
 
 Lo decidió el responsable del proyecto después de que cumpliera los dieciocho criterios fijados
 antes, medidos una vez en 201 arcadas que no había visto: acierta 2.623 de 2.698 dientes, y 2.683
@@ -631,6 +633,9 @@ def main() -> int:
     args = ap.parse_args()
     if args.solo_avisa and not args.denticion:
         ap.error("--solo-avisa necesita --denticion")
+    if not args.checkpoint.is_file():
+        ap.error(f"no están los pesos, {args.checkpoint}. Los de por defecto se descargan de "
+                 "https://huggingface.co/lgarbayo/fdi-abierto-2")
     args.salida.mkdir(parents=True, exist_ok=True)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     # Antes de cargar el modelo: una lista mal escrita tiene que fallar en el acto.

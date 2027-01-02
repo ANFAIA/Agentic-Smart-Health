@@ -7,7 +7,8 @@
 > sustituir a C3** (§13), fijados antes y medidos una vez en 201 arcadas que no había visto ningún modelo. Con la lista de
 > dientes del paciente acierta 2.683 de 2.698 (99,4 %), y sin ella, 2.623 (97,2 %). Sin la lista se sigue equivocando a menudo
 > donde falta un diente, y casi nunca avisa. Con ese resultado, el responsable del proyecto decidió el mismo día publicarlo y
-> ponerlo por defecto. **Ya es el de por defecto**; los pesos se están preparando para subirlos.
+> ponerlo por defecto. **Ya es el de por defecto, y los pesos están publicados** en
+> [Hugging Face](https://huggingface.co/lgarbayo/fdi-abierto-2), con licencia CC BY 4.0.
 >
 > La primera, `abierto-1`, se quedó a un diente del criterio para publicarla (§9). La segunda no aprende de quince arcadas que el
 > experto había numerado mal, usa mejor la lista y avisa cuando duda (§10).
@@ -620,7 +621,7 @@ uv run python scripts/fetch_poseidon3d.py --evaluacion-final
 
 | | |
 |---|---|
-| Pesos | `fdi-abierto-2.pt`, 40.163.483 bytes. No están en el repositorio |
+| Pesos | `fdi-abierto-2.pt`, 40.163.483 bytes. No están en el repositorio: se descargan de [Hugging Face](https://huggingface.co/lgarbayo/fdi-abierto-2) |
 | sha256 | `278b3fd95518e30db1ca6ba2bcfaddc58a8d7c4fdb4562b0ed316c1afe1161b8` |
 | Código | `a3fb6f6`, sin nada por confirmar |
 | Arcadas | 181; el sha256 de la lista es `a041471b863afc476e231cbad527098d3289b7099a703728064300630bb184ee` |
