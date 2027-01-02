@@ -4,12 +4,11 @@ Documento de cierre del MVP. Explica el contenedor desde el lado del uso: qué h
 qué problema concreto resuelve cada parte, y qué habilita más adelante. La especificación
 formal es `UOS-SPEC-v0.4` y el esquema publicado, `schemas/uos-manifest-0.4.schema.json`.
 
-**Quién lo mantiene y cómo se llama.** La especificación la mantiene Histora (Gemedata Inc.).
-El editor y titular del copyright sigue siendo Luis Garbayo Fernández, y Apache 2.0 cubre por
-igual el documento y la implementación de referencia. Los identificadores nombran el formato
-y no a quien lo mantiene: extensiones `uos_*`, perfiles y esquemas `uos-*/x.y`, y el media type
-propuesto `application/vnd.uos+zip`, sin registrar, cuyo registrante previsto es Gemedata Inc.
-La 0.3 los llamaba `histora_*`, y un contenedor 0.3 se sigue leyendo con sus nombres antiguos
+**Quién lo mantiene y cómo se llama.** La especificación la mantiene su editor y titular del
+copyright, Luis Garbayo Fernández, y Apache 2.0 cubre por igual el documento y la implementación
+de referencia. Los identificadores nombran el formato y no a quien lo mantiene: extensiones
+`uos_*`, perfiles y esquemas `uos-*/x.y`, y el media type propuesto `application/vnd.uos+zip`, sin
+registrar. La 0.3 los llamaba `histora_*`, y un contenedor 0.3 se sigue leyendo con sus nombres antiguos
 (spec §15, «Reading a 0.3 container»).
 
 ## 0 · El problema que existe hoy en una clínica
@@ -223,8 +222,6 @@ supuso, en una entrega.
   propósito.
 - **No arregla que la segmentación FDI esté mal.** La aísla y la etiqueta; ver §7 de
   `docs/research/segmentacion-fdi-escaner.md`.
-- **No define todavía el rango de ventana del volumen** (`value_range` va a `null`, con su
-  aviso). Rellenarlo con un valor inventado sería peor que dejarlo vacío.
 - **No es un estándar**: es una propuesta de contenedor con su esquema publicado y su
   validador, y hasta que otro implementador lo lea y lo abra no es más que eso.
 

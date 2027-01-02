@@ -282,7 +282,7 @@ that fixes whatever the new version finds.
 | Field | Value |
 |---|---|
 | **Name** | `docs-guardian` |
-| **Version** | `0.11.0` |
+| **Version** | `0.12.0` |
 | **Location** | [`scripts/docs_sync.py`](scripts/docs_sync.py) |
 | **Status** | `active` |
 | **Trigger** | `pre-commit` hook (**does not block**) · `ai-code-review.yml` · `literature-watch.yml` |
@@ -317,7 +317,7 @@ that fixes whatever the new version finds.
 | `vacios` | a component with a README card ↔ that it has code, or that the card declares it a placeholder |
 | `bloques` | that the generated tables match the code |
 | `campos` | that the specification's field tables match the Pydantic types, and the tables of the dental record its CSV files |
-| `version_uos` | `UOS_VERSION` ↔ the places that copy it: the package's `pyproject`, both published schemas' `title` and `$id` — the `$id` against the tag name `esquema.py` declares in `TAG`, pre-release suffix included — the report schema's `const`, the fixture bank's index, the specification's `\uosver`, and the README's animation, of which it reads only the version |
+| `version_uos` | `UOS_VERSION` ↔ the places that copy it: the package's `pyproject`, both published schemas' `title` and `$id` — the `$id` against the tag name `esquema.py` declares in `TAG`, pre-release suffix included — the report schema's `const`, the fixture bank's index, the specification's `\uosver`, and the README's animation, of which it reads only the version. And that the cover says *Draft* exactly while the tag carries `-draft`, with that tag in the address the specification prints |
 | `tag_esquema` | that the git tag a schema's `$id` is pinned to publishes **that** schema — existing is not enough: the tag resolved to a copy that rejected our own output. A schema whose `$id` names no tag is checked against the one tag the others name |
 
 > **Why the guardians are not versioned.** Giving them a `__version__` and comparing it,
@@ -375,6 +375,7 @@ this sentence, CI says so with the file and the line. There are 13 marked number
 | 2026-12-28 | 0.9.0 | `campos` also covers the dental record: the specification's tables of fields, rules and licence notices are generated from the CSV files in `packages/uos/src/uos/ficha/`, so a row added there and not in the document fails in CI. |
 | 2026-12-31 | 0.10.0 | `version_uos` also reads the README's animation. It is generated, but nobody had run its script since September: it still showed `v0.2` with the format at 0.4, and the script had `v0.3` typed by hand, so running it would not have fixed it. It now shows the version of the container it opens. |
 | 2027-01-01 | 0.11.0 | `campos` names what a list holds: `locators` said `string` and is a list of `Locator`, which now has its table. And each closed list shows its values, which were only in the schema. |
+| 2027-01-02 | 0.12.0 | `version_uos` also checks that the specification's cover and the schema's tag agree. Publishing a version changes the cover, the suffix and the address printed in §1.5, and doing only one of them went unnoticed. |
 
 ---
 
@@ -1627,14 +1628,13 @@ dimensions over the model and per-case framing.
 | **Common contract** | `ExportOutput` + `BaseExportAgent` |
 | **Orchestrator** | `IngestionPipeline.exportar(...)`; with no pseudonym it declares `FAILED`, with no mesh `MISSING` |
 
-**Format 0.4 and maintainer (2026-12-11).** The writer emits UOS 0.4: extensions `uos_*`,
+**Format 0.4 and maintainer.** Since 2026-12-11 the writer emits UOS 0.4: extensions `uos_*`,
 payload schemas and `.gs.json` profiles `uos-*/x.y`, proposed media type
-`application/vnd.uos+zip`, and `ash-seg-teeth` as the model name in `derived/`. The
-specification is maintained by Histora (Gemedata Inc.); copyright stays with the editor
-and Apache 2.0 covers document and implementation. Identifiers name the format, not its
-maintainer. A 0.3 container's `histora_*` names are read as their 0.4 equivalents only when it
-declares `uos_version: "0.3"`, with a warning; the writer never emits them
-(`uos.identificadores`).
+`application/vnd.uos+zip`, and `ash-seg-teeth` as the model name in `derived/`. Since 2027-01-01
+the specification is maintained by its editor, who also holds the copyright; Apache 2.0 covers
+document and implementation. Identifiers name the format, not its maintainer. A 0.3 container's
+`histora_*` names are read as their 0.4 equivalents only when it declares `uos_version: "0.3"`, with
+a warning; the writer never emits them (`uos.identificadores`).
 
 **2026-09-30 correction.** Inferred regional findings are exported individually in `derived/` with layer 3 and model/source metadata. An unresolved source is explicit, warned by validation and added to human review. HU calibration defaults to unverified. Embedded DICOM hash mismatches fail even when UID and stored pixels match; originals remain external in this writer. Format validation also supports embedded payloads.
 
@@ -1733,7 +1733,7 @@ wrote.
   silent failure: the de facto 3DGS PLY uses `scale_0..2` with the same names and stores
   the **logarithm**; here they are linear millimetres, and a standard viewer would
   exponentiate our millimetres and render very good-looking garbage.
-- **The scene is a binary glTF and the GS layers hang off it** (§5.1). The mesh's root node
+- **The scene is a binary glTF and the GS layers hang off it** (§5.2). The mesh's root node
   **is** the canonical frame and each Gaussian layer sits underneath with its `matrix`,
   which is the registration. ⚠️ glTF stores matrices **column-major** and the manifest
   row-major: confusing them does not blow up, it places the cloud rotated and mirrored. The
@@ -1746,20 +1746,20 @@ wrote.
   The writer divides degrees 0 and 1 by that factor and declares it in `color_gain`. Whoever reads the
   colour multiplies by it: the coloured mesh and the reuse of an archived appearance already do. The
   PLY next to the `.uos` does not change.
-- **The original STL is declared as a `document`, not as a scene.** §5.1 says so. It stays
+- **The original STL is declared as a `document`, not as a scene.** §7 says so. It stays
   declared for **provenance and layer**, not for resolution: a binary STL stores vertices as
   `float32` by definition, so converting back to `float32` for glTF loses *nothing* — the
   `float64` in `mesh-agent` is a widening of the data, not precision that was there. From an
   **OBJ**, which is decimal text with ~8 digits, the loss is real. The claim used to be that
   the conversion is lossy full stop, which was false for half the inputs (T-1).
-- ⚠️ **Neither `extras.uos_fdi` nor `_REGION_ID` is emitted**, even though §5.1 allows the
-  first "if the mesh comes segmented". Ours does not come segmented: we segment it with a
-  model, and that is Layer 3. Baked into the scene, removing `derived/` would stop removing
-  the inference and §5.5's hard rule breaks. The labels go in `derived/`, indexed by vertex
+- ⚠️ **Neither `extras.uos_fdi` nor `_REGION_ID` is emitted**, and outside Layer 3 the
+  specification forbids both (§5.3). Our mesh does not come segmented: a model gives those
+  codes. Baked into the scene, removing `derived/` would stop removing
+  the inference and §9's hard rule breaks. The labels go in `derived/`, indexed by vertex
   — exact because the scene preserves the ingested mesh's ordering.
 
   This was violated between 0.4.0 and 0.5.0: the scene shipped split into one *primitive*
-  per tooth, so that a third-party viewer could do §11.3's picking, and the manifest kept
+  per tooth, so that a third-party viewer could select teeth, and the manifest kept
   declaring it Layer 1. An external review of the specification flagged it as blocking
   (B-1) and it is reverted. **The price is real**: a foreign glTF viewer opens the
   container, draws the arch, and cannot select a tooth. Picking now requires `derived/`,
@@ -1782,15 +1782,15 @@ wrote.
 - ⚠️ **A series without `FrameOfReferenceUID` stays out, and the rest of the case ships.** It is
   how DICOM names a coordinate system, and a volume without it does not validate. Until
   2026-12-31 that one missing tag left the whole case without a container.
-- **The volume's sidecar (§5.2) is read from the same bytes that are declared**, not from a
+- **The volume's sidecar (§6.1) is read from the same bytes that are declared**, not from a
   derived copy computed earlier somewhere else. It exists so that a web viewer does not
   need a full DICOM parser just to know what it is getting, and it declares the frame and
   **nothing else about alignment**: the transform to the canonical frame lives in
   `registrations` and is not duplicated. Orientation is read from
   `ImageOrientationPatient`; if it is absent, the identity is declared **as a warning**,
   because a volume whose orientation is assumed renders just as well and mirrored.
-  `value_range` is left null when the DICOM does not declare it, rather than sweeping
-  259 MB or putting in a CBCT's typical range — which a viewer would use for its window.
+  `value_range` is measured over every slice: the DICOM tags with the smallest and the largest value
+  describe one image. It is null only when the pixels cannot be read.
 - ⚠️ **A series with identifiable data in its headers is not even declared.** The manifest asserts
   `phi_state: pseudonymized`, and that speaks for the originals too. A case that says it is
   pseudonymised and points at a series with
@@ -1907,6 +1907,7 @@ wrote.
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-02 | 0.25.0 | **The grey range of a CBCT is the one of the whole series.** When the slices declared their smallest and largest value, the volume sidecar took those of the first slice, which may be nothing but air. Now it is always measured over every slice. And the validator always says that it read a newer minor version as its own, not only when it found fields it did not know. And the next version of a case says when it was written and with what, which it copied from the one before. No contract change. |
 | 2027-01-02 | 0.25.0 | **A scan in PLY says it is one.** The original does not travel and has no name, so its `media_type` is the only thing that says what it is, and for a PLY it said `application/octet-stream`. It is now `model/ply`; PLY has no registered type. Format version and published schemas unchanged. |
 | 2027-01-01 | 0.24.0 | **What came out of [testing the specification again](docs/research/lector-independiente.md#lo-que-se-ha-arreglado-después) is fixed.** A CBCT that travels inside shows the face too: a pseudonymised container that does not say it was cleaned is no longer valid (17e). Also errors now: splats without one of their five required attributes (17i), and a tooth code that is not text or a wrong layer inside `alternatives` (17d). A view with `time_cursor_s` and a fidelity record with its sources in another order are no longer rejected. In what this agent writes, an OBJ and a text report no longer say they are an STL and a PDF, and the overjet names the scan it was measured on. Format version and published schemas unchanged. |
 | 2027-01-01 | 0.23.0 | **The tooth codes of the CBCT name their model and their scan.** `derived/seg_gaussians.field` said `weights_sha256: null` although the runner knew which model had marked the teeth, and it did not say that each point takes the number of the crown next to it in the scan. Now it names those weights, and `asset.seg_teeth` is one of its sources. Older containers are read as before. |

@@ -286,7 +286,7 @@ def _splats_khr(ruta_ply: Path, columnas: Any, ganancia: float = 1.0) -> Any:
 def _en_otras_unidades(unidades: str | None) -> str:
     """Por que no entra una capa que no esta en milimetros. Convertirla exigiria una escala
     que el fichero no trae; meterla tal cual la pinta como una mota en el origen."""
-    return f"su fichero dice estar en {unidades!r} y el contenedor va en mm (§5.3)"
+    return f"su fichero dice estar en {unidades!r} y el contenedor va en mm (§3.2)"
 
 
 def _lectura(perfil: str, campo: dict[str, Any]) -> dict[str, Any]:
@@ -447,7 +447,7 @@ class UOSExportAgent(BaseExportAgent):
                 ModalityStatus.MISSING,
                 detail=(
                     "Sin malla del escaner no hay frame canonico que declarar: en UOS el "
-                    "hub geometrico es el escaner intraoral (spec §2.2). No se empaqueta."
+                    "hub geometrico es el escaner intraoral (§3.2). No se empaqueta."
                 ),
                 format="uos",
             )
