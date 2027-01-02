@@ -104,30 +104,32 @@ salía antes. A los dos se les da la misma luz que a la foto, suave, para que no
 
 ## 5 · Lo visto en el diseño
 
-Nada de esto decide: son pacientes con los que se ha elegido todo. Son 80 de los 192.
+Nada de esto decide: son pacientes con los que se ha elegido todo. Son 97 de los 192. Los
+demás se siguen midiendo y no cambian nada de lo que aquí se fija.
 
 | | |
 |---|---:|
-| Fotos que dan color | 365 de 399 (91 %) |
-| Pacientes que se quedan sin ninguna | 4 de 80 |
-| Fotos enteras mal puestas | 0 de 362 |
-| Dientes pintados con píxeles de otro | 5 de 5771 |
-| Dientes bien puestos, pero con otro número en el escaneo | 28 de 5771 |
-| Lecturas con color de las que no deben darlo | 0 de 3591 |
+| Fotos que dan color | 443 de 484 (92 %) |
+| Pacientes que se quedan sin ninguna | 4 de 97 |
+| Fotos enteras mal puestas | 0 de 440 |
+| Dientes pintados con píxeles de otro | 6 de 6840 |
+| Dientes bien puestos, pero con otro número en el escaneo | 55 de 6840 |
+| Lecturas con color de las que no deben darlo | 0 de 4356 |
 | Lo que se aparta el borde de cada diente: la mitad, 99 de cada 100 y el peor | 0,10, 0,43 y 1,98 mm |
-| Comparaciones en que se parece más a la foto que tres tonos | 485 de 569 (85 %) |
+| Comparaciones en que se parece más a la foto que tres tonos | 583 de 687 (85 %) |
 | Error de color, frente al de tres tonos | 0,84 veces |
-| Superficie de los dientes con su propio píxel (mediana) | 59 % |
+| Superficie de los dientes con su propio píxel (mediana) | 58 % |
 
 **La red** dibuja casi todos los dientes: su acierto (F1) es de 0,98. Si además tiene que poner el número del ortodoncista, de
 0,94. Donde más se equivoca de número es de frente y de lado, 0,92 y 0,93; en la cara de masticar, 0,97.
 
-**Por vistas.** De frente dan color 74 de 80; de lado, 149 de 160; las caras de masticar, 142 de 159.
+**Por vistas.** De frente dan color 90 de 97; de lado, 180 de 194; las caras de masticar, 173 de 193.
 
-**Con una sola arcada**, 273 de 317 fotos con la de arriba y 264 de 316 con la de abajo.
+**Con una sola arcada**, 325 de 385 fotos con la de arriba y 318 de 384 con la de abajo.
 
-**Lo que no entra** es casi siempre por el escaneo, no por la foto: dientes que el modelo numeró o recortó mal, o que no estaban
-igual el día del escaneo y el de la foto. {fuera}
+**Lo que no entra.** De 41 fotos, 8 las entregó la clínica en espejo, y el programa lo dice. Otras 5 son de otra
+persona: los autores se las pusieron a quien no era. En las demás casi siempre es por el escaneo: dientes que el modelo numeró o
+recortó mal, o que no estaban igual el día del escaneo y el de la foto.
 
 **En bocas simuladas** la cámara se sabe. Con los contornos exactos, el programa deja cada diente a 0,05 mm de su sitio de
 mediana, en 72 fotos de 24 bocas. El diente peor puesto de cada foto queda a 0,08 mm de mediana, y el peor de todos, a 0,91.
@@ -155,7 +157,7 @@ los dientes, el peor también se dirá, pero uno solo entre miles no decide: por
 contra en C3.
 
 **Qué se espera.** Que se cumplan los cinco, con cifras como las del diseño. El que más puede fallar es C2: basta con que se
-cuele una de unas 5.400 lecturas. Por lo cerca que se han quedado las peores del diseño, pasaría {cuela}.
+cuele una de unas 5.400 lecturas. Por lo cerca que se han quedado las peores del diseño, pasaría más o menos una de cada doce veces.
 
 | Si… | Se dirá |
 |---|---|
@@ -178,8 +180,8 @@ cuele una de unas 5.400 lecturas. Por lo cerca que se han quedado las peores del
 Nada de esto está hecho.
 
 - **Que la foto compruebe el número del diente.** El color de un diente se guarda en el caso solo si su número está comprobado, y
-  hoy eso lo hace la lista de dientes que da una persona. En el diseño, el escaneo acierta el número de 98,2 de cada 100
-  dientes. Cuando la foto lee el mismo, aciertan en 99,4. Ayuda, pero no basta: en 17 de 80 pacientes
+  hoy eso lo hace la lista de dientes que da una persona. En el diseño, el escaneo acierta el número de 96,8 de cada 100
+  dientes. Cuando la foto lee el mismo, aciertan en 99,1. Ayuda, pero no basta: en 23 de 97 pacientes
   se equivocan los dos igual en algún diente, casi siempre donde falta otro.
 - **Que la lista de dientes salga de las fotos.** Los dientes que la red ve en dos fotos o más son los mismos que vio el
   ortodoncista en 96 de los 192 pacientes del diseño. De 5.145 le faltan 137, y pone 96 de más. No basta sola, pero puede
