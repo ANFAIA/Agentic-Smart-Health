@@ -74,6 +74,9 @@ ARCADAS = {"arriba": "upper", "abajo": "lower"}
 # ── Lo que tiene que cumplirse ──────────────────────────────────────────────────────────
 #: 1. Ninguna foto entera mal puesta, y como mucho esta parte de las piezas pintadas.
 PIEZAS_MAL_MAXIMO = 1 / 200
+#: Si el borde de un diente del escaneo no se aparta más de esto del que dibujó el experto, es el
+#: mismo diente, aunque cada uno le dé un número.
+MISMO_DIENTE_MM = 0.5
 #: 3. Fotos que dan color y pacientes que se quedan sin ninguna.
 FOTOS_MINIMO, SIN_NADA_MAXIMO = 0.60, 0.10
 #: 4. Lo que se aparta el borde de cada pieza del que dibujó el experto: la mitad, y 99 de cada 100.
@@ -81,10 +84,9 @@ CONTORNO_MEDIANA_MM, CONTORNO_PEOR_MM = 0.20, 0.60
 #: 5. Comparaciones en que se parece más a la foto que con tres tonos, y cuánto baja el error.
 GANA_MINIMO, RAZON_MAXIMA = 0.80, 0.90
 
-#: Para decir que los autores voltearon una foto que estaba bien. Con los contornos del experto:
-#: como la entregó la clínica se aparta como mucho estos milímetros, y como la dejaron ellos, estas
-#: veces más.
-MARCA_BUENA_MM, MARCA_DEL_REVES = 0.135, 1.5
+#: Para decir que los autores voltearon una foto que estaba bien. Con los contornos del experto,
+#: como la entregó la clínica encaja, y como la dejaron ellos encaja estas veces peor.
+MARCA_DEL_REVES = 1.5
 
 #: A cuántos píxeles por milímetro se compara lo pintado con la foto.
 PX_MM = 7.0
@@ -220,14 +222,14 @@ def lectura_del_experto(caso: str) -> dict[str, Any]:
 
 def _sin_posibilidad(p: Postura) -> bool:
     """Si ninguna cámara encaja ni de lejos: entonces no hace falta mirarla en espejo."""
-    return all(not x or x[0].error > 1.3 * t for x, t in (
-        (p.juntas, fr.JUNTAS_MAXIMO_MM), (p.arriba, fr.MASTICAR_MAXIMO_MM),
-        (p.abajo, fr.MASTICAR_MAXIMO_MM)))
+    return all(not x or x[0].nota > 1.3 * t for x, t in (
+        (p.juntas, fr.NOTA_MAXIMA), (p.arriba, fr.NOTA_MAXIMA_DE_UNA),
+        (p.abajo, fr.NOTA_MAXIMA_DE_UNA)))
 
 
 def _errores(derecha: Postura, espejo: Postura | None = None) -> dict[str, list[float]]:
-    """Lo que se aparta cada arcada, y las dos juntas, en las dos mejores cámaras."""
-    return {lado + n: [round(e.error, 3) for e in getattr(p, n)[:2]]
+    """Lo que se aparta cada arcada, y las dos juntas, en mm, y su nota."""
+    return {lado + n: [round(x, 3) for e in getattr(p, n)[:1] for x in (e.error, e.nota)]
             for p, lado in ((derecha, ""), (espejo, "mirrored_")) if p is not None
             for n in ("arriba", "abajo", "juntas")}
 
@@ -283,14 +285,14 @@ def mide_caso(trabajo: tuple[str, str, str, bool]) -> dict[str, Any]:
         decidido = _decide(boca, dientes, tam, derecha, espejo)
         s = decidido["las dos"]
         volteada = _decide(boca, en_espejo(dientes, tam[0]), tam, espejo, derecha)
-        del_reves, del_reves_mm = _no_debe(boca, reves, tam)
+        del_reves, lo_mal = _no_debe(boca, reves, tam)
         fila["photos"][vista] = {
             "teeth_read": len(dientes), "rejected": {k: x.motivo for k, x in decidido.items()},
             "mirrored_by_clinic": None if v is None else v["espejo"],
             "quarter_turns_by_clinic": None if v is None else v["giro"],
             "mirrored_rejected": {k: x.motivo for k, x in volteada.items()},
             "upside_down_rejected": del_reves,
-            "errors_mm": _errores(derecha, espejo), "upside_down_errors_mm": del_reves_mm,
+            "misfit": _errores(derecha, espejo), "upside_down_misfit": lo_mal,
             "confirmed": {k: _confirmados(x, dientes, v) for k, x in decidido.items()},
             "marks_flipped": _la_voltearon_mal(boca, caso, vista, v),
             "numbers": _numeros(s, dientes, v)}
@@ -300,7 +302,7 @@ def mide_caso(trabajo: tuple[str, str, str, bool]) -> dict[str, Any]:
     ajenas = {vista: _no_debe(boca, _de_lista(x["tal_cual"]), tuple(x["tam"]))
               for vista, x in lecturas(otro).items()}
     fila["somebody_else"] = {vista: por_que for vista, (por_que, _) in ajenas.items()}
-    fila["somebody_else_errors_mm"] = {vista: mm for vista, (_, mm) in ajenas.items()}
+    fila["somebody_else_misfit"] = {vista: lo_mal for vista, (_, lo_mal) in ajenas.items()}
     vistas = list(fila["photos"])
     for nombre, malla in mallas.items():
         m = fr.muestrea(*malla)
@@ -312,7 +314,7 @@ def mide_caso(trabajo: tuple[str, str, str, bool]) -> dict[str, Any]:
             "own_pixel": 0.0 if pintura is None else round(
                 float((pintura.de[diente] == fr.DE_FOTO).mean()), 3),
             "painted": {vistas[k]: _donde_cae(boca, nombre, m, x, encajes[k].camara, fotos[k],
-                                              verdades[k], situadas[k])
+                                              verdades[k])
                         for k, x in miradas.items()},
             "compared": {vistas[k]: _comparada(m, miradas, encajes, k, fotos[k], verdades[k])
                          for k in miradas if len(miradas) > 1}}
@@ -343,8 +345,8 @@ def _la_voltearon_mal(boca: Boca, caso: str, vista: str, v: dict[str, Any] | Non
     for cual in ("juntas", "arriba", "abajo"):
         uno, otro = getattr(bien, cual), getattr(al_reves, cual)
         if uno and otro:
-            return bool(uno[0].error <= MARCA_BUENA_MM
-                        and otro[0].error >= MARCA_DEL_REVES * uno[0].error)
+            tope = fr.NOTA_MAXIMA if cual == "juntas" else fr.NOTA_MAXIMA_DE_UNA
+            return bool(uno[0].nota <= tope and otro[0].nota >= MARCA_DEL_REVES * uno[0].nota)
     return False
 
 
@@ -393,32 +395,35 @@ def _mapa(v: dict[str, Any], donde: Any) -> np.ndarray:
 
 
 def _donde_cae(boca: Boca, nombre: str, m: fr.Muestras, mirada: Any, camara: Camara,
-               foto: fr.Foto, v: dict[str, Any] | None, s: fr.Situada) -> dict[str, Any] | None:
-    """Por cada pieza pintada con esta foto: de quién eran sus píxeles según el experto.
+               foto: fr.Foto, v: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Por cada pieza pintada con esta foto: de qué diente son sus píxeles, según el experto.
 
-    Y cuánto se aparta su borde del que dibujó el experto.
+    Y cuánto se aparta su borde del que dibujó el experto en ese diente.
     """
     if v is None:
         return None
     suyos = np.flatnonzero(mirada.clase == 1)
     de_quien = _mapa(v, camara.lleva(m.puntos[suyos])[0])
+    salida: dict[int, dict[str, Any]] = {}
+    # `vecino` es el diente para el que se ha cogido el píxel, aunque el punto esté en un agujero.
+    for pieza in np.unique(m.vecino[suyos]):
+        suyo = de_quien[m.vecino[suyos] == pieza]
+        de = int(np.bincount(suyo).argmax())
+        salida[int(pieza)] = {
+            "points": len(suyo), "whose": de or None,
+            "share": round(float((suyo == de).mean()), 3) if de else 0.0,
+            "other": round(float(((suyo != de) & (suyo > 0)).mean()), 3), "contour_mm": None}
     del_experto = [DienteFoto(n, 1.0, max(cs, key=lambda c: abs(_area(c))))
                    for n, cs in v["contornos"].items()]
     suyos_, otros_ = ([d for d in del_experto if (d.fdi < 30) == de_arriba]
                       for de_arriba in (nombre == "arriba", nombre != "arriba"))
-    parejas = {i: d.fdi for i, d in enumerate(suyos_) if d.fdi in s.firmes}
-    lejos = aparta(getattr(boca, nombre), camara, suyos_, foto.tam, otros_, parejas)
-    mm = {parejas[i]: x for i, x in lejos.items()}
-    salida = {}
-    # `vecino` es el diente para el que se ha cogido el píxel, aunque el punto esté en un agujero.
-    for pieza in np.unique(m.vecino[suyos]):
-        suyo = de_quien[m.vecino[suyos] == pieza]
-        otros = Counter(suyo[(suyo != pieza) & (suyo > 0)].tolist()).most_common(1)
-        salida[int(pieza)] = {
-            "points": len(suyo), "own": round(float((suyo == pieza).mean()), 3),
-            "other": round(float(((suyo != pieza) & (suyo > 0)).mean()), 3),
-            "whose": otros[0][0] if otros else None,
-            "contour_mm": round(mm[int(pieza)], 3) if int(pieza) in mm else None}
+    donde = {d.fdi: i for i, d in enumerate(suyos_)}
+    parejas: dict[int, int] = {}
+    for p, x in sorted(salida.items(), key=lambda px: -px[1]["share"]):
+        if x["whose"] in donde:
+            parejas.setdefault(donde[x["whose"]], p)
+    for i, mm in aparta(getattr(boca, nombre), camara, suyos_, foto.tam, otros_, parejas).items():
+        salida[parejas[i]]["contour_mm"] = round(mm, 3)
     return salida
 
 
@@ -645,12 +650,17 @@ def resume(filas: list[dict[str, Any]], fiarse: bool = False) -> dict[str, Any]:
     pintadas = {cv: [j["painted"][cv[1]] for j in bocas.values() if cv[1] in j["painted"]]
                 for cv, _, bocas in fotos}
     con_color = [cv for cv, suyas in pintadas.items() if suyas]
-    pintadas = {cv: {p: y for x in suyas for p, y in (x or {}).items()}
+    pintadas = {cv: {int(p): y for x in suyas for p, y in (x or {}).items()}
                 for cv, suyas in pintadas.items() if cv not in del_reves}
     piezas = [(*cv, p, y) for cv, suyas in pintadas.items() for p, y in suyas.items()]
-    mal = [(c, v, p, y) for c, v, p, y in piezas if y["own"] < 0.5]
     enteras = [cv for cv, suyas in pintadas.items()
-               if suyas and np.mean([y["own"] < 0.5 for y in suyas.values()]) > 0.5]
+               if sum(y["whose"] != p for p, y in suyas.items()) > len(suyas) / 2]
+    # Con la foto bien puesta, lo que cae justo encima de un diente es ese diente. Si el escaneo lo
+    # llama de otra manera, lo que está mal es el número, y se cuenta aparte.
+    mal = [(c, v, p, y) for c, v, p, y in piezas if y["share"] < 0.5 or (
+        y["whose"] != p and ((c, v) in enteras or y["contour_mm"] is None
+                             or y["contour_mm"] > MISMO_DIENTE_MM))]
+    con_otro_numero = [(c, v, p, y["whose"]) for c, v, p, y in piezas if y["whose"] != p]
     coladas, intentos, de_una = [], 0, {k: [0, 0, 0, 0] for k in ARCADAS}
     for cv, x, _ in fotos:
         espejo = x["mirrored_by_clinic"]
@@ -686,6 +696,8 @@ def resume(filas: list[dict[str, Any]], fiarse: bool = False) -> dict[str, Any]:
     iguales = numeros[:, 0] == numeros[:, 1]
     bien = numeros[:, 0] == numeros[:, 2]
     puntos = sum(y["points"] for *_, y in piezas)
+    de_otro = sum(y["points"] * (1.0 if (c, v, p, y) in mal else y["other"])
+                  for c, v, p, y in piezas)
     return {
         "patients": len(filas), "photos": len(fotos),
         "criteria": {
@@ -709,16 +721,17 @@ def resume(filas: list[dict[str, Any]], fiarse: bool = False) -> dict[str, Any]:
             "C5_colour_error_ratio": _criterio(
                 round(float(np.median(de / antes)), 3), len(de),
                 np.median(de / antes) <= RAZON_MAXIMA)},
-        "wrong_teeth": [[c, v, int(p), y] for c, v, p, y in mal],
+        "wrong_teeth": [[c, v, p, y] for c, v, p, y in mal],
+        "other_number": {"teeth": len(con_otro_numero), "of": len(piezas),
+                         "which": con_otro_numero},
         "misplaced": enteras, "let_through": coladas, "without_any": sin_nada,
         "marks_flipped": sorted(del_reves),
         "rejected": dict(Counter(x["rejected"]["las dos"] for _, x, _ in fotos)),
-        "with_one_jaw": {k: dict(zip(("photos", "with_colour", "teeth", "wrong_teeth"), x,
+        "with_one_jaw": {k: dict(zip(("photos", "with_colour", "teeth", "other_number"), x,
                                      strict=True)) for k, x in de_una.items()},
         "by_view": {v: [sum(w == v for _, w in con_color), sum(w == v for (_, w), *_ in fotos)]
                     for v in iop.VISTAS},
-        "pixels_of_another_tooth": round(
-            sum(y["other"] * y["points"] for *_, y in piezas) / max(puntos, 1), 5),
+        "pixels_of_another_tooth": round(de_otro / max(puntos, 1), 5),
         "own_pixel": round(float(np.median([j["own_pixel"] for f in filas
                                             for j in f["jaws"].values()])), 3),
         "contour_mm": dict(zip(("p50", "p90", "p95", "p99", "max"), np.round(

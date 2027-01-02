@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -11,9 +12,10 @@ import pytest
 from gaussian_engine.camara_foto import Encaje
 
 RAIZ = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(RAIZ / "scripts"))
+sys.path[:0] = [str(RAIZ / "scripts"), str(RAIZ / "packages/gaussian-engine/tests")]
 
 import benchmark_color_real as b  # noqa: E402
+import boca_de_prueba as bp  # noqa: E402
 
 CAMARA = b.Camara(np.eye(3), np.array([100.0, 80.0]), 20.0, 1 / 300, np.zeros(3),
                   np.array([100.0, 80.0]))
@@ -97,6 +99,36 @@ def test_un_diente_en_media_luna_es_de_quien_dice_el_experto() -> None:
     assert b._de_quien(v, media_luna + 300) == 0
 
 
+def test_donde_cae_cada_diente_lo_dice_el_contorno_y_no_el_numero() -> None:
+    malla = bp.arcada(True)
+    boca, camara = b.prepara_boca(tuple(malla), None), bp.camara(bp.POR_ABAJO)
+    dientes, mapa = bp.foto([malla], camara)
+    m = b.fr.muestrea(*malla)
+
+    def cae(mm: float) -> dict[str, Any]:
+        """La red y la cámara, corridas las dos. El experto, no, y a la última muela la llama 18."""
+        px = np.array([0, mm * camara.escala])
+        c = replace(camara, sitio=camara.sitio + px)
+        leidos = [replace(d, contorno=d.contorno + px) for d in dientes]
+        v = {"contornos": {18 if d.fdi == 17 else d.fdi: [d.contorno] for d in dientes}}
+        s, foto = bp.situada(leidos, c), bp.pinta_foto(mapa, leidos)
+        mirada = b.fr._mira_foto(foto, s.arriba, s.firmes, boca.arriba, m)
+        salida = b._donde_cae(boca, "arriba", m, mirada, c, foto, v)
+        assert salida is not None
+        return salida
+
+    bien = cae(0.0)
+    assert len(bien) == len(dientes)
+    for p, x in bien.items():
+        assert x["whose"] == (18 if p == 17 else p)
+        assert x["share"] > 0.95 and x["contour_mm"] < 0.2
+    # Un diente más allá, cada uno cae casi entero en el siguiente, y el contorno lo delata.
+    mal = cae(9.0)
+    assert [mal[p]["whose"] for p in (12, 13, 14)] == [13, 14, 15]
+    assert all(mal[p]["share"] > 0.5 and mal[p]["contour_mm"] > b.MISMO_DIENTE_MM
+               for p in (12, 13, 14))
+
+
 def _fila(caso: str, **cambia: Any) -> dict[str, Any]:
     """Un paciente con una foto buena."""
     no = dict.fromkeys(b.CON, b.fr.NO_ENCAJA)
@@ -105,10 +137,11 @@ def _fila(caso: str, **cambia: Any) -> dict[str, Any]:
             "quarter_turns_by_clinic": 0, "confirmed": dict.fromkeys(b.CON, [10, 0]),
             "marks_flipped": False,
             "numbers": [[11, 11, 11], [12, 12, 12], [24, 25, 25]]} | cambia
-    pieza = {"points": 100, "own": 1.0, "other": 0.0, "whose": None, "contour_mm": 0.1}
+    pieza = {"points": 100, "whose": 11, "share": 1.0, "other": 0.0, "contour_mm": 0.1}
     comparada = {"photos": {"delta_e": 2.0, "detail": 0.5},
                  "three_tones": {"delta_e": 4.0, "detail": 0.1}}
-    pintada = {} if foto["rejected"]["las dos"] else {"Center": {"11": pieza, "12": dict(pieza)}}
+    pintada = {} if foto["rejected"]["las dos"] else {
+        "Center": {"11": pieza, "12": pieza | {"whose": 12}}}
     return {"case": caso, "photos": {"Center": foto}, "somebody_else": {"Center": dict(no)},
             "jaws": {"arriba": {"painted": pintada, "own_pixel": 0.5,
                                 "compared": {"Center": comparada} if pintada else {}}},
@@ -122,14 +155,26 @@ def test_si_todo_va_bien_se_cumple_todo() -> None:
     assert r["criteria"]["C5_colour_error_ratio"]["value"] == 0.5
 
 
-def test_un_diente_con_los_pixeles_de_otro_se_cuenta_y_se_dice_cual() -> None:
-    mala = _fila("A")
-    mala["jaws"]["arriba"]["painted"]["Center"]["12"] |= {"own": 0.1, "other": 0.9, "whose": 13}
-    r = b.resume([mala, _fila("B")])
-    assert not r["criteria"]["C1_teeth_with_somebody_elses_pixels"]["pass"]
-    assert r["wrong_teeth"][0][:3] == ["A", "Center", 12] and r["misplaced"] == []
-    mala["jaws"]["arriba"]["painted"]["Center"]["11"] |= {"own": 0.0}
-    assert b.resume([mala])["misplaced"] == [("A", "Center")]
+@pytest.mark.parametrize("cae, mal", [
+    ({"whose": 13, "contour_mm": None}, True),          # en el de al lado, y sin que le encaje
+    ({"whose": 13, "contour_mm": 0.9}, True),
+    ({"whose": None, "share": 0.0}, True),              # donde el experto no vio ningún diente
+    ({"whose": 12, "share": 0.4, "other": 0.3}, True),  # repartido entre varios
+    ({"whose": 13, "contour_mm": 0.1}, False),          # el mismo diente con otro número
+])
+def test_un_diente_con_los_pixeles_de_otro_se_cuenta_y_se_dice_cual(
+        cae: dict[str, Any], mal: bool) -> None:
+    fila = _fila("A")
+    fila["jaws"]["arriba"]["painted"]["Center"]["12"] |= cae
+    r = b.resume([fila, _fila("B")])
+    assert r["criteria"]["C1_teeth_with_somebody_elses_pixels"]["pass"] is not mal
+    assert [x[:3] for x in r["wrong_teeth"]] == [["A", "Center", 12]] * mal
+    assert r["other_number"]["teeth"] == (cae["whose"] != 12) and r["misplaced"] == []
+    # Si ni la mitad de los dientes lleva su número, la foto está mal puesta: nada la salva.
+    fila["jaws"]["arriba"]["painted"]["Center"]["11"] |= {"whose": 12}
+    fila["jaws"]["arriba"]["painted"]["Center"]["12"] |= {"whose": 13, "contour_mm": 0.1}
+    r = b.resume([fila])
+    assert r["misplaced"] == [("A", "Center")] and len(r["wrong_teeth"]) == 2
 
 
 @pytest.mark.parametrize("cambia", [
@@ -155,7 +200,7 @@ def test_si_la_marca_esta_del_reves_el_fallo_no_es_de_la_foto() -> None:
     """Los autores voltearon una foto que estaba bien: sus números son los del otro lado."""
     una = _fila("A", mirrored_by_clinic=True, marks_flipped=True)
     for p in una["jaws"]["arriba"]["painted"]["Center"].values():
-        p |= {"own": 0.0, "other": 1.0}
+        p |= {"whose": 21}
     filas = [una, _fila("B")]
     fiado, mirado = b.resume(filas, fiarse=True), b.resume(filas)
     for nombre in ("C1_photos_misplaced", "C1_teeth_with_somebody_elses_pixels",
@@ -178,7 +223,7 @@ def test_si_la_marca_esta_del_reves_el_fallo_no_es_de_la_foto() -> None:
 def test_que_la_voltearon_mal_lo_dice_el_escaneo(
         monkeypatch: pytest.MonkeyPatch, espejo: bool, arriba: Any, abajo: Any, juntas: Any,
         mal: bool) -> None:
-    lados = iter(b.Postura(*([] if x is None else [Encaje(CAMARA, x[k], {})]
+    lados = iter(b.Postura(*([] if x is None else [Encaje(CAMARA, x[k], x[k], {})]
                              for x in (arriba, abajo, juntas))) for k in (0, 1))
     monkeypatch.setattr(b, "situa", lambda *_: next(lados))
     monkeypatch.setattr(b, "lectura_del_experto", lambda _: {"fotos": {"Center": {

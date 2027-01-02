@@ -124,8 +124,19 @@ class Encaje:
     camara: Camara
     error: float
     """Media de `todo` en los dientes de la foto que mejor caen."""
+    sobra: float
+    """Media, en los que mejor caen, de la parte que no comparten los dos contornos."""
     caidas: dict[int, Caida]
     """Por posición en la lista de dientes de la foto. El que falta no tiene a nadie encima."""
+
+    @property
+    def nota(self) -> float:
+        """Lo mal que encaja, para compararlo con un tope: 0 es perfecto.
+
+        En la boca de otro, los bordes pueden caer cerca o los contornos taparse, pero casi nunca
+        las dos cosas a la vez.
+        """
+        return float(np.sqrt(self.error * self.sobra))
 
 
 @dataclass(frozen=True)
@@ -747,7 +758,7 @@ def _juzga(arcada: Arcada, foto: _Foto, camara: Camara, celda: float,
     casados = _casa(vista, camara, foto)
     borde = _bordes(arcada, vista, camara, foto, {i: x[0] for i, x in casados.items()}, 200)
     if borde is None:
-        return Encaje(camara, SIN_PAREJA_MM, {})
+        return Encaje(camara, SIN_PAREJA_MM, 1.0, {})
     r = np.abs(borde.tira(camara, foto, celda)[0])
     sin: dict[int, float] = {}
     if sin_ayuda and len(borde.trozos) > MINIMO_DIENTES:
@@ -763,9 +774,15 @@ def _juzga(arcada: Arcada, foto: _Foto, camara: Camara, celda: float,
             continue
         caidas[i] = Caida(pieza, _media(r[m], borde.cuello[m]), float(r[m].mean()),
                           dentro, ajeno, parecido, sin.get(i, float("nan")))
-    mm = np.sort([min(caidas[i].todo, SIN_PAREJA_MM) if i in caidas else SIN_PAREJA_MM
-                  for i in foto.dientes])
-    return Encaje(camara, float(mm[:max(int(np.ceil(PARTE_BUENA * len(mm))), 1)].mean()), caidas)
+    suyas = [caidas.get(i) for i in foto.dientes]
+    return Encaje(camara, _los_mejores([min(c.todo, SIN_PAREJA_MM) if c else SIN_PAREJA_MM
+                                        for c in suyas]),
+                  _los_mejores([1.0 - c.parecido if c else 1.0 for c in suyas]), caidas)
+
+
+def _los_mejores(x: Sequence[float]) -> float:
+    """La media de los más bajos, hasta `PARTE_BUENA`."""
+    return float(np.sort(x)[:max(int(np.ceil(PARTE_BUENA * len(x))), 1)].mean())
 
 
 def _media(r: np.ndarray, cuello: np.ndarray) -> float:

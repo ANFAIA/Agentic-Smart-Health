@@ -44,13 +44,10 @@ from .dientes_foto import DienteFoto, en_espejo
 LADO_MAXIMO = 2048
 
 # ── Cuándo vale una foto ────────────────────────────────────────────────────────────────
-#: Lo que se pueden apartar los contornos, en mm, con las dos arcadas a la vez.
-JUNTAS_MAXIMO_MM = 0.22
-#: Lo mismo en una foto de las caras de masticar, donde solo sale una arcada pero entera.
-MASTICAR_MAXIMO_MM = 0.19
-#: Y de frente o de lado con una sola, que se confunde más. También si salen las dos y no encajan
-#: juntas: entonces, cada una por su lado.
-CADA_UNA_MAXIMO_MM = 0.135
+#: Lo mal que pueden encajar (`Encaje.nota`) las dos arcadas juntas.
+NOTA_MAXIMA = 0.15
+#: Y una sola, que se confunde más. También si salen las dos y no encajan juntas.
+NOTA_MAXIMA_DE_UNA = 0.10
 #: Cuántas veces peor tiene que encajar en espejo.
 VENTAJA_ESPEJO = 1.2
 #: Dientes que tienen que caer en su sitio y llevar el mismo número.
@@ -181,49 +178,43 @@ def situa_foto(boca: Boca, dientes: Sequence[DienteFoto], tam: tuple[int, int]) 
 def decide(boca: Boca, dientes: Sequence[DienteFoto], tam: tuple[int, int], derecha: Postura,
            espejo: Postura) -> Situada:
     """Si la foto vale, comparando cómo encaja tal cual y en espejo."""
-    def prueba(cual: str, tope: float) -> Situada:
-        return _prueba(boca, dientes, tam, cual, derecha, espejo, tope)
+    def prueba(cual: str) -> Situada:
+        return _prueba(boca, dientes, tam, cual, derecha, espejo)
 
     de_arriba = sum(d.fdi < 30 for d in dientes)
     if len(dientes) < MINIMO_FIRMES:
         return Situada(POCOS)
+    una, otra = prueba("arriba"), prueba("abajo")
     if boca.juntas is not None and min(de_arriba, len(dientes) - de_arriba) > MINIMO_FIRMES:
-        juntas = prueba("juntas", JUNTAS_MAXIMO_MM)
+        juntas = prueba("juntas")
         if juntas.vale:
             return juntas
         # Quizá la boca no está cerrada igual que al escanearla, o una de las dos está mal numerada.
-        # Vale entonces la que encaja por su lado, y muy bien, si nada dice lo contrario.
-        una, otra = prueba("arriba", CADA_UNA_MAXIMO_MM), prueba("abajo", CADA_UNA_MAXIMO_MM)
+        # Vale entonces la que encaja por su lado, si nada dice lo contrario.
         contra = {s.motivo for s in (juntas, una, otra)} & {EN_ESPEJO, GIRADA}
         if (una.vale or otra.vale) and not contra:
             return Situada("", una.arriba, otra.abajo, una.firmes | otra.firmes)
         return juntas
-    solas = []
-    for cual in ("arriba", "abajo"):
-        arcada, encajes = getattr(boca, cual), getattr(derecha, cual) or getattr(espejo, cual)
-        if arcada is not None and encajes:
-            entera = _es_de_masticar(encajes[0].camara, arcada)
-            solas.append(prueba(cual, MASTICAR_MAXIMO_MM if entera else CADA_UNA_MAXIMO_MM))
-    return max(solas, key=lambda s: (s.vale, len(s.firmes), s.motivo != NO_ENCAJA),
-               default=Situada(NO_ENCAJA))
+    return max(una, otra, key=lambda s: (s.vale, len(s.firmes), s.motivo != NO_ENCAJA))
 
 
 def _prueba(boca: Boca, dientes: Sequence[DienteFoto], tam: tuple[int, int], cual: str,
-            derecha: Postura, espejo: Postura, tope: float) -> Situada:
+            derecha: Postura, espejo: Postura) -> Situada:
     """Si la foto vale mirando una arcada, o las dos como un solo cuerpo."""
     bien, mal = getattr(derecha, cual), getattr(espejo, cual)
-    error, al_reves = (e[0].error if e else np.inf for e in (bien, mal))
-    if al_reves <= tope and error > VENTAJA_ESPEJO * al_reves:
+    tope = NOTA_MAXIMA if cual == "juntas" else NOTA_MAXIMA_DE_UNA
+    nota, al_reves = (e[0].nota if e else np.inf for e in (bien, mal))
+    if al_reves <= tope and nota > VENTAJA_ESPEJO * al_reves:
         return Situada(EN_ESPEJO)
-    if error > tope:
+    if nota > tope:
         return Situada(NO_ENCAJA)
-    if al_reves < VENTAJA_ESPEJO * error:
+    if al_reves < VENTAJA_ESPEJO * nota:
         return Situada(IGUAL_EN_ESPEJO)
     suyas = {cual: bien[0]}
     if cual == "juntas":
         suyas = {nombre: _la_de_esta_arcada(
             getattr(boca, nombre), nombre, dientes, tam, getattr(derecha, nombre), bien[0],
-            _prueba(boca, dientes, tam, nombre, derecha, espejo, CADA_UNA_MAXIMO_MM))
+            _prueba(boca, dientes, tam, nombre, derecha, espejo))
             for nombre in ("arriba", "abajo")}
     firmes = {p: i for e in suyas.values() for p, i in _firmes(e, dientes).items()}
     iguales = [c.pieza == dientes[i].fdi for e in suyas.values() for i, c in e.caidas.items()]
@@ -250,7 +241,7 @@ def _la_de_esta_arcada(arcada: Arcada, nombre: str, dientes: Sequence[DienteFoto
     otros = [dientes[i] for i in range(len(dientes)) if i not in suyos]
     for e in afina(arcada, [dientes[i] for i in suyos], tam, otros, [juntas.camara]):
         if separacion(juntas.camara, e.camara) < 1.5:
-            return Encaje(e.camara, e.error, {suyos[i]: c for i, c in e.caidas.items()})
+            return replace(e, caidas={suyos[i]: c for i, c in e.caidas.items()})
     suya: Encaje | None = getattr(sola, nombre)
     return suya or replace(juntas, caidas={i: c for i, c in juntas.caidas.items() if i in suyos})
 

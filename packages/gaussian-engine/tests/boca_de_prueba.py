@@ -168,6 +168,6 @@ def pinta_foto(mapa: np.ndarray, dientes, luz: float = 1.0) -> fr.Foto:
 def situada(dientes: list[DienteFoto], camara: Camara, sin: tuple[int, ...] = ()) -> fr.Situada:
     """La foto en su sitio exacto, sin buscarlo."""
     firmes = {d.fdi: i for i, d in enumerate(dientes) if d.fdi not in sin}
-    e = Encaje(camara, 0.05, {i: Caida(d.fdi, 0.05, 0.1, 1, 0, 1, 0.05)
-                              for i, d in enumerate(dientes)})
+    e = Encaje(camara, 0.05, 0.05, {i: Caida(d.fdi, 0.05, 0.1, 1, 0, 1, 0.05)
+                                    for i, d in enumerate(dientes)})
     return fr.Situada("", e, e, firmes)

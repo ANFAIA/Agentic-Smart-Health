@@ -104,6 +104,22 @@ def test_donde_no_se_sabe_por_donde_va_el_cuello_no_se_mira(boca, frente) -> Non
     assert all(con[k].todo == sin[k].todo for k in con if k != suyo)
 
 
+def test_la_nota_cuenta_el_borde_y_lo_que_no_se_comparte(boca, frente) -> None:
+    dientes, _, camara = frente
+    suyos = [d for d in dientes if d.fdi < 30]
+
+    def juzga(dientes: list[DienteFoto], mm: float = 0.0) -> Encaje:
+        corrida = replace(camara, sitio=camara.sitio + [mm * camara.escala, 0])
+        return _juzga(boca.arriba, _foto(dientes, (), TAM), corrida, CELDA_FINA_MM)
+
+    bien, corrida = juzga(suyos), juzga(suyos, 1.0)
+    assert bien.nota < 0.1 and corrida.nota > 3 * bien.nota
+    assert corrida.error > 3 * bien.error and corrida.sobra > 3 * bien.sobra
+    # Los dientes de la foto a los que no les cae ninguno encima no comparten nada.
+    lejos = [replace(d, contorno=d.contorno * [0.2, 0.1]) for d in suyos]
+    assert juzga([*suyos, *lejos, *lejos]).sobra > 0.3
+
+
 def test_sin_dientes_no_hay_camara(boca) -> None:
     assert busca(boca.arriba, [], TAM) == []
 
@@ -153,9 +169,9 @@ def test_una_foto_buena_vale_y_dice_que_dientes_se_pintan(boca, frente, posturas
 
 def test_si_una_arcada_no_encaja_vale_la_otra_salvo_que_diga_lo_contrario(
         boca, frente, posturas) -> None:
-    def con(p: Postura, **errores: float) -> Postura:
-        return replace(p, **{n: [replace(e, error=mm) for e in getattr(p, n)]
-                             for n, mm in errores.items()})
+    def con(p: Postura, **notas: float) -> Postura:
+        return replace(p, **{n: [replace(e, error=x, sobra=x) for e in getattr(p, n)]
+                             for n, x in notas.items()})
 
     derecha, espejo = posturas
     derecha = con(derecha, arriba=0.5, abajo=0.10, juntas=0.4)
@@ -163,8 +179,8 @@ def test_si_una_arcada_no_encaja_vale_la_otra_salvo_que_diga_lo_contrario(
     assert s.vale and s.arriba is None and s.abajo is not None
     assert s.firmes and all(pieza > 30 for pieza in s.firmes)
     # La de arriba encaja en espejo, o las dos juntas: algo miente, y no se sabe qué.
-    for errores in ({"arriba": 0.1, "juntas": 0.5}, {"arriba": 0.5, "juntas": 0.1}):
-        s = fr.decide(boca, frente[0], TAM, derecha, con(espejo, abajo=0.3, **errores))
+    for notas in ({"arriba": 0.1, "juntas": 0.5}, {"arriba": 0.5, "juntas": 0.1}):
+        s = fr.decide(boca, frente[0], TAM, derecha, con(espejo, abajo=0.3, **notas))
         assert not s.vale and not s.firmes
 
 
@@ -174,8 +190,8 @@ def test_una_arcada_que_sola_se_va_a_otro_sitio_lleva_la_camara_de_las_dos(
     c = derecha.abajo[0].camara
     monkeypatch.setattr(fr, "afina", lambda *_: [])
 
-    def abajo(error: float) -> fr.Situada:
-        otra = replace(derecha.abajo[0], error=error,
+    def abajo(nota: float) -> fr.Situada:
+        otra = replace(derecha.abajo[0], error=nota, sobra=nota,
                        camara=replace(c, sitio=c.sitio + 3 * c.escala))
         return fr.decide(boca, frente[0], TAM, replace(derecha, abajo=[otra]), espejo)
 
@@ -228,7 +244,7 @@ def test_un_diente_con_otro_numero_o_fuera_de_su_sitio_no_se_pinta() -> None:
               2: replace(bien, pieza=13, mm=0.8), 3: replace(bien, pieza=14, solo_mm=0.9),
               4: replace(bien, pieza=15, ajeno=0.3)}
     camara = bp.camara(bp.DE_FRENTE)
-    assert fr._firmes(Encaje(camara, 0.1, caidas), dientes) == {11: 0}
+    assert fr._firmes(Encaje(camara, 0.1, 0.1, caidas), dientes) == {11: 0}
 
 
 # ── El color ────────────────────────────────────────────────────────────────────────────
