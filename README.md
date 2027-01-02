@@ -420,6 +420,11 @@ and with what role, and does not credit the model with it. They declare it with
 package that touches `torch`, and it imports it inside the function so it installs without
 CUDA.
 
+**Photographs on the scan** (`apariencia_foto`): each point of a scanned tooth takes the pixel of the
+photograph that sees it best. A network outlines the teeth in each photo, and the camera is the one that
+puts the scanned teeth on those outlines
+([`docs/research/fotos-sobre-el-escaneo.md`](docs/research/fotos-sobre-el-escaneo.md)).
+
 ### `tooth-aggregation`
 
 **Point → tooth aggregation** (instances + FDI). Deliberately free of `torch`: the
