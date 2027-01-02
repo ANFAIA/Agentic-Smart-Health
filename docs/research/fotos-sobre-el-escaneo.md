@@ -3,7 +3,7 @@
 > **En una frase:** cada foto se coloca sobre el escaneo por la forma de los dientes, y el modelo lleva sus píxeles en vez
 > de tres tonos por diente.
 >
-> **Estado (2027-01-01):** hecho y probado con 192 pacientes, y con los criterios fijados (§6). Falta medirlo con los 120 del
+> **Estado (2027-01-02):** hecho y probado con 192 pacientes, y con los criterios fijados (§6). Falta medirlo con los 120 del
 > examen, cuyas fotos no ha abierto nadie.
 >
 > **Qué es esto y qué no.** Se mide si cada color cae en su diente y si lo pintado se parece a la foto. No sirve para decidir
@@ -119,7 +119,8 @@ Nada de esto decide: son los pacientes con los que se ha elegido todo.
 | Error de color, frente al de tres tonos | {C5b} |
 | Superficie de los dientes con su propio píxel (mediana) | {propio} |
 
-**La red.** {red}
+**La red** dibuja casi todos los dientes: su acierto (F1) es de 0,98. Si además tiene que poner el número del ortodoncista, de
+0,94. Donde más se equivoca de número es de frente y de lado, 0,92 y 0,93; en la cara de masticar, 0,97.
 
 **Por vistas.** {vistas}
 
@@ -176,13 +177,15 @@ Nada de esto está hecho.
 
 - **Que la foto compruebe el número del diente.** El color de un diente se guarda en el caso solo si su número está comprobado, y
   hoy eso lo hace la lista de dientes que da una persona. {numeros}
-- **Que la lista de dientes salga de las fotos.** {lista}
+- **Que la lista de dientes salga de las fotos.** Los dientes que la red ve en dos fotos o más son los mismos que vio el
+  ortodoncista en 96 de los 192 pacientes del diseño. De 5.145 le faltan 137, y pone 96 de más. No basta sola, pero puede
+  proponer la lista para que una persona la repase.
 - **Que una foto en espejo se voltee sola.** El programa ya sabe que lo está. Hoy la rechaza y lo dice.
 
 ## 9 · Cómo se repite
 
-Hacen falta Bite2Text y IOP-Compass, que se piden a sus autores, y los pesos de la red, que se entrenan en una hora y media con
-una RTX 5070:
+Hacen falta Bite2Text y IOP-Compass, que se piden a sus autores, y los pesos de la red, que se entrenan en algo más de una hora
+con una RTX 5070:
 
 ```bash
 ~/.venvs/dental-gpu/bin/python scripts/entrena_dientes_foto.py prepara
@@ -192,4 +195,5 @@ uv run python scripts/benchmark_color_real.py mide examen --procesos 2
 uv run python scripts/benchmark_color_real.py resume examen
 ```
 
-Medir son {dura}. Se salta lo que ya está hecho: si se corta, se vuelve a lanzar igual.
+Leer las fotos son unos minutos de tarjeta. Medir, {dura}. Se salta lo que ya está hecho: si se corta, se vuelve a lanzar
+igual. Sin tarjeta la red también lee, más despacio, y dibuja casi lo mismo, pero no idéntico.

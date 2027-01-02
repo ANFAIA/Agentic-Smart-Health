@@ -51,8 +51,9 @@ todo fotos que ya estaban.
 - ⚠️ **Las marcas son de la foto corregida por los autores, no de la que entregó la clínica.** Giraron
   o voltearon unas 240. Así que en la práctica una de cada veinte fotos llega en espejo, casi siempre
   las de masticar, que se hacen con un espejo. El programa tiene que darse cuenta solo.
-- ⚠️ **El experto también se equivoca.** La foto de frente de un paciente está corregida hacia el lado
-  que no es: las otras cuatro y el escaneo dicen lo contrario.
+- ⚠️ **También se equivocaron al voltear.** De los 192 pacientes de `diseno`, tres fotos de dos de ellos
+  estaban bien y las dejaron en espejo: el escaneo dice lo contrario. Ahí los números son los del otro
+  lado de la boca.
 
 ## 5. Cómo se reparten los pacientes
 
