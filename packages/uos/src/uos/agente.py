@@ -154,7 +154,7 @@ ASSETS_DEL_CBCT = frozenset({"asset.ct_001", "asset.field", "asset.field_fit"})
 _MEDIA = {
     ".stl": "model/stl",
     ".obj": "model/obj",
-    ".ply": "application/octet-stream",
+    ".ply": "model/ply",  # no está en la lista de IANA: un PLY no tiene tipo registrado
     ".glb": "model/gltf-binary",
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
@@ -286,7 +286,7 @@ def _splats_khr(ruta_ply: Path, columnas: Any, ganancia: float = 1.0) -> Any:
 def _en_otras_unidades(unidades: str | None) -> str:
     """Por que no entra una capa que no esta en milimetros. Convertirla exigiria una escala
     que el fichero no trae; meterla tal cual la pinta como una mota en el origen."""
-    return f"su fichero dice estar en {unidades!r} y el contenedor va en mm (§5.3)"
+    return f"su fichero dice estar en {unidades!r} y el contenedor va en mm (§3.2)"
 
 
 def _lectura(perfil: str, campo: dict[str, Any]) -> dict[str, Any]:
@@ -317,7 +317,7 @@ class UOSExportAgent(BaseExportAgent):
     """
 
     name = "uos-export-agent"
-    version = "0.24.0"
+    version = "0.25.0"
 
     def __init__(self, store: Any, **kwargs: Any) -> None:
         super().__init__(**kwargs)
@@ -447,7 +447,7 @@ class UOSExportAgent(BaseExportAgent):
                 ModalityStatus.MISSING,
                 detail=(
                     "Sin malla del escaner no hay frame canonico que declarar: en UOS el "
-                    "hub geometrico es el escaner intraoral (spec §2.2). No se empaqueta."
+                    "hub geometrico es el escaner intraoral (§3.2). No se empaqueta."
                 ),
                 format="uos",
             )
@@ -847,6 +847,8 @@ class UOSExportAgent(BaseExportAgent):
             # Respaldo: convertir el fichero del escaner. Sale una sopa de triangulos y,
             # sobre todo, SIN etiquetas — indexan el orden deduplicado del `mesh-agent`.
             try:
+                if malla.suffix.lower() != ".stl":
+                    raise ValueError("no se pudo ingerir, y por su cuenta aquí solo se lee un STL")
                 pos_stl, caras_stl = lee_stl_binario(malla.read_bytes())
                 malla_ingerida = {"positions": pos_stl, "faces": caras_stl}
                 if etiquetas_ios is not None:

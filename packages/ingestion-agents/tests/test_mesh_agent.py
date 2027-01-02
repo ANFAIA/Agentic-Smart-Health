@@ -190,11 +190,11 @@ def test_color_real_mantiene_confianza_plena(tetraedro: Path, store: ArtifactSto
 
 
 def test_rechaza_otras_extensiones(tmp_path: Path, store: ArtifactStore) -> None:
-    path = tmp_path / "escaneo.ply"
-    path.write_bytes(b"ply\n")
+    path = tmp_path / "escaneo.glb"
+    path.write_bytes(b"glTF")
     outcome = MeshAgent(store).ingest(path)
     assert outcome.status is ModalityStatus.FAILED
-    assert "OBJ o STL" in (outcome.detail or "")
+    assert "OBJ, STL o PLY" in (outcome.detail or "")
 
 
 # --- STL (formato de Bite2Text) -------------------------------------------- #

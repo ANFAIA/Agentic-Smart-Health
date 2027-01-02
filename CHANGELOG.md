@@ -23,6 +23,10 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Added
 
+- **The program opens scans in PLY.** Many intraoral scanners save them that way, with the colour of each point, and it
+  only opened STL and OBJ. It reads them as text or binary, joins repeated vertices as it does with an STL, and splits
+  faces with more than three sides. A file that is cut short or does not add up is refused with its reason.
+  `caso_completo.py` finds them in the patient's folder, and the `.uos` says that the original is a PLY.
 - **The registration, checked in 100 people: two of the four criteria**
   ([`scripts/registro_en_personas.py`](scripts/registro_en_personas.py)). Its error, 0.14 mm, is only known on simulated
   patients. A public dataset has the CBCT and both scans of the same person, placed as they bite, but nobody says where
@@ -30,8 +34,8 @@ human-readable and linked to the relevant pull request or issue where applicable
   people who were biting they disagree by a median of 0.27 mm, against 0.13 in the simulator, and in three of them some
   point is more than 1.5 mm apart. It accepted 188 of 200 of their own scans, when 190 were needed, and refused 196 of 200
   of somebody else's. People and criteria were fixed beforehand and it was run once. Looked at afterwards, the largest
-  disagreements seem to come from the bite. Two failures are ours: the program does not open scans in PLY, and a lead
-  collar drew the dental crop away from the teeth. In this dataset the CBCT measures 2.8 % more than the scans, so one
+  disagreements seem to come from the bite. Two failures were ours and are fixed since: the program did not open scans
+  in PLY, and a lead collar drew the dental crop away from the teeth. In this dataset the CBCT measures 2.8 % more than the scans, so one
   fixed figure corrects it. See [the note](docs/research/registro-en-personas.md).
 - **The specification was tested again, with another company's model and 20 containers nobody had seen.** Codex wrote a
   reader in Go from the corrected text. It meets three of the four criteria: it rejects the 12 broken containers, accepts
@@ -238,6 +242,15 @@ human-readable and linked to the relevant pull request or issue where applicable
   anyway. Now its `deidentification.note` says the salt is public and the review gate asks to set
   one before sharing.
 
+### Changed
+
+- **The specification is maintained by its editor.** The draft of 0.4 named Histora, which stays in the credits of the
+  clinical case. No identifier changes, because none carried the name of whoever maintains the format, and anyone may
+  still implement it without asking.
+- **The specification is shorter, and no rule is lost.** It has 87 pages and had 108. It says what to do and why, and no
+  longer tells what earlier drafts got wrong. What is different in the containers written while 0.4 was a draft is now in
+  one table.
+
 ### Removed
 
 - **`--refina-3dgs` and `--pasos-3dgs` of `caso_completo.py`.** The field they refined took the place of the
@@ -259,6 +272,34 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **The grey range of a CBCT is the one of the whole series.** When the slices declared their smallest and largest value,
+  the volume sidecar took those of the first slice, which may be nothing but air, and a viewer sets its window with them.
+  The specification gave both rules. Now it has one: the range is measured over every slice.
+- **The specification defines every key the program writes.** Twenty-three were nowhere in it: twelve of the fidelity
+  record, which only a document in Spanish explained, six of the clinical layer, three of the file that describes the CBCT
+  and two of the files in `derived/`. Nor did it say that the fidelity record has to be the asset
+  `asset.fidelity_provenance`, which the validator asks for. A test now looks for every key of the test containers in the
+  text.
+- **The specification no longer contradicts itself.** It said both that the scene should name the scan it comes from and
+  that it must: it must. It said that a field can go before 1.0 with no more notice than this file, and that it has to
+  spend a version as deprecated: that is from 1.0 on. And it said that turning the scan into glTF loses precision, which
+  is so from an OBJ and not from an STL. It also says what the program did and nobody could know from outside, such as what
+  a `confidence` of 0 or an empty `fit_for` mean.
+- **The recipes of the specification work.** Adding a file and writing the next version called functions that no longer
+  exist, and in an order that broke the chain. The checklist did not say that a new file needs its line in the fidelity
+  record, without which the container is not valid. A test now runs them as they are printed.
+- **The next version of a case says when it was written, and with what.** Removing the inference, or adding the check of a
+  CBCT, left in the new manifest the date and the program of the one before.
+- **Removing the inference is writing a new version.** The specification said that deleting `derived/` and its entries in
+  the manifest was enough, and what came out was not valid. It now lists the five steps of `uos.remove_inference`.
+- **The validator always says that it read a newer minor version as its own.** It only did when the container had fields
+  it did not know, and otherwise it also compared it with the schema of another version. The specification already asked
+  for both things.
+- **The crop that looks for the teeth in a CBCT no longer goes to a lead collar.** It kept the largest dense mass, and a
+  collar can be larger than the teeth: in one of 112 people it was, so the teeth were cut out and both of their scans were
+  refused. Metal that comes in through the bottom or the top of the volume no longer counts. A mouth full of metal crowns is
+  still found. And if it is not clear which mass is the dentition, the CBCT goes in whole, and when that leaves the teeth
+  with less detail the review gate says so, and why. Before, nobody was told.
 - **A pseudonymised `.uos` with the CBCT inside has to say that the face was cleaned.** Only the Gaussian layers were
   looked at, and a face can be rebuilt from the series just the same. Without it the container is not valid, and so it
   is not `UOS-Distributable`. Our writer never puts the series inside, so none of its containers changes.

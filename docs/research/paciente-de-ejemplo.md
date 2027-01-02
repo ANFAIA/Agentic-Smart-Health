@@ -11,7 +11,7 @@ escribió el informe y la ficha.
 
 | | |
 |---|---|
-| Fichero | `caso-ejemplo.uos`, fuera del repositorio: pesa 126 MB |
+| Fichero | `example-patient.uos`, fuera del repositorio: pesa 126 MB |
 | SHA-256 | `db042fc454c27f28b52598a15b93e2e848044b33fa79fa2058d1ef5e5821a77c` |
 | Lo escribió | `caso_completo.py` desde `fb3c180`, con semilla 0. Tarda 16 minutos con una RTX 5070, 441 segundos de ellos en entrenar la apariencia, medidos en otra pasada con el ordenador libre. Numerar el escaneo va antes y aparte: minuto y medio sin tarjeta gráfica |
 | Entradas | Un escaneo, un CBCT de 240 cortes, cinco fotos, un informe y una ficha |

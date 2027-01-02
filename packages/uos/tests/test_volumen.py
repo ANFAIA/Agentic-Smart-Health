@@ -102,6 +102,59 @@ def test_el_sidecar_describe_la_serie_sin_abrir_un_solo_pixel(serie):
     assert isinstance(avisos, list)
 
 
+def _declara_extremos(ds, bajo: int, alto: int) -> None:
+    vr = "SS" if ds.PixelRepresentation else "US"
+    ds.add_new("SmallestImagePixelValue", vr, bajo)
+    ds.add_new("LargestImagePixelValue", vr, alto)
+
+
+def test_el_rango_de_grises_es_el_de_TODA_la_serie(serie, tmp_path):
+    """`Smallest/LargestImagePixelValue` son de una imagen. Con los del primer corte, el sidecar
+    daba por rango de la serie el de un corte de aire."""
+    import numpy as np
+    import pydicom
+    from uos.contenedor import partes_y_rango
+
+    copia = tmp_path / "con-extremos"
+    copia.mkdir()
+    minimos, maximos = [], []
+    for f in sorted(serie.glob("*.dcm")):
+        ds = pydicom.dcmread(str(f))
+        px = ds.pixel_array
+        _declara_extremos(ds, int(px.min()), int(px.max()))
+        minimos.append(int(px.min()))
+        maximos.append(int(px.max()))
+        pendiente, corte = float(ds.RescaleSlope), float(ds.RescaleIntercept)
+        ds.save_as(copia / f.name)
+    assert len(set(maximos)) > 1  # si no, el primer corte valdría por todos
+    esperado = [min(minimos) * pendiente + corte, max(maximos) * pendiente + corte]
+
+    solo, avisos = describe_series(copia, frame="frame.ct_001")
+    np.testing.assert_allclose(solo["value_range"], esperado)
+    assert not any("value_range" in a for a in avisos)
+    # Y con el que ya midió quien calcula los hashes, lo mismo.
+    con_partes, _ = describe_series(
+        copia, frame="frame.ct_001", rango_pixeles=partes_y_rango(copia)[1])
+    np.testing.assert_allclose(con_partes["value_range"], esperado)
+
+
+def test_sin_pixeles_legibles_el_rango_queda_nulo_y_se_dice(serie, tmp_path):
+    import pydicom
+
+    copia = tmp_path / "sin-pixeles"
+    copia.mkdir()
+    for f in sorted(serie.glob("*.dcm"))[:3]:
+        ds = pydicom.dcmread(str(f))
+        _declara_extremos(ds, 0, 100)
+        del ds.PixelData
+        ds.save_as(copia / f.name)
+
+    sidecar, avisos = describe_series(copia, frame="frame.ct_001")
+
+    assert sidecar["value_range"] is None
+    assert any("value_range" in a for a in avisos)
+
+
 def test_la_fecha_del_estudio_se_LEE_y_la_del_escaneo_no_se_inventa(serie, malla, tmp_path):
     """Los dos salían tomados el día en que se exportaba el caso."""
     import shutil
