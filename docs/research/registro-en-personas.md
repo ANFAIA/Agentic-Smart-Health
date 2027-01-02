@@ -248,10 +248,31 @@ mucho. O mordieron de otra manera, o el escáner guardó mal cómo mordían.
 alguien. Ninguno de los 198 que abrió pasa sin aviso.
 
 **Diente a diente, encajan algo peor que en el simulador.** Si se suelta cada uno, se va 0,22 mm de mediana. En el simulador, 0,1.
-Esto no depende de la mordida.
+Esto no depende de la mordida. Casi todo era un fallo nuestro, y está arreglado (abajo).
 
-**Para otro intento** quedan las 139 de reserva. El 2 de enero se arreglaron los dos fallos nuestros: el programa abre los PLY y
-el recorte ya no se va al plomo. Falta arreglar la regla de quién mordía.
+**Registrados otra vez, el 2 de enero, con el vóxel exacto.** El programa redondeaba su tamaño a la centésima. Aquí es de 0,249 mm,
+pasaba por 0,25, y la imagen quedaba corrida hasta medio vóxel. En las 112 personas abiertas:
+
+| | Como se midió | Con el vóxel exacto |
+|---|---|---|
+| Lo que se iría cada diente si se le soltara, de mediana (mm) | 0,22 | **0,12** |
+| Escaneos suyos que acepta, con la escala corregida, de 224 | 214 | 216 |
+| … con el CBCT como viene | 207 | 165 |
+| De otra persona que rechaza | 222 de 224 | 223 de 224 |
+
+- **Las poses se mueven poco:** 0,06 mm de mediana, y 0,19 el punto que más.
+- **Con el CBCT como viene rechaza más, y es por el tamaño.** El redondeo tapaba parte de ese 2,8 %. De los 59 que rechaza, 51 son
+  por eso, y lo dice: con el escaneo más grande, los dientes sí encajan. Antes eran 7 de 17, y no lo decía. En los que acepta avisa
+  de que las dos pruebas no miden lo mismo y de dónde deja eso el último molar: a 0,95 mm de su sitio, de mediana.
+- **Con la escala corregida no rechaza ninguno que antes aceptara.** Los dos de más son los de la 024, que ya encajan.
+- **La 083 enseñó otro fallo.** Su CBCT está cortado y solo asoman cinco dientes, pero uno de sus escaneos llegaba a 0,7 de
+  confianza. Ahora se rechaza si dentro del CBCT cae menos de un 20 % de las coronas.
+- **Acepta uno de otra persona**, con confianza de 0,60 y pidiendo que lo mire alguien. No es ninguno de los dos de antes.
+
+Nada de esto cambia lo medido en §7, que se hizo con el programa de entonces.
+
+**Para otro intento** quedan las 139 de reserva. El 2 de enero se arreglaron también los otros dos fallos nuestros: el programa abre
+los PLY y el recorte ya no se va al plomo. Falta arreglar la regla de quién mordía.
 
 ## 9 · Lo que no se puede afirmar
 

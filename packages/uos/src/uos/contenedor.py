@@ -1,9 +1,8 @@
-"""El contenedor fisico: un `.uos` es un ZIP **sin comprimir** (§3).
+"""El contenedor fisico: un `.uos` es un ZIP **sin comprimir** (§2.1).
 
-**Por que STORE.** Los payloads ya vienen comprimidos —DICOM JPEG-LS/J2K, SPZ, GLB con
-Draco— asi que comprimir el ZIP no ahorra y si rompe el acceso aleatorio. Con STORE y el
-directorio central al final, un cliente HTTP con *range requests* lee el indice y baja un
-asset suelto sin traerse el caso entero. Es el mismo precedente que `.usdz`.
+**Por que STORE.** Con STORE y el directorio central al final, un cliente HTTP con *range
+requests* lee el indice y baja un asset suelto sin traerse el caso entero. Es el mismo
+precedente que `.usdz`. Ocupa mas: donde se comprime es dentro de cada asset.
 
 **Y por que `manifest.json` va primero.** Es la identificacion positiva del formato: un
 lector abre los primeros bytes, ve la entrada y su `uos_version`, y ya sabe que tiene
@@ -19,7 +18,14 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, BinaryIO
 
-from uos.manifiesto import UOS_VERSION, Asset, Manifest, Part, digesto_de_partes
+from uos.manifiesto import (
+    UOS_VERSION,
+    Asset,
+    Manifest,
+    Part,
+    digesto_de_partes,
+    mal_nombrada,
+)
 
 MANIFIESTO = "manifest.json"
 
@@ -42,6 +48,16 @@ def ruta_uos(destino: Path) -> Path:
     return destino.with_name(destino.name.removesuffix(".uos") + ".uos")
 
 
+def empieza_por_el_manifiesto(z: zipfile.ZipFile) -> bool:
+    """Si lo que hay en el primer byte del fichero es el manifiesto (§2.1).
+
+    ⚠️ No es el primero del índice: el índice va al final del ZIP, y puede ir en otro orden.
+    """
+    primera = min(z.infolist(), key=lambda i: i.header_offset, default=None)
+    return (primera is not None and primera.header_offset == 0
+            and primera.filename == MANIFIESTO)
+
+
 def write_uos(
     destino: Path,
     manifiesto: Manifest,
@@ -62,7 +78,7 @@ def write_uos(
     sistema trata como error y no como hueco.
 
     `json_manifiesto` deja al llamante aportar la serializacion que ya hizo. Lo necesita
-    la cadena de procedencia (§8): su eslabon lleva el hash de estos bytes, y volver a
+    la cadena de procedencia (§11.1): su eslabon lleva el hash de estos bytes, y volver a
     serializar aqui dejaria el hash apuntando a una segunda copia que solo se le parece.
     """
     mapa = dict(ficheros)
@@ -94,6 +110,14 @@ def write_uos(
             + ", ".join(sorted(sobran)[:3])
         )
 
+    hijos = [(prefijo + hijo.relative_to(carpeta).as_posix(), hijo)
+             for prefijo, carpeta in sorted(dirs.items())
+             for hijo in sorted(p for p in carpeta.rglob("*") if p.is_file())]
+    if malas := sum(map(mal_nombrada, (*aportadas, *(uri for uri, _ in hijos)))):
+        # Sin decir cuales: el nombre de un fichero de la clinica puede ser el del paciente.
+        raise ValueError(f"{malas} entrada(s) tendrian un nombre que el §2.1 no admite: tiene que "
+                         "ser relativo, con `/`, en ASCII y sin `..`")
+
     destino.parent.mkdir(parents=True, exist_ok=True)
     tmp = destino.with_suffix(destino.suffix + ".tmp")
     with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_STORED) as z:
@@ -101,9 +125,8 @@ def write_uos(
         z.writestr(MANIFIESTO, json_manifiesto or manifiesto.json_canonico())
         for uri, ruta in sorted(mapa.items()):
             z.write(ruta, uri)
-        for prefijo, carpeta in sorted(dirs.items()):
-            for hijo in sorted(p for p in carpeta.rglob("*") if p.is_file()):
-                z.write(hijo, prefijo + hijo.relative_to(carpeta).as_posix())
+        for uri, hijo in hijos:
+            z.write(hijo, uri)
         for uri, texto in (extras or {}).items():
             z.writestr(uri, texto)
     tmp.replace(destino)
@@ -120,11 +143,10 @@ def read_manifest(ruta: Path) -> Manifest:
     menor tiene permitido anadir— no daba un aviso, reventaba el parseo. Ver `uos.version`.
     """
     with zipfile.ZipFile(ruta) as z:
-        nombres = z.namelist()
-        if not nombres or nombres[0] != MANIFIESTO:
+        if not empieza_por_el_manifiesto(z):
             raise ValueError(
-                f"{ruta.name}: la primera entrada es {nombres[0] if nombres else 'ninguna'!r} "
-                f"y el spec exige {MANIFIESTO!r} — sin eso no hay identificacion positiva."
+                f"{ruta.name}: lo primero del fichero no es {MANIFIESTO!r} — sin eso no hay "
+                "identificacion positiva."
             )
         return read_manifest_from(z.read(MANIFIESTO), nombre=ruta.name)[0]
 
@@ -139,7 +161,7 @@ def _sin_claves_repetidas(pares: list[tuple[str, Any]]) -> dict[str, Any]:
 def read_manifest_from(
     crudo: bytes, *, nombre: str = "manifest.json"
 ) -> tuple[Manifest, list[str]]:
-    """`(manifiesto, campos ignorados)` aplicando la rama de version que toque (§15)."""
+    """`(manifiesto, campos ignorados)` aplicando la rama de version que toque (§15.2)."""
     from uos.version import Lectura, como_leer, lee_permisivo
 
     doc = json.loads(crudo, object_pairs_hook=_sin_claves_repetidas)
@@ -234,12 +256,10 @@ def _identidad_dicom(
 def partes_y_rango(carpeta: Path) -> tuple[list[Part], list[float] | None]:
     """Las partes de la serie **y el rango de sus pixeles, en la misma pasada** (T-2).
 
-    ⚠️ **Por que van juntos.** El §6.1 dejaba `value_range` nulo alegando que barrer los
-    pixeles en cada exportacion es caro, y la consecuencia era real: un visor sin ventana
-    de visualizacion. Pero el escritor **ya lee cada byte de cada corte** aqui —para el
-    `sha256` del fichero y para el hash de `PixelData`— asi que el minimo y el maximo
-    salen de una lectura que ya estaba pagada. Calcularlos en otro sitio, como se hacia,
-    anadia una tercera pasada sobre el volumen entero por un dato gratuito.
+    ⚠️ **Por que van juntos.** El §6.1 pide medir `value_range` sobre todos los cortes, y sin
+    el un visor no tiene ventana de visualizacion. El escritor **ya lee cada byte de cada
+    corte** aqui —para el `sha256` del fichero y para el hash de `PixelData`— asi que el
+    minimo y el maximo salen de una lectura que ya estaba pagada.
 
     El rango va SIN reescalar: `slope`/`intercept` los aplica quien describe la serie,
     que es quien ha leido esas etiquetas.

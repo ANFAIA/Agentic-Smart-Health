@@ -177,6 +177,34 @@
       "why": "the descriptor of the layer the CBCT measured says that its density is a `sum`, and its profile says it is a `sample`. Added up, its Gaussians give about twice the density"
     },
     {
+      "file": "inferred-value-with-no-layer.uos",
+      "expects": "error",
+      "code": "UOS-E-017d",
+      "section": "§8",
+      "why": "a pH that a model proposed, in `clinical/`, and it does not say its layer. That of the file counts then, which is 1, so it would pass as transcribed from a signed report"
+    },
+    {
+      "file": "registration-without-operator.uos",
+      "expects": "warning",
+      "code": "UOS-W-016",
+      "section": "§4.4",
+      "why": "a registration that does not say who computed it and that nobody checked. It is as provisional as one that says `auto:`: leaving `operator` out does not make it better"
+    },
+    {
+      "file": "entry-outside-the-folder.uos",
+      "expects": "error",
+      "code": "UOS-E-017g",
+      "section": "§2.1",
+      "why": "a slice is called `volume/ct_001/../../../slice_0000.dcm`. Whoever extracts the ZIP by its names would write it outside the folder. The manifest declares it and its hash is right"
+    },
+    {
+      "file": "manifest-first-in-index-only.uos",
+      "expects": "error",
+      "code": "UOS-E-001",
+      "section": "§2.1",
+      "why": "the index at the end of the ZIP gives `manifest.json` first, and it is the last thing in the file. Whoever reads the first bytes to know what this is does not find it"
+    },
+    {
       "file": "three-layers-oblique.uos",
       "expects": "valid",
       "section": "§3.2, §5.4, §5.6",

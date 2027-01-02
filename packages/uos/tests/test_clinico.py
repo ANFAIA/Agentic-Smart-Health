@@ -9,11 +9,13 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+import pytest
 from core_schemas import (
     ClinicalAttributes,
     ColorCorona,
     Derivation,
     Hallazgo,
+    Medida,
     Modality,
     Provenance,
     RegionalObservation,
@@ -114,6 +116,21 @@ def test_cada_dato_lleva_su_fecha_o_dice_que_no_la_tiene() -> None:
     assert a["ph"]["observed"] == "2024-03-11T00:00:00+00:00" and b["ph"]["observed"] is None
     assert [d["color"]["observed"] for d in colour_layer(_snapshot(con, sin))["teeth"]] == [
         None, None]
+
+
+@pytest.mark.parametrize(("del_informe", "lado"), [
+    ("I", "left"), ("D", "right"), ("izquierdo", "left"), ("Derecha", "right"), ("left", "left"),
+    ("bilateral", "both"), (None, None), ("", None), ("anterior", None),
+    ("A", None),  # «ambos» o «anterior»: no se sabe
+])
+def test_el_lado_de_una_medida_va_con_las_palabras_del_formato(del_informe, lado) -> None:
+    """Copiaba la letra del informe, y quien no sabe español no sabe qué es una `D`."""
+    medida = Medida(
+        nombre="POC TA", valor=88.09, lado=del_informe, texto=f"POC TA 88.09% {del_informe}",
+        provenance=Provenance(source_file="x", modality=Modality.REPORT, agent="a@0"))
+    [sale] = clinical_layer(_snapshot().model_copy(update={"medidas": [medida]}), [])[
+        "measurements"]
+    assert sale["side"] == lado and sale["text"] == medida.texto
 
 
 def test_una_pieza_sin_color_no_sale_entre_los_colores() -> None:

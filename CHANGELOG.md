@@ -23,6 +23,11 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Added
 
+- **The registration says when the CBCT and the scan do not measure the same.** In a public dataset the CBCT measures
+  2.8 % more than the scans. The program sent most of them to review, and refused some as if they were somebody
+  else's, without saying why. Now, with the scan in place, it looks for the size at which it would fit best. If they
+  differ by more than 1 %, the review gate says by how much and how far that leaves the last molar from its place. It
+  corrects nothing, because which of the two is wrong cannot be known from there.
 - **The program opens scans in PLY.** Many intraoral scanners save them that way, with the colour of each point, and it
   only opened STL and OBJ. It reads them as text or binary, joins repeated vertices as it does with an STL, and splits
   faces with more than three sides. A file that is cut short or does not add up is refused with its reason.
@@ -42,7 +47,7 @@ human-readable and linked to the relevant pull request or issue where applicable
   the 8 valid ones and reads position, grey and colour right. In one of the two that deserve a warning it found the
   problem and called it routine, which the text says it is not. Its first delivery was 12 lines long and it was asked
   once to go on until the end, which the plan did not foresee; the note says so. The 20 containers join
-  `fixtures/uos-0.4/`, which now has 42. Nobody outside the project has written a reader yet. See
+  `fixtures/uos-0.4/`. Nobody outside the project has written a reader yet. See
   [the note](docs/research/lector-independiente.md#9--la-segunda-prueba).
 - **The specification was tested by writing another reader from it.** A language model with nothing but the text, the
   schemas and the 22 test containers under other names wrote one in Go. It rejects the 14 broken ones, each for its own
@@ -244,10 +249,13 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Changed
 
+- **The published specification is what counts, and not the program.** When the two disagreed, the text told readers to
+  follow the program, so its mistakes became rules. Now a difference is a mistake of one of the two: the program is
+  corrected, or the next version of the document is.
 - **The specification is maintained by its editor.** The draft of 0.4 named Histora, which stays in the credits of the
   clinical case. No identifier changes, because none carried the name of whoever maintains the format, and anyone may
   still implement it without asking.
-- **The specification is shorter, and no rule is lost.** It has 87 pages and had 108. It says what to do and why, and no
+- **The specification is shorter, and no rule is lost.** It has 90 pages and had 108. It says what to do and why, and no
   longer tells what earlier drafts got wrong. What is different in the containers written while 0.4 was a draft is now in
   one table.
 
@@ -272,6 +280,35 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **A reader with fresh eyes went through the specification before publishing it.** It was a language model that knew
+  nothing of the project. It found 23 things, and all of them were so:
+  - *New errors*: a name inside the ZIP that is absolute, has `..` or is not plain ASCII, because whoever extracts the
+    file by that name can write outside the folder; a container that does not begin with its manifest, although its index
+    says it does; what a model proposed, left in `clinical/` without saying its layer; a measurement that was computed
+    and does not say from what; and a date, a time or a version of the format written in any other way.
+  - *New warnings*: a registration that does not say who computed it is provisional; a tooth that does not exist; and the
+    file next to an inference when it leaves something unsaid.
+  - *Removing the inference* also clears the `confidence` of each tooth, because the model that numbers them sets it.
+  - *The writer*: that file next to each inference gives the version and the weights of its model, its layer and its date,
+    and `null` is what is not known. The side of a measurement is `left`, `right` or `both`, and not the letter of the
+    report. The record of losses is layer 2, because a program works it out. And the byte order of a big endian CBCT is
+    right.
+  - *It says now*: that the scene is in millimetres, although glTF uses metres; which bytes the hash of a compressed image
+    covers; how dates, times and versions are written; what to put when a format has no registered type; what `side`,
+    `illumination_slope` and the key `case` mean; and two codes of the CBCT check that were missing.
+  - *The conformance bench* has four containers more, 46 in all, one for each way of getting past the old rules.
+
+  The published schemas and the format version do not change.
+- **The improved mesh is made as the specification says.** It measured how far a Gaussian reaches with the mean of its
+  three scales, and a flat one painted what it had above. It now uses the three, and its rotation. In the example patient
+  69,127 of 85,731 vertices get a measured colour. The colour of each crown is as close to the declared one as before
+  (1.3 of ΔE), and the vertices that stand out from their neighbours go from 0.4 to 0.7 %.
+- **The saved views name the appearance when there is one.** They asked for an id that layer no longer has, so none did.
+- **The manifest gives the UIDs of the CBCT.** The ones of the series and of the study were only in the sidecar of the
+  volume. And it says that they are the original ones, because the de-identification profile it declares changes them.
+- **The tooth codes of the appearance name the version of the model that gave them**, and not only its hash.
+- **The improved mesh calls `measured` the column that the specification calls so.** It was `medido`. A file written before
+  opens the same.
 - **The grey range of a CBCT is the one of the whole series.** When the slices declared their smallest and largest value,
   the volume sidecar took those of the first slice, which may be nothing but air, and a viewer sets its window with them.
   The specification gave both rules. Now it has one: the range is measured over every slice.
@@ -291,10 +328,16 @@ human-readable and linked to the relevant pull request or issue where applicable
 - **The next version of a case says when it was written, and with what.** Removing the inference, or adding the check of a
   CBCT, left in the new manifest the date and the program of the one before.
 - **Removing the inference is writing a new version.** The specification said that deleting `derived/` and its entries in
-  the manifest was enough, and what came out was not valid. It now lists the five steps of `uos.remove_inference`.
+  the manifest was enough, and what came out was not valid. It now lists the steps of `uos.remove_inference`.
 - **The validator always says that it read a newer minor version as its own.** It only did when the container had fields
   it did not know, and otherwise it also compared it with the schema of another version. The specification already asked
   for both things.
+- **The registration no longer rounds the size of a voxel.** It was rounded to a hundredth of a millimetre, so a voxel of
+  0.249 mm shifted the image by up to half a voxel. On simulated patients with that voxel the median error goes from 0.120
+  to 0.097 mm; with one of 0.3 mm nothing changes. In the 112 people opened so far, a tooth let loose now moves
+  0.12 mm, and it moved 0.22.
+- **A CBCT that hardly shows the crowns is no longer taken as good.** When it is cut and less than a fifth of the crowns falls
+  inside, almost any place fits. One with only the tips of five teeth reached a confidence of 0.7.
 - **The crop that looks for the teeth in a CBCT no longer goes to a lead collar.** It kept the largest dense mass, and a
   collar can be larger than the teeth: in one of 112 people it was, so the teeth were cut out and both of their scans were
   refused. Metal that comes in through the bottom or the top of the volume no longer counts. A mouth full of metal crowns is
@@ -315,7 +358,7 @@ human-readable and linked to the relevant pull request or issue where applicable
   - *No longer rejected*: a view with `time_cursor_s` or with a key nobody knows, and a fidelity record with its
     sources in another order.
   - *The conformance bench*: six valid containers gave warnings that the index did not announce. They were made again,
-    and the same test now holds for the 42: each gives what it announces, the routine warnings and nothing else.
+    and the same test now holds for all: each gives what it announces, the routine warnings and nothing else.
 
   The published schemas and the format version do not change. See
   [the list](docs/research/lector-independiente.md#lo-que-se-ha-arreglado-después).
@@ -560,10 +603,9 @@ extensions `histora_*`, its profiles `histora-*/x.y` and its media type
 Inc., which does not use this code, and a reader seeing it in a manifest would
 conclude the format is theirs. They move to the format's own namespace, which
 `uos_fidelity_provenance` already used, so 0.4 has one extension prefix where
-0.3 had two. No identifier changes meaning. Histora (Gemedata Inc.) is now named
-on the cover as the specification's maintainer; copyright stays with the editor
-and Apache 2.0 still covers the document and the reference implementation alike.
-Maintaining the format does not put the maintainer's name in its identifiers.
+0.3 had two. No identifier changes meaning. The editor maintains the
+specification and holds its copyright, and Apache 2.0 still covers the document
+and the reference implementation alike.
 
 **What breaks a reader written for 0.3**
 
@@ -578,10 +620,10 @@ Maintaining the format does not put the maintainer's name in its identifiers.
   `uos-gs-appearance/1.0`.
 - **The proposed media type** is `application/vnd.uos+zip`: vendor tree,
   product-name form, `+zip` because the container is a ZIP (RFC 6838 §3.2,
-  RFC 6839 §3.6). It names the format, not the maintainer, so it outlives a
-  change of maintainer; the intended registrant is Gemedata Inc. Still proposed
-  and unregistered. A container mentions it only in the free-text note of
-  `fhir_map.case`, which no reader parses.
+  RFC 6839 §3.6). It names the format and no company, so it outlives a change
+  of maintainer; the intended registrant is whoever maintains the specification.
+  Still proposed and unregistered. A container mentions it only in the free-text
+  note of `fhir_map.case`, which no reader parses.
 - **The segmentation model name** in `derived/` sidecars is `ash-seg-teeth`. It
   is issuer data, not a format identifier.
 - **The schema `$id`s** name `uos-spec-v0.4-draft`; the files are

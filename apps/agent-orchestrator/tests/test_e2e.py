@@ -718,6 +718,8 @@ def test_el_campo_ajustado_declara_TODAS_las_columnas_que_trae(
     assert [c["name"] for c in columnas] == [*conocidas, "region_id"]
     assert all(c["meaning"] == "FITTED" for c in columnas[:-1]), "lo que dijo quien llama"
     assert columnas[-1]["measured"] is False and columnas[-1]["vocabulary"] == "ISO-3950"
+    assert descriptor["generated"] and descriptor["regulatory"]["layer"] == 3
+    assert descriptor["model"]["version"] is None
 
 
 def test_el_uos_del_recorrido_no_lleva_el_FDI_dentro_de_ninguna_capa(recorrido) -> None:
@@ -843,10 +845,9 @@ def test_la_matriz_del_nodo_GS_es_la_REGISTRACION_traspuesta(recorrido, tmp_path
     """T-3 punto 12: glTF guarda las matrices por COLUMNAS y el manifiesto por FILAS.
 
     ⚠️ **Confundirlas no revienta nada.** Coloca la nube girada y espejada, con muy buen
-    aspecto, en el visor de otro — el §5.2 lo llama el error clásico de este sitio. Declara
-    normativo que la `matrix` de un nodo colgado del canónico codifique la registración que
-    lleva su frame allí, y esa afirmación vivía sólo en el código del escritor: al leer no
-    la comprobaba nadie.
+    aspecto, en el visor de otro. El §5.2 declara normativo que la `matrix` de un nodo
+    colgado del canónico codifique la registración que lleva su frame allí, y esa afirmación
+    vivía sólo en el código del escritor: al leer no la comprobaba nadie.
 
     Vive aquí y no en los tests del paquete porque hace falta un contenedor con capas
     gaussianas en el frame del CBCT, y el del recorrido las tiene.

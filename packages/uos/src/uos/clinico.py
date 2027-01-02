@@ -1,11 +1,10 @@
-"""`clinical/observations.json` — lo que el informe dice de cada pieza.
+"""`clinical/observations.json` — lo que el informe dice de cada pieza (§8).
 
-⚠️ **Esto es una EXTENSIÓN del borrador, no una parte suya.** El spec v0.3 no le da sitio
-a los atributos clínicos por diente: el §9 los manda a `Observation` de FHIR, o sea a un
-servidor externo. La consecuencia práctica es que un `.uos` suelto no puede responder «qué
-dice el informe del 24», que es justo la pregunta que un clínico hace delante del modelo.
-Se declara aquí con `kind: document`, se mapea a `Observation` en el `fhir_map`, y queda
-escrito que es nuestro para que nadie lo confunda con formato ratificado.
+**Por qué viaja dentro.** FHIR tiene un recurso para esto, `Observation`, pero vive en un
+servidor: sin esta capa, un `.uos` suelto no podría responder «qué dice el informe del 24»,
+que es justo la pregunta que un clínico hace delante del modelo. Es la extensión
+`uos_clinical` (§12.1): se declara con `kind: document` y se mapea a `Observation` en el
+`fhir_map`.
 
 **La transcripción determinista usa Layer 1.** Lo que viaja es la TRANSCRIPCIÓN de un informe que
 firmó una persona: el pH que alguien midió, las raíces que alguien contó. Eso es registro
@@ -85,6 +84,23 @@ NOTA_DEL_COLOR = (
     "that say which pixels belong to which tooth come from a model: without them no value here "
     "belongs to any tooth"
 )
+
+
+#: El lado de una medida (§8), de las palabras con que lo marca un informe a las del formato.
+LADOS = {
+    **dict.fromkeys(("i", "izq", "izquierdo", "izquierda", "l", "left"), "left"),
+    **dict.fromkeys(("d", "dcho", "dcha", "derecho", "derecha", "r", "right"), "right"),
+    **dict.fromkeys(("ambos", "ambas", "bilateral", "both"), "both"),
+}
+
+
+def _lado(del_informe: str | None) -> str | None:
+    """`left`, `right` o `both`. `None` si el informe no lo dice, o de una forma que no se reconoce.
+
+    ⚠️ La `A` de las tablas de oclusión se queda sin traducir: puede ser «ambos» y puede ser
+    «anterior». La línea del informe viaja entera en `text`.
+    """
+    return LADOS.get((del_informe or "").strip(" .").lower())
 
 
 def huellas(source_file: str) -> list[str]:
@@ -189,7 +205,7 @@ def clinical_layer(
     # oclusion, cargas por lado. `RegionalObservation` exige un codigo FDI, y tres de
     # estas no lo tienen — antes DESAPARECIAN.
     medidas = [
-        {"name": m.nombre, "value": m.valor, "unit": m.unidad, "side": m.lado,
+        {"name": m.nombre, "value": m.valor, "unit": m.unidad, "side": _lado(m.lado),
          "normal_min": m.normal_min, "normal_max": m.normal_max,
          "out_of_range": m.fuera_de_rango, "text": m.texto,
          # Sin `error`, nadie lo declaró. Con `value` vacío, se intentó y no se conoce.

@@ -1,4 +1,4 @@
-"""La cadena de hashes entre versiones (§8).
+"""La cadena de hashes entre versiones (§11.1).
 
 Lo que se prueba no es que la cadena se escriba, sino que **no se pueda mentir con ella**:
 un `.uos` que declara historial y no lo tiene, o que dice venir de una version que no es,
@@ -23,6 +23,7 @@ from uos.procedencia import (
     SIGNATURES,
     Chain,
     Link,
+    desorden,
     encadena,
     lee_version_previa,
 )
@@ -170,7 +171,7 @@ def test_un_manifiesto_retocado_deja_de_cuadrar_con_su_cadena(tmp_path, malla):
     {"version": 3}, {"created": "2020-01-01T00:00:00Z"}, {"created": "2999-01-01T00:00:00"}])
 def test_una_cadena_desordenada_es_un_solo_error_y_no_se_continua(cambio, tmp_path, malla):
     """Una versión mal numerada daba además el error de los hashes, que cuadran. Y seguirla dejaba
-    un contenedor que no valida. La última fecha va sin huso: no se sabe si es anterior."""
+    un contenedor que no valida. La última fecha va sin su zona: no se sabe si es anterior."""
     v2 = _escribe(tmp_path / "v2.uos", malla, previo=_escribe(tmp_path / "v1.uos", malla))
     with zipfile.ZipFile(v2) as z:
         entradas = {n: z.read(n) for n in z.namelist()}
@@ -184,6 +185,18 @@ def test_una_cadena_desordenada_es_un_solo_error_y_no_se_continua(cambio, tmp_pa
     assert [e.code for e in validate(v2).errors] == ["UOS-E-017l"]
     sha, previa, aviso = lee_version_previa(v2)
     assert (sha, previa) == (None, None) and "ROTA" in aviso
+
+
+def test_ninguna_fecha_de_la_cadena_va_sin_su_zona():
+    """Con todas sin ella se podían ordenar, y pasaban."""
+    def cadena(*fechas: str) -> Chain:
+        return Chain.model_validate({"case_id": "c", "links": [
+            {"version": i, "manifest_sha256": "0" * 64, "created": f}
+            for i, f in enumerate(fechas, 1)]})
+
+    assert desorden(cadena("2027-01-01T10:00:00Z", "2027-01-01T12:00:00+01:00")) == []
+    [error] = desorden(cadena("2027-01-01T10:00:00", "2027-01-02T10:00:00"))
+    assert "zona" in error
 
 
 def test_un_eslabon_arrancado_del_medio_rompe_la_cadena(tmp_path, malla):

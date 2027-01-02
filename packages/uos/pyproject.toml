@@ -14,11 +14,10 @@ dependencies = [
     # El control del CBCT lee la serie con las mismas reglas que la ingesta.
     "ingestion-agents",
     "numpy>=2.0",
-    # Solo para el sidecar del volumen (§5.2): se leen CABECERAS, nunca pixeles. El
-    # DICOM viaja intacto y quien lo abra usara su propio parser; esto existe para que
-    # un visor web no necesite uno solo para saber que le llega.
+    # Para leer la serie DICOM al escribir: la ficha del volumen (§6.1) y la identidad de cada
+    # corte (§3.4.2). Quien recibe el caso no la necesita: la ficha dice que volumen es.
     "pydicom>=3.0",
-    # El §12 exige que el validador contraste contra el JSON Schema PUBLICADO, no solo
+    # El §13.2 pide que el validador contraste contra el JSON Schema PUBLICADO, no solo
     # contra el contrato de Pydantic: es el unico artefacto con el que un tercero puede
     # comprobar un `.uos`. Va como dependencia declarada y no opcional porque un chequeo
     # que solo corre si alguien tiene la libreria por casualidad no es un chequeo.

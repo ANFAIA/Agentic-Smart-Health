@@ -174,11 +174,18 @@ def test_los_pesos_de_las_etiquetas_salen_de_su_sidecar(tmp_path: Path) -> None:
 def test_la_apariencia_se_queda_solo_con_la_huella_de_las_etiquetas_que_lleva(
         tmp_path: Path) -> None:
     """Si se renumera con unas etiquetas que no dicen de quién son, la huella vieja sobra."""
-    (tmp_path / "fdi_upper.json").write_text(json.dumps({"checkpoint": {"sha256": "a" * 64}}))
-    nueva = cc.con_pesos_de_etiquetas({"means": 1}, tmp_path / "etiquetas_upper.npy")
+    def dice(**modelo: str) -> None:
+        (tmp_path / "fdi_upper.json").write_text(json.dumps({"checkpoint": modelo}))
+
+    etiquetas = tmp_path / "etiquetas_upper.npy"
+    dice(sha256="a" * 64, version="abierto-1")
+    nueva = cc.con_pesos_de_etiquetas({"means": 1}, etiquetas)
     assert bytes(nueva["labels_weights_sha256"]).decode() == "a" * 64 and nueva["means"] == 1
+    assert bytes(nueva["labels_version"]).decode() == "abierto-1"
     for sin_dato in (tmp_path / "otras.npy", None):
         assert cc.con_pesos_de_etiquetas(nueva, sin_dato) == {"means": 1}
+    dice(sha256="b" * 64)  # el de siempre no dice su versión
+    assert "labels_version" not in cc.con_pesos_de_etiquetas(nueva, etiquetas)
 
 
 def test_la_lista_de_piezas_se_lee_del_mismo_sidecar(tmp_path: Path) -> None:

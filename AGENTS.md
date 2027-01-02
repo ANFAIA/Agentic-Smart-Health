@@ -615,7 +615,7 @@ ZIP preparation preserves same-named instances in separate series directories. T
 | Field | Value |
 |---|---|
 | **Location** | `packages/fusion-agents/` (`geometric.py` · `semantic.py` · `registration.py` · `twin.py`) |
-| **Version** | `geometric-fusion-agent` **0.5.0** · `semantic-fusion-agent` `0.1.0` |
+| **Version** | `geometric-fusion-agent` **0.6.0** · `semantic-fusion-agent` `0.1.0` |
 | **Status** | `active` |
 | **Pipeline phase** | 2 · Geometric fusion **and** 4 · Semantic fusion (separated by segmentation) |
 | **Common contract** | `FusionOutput` + `BaseFusionAgent` in `fusion_agents/base.py` |
@@ -757,15 +757,24 @@ FusionOutput
   FDI labels the classic path runs and the gate says so. On 24 held-out simulated scans, once, with the
   criteria fixed beforehand: 0.14 mm of median error with the full series and with gaps, the worst crown
   point at 0.76 mm, none vetoed, and 24 of 24 scans of somebody else vetoed. It vetoes itself
-  (confidence 0) when another pose more than 2 mm away fits almost as well, or when a third of the teeth
-  do not fit: usually somebody else's scan, but **also a mouth whose teeth have moved, where the pose may
-  be right**. In a `.uos`, a vetoed registration leaves `fit_for` empty and the chain note says it is not
-  taken as good, so it does not look like any other when there is no report to carry the reasons. What it declares is 0.25 mm of simulator constant plus little else, so it falls short when
-  something is wrong; it does not notice a patient who moves halfway through the scan, nor FDI codes
-  shifted by one. See [the note](docs/research/registro-por-bordes.md). **It is not more accurate than others**: on
-  the same 24 scans a careful ICP ends as close, and a published method closer when it is given perfect teeth from the
-  CBCT (0.04 mm). What it adds is needing neither those teeth nor a grey threshold
+  (confidence 0) when another pose more than 2 mm away fits almost as well, when less than a fifth of the
+  crowns falls inside the CBCT, or when a third of the teeth do not fit: usually somebody else's scan, but
+  **also a mouth whose teeth have moved, where the pose may be right**. In a `.uos`, a vetoed registration
+  leaves `fit_for` empty and the chain note says it is not taken as good, so it does not look like any other
+  when there is no report to carry the reasons. What it declares is 0.25 mm of simulator constant plus
+  little else, so it falls short when something is wrong; it does not notice a patient who moves halfway
+  through the scan, a CBCT that ends halfway through the crowns (2.3 mm off on the phantom), nor FDI codes
+  shifted by one. See [the note](docs/research/registro-por-bordes.md). **It is not more accurate than
+  others**: on the same 24 scans a careful ICP ends as close, and a published method closer when it is given
+  perfect teeth from the CBCT (0.04 mm). What it adds is needing neither those teeth nor a grey threshold
   ([the comparison](docs/research/registro-comparado.md)).
+- ⚠️ `geometric-fusion-agent` — **if the CBCT and the scan do not measure the same, it says so and corrects nothing.**
+  With the scan already in place it looks for the size at which it would fit best. When they differ by more than 1 %
+  the gate says by how much, and how far from its place that leaves the last molar. Which of the two is wrong cannot be
+  known from here, and a registration that resized the mouth would hide it: a surgical guide planned on those images
+  would not fit. If the teeth do not fit only because of the size, the veto says that too, instead of only hinting at
+  somebody else's scan. The limit comes from simulated patients, where both measure the same and the largest of
+  120 measurements is 0.8 %.
 - ⚠️ `geometric-fusion-agent` — **the registration error has only been measured on simulated patients**
   (`scripts/registro_simulado.py`, since 2026-12-31). They have real crowns and gums (Poseidon3D) over
   made-up roots, bone and soft tissue; the CBCT is a simulated cone-beam acquisition, reconstructed, and
@@ -802,6 +811,7 @@ FusionOutput
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-02 | 0.6.0 (geometric) | **It says when the CBCT and the scan do not measure the same, and no longer rounds the voxel.** One of 0.249 mm passed for 0.25 and shifted the image by up to half a voxel. On simulated patients with that voxel the median error goes from 0.120 to 0.097 mm; with 0.3 mm nothing changes. In the 112 people opened so far a tooth let loose moves 0.12 mm instead of 0.22. With their CBCT as it comes, 2.8 % larger, it refuses 59 of 224 scans instead of 17: the rounding hid part of the difference, and now 51 of those vetoes name it. A CBCT with less than a fifth of the crowns inside is vetoed too. No contract change. |
 | 2027-01-01 | 0.5.0 (geometric) | **Checked in 100 people of a public dataset: two of the four criteria.** Each arch registered on its own, and compared with how the scanner says they bite. Run once from `de6297f`, with [the criteria fixed beforehand](docs/research/registro-en-personas.md). It is not the error, which nobody knows there. The registration is unchanged. No contract change. |
 | 2027-01-01 | 0.5.0 (geometric) | **Registration by slices (`cortes`) and anatomical registration (`anatomico`) removed.** By the edge of each tooth, the default, and the classic ICP, which runs without FDI labels, stay and give the same pose bit for bit: 48 registrations of simulated patients and the tests' synthetic case. `--registro cortes` or `anatomico` is now an error that says where the code is: commit `0146eba08b5c95d280fb585d42d2269d148c507c`. Containers that declare `icp_slices` or `icp_anatomical` are read and validated as before. No contract change. |
 | 2026-08-04 | 0.1.0 | Initial registration. ADR 004; `RigidTransform` in `core-schemas` (contract 1.3.0); complete semantic fusion; geometric fusion with multiscale ICP (coarse stage missing); idempotent insertion into the time series; wired into the orchestrator. |
@@ -1628,7 +1638,7 @@ dimensions over the model and per-case framing.
 | Field | Value |
 |---|---|
 | **Location** | `packages/uos/` (`agente.py` · `manifiesto.py` · `contenedor.py` · `validador.py` · `vistas.py` · `procedencia.py` · `volumen.py` · `escena.py` · `derivados.py` · `clinico.py` · `identificadores.py` · `ficha/` · `contradicciones/`) |
-| **Version** | `0.25.0` |
+| **Version** | `0.26.0` |
 | **Status** | `active` |
 | **Pipeline phase** | 6 · Export (the contract → file boundary) |
 | **Common contract** | `ExportOutput` + `BaseExportAgent` |
@@ -1831,7 +1841,7 @@ wrote.
   chain that attached a value to *this* tooth, and the segmenter's confidence in the FDI
   code dominates it — which is why a `deterministic` value legitimately arrives at 0.745.
   The file says so in its own `regulatory` block, because every reader that does not know
-  reads it as a contradiction.
+  reads it as a contradiction. Since a model sets it, removing the inference leaves it at `null`.
 - ⚠️ **The colour of each tooth goes with the inference.** A program measures it on the photographs, but
   which pixels are of which tooth comes from the codes a model gave: it is layer 3 and travels in a
   `derived/clinical_NNN.json`, the same `color` block as before, without `confidence`, with the photograph
@@ -1913,6 +1923,8 @@ wrote.
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-02 | 0.26.0 | **What a reading of the specification found.** A language model that knew nothing of the project read it whole: 23 findings, all of them so. The sidecar of every layer-3 asset now has `model.version`, `model.weights_sha256`, `regulatory` and `generated`, with `null` for what is not known. The `side` of a measurement is `left`, `right` or `both`; the `A` of an occlusion report stays `null`, because it can mean "both" or "anterior". The record of losses is layer 2. `remove_inference` also sets the `confidence` of each tooth to `null`, because the model that numbers them sets it, and the chain says so; that of a measurement stays. The writer refuses an entry name that is absolute, has `..` or is not ASCII. The validator looks at all of it: names of entries (17g), the first byte of the file (1), dates, times and versions (4), a model's value in `clinical/` that does not say its layer (17d), a registration without `operator` (16, 17c) and a sidecar that leaves something out (17f, a warning). Four more containers in the conformance bench, 46 in all. The example patient and the other 42 give the same result. Format version and published schemas unchanged. |
+| 2027-01-02 | 0.26.0 | **The container says more about itself.** The saved views name the appearance (`gs`) when there is one: they asked for an id it no longer has. The manifest gives the Series and Study UIDs of the CBCT, which were only in its sidecar, and `deidentification` says that they are the original ones (`RetainUIDs`). The tooth codes of the appearance name the version of their model, and not only its hash. Older containers are read as before. Format version and published schemas unchanged. |
 | 2027-01-02 | 0.25.0 | **The grey range of a CBCT is the one of the whole series.** When the slices declared their smallest and largest value, the volume sidecar took those of the first slice, which may be nothing but air. Now it is always measured over every slice. And the validator always says that it read a newer minor version as its own, not only when it found fields it did not know. And the next version of a case says when it was written and with what, which it copied from the one before. No contract change. |
 | 2027-01-02 | 0.25.0 | **A scan in PLY says it is one.** The original does not travel and has no name, so its `media_type` is the only thing that says what it is, and for a PLY it said `application/octet-stream`. It is now `model/ply`; PLY has no registered type. Format version and published schemas unchanged. |
 | 2027-01-01 | 0.24.0 | **What came out of [testing the specification again](docs/research/lector-independiente.md#lo-que-se-ha-arreglado-después) is fixed.** A CBCT that travels inside shows the face too: a pseudonymised container that does not say it was cleaned is no longer valid (17e). Also errors now: splats without one of their five required attributes (17i), and a tooth code that is not text or a wrong layer inside `alternatives` (17d). A view with `time_cursor_s` and a fidelity record with its sources in another order are no longer rejected. In what this agent writes, an OBJ and a text report no longer say they are an STL and a PDF, and the overjet names the scan it was measured on. Format version and published schemas unchanged. |

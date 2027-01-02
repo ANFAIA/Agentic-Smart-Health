@@ -1,9 +1,8 @@
-"""`scene/scene.glb` — la malla como escena glTF binaria (§3.1, §5.1).
+"""`scene/scene.glb` — la malla como escena glTF binaria (§5.1, §5.2).
 
 **Por que convertir y no meter el STL tal cual.** Un STL es una sopa de triangulos: no
-tiene indices, ni atributos, ni un solo campo de metadatos. El §11.3 hace el picking por
-`raycast al mesh -> extras.uos_fdi`, o sea que la escena tiene que poder **llevar cosas
-colgadas**, y un STL no puede llevar ninguna. glTF si.
+tiene indices, ni atributos, ni un solo campo de metadatos. La escena tiene que poder
+**llevar cosas colgadas**, las capas de gaussianas, y un STL no puede llevar ninguna. glTF si.
 
 ⚠️ **Por que el original SIGUE declarado, dicho con precision (T-1).** Aqui ponia «la
 conversion es con perdida: glTF exige float32 y nuestras posiciones son float64». Eso es
@@ -17,15 +16,14 @@ segun el fichero de entrada no existe:
   `float32` no. Ahi la perdida **si** es real.
 
 Asi que la razon por la que `asset.ios` se queda declarado no es la resolucion: es
-**procedencia y capa**. El §1.1 dice que UOS no re-encodea datos fuente y el §3.1 dibuja la
-malla como «STL convertido»; las dos cosas solo son compatibles si el convertido es
-presentacion y el original se nombra. El contenedor declara los dos.
+**procedencia y capa** (§5.1). El convertido es capa 2 y representa algo adquirido, que es
+capa 1. El contenedor declara los dos.
 
 **Se construye desde la malla INGERIDA, no desde el fichero STL.** El `mesh-agent` guarda
 vertices deduplicados con sus caras, y las etiquetas FDI indexan ESE orden. Convertir el
 STL cara a cara daria una nube tres veces mas grande y sin forma de casar las etiquetas.
 
-**Los nodos GS cuelgan de la malla, y su `matrix` ES la registracion** (§5.1). El nodo raiz
+**Los nodos GS cuelgan de la malla, y su `matrix` ES la registracion** (§5.2). El nodo raiz
 de la malla es el marco canonico; cada capa de gaussianas va debajo con la transformada que
 la lleva alli. Asi un `GLTFLoader` cualquiera coloca las gaussianas en su sitio sin leer el
 manifiesto — y el manifiesto sigue siendo la version auditable de esa misma relacion.
@@ -47,7 +45,7 @@ diente— y la revision externa de la spec (B-1) lo declaro bloqueante. Se revie
 escena es solo la malla convertida (Layer 2), un *primitive* y un indice.
 
 **Lo que se pierde, dicho claro.** Un visor glTF ajeno abre el contenedor, dibuja la arcada
-y NO puede seleccionar un diente. El picking del §11.3 exige `derived/`: las etiquetas
+y NO puede seleccionar un diente. Hacerlo exige `derived/` (§5.3): las etiquetas
 viajan ahi, por vertice, y quien las quiera las cruza por indice — que es exacto porque
 esta escena conserva el orden de vertices. Para las gaussianas el cruce es el mismo que
 las produjo: vertice de corona mas cercano. Es mas trabajo para el lector y es la unica
@@ -355,22 +353,20 @@ def build_glb(
             "primitives": [{"attributes": atributos, "indices": len(accesos) - 1, "mode": 4}],
         }]
 
-        # El nodo 0 es la malla y ES el marco canonico (§5.1). Los GS van de hijos suyos.
+        # El nodo 0 es la malla y ES el marco canonico (§5.2). Los GS van de hijos suyos.
         nodos: list[dict] = [{"mesh": 0, "name": nombre}]
 
     else:
         mallas = []
         nodos = [{"name": nombre}]
 
-    # ⚠️ **La apariencia va DENTRO del glTF, que es lo que el §5.1 pedia desde el
-    # principio.** Iba como `.ply` aparte con un `extras.uos_gs_uri` apuntandolo — el
-    # camino que el borrador admitia mientras `KHR_gaussian_splatting` no estaba ratificada.
-    # El precio de ese fallback es que solo lo lee quien conozca la convencion: un visor
-    # glTF cualquiera abria la escena, veia un puntero a un fichero opaco y no dibujaba
+    # ⚠️ **La apariencia va DENTRO de un glTF, con `KHR_gaussian_splatting` (§5.4).** Un `.ply`
+    # aparte, con un `extras.uos_gs_uri` apuntandolo, solo lo lee quien conozca la convencion:
+    # un visor glTF cualquiera abre la escena, ve un puntero a un fichero opaco y no dibuja
     # nada. Con la extension, la capa la renderiza cualquier implementacion conforme sin
     # saber nada de UOS, que es la razon de existir de un formato abierto.
     #
-    # Y va como HIJO del nodo de la malla, no suelto: el §5.1 dice que la registracion
+    # Y si hay malla va como HIJO de su nodo, no suelto: el §5.2 dice que la registracion
     # GS->malla se codifica como transformada de ese nodo. Aqui la apariencia se entreno
     # en el marco del escaner, asi que la transformada es la identidad y se omite — pero
     # la JERARQUIA queda dicha, que es lo que permite que otro emisor ponga ahi la suya.
