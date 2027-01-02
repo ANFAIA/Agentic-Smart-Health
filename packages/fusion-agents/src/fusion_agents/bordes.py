@@ -30,6 +30,9 @@ pose correcta el ajuste se iba hasta 4 mm hacia la raíz.
 unos 15 de ladeo o de giro. Y que hay etiquetas FDI del escáner: dicen qué es corona y hacia dónde
 mira el paciente. Que incluyan algo de encía no importa, porque ahí no hay borde.
 
+**Si las dos pruebas no miden lo mismo, lo dice y no lo arregla.** Con la pose ya puesta mira qué
+tamaño del escaneo encajaría mejor. Cuál de las dos está mal no se puede saber desde aquí.
+
 **Lo que declara no es el error de este paciente.** Es una estimación: lo que se movería cada
 diente si se le dejara buscar su sitio solo, más `SISTEMATICO_MM`, que es lo que en el simulador se
 mueve la boca entera sin que ningún cálculo sobre la imagen lo pueda ver. Cuando todo va bien es
@@ -83,6 +86,12 @@ MEDIA_PENDIENTE = 2  # pasos a cada lado: la pendiente se mide sobre 0,6 mm
 # En gris por mm. Un borde de esmalte da unos 1500, y uno de dentina, 1000.
 PENDIENTE_MINIMA = 400.0
 
+# --- la escala -------------------------------------------------------------- #
+# A partir de aquí se avisa de que las dos pruebas no miden lo mismo. En los treinta pacientes del
+# simulador sí miden lo mismo, y de sus 120 medidas la que más se aparta es un 0,8 %.
+ESCALA_MAXIMA = 0.01
+VERTICES_ESCALA = 12000
+
 # --- lo que se declara ------------------------------------------------------ #
 # Lo que el paciente se mueve durante la toma y el desenfoque de las cúspides desplazan la boca
 # entera, en los seis pacientes de diseño del simulador (`docs/research/registro-simulado.md`).
@@ -98,6 +107,21 @@ OTRA_POSE_MM, EMPATE = 2.0, 0.9
 # pacientes de diseño pasa siempre con el escaneo de otra persona, y nunca con el suyo. Con
 # ortodoncia entre las dos pruebas también pasa, y ahí la pose puede estar bien.
 NO_ENCAJAN = 1 / 3
+# Si dentro del CBCT cae menos parte de las coronas que esta, encajan en cualquier sitio: en uno
+# cortado solo se veía la punta de cinco dientes, y bastaba.
+DENTRO_MINIMO = 0.2
+
+
+def _paso(q: np.ndarray) -> float:
+    """Cuántos mm hay de una fila de vóxeles a la siguiente, aunque falten algunas.
+
+    Tiene que salir exacto. Redondeado a la centésima, un vóxel de 0,249 mm pasaba por 0,25, y la
+    imagen quedaba corrida hasta medio vóxel, o con planos vacíos por medio.
+    """
+    q = np.unique(q)
+    largo, saltos = q[-1] - q[0], np.diff(q)
+    uno = np.median(saltos[saltos > 0.01])  # menos no es otra fila: son decimales de la misma
+    return float(np.round(largo / np.round(largo / uno), 6))
 
 
 @dataclass(frozen=True)
@@ -114,8 +138,7 @@ class Rejilla:
         p = np.asarray(campo["centers"], dtype=np.float64) + campo.get("origin", 0.0)
         z, k = np.unique(np.round(p[:, 2], 3), return_inverse=True)
         yx = p[:, 1::-1]
-        paso = np.array([np.median(np.diff(np.unique(np.round(q, 2)))) for q in yx.T])
-        origen = yx.min(axis=0)
+        paso, origen = np.array([_paso(q) for q in yx.T]), yx.min(axis=0)
         i, j = np.round((yx - origen) / paso).astype(int).T
         gris = np.full((len(z), i.max() + 1, j.max() + 1), FUERA, dtype=np.float32)
         gris[k, i, j] = hu
@@ -135,6 +158,10 @@ class Rejilla:
         a, b = self.z[k - 1], self.z[k]
         pegado = np.minimum(np.abs(z - a), np.abs(z - b)) <= PEGADO_MM
         return np.where(pegado | ((b - a <= HUECO_MM) & (z >= a) & (z <= b)), gris, np.nan)
+
+    def contiene(self, q: np.ndarray) -> np.ndarray:
+        """Qué puntos caen dentro del volumen, aunque sea donde falta un corte."""
+        return self.abarca(q) & (q[..., 2] >= self.z[0]) & (q[..., 2] <= self.z[-1])
 
     def abarca(self, q: np.ndarray) -> np.ndarray:
         """Qué puntos caen, en planta, dentro de lo que el CBCT tiene."""
@@ -310,6 +337,38 @@ def suelta_cada_diente(
     return salida
 
 
+def _no_encajan(sueltos: Mapping[int, float | None]) -> tuple[int, int]:
+    """Cuántos dientes no encajan donde están, y de cuántos se sabe."""
+    con_cortes = [s for s in sueltos.values() if s is not None]
+    return sum(s > DIENTE_SUELTO_MM for s in con_cortes), len(con_cortes)
+
+
+def mide_escala(
+    rejilla: Rejilla, p: np.ndarray, n: np.ndarray
+) -> tuple[float, np.ndarray, np.ndarray]:
+    """`(k, p, n)`: por cuánto hay que multiplicar el escaneo para que encaje lo mejor posible en el
+    CBCT, y dónde quedaría entonces la corona. `p` y `n`, ya en el CBCT.
+
+    Se ajustan a la vez el tamaño, el giro y el sitio. La pose del registro no se toca: si el
+    registro cambiara de tamaño la boca, nadie sabría que una de las dos pruebas está mal.
+    """
+    centro, (salto, _) = p.mean(axis=0), SALTOS[-1]
+    cada = slice(None, None, max(1, len(p) // VERTICES_ESCALA))
+
+    def lleva(x: np.ndarray, p: np.ndarray, n: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        giro = rotacion_de_vector(x[:3] / BRAZO_MM)
+        return (1 + x[6] / BRAZO_MM) * (p - centro) @ giro.T + centro + x[3:6], n @ giro.T
+
+    def sube(x: np.ndarray) -> float:
+        baja, medido = caida(rejilla, *lleva(x, p[cada], n[cada]), salto)
+        return -baja if medido * len(p[cada]) >= MINIMO_VERTICES else 0.0
+
+    x = minimize(sube, np.zeros(7), method="Powell",
+                 options={"xtol": TOL_MM / 2, "ftol": 1e-5, "direc": np.eye(7) * salto}).x
+    p, n = lleva(x, p, n)
+    return float(1 + x[6] / BRAZO_MM), p, n
+
+
 def corona_del_escaner(
     V: np.ndarray, F: np.ndarray, etiquetas: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -363,18 +422,35 @@ def prepara_bordes(
              for q in poses]
     rival = max((o for o in otras if o[0] > OTRA_POSE_MM), key=lambda o: o[1], default=None)
     sueltos = suelta_cada_diente(rejilla, p, n, fdi)
-    con_cortes = [s for s in sueltos.values() if s is not None]
-    con_borde = [s for s in con_cortes if np.isfinite(s)]
+    no_encajan, con_cortes = _no_encajan(sueltos)
+    con_borde = [s for s in sueltos.values() if s is not None and np.isfinite(s)]
     if not con_borde:
         raise ValueError("no se ve el borde de ningún diente en el CBCT")
-    no_encajan = sum(s > DIENTE_SUELTO_MM for s in con_cortes)
-    veto = None
-    if rival is not None and rival[1] >= EMPATE:
+    veto, escala, dentro = None, None, float(rejilla.contiene(p).mean())
+    if dentro < DENTRO_MINIMO:
+        veto = (f"solo el {dentro:.0%} de las coronas del escaneo cae dentro del CBCT: con tan "
+                "poco no se sabe dónde va")
+    elif rival is not None and rival[1] >= EMPATE:
         veto = (f"otra pose a {rival[0]:.1f} mm encaja casi igual ({rival[1]:.0%}): los datos no "
                 "dicen cuál es la buena")
-    elif no_encajan >= NO_ENCAJAN * len(con_cortes):
-        veto = (f"{no_encajan} de {len(con_cortes)} dientes no encajan donde los pone el registro: "
-                "puede que el escaneo y el CBCT no sean de la misma boca o de la misma época")
+    else:
+        k, p_k, n_k = mide_escala(rejilla, p, n)
+        centro = p.mean(axis=0)
+        lejos, ultimo = max((float(np.linalg.norm(p[fdi == d].mean(axis=0) - centro)), int(d))
+                            for d in np.unique(fdi))
+        escala = {"cbct_over_scan": k, "farthest_tooth": str(ultimo),
+                  "farthest_tooth_mm": abs(k - 1) * lejos}
+        if no_encajan >= NO_ENCAJAN * con_cortes:
+            veto = f"{no_encajan} de {con_cortes} dientes no encajan donde los pone el registro"
+            fuera, de = _no_encajan(suelta_cada_diente(rejilla, p_k, n_k, fdi))
+            if abs(k - 1) > ESCALA_MAXIMA and fuera < NO_ENCAJAN * de:
+                veto += (f", pero con el escaneo un {abs(k - 1):.1%} más "
+                         f"{'grande' if k > 1 else 'pequeño'} sí: puede que una de las dos pruebas "
+                         "tenga mal el tamaño, o que no sean de la misma boca o de la misma época")
+            else:
+                veto += (": puede que el escaneo y el CBCT no sean de la misma boca o de la misma "
+                         "época")
+                escala = None  # de una pose que no vale no sale ningún tamaño
     rms = float(np.sqrt(np.mean(r[hay] ** 2)))
     resultado = RegistrationResult(
         rotation=matrix_to_quaternion(final.rot),
@@ -390,7 +466,7 @@ def prepara_bordes(
         "edge_slope": final.caida, "edges": int(hay.sum()), "crown_vertices": len(P),
         "measured_fraction": float(medido.mean()), "veto": veto,
         "runner_up": None if rival is None else {"apart_mm": rival[0], "relative_fit": rival[1]},
-        "tooth_shift_mm": {str(d): s for d, s in sueltos.items()},
+        "tooth_shift_mm": {str(d): s for d, s in sueltos.items()}, "scale": escala,
         "uncertainty": {"U_median_mm": float(np.hypot(np.median(con_borde), SISTEMATICO_MM)),
                         "systematic_mm": SISTEMATICO_MM,
                         "per_tooth": {str(d): u for d, u in declara.items()}},
@@ -407,13 +483,24 @@ def motivos(informe: Mapping[str, Any]) -> list[str]:
         f"{u:.2f} mm de su sitio, de mediana. Es una estimación hecha con un simulador, no el "
         "error medido en este paciente"
     ]
+    escala = informe.get("scale")
+    k = escala["cbct_over_scan"] if escala else 1.0
+    no_miden_lo_mismo = abs(k - 1) > ESCALA_MAXIMA
+    if escala and no_miden_lo_mismo and not informe.get("veto"):
+        salida.append(
+            f"el CBCT mide un {abs(k - 1):.1%} {'más' if k > 1 else 'menos'} que el escaneo: una "
+            "de las dos pruebas tiene mal el tamaño, y no se sabe cuál. El registro no lo corrige: "
+            f"el {escala['farthest_tooth']}, el diente más alejado del centro, queda a "
+            f"{escala['farthest_tooth_mm']:.1f} mm de su sitio. Antes de planificar con medidas, "
+            "como en una guía quirúrgica, hay que comprobarlas con algo de tamaño conocido")
     desplazados = {d: s for d, s in informe["tooth_shift_mm"].items()
                    if s is not None and s > DIENTE_SUELTO_MM}
     if desplazados:
         salida.append(
             "estos dientes no encajan donde los pone el registro, y por su cuenta se irían a "
             + ", ".join(f"{s:.1f} mm ({d})" for d, s in desplazados.items())
-            + ": o se han movido entre el escaneo y el CBCT, o están mal etiquetados")
+            + f": {'o es por el tamaño, ' if no_miden_lo_mismo else ''}o se han movido entre el "
+            "escaneo y el CBCT, o están mal etiquetados")
     sin_borde = [d for d, s in informe["tooth_shift_mm"].items() if s is None]
     if sin_borde:
         salida.append(

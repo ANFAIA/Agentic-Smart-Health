@@ -18,9 +18,9 @@ Quién es de cada grupo se sorteó **antes** de abrir ningún fichero menos los 
 `docs/research/registro-en-personas-sorteo.json`. `--sortea` lo repite desde el índice y dice si
 sale lo mismo.
 
-⚠️ **La página no dice con qué licencia se publica** (`docs/research/dataset-cbct-ios-289.md`): se
-usa para medir, y no se reparte nada, tampoco una imagen. Nada de esto se versiona. Los ficheros son
-de terceros: aquí solo se copian.
+El registro del DOI dice que es CC BY 4.0 y la página de figshare no dice ninguna licencia
+(`docs/research/dataset-cbct-ios-289.md`). ⚠️ Aquí se usa para medir, y no se reparte nada, tampoco
+una imagen. Nada de esto se versiona. Los ficheros son de terceros: aquí solo se copian.
 """
 
 from __future__ import annotations

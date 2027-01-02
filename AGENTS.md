@@ -615,7 +615,7 @@ ZIP preparation preserves same-named instances in separate series directories. T
 | Field | Value |
 |---|---|
 | **Location** | `packages/fusion-agents/` (`geometric.py` · `semantic.py` · `registration.py` · `twin.py`) |
-| **Version** | `geometric-fusion-agent` **0.5.0** · `semantic-fusion-agent` `0.1.0` |
+| **Version** | `geometric-fusion-agent` **0.6.0** · `semantic-fusion-agent` `0.1.0` |
 | **Status** | `active` |
 | **Pipeline phase** | 2 · Geometric fusion **and** 4 · Semantic fusion (separated by segmentation) |
 | **Common contract** | `FusionOutput` + `BaseFusionAgent` in `fusion_agents/base.py` |
@@ -757,15 +757,24 @@ FusionOutput
   FDI labels the classic path runs and the gate says so. On 24 held-out simulated scans, once, with the
   criteria fixed beforehand: 0.14 mm of median error with the full series and with gaps, the worst crown
   point at 0.76 mm, none vetoed, and 24 of 24 scans of somebody else vetoed. It vetoes itself
-  (confidence 0) when another pose more than 2 mm away fits almost as well, or when a third of the teeth
-  do not fit: usually somebody else's scan, but **also a mouth whose teeth have moved, where the pose may
-  be right**. In a `.uos`, a vetoed registration leaves `fit_for` empty and the chain note says it is not
-  taken as good, so it does not look like any other when there is no report to carry the reasons. What it declares is 0.25 mm of simulator constant plus little else, so it falls short when
-  something is wrong; it does not notice a patient who moves halfway through the scan, nor FDI codes
-  shifted by one. See [the note](docs/research/registro-por-bordes.md). **It is not more accurate than others**: on
-  the same 24 scans a careful ICP ends as close, and a published method closer when it is given perfect teeth from the
-  CBCT (0.04 mm). What it adds is needing neither those teeth nor a grey threshold
+  (confidence 0) when another pose more than 2 mm away fits almost as well, when less than a fifth of the
+  crowns falls inside the CBCT, or when a third of the teeth do not fit: usually somebody else's scan, but
+  **also a mouth whose teeth have moved, where the pose may be right**. In a `.uos`, a vetoed registration
+  leaves `fit_for` empty and the chain note says it is not taken as good, so it does not look like any other
+  when there is no report to carry the reasons. What it declares is 0.25 mm of simulator constant plus
+  little else, so it falls short when something is wrong; it does not notice a patient who moves halfway
+  through the scan, a CBCT that ends halfway through the crowns (2.3 mm off on the phantom), nor FDI codes
+  shifted by one. See [the note](docs/research/registro-por-bordes.md). **It is not more accurate than
+  others**: on the same 24 scans a careful ICP ends as close, and a published method closer when it is given
+  perfect teeth from the CBCT (0.04 mm). What it adds is needing neither those teeth nor a grey threshold
   ([the comparison](docs/research/registro-comparado.md)).
+- ⚠️ `geometric-fusion-agent` — **if the CBCT and the scan do not measure the same, it says so and corrects nothing.**
+  With the scan already in place it looks for the size at which it would fit best. When they differ by more than 1 %
+  the gate says by how much, and how far from its place that leaves the last molar. Which of the two is wrong cannot be
+  known from here, and a registration that resized the mouth would hide it: a surgical guide planned on those images
+  would not fit. If the teeth do not fit only because of the size, the veto says that too, instead of only hinting at
+  somebody else's scan. The limit comes from simulated patients, where both measure the same and the largest of
+  120 measurements is 0.8 %.
 - ⚠️ `geometric-fusion-agent` — **the registration error has only been measured on simulated patients**
   (`scripts/registro_simulado.py`, since 2026-12-31). They have real crowns and gums (Poseidon3D) over
   made-up roots, bone and soft tissue; the CBCT is a simulated cone-beam acquisition, reconstructed, and
@@ -802,6 +811,7 @@ FusionOutput
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-02 | 0.6.0 (geometric) | **It says when the CBCT and the scan do not measure the same, and no longer rounds the voxel.** One of 0.249 mm passed for 0.25 and shifted the image by up to half a voxel. On simulated patients with that voxel the median error goes from 0.120 to 0.097 mm; with 0.3 mm nothing changes. In the 112 people opened so far a tooth let loose moves 0.12 mm instead of 0.22. With their CBCT as it comes, 2.8 % larger, it refuses 59 of 224 scans instead of 17: the rounding hid part of the difference, and now 51 of those vetoes name it. A CBCT with less than a fifth of the crowns inside is vetoed too. No contract change. |
 | 2027-01-01 | 0.5.0 (geometric) | **Checked in 100 people of a public dataset: two of the four criteria.** Each arch registered on its own, and compared with how the scanner says they bite. Run once from `de6297f`, with [the criteria fixed beforehand](docs/research/registro-en-personas.md). It is not the error, which nobody knows there. The registration is unchanged. No contract change. |
 | 2027-01-01 | 0.5.0 (geometric) | **Registration by slices (`cortes`) and anatomical registration (`anatomico`) removed.** By the edge of each tooth, the default, and the classic ICP, which runs without FDI labels, stay and give the same pose bit for bit: 48 registrations of simulated patients and the tests' synthetic case. `--registro cortes` or `anatomico` is now an error that says where the code is: commit `0146eba08b5c95d280fb585d42d2269d148c507c`. Containers that declare `icp_slices` or `icp_anatomical` are read and validated as before. No contract change. |
 | 2026-08-04 | 0.1.0 | Initial registration. ADR 004; `RigidTransform` in `core-schemas` (contract 1.3.0); complete semantic fusion; geometric fusion with multiscale ICP (coarse stage missing); idempotent insertion into the time series; wired into the orchestrator. |
