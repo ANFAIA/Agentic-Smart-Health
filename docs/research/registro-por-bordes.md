@@ -13,7 +13,8 @@
 >
 > **2027-01-02:** un CBCT que se acaba a media corona ya no lo engaña. Medido aparte, una vez, con cinco criterios, y
 > los cumple ([§7](#7--si-el-cbct-se-acaba-a-media-corona)). Y dice si el paciente se movió a media toma: lo nota en los 24
-> escaneos movidos, y no avisa en ninguno de los 24 quietos ([§8](#8--si-el-paciente-se-mueve-a-media-toma)).
+> escaneos movidos, y no avisa en ninguno de los 24 quietos ([§8](#8--si-el-paciente-se-mueve-a-media-toma)). Y si entre las dos pruebas se han
+> movido dientes, se apoya en los que siguen en su sitio y dice cuáles ([§9](#9--si-se-han-movido-dientes-entre-las-dos-pruebas)).
 >
 > **No es más exacto que otros.** En los mismos 24 escaneos, un ICP corriente bien hecho queda igual de cerca. Este
 > no necesita que nadie le dé el arranque ni un umbral de gris ([la comparación](registro-comparado.md)).
@@ -176,7 +177,7 @@ Tampoco notaba un CBCT que se acaba a media corona, y se ha arreglado (§7), ni 
 dice (§8).
 
 Y al revés: **con ortodoncia vetaba aunque estuviera bien.** Con los seis dientes de delante movidos 1,5 mm vetaba 4
-de 4, y la pose está a 0,14–0,38 mm de su sitio. Se intenta arreglar en el §9. Con dientes de menos o coronas nuevas no veta.
+de 4, y la pose está a 0,14–0,38 mm de su sitio. Desde el §9 acepta más de la mitad. Con dientes de menos o coronas nuevas no veta.
 
 ## 5 · Qué lo decide
 
@@ -378,7 +379,7 @@ media vuelta y hacia un lado cualquiera. «Quietos», los mismos sin moverse y l
   si se movieron: nadie lo apuntó.
 - **También salta si se han movido dientes**, como en una ortodoncia. Con los seis de delante echados 3 mm hacia atrás, o los de
   detrás abiertos 1,5 mm, el escaneo encaja de verdad en dos sitios, en cada uno con unos dientes: salta en los 22 escaneos de
-  diseño que se probaron. Por eso el aviso nombra las dos cosas. Todavía no las distingue.
+  diseño que se probaron. Por eso el aviso nombra las dos cosas. Desde el §9 las distingue si al menos la mitad sigue en su sitio.
 
 **Qué lo decide**, y se fija antes de medir. Los doce pacientes de `apartados-2` con un salto de 2 mm, 24 escaneos que no se han
 usado para hacer esto, y los mismos doce sin moverse. Una sola ejecución, desde el commit que trae estos criterios.
@@ -459,13 +460,34 @@ movido (§8), para ver que nada de eso se cuela. Una sola ejecución, desde el c
 
 **Entra si se cumplen O2, O3 y O4.** O1 dice si ha valido la pena.
 
-## 10 · Lo que no se podrá afirmar
+**Resultado: se cumplen los cuatro, y entra.** Una sola vez, desde `7ec947b7`:
+
+| | Qué ha salido | ¿Se cumple? |
+|---|---|---|
+| **O1** | acepta 28 de los 48: 14 de alinear y 14 de retraer | Sí |
+| **O2** | en los 33 que acepta de las tres maneras; el peor punto queda a 0,87 mm | Sí |
+| **O3** | 7 de 257 se habían movido, 1 de cada 37 | Sí, pero con «ensanchar» falla |
+| **O4** | veta los 48 de otra persona; de los 24 de un paciente movido veta 23 y avisa en el otro; los 48 sin tocar salen idénticos | Sí |
+
+| Qué se ha movido | Los acepta | Error, mediana | El peor punto | De los dientes en que se apoya, movidos |
+|---|---:|---:|---:|---:|
+| los seis de delante, 1,5 mm cada uno hacia un lado | 14 de 24 | 0,13 mm | 0,54 mm | 1 de 121 |
+| los seis, 3 mm hacia atrás | 14 de 24 | 0,14 mm | 0,58 mm | 1 de 120 |
+| los de detrás, 1,5 mm hacia fuera | 5 de 24 | 0,31 mm | 0,87 mm | 5 de 16 |
+
+- **Con los de detrás abiertos no acierta en cuáles.** El criterio junta las tres maneras, y por separado esta no lo cumpliría. Solo se
+  apoya en unos pocos en dos escaneos, y 5 de esos 16 dientes se habían movido. La pose queda bien, a 0,76 mm en el peor punto, y
+  la confianza es de 0,73 y 0,76: no llama la atención. Los otros tres que acepta quedan por debajo de 0,7.
+- **Sigue vetando 20 de los 48** de alinear y retraer.
+
+## 10 · Lo que no se puede afirmar
 
 Lo mismo que en [`registro-simulado.md`](registro-simulado.md) §6. Y además:
 
 - **Que avise siempre que el escaneo sea de otra persona.** Se ha probado con otras arcadas de los mismos
   grupos, y no con dos bocas parecidas ni con la misma persona años después.
-- **Que un veto quiera decir que el escaneo es de otra persona.** También veta con los dientes movidos.
+- **Que un veto quiera decir que el escaneo es de otra persona.** También veta con muchos dientes movidos.
+- **Que los dientes en que se apoya sean los que no se han movido en el hueso.** Solo se ve que encajan juntos (§9).
 - **Que lo declarado cubra el error en una persona.** Casi todo lo que declara es una constante sacada del
   simulador.
 

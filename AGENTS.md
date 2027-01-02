@@ -621,7 +621,7 @@ ZIP preparation preserves same-named instances in separate series directories. T
 | Field | Value |
 |---|---|
 | **Location** | `packages/fusion-agents/` (`geometric.py` · `semantic.py` · `registration.py` · `twin.py`) |
-| **Version** | `geometric-fusion-agent` **0.8.0** · `semantic-fusion-agent` `0.1.0` |
+| **Version** | `geometric-fusion-agent` **0.9.0** · `semantic-fusion-agent` `0.1.0` |
 | **Status** | `active` |
 | **Pipeline phase** | 2 · Geometric fusion **and** 4 · Semantic fusion (separated by segmentation) |
 | **Common contract** | `FusionOutput` + `BaseFusionAgent` in `fusion_agents/base.py` |
@@ -765,7 +765,7 @@ FusionOutput
   point at 0.76 mm, none vetoed, and 24 of 24 scans of somebody else vetoed. It vetoes itself
   (confidence 0) when another pose more than 2 mm away fits almost as well, when less than a fifth of the
   crowns falls inside the CBCT, or when a third of the teeth do not fit: usually somebody else's scan, but
-  **also a mouth whose teeth have moved, where the pose may be right**. In a `.uos`, a vetoed registration
+  **also a mouth where more than half of the teeth have moved, and there the pose may be right**. In a `.uos`, a vetoed registration
   leaves `fit_for` empty and the chain note says it is not taken as good, so it does not look like any other
   when there is no report to carry the reasons. What it declares is 0.25 mm of simulator constant plus
   little else, so it falls short when something is wrong; it does not notice FDI codes shifted by one. See [the note](docs/research/registro-por-bordes.md).
@@ -785,7 +785,11 @@ FusionOutput
   asks somebody to look for double outlines before planning with that CBCT, and declares that distance as its
   uncertainty. From 75 % it vetoes itself. With slices missing over more than a tenth of the crowns it only
   vetoes. A shift of 1 mm goes unnoticed. Several teeth moved together since then, as with braces, also fit in two
-  places, and it cannot tell one thing from the other.
+  places: it tells one thing from the other only when half of the teeth or more are still in place.
+- ⚠️ `geometric-fusion-agent` — **when teeth have moved between the two tests, it relies on the ones still in
+  place**, if they are half or more and fit in one spot only: with a patient who moved, every tooth fits in both. The
+  gate names them and says that the rest cannot be planned on by joining the two tests. Which ones moved in
+  the bone it cannot know, and with the back teeth moved outwards it can name the wrong ones with a confidence above 0.7.
 - ⚠️ `geometric-fusion-agent` — **if the CBCT and the scan do not measure the same, it says so and corrects nothing.**
   With the scan already in place it looks for the size at which it would fit best. When they differ by more than 1 %
   the gate says by how much, and how far from its place that leaves the last molar. Which of the two is wrong cannot be
@@ -829,6 +833,7 @@ FusionOutput
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-02 | 0.9.0 (geometric) | **With braces between the CBCT and the scan, it relies on the teeth still in place.** It used to refuse a right pose because the moved teeth did not fit. If half of the teeth or more fit within 0.5 mm <!--const:EN_SU_SITIO_MM--> and do not fit in another spot too, it adjusts only with them (`supported_by` in its report) and the gate names them. Run once from `7ec947b7` on 24 held-out simulated scans, with teeth moved in three ways and [the criteria fixed beforehand](docs/research/registro-por-bordes.md#9--si-se-han-movido-dientes-entre-las-dos-pruebas). **The four are met**: it accepts 28 of 48 with the front teeth moved, every accepted one stays within 1.5 mm <!--const:EPSILON_IOS_CBCT_MM-->, 7 of the 257 teeth it relies on had moved, and the 48 scans of somebody else are still vetoed. With the back teeth moved outwards it accepts 5 of 24, and 5 of the 16 it relied on had moved. Untouched scans give the same pose bit for bit. No contract change. |
 | 2027-01-02 | 0.8.0 (geometric) | **It says when the patient seems to have moved during the CBCT.** A patient who moves leaves every tooth twice, so with the scan in place it looks for another spot, 1.5 to 3.9 mm away, where it fits almost as well. From 42 % of the fit it warns and declares that distance; from 75 % it vetoes itself. Run once from `d3fd51b` on 12 held-out simulated patients, with a 2 mm jump halfway round and without it, and [the criteria fixed beforehand](docs/research/registro-por-bordes.md#8--si-el-paciente-se-mueve-a-media-toma). **The three are met**: of the 24 scans of a patient who moved it vetoes 23 and warns on the other, and of the 24 of one who did not it vetoes none and warns on none. With missing slices it misses one of 24, whose confidence stays below 0.7. Teeth that moved together, as with braces, set it off too, and the warning names both. A jump of 1 mm goes unnoticed. No contract change. |
 | 2027-01-02 | 0.7.0 (geometric) | **A CBCT that ends halfway through the crowns no longer fools it.** With more than 10 % of the crowns beyond the first or the last slice, each point ends by pulling towards its own edge, and above 60 % it vetoes itself. Run once from `adb1784` on 24 held-out simulated scans, with the CBCT cut three ways, full and with gaps, and [the criteria fixed beforehand](docs/research/registro-por-bordes.md#7--si-el-cbct-se-acaba-a-media-corona). **All five pass**: 127 of 144 registrations within 1.5 mm <!--const:EPSILON_IOS_CBCT_MM--> on every crown against 111, and 1 bad one trusted against 9. None of somebody else's reaches 0.7. The cost: with 70 % of the crowns out it vetoes 26 of the 33 good ones. With less than 10 % out the pose is the same bit for bit. No contract change. |
 | 2027-01-02 | 0.6.0 (geometric) | **It says when the CBCT and the scan do not measure the same, and no longer rounds the voxel.** One of 0.249 mm passed for 0.25 and shifted the image by up to half a voxel. On simulated patients with that voxel the median error goes from 0.120 to 0.097 mm; with 0.3 mm nothing changes. In the 112 people opened so far a tooth let loose moves 0.12 mm instead of 0.22. With their CBCT as it comes, 2.8 % larger, it refuses 59 of 224 scans instead of 17: the rounding hid part of the difference, and now 51 of those vetoes name it. A CBCT with less than a fifth of the crowns inside is vetoed too. No contract change. |
