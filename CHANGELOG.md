@@ -23,6 +23,12 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Added
 
+- **A second check of the registration in people, planned and not run yet**
+  ([`scripts/registro_dos_metodos.py`](scripts/registro_dos_metodos.py)). The first one only said something about the
+  people who were biting during the CBCT, one in five. This one places each scan twice: the program sees the odd teeth, and
+  a plain ICP that finds its own way sees the even ones. If both are right they agree, biting or not. What it cannot see is
+  what goes wrong in both at once. The 139 people left, the five criteria and what is expected of each are
+  [written down](docs/research/registro-en-personas-2.md) before downloading anyone.
 - **The registration says when the CBCT and the scan do not measure the same.** In a public dataset the CBCT measures
   2.8 % more than the scans. The program sent most of them to review, and refused some as if they were somebody
   else's, without saying why. Now, with the scan in place, it looks for the size at which it would fit best. If they
