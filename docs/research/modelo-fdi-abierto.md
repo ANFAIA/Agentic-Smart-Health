@@ -3,11 +3,14 @@
 > **En una frase:** un modelo con la misma red que C3, entrenado desde cero y solo con
 > [Poseidon3D](dataset-poseidon3d.md), que es CC BY 4.0.
 >
-> **Estado (2027-01-02):** la primera versión, `abierto-1`, se midió una vez y **se quedó a un diente del criterio para
-> publicarla** (§9): con la lista de dientes acierta 480 de 506, y hacían falta 481. Los once criterios que la comparan
-> con C3 los cumple. Después se vio que el experto había numerado mal quince arcadas de Poseidon3D. La segunda,
-> `abierto-2`, ya no aprende de ellas, usa mejor la lista y avisa cuando duda (§10). Se medirá una vez en 201 arcadas que
-> nadie ha visto, con los criterios ya escritos (§11). **Todavía no se ha medido.** Mientras tanto, C3 sigue por defecto.
+> **Estado (2027-01-02):** la segunda versión, `abierto-2`, **cumple los seis criterios para publicarla y los doce para
+> sustituir a C3** (§13), fijados antes y medidos una vez en 201 arcadas que no había visto ningún modelo. Con la lista de
+> dientes del paciente acierta 2.683 de 2.698 (99,4 %), y sin ella, 2.623 (97,2 %). Sin la lista se sigue equivocando a menudo
+> donde falta un diente, y casi nunca avisa. Falta que el responsable del proyecto decida si se publica y si pasa a ser el de por
+> defecto. Mientras tanto, los pesos no están publicados y C3 sigue por defecto.
+>
+> La primera, `abierto-1`, se quedó a un diente del criterio para publicarla (§9). La segunda no aprende de quince arcadas que el
+> experto había numerado mal, usa mejor la lista y avisa cuando duda (§10).
 
 De la §2 a la §9, todo es de `abierto-1`.
 
@@ -526,7 +529,80 @@ mejores, pero salen otra vez de arcadas ya usadas, del mismo conjunto del que ap
 - **¿Se podrá publicar?** Dos posibilidades de cada tres, más o menos. Cuando P7 también contaba para eso, puse la mitad.
   **¿Y sustituir a C3?** Una de cada tres, como antes.
 
-## 13 · Cómo repetirlo
+## 13 · El resultado de la segunda
+
+Una ejecución, el 2027-01-02, desde `c961e4f`, con los criterios ya en `develop`. Las arcadas se numeraron en varias tandas y se
+puntuaron todas a la vez, al final y sin mirar nada antes.
+
+**¿Es bastante bueno para publicarlo? Sí.** Cumple los seis:
+
+| | Criterio | Límite | Sale | |
+|---|---|---|---|---|
+| P1 | Dientes con su número, sin lista | ≥ 90 % | 2.623 de 2.698 (97,2 %) | cumple |
+| P2 | Dientes con su número, con lista | ≥ 95 % | 2.683 de 2.698 (99,4 %) | cumple |
+| P3 | Arcadas con menos de la mitad bien, sin lista | ≤ 5 | 1 | cumple |
+| P4 | Coronas dañadas, sin lista | ≤ 2 % | 8 de 2.698 | cumple |
+| P5 | Borde entre vecinos, mediana | ≤ 0,25 mm | 0,07 mm | cumple |
+| P6 | `clinica`, sin nada ausente: posibles | ≥ 85 % | 900 de 907 (99,2 %) | cumple |
+
+**¿Puede sustituir a C3? También.** Cumple los otros doce:
+
+| | Criterio | `abierto-2` | C3 | Límite |
+|---|---|---:|---:|---:|
+| **P7** | Con lista, donde falta algún diente, de 1.348 | 1.335 (99,0 %) | 1.308 | ≥ 95 % |
+| S1 | Dientes con su número, sin lista, de 2.698 | 2.623 | 2.504 | ≥ 2.477 |
+| S2 | … con lista | 2.683 | 2.652 | ≥ 2.625 |
+| S3 | Cuadrantes completos bien, de 227 | 219 | 219 | ≥ 217 |
+| S4 | Cuadrantes con hueco bien, de 138 | 88 | 48 | ≥ 48 |
+| S5 | Dientes inventados | 62 | 106 | ≤ 106 |
+| S6 | Coronas dañadas | 8 | 49 | ≤ 76 |
+| S7 | Borde entre vecinos, mediana | 0,07 mm | 0,06 mm | ≤ 0,11 mm |
+| S8 | `clinica`, sin nada ausente: posibles, de 907 | 900 | 895 | ≥ 886 |
+| S9 | `clinica`, con hueco: posibles, de 105 | 64 | 47 | ≥ 47 |
+| S10 | `clinica`, el resalte: límite inferior | −0,047 | −0,028 | > −0,10 |
+| S11 | Escaneo clínico, dientes marcados a ciegas | 14 de 14 | — | los 14 |
+
+**La medida no cambia nada por sí sola.** Publicar los pesos y ponerlo por defecto los decide el responsable del proyecto. Hasta
+entonces sigue C3.
+
+### Dónde falla
+
+- **⚠️ Sin la lista, en pacientes de ortodoncia se sigue equivocando donde falta un diente, y casi nunca avisa.** En la clínica, con
+  los números que un ortodoncista puso sobre las fotos, acierta 170 de 448 cuadrantes con hueco (`abierto-1`, 109; C3, 74). De los 305
+  cuadrantes que deja mal, avisa en 26. En el examen avisaba en 58 de 62, pero allí el aviso contaba con la lista. **Con huecos hay que
+  darle la lista.**
+- **Con la lista quedan 15 dientes mal**, en siete arcadas. Siete son de una sola, `01_8ed402361a57_lower`. En las siete salta el aviso.
+- **La lista ya no estropea ninguno.** Arregla 60. A `abierto-1` le estropeaba 9.
+- **Con la lista daña más coronas que sin ella:** 24 en vez de 8 pierden más del 15 % de su área. C3, 54 y 49.
+- **El borde con la encía es peor que el de C3:** se separa del experto 0,91 mm, mediana, y 0,65 el de C3. Marca como diente el 32 % de
+  la encía; C3, el 24 %. No había criterio para esto. El programa tiene un [paso aparte](segmentacion-fdi-escaner.md) para el margen,
+  apagado por defecto.
+- **En los cuadrantes completos no gana:** 219 y 219 en el examen, y 1.071 y 1.077 de 1.097 en la clínica.
+
+### Frente a C3
+
+Sin la lista, `abierto-2` acierta 140 dientes que C3 falla, y C3, 21 que falla él. Con la lista, 36 y 5. Ninguno de los dos había visto
+escaneos de ese conjunto ni de esa clínica.
+
+### Lo que esperaba y lo que salió
+
+Esta vez me quedé corto: las cuatro cifras que escribí en la §12 salieron mejor que lo más optimista del margen, o en su borde.
+
+| | Esperaba | Sale |
+|---|---|---:|
+| P1 | 93 %, entre 90 y 96 | 97,2 % |
+| P2 | 97 %, entre 95 y 98,5 | 99,4 % |
+| P3 | 3, entre 1 y 7 | 1 |
+| P7 | 95,5 %, entre 92 y 98 | 99,0 % |
+
+### Lo que no dice
+
+- **La lista del examen es la del experto, entera y sin errores.** La de un paciente sale de sus informes, y puede traerlos (§10).
+- **Nadie dice quién numeró el examen** ([su ficha](dataset-ioslandmarks.md)).
+- **No es una validación clínica.** Son escaneos de dos conjuntos públicos y uno de una clínica.
+- **El examen está gastado.** Para otra versión quedan sin abrir las reservas de IOSLandmarks-1k.
+
+## 14 · Cómo repetirlo
 
 **El modelo:**
 

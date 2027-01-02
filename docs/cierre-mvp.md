@@ -39,7 +39,7 @@ graphics card, so training the Gaussians and running the networks is only checke
 - **A [server](../apps/uos-query-server/README.md)** so that an assistant can answer about a case. The code gives the
   values, never the model.
 - **A [model that numbers teeth](research/modelo-fdi-abierto.md)** trained only on open data, so anyone can train it
-  again. It missed one of its criteria by one tooth (§3), and the rule set beforehand says not to offer its weights.
+  again. Its second version meets every criterion for publishing its weights (§3). Whether they are published is not decided yet.
 
 ---
 
@@ -70,7 +70,7 @@ Each one was run once and written down whatever came out.
 | [The same, by two methods that see different teeth](research/registro-en-personas-2.md) | the five criteria, in 139 other people: 0.07 mm apart, the median, which is not the error. It accepts 267 of 274 of their own scans and refuses 272 of 278 of somebody else's |
 | [Overbite](research/mordida.md) | it says more than the clinician; the program does not give it |
 | [The pixels of the photographs on the scan](research/fotos-sobre-el-escaneo.md) | 3 of 5 criteria, in 120 patients: 90 % of the photos give colour, but 2 of 539 coloured teeth that were not theirs. Off by default |
-| [Numbering teeth](research/modelo-fdi-abierto.md) with a model trained only on open data | 5 of 6 criteria. Given the patient's tooth list it gets 480 of 506 teeth right, and 481 were needed. It passes the eleven that compare it with the model the program uses, which cannot be shared |
+| [Numbering teeth](research/modelo-fdi-abierto.md) with a model trained only on open data | First, 5 of 6 criteria, one tooth short. The second version, in 201 arches no model had seen, meets the six for publishing it and the twelve for replacing the model the program uses, which cannot be shared. With the patient's tooth list it gets 2,683 of 2,698 teeth right, and 2,623 without it. Without the list it still gets most gaps of orthodontic patients wrong, and hardly ever warns |
 | [Reading reports in prose](research/informes-en-prosa-local.md) with a local model | 5 of 7 criteria; it is an option, off by default |
 | [Checking a CBCT before using it](research/control-cbct.md) | it finds every fault, but warns about 2 of 10 good series |
 | [The boundary between two teeth](research/dientes-partidos.md) | it failed one criterion; once corrected it passes, but on the same scans |

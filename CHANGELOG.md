@@ -91,10 +91,12 @@ human-readable and linked to the relevant pull request or issue where applicable
   not a second implementation: nobody outside has written one yet. See
   [the note](docs/research/lector-independiente.md).
 - **A model that numbers teeth, trained only on open data** ([`scripts/entrena_fdi_abierto.py`](scripts/entrena_fdi_abierto.py)).
-  It learned from Poseidon3D, which is CC BY 4.0. It was measured once, with the criteria fixed beforehand, and is **one
-  tooth short of the bar for publishing its weights**: given the patient's tooth list it gets 480 of 506 right, and 481
-  were needed. It passes the eleven criteria that compare it with the default model, whose weights cannot be shared, but the
-  rule asked for all of them, so the default stays. It runs with `--checkpoint`, and anyone can train it again. See
+  It learned from Poseidon3D, which is CC BY 4.0. The first version was one tooth short of
+  the bar for publishing its weights. **The second meets the six criteria for publishing them and the twelve for replacing the
+  default model**, whose weights cannot be shared. They were fixed beforehand and measured once, on 201 arches no model had
+  seen: with the patient's tooth list it gets 2,683 of 2,698 teeth right, and 2,623 without it. Without the list it still gets
+  wrong most of the gaps of orthodontic patients, and hardly ever warns. Neither thing has been decided yet, so the weights are
+  not published and the default stays. It runs with `--checkpoint`, and anyone can train it again. See
   [the note](docs/research/modelo-fdi-abierto.md).
 - **The project close-out, written again** ([`docs/cierre-mvp.md`](docs/cierre-mvp.md)). The one in August said what eight
   weeks had left done. This one says what has been measured with the criterion fixed first, what passed and what did not,
