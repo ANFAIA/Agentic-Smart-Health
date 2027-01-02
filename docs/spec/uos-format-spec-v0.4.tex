@@ -1905,14 +1905,14 @@ same as in its asset, so that whoever holds it can tell it is this one.\\
 overrides the declared \code{SliceThickness}.\\
 \code{sampling\_uniform} & bool & Whether the slices are evenly spaced. When it is \code{false} the
 volume is not a regular grid, and nothing fills the gaps.\\
-\code{slice\_positions\_mm} & number[] & The $z$ of each slice, from the lowest to the highest.\\
+\code{slice\_positions\_mm} & number[] & The $z$ of each slice, that of its \code{ImagePositionPatient},
+from the lowest to the highest.\\
 \code{orientation} & number[3][3] & Rows from \code{ImageOrientationPatient}, third row
 their cross product, which does not say which way the slices go: below. If the series does not give it,
 the identity, and the writer says so in \code{note} and in \code{review.reasons} of
 \code{clinical/observations.json}: a volume with an assumed orientation renders just as well,
 mirrored.\\
-\code{origin\_mm} & number[3]\,|\,null & \code{ImagePositionPatient} of the lowest slice;
-\code{null} if the series does not give it, and said in \code{review.reasons} too.\\
+\code{origin\_mm} & number[3] & \code{ImagePositionPatient} of the lowest slice.\\
 \code{rescale} & object & \code{\{slope, intercept\}} of the lowest slice. Another slice can have its
 own.\\
 \code{calibrated\_hu} & bool & Whether the greys are known to be in HU: see above.\\
@@ -1947,6 +1947,12 @@ row of \code{orientation} would give. With \code{ImageOrientationPatient} $(1, 0
 is $(0, 0, -1)$ while the slices go up: whoever follows it draws the volume upside down, and it looks just
 as good. This holds for axial slices, which are the ones that the sidecar describes. In a tilted series the
 position of each one is in its own DICOM header.
+
+\paragraph{When a slice does not say where it is.} Every slice of a volume \MUST{} give its
+\code{ImagePositionPatient}. Its number, \code{InstanceNumber}, only gives the order, and a writer
+\MUSTNOT{} make up a height from it. If one is missing the series is not declared, and neither is anything
+worked out from its heights, such as the density field. The rest of the case is written, and
+\code{review.reasons} and the \code{note} of the chain say what is not there and why.
 
 % =============================================================================
 \section{2D imaging and documents}\label{sec:image2d}
@@ -3232,7 +3238,7 @@ up to the writer, and a reader cannot take it for granted:
   \item that the scene keeps the order of the vertices of the scan, and that the tooth codes of a second
   scene under \code{derived/} are text (\S\ref{sec:picking});
   \item that a referenced series brings its \code{parts} (\S\ref{sec:dirasset}), and that its sidecar
-  leaves nothing at \code{null} (\S\ref{sec:volume});
+  leaves nothing at \code{null} and gives the heights that the slices say (\S\ref{sec:volume});
   \item in the clinical layer, that no tooth is there twice, that \code{side} and \code{selection} are one
   of their words, and that \code{observations.json} comes with its extension (\S\ref{sec:clinical});
   \item that a \code{code} given as one of SNOMED CT is not the issuer's own term (\S\ref{sec:vocab});
@@ -3685,6 +3691,9 @@ so does not say why it has to be reviewed. Nor does the \code{note} of the volum
 was assumed: one that is exactly the identity may be read or assumed (\S\ref{sec:volume}).\\
 Writer 0.28.0 & The \code{value\_range} of a volume was worked out with the rescale of the lowest slice,
 and is wrong if each slice had its own (\S\ref{sec:volume}).\\
+Writer 0.28.0 & If the slices of the CBCT did not give their position, \code{origin\_mm} is \code{null} and
+\code{slice\_positions\_mm} are their numbers, 1, 2, 3\ldots: they are not heights. The density field and the
+registration were worked out with them, and are wrong too (\S\ref{sec:volume}).\\
 Writer 0.28.0 & A dental record with no \code{purpose} has an empty \code{notices}, and nobody had applied
 the rules (\S\ref{sec:record}).\\
 Writer 0.26.0 & The UIDs of the CBCT are only in the sidecar of the volume, and not in its asset. No

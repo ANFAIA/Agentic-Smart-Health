@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Iterable
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
@@ -79,39 +80,31 @@ def describe_series(
     Para las dimensiones y la geometria basta la cabecera de cada corte. El rango de valores se
     mide en los pixeles de toda la serie: `rango` es el que ya midio `partes_y_rango`, y sin el se
     leen aqui. Si no se pueden leer queda nulo y se avisa.
-    """
-    import pydicom
 
+    Si algun corte no dice donde esta (`sin_posicion`) no hay volumen que describir, y es un
+    `ValueError`: su numero solo da el orden.
+    """
     ficheros = sorted(p for p in carpeta.rglob("*") if p.is_file())
-    cabeceras = []
-    for f in ficheros:
-        try:
-            ds = pydicom.dcmread(str(f), stop_before_pixels=True)
-        except Exception:  # noqa: BLE001 — un fichero que no es DICOM no es un corte
-            continue
-        if "Rows" in ds:  # un `DICOMDIR` es DICOM y no es un corte
-            cabeceras.append(ds)
+    cabeceras = _cabeceras(ficheros)
     if not cabeceras:
         raise ValueError(f"{carpeta} no contiene ninguna cabecera DICOM legible.")
 
     avisos: list[str] = []
-    primera = cabeceras[0]
-
-    def _z(ds: object) -> float:
-        ipp = getattr(ds, "ImagePositionPatient", None)
-        return float(ipp[2]) if ipp is not None else float(getattr(ds, "InstanceNumber", 0))
-
-    cabeceras.sort(key=_z)
-    primera = cabeceras[0]
+    colocados = [(p, ds) for ds in cabeceras if (p := _posicion(ds))]
+    if faltan := len(cabeceras) - len(colocados):
+        raise ValueError(f"falta la posición de {faltan} de los {len(cabeceras)} cortes "
+                         "(`ImagePositionPatient`): no se sabe a qué altura está cada uno")
+    colocados.sort(key=lambda x: x[0][2])
+    cabeceras, posiciones = [ds for _, ds in colocados], [p[2] for p, _ in colocados]
+    primera, origen = cabeceras[0], colocados[0][0]
 
     px = [float(v) for v in getattr(primera, "PixelSpacing", [1.0, 1.0])]
     dz = float(getattr(primera, "SliceThickness", 1.0) or 1.0)
     if len(cabeceras) > 1:
-        medido = float(np.median(np.diff([_z(ds) for ds in cabeceras])))
+        medido = float(np.median(np.diff(posiciones)))
         if medido > 0:
             # El espaciado REAL manda sobre el declarado, igual que en el `cbct-agent`.
             dz = medido
-    posiciones = [_z(ds) for ds in cabeceras]
     uniforme = len(posiciones) < 2 or bool(
         np.allclose(np.diff(posiciones), dz, rtol=1e-4, atol=1e-5)
     )
@@ -132,14 +125,6 @@ def describe_series(
         fila = np.asarray([float(v) for v in iop[:3]], dtype=np.float64)
         columna = np.asarray([float(v) for v in iop[3:]], dtype=np.float64)
         orientacion = np.stack([fila, columna, np.cross(fila, columna)])
-
-    ipp = getattr(primera, "ImagePositionPatient", None)
-    if ipp is None:
-        avisos.append(
-            f"la serie de {frame} no trae `ImagePositionPatient`: sin el, el origen del "
-            "volumen en milimetros no se puede declarar y el sidecar lo deja nulo"
-        )
-    origen = None if ipp is None else [float(v) for v in ipp]
 
     # ⚠️ `Smallest/LargestImagePixelValue` no valen: son de UNA imagen, y los del primer corte
     # dejan fuera casi todo lo que hay en la serie.
@@ -277,6 +262,36 @@ def identificables_en(carpeta: Path, *, muestra: int = 8) -> list[str]:
             continue
         poblados.update(tags_identificables_de(ds))
     return sorted(poblados)
+
+
+def _posicion(ds: Any) -> list[float] | None:
+    """Donde esta un corte (`ImagePositionPatient`), o `None` si no lo dice."""
+    try:
+        x, y, z = (float(v) for v in ds.ImagePositionPatient)
+    except (AttributeError, TypeError, ValueError):
+        return None
+    return [x, y, z] if np.isfinite([x, y, z]).all() else None
+
+
+def sin_posicion(carpeta: Path) -> tuple[int, int]:
+    """Cuantos cortes de la serie no dicen donde estan, y cuantos hay."""
+    cabeceras = _cabeceras(p for p in carpeta.rglob("*") if p.is_file())
+    return sum(_posicion(ds) is None for ds in cabeceras), len(cabeceras)
+
+
+def _cabeceras(ficheros: Iterable[Path]) -> list[Any]:
+    """Las cabeceras de los que son un corte. Un `DICOMDIR` es DICOM y no lo es."""
+    import pydicom
+
+    cabeceras = []
+    for f in ficheros:
+        try:
+            ds = pydicom.dcmread(str(f), stop_before_pixels=True)
+        except Exception:  # noqa: BLE001 — un fichero que no es DICOM no es un corte
+            continue
+        if "Rows" in ds:
+            cabeceras.append(ds)
+    return cabeceras
 
 
 def marco_de_referencia(carpeta: Path) -> str | None:

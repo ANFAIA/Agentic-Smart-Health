@@ -119,6 +119,7 @@ from uos.volumen import (
     identificables_en,
     marco_de_referencia,
     nombres_con_palabras,
+    sin_posicion,
 )
 
 # A que recurso FHIR R4 corresponde cada clase de asset (§4.24). El conector con el PMS
@@ -493,6 +494,11 @@ class UOSExportAgent(BaseExportAgent):
         # nodo de gaussianas colgado bajo el de la malla. Sin la transformada no se puede
         # construir la escena, solo un `.glb` con la malla suelta.
         registros = self._registros(snapshot, registrador, metodo_registro)
+        # Si falta la posición de algún corte, la ingesta los coloca por su número, a 1 mm unos de
+        # otros. Con esas alturas se hacen el campo y el registro, así que tampoco valen.
+        perdidos, cortes = sin_posicion(cbct) if cbct is not None and cbct.is_dir() else (0, 0)
+        if perdidos:
+            registros = []
         al_canonico = registros[0].transform_4x4_row_major if registros else None
         # ⚠️ **Sin registracion, del CBCT no entra NADA: ni la serie ni el campo.** Un asset
         # cuyo frame no conecta con el canonico invalida el manifiesto, y con razon: un visor
@@ -511,12 +517,18 @@ class UOSExportAgent(BaseExportAgent):
             process_records = {k: v for k, v in (process_records or {}).items()
                                if k not in ASSETS_DEL_CBCT}
             if sin_sitio:
-                fuera += [f"{en} (not registered)" for en in sin_sitio.values()]
+                por_que = "no `ImagePositionPatient`" if perdidos else "not registered"
+                fuera += [f"{en} ({por_que})" for en in sin_sitio.values()]
                 aviso_derivados.append(
-                    f"el CBCT NO viaja (se queda fuera: {' y '.join(sin_sitio)}): el "
-                    "snapshot no trae la transformada de la fusion, asi que su frame no conecta "
-                    "con el canonico y un visor lo colocaria en cualquier sitio. Registrar el "
-                    "escaner contra el CBCT lo desbloquea."
+                    f"el CBCT NO viaja (se queda fuera: {' y '.join(sin_sitio)}): " + (
+                        f"falta la posición de {perdidos} de sus {cortes} cortes "
+                        "(`ImagePositionPatient`, 0020,0032), así que no se sabe a qué altura está "
+                        "cada uno. Por su número irían a 1 mm unos de otros y todo saldría "
+                        "deformado. Volver a exportar la serie en DICOM puede arreglarlo."
+                        if perdidos else
+                        "el snapshot no trae la transformada de la fusion, asi que su frame no "
+                        "conecta con el canonico y un visor lo colocaria en cualquier sitio. "
+                        "Registrar el escaner contra el CBCT lo desbloquea.")
                 )
         marco_campo = FRAME_CBCT
         if len(registros) > 1 and registros[1].id == "reg.ct_centered_to_ios":
@@ -1194,13 +1206,12 @@ class UOSExportAgent(BaseExportAgent):
                 reproducibility="deterministic", model=SEGMENTADOR,
                 weights_sha256=pesos_segmentador)}
 
-        registros = self._registros(snapshot, registrador, metodo_registro)
         frame_cbct = Frame(id=FRAME_CBCT,
                            description="CBCT volume, in the coordinates of its DICOM series")
         directorios: dict[str, Path] = {}
         extras: dict[str, str] = {}
         aviso_volumen: list[str] = []
-        # Sin registracion `cbct` ya es `None`: se decidio arriba, con el campo.
+        # Sin registracion, o sin la posicion de sus cortes, `cbct` ya es `None`: se decidio arriba.
         if cbct is not None and cbct.is_dir() and (
             identificables := identificables_en(cbct)
         ):

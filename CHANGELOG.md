@@ -306,6 +306,9 @@ human-readable and linked to the relevant pull request or issue where applicable
   - *The conformance bench* has four containers more, 50 in all.
 
   The published schemas and the format version do not change.
+- **A CBCT that does not say where its slices are no longer travels.** Their numbers were taken for heights, 1 mm apart. With
+  a slice every 0.6 mm, a density field 11 mm high came out at 19 and was declared as measured. Now the series, that field
+  and the registration made with it stay out, the review gate says why, and the rest of the case is written.
 - **A reader with fresh eyes went through the specification before publishing it.** It was a language model that knew
   nothing of the project. It found 23 things, and all of them were so:
   - *New errors*: a name inside the ZIP that is absolute, has `..` or is not plain ASCII, because whoever extracts the

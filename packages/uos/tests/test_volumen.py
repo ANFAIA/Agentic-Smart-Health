@@ -597,11 +597,9 @@ def test_una_serie_SIN_marco_de_referencia_no_tumba_el_caso(serie, malla, tmp_pa
         else:
             del ds.FrameOfReferenceUID
         ds.save_as(sin / f.name)
-    campo = tmp_path / "campo.ply"
-    campo.write_bytes(b"ply\nformat binary_little_endian 1.0\nelement vertex 1\n"
-                      b"property double x\nend_header\n" + bytes(8))
     salida = UOSExportAgent(None).export(
-        _snapshot(), tmp_path / "caso", pseudonimo="P-1", malla=malla, cbct=sin, campo=campo)
+        _snapshot(), tmp_path / "caso", pseudonimo="P-1", malla=malla, cbct=sin,
+        campo=_campo(tmp_path))
 
     assert salida.ok, salida.detail
     assert validate(salida.path).valid
@@ -610,6 +608,54 @@ def test_una_serie_SIN_marco_de_referencia_no_tumba_el_caso(serie, malla, tmp_pa
     assert any("FrameOfReferenceUID" in m and "NO viaja" in m for m in salida.hitl_reasons)
     with zipfile.ZipFile(salida.path) as z:
         assert "FrameOfReferenceUID" in z.read("provenance/chain.json").decode()
+
+
+def _campo(carpeta: Path) -> Path:
+    """Un campo de densidad de una sola gaussiana."""
+    (ply := carpeta / "campo.ply").write_bytes(
+        b"ply\nformat binary_little_endian 1.0\nelement vertex 1\n"
+        b"property double x\nend_header\n" + bytes(8))
+    return ply
+
+
+@pytest.mark.parametrize("como", ["en ninguno", "falta en uno", "en blanco"])
+def test_sin_la_posicion_de_los_cortes_no_viaja_ni_la_serie_ni_lo_que_sale_de_ella(
+    serie, malla, tmp_path, como
+):
+    """Se daba por altura el número del corte. Con cortes cada 0,6 mm, un campo de 11 mm de alto
+    salía de 19 y viajaba como medido, y el sidecar decía que lo había leído de las cabeceras."""
+    import pydicom
+
+    (sin := tmp_path / "sin-posicion").mkdir()
+    cortes = sorted(serie.glob("*.dcm"))
+    for i, f in enumerate(cortes):
+        ds = pydicom.dcmread(f)
+        if como == "en blanco":
+            ds.ImagePositionPatient = None
+        elif como == "en ninguno" or i == 3:
+            del ds.ImagePositionPatient
+        ds.save_as(sin / f.name)
+    salida = UOSExportAgent(None).export(
+        _snapshot(), tmp_path / "caso", pseudonimo="P-1", malla=malla, cbct=sin,
+        campo=_campo(tmp_path))
+
+    assert salida.ok, salida.detail
+    assert validate(salida.path).levels == [Conformance.CORE]
+    m = read_manifest(salida.path)
+    dentro = {a.id for a in m.assets}
+    assert "asset.scene" in dentro and not dentro & {"asset.ct_001", "asset.field"}
+    # El registro se hizo con esas alturas.
+    assert m.registrations == [] and m.frames == []
+    [motivo] = [x for x in salida.hitl_reasons if "el CBCT NO viaja" in x]
+    faltan = 1 if como == "falta en uno" else len(cortes)
+    assert f"falta la posición de {faltan} de sus {len(cortes)} cortes" in motivo
+    with zipfile.ZipFile(salida.path) as z:
+        assert motivo in json.loads(z.read("clinical/observations.json"))["review"]["reasons"]
+        nota = json.loads(z.read("provenance/chain.json"))["links"][-1]["note"]
+    assert nota.endswith("left out: the DICOM series (no `ImagePositionPatient`), "
+                         "the density field (no `ImagePositionPatient`)")
+    with pytest.raises(ValueError, match="ImagePositionPatient"):
+        describe_series(sin, frame="x")
 
 
 def test_el_marco_de_referencia_vale_aunque_solo_lo_traiga_un_corte(serie, tmp_path):
