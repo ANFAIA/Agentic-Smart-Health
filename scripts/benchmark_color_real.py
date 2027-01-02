@@ -604,8 +604,10 @@ def mira_gaussianas(
 def mide(args: argparse.Namespace) -> int:
     if args.parte in UNA_VEZ and (args.experto or args.casos or args.cuantos):
         raise SystemExit("⚠ el examen se mide entero y con lo que lee la red")
-    salida = _carpeta_nueva(args.parte, "medida" + ("-experto" if args.experto else ""))
     casos = iop.reparto()[args.parte]
+    if args.parte in UNA_VEZ:
+        _leidas_con_los_pesos_dichos(args.parte, casos)
+    salida = _carpeta_nueva(args.parte, "medida" + ("-experto" if args.experto else ""))
     de_otro = dict(zip(casos, casos[1:] + casos[:1], strict=True))
     elegidos = args.casos or casos[:args.cuantos or None]
     faltan = [c for c in elegidos if not (salida / f"{c}.json").is_file()]
@@ -620,6 +622,13 @@ def mide(args: argparse.Namespace) -> int:
             print(f"{n + 1:4d}  {fila['case']}  {valen} de {len(fila['photos'])} fotos  "
                   f"{fila['seconds']:.0f} s  {(time.perf_counter() - t) / 60:.1f} min", flush=True)
     return 0
+
+
+def _leidas_con_los_pesos_dichos(parte: str, casos: Sequence[str]) -> None:
+    for caso in casos:
+        ruta = carpeta(parte, "lecturas") / f"{caso}.json"
+        if not ruta.is_file() or json.loads(ruta.read_text())["weights_sha256"] != PESOS_SHA256:
+            raise SystemExit("⚠ faltan fotos por leer con los pesos que dice `PESOS_SHA256`")
 
 
 def resume(filas: list[dict[str, Any]], fiarse: bool = False) -> dict[str, Any]:
@@ -791,6 +800,8 @@ def main() -> int:
              if (origen / f"{c}.json").is_file()]
     if not filas:
         raise SystemExit(f"⚠ no hay nada medido en {origen}")
+    if args.parte in UNA_VEZ and len(filas) < len(iop.reparto()[args.parte]):
+        raise SystemExit("⚠ el examen se resume cuando se ha medido entero")
     r = resume(filas) | {"criteria_trusting_every_mark": resume(filas, fiarse=True)["criteria"]}
     (origen.parent / f"{args.parte}.json").write_text(
         json.dumps(r, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")

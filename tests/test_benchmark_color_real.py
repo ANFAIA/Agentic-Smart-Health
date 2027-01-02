@@ -229,3 +229,29 @@ def test_el_examen_no_se_lee_con_otros_pesos(
     monkeypatch.setattr(b, "PESOS_SHA256", "los buenos")
     with pytest.raises(SystemExit, match="PESOS_SHA256"):
         b.lee("examen", tmp_path / "red.pt")
+
+
+def test_el_examen_se_mide_y_se_resume_entero(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    import json
+
+    monkeypatch.setattr(b, "carpeta", lambda parte, que: tmp_path / que)
+    monkeypatch.setattr(b, "PESOS_SHA256", "los buenos")
+    monkeypatch.setattr(b.iop, "reparto", lambda: {"examen": ["A", "B"]})
+    for que in ("lecturas", "medida"):
+        (tmp_path / que).mkdir()
+    (tmp_path / "medida/A.json").write_text("{}")
+
+    def leida(caso: str, pesos: str) -> None:
+        (tmp_path / f"lecturas/{caso}.json").write_text(json.dumps({"weights_sha256": pesos}))
+
+    leida("A", "los buenos")
+    for hace in (lambda: None, lambda: leida("B", "otros")):
+        hace()
+        with pytest.raises(SystemExit, match="faltan fotos por leer"):
+            b._leidas_con_los_pesos_dichos("examen", ["A", "B"])
+    leida("B", "los buenos")
+    b._leidas_con_los_pesos_dichos("examen", ["A", "B"])
+    monkeypatch.setattr("sys.argv", ["benchmark_color_real.py", "resume", "examen"])
+    with pytest.raises(SystemExit, match="medido entero"):
+        b.main()
