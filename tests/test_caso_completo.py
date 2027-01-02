@@ -638,6 +638,29 @@ def test_un_escaneo_en_ply_hace_el_recorrido_entero(
     assert numeros["encoding"]["count"] == len(leida)
 
 
+def test_con_un_cbct_que_no_se_puede_cargar_y_sin_escaneo_no_se_promete_nada(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Decía que el caso saldría sin el CBCT, y no había nada más que sacar."""
+    import pydicom
+
+    synthetic.write_case(tmp_path, spacing=1.2)
+    (tmp_path / "cbct").rename(tmp_path / "cbct_files")
+    for malla in tmp_path.glob("*.obj"):
+        malla.unlink()
+    for corte in (tmp_path / "cbct_files").iterdir():
+        ds = pydicom.dcmread(corte)
+        del ds.PixelSpacing
+        ds.save_as(corte)
+
+    for extra in ([], ["--seguir-igual"]):
+        monkeypatch.setattr(sys, "argv", ["caso_completo.py", "--caso", str(tmp_path),
+                                          "--salida", str(tmp_path / "s"), *extra])
+        assert cc.main() == 1
+        dicho = " ".join(capsys.readouterr().out.split())
+        assert "sin escaneo no queda caso que sacar" in dicho and "saldrá sin él" not in dicho
+
+
 @pytest.mark.parametrize("falta", ["ImagePositionPatient", "PixelSpacing", None])
 def test_un_cbct_que_no_se_puede_cargar_se_queda_fuera_y_el_caso_sale(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],

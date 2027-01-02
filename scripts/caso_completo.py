@@ -1063,6 +1063,9 @@ def main() -> int:
         print(control.texto_campo(revision) + "\n")
         if revision.sirve == "no":
             se_carga = not any("load" in p.stops for p in revision.problemas)
+            if not se_carga and not caso.mesh:
+                print("✗ Este CBCT no se puede cargar, y sin escaneo no queda caso que sacar.")
+                return 1
             if not args.seguir_igual:
                 print("✗ Con este CBCT el recorrido no sigue. Para seguir a sabiendas, repite con "
                       "`--seguir-igual`: quedará escrito en la revisión humana.")
