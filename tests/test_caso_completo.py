@@ -744,6 +744,11 @@ def test_sin_numeros_o_sin_la_red_las_fotos_no_se_ponen_y_se_dice(
     assert salida[:2] == (None, None) and dice in salida[2]
 
 
+def test_sin_pedirlo_las_fotos_no_se_ponen_sobre_los_dientes(tmp_path: Path) -> None:
+    salida = cc.fotos_sobre_el_escaneo(None, None, ([], []), [11], [], tmp_path)
+    assert salida[:2] == (None, None) and "apagado" in salida[2]
+
+
 def test_las_fotos_se_situan_con_la_otra_arcada_si_se_da(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import numpy as np
@@ -805,7 +810,8 @@ def test_el_tono_de_unas_fotos_que_no_encajan_puede_ser_de_otro_y_se_dice(
     # Si alguna encaja, no se saca ningún tono.
     salida[0] = {"fotos_proyectadas": 1}
     params, _, avisos = _con_las_fotos(tmp_path, _falla("no se llama"))
-    assert params == salida[0] and avisos == ["foto sha256:ab: no da color"]
+    assert params == salida[0] and avisos[1:] == ["foto sha256:ab: no da color"]
+    assert "no en espejo" in avisos[0]
 
 
 def test_una_antagonista_que_no_es_se_dice_antes_de_empezar(
