@@ -286,6 +286,16 @@ human-readable and linked to the relevant pull request or issue where applicable
 
 ### Fixed
 
+- **A CBCT that ends halfway through the crowns no longer fools the registration.** It looks for the place where the grey
+  drops the most, on average over the points that fall inside the CBCT, and that average also rises by pushing outside the
+  ones that are seen worst. The scan drifted, sometimes several millimetres, and in part of the cases the program trusted
+  it. Now, when more than 10 % of the crowns is missing, each point ends by pulling towards its own edge, and the review
+  gate says how much is missing. Measured once on 24 held-out simulated scans cut in six ways, it leaves 127 of 144 within
+  1.5 mm, against 111 before, and trusts one bad result instead of nine. When more than 60 % is missing it refuses, also
+  some that were right. See [the note](docs/research/registro-por-bordes.md#7--si-el-cbct-se-acaba-a-media-corona).
+- **A mouth written as numbers no longer gets past the data guard.** It stopped meshes and volumes by their extension, and
+  encoded inside a page, but not the same mesh written as a list of coordinates. Now it counts them: 200 points or more in
+  a row, in any text file, stop the commit.
 - **A reader with fresh eyes went through the specification before publishing it.** It was a language model that knew
   nothing of the project. It found 23 things, and all of them were so:
   - *New errors*: a name inside the ZIP that is absolute, has `..` or is not plain ASCII, because whoever extracts the

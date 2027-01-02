@@ -213,12 +213,48 @@ def test_sin_dientes_en_el_cbct_no_hay_registro(cbct, escaneo):
         registra(campo, np.full(len(hu), 310.0), *escaneo)
 
 
-def test_un_cbct_cortado_que_casi_no_trae_coronas_se_veta(cbct, escaneo):
+def cortado(campo, hu, W, fdi, fuera):
+    """El CBCT sin lo que queda por debajo de las cúspides de arriba: `fuera`, qué parte de las
+    coronas no sale."""
+    alto = campo["centers"][:, 2] + campo["origin"][2]
+    queda = alto > np.quantile(W[fdi > 0, 2], fuera)
+    return campo | {"centers": campo["centers"][queda]}, hu[queda]
+
+
+@pytest.mark.parametrize("fuera", [0.2, 0.5])
+def test_si_el_cbct_se_acaba_a_media_corona_la_pose_no_se_va(cbct, escaneo, fuera):
+    """La media de lo que caía dentro subía moviendo la corona: con la mitad fuera, 1,1 mm."""
+    W, F, fdi = escaneo
+    movidos, r, informe = registra(*cortado(*cbct, W, fdi, fuera), W, F, fdi)
+    assert r.veto is None and np.median(error(movidos, W, fdi)) < 0.3
+    assert informe["crowns_cut_off"] == pytest.approx(fuera, abs=0.03)
+    assert informe["scale"] is None
+    assert max(informe["tooth_shift_mm"].values()) < 1
+    [aviso] = [m for m in motivos(informe) if "se acaba a media corona" in m]
+    assert f"deja fuera el {informe['crowns_cut_off']:.0%} de las coronas" in aviso
+
+
+def test_con_el_cbct_entero_el_ajuste_es_el_de_siempre(cbct, escaneo, registrado, monkeypatch):
+    def no_toca(*_, **__):
+        raise AssertionError("las coronas caen dentro")
+
+    monkeypatch.setattr(bordes, "pega_al_borde", no_toca)
+    movidos, _, informe = registra(*cbct, *escaneo)
+    assert np.array_equal(movidos, registrado[0])
+    assert informe["crowns_cut_off"] == 0
+    assert not any("media corona" in m for m in motivos(informe))
+
+
+@pytest.mark.parametrize("limite, vale, dice", [
+    ("SIN_CORONAS", 0.4, "con lo que queda no se sabe a qué altura van"),
+    ("DENTRO_MINIMO", 0.6, "con tan poco no se sabe dónde va")])
+def test_un_cbct_que_casi_no_trae_coronas_se_veta(cbct, escaneo, monkeypatch, limite, vale, dice):
     """Con la punta de cinco dientes en el borde del volumen llegaba a dar 0,7 de confianza."""
-    (campo, hu), (W, F, fdi) = cbct, escaneo
-    queda = campo["centers"][:, 2] > np.quantile(W[fdi > 0, 2], 0.9)
-    _, r, _ = registra(campo | {"centers": campo["centers"][queda]}, hu[queda], W, F, fdi)
-    assert "de las coronas del escaneo cae dentro del CBCT" in r.veto
+    W, F, fdi = escaneo
+    monkeypatch.setattr(bordes, limite, vale)
+    _, r, informe = registra(*cortado(*cbct, W, fdi, 0.5), W, F, fdi)
+    assert r.veto.endswith(dice)
+    assert not any("media corona" in m for m in motivos(informe))
 
 
 def test_con_un_corte_en_las_coronas_dice_que_no_puede(cbct, escaneo):

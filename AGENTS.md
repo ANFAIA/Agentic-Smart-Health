@@ -219,7 +219,7 @@ that fixes whatever the new version finds.
 | Field | Value |
 |---|---|
 | **Name** | `data-guardian` |
-| **Version** | `0.2.0` |
+| **Version** | `0.3.0` |
 | **Location** | [`scripts/data_guard.py`](scripts/data_guard.py) |
 | **Status** | `active` |
 | **Trigger** | `pre-commit` hook (**blocks**) · `ai-code-review.yml` · `literature-watch.yml` |
@@ -241,7 +241,7 @@ that fixes whatever the new version finds.
 | `tamano` | any versioned file above 5 MiB |
 | `ignore` | asks `git check-ignore` about **probe paths**: it verifies behaviour, not the text of `.gitignore`, so it survives someone reordering them and detects that they were deleted |
 | `manifiesto` | that the entries in `manifest.yaml` are complete and parse |
-| `incrustados` | base64 inside a versioned `.html`, `.htm`, `.svg` or `.ipynb` that is not an image or a font: a mesh, volume, container or raw float array embedded in a viewer |
+| `incrustados` | base64 inside a versioned `.html`, `.htm`, `.svg` or `.ipynb` that is not an image or a font: a mesh, volume, container or raw float array embedded in a viewer. And, in any text file, 200 points or more written as numbers one after another |
 | `procedencia` | a versioned notebook with embedded images must cite its dataset card |
 | `fichas` | that every dataset used has one |
 
@@ -263,9 +263,13 @@ that fixes whatever the new version finds.
 > `incrustados` now lets a base64 block of 4096 characters or more through only if it starts
 > with a PNG, JPEG, GIF, WebP or WOFF signature, and names what anything else looks like.
 >
-> ⚠️ **Still uncovered:** geometry written as plain text, for example a JSON array of vertex
-> coordinates inside a viewer. No signature distinguishes it from any other list of numbers,
-> so only the size limit stands in its way.
+> **And for plain text (2027-01-02).** The same mesh can be written as numbers: a JSON array of
+> vertices, an OBJ pasted into a page. It has no signature, so they are counted: 600 numbers in a row,
+> half of them or more with decimals, and hardly anything between one and the next. Nothing versioned
+> had more than 200. In a table of results the name of each figure comes in between, so it passes.
+>
+> ⚠️ **Still uncovered:** a mesh whose numbers carry no decimals, one split into pieces shorter than
+> that, or one encoded in some other way.
 
 **Change history**
 
@@ -274,6 +278,7 @@ that fixes whatever the new version finds.
 | 2026-08-05 | 0.1.0 | Initial registration: six checks, probe paths for the ignore rules, wired into the hook and both workflows. |
 | 2026-08-11 | 0.1.1 | No behavioural change: the checks are now declared in a registry with stable identifiers, and this card reproduces it. |
 | 2026-10-10 | 0.2.0 | `incrustados`: base64 payloads that are not images or fonts are vetoed in tracked HTML, SVG and notebooks. Closes the blind spot recorded on 2026-08-09 for the base64 case. |
+| 2027-01-02 | 0.3.0 | `incrustados` also counts numbers: a mesh written as plain text, in any versioned file, is vetoed like a `.stl`. It was the blind spot this card still declared. |
 
 ---
 
@@ -615,7 +620,7 @@ ZIP preparation preserves same-named instances in separate series directories. T
 | Field | Value |
 |---|---|
 | **Location** | `packages/fusion-agents/` (`geometric.py` · `semantic.py` · `registration.py` · `twin.py`) |
-| **Version** | `geometric-fusion-agent` **0.6.0** · `semantic-fusion-agent` `0.1.0` |
+| **Version** | `geometric-fusion-agent` **0.7.0** · `semantic-fusion-agent` `0.1.0` |
 | **Status** | `active` |
 | **Pipeline phase** | 2 · Geometric fusion **and** 4 · Semantic fusion (separated by segmentation) |
 | **Common contract** | `FusionOutput` + `BaseFusionAgent` in `fusion_agents/base.py` |
@@ -763,11 +768,16 @@ FusionOutput
   leaves `fit_for` empty and the chain note says it is not taken as good, so it does not look like any other
   when there is no report to carry the reasons. What it declares is 0.25 mm of simulator constant plus
   little else, so it falls short when something is wrong; it does not notice a patient who moves halfway
-  through the scan, a CBCT that ends halfway through the crowns (2.3 mm off on the phantom), nor FDI codes
-  shifted by one. See [the note](docs/research/registro-por-bordes.md). **It is not more accurate than
-  others**: on the same 24 scans a careful ICP ends as close, and a published method closer when it is given
-  perfect teeth from the CBCT (0.04 mm). What it adds is needing neither those teeth nor a grey threshold
-  ([the comparison](docs/research/registro-comparado.md)).
+  through the scan, nor FDI codes shifted by one. See [the note](docs/research/registro-por-bordes.md).
+  **It is not more accurate than others**: on the same 24 scans a careful ICP ends as close, and a published
+  method closer when it is given perfect teeth from the CBCT (0.04 mm). What it adds is needing neither those
+  teeth nor a grey threshold ([the comparison](docs/research/registro-comparado.md)).
+- ⚠️ `geometric-fusion-agent` — **when the CBCT ends halfway through the crowns, the last step is another one.**
+  The grey drop is the mean over the points that fall inside, so it also rises by pushing outside the ones that are
+  seen worst, and the pose drifted, sometimes several millimetres and with confidence to spare. If more than 10 % of
+  the crowns lies beyond the first or the last slice, each point ends by pulling towards its own edge, clear or faint,
+  and nobody gains from another one leaving. Above 60 % it vetoes itself. The gate says how much of the crowns is
+  missing, and the size is not checked because it cannot be seen there.
 - ⚠️ `geometric-fusion-agent` — **if the CBCT and the scan do not measure the same, it says so and corrects nothing.**
   With the scan already in place it looks for the size at which it would fit best. When they differ by more than 1 %
   the gate says by how much, and how far from its place that leaves the last molar. Which of the two is wrong cannot be
@@ -811,6 +821,7 @@ FusionOutput
 
 | Date | Version | Change |
 |---|---|---|
+| 2027-01-02 | 0.7.0 (geometric) | **A CBCT that ends halfway through the crowns no longer fools it.** With more than 10 % of the crowns beyond the first or the last slice, each point ends by pulling towards its own edge, and above 60 % it vetoes itself. Run once from `adb1784` on 24 held-out simulated scans, with the CBCT cut three ways, full and with gaps, and [the criteria fixed beforehand](docs/research/registro-por-bordes.md#7--si-el-cbct-se-acaba-a-media-corona). **All five pass**: 127 of 144 registrations within 1.5 mm <!--const:EPSILON_IOS_CBCT_MM--> on every crown against 111, and 1 bad one trusted against 9. None of somebody else's reaches 0.7. The cost: with 70 % of the crowns out it vetoes 26 of the 33 good ones. With less than 10 % out the pose is the same bit for bit. No contract change. |
 | 2027-01-02 | 0.6.0 (geometric) | **It says when the CBCT and the scan do not measure the same, and no longer rounds the voxel.** One of 0.249 mm passed for 0.25 and shifted the image by up to half a voxel. On simulated patients with that voxel the median error goes from 0.120 to 0.097 mm; with 0.3 mm nothing changes. In the 112 people opened so far a tooth let loose moves 0.12 mm instead of 0.22. With their CBCT as it comes, 2.8 % larger, it refuses 59 of 224 scans instead of 17: the rounding hid part of the difference, and now 51 of those vetoes name it. A CBCT with less than a fifth of the crowns inside is vetoed too. No contract change. |
 | 2027-01-01 | 0.5.0 (geometric) | **Checked in 100 people of a public dataset: two of the four criteria.** Each arch registered on its own, and compared with how the scanner says they bite. Run once from `de6297f`, with [the criteria fixed beforehand](docs/research/registro-en-personas.md). It is not the error, which nobody knows there. The registration is unchanged. No contract change. |
 | 2027-01-01 | 0.5.0 (geometric) | **Registration by slices (`cortes`) and anatomical registration (`anatomico`) removed.** By the edge of each tooth, the default, and the classic ICP, which runs without FDI labels, stay and give the same pose bit for bit: 48 registrations of simulated patients and the tests' synthetic case. `--registro cortes` or `anatomico` is now an error that says where the code is: commit `0146eba08b5c95d280fb585d42d2269d148c507c`. Containers that declare `icp_slices` or `icp_anatomical` are read and validated as before. No contract change. |
