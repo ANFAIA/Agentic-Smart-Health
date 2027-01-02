@@ -78,9 +78,9 @@ PIEZAS_MAL_MAXIMO = 1 / 200
 #: mismo diente, aunque cada uno le dé un número.
 MISMO_DIENTE_MM = 0.5
 #: 3. Fotos que dan color y pacientes que se quedan sin ninguna.
-FOTOS_MINIMO, SIN_NADA_MAXIMO = 0.60, 0.10
+FOTOS_MINIMO, SIN_NADA_MAXIMO = 0.80, 0.10
 #: 4. Lo que se aparta el borde de cada pieza del que dibujó el experto: la mitad, y 99 de cada 100.
-CONTORNO_MEDIANA_MM, CONTORNO_PEOR_MM = 0.20, 0.60
+CONTORNO_MEDIANA_MM, CONTORNO_PEOR_MM = 0.15, 0.60
 #: 5. Comparaciones en que se parece más a la foto que con tres tonos, y cuánto baja el error.
 GANA_MINIMO, RAZON_MAXIMA = 0.80, 0.90
 
